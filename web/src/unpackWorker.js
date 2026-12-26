@@ -1,16 +1,30 @@
 // Downloads a model and makes it readable for Godot, away from the thread of the game.
 import { flattenGlb } from './flattenGlb.js';
+import { buildSite } from './site.js';
 import { unpackGlb } from './unpackGlb.js';
 
-const MAKE = { flat: flattenGlb, scene: unpackGlb, raw: async (b) => b };
+const get = async (url) => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res;
+};
+const buffer = async (url) => (await get(url)).arrayBuffer();
+const MAKE = {
+  flat: async (url) => flattenGlb(await buffer(url)),
+  scene: async (url) => unpackGlb(await buffer(url)),
+  raw: buffer,
+  // `url` = the directory of the models
+  site: async (url) => {
+    const [k16, kvartal, meta, kv] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), get(`${url}/k16_meta.json`), get(`${url}/kvartal.json`)]);
+    return buildSite(k16, kvartal, await meta.json(), await kv.json());
+  },
+};
 
 self.onmessage = async ({ data: { id, url, how } }) => {
   try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${res.status}`);
-    const bytes = await MAKE[how](await res.arrayBuffer());
+    const bytes = await MAKE[how](url);
     self.postMessage({ id, bytes }, [bytes]);
   } catch (e) {
-    self.postMessage({ id, error: `${url}: ${e?.message ?? e}` });
+    self.postMessage({ id, error: String(e?.message ?? e) });
   }
 };

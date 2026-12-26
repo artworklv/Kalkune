@@ -1,0 +1,123 @@
+extends RefCounted
+## The player walks through the real house 16.
+
+var t: Object
+var _site: Site
+var _player: Player
+
+
+func _start() -> void:
+	if _site:
+		return
+	var tree: SceneTree = t
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://../build/raw/k16_meta.json"))
+	var kv: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://../build/raw/kvartal.json"))
+	_site = Site.new()
+	tree.root.add_child(_site)
+	await _site.build(Pack.open(FileAccess.get_file_as_bytes("res://../build/site/models")))
+	_player = Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	_player.add_child(camera)
+	tree.root.add_child(_player)
+	_player.ladders = Player.ladders_of(meta, kv)
+	_player.site = _site
+
+
+func _run(seconds: float, held: Array[StringName] = []) -> void:
+	for k in held:
+		_player.keys[k] = true
+	for i in int(seconds * 60.0):
+		await (t as SceneTree).physics_frame
+	_player.keys.clear()
+
+
+func test_doors_have_the_numbers_of_the_server() -> bool:
+	await _start()
+	var count := [0, 0, 0, 0, 0, 0, 0, 0]
+	for d in _site.doors:
+		count[d.house] += 1
+	t.equal(count, [444, 370, 444, 358, 4, 8, 233, 347], "doors of each house")
+	return true
+
+
+func test_player_stands_in_the_yard_and_walks() -> bool:
+	await _start()
+	_player.place(Vector3(24, -0.5, -9), PI)
+	await _run(1.0)
+	t.check(absf(_player.position.y + 0.96) < 0.15, "feet on the street level: %.3f" % _player.position.y)
+	var from := _player.position
+	_player.yaw = PI / 2.0
+	await _run(2.0, [&"forward"])
+	var way := from.x - _player.position.x
+	t.check(way > 4.5 and way < 6.0, "2 s of walking to the west: %.2f m" % way)
+	return true
+
+
+func test_floors_carry_and_walls_stop() -> bool:
+	await _start()
+	for floor_y: float in [0.0, 2.8, 5.6, 8.4, 11.2]:
+		_player.place(Vector3(8.0, floor_y + 0.3, 4.2), 0.0)
+		await _run(0.8)
+		t.check(absf(_player.position.y - floor_y) < 0.06, "landing at %.1f: %.3f" % [floor_y, _player.position.y])
+	_player.place(Vector3(24, -0.9, -1.2), PI)
+	_player.place(Vector3(20.5, -0.9, -1.5), PI)
+	await _run(2.0, [&"forward", &"sprint"])
+	t.check(_player.position.z < 0.0, "the entrance facade stops a runner: z %.2f" % _player.position.z)
+	return true
+
+
+func test_a_closed_door_stops_and_an_open_one_lets_through() -> bool:
+	await _start()
+	# the flat door nearest to the landing of section A, 2nd floor
+	var landing := Vector3(8.0, 2.8, 4.2)
+	var index := -1
+	for d in _site.doors:
+		if d.house == 0 and d.kind != "hatch" and absf(d.closed.origin.y - 2.8) < 0.1 and absf(d.closed.origin.z - 4.9) < 0.05 and absf(d.closed.origin.x - 8.0) < 1.0:
+			index = d.index
+	t.check(index >= 0, "a door straight ahead of the landing")
+	landing.x = (_site.doors[index].closed * _site.doors[index].box.get_center()).x
+	_player.place(landing + Vector3(0, 0.05, 0), PI)
+	await _run(0.5)
+	await _run(1.5, [&"forward"])
+	t.check(_player.position.z < 5.0, "closed: z %.2f" % _player.position.z)
+	_player.place(landing + Vector3(0, 0.05, 0), PI)
+	await _run(0.3)
+	_site.use(index, _player.position + Vector3(0, 1.6, 0))
+	await _run(1.0)
+	t.check(absf(_site.doors[index].angle) > 1.2, "the leaf is open: %.2f" % _site.doors[index].angle)
+	await _run(1.5, [&"forward"])
+	t.check(_player.position.z > 5.3, "open: z %.2f" % _player.position.z)
+	_site.turn(index, 0.0, true)
+	return true
+
+
+func test_ladder_leads_through_the_hatch_to_the_attic() -> bool:
+	await _start()
+	var hatch := -1
+	for d in _site.doors:
+		if d.house == 0 and d.kind == "hatch" and absf(d.closed.origin.y - 14.0) < 0.2 and d.closed.origin.x < 16.0:
+			hatch = d.index
+	_site.turn(hatch, _site.doors[hatch].open_angle, true)
+	_player.place(Vector3(9.07, 11.25, 4.3), 0.0)
+	await _run(8.0, [&"forward"])
+	t.check(_player.position.y > 13.9, "in the attic: %.2f" % _player.position.y)
+	_site.turn(hatch, 0.0, true)
+	_player.place(Vector3(9.07, 11.25, 4.3), 0.0)
+	await _run(8.0, [&"forward"])
+	t.check(_player.position.y < 13.0, "a closed lid stops the climber: %.2f" % _player.position.y)
+	return true
+
+
+func test_crouch_and_prone_change_the_height() -> bool:
+	await _start()
+	_player.place(Vector3(24, -0.9, -9), PI)
+	await _run(0.5)
+	await _run(0.5, [&"crouch"])
+	t.check(_player._capsule.height < 1.0 or not _player.crouched, "crouched")
+	_player.toggle_prone()
+	await _run(0.3)
+	t.check(_player.prone and absf(_player.position.y + 0.96) < 0.2, "lies on the ground")
+	_player.toggle_prone()
+	t.check(not _player.prone, "stands again")
+	return true

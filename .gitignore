@@ -1,6 +1,6 @@
 .godot/
 node_modules/
 build/
-models/
+models
 *.import.tmp
 __pycache__/

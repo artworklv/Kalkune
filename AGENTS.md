@@ -26,7 +26,9 @@ the skill (`godot-gdscript`, `godot-shaders`, `godot-physics`, …). The engine 
 3. The models are not in git. `models.lock.json` has the name, the SHA-256 and the size of each file; the files are assets of a GitHub release. The tiles of the territory come from the game host, as in the old game.
 4. Godot cannot read `EXT_meshopt_compression`. The worker decodes it (`web/src/unpackGlb.js`).
 5. `GLTFDocument` needs 169 s for `k16.glb`. A static model goes through `web/src/flattenGlb.js` and `game/core/glb.gd` (1.1 s). A model with a skeleton goes through `GLTFDocument`.
-6. A node for each mesh gives 14 199 draw calls and 1 frame per second. The worker must join the meshes of one material.
+6. Godot has no `BatchedMesh`. The worker joins the meshes of one section and one material (`web/src/site.js`): 17.8 → 3.4 ms for a frame in the yard of house 16. A leaf of a door and a pane are vertices with a number; `game/world/site.gdshaderinc` turns or hides them after the texture `parts`.
+7. The number of a door = its place in the list of `site.js`: the order of the houses, then `n` of the build. It must stay equal to the ranges of the server.
+8. Measure frames only with `--headless=new --use-angle=gl --disable-gpu-vsync --disable-frame-rate-limit`: a browser window that is covered draws once in a second, and all waits for a frame take a second too.
 
 ## 3. Worktree, pull request, deployment
 
