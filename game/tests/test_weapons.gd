@@ -1,0 +1,482 @@
+extends RefCounted
+## The guns against the numbers of the old game (tests/data/weapons.json, made by tools/weapon_cases.mjs), then played in the
+## site: each gun fires and reloads, a rocket and a charge explode, a grenade flies.
+
+var t: Object
+var _cases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/weapons.json"))
+var _world: World
+var _guns: Combat
+
+
+func _near(a: float, b: float, slack: float, label: String) -> void:
+	t.check(absf(a - b) <= slack, "%s: expected %s, got %s" % [label, b, a])
+
+
+func _rolls(list: Array) -> Callable:
+	var at := [0]
+	return func() -> float:
+		at[0] += 1
+		return list[at[0] - 1]
+
+
+func _ints(a: Array) -> Array:
+	return a.map(func(x: float) -> int: return int(x))
+
+
+func _v(a: Array, at := 0) -> Vector3:
+	return Vector3(a[at], a[at + 1], a[at + 2])
+
+
+func test_modules_give_the_numbers_of_the_old_game() -> bool:
+	var wrong: Array[String] = []
+	for c: Dictionary in _cases.guns:
+		var e := Arsenal.effective(int(c.w), _ints(c.m))
+		for key: String in ["dmg", "range", "reload", "mag", "cd", "hip", "ads", "heat", "ads_time", "fov", "move", "keep", "v0", "flash"]:
+			if absf(float(e.get(key)) - float(c[key])) > 1e-6:
+				wrong.append("%s %s %s: %s, not %s" % [c.w, c.m, key, e.get(key), c[key]])
+		for key: String in ["quiet", "pierce", "tracer", "bipod"]:
+			if e.get(key) != c[key]:
+				wrong.append("%s %s %s" % [c.w, c.m, key])
+		if absf(e.angle - float(c.get("angle", 0))) > 1e-9 or e.kick.distance_to(_v(c.kick)) > 1e-6 or e.scope.get("id", "") != c.scope:
+			wrong.append("%s %s angle, kick or scope" % [c.w, c.m])
+	t.equal(wrong, [] as Array[String], "%d builds" % _cases.guns.size())
+	return true
+
+
+func test_kits_are_checked_as_on_the_server() -> bool:
+	for w in Arsenal.guns.size():
+		for s in 7:
+			t.equal(Array(Arsenal.options(w, s)), _ints(_cases.options[w][s]), "options of gun %d, slot %d" % [w, s])
+	t.equal(Arsenal.free_guns(), int(_cases.free), "free guns")
+	for c: Dictionary in _cases.kits:
+		var out := Arsenal.sanitize(c.kit, int(c.own))
+		t.equal([out.k, out.m], [_ints(c.out.k), c.out.m.map(_ints)], "kit %s of the owner of %d" % [c.kit, c.own])
+	for c: Dictionary in _cases.effects:
+		t.equal(Arsenal.effects(int(c.w), int(c.s), int(c.v)).map(func(e: Array) -> bool: return e[2]), c.good, "effects of %s %s %s" % [c.w, c.s, c.v])
+	return true
+
+
+func test_bullets_fly_as_in_the_old_game() -> bool:
+	for c: Dictionary in _cases.flights:
+		var e := Arsenal.effective(int(c.w), Arsenal.default_mods(int(c.w)))
+		var b := Ballistics.Body.new()
+		b.v = Vector3(cos(0.1), sin(0.1), 0) * e.v0
+		for i in range(1, 76):
+			Ballistics.step_bullet(b, e.k, 1.0 / 60.0)
+			if i % 15 == 0:
+				var want: Array = c.at[i / 15 - 1]
+				t.check(b.p.distance_to(_v(want)) < 0.05 and b.v.distance_to(_v(want, 3)) < 0.05, "gun %d after %.2f s: %s, not %s" % [c.w, i / 60.0, b.p, want])
+	return true
+
+
+func test_ricochets_and_glances() -> bool:
+	for c: Dictionary in _cases.ricochets:
+		var out := Ballistics.ricochet(_v(c.d), Vector3.UP, c.surface, _rolls(c.rolls))
+		_near(out.get("keep", 0.0), c.keep, 1e-5, "%s at %s" % [c.surface, c.d])
+		if out:
+			t.check(out.way.distance_to(_v(c.way)) < 1e-5, "the way off %s" % c.surface)
+	for c: Dictionary in _cases.glances:
+		var way := Ballistics.rocket_glance(_v(c.d), Vector3.UP, _rolls(c.rolls))
+		t.equal(way != Vector3.ZERO, c.ok, "glance at %s" % [c.d])
+		if c.ok:
+			t.check(way.distance_to(_v(c.way)) < 1e-5, "the way of a glance")
+	return true
+
+
+func test_rocket_path() -> bool:
+	for c: Dictionary in _cases.rocket:
+		t.equal(Ballistics.rocket_stage(Ballistics.ROCKET, c.t), int(c.stage), "stage at %s" % c.t)
+		_near(Ballistics.rocket_dist(Ballistics.ROCKET, c.t), c.dist, 1e-6, "way at %s" % c.t)
+		_near(Ballistics.rocket_speed(Ballistics.ROCKET, c.t), c.speed, 1e-6, "speed at %s" % c.t)
+		_near(Ballistics.rocket_time(Ballistics.ROCKET, c.dist), c.back, 1e-6, "time of %s m" % c.dist)
+	return true
+
+
+func test_grenades_bounce_as_in_the_old_game() -> bool:
+	for c: Dictionary in _cases.grenades:
+		var reach := func(o: Vector3, d: Vector3, length: float) -> Dictionary:
+			var down := o.y / -d.y if d.y < 0.0 else INF
+			var wall := (10.0 - o.x) / d.x if d.x > 0.0 else INF
+			var dist := minf(down, wall)
+			return {} if dist > length else {"position": o + d * dist, "surface": c.surface, "normal": Vector3.UP if down < wall else Vector3.LEFT}
+		var b := Ballistics.Body.new()
+		b.p = Vector3(0, 1.7, 0)
+		b.v = _v(c.v)
+		b.r = 0.028
+		b.hard = 0.36
+		var bounces := 0
+		for i in range(1, 457):
+			bounces += int(not Ballistics.step_grenade(b, 1.0 / 120.0, reach).is_empty())
+			if i % 114 == 0:
+				t.check(b.p.distance_to(_v(c.at[i / 114 - 1])) < 0.05, "%s %s after %.2f s: %s, not %s" % [c.surface, c.v, i / 120.0, b.p, c.at[i / 114 - 1]])
+		t.equal(b.rest, c.rest, "rest on %s" % c.surface)
+		t.check(absi(bounces - int(c.bounces)) <= 2, "bounces on %s: %d, not %d" % [c.surface, bounces, c.bounces])
+	return true
+
+
+## The cone of game.js `aimDir`, by hand for the AK-74M (hip 0.04, sights 0.0015).
+func test_spread_follows_stance_and_movement() -> bool:
+	var e := Arsenal.effective(1, Arsenal.default_mods(1))
+	_near(Combat.spread(e, Combat.STAND, 0.0, 0.0, false, true, 0.0), 0.04, 1e-9, "standing, from the hip")
+	_near(Combat.spread(e, Combat.STAND, 1.0, 0.0, false, true, 0.0), 0.0015, 1e-9, "in the sights")
+	_near(Combat.spread(e, Combat.STAND, 0.0, 3.0, true, true, 0.0), 0.04 * 0.7 * 2.0, 1e-9, "crouched, 3 m/s")
+	_near(Combat.spread(e, Combat.STAND, 1.0, 6.0, false, false, 0.004), 0.0015 * 2.5 * 7.0 + 0.004, 1e-9, "a jump in the sights with a hot barrel")
+	_near(Combat.spread(e, Combat.BIPOD, 1.0, 0.0, false, true, 0.0), 0.00075, 1e-9, "on the bipod")
+	return true
+
+
+func test_damage_rules_of_the_server() -> bool:
+	t.equal(LocalRules.bullet_damage(85, 0, 0), 85, "a hit of the SVD")
+	t.equal(LocalRules.bullet_damage(85, 1, 2), 21, "after a ricochet and 2 panels")
+	t.equal(LocalRules.blast_damage(120, 2.5, 5.0), 60, "a rocket 2.5 m away")
+	t.equal(LocalRules.blast_damage(260, 9.0, 9.0), 0, "C4 at its radius")
+	t.equal([LocalRules.absorbed(30, 100, false), LocalRules.absorbed(30, 100, true), LocalRules.absorbed(30, 5, false)], [20, 10, 5], "what the vest takes")
+	return true
+
+
+# ---------------------------------------------------------------- in the site
+
+func _start() -> void:
+	if _guns:
+		return
+	var tree: SceneTree = t
+	_world = World.new()
+	_world.meta = JSON.parse_string(FileAccess.get_file_as_string("res://../build/raw/k16_meta.json"))
+	_world.kv = JSON.parse_string(FileAccess.get_file_as_string("res://../build/raw/kvartal.json"))
+	_world.player = Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	camera.fov = 72.0
+	_world.player.add_child(camera)
+	tree.root.add_child(_world)
+	tree.root.add_child(_world.player)
+	_world.site = Site.new()
+	_world.add_child(_world.site)
+	await _world.site.build(Pack.open(FileAccess.get_file_as_bytes("res://../build/site/models")))
+	_world.player.site = _world.site
+	for title: StringName in [&"fx", &"weapons"]:
+		var node: Node = load("res://%s/%s.gd" % [title, title]).new()
+		_world.modules[title] = node
+		_world.add_child(node)
+		await node.setup(_world)
+	_guns = _world.module(&"weapons")
+	_guns.always_active = true
+
+
+## In the yard before house 16; `pitch` < 0 looks down.
+func _stand(yaw := 0.0, pitch := 0.0) -> void:
+	_world.player.place(Vector3(24, -0.9, -9), yaw)
+	_world.player.pitch = pitch
+	await _wait(0.4)
+
+
+func _wait(seconds: float) -> void:
+	var tree: SceneTree = t
+	# the time of the game: on a busy machine a frame is longer than the longest step of the guns
+	var until := _guns._now + seconds
+	while _guns._now < until:
+		await tree.process_frame
+
+
+## Gun `w` in the hand with a full magazine.
+func _take(w: int) -> void:
+	_guns.ammo[w] = _guns.gun_stats(w).mag
+	_guns.local.ammo[w] = _guns.ammo[w]
+	_guns.select(w)
+	_guns._reload = {}
+
+
+func _all_guns() -> void:
+	_guns.own = -1
+
+
+func test_each_gun_fires_empties_and_reloads() -> bool:
+	await _start()
+	await _stand(PI, -0.6)       # the ground before house 16
+	_all_guns()
+	var marks: FxMarks = _world.module(&"fx").marks
+	for w in Arsenal.guns.size():
+		if not Arsenal.is_bullet(w):
+			continue
+		var next := Arsenal.default_kit()
+		next.k = [1, 2, w] if Arsenal.is_pistol(w) else [w, 1 if w != 1 else 2, 0]
+		_guns.set_kit(next, false)
+		_guns.select(w)
+		t.equal([_guns.current, _guns.hands.w], [w, w], "%s in the hand" % Arsenal.guns[w].id)
+		_guns.ammo[w] = _guns.gun_stats(w).mag
+		_guns.local.ammo[w] = _guns.ammo[w]
+		_world.player.yaw = PI
+		_world.player.pitch = -0.6
+		await _wait(0.1)
+		marks.clear()
+		_guns.trigger(true)
+		_guns.trigger(false)
+		await _wait(0.35)
+		var shots := 3 if _guns.fire_mode(w) == "burst" else 1
+		t.equal(_guns.ammo[w], _guns.gun_stats(w).mag - shots, "%s: rounds after the trigger" % Arsenal.guns[w].id)
+		t.check(marks.count >= 1, "%s: a hole in the ground" % Arsenal.guns[w].id)
+		_guns.ammo[w] = 0
+		_guns.local.ammo[w] = 0
+		_guns.start_reload(w)
+		t.check(_guns.gun_state().reload != null, "%s reloads" % Arsenal.guns[w].id)
+		_guns._reload.until = _guns._now
+		await _wait(0.1)
+		t.equal(_guns.ammo[w], _guns.gun_stats(w).mag, "%s: a full magazine" % Arsenal.guns[w].id)
+	_guns.set_kit(Arsenal.default_kit(), false)
+	return true
+
+
+func test_an_automatic_gun_fires_while_the_button_is_held() -> bool:
+	await _start()
+	await _stand(PI)
+	_take(1)
+	var pitch := _world.player.pitch
+	_guns.trigger(true)
+	await _wait(1.0)
+	_guns.trigger(false)
+	var fired := 30 - _guns.ammo[1]
+	t.check(fired >= 8 and fired <= 11, "10 shots in a second: %d" % fired)
+	t.check(_world.player.pitch > pitch + 0.03, "the view climbs: %.3f" % _world.player.pitch)
+	var top := _world.player.pitch
+	await _wait(1.0)
+	t.check(_world.player.pitch < top - 0.02, "and returns: %.3f" % _world.player.pitch)
+	return true
+
+
+func test_the_sights_zoom_and_the_scope_draws() -> bool:
+	await _start()
+	await _stand(PI)
+	_take(2)
+	_guns.hold_aim(true)
+	await _wait(0.8)
+	t.check(_guns.aimed > 0.99, "the SVD is at the eye: %.2f" % _guns.aimed)
+	_near(_world.player.camera.fov, 55.0, 0.1, "field of view")
+	t.check(_guns.scope.active, "the scope draws")
+	var axis := _guns.hands.transform * _guns.hands.gun.transform
+	var line := axis * Vector3(_guns.hands.places.x, _guns.hands.places.y, -5.0)
+	t.check(Vector2(line.x, line.y).length() < 0.05, "the line of the sights is the axis of the view: %s" % line)
+	_guns.hold_aim(false)
+	await _wait(0.8)
+	t.check(not _guns.scope.active and _guns.aimed < 0.01, "the scope is down")
+	return true
+
+
+func test_a_rocket_explodes_at_the_house() -> bool:
+	await _start()
+	await _stand(PI)
+	var seen: Array[Dictionary] = []
+	var note := func(ev: Dictionary) -> void: seen.append(ev)
+	_guns.local.event.connect(note)
+	_take(Arsenal.RPG)
+	await _wait(0.1)
+	_guns.trigger(true)
+	_guns.trigger(false)
+	await _wait(0.6)
+	_guns.local.event.disconnect(note)
+	var boom := seen.filter(func(e: Dictionary) -> bool: return e.t == "boom")
+	t.equal(boom.size(), 1, "one blast")
+	if boom:
+		t.check(absf(boom[0].p[2]) < 1.5 and boom[0].hole == 1.5, "at the facade of house 16, with a hole: %s" % [boom[0].p])
+	t.check(_guns.rockets.flying.is_empty(), "no rocket is left")
+	t.equal(_guns.gun_state().w, Arsenal.RPG, "the tube is in the hands")
+	return true
+
+
+func test_charges_explode_by_radio_and_can_be_defused() -> bool:
+	await _start()
+	await _stand(PI, -1.2)
+	_take(Arsenal.C4)
+	await _wait(0.1)
+	_guns.trigger(true)
+	_guns.trigger(false)
+	await _wait(0.2)
+	t.equal([_guns.charges.radio(), _guns.ammo[Arsenal.C4]], [1, 2], "a radio charge on the ground")
+	var c: Charges.Charge = _guns.charges.all.values()[0]
+	t.check(_guns.charges.aimed(_guns.view.origin, (c.node.global_position - _guns.view.origin).normalized()) == c, "it can be aimed at")
+	_guns.tell({"t": "defuse", "id": c.id})
+	t.equal(_guns.charges.radio(), 0, "defused")
+	await _wait(1.0)
+	_guns.trigger(true)
+	_guns.trigger(false)
+	await _wait(0.2)
+	_world.player.place(Vector3(24, -0.9, -30), PI)
+	await _wait(0.2)
+	_guns.detonate()
+	t.equal(_guns.charges.all.size(), 0, "it exploded")
+	t.equal(_guns.hp, 100, "21 m away nobody is hurt")
+	return true
+
+
+func test_an_own_blast_hurts_and_the_vest_helps() -> bool:
+	await _start()
+	await _stand(PI)
+	var rules := _guns.local
+	rules.armor = 100
+	rules.hurt(60, Arsenal.RPG)
+	t.equal([_guns.hp, _guns.armor], [80, 60], "60 damage with a vest")
+	rules.armor = 0
+	rules.hurt(200, Arsenal.C4)
+	t.equal([_guns.alive, _guns.current, _guns.ammo[1]], [false, Arsenal.NONE, -1], "dead: no gun in the hand")
+	_guns.revive()
+	t.equal([_guns.alive, _guns.hp, _guns.ammo[1]], [true, 100, 30], "alive again")
+	return true
+
+
+func test_a_grenade_leaves_the_hand_and_explodes() -> bool:
+	await _start()
+	await _stand(0.0, 0.2)       # away from the house
+	while not _guns.models.has("gr_f1"):
+		await _wait(0.1)
+	_guns.select(1)
+	_guns.grenade_count.assign([1, 1, 1])
+	_guns.local.purse.gren = [1, 1, 1]
+	_guns.grip(true)
+	await _wait(0.7)
+	t.equal(_guns.throw_view.phase, "hold", "the hand waits")
+	_guns.grip(false)
+	await _wait(0.35)
+	t.equal(_guns.grenades.flying.size(), 1, "it flies")
+	t.equal(_guns.grenade_count[0], 0, "one grenade less")
+	var g: Grenades.Grenade = _guns.grenades.flying.values()[0] if _guns.grenades.flying else null
+	await _wait(3.4)
+	if g:
+		var far := Vector2(g.p.x - 24.0, g.p.z + 9.0).length()
+		t.check(far > 12.0 and far < 60.0, "thrown %.1f m" % far)
+	await _wait(1.0)
+	t.check(_guns.grenades.flying.is_empty(), "exploded")
+	t.check(not _guns.throw_view.active and _guns.hands.gun.visible, "the gun is back")
+	return true
+
+
+func test_a_module_changes_the_gun_and_no_magazine_is_filled() -> bool:
+	await _start()
+	_guns.select(1)
+	_guns.ammo[1] = 7
+	_guns.local.ammo[1] = 7
+	var next := _guns.kit.duplicate(true)
+	next.m[1] = [5, 1, 1, 1, 1, 2, 5]         # ACOG, suppressor, grip, laser, 45 rounds, armor-piercing, gold
+	_guns.set_kit(next, false)
+	await _wait(0.5)
+	t.equal([_guns.ammo[1], _guns.gun_stats(1).mag, _guns.gun_stats(1).quiet], [7, 45, true], "7 of 45 rounds, quiet")
+	t.equal(_guns.hands.places.scope.id, "acog", "the scope is on the gun")
+	_guns.toggle_device()
+	await _wait(0.1)
+	t.equal(_guns.devices.holders.size(), 1, "the laser is on")
+	_guns.toggle_device()
+	_guns.set_kit(Arsenal.default_kit(), false)
+	return true
+
+
+## A connection that keeps what the page sends.
+class Wire extends Node:
+	signal event(ev: Dictionary)
+	signal closed
+	signal mode_changed(mode: String, problem: String)
+	var mode := "play"
+	var my_id := 7
+	var signed := false
+	var look := 0
+	var weapon := 255
+	var device := false
+	var kit := {}
+	var sent: Array[Dictionary] = []
+	func send(ev: Dictionary) -> void:
+		sent.append(ev)
+	func of(kind: String) -> Array[Dictionary]:
+		return sent.filter(func(e: Dictionary) -> bool: return e.t == kind)
+
+
+func test_online_the_server_gets_the_events_of_the_protocol() -> bool:
+	await _start()
+	_guns.set_kit(Arsenal.default_kit(), false)
+	await _wait(0.5)
+	var rules := _guns.local
+	var wire := Wire.new()
+	_world.add_child(wire)
+	_world.modules[&"net"] = wire
+	wire.event.connect(_guns._on_event)
+	_guns.local = null
+	wire.event.emit({"t": "welcome", "id": 7, "charges": [{"id": 3, "by": 9, "p": [20.0, 0.5, -6.0], "n": [0.0, 1.0, 0.0], "fuse": 8.0}], "items": [], "smokes": []})
+	_guns.die()
+	_guns.revive()
+	var full: Array = Arsenal.guns.map(func(g: Dictionary) -> int: return Arsenal.effective(int(Arsenal.guns.find(g)), _guns.kit.m[Arsenal.guns.find(g)]).mag)
+	wire.event.emit({"t": "inv", "hp": 90, "armor": 40, "ammo": full})
+	t.equal([_guns.hp, _guns.armor, _guns.ammo[1], _guns.charges.all.size()], [90, 40, 30, 1], "the state of the server")
+	await _stand(PI, -0.6)
+	_guns.select(1)
+	await _wait(0.1)
+	_guns.trigger(true)
+	_guns.trigger(false)
+	await _wait(0.4)
+	var fire := wire.of("fire")
+	var land := wire.of("land")
+	t.equal([fire.size(), land.size()], [1, 1], "one shot and its end")
+	if fire and land:
+		t.equal([fire[0].w, fire[0].s], [1, land[0].s], "gun and number of the shot")
+		t.equal([land[0].hit, land[0].g, land[0].l, land[0].m], [null, [], [], []], "it hit the ground only")
+		t.check(land[0].p.size() == 3 and land[0].p[1] < 0.0, "at %s" % [land[0].p])
+	# the server has not seen the shot yet: its older count does not win
+	wire.event.emit({"t": "inv", "hp": 90, "armor": 40, "ammo": full})
+	t.equal(_guns.ammo[1], 29, "the lower count stays")
+	# a shot of another player: its hole
+	var marks: FxMarks = _world.module(&"fx").marks
+	marks.clear()
+	wire.event.emit({"t": "shot", "id": 9, "w": 1, "s": 4, "o": [24.0, 0.6, -14.0], "d": [0.0, -0.2, 0.98]})
+	t.equal(_guns.shots.find(9, 4) != null, true, "it flies")
+	var ground := _guns.trace.reach(Vector3(24, 1, -9), Vector3.DOWN, 5.0)
+	wire.event.emit({"t": "land", "id": 9, "w": 1, "s": 4, "o": [24.0, 0.6, -14.0], "p": Combat.point(ground.position), "g": [], "l": [], "m": []})
+	t.equal([marks.count, _guns.shots.find(9, 4)], [1, null], "the hole where it landed")
+	wire.event.emit({"t": "defused", "id": 3, "by": 9})
+	t.equal(_guns.charges.all.size(), 0, "another player defused the charge")
+	# a rocket comes back as an event with its number
+	_guns.select(Arsenal.RPG)
+	await _wait(0.1)
+	_guns.trigger(true)
+	_guns.trigger(false)
+	t.equal(wire.of("fire").size(), 2, "the launch")
+	wire.event.emit({"t": "rocket", "rid": 5, "id": 7, "o": wire.of("fire")[1].o, "d": wire.of("fire")[1].d})
+	await _wait(0.6)
+	var boom := wire.of("boom")
+	t.check(boom.size() == 1 and int(boom[0].id) == 5 and boom[0].v is Array and boom[0].d is bool, "the blast: %s" % [boom])
+	wire.event.emit({"t": "kill", "id": 7, "by": 9, "w": 1})
+	t.check(not _guns.alive and _guns.current == Arsenal.NONE, "dead")
+	_world.modules.erase(&"net")
+	wire.queue_free()
+	_guns.local = rules
+	_guns._on_event({"t": "welcome"})
+	_guns.revive()
+	return true
+
+
+## A module `vehicles` with the own player in a seat.
+class Cars extends Node:
+	var state := {}
+	func seat_state() -> Dictionary:
+		return state
+
+
+func test_a_driver_has_no_gun_in_the_view() -> bool:
+	await _start()
+	_take(1)
+	var cars := Cars.new()
+	_world.add_child(cars)
+	_world.modules[&"vehicles"] = cars
+	for c: Array in [[{"c": 0, "s": 0, "view": "fp"}, false], [{"c": 0, "s": 1, "view": "fp"}, true], [{"c": 0, "s": 1, "view": "tp"}, false], [{"c": 0, "s": 1, "view": "fp", "btr": true}, false], [{}, true]]:
+		cars.state = c[0]
+		await _wait(0.1)
+		t.equal(_guns.hands.visible, c[1], "the gun in the seat %s" % c[0])
+	_world.modules.erase(&"vehicles")
+	cars.queue_free()
+	return true
+
+
+## The last one: the run counts what is left in the memory.
+func test_nothing_stays_after_the_game() -> bool:
+	var tree: SceneTree = t
+	_guns = null
+	_world.player.queue_free()
+	_world.queue_free()
+	_world = null
+	for i in 3:
+		await tree.process_frame
+	return true

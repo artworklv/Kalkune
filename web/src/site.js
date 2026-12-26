@@ -200,15 +200,17 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
       if (base === 'solid' || base === 'col') {
         visit(root, IDENTITY, (p, m, mat) => {
           // the yard of a house (`_site`) is never cut by holes, as the ground
+          // bullets and the aim go through the wire fence of the water tower, players do not
+          const veil = materials[mat].name === 'k16_wt_mesh';
           const { surface, ground } = materials[mat], yard = house < 0 || (/_site$/.test(name) && !/__Q[1-8]_/.test(name));
           const size = ground !== null ? GROUND_BODY : yard || (house === 7 && cutKind(houses[7], name).kind === 0) ? WHOLE_BODY : BODY;
           for (let i = 0; i < p.idx.length; i += 3) {
             const t = [0, 1, 2].map((k) => { const v = 3 * p.idx[i + k]; return place(m, p.pos[v], p.pos[v + 1], p.pos[v + 2]); });
             if (thin(t.flat(), 0, 3, 6)) continue;
             const cell = [0, 1, 2].map((k) => Math.floor((t[0][k] + t[1][k] + t[2][k]) / 3 / size[k]));
-            const key = `${house}|${section}|${surface}|${ground}|${yard}|${cell}`;
+            const key = `${house}|${section}|${surface}|${ground}|${yard}|${veil}|${cell}`;
             let to = solids.get(key);
-            if (!to) solids.set(key, to = { house, section, surface, ground, yard, list: [] });
+            if (!to) solids.set(key, to = { house, section, surface, ground, yard, veil, list: [] });
             to.list.push(...t[0], ...t[1], ...t[2]);
           }
         });
