@@ -125,7 +125,7 @@ func blast(at: Vector3, _radius := 0.0, _own := false) -> void:
 
 
 ## The bodies that a car can run over: {id, feet, velocity, crouched}.
-func living() -> Array[Dictionary]:
+func car_bodies() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for id in all:
 		var z := all[id]
@@ -605,8 +605,32 @@ func _on_event(ev: Dictionary) -> void:
 		"zdie":
 			if z:
 				_on_die(z, ev)
+		"zblast":
+			_smash(ev)
 		"zspit":
 			acid.spit(Vector3(ev.o[0], ev.o[1], ev.o[2]), Vector3(ev.d[0], ev.d[1], ev.d[2]))
+
+
+## A brute went through a wall: the hole of `destruction` or of a house of the territory, the panes round it, the things of the street.
+func _smash(ev: Dictionary) -> void:
+	var at := Vector3(ev.p[0], ev.p[1], ev.p[2])
+	var hole: float = ev.hole
+	var territory := _world.module(&"territory")
+	if ev.get("town", false) and not (territory and territory.has_method("add_hole") and territory.add_hole(at, hole)):
+		hole = 0.0
+	var destruction := _world.module(&"destruction")
+	if destruction:
+		destruction.blast(at, hole, float(ev.get("crater", 0.0)), &"brute")
+	if territory and territory.get("things"):
+		var z: Zombie = all.get(int(ev.z))
+		territory.things.blast(at, 2.0, z != null and _mine(z))
+	if hole > 0.0:
+		_effects.sound("wall_debris", at, 1.0, 0.1)
+		var glass := _world.module(&"glass")
+		if glass:
+			for i: int in glass.panes_near(at, hole):
+				glass.break_pane(i, null, null, 2.0, at)
+	_effects.sound("boss_brute_slam", at)
 
 
 ## The zombie `id` has a new page.

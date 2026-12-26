@@ -41,7 +41,7 @@ Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 de
 ## The siege and the people
 
 - **`zombies`**, for the weapons: `hit(from, to) -> {id, part, position, dist}`, `shot(target, way, gun) -> [id, part]` (the wound at once; the answer
-  is `land.z` for the server), `blast(at, radius, own)` (throws the bodies of those who die of it). For the vehicles: `living() -> [{id, feet, velocity,
+  is `land.z` for the server), `blast(at, radius, own)` (throws the bodies of those who die of it). For the vehicles: `car_bodies() -> [{id, feet, velocity,
   crouched}]`; a car that hits one sends `zrun`. For the HUD: `state` (the last event `siege`), `raid`, `bosses() -> [{name, hp, max}]`, `kills`, `heads`,
   signal `siege_changed(state)`; the module calls `hud.siege.show_state`, `show_bosses`, `show_raid`, `hud.title`, `hud.hit`. For the menu: `siege_can()
   -> "start" | "stop" | ""`, `siege(on)`. For the quests: `lurkers()` (who hides). `set_shadows(on)`, `stats()`. `ZombieKinds.killer(w)` = the text key of
