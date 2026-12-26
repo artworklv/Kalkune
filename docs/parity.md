@@ -7,7 +7,7 @@ number, as in the source.
 | No. | Requirement | State | Proof, or what is missing |
 | --- | --- | --- | --- |
 | 1 | The house plan and the textures must agree with `Kalkuni16_plans.pdf`. Where the owner gives a different fact … | open | |
-| 2 | The street doors: each entrance has 2 doors under the canopy. Walk to the house from the street. The left … | open | |
+| 2 | The street doors: each entrance has 2 doors under the canopy. Walk to the house from the street. The left … | part | The right door leads up: changelog/2026-12-26-site.md. The left door is not walked yet. |
 | 2a | The entrance looks like the owner's photo. Use photo-like textures. The photo shows these parts: | open | |
 | 2b | The windows and the balconies look like the owner's photos (`window_unit`, `build_balcony`, `flower_box`): | open | |
 | 3 | The flats: stand on the landing and look at the door straight ahead. The flat on the right has 2 rooms. The … | open | |
@@ -55,7 +55,7 @@ number, as in the source.
 | 44 | The roads to house 22 go from the existing roads as the map shows them. They are dirt roads with a dirt … | open | |
 | 45 | House 22 can be destroyed (holes). Its textures are optimized. | open | |
 | 46 | The yard of house 16 has a pond with willows round it, as on the owner's photo … | open | |
-| 47 | In houses 16 and 20 the ladder to the attic hatch stands at the rail of the 5th floor landing, not in the … | open | |
+| 47 | In houses 16 and 20 the ladder to the attic hatch stands at the rail of the 5th floor landing, not in the … | part | Ladder and hatch of house 16, section A: test_site.gd. The other houses are not walked yet. |
 | 48 | The territory (owner instruction of 2026-12-21): the game world is the polygon 55.86731714,26.46506969 → … | open | |
 | 49 | Inside the fence: the real relief (the laser scan), the roads, railways, level crossings, rivers and ponds of … | open | |
 | 50 | The world streams in tiles round the player, in the background, with the smallest possible stall of a frame. … | open | |
