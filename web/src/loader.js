@@ -1,10 +1,11 @@
 // The page side of game/core/files.gd: `kalkune.load(url, how, done)` with done(bytes | null, error); `progress()` = the
-// part 0..1 of all bytes asked for that is here; `ask(file, message, done)`: a worker file with a state of its own (one
+// part 0..1 of all bytes asked for that is here; `task(file, message, done)`: a worker file with a state of its own (one
 // worker for each file), `message` = JSON; it answers { id, bytes, error }. `page(lang, title, lost, reload)`: the texts of the
 // page itself; `lost` and `reload` stand there when the graphics card restarted, because the engine cannot draw then.
+// The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
 const WORKERS = 2, SOUND_HZ = 44100;
 const workers = [], waiting = new Map(), own = new Map(), sizes = new Map();
-let last = 0, decoder = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload' };
+let last = 0, home = null, decoder = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload' };
 
 function worker(file = 'unpackWorker.js') {
   const w = new Worker(new URL(file, document.baseURI), { type: 'module' });
@@ -38,12 +39,22 @@ const lock = Element.prototype.requestPointerLock;
 Element.prototype.requestPointerLock = function (...how) { return lock.apply(this, how)?.catch(() => {}); };
 
 window.kalkune = {
+  ask(json, done) {
+    waiting.set(++last, done);
+    home.postMessage({ id: last, ask: json });
+  },
   load(url, how, done) {
+    if (how === 'site') {
+      home ??= worker();
+      waiting.set(++last, done);
+      home.postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
+      return;
+    }
     if (workers.length < WORKERS) workers.push(worker());
     waiting.set(++last, done);
     workers[last % workers.length].postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
   },
-  ask(file, message, done) {
+  task(file, message, done) {
     if (!own.has(file)) own.set(file, worker(file));
     waiting.set(++last, done);
     own.get(file).postMessage({ ...JSON.parse(message), id: last, base: document.baseURI });

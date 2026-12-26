@@ -7,13 +7,21 @@ extends Node3D
 signal used(index: int, angle: float)
 
 const TURN := 2.6            ## rad/s: a leaf
-const ROWS := 3              ## of `parts` (site.gdshaderinc)
+const ROWS := 4              ## of `parts` (site.gdshaderinc)
 const LAYER_WORLD := 1
 const LAYER_DOORS := 2
 const LAYER_PANES := 4
+## The colour (linear) of what a blast throws over the ground of each kind (web/src/destruction/ground.js TONES).
+const TONES: Array[Vector3] = [Vector3(0.062, 0.044, 0.031), Vector3(0.15, 0.137, 0.12), Vector3(0.27, 0.222, 0.16), Vector3(0.3, 0.262, 0.21),
+	Vector3(0.36, 0.335, 0.3), Vector3(0.16, 0.145, 0.125), Vector3(0.3, 0.235, 0.15)]
+
+## What a material belongs to (site.gdshaderinc `role`): the house, leaves and panes, plants and manholes, things that nothing
+## cuts, the shards of a pane, a balcony that fell.
+enum Role { STATIC, PART, PROP, LOOSE, SHARDS, FALLEN }
 
 class Door:
 	var index: int
+	var title: String         ## its name in the model
 	var house: int
 	var kind: String
 	var hatch: bool           ## turns about the local x axis (a lid, an up-and-over gate)
@@ -33,10 +41,17 @@ class Door:
 var doors: Array[Door] = []
 var classes: Array
 var moved: Dictionary[int, bool] = {}      ## the doors that turned since the module audio looked; true = at once, without a sound
+## The collision: the shape of each body, in the order of `collision` of site.js (module `destruction` cuts them).
+var solids: Array[CollisionShape3D] = []
+var _sources: Dictionary[String, Dictionary] = {}      ## the materials of site.js by name
+var _textures: Array[ImageTexture] = []
+var _of_house: Dictionary[int, Array] = {}             ## house -> its ShaderMaterials
 var _image: Image
 var _parts: ImageTexture
 var _moving: Dictionary[int, Door] = {}
+var _changed := false
 var _shaders: Dictionary[String, Shader] = {}
+var _wardrobe: Dictionary[int, Array] = {}             ## house -> [mesh, material of all whole houses, material of this house]
 var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 
 
@@ -44,25 +59,30 @@ var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 func build(pack: Pack) -> void:
 	classes = pack.doc.classes
 	await _build_doors(pack.doc.doors)
-	var textures: Array[ImageTexture] = []
 	for entry: Dictionary in pack.doc.images:
-		textures.append(ImageTexture.create_from_image(pack.image(entry)))
-		if textures.size() % 24 == 0:
+		_textures.append(ImageTexture.create_from_image(pack.image(entry)))
+		if _textures.size() % 24 == 0:
 			await get_tree().process_frame
 	var materials: Dictionary[String, ShaderMaterial] = {}
-	var shared: Dictionary[String, Dictionary] = {}
 	for m: Dictionary in pack.doc.materials:
-		shared[m.name] = m
+		_sources[m.name] = m
 	for i in pack.doc.batches.size():
 		var b: Dictionary = pack.doc.batches[i]
 		var m: Dictionary = pack.doc.materials[int(b.material)]
-		var key := "%s|%s|%s" % [m.name, b.kind == "part", b.has("col")]
-		if not materials.has(key):
-			materials[key] = _material(m, shared, textures, b.kind == "part", b.has("col"))
+		var own: Array[ShaderMaterial] = []
+		for house: int in [-1, int(b.house)] if b.house >= 0 else [-1]:
+			var key := "%s|%s|%d" % [m.name, b.kind, house]
+			if not materials.has(key):
+				materials[key] = material(m.name, house, {"part": Role.PART, "prop": Role.PROP}.get(b.kind, Role.STATIC))
+			own.append(materials[key])
 		var node := MeshInstance3D.new()
 		node.name = "%s_%s_%d" % [b.section, b.kind, i]
 		node.mesh = _mesh(pack, b)
-		node.material_override = materials[key]
+		node.material_override = own[0]
+		if own.size() > 1:
+			if not _wardrobe.has(int(b.house)):
+				_wardrobe[int(b.house)] = []
+			_wardrobe[int(b.house)].append([node, own[0], own[1]])
 		if m.alpha == "BLEND" or b.kind == "prop":
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
@@ -70,6 +90,9 @@ func build(pack: Pack) -> void:
 			await get_tree().process_frame
 	for c: Dictionary in pack.doc.collision:
 		_solid(pack, c)
+		if solids.size() % 1024 == 0:
+			await get_tree().process_frame
+
 
 
 func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
@@ -85,6 +108,8 @@ func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	if b.has("part"):
 		a[Mesh.ARRAY_CUSTOM0] = pack.floats(b.part)
 		flags = Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	a[Mesh.ARRAY_CUSTOM1] = pack.floats(b.cut)
+	flags |= (Mesh.ARRAY_CUSTOM_RG_FLOAT if b.kind == "prop" else Mesh.ARRAY_CUSTOM_R_FLOAT) << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
 	if b.kind == "part":
@@ -92,24 +117,40 @@ func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	return mesh
 
 
-func _material(m: Dictionary, shared: Dictionary[String, Dictionary], textures: Array[ImageTexture], part: bool, colored: bool) -> ShaderMaterial:
+func has_material(title: String) -> bool:
+	return _sources.has(title)
+
+
+## The materials of a house (−1 = the yard): module `destruction` gives them its holes.
+func materials_of(house: int) -> Array:
+	return _of_house.get(house, [])
+
+
+## A material without a picture, for `material`. `color` is linear.
+func define(title: String, color: Color, rough: float, metal := 0.0) -> void:
+	_sources[title] = {"name": title, "color": [color.r, color.g, color.b, 1.0], "rough": rough, "metal": metal, "cutoff": 0.5, "map": null, "orm": null,
+		"normal": null, "alpha": "OPAQUE", "both": false, "ground": null}
+
+
+## A new material with the look of `title` (site.js) for house `house` (−1 = the yard: no hole cuts it). `both`: the two sides of a
+## face show. Few codes of the shader: the browser needs about a second for each at the first visit.
+func material(title: String, house: int, role := Role.STATIC, both := false) -> ShaderMaterial:
+	var m := _sources[title]
 	# `k16_share`: the textures of another material in the colour `k16_tint`
-	var source: Dictionary = shared.get(m.get("k16_share", ""), m)
+	var source: Dictionary = _sources.get(m.get("k16_share", ""), m)
 	var head := "shader_type spatial;\n"
-	if m.both:
+	if m.both or both:
 		head += "render_mode cull_disabled;\n"
-	var nearest: bool = source.map != null and source.map.nearest
-	head += "#define SAMPLING %s\n" % ("filter_nearest_mipmap_anisotropic, repeat_enable" if nearest else "filter_linear_mipmap_anisotropic, repeat_enable")
-	for flag: Array in [["PART", part], ["VERTEX_COLOR", colored], ["HAS_NORMAL", source.normal != null], ["BLEND", m.alpha == "BLEND"], ["MASK", m.alpha == "MASK"]]:
-		if flag[1]:
-			head += "#define %s\n" % flag[0]
+	if m.alpha != "OPAQUE":
+		head += "#define %s\n" % m.alpha
+	var out := ShaderMaterial.new()
+	out.resource_name = m.name
 	if not _shaders.has(head):
 		var shader := Shader.new()
 		shader.code = head + _code
 		_shaders[head] = shader
-	var out := ShaderMaterial.new()
-	out.resource_name = m.name
 	out.shader = _shaders[head]
+	out.set_shader_parameter("role", role)
 	var color: Array = m.color
 	if m.has("k16_tint"):
 		color = [m.k16_tint[0], m.k16_tint[1], m.k16_tint[2], color[3]]
@@ -118,18 +159,32 @@ func _material(m: Dictionary, shared: Dictionary[String, Dictionary], textures: 
 	out.set_shader_parameter("metal", m.metal)
 	out.set_shader_parameter("cutoff", m.cutoff)
 	if source.map != null:
-		out.set_shader_parameter("albedo_map", textures[int(source.map.image)])
+		out.set_shader_parameter("pixels", source.map.nearest)
+		out.set_shader_parameter("albedo_map", _textures[int(source.map.image)])
 	if source.orm != null:
-		out.set_shader_parameter("orm_map", textures[int(source.orm.image)])
+		out.set_shader_parameter("orm_map", _textures[int(source.orm.image)])
 	if source.normal != null:
-		out.set_shader_parameter("normal_map", textures[int(source.normal.image)])
+		out.set_shader_parameter("relief_on", true)
+		out.set_shader_parameter("normal_map", _textures[int(source.normal.image)])
 		out.set_shader_parameter("normal_scale", source.normal.scale)
-	if part:
+	out.set_shader_parameter("crater_tone", TONES[int(m.ground)] if m.ground != null and int(m.ground) < TONES.size() else TONES[0])
+	if role == Role.PART:
 		out.set_shader_parameter("parts", _parts)
+	if not _of_house.has(house):
+		_of_house[house] = []
+	_of_house[house].append(out)
 	return out
 
 
-## The faces of one section with one surface class. The class is the meta `surface` of the body.
+## House `house` gets its own materials, which can have holes, or again those that all whole houses share: a frame then changes
+## the material half as often.
+func wear_own(house: int, own: bool) -> void:
+	for entry: Array in _wardrobe.get(house, []):
+		var node: MeshInstance3D = entry[0]
+		node.material_override = entry[2] if own else entry[1]
+
+
+## A small part of a section with one surface class: the meta `surface` of the body; `ground` = the kind of the ground (ground.js).
 func _solid(pack: Pack, c: Dictionary) -> void:
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
@@ -137,11 +192,14 @@ func _solid(pack: Pack, c: Dictionary) -> void:
 	var node := CollisionShape3D.new()
 	node.shape = shape
 	var body := StaticBody3D.new()
-	body.name = "solid_%s_%s_%d" % [c.house, c.section, c.surface]
+	body.name = "solid_%d" % solids.size()
+	solids.append(node)
 	body.collision_layer = LAYER_WORLD
 	body.collision_mask = 0
 	body.set_meta("surface", classes[int(c.surface)])
 	body.set_meta("house", int(c.house))
+	if c.ground != null:
+		body.set_meta("ground", int(c.ground))
 	body.add_child(node)
 	add_child(body)
 
@@ -153,6 +211,7 @@ func _build_doors(list: Array) -> void:
 		var d: Dictionary = list[i]
 		var door := Door.new()
 		door.index = i
+		door.title = d.name
 		door.house = int(d.house)
 		door.kind = d.kind
 		door.hatch = d.kind == "hatch" or d.kind == "lift"
@@ -186,11 +245,39 @@ func _write(door: Door) -> void:
 	var at := door.closed.origin
 	_image.set_pixel(door.index, 0, Color(at.x, at.y, at.z, door.angle))
 	_image.set_pixel(door.index, 1, Color(door.axis.x, door.axis.y, door.axis.z, 1.0 if door.gone else 0.0))
+	_image.set_pixel(door.index, 3, Color(0, 0, 0, 0))
+
+
+## The pane `index` is whole or gone.
+func show_pane(index: int, on: bool) -> void:
+	_image.set_pixel(index, 2, Color(0.0 if on else 1.0, 0, 0, 0))
+	_changed = true
+
+
+## The leaf is gone from its frame (a gate that a blast tore off, a door in a hole), or hangs there again.
+func show_leaf(index: int, on: bool) -> void:
+	var door := doors[index]
+	door.gone = not on
+	door.body.collision_layer = LAYER_DOORS if on else 0
+	_write(door)
+	_changed = true
+
+
+## A leaf that a blast tore off flies or lies at `pose` (its frame, not its middle); it hangs again after `show_leaf(index, true)`.
+func place_leaf(index: int, pose: Transform3D) -> void:
+	var door := doors[index]
+	var turned := Quaternion(pose.basis.orthonormalized() * door.closed.basis.inverse())
+	var axis := turned.get_axis() if turned.get_angle() > 0.001 else Vector3.UP
+	var off := pose.origin - door.closed.origin
+	_image.set_pixel(index, 0, Color(door.closed.origin.x, door.closed.origin.y, door.closed.origin.z, turned.get_angle()))
+	_image.set_pixel(index, 1, Color(axis.x, axis.y, axis.z, 0.0))
+	_image.set_pixel(index, 3, Color(off.x, off.y, off.z, 0.0))
+	_changed = true
 
 
 ## The leaf goes to `angle` (rad); `now`: at once, as after a join.
 func turn(index: int, angle: float, now := false) -> void:
-	if index < 0 or index >= doors.size():
+	if index < 0 or index >= doors.size() or doors[index].gone:
 		return
 	var door := doors[index]
 	door.target = angle
@@ -221,6 +308,9 @@ func _swing(door: Door, eye: Vector3) -> float:
 
 
 func _physics_process(delta: float) -> void:
+	if _changed:
+		_changed = false
+		_parts.update(_image)
 	if _moving.is_empty():
 		return
 	for index: int in _moving.keys():

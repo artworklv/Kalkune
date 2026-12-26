@@ -47,7 +47,7 @@ func ask(worker: String, message: Dictionary) -> PackedByteArray:
 	if not OS.has_feature("web"):
 		return PackedByteArray()
 	return await _wait_for(func(done: JavaScriptObject) -> void:
-		JavaScriptBridge.get_interface("kalkune").ask(worker, JSON.stringify(message), done))
+		JavaScriptBridge.get_interface("kalkune").task(worker, JSON.stringify(message), done))
 
 
 ## A mono sound of an Ogg file; null after a fault. `loops` = it goes on from its start.

@@ -60,6 +60,7 @@ func _ready() -> void:
 				menu.progress(0.7 + 0.3 * i / MODULES.size(), "load.world")
 			await node.setup(world)
 	world.built.emit()
+	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
 
