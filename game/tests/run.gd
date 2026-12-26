@@ -8,7 +8,7 @@ var failed := 0
 func _initialize() -> void:
 	await process_frame
 	for file in DirAccess.get_files_at("res://tests"):
-		if not (file.begins_with("test_") and file.ends_with(".gd")):
+		if OS.has_environment("ONLY") and not file.contains(OS.get_environment("ONLY")) or not (file.begins_with("test_") and file.ends_with(".gd")):
 			continue
 		var suite: Object = load("res://tests/" + file).new()
 		suite.set("t", self)

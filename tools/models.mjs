@@ -3,7 +3,7 @@
 //   models.mjs snapshot <web/public of kalkune-16>   copies its files to models/ and writes models.lock.json
 //   models.mjs push                                  uploads what the release does not have
 //   models.mjs pull                                  downloads what is missing and checks each hash
-//   models.mjs native                                build/{flat,scene,site,body,raw} for the editor and the tests
+//   models.mjs native                                build/{flat,scene,site,body,rig,raw} for the editor and the tests
 // A published file never changes: its name in the release has its hash. The small files are one archive.
 import { $ } from 'bun';
 import { createHash } from 'node:crypto';
@@ -14,11 +14,12 @@ import { buildBody } from '../web/src/body.js';
 import { flattenGlb } from '../web/src/flattenGlb.js';
 import { buildSite } from '../web/src/site.js';
 import { unpackGlb } from '../web/src/unpackGlb.js';
+import { buildRig } from '../web/src/zombieRig.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DIR = join(ROOT, 'models'), LOCK = join(ROOT, 'models.lock.json'), REPO = 'edgarMeinart/Kalkune';
 const STREAMED = ['detail', 'water', 'town'];                        // the host serves them
-const SKELETON = /^(chars|anims|zombies_(?!gore))/;
+const SKELETON = /^(chars|anims)_/;
 const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const lock = () => JSON.parse(readFileSync(LOCK, 'utf8'));
 const remote = (name, sha) => name.replace(/(\.tar\.gz|\.glb)$/, `.${sha.slice(0, 16)}$1`);
@@ -66,10 +67,10 @@ async function pull() {
 }
 
 async function native() {
-  const make = { flat: flattenGlb, scene: unpackGlb };
-  const code = Math.max(...['unpackGlb.js', 'flattenGlb.js'].map((n) => statSync(join(ROOT, 'web/src', n)).mtimeMs));
+  const make = { flat: flattenGlb, scene: unpackGlb, rig: buildRig };
+  const code = Math.max(...['unpackGlb.js', 'flattenGlb.js', 'zombieRig.js'].map((n) => statSync(join(ROOT, 'web/src', n)).mtimeMs));
   for (const n of Object.keys(lock().files).filter((f) => f.endsWith('.glb'))) {
-    const how = SKELETON.test(n) ? 'scene' : 'flat', to = join(ROOT, 'build', how, n);
+    const how = /^zombies_(?!gore)/.test(n) ? 'rig' : SKELETON.test(n) ? 'scene' : 'flat', to = join(ROOT, 'build', how, n);
     if (existsSync(to) && statSync(to).mtimeMs > Math.max(code, statSync(join(DIR, n)).mtimeMs)) continue;
     await Bun.write(to, await make[how](await Bun.file(join(DIR, n)).arrayBuffer()));
   }

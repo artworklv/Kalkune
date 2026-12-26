@@ -3,6 +3,7 @@ import { buildBody } from './body.js';
 import { flattenGlb } from './flattenGlb.js';
 import { buildSite } from './site.js';
 import { unpackGlb } from './unpackGlb.js';
+import { buildRig } from './zombieRig.js';
 
 const get = async (url) => {
   const res = await fetch(url);
@@ -13,6 +14,7 @@ const buffer = async (url) => (await get(url)).arrayBuffer();
 const MAKE = {
   flat: async (url) => flattenGlb(await buffer(url)),
   scene: async (url) => unpackGlb(await buffer(url)),
+  rig: async (url) => buildRig(await buffer(url)),
   raw: buffer,
   // `url` = chars_<m or f>.glb: the clips of anims_<m or f>.glb and the looks of chars_meta.json belong to it
   body: async (url) => {

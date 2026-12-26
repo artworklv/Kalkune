@@ -8,7 +8,8 @@ const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", 
 @onready var hint: Label = $Hud/Hint
 
 var world: World
-var _aimed := -1
+var _aimed := -1                    ## the door on the view
+var _other := {}                    ## another thing that key E uses (`usable` of a module)
 
 
 func _ready() -> void:
@@ -50,12 +51,33 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if world == null or not player.active:
 		return
-	_aimed = player.aimed_door()
-	hint.text = "E" if _aimed >= 0 else ""
+	_aim()
+
+
+## What key E uses: the nearest of a door and of the things that the modules find on the view (`usable`).
+func _aim() -> void:
+	var from := player.camera.global_position
+	var to := from - player.camera.global_basis.z * Player.REACH
+	var hit := world.ray(from, to)
+	_aimed = hit.door if hit else -1
+	_other = {}
+	var nearest := from.distance_to(hit.position) if hit else Player.REACH
+	for title in world.modules:
+		var node := world.modules[title]
+		if node.has_method("usable"):
+			var found: Dictionary = node.usable(from, to)
+			if found and found.get("dist", 0.0) <= nearest + 0.1:
+				nearest = found.get("dist", 0.0)
+				_other = found
+				_aimed = -1
+	hint.text = "E  %s" % _other.get("text", "") if _other else "E" if _aimed >= 0 else ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed and player.active:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event.is_action_pressed("use") and _aimed >= 0:
-		world.site.use(_aimed, player.camera.global_position)
+	elif player.active and event.is_action_pressed("use"):
+		if _aimed >= 0:
+			world.site.use(_aimed, player.camera.global_position)
+		elif _other.get("use") is Callable:
+			_other.use.call()

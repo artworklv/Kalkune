@@ -1,0 +1,601 @@
+class_name ZombieBrain
+extends RefCounted
+## One step of a zombie that this page moves (`think` of zombies.js): its mode -> where to go (the way of the worker; far away
+## straight on) -> a move with collision. An attack has a wind-up that the player can see and step out of: the hit counts only
+## if he is still in reach at the moment of the contact.
+
+const Mode := ZombieKinds.Mode
+const Attack := ZombieKinds.Attack
+const GRAVITY := 9.81
+const STEP_UP := 0.95            ## m over the feet: a floor up to here is a step of a stair
+const STUCK_S := 1.4
+const STUCK_M := 0.35
+const HOP_H := 2.35
+const HOP_LEN := 2.4
+const SIGHT := 60.0
+const BASH_S := 0.75             ## s between two blows on a door
+const BASHES := [4, 7]           ## blows until a door gives way
+const SPIT_T := 1.05
+const THINGS := 128              ## layer of the fences and posts of the streets
+const VEHICLES := 16
+
+## The own player as the zombies see him.
+class Prey:
+	var id := 0
+	var alive := false
+	var feet := Vector3.ZERO
+	var yaw := 0.0
+	var eye := 1.4               ## m over the feet: what they must see
+
+signal says(event: Dictionary)                       ## for the server
+signal shows(zombie: Zombie, attack: int)             ## an attack starts
+signal spits(from: Vector3, velocity: Vector3)
+signal wakes(zombie: Zombie, was: int)
+signal breaks(leaf: WayFinder.Leaf, from: Vector3)    ## a door gives way
+
+var prey := Prey.new()
+var all: Dictionary[int, Zombie] = {}
+var ways: WayFinder
+var fed_at := Vector3.ZERO                           ## where the own player died: they eat there …
+var fed_for := 0.0                                   ## … for so many s
+var clock := 0.0
+
+var _world: World
+var _space: PhysicsDirectSpaceState3D
+var _effects: ZombieEffects
+var _ray := PhysicsRayQueryParameters3D.new()
+var _touch := PhysicsShapeQueryParameters3D.new()
+var _capsules: Dictionary[int, CapsuleShape3D] = {}
+var _normal := Vector3.ZERO
+
+
+func _init(world: World, finder: WayFinder, effects: ZombieEffects) -> void:
+	_world = world
+	ways = finder
+	_effects = effects
+	_space = world.get_world_3d().direct_space_state
+	_touch.collision_mask = Site.LAYER_WORLD | Site.LAYER_PANES | VEHICLES | THINGS
+
+
+# ---------------------------------------------------------------- the world
+
+## The m to the first wall along `way` (length 1), at most `most`; its normal goes to `_normal`.
+func reach(from: Vector3, way: Vector3, most: float) -> float:
+	_ray.from = from
+	_ray.to = from + way * most
+	_ray.collision_mask = Site.LAYER_WORLD
+	var hit := _space.intersect_ray(_ray)
+	if hit.is_empty():
+		return most
+	_normal = hit.normal
+	return from.distance_to(hit.position)
+
+
+## The floor under the place, NAN = none.
+func floor_at(at: Vector3, up := 1.0, down := 0.75) -> float:
+	var d := reach(at + Vector3(0, up, 0), Vector3.DOWN, up + down)
+	return at.y + up - d if d < up + down else NAN
+
+
+## A closed door between two places, 1.1 m over the feet.
+func _door_between(a: Vector3, b: Vector3) -> bool:
+	_ray.from = a + Vector3(0, 1.1, 0)
+	_ray.to = Vector3(b.x, a.y + 1.1, b.z)
+	_ray.collision_mask = Site.LAYER_DOORS
+	var hit := _space.intersect_ray(_ray)
+	if hit.is_empty():
+		return false
+	if hit.collider.has_meta("door"):
+		var door := _world.site.doors[hit.collider.get_meta("door")]
+		return not door.gone and not door.hatch and door.target == 0.0 and absf(door.angle) < 0.5
+	var town: Object = hit.collider.get_meta("town_door", null)
+	return town != null and town.target == 0.0 and absf(town.angle) < 0.5
+
+
+func sight(z: Zombie, at: Vector3) -> bool:
+	var from := z.position + Vector3(0, 0.4 if z.crawls() else z.height() * 0.85, 0)
+	var to := at + Vector3(0, prey.eye, 0)
+	var length := from.distance_to(to)
+	return reach(from, from.direction_to(to), length) >= length - 0.35 and not _door_between(z.position, at)
+
+
+# ---------------------------------------------------------------- the step
+
+func think(z: Zombie, h: float) -> void:
+	var hunted := prey.alive and z.own == prey.id
+	var at := prey.feet
+	z.cooldown -= h
+	z.special -= h
+	z.time -= h
+	var d := INF
+	var dy := 0.0
+	if hunted:
+		d = Vector2(at.x - z.position.x, at.z - z.position.z).length()
+		dy = at.y - z.position.y
+		z.look_in -= h
+		if z.look_in <= 0.0:
+			z.look_in = (0.6 if d > 25.0 else 0.2) + randf() * 0.1
+			z.sees = d < SIGHT and sight(z, at)
+	else:
+		z.sees = false
+	var flat := absf(dy) < 1.1
+	match z.mode:
+		Mode.HIDDEN:
+			if z.woke or (d < 6.5 and absf(dy) < 1.6 and z.sees) or (d < 2.2 and flat):
+				wake(z)
+			return
+		Mode.DEAD:
+			# it waits until the player turned away, or stands over it
+			var behind := hunted and cos(prey.yaw - atan2(at.x - z.position.x, at.z - z.position.z)) < 0.55
+			if z.woke or (flat and (d < 1.9 or (d < 5.5 and behind))):
+				wake(z)
+			return
+		Mode.RISE:
+			if z.time <= 0.0:
+				set_mode(z, Mode.WALK)
+			return
+		Mode.STAGGER:
+			z.velocity *= exp(-4.0 * h)
+			_move(z, h)
+			if z.time <= 0.0:
+				set_mode(z, Mode.WALK)
+			return
+		Mode.AIR:
+			_fly(z, h, hunted, d)
+			return
+		Mode.CHARGE:
+			_charge(z, h, hunted, d)
+			return
+	if z.attack:
+		_strike(z, h, hunted, d, dy)
+		return
+	if not hunted:
+		_idle(z, h)
+		return
+
+	# ---- what now
+	var length: float = z.kind.reach * (0.85 if z.crawls() and not z.kind.has("low") else 1.0)
+	if z.sees and flat and d < length * 0.88 and z.cooldown <= 0.0:
+		attack(z)
+		return
+	if (_boss(z, at, d) if z.boss() else _special(z, at, d, flat)):
+		return
+	_walk(z, h, at, d, dy, length)
+
+
+func _idle(z: Zombie, h: float) -> void:
+	# those near the dead player eat, the others wait
+	var eats := fed_for > 0.0 and not z.boss() and not z.crawls() and z.k != ZombieKinds.FAT and Vector2(fed_at.x - z.position.x, fed_at.z - z.position.z).length() < 2.6
+	if eats:
+		_turn(z, _yaw_to(z.position, fed_at), h, 3.0)
+	set_mode(z, Mode.EAT if eats else Mode.IDLE)
+	z.velocity = Vector3.ZERO
+
+
+static func _yaw_to(from: Vector3, to: Vector3) -> float:
+	return atan2(-(to.x - from.x), -(to.z - from.z))
+
+
+func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float) -> void:
+	var speed: float = z.kind.speed * z.pace
+	var run: bool = z.kind.has("run")
+	if z.rage and z.kind.has("rage"):
+		speed = z.kind.rage
+		run = true
+	if z.crawls():
+		speed = minf(1.0, z.kind.speed) * z.pace
+		run = false
+	# far away in the fields they hurry: the first contact comes in about 30 s
+	if d > 32.0 and not z.kind.has("run") and not z.boss():
+		speed *= 2.0 if z.crawls() else 2.1
+	var to := at
+	var free := true               # no way: straight on, round what is in front
+	if z.sees and d < 7.0 and absf(dy) < 0.8:
+		free = false
+		# near the victim: not into him
+		if d < length * 0.6:
+			speed = 0.0
+	else:
+		var i := _next_place(z)
+		if i >= 0:
+			free = false
+			var leaf: WayFinder.Leaf = ways.leaves.get(int(z.way[i + 3]))
+			if leaf and WayFinder.shut(leaf, _world.site) and _beat(z, h, leaf):
+				return
+			to = Vector3(z.way[i], z.way[i + 1], z.way[i + 2])
+	if z.k == ZombieKinds.SIREN and not z.rage:
+		speed = z.kind.speed * 0.6 if d > 25.0 else 0.5       # she weeps and comes slowly, until somebody disturbs her
+	z.blows = 0
+	var face := Vector3(to.x - z.position.x, 0, to.z - z.position.z)
+	if free:
+		face = _feel(z, face)
+	face = face.normalized()
+	if z.side_time > 0.0:
+		z.side_time -= h
+		face = face.rotated(Vector3.UP, z.side * 1.1)
+	face = _apart(z, face)
+	if _effects.water_over(z.position) > 0.5:
+		speed *= 0.55
+	_turn(z, atan2(-face.x, -face.z), h, 7.0 if run else 4.0)
+	# they walk where they look: a body does not slide sideways
+	var ahead := Vector3(-sin(z.yaw), 0, -cos(z.yaw))
+	z.velocity = z.velocity.lerp(ahead * speed * maxf(0.15, ahead.dot(face)), 1.0 - exp(-(5.0 if run else 8.0) * h))
+	set_mode(z, Mode.IDLE if speed < 0.05 else Mode.CRAWL if z.crawls() else Mode.RUN if run else Mode.WALK)
+	_move(z, h)
+	_look_stuck(z, h, speed, at)
+
+
+## The present place of the way: the first number of it in `z.way`, −1 = no way.
+func _next_place(z: Zombie) -> int:
+	while 5 * z.way_at + 4 < z.way.size():
+		var i := 5 * z.way_at
+		if Vector2(z.way[i] - z.position.x, z.way[i + 2] - z.position.z).length() > 0.45 or absf(z.way[i + 1] - z.position.y) > 1.0:
+			return i
+		var leaf: WayFinder.Leaf = ways.leaves.get(int(z.way[i + 3]))
+		if leaf and WayFinder.shut(leaf, _world.site):
+			return i
+		z.way_at += 1
+	return -1
+
+
+func _turn(z: Zombie, yaw: float, h: float, rate: float) -> void:
+	z.yaw = wrapf(z.yaw + clampf(wrapf(yaw - z.yaw, -PI, PI), -rate * h, rate * h), -PI, PI)
+
+
+## The others push: a crowd stays wide.
+func _apart(z: Zombie, way: Vector3) -> Vector3:
+	var push := Vector3.ZERO
+	var wide: float = z.kind.r + 0.35
+	for id in all:
+		var o := all[id]
+		var dx := z.position.x - o.position.x
+		if dx > 1.5 or dx < -1.5 or o == z or o.mode == Mode.DEAD:
+			continue
+		var dz := z.position.z - o.position.z
+		var r: float = wide + o.kind.r
+		var s := dx * dx + dz * dz
+		if s >= r * r or absf(z.position.y - o.position.y) > 1.5:
+			continue
+		var l := maxf(sqrt(s), 0.01)
+		push += Vector3(dx, 0, dz) * ((r - l) / (r * l))
+	return way if push == Vector3.ZERO else (way + push * 1.6).normalized()
+
+
+## Without a way (far away): straight on, and round what is in front. A side holds for some time: no zigzag.
+func _feel(z: Zombie, way: Vector3) -> Vector3:
+	way = way.normalized()
+	if z.side_time > 0.0:
+		return way
+	# a horde comes as a front, not in one line
+	way = way.rotated(Vector3.UP, 0.22 * sin(clock * 0.31 + z.id * 1.7))
+	var from := z.position + Vector3(0, 0.9, 0)
+	if reach(from, way, 1.8) >= 1.8:
+		return way
+	var best := 0.0
+	var far := 0.0
+	for s: float in [0.6, -0.6, 1.2, -1.2, 1.7, -1.7]:
+		var free := reach(from, way.rotated(Vector3.UP, s), 5.0) - absf(s)
+		if free > far:
+			far = free
+			best = s
+	z.side = best / 1.1
+	z.side_time = randf_range(0.6, 1.3)
+	return way
+
+
+func _capsule_of(z: Zombie) -> CapsuleShape3D:
+	var low := z.crawls()
+	var key := z.k + (100 if low else 0)
+	if not _capsules.has(key):
+		var c := CapsuleShape3D.new()
+		c.radius = minf(z.kind.r, 0.34)
+		var top := 0.75 if low else minf(z.height(), 1.9)
+		c.height = maxf(top - (0.2 if low else 0.4), 2.0 * c.radius + 0.02)
+		_capsules[key] = c
+	return _capsules[key]
+
+
+func _move(z: Zombie, h: float) -> void:
+	var p := z.position + Vector3(z.velocity.x, 0, z.velocity.z) * h
+	var shape := _capsule_of(z)
+	_touch.shape = shape
+	for n in 2:
+		_touch.transform.origin = p + Vector3(0, (0.2 if z.crawls() else 0.4) + shape.height / 2.0, 0)
+		var points := _space.collide_shape(_touch, 8)
+		var push := Vector3.ZERO
+		for i in range(0, points.size(), 2):
+			var by := points[i + 1] - points[i]
+			if by.y > 0.7 * by.length():
+				continue               # a floor: `_fall` has it
+			by.y = 0.0
+			# the pushes of two walls add up, those of one wall do not
+			var along := push.dot(by.normalized())
+			if along < by.length():
+				push += by.normalized() * (by.length() - maxf(along, 0.0))
+		if push.length_squared() < 1e-8:
+			break
+		p += push.limit_length(0.4)
+	z.position = p
+	_fall(z, h)
+
+
+func _fall(z: Zombie, h: float) -> void:
+	var f := floor_at(z.position, STEP_UP, 6.0)
+	if is_nan(f):
+		return
+	if f > z.position.y - 0.45 and z.fall <= 0.0:
+		z.position.y += clampf(f - z.position.y, -5.0 * h, 4.0 * h)
+		z.fall = 0.0
+		return
+	z.fall -= GRAVITY * h
+	z.position.y = maxf(f, z.position.y + z.fall * h)
+	if z.position.y == f:
+		if z.fall < -5.0 and not z.boss():
+			stagger(z, 0.9)
+		z.fall = 0.0
+
+
+func _look_stuck(z: Zombie, h: float, speed: float, at: Vector3) -> void:
+	z.stuck.t += h
+	if z.stuck.t < STUCK_S:
+		return
+	var gone := Vector2(z.position.x - z.stuck.x, z.position.z - z.stuck.z).length()
+	z.stuck = {"x": z.position.x, "z": z.position.z, "t": 0.0}
+	if gone > STUCK_M or speed < 0.3:
+		return
+	# over a fence, a sill, the balustrade of a balcony
+	var way := Vector3(at.x - z.position.x, 0, at.z - z.position.z).normalized()
+	# a brute goes through it first; what he cannot break he climbs over, as the others
+	if z.k == ZombieKinds.BRUTE and z.special < 14.0 and not z.rammed:
+		z.rammed = true
+		_ram(z, way, 1.6)
+		return
+	z.rammed = false
+	if not z.crawls():
+		for by: float in [0.0, 0.5, -0.5]:
+			var side := way.rotated(Vector3.UP, by)
+			var top := z.position + Vector3(0, HOP_H, 0)
+			if reach(top, Vector3.UP, 0.4) < 0.4 or reach(top, side, HOP_LEN) < HOP_LEN:
+				continue
+			var to := z.position + side * HOP_LEN
+			var f := floor_at(to, HOP_H, 2.5)
+			if is_nan(f) or f > z.position.y + 1.9:
+				continue
+			z.hop = {"a": z.position, "b": Vector3(to.x, f, to.z), "t": 0.0, "dur": 0.95, "up": maxf(1.5, f - z.position.y + 0.6), "hit": true}
+			z.yaw = atan2(-side.x, -side.z)
+			set_mode(z, Mode.AIR)
+			return
+	z.side = 1.0 if randf() < 0.5 else -1.0
+	z.side_time = randf_range(0.7, 1.4)
+
+
+## The leap: over a fence, or at the throat of the player (`hit` = false: it can still hit).
+func _fly(z: Zombie, h: float, hunted: bool, d: float) -> void:
+	if z.hop.is_empty():
+		set_mode(z, Mode.WALK)
+		return
+	z.hop.t += h / z.hop.dur
+	var k := minf(1.0, z.hop.t)
+	var from: Vector3 = z.hop.a
+	z.position = from.lerp(z.hop.b, k)
+	z.position.y += 4.0 * z.hop.up * k * (1.0 - k)
+	if not z.hop.hit and hunted and d < 1.25 and absf(prey.feet.y - z.position.y) < 1.4:
+		z.hop.hit = true
+		says.emit({"t": "zhit", "z": z.id, "id": z.own, "a": Attack.LEAP})
+	if k < 1.0:
+		return
+	z.hop = {}
+	z.velocity = Vector3.ZERO
+	set_mode(z, Mode.WALK)
+	if z.body and z.body.has("LeapLand"):
+		z.body.play("LeapLand", 1.0, 0.05)
+	z.cooldown = maxf(z.cooldown, 0.5)
+
+
+## Blows on a closed door. False = too far from it.
+func _beat(z: Zombie, h: float, leaf: WayFinder.Leaf) -> bool:
+	if Vector2(leaf.middle.x - z.position.x, leaf.middle.z - z.position.z).length() > 1.15 + z.kind.r:
+		return false
+	z.velocity = Vector3.ZERO
+	_turn(z, _yaw_to(z.position, leaf.middle), h, 6.0)
+	_fall(z, h)
+	set_mode(z, Mode.BASH)
+	z.blow_in -= h
+	if z.blow_in > 0.0:
+		return true
+	z.blow_in = BASH_S * randf_range(0.8, 1.3)
+	if z.blows == 0:
+		z.need = roundi(randf_range(BASHES[0], BASHES[1]))
+	z.blows += 9 if z.boss() else 1
+	leaf.beaten += 9 if z.boss() else 1
+	if leaf.beaten < z.need:
+		return true
+	leaf.beaten = 0
+	z.blows = 0
+	breaks.emit(leaf, z.position)
+	return true
+
+
+# ---------------------------------------------------------------- attacks
+
+func attack(z: Zombie, clip := "") -> void:
+	if clip.is_empty():
+		clip = _attack_clip(z)
+	var info := clip_info(z, clip)
+	var rate: float = z.kind.get("rate", 1.0)
+	z.attack = {"clip": clip, "a": ZombieKinds.ATTACKS[clip], "hit": info.hit / rate, "dur": info.dur / rate, "t": 0.0, "done": false}
+	z.cooldown = maxf(z.kind.cd, z.attack.dur)
+	shows.emit(z, z.attack.a)
+	says.emit({"t": "zatk", "z": z.id, "a": z.attack.a})
+
+
+func _attack_clip(z: Zombie) -> String:
+	if z.crawls():
+		return "CrawlAttack"
+	var can: Array = z.kind.attacks.filter(func(c: String) -> bool:
+		return not (z.lost & ZombieKinds.ARM_R and c in ["AttackR", "AttackBoth"]) and not (z.lost & ZombieKinds.ARM_L and c in ["AttackL", "AttackBoth"]))
+	return can.pick_random() if can else "Bite"
+
+
+## {dur, hit} of a clip, also while the models are not here.
+func clip_info(z: Zombie, clip: String) -> Dictionary:
+	var info := z.body.info(clip) if z.body else {}
+	return {"dur": info.get("dur", 1.1), "hit": info.get("hit", 0.5)}
+
+
+func _strike(z: Zombie, h: float, hunted: bool, d: float, dy: float) -> void:
+	var a := z.attack
+	a.t += h
+	if hunted:
+		# until the blow it follows the player; then the way of the arm is fixed
+		if a.t < a.hit * 0.8:
+			_turn(z, _yaw_to(z.position, prey.feet), h, 1.8 if z.boss() else 4.0)
+		var go: float = z.kind.speed * (0.45 if z.kind.has("run") else 0.6) if a.t < a.hit and d > z.kind.reach * 0.55 else 0.0
+		z.velocity = Vector3(-sin(z.yaw), 0, -cos(z.yaw)) * go
+	else:
+		z.velocity = Vector3.ZERO
+	_move(z, h)
+	if not a.done and a.t >= a.hit:
+		a.done = true
+		if hunted and not a.a in [Attack.SCREAM, Attack.ROAR, Attack.SPIT]:
+			var front := cos(z.yaw - _yaw_to(z.position, prey.feet))
+			var wide: bool = a.a == Attack.SLAM       # the ground shakes: the slam reaches all round
+			if d < z.kind.reach + (1.2 if wide else 0.15) and absf(dy) < (1.2 if wide else 1.6) and (wide or front > 0.45) and sight(z, prey.feet):
+				says.emit({"t": "zhit", "z": z.id, "id": z.own, "a": a.a})
+		if a.a == Attack.SPIT and hunted:
+			_spit(z)
+	if a.t >= a.dur:
+		z.attack = {}
+		set_mode(z, Mode.WALK)
+		if a.has("then"):
+			a.then.call()
+
+
+func _special(z: Zombie, at: Vector3, d: float, flat: bool) -> bool:
+	if z.kind.has("leap") and z.sees and flat and d > 2.8 and d < 6.5 and z.special <= 0.0:
+		z.special = randf_range(4.0, 7.0)
+		_leap(z, at, d)
+		return true
+	if z.kind.has("scream") and z.sees and d < 24.0 and z.special <= 0.0:
+		z.special = z.kind.scream + randf_range(0.0, 3.0)
+		attack(z, "Scream")
+		return true
+	return false
+
+
+func _leap(z: Zombie, at: Vector3, d: float) -> void:
+	var k := maxf(0.0, (d - 0.7) / d)
+	z.hop = {"a": z.position, "b": Vector3(lerpf(z.position.x, at.x, k), at.y, lerpf(z.position.z, at.z, k)), "t": 0.0, "dur": 0.35 + d * 0.05, "up": 0.55, "hit": false}
+	z.yaw = _yaw_to(z.position, at)
+	shows.emit(z, Attack.LEAP)
+	says.emit({"t": "zatk", "z": z.id, "a": Attack.LEAP})
+	set_mode(z, Mode.AIR)
+
+
+# ---------------------------------------------------------------- the bosses
+
+func _boss(z: Zombie, at: Vector3, d: float) -> bool:
+	if z.special > 0.0:
+		return false
+	var way := Vector3(at.x - z.position.x, 0, at.z - z.position.z).normalized()
+	match z.k:
+		ZombieKinds.BRUTE:
+			if z.sees and d > 6.0 and d < 26.0 and absf(at.y - z.position.y) < 2.5:      # the roar, then straight on
+				z.special = randf_range(8.0, 12.0)
+				attack(z, "Roar")
+				z.attack.then = func() -> void:
+					_ram(z, Vector3(prey.feet.x - z.position.x, 0, prey.feet.z - z.position.z).normalized(), 2.6)
+				return true
+			if not z.sees and d < 14.0:      # he hears the player behind a wall: he comes through it
+				z.special = randf_range(9.0, 14.0)
+				_ram(z, way, 1.6)
+				return true
+		ZombieKinds.SIREN:
+			if not z.rage:
+				if d < 9.0 and z.sees:
+					enrage(z)
+				return z.rage
+			if z.sees and d < 28.0:
+				z.special = z.kind.scream + randf_range(-3.0, 3.0)
+				attack(z, "Scream")
+				return true
+		ZombieKinds.GLUTTON:
+			if z.sees and d > 4.0 and d < 24.0:
+				z.special = z.kind.spit + randf_range(0.0, 2.5)
+				attack(z, "Spit")
+				return true
+	return false
+
+
+func _ram(z: Zombie, way: Vector3, s: float) -> void:
+	z.course = way
+	z.yaw = atan2(-way.x, -way.z)
+	z.time = s
+	z.hit_one = false
+	set_mode(z, Mode.CHARGE)
+
+
+func enrage(z: Zombie) -> void:
+	z.rage = true
+	z.special = z.kind.scream
+	attack(z, "Scream")
+
+
+func _charge(z: Zombie, h: float, hunted: bool, d: float) -> void:
+	# he turns only a little: a step aside saves
+	if hunted:
+		_turn(z, _yaw_to(z.position, prey.feet), h, 0.45)
+	z.course = Vector3(-sin(z.yaw), 0, -cos(z.yaw))
+	z.velocity = z.course * z.kind.charge
+	if hunted and not z.hit_one and d < 1.9 and absf(prey.feet.y - z.position.y) < 1.8:
+		z.hit_one = true
+		says.emit({"t": "zhit", "z": z.id, "id": z.own, "a": Attack.SLAM})
+	var from := z.position + Vector3(0, 1.2, 0)
+	var wall := reach(from, z.course, 1.4)
+	if wall < 1.4 and _normal.y < 0.5:
+		says.emit({"t": "zsmash", "z": z.id, "p": rounded(from + z.course * wall)})
+		stagger(z, 1.7)
+		return
+	_move(z, h)
+	if z.time <= 0.0:
+		stagger(z, 0.8)
+
+
+static func rounded(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
+
+
+func _spit(z: Zombie) -> void:
+	var from := z.body.joint("head") if z.body else z.position + Vector3(0, 1.9, 0)
+	var v := (prey.feet + Vector3(0, 0.2, 0) - from) / SPIT_T
+	v.y += GRAVITY * SPIT_T / 2.0
+	says.emit({"t": "zspit", "z": z.id, "o": rounded(from), "d": rounded(v)})
+	spits.emit(from, v)
+
+
+# ---------------------------------------------------------------- states
+
+func set_mode(z: Zombie, to: int) -> void:
+	if z.mode == to:
+		return
+	z.mode = to
+	if to == Mode.WALK or to == Mode.IDLE:
+		z.attack = {}
+
+
+func stagger(z: Zombie, s: float) -> void:
+	z.attack = {}
+	z.hop = {}
+	z.time = s
+	z.velocity *= 0.3
+	set_mode(z, Mode.STAGGER)
+
+
+func wake(z: Zombie) -> void:
+	var was := z.mode
+	z.woke = false
+	says.emit({"t": "zwake", "z": z.id})
+	z.time = clip_info(z, "GetUpBack").dur if was == Mode.DEAD else 0.35
+	z.special = 0.0       # a lurker leaps at once
+	set_mode(z, Mode.RISE)
+	wakes.emit(z, was)

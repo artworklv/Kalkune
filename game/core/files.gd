@@ -5,6 +5,7 @@ const FLAT := "flat"      ## for Glb: static models
 const SCENE := "scene"    ## for GLTFDocument: skeletons and clips
 const SITE := "site"      ## the site as a Pack; the path is the directory of the models
 const BODY := "body"      ## a character: skeleton and meshes for GLTFDocument, clips as key arrays (web/src/body.js)
+const RIG := "rig"        ## a skeleton of the zombies: skins, clips as a texture of bone matrices (web/src/zombieRig.js)
 const RAW := "raw"
 
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
@@ -20,6 +21,10 @@ func fetch(path: String, how := RAW) -> PackedByteArray:
 		if not FileAccess.file_exists(local):
 			push_error("files: no %s (tools/models.mjs pull)" % local)
 		return FileAccess.get_file_as_bytes(local)
+	return await _wait_for(func(done: JavaScriptObject) -> void: JavaScriptBridge.get_interface("kalkune").load(path, how, done))
+
+
+func _wait_for(start: Callable) -> PackedByteArray:
 	_next += 1
 	var id := _next
 	_callbacks[id] = JavaScriptBridge.create_callback(func(args: Array) -> void:
@@ -29,13 +34,21 @@ func fetch(path: String, how := RAW) -> PackedByteArray:
 		else:
 			bytes = JavaScriptBridge.js_buffer_to_packed_byte_array(args[0])
 		_arrived.emit.call_deferred(id, bytes))
-	JavaScriptBridge.get_interface("kalkune").load(path, how, _callbacks[id])
+	start.call(_callbacks[id])
 	while true:
 		var got: Array = await _arrived
 		if got[0] == id:
 			_callbacks.erase(id)
 			return got[1]
 	return PackedByteArray()
+
+
+## The answer of a worker file with its own state (loader.js `call`); empty after a fault and outside of a page.
+func ask(worker: String, message: Dictionary) -> PackedByteArray:
+	if not OS.has_feature("web"):
+		return PackedByteArray()
+	return await _wait_for(func(done: JavaScriptObject) -> void:
+		JavaScriptBridge.get_interface("kalkune").ask(worker, JSON.stringify(message), done))
 
 
 func json(path: String) -> Variant:

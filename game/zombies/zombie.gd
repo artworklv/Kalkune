@@ -1,0 +1,91 @@
+class_name Zombie
+extends RefCounted
+## What this page knows of one zombie of the server.
+
+var id: int
+var k: int                           ## its kind
+var kind: Dictionary                 ## ZombieKinds.KINDS[k]
+var look: int                        ## the random number of the server
+var position: Vector3                ## of the simulation (own) …
+var draw: Vector3                    ## … and on the screen
+var yaw := 0.0
+var velocity := Vector3.ZERO
+var hp: float
+var most: float
+var lost := 0
+var own: int                         ## the player whose page moves it
+var how: int
+var mode := ZombieKinds.Mode.WALK
+var shown := -1                      ## the mode whose clips run
+var body: ZombieBody
+var track := Track.new()
+var way := PackedFloat32Array()      ## the next places to the player, 5 numbers each: x, y, z, door or −1, m that are left
+var way_at := 0
+var rage := false
+
+# the simulation (brain.gd)
+var time := 0.0                      ## s of the present mode
+var wait := 0.0                      ## s that no step used yet
+var fall := 0.0
+var cooldown := 0.0
+var special := 0.0
+var attack := {}                     ## {clip, a, hit, dur, t, done, then}
+var sees := false
+var look_in := 0.0
+var stuck := {"x": 0.0, "z": 0.0, "t": 0.0}
+var side := 0.0
+var side_time := 0.0
+var blows := 0
+var blow_in := 0.0
+var need := 0
+var hop := {}                        ## {a, b, t, dur, up, hit}
+var course := Vector3.ZERO           ## of a charge
+var hit_one := false
+var rammed := false
+var walk: String
+var pace := 1.0
+var woke := false
+var fresh := true
+
+# the sounds
+var voice_in := 0.0
+var walked := 0.0
+var knock_in := 0.0
+
+
+func _init(e: Dictionary) -> void:
+	id = int(e.id)
+	k = int(e.k)
+	kind = ZombieKinds.KINDS[k]
+	look = int(e.v)
+	position = Vector3(e.p[0], e.p[1], e.p[2])
+	draw = position
+	yaw = e.yaw
+	hp = e.hp
+	most = e.max
+	lost = int(e.get("lost", 0))
+	own = int(e.own)
+	how = int(e.how)
+	mode = [ZombieKinds.Mode.WALK, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.HIDDEN][how]
+	walk = kind.walk.pick_random()
+	pace = randf_range(0.88, 1.12)
+	wait = randf() / 30.0
+	cooldown = randf_range(0.0, 0.5)
+	look_in = randf() * 0.2
+	special = randf_range(3.0, 7.0)
+	voice_in = randf_range(0.5, 6.0)
+	stuck.x = position.x
+	stuck.z = position.z
+	track.reset(position, yaw)
+
+
+func crawls() -> bool:
+	return kind.has("low") or lost & ZombieKinds.LEGS != 0
+
+
+func boss() -> bool:
+	return kind.has("boss")
+
+
+func height() -> float:
+	return kind.h

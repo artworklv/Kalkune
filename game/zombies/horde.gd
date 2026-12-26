@@ -1,0 +1,441 @@
+class_name ZombieHorde
+extends Node3D
+## The bodies of the zombies: their models, the drawing, the dead, the torn parts that fly (zombieActors.js).
+##
+## The graphics card moves the skin. All bodies of one look at one level of detail are one MultiMesh; a body is a row of the
+## texture `state` (skin.gdshaderinc): which frames of which clips, what is torn off, the wounds. Here a body costs its clock.
+
+const ROWS := 160
+const LEVELS := [9.0, 24.0]            ## m: from here the level 1, 2
+const FAR := 220.0                     ## m: farther a body is 2 pixels in the fog
+const SHADOW := 28.0
+const LIVE_RAGDOLLS := 6
+const CORPSES := 16
+const CORPSE_S := 40.0
+const SINK_S := 4.0
+const FALL_FAR := 110.0                ## m: farther away the dead lie down without physics
+const GIBS := 48
+const GIB_OF := ["gib_head", "gib_arm", "gib_arm", "gib_leg", "gib_leg"]
+const BOUNDS := AABB(Vector3(-4000, -200, -4000), Vector3(8000, 600, 8000))
+
+class Gib:
+	var node: MeshInstance3D
+	var velocity: Vector3
+	var turn: Vector3
+	var age := 0.0
+	var floor_y := 0.0
+	var still := false
+
+class Crowd:
+	var node: MultiMeshInstance3D
+	var data := PackedFloat32Array()
+	var count := 0
+
+var ready_to_draw := false
+var bodies: Array[ZombieBody] = []
+var corpses: Array[ZombieBody] = []
+var gibs: Array[Gib] = []
+var shadows := false
+var zoom := 1.0                        ## of the sight: the levels follow distance / zoom
+
+var _effects: ZombieEffects
+var _rigs: Dictionary[String, ZombieRig] = {}
+var _by_kind: Dictionary[String, Array] = {}
+var _gore: Dictionary[String, Mesh] = {}
+var _crowds: Dictionary[String, Crowd] = {}
+var _rows: Array[int] = []             ## the free rows
+var _state := PackedFloat32Array()
+var _texture: ImageTexture
+var _image: Image
+var _loading := false
+var _free_gibs: Array[Gib] = []
+var _eye := Vector3.ZERO
+var _planes: Array[Plane] = []
+
+
+func _init(effects: ZombieEffects) -> void:
+	name = "Horde"
+	_effects = effects
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_state.resize(4 * ZombieRig.STATE * ROWS)
+	for i in ROWS:
+		_rows.append(ROWS - 1 - i)
+	_image = Image.create_empty(ZombieRig.STATE, ROWS, false, Image.FORMAT_RGBAF)
+	_texture = ImageTexture.create_from_image(_image)
+
+
+## Loads the models in the background: a rig after the other, a mesh or a picture in a frame.
+func load_models() -> void:
+	if _loading:
+		return
+	_loading = true
+	var meta: Dictionary = await Files.json("models/zombies_meta.json")
+	var gore := Glb.open(await Files.fetch("models/zombies_gore.glb", Files.FLAT))
+	if gore == null:
+		push_error("zombies: zombies_gore.glb did not load")
+		return
+	var flesh := _flesh(gore)
+	for n: Dictionary in gore.nodes:
+		if n.has("mesh"):
+			var mesh := gore.mesh(int(n.mesh)).duplicate() as ArrayMesh
+			for s in mesh.get_surface_count():
+				mesh.surface_set_material(s, flesh)
+			_gore[n.name] = mesh
+	var names: Array[String] = []
+	for l: Dictionary in meta.looks:
+		if not l.rig in names:
+			names.append(l.rig)
+	for title in names:
+		var pack := Pack.open(await Files.fetch("models/zombies_%s.glb" % title, Files.RIG))
+		if pack == null:
+			push_error("zombies: zombies_%s.glb did not load" % title)
+			return
+		var rig := ZombieRig.new()
+		await rig.build(get_tree(), pack, meta.clips[title], _texture)
+		for p: String in ["albedo_map", "orm_map"]:
+			rig.stumps.set_shader_parameter(p, flesh.get_shader_parameter(p))
+		_rigs[title] = rig
+		await _warm_up(title, meta.looks)
+	for l: Dictionary in meta.looks:
+		for k: String in l.kinds:
+			if not _by_kind.has(k):
+				_by_kind[k] = []
+			_by_kind[k].append(l)
+	for k in ZombieKinds.KINDS:
+		if not _by_kind.has(k.id):
+			push_error("zombies: no look for %s" % k.id)
+			return
+	ready_to_draw = true
+
+
+func _flesh(gore: Glb) -> ShaderMaterial:
+	var from := gore.material(0)
+	var out := ShaderMaterial.new()
+	out.shader = preload("res://zombies/gore.gdshader")
+	out.set_shader_parameter("albedo_map", from.albedo_texture)
+	out.set_shader_parameter("orm_map", from.roughness_texture)
+	out.set_shader_parameter("normal_map", from.normal_texture)
+	return out
+
+
+## The driver makes a program at its first picture: a body of the first look stands far before the camera for 2 frames.
+func _warm_up(rig: String, looks: Array) -> void:
+	for l: Dictionary in looks:
+		if l.rig != rig:
+			continue
+		var body := ZombieBody.new(0, l, _rigs[rig])
+		_place(body)
+		body.loop("Idle1")
+		body.lost = ZombieKinds.HEAD
+		var camera := get_viewport().get_camera_3d()
+		if camera:
+			body.position = camera.global_transform * Vector3(0, -1, -60)
+		for i in 2:
+			body.level = i
+			body.visible = true
+			_draw()
+			await get_tree().process_frame
+		dispose(body)
+		if rig != "avg":
+			break
+
+
+func _place(body: ZombieBody) -> void:
+	body.row = _rows.pop_back()
+	bodies.append(body)
+	body.write_wounds(_state)
+
+
+## A new body of the kind `kind`; `v` = the random number of the server for the look. null while the models load, or when too many are there.
+func create(kind: int, v: int) -> ZombieBody:
+	if not ready_to_draw or _rows.is_empty():
+		return null
+	var list: Array = _by_kind[ZombieKinds.KINDS[kind].id]
+	var l: Dictionary = list[v % list.size()]
+	var body := ZombieBody.new(kind, l, _rigs[l.rig])
+	_place(body)
+	return body
+
+
+func dispose(body: ZombieBody) -> void:
+	if not body in bodies:
+		return
+	if body.ragdoll:
+		body.ragdoll.queue_free()
+		body.ragdoll = null
+	bodies.erase(body)
+	corpses.erase(body)
+	_rows.append(body.row)
+
+
+func clear() -> void:
+	for body in bodies.duplicate():
+		dispose(body)
+	for g in gibs:
+		g.node.visible = false
+	_free_gibs.append_array(gibs)
+	gibs.clear()
+
+
+# ---------------------------------------------------------------- the frame
+
+## Once in a frame, before the bodies move: the view.
+func begin(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		_eye = camera.global_position
+		_planes = camera.get_frustum()
+		zoom = maxf(1.0, tan(deg_to_rad(37.5)) / tan(deg_to_rad(camera.fov) / 2.0))
+	_move_gibs(delta)
+	for i in range(corpses.size() - 1, -1, -1):
+		_lie(corpses[i], delta)
+
+
+func _seen(middle: Vector3, radius: float) -> bool:
+	for p in _planes:
+		if p.distance_to(middle) > radius:
+			return false
+	return true
+
+
+## The body stands at `at` in this frame.
+func move(body: ZombieBody, delta: float, at: Vector3, yaw: float) -> void:
+	body.position = at
+	body.yaw = yaw
+	var middle := at + Vector3(0, float(body.look.h) / 2.0, 0)
+	var d := middle.distance_to(_eye)
+	var near := d / zoom
+	body.visible = near < FAR and (d < 14.0 or _seen(middle, float(body.look.h) * 0.85))
+	body.skip += delta
+	if body.visible:
+		_set_level(body, near)
+	if body.skip < ((0.0 if near < 25.0 else 0.05 if near < 60.0 else 0.1) if body.visible else 0.5):
+		return
+	body.advance(body.skip)
+	body.skip = 0.0
+	if body.visible:
+		body.write(_state)
+
+
+func _set_level(body: ZombieBody, d: float) -> void:
+	body.level = 0 if d < LEVELS[0] else 1 if d < LEVELS[1] else 2
+
+
+## Draws the bodies as they are now: after all moves of the frame.
+func finish() -> void:
+	_draw()
+
+
+func _draw() -> void:
+	for key in _crowds:
+		_crowds[key].count = 0
+	for body in bodies:
+		if not body.visible:
+			continue
+		var at := body.transform()
+		var title := "%s_%d" % [body.look.id, body.level]
+		_put(title, body.rig.looks[body.look.id][body.level], null, at, body.row, 0.0, 0.0)
+		if body.lost and body.level < 2:
+			for cut in ZombieRig.CUTS.size():
+				if body.lost >> cut & 1:
+					_put("stump_" + body.look.rig, _gore.get("stump"), body.rig.stumps, at, body.row, cut, ZombieRig.STUMPS[cut] * body.size)
+	for key in _crowds:
+		var c := _crowds[key]
+		var m := c.node.multimesh
+		c.node.visible = c.count > 0
+		if c.count == 0:
+			continue
+		if m.instance_count * 16 != c.data.size():
+			m.instance_count = c.data.size() / 16
+		m.visible_instance_count = c.count
+		m.buffer = c.data
+		c.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and not key.ends_with("_2") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_image.set_data(ZombieRig.STATE, ROWS, false, Image.FORMAT_RGBAF, _state.to_byte_array())
+	_texture.update(_image)
+
+
+func _put(key: String, mesh: Mesh, material: Material, at: Transform3D, row: int, x: float, y: float) -> void:
+	var c: Crowd = _crowds.get(key)
+	if c == null:
+		if mesh == null:
+			return
+		c = Crowd.new()
+		c.node = MultiMeshInstance3D.new()
+		c.node.name = key
+		c.node.multimesh = MultiMesh.new()
+		c.node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		c.node.multimesh.use_custom_data = true
+		c.node.multimesh.custom_aabb = BOUNDS
+		c.node.multimesh.mesh = mesh
+		c.node.material_override = material
+		add_child(c.node)
+		_crowds[key] = c
+	var i := 16 * c.count
+	c.count += 1
+	if c.data.size() < i + 16:
+		c.data.resize(maxi(4 * 16, 2 * c.data.size()))
+	var d := c.data
+	var b := at.basis
+	d[i] = b.x.x
+	d[i + 1] = b.y.x
+	d[i + 2] = b.z.x
+	d[i + 3] = at.origin.x
+	d[i + 4] = b.x.y
+	d[i + 5] = b.y.y
+	d[i + 6] = b.z.y
+	d[i + 7] = at.origin.y
+	d[i + 8] = b.x.z
+	d[i + 9] = b.y.z
+	d[i + 10] = b.z.z
+	d[i + 11] = at.origin.z
+	d[i + 12] = row
+	d[i + 13] = x
+	d[i + 14] = y
+
+
+# ---------------------------------------------------------------- the damage
+
+func wound(body: ZombieBody, at: Vector3, part: String, r := 0.05) -> void:
+	body.wound(at, part, r)
+	body.write_wounds(_state)
+
+
+## The parts `bits` are gone. `fly`: they tear off now, with the push `way` (else they were gone before).
+func set_lost(body: ZombieBody, bits: int, fly := false, way := Vector3.UP) -> void:
+	for cut in ZombieRig.CUTS.size():
+		var bit := 1 << cut
+		if bits & bit == 0 or body.lost & bit:
+			continue
+		body.lost |= bit
+		if not fly:
+			continue
+		var at := body.joint(ZombieRig.CUTS[cut])
+		throw(GIB_OF[cut], at, way * 2.5 + Vector3(randf() - 0.5, 1.6 + randf() * 1.6, randf() - 0.5), body.size)
+		_effects.particles({"n": 30, "p": at, "dir": Vector3.UP, "cone": 0.7, "speed": [1.5, 4.5], "tile": ZombieEffects.Tile.DROP, "color": 0x4a0707, "size": 0.016, "life": 1.6, "gravity": 1.0,
+			"drag": 0.3, "stretch": 0.02, "floor": _effects.floor_under(at), "stain": true, "hold": true})
+	body.write(_state)
+
+
+## The body dies. `cause` = {part, way, point, w}, {blast} or {} (players/ragdoll.gd).
+func die(body: ZombieBody, cause := {}) -> void:
+	if not body.alive:
+		return
+	body.alive = false
+	body.swing = Vector3.ZERO
+	body.write(_state)
+	corpses.append(body)
+	if corpses.size() > CORPSES:
+		corpses[0].dead = maxf(corpses[0].dead, CORPSE_S)
+	if body.position.distance_to(_eye) > FALL_FAR:
+		body.play("LieBack", 1.0, 0.3, true)
+		return
+	body.ragdoll = ZombieRagdoll.new(body, cause)
+	add_child(body.ragdoll)
+	var live := falling()
+	while live.size() > LIVE_RAGDOLLS and (live[0].ragdoll.age() > 1.4 or live.size() > 2 * LIVE_RAGDOLLS):
+		live.pop_front().ragdoll.freeze()
+
+
+## The dead whose parts move.
+func falling() -> Array[ZombieBody]:
+	return corpses.filter(func(b: ZombieBody) -> bool: return b.ragdoll != null and not b.ragdoll.frozen)
+
+
+func _lie(body: ZombieBody, delta: float) -> void:
+	body.dead += delta
+	var r := body.ragdoll
+	var middle := body.position + Vector3(0, 0.3, 0)
+	if r and not r.frozen:
+		if r.age() > ZombieRagdoll.LIMP or (r.age() > 1.8 and falling().size() > LIVE_RAGDOLLS):
+			r.freeze()
+		else:
+			r.follow()
+		body.write_parts(_state)
+		body.write(_state)
+	elif r == null:
+		body.advance(delta)
+		body.write(_state)
+	if not body.frozen.is_empty():
+		# the pelvis: where the first part went
+		middle = body.transform() * (Transform3D(Vector3(body.frozen[0], body.frozen[4], body.frozen[8]), Vector3(body.frozen[1], body.frozen[5], body.frozen[9]),
+			Vector3(body.frozen[2], body.frozen[6], body.frozen[10]), Vector3(body.frozen[3], body.frozen[7], body.frozen[11])) * body.rig.rest[0])
+	var d := middle.distance_to(_eye)
+	body.visible = d / zoom < FAR and (d < 8.0 or _seen(middle, 1.6 * body.size))
+	_set_level(body, maxf(d / zoom, 5.0))
+	if body.dead > CORPSE_S:
+		if r:
+			r.freeze()
+		body.sunk += delta * 0.12
+	if body.dead > CORPSE_S + SINK_S:
+		dispose(body)
+
+
+# ---------------------------------------------------------------- torn parts that fly
+
+func throw(title: String, at: Vector3, velocity: Vector3, scale_of := 1.0) -> void:
+	if not _gore.has(title):
+		return
+	var g: Gib = _free_gibs.pop_back() if _free_gibs else null
+	if g == null and gibs.size() >= GIBS:
+		g = gibs.pop_front()
+	if g == null:
+		g = Gib.new()
+		g.node = MeshInstance3D.new()
+		g.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(g.node)
+	g.node.mesh = _gore[title]
+	g.node.transform = Transform3D(Basis(_any(), randf() * TAU).scaled(Vector3.ONE * scale_of), at)
+	g.node.visible = true
+	g.velocity = velocity
+	g.turn = _any() * (4.0 + 8.0 * randf())
+	g.age = 0.0
+	g.still = false
+	g.floor_y = _effects.floor_under(at + Vector3(0, 0.2, 0), 12.0)
+	gibs.append(g)
+
+
+static func _any() -> Vector3:
+	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
+
+
+func _move_gibs(delta: float) -> void:
+	for i in range(gibs.size() - 1, -1, -1):
+		var g := gibs[i]
+		g.age += delta
+		if g.age > 25.0:
+			g.node.visible = false
+			gibs.remove_at(i)
+			_free_gibs.append(g)
+			continue
+		if g.still:
+			continue
+		g.velocity.y -= 9.81 * delta
+		g.node.position += g.velocity * delta
+		var s := g.turn.length()
+		if s > 0.01:
+			g.node.basis = Basis(g.turn / s, s * delta) * g.node.basis
+		if g.node.position.y < g.floor_y + 0.05 and g.velocity.y < 0.0:
+			g.node.position.y = g.floor_y + 0.05
+			if g.velocity.y < -1.5:
+				_effects.stain(Vector3(g.node.position.x, g.floor_y, g.node.position.z), ZombieEffects.Mark.BLOOD_A if randf() < 0.5 else ZombieEffects.Mark.BLOOD_B, 0.25 + 0.3 * randf())
+			g.velocity = Vector3(g.velocity.x * 0.45, -g.velocity.y * 0.25, g.velocity.z * 0.45)
+			g.turn *= 0.4
+			g.still = g.velocity.length_squared() < 0.15
+
+
+## A body goes to pieces at `at`.
+func burst(at: Vector3, power := 1.0, big := false) -> void:
+	var floor_y := _effects.floor_under(at)
+	_effects.particles({"n": 26, "p": at, "jitter": 0.3, "spread": 3.0 * power, "tile": ZombieEffects.Tile.SMOKE, "color": 0x5a0808, "alpha": 0.75, "size": [0.25, 1.3], "life": 0.8, "drag": 3.0})
+	_effects.particles({"n": 70, "p": at, "jitter": 0.3, "dir": Vector3.UP, "cone": 1.4, "speed": [2.0, 7.0 * power], "tile": ZombieEffects.Tile.DROP, "color": 0x4a0707, "size": 0.022, "life": 2.0, "gravity": 1.0,
+		"drag": 0.4, "stretch": 0.02, "floor": floor_y, "stain": true, "hold": true})
+	var names := ["gib_chunk_0", "gib_chunk_1", "gib_chunk_2", "gib_chunk_3", "gib_chunk_0", "gib_rib", "gib_arm", "gib_leg"]
+	for title: String in names + names if big else names:
+		var way := Vector3(randf() - 0.5, 0.4 + randf() * 0.7, randf() - 0.5).normalized() * (3.0 + 4.0 * randf()) * power
+		throw(title, at + _any() * 0.25, way, 1.5 if big else 1.0)
+	if floor_y == -INF:
+		return
+	for i in 6:
+		var a := randf() * TAU
+		var r := randf() * 1.8 * power
+		_effects.stain(Vector3(at.x + cos(a) * r, floor_y, at.z + sin(a) * r), ZombieEffects.Mark.BLOOD_A if i & 1 else ZombieEffects.Mark.BLOOD_B, 0.6 + randf() * 0.9)
