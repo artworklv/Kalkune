@@ -840,9 +840,9 @@ func _go_offline() -> void:
 		set_auth(v.c, 0)
 
 
-## For the checks in a browser (net/debug.gd): {"put": [c, x, y, z, yaw, m/s, roll]} places a vehicle that this page simulates. The
+## For the checks in a browser (k16('module("vehicles").probe({})')): {"put": [c, x, y, z, yaw, m/s, roll]} places a vehicle that this page simulates. The
 ## answer: the vehicles near the player and the own seat.
-func debug(command: Dictionary) -> Dictionary:
+func probe(command: Dictionary) -> String:
 	if command.has("put"):
 		var p: Array = command.put
 		var v := list[int(p[0])]
@@ -858,4 +858,4 @@ func debug(command: Dictionary) -> Dictionary:
 			rows.append({"c": v.c, "kind": v.kind.id, "at": [snappedf(v.position.x, 0.01), snappedf(v.position.y, 0.01), snappedf(v.position.z, 0.01)], "yaw": snappedf(yaw_of(v), 0.01), "up": snappedf(v.basis.y.y, 0.01),
 				"kmh": snappedf(h.kmh, 0.1), "gear": h.gear, "rpm": roundi(v.rpm), "hp": v.hp, "flat": v.flat, "st": v.st, "seats": v.seats, "auth": v.auth, "mine": v.is_mine(), "asleep": v.asleep,
 				"dents": v.dents.size(), "lost": v.lost, "stalled": v.stalled, "boom": h.boom, "flood": snappedf(v.flood, 0.01), "arms": v.arms, "turret": [snappedf(v.turret_yaw, 0.01), snappedf(v.turret_pitch, 0.01)], "shown": v.visible})
-	return {"seat": seat_state(), "wheel": seats.wheel.open if seats else false, "list": rows, "offline": offline, "marks": marks.count() if marks else 0}
+	return JSON.stringify({"seat": seat_state(), "wheel": seats.wheel.open if seats else false, "list": rows, "offline": offline, "marks": marks.count() if marks else 0})

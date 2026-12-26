@@ -2,7 +2,7 @@ extends Node
 ## `?debug` in the address of the page: `kalkune.debug(command)` for the checks in a browser, as `k16.test` of the old game.
 ## The command and the answer are JSON: {"place": [x, y, z, yaw, pitch]} puts the own player there, {"weapon": w} gives him
 ## a gun, {"shoot": w} fires it once at what he looks at (with `players` alone, without the module `weapons`), {"send": ev} sends an
-## event, {"vehicles": …} goes to `debug` of that module; the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
+## event; the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
 ## requirement 13).
 
 var world: World
@@ -39,12 +39,7 @@ func run(command: Dictionary) -> Dictionary:
 		var o: RemotePlayer = players.list[id]
 		others.append({"id": id, "name": o.name, "at": _list(o.position), "yaw": o.yaw, "alive": o.alive, "crouched": o.crouched, "prone": o.prone, "swims": o.swims, "peek": o.peek,
 			"weapon": o.weapon, "clip": str(o.actor._base.clip) if o.actor and o.actor._base else "", "shown": o.actor != null and o.actor.visible})
-	var own := {}
-	for title in world.modules:              # `debug` of a module: its state, after its own command
-		if world.modules[title].has_method("debug"):
-			own[title] = world.modules[title].debug(command.get(title, {}))
 	return {
-		"modules": own,
 		"mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
 		"prone": player.prone, "ladder": player.on_ladder, "door": player.aimed_door(), "open": world.site.doors.filter(func(d: Site.Door) -> bool: return d.target != 0.0).map(func(d: Site.Door) -> Array: return [d.index, d.angle]),
 		"flight": players._flight != null, "players": others, "fps": Engine.get_frames_per_second(), "draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
