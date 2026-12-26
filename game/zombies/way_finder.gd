@@ -6,7 +6,8 @@ extends Node
 const RADIUS := 62.0             ## m round the player: the search ends at 55 m of way
 const LEAVE := 90.0              ## m: farther away a body leaves the memory of the worker
 const PIECE := 27000             ## corners of one message: 0.3 MB
-const SCAN := 0.002              ## s of a frame for the look at the bodies
+const SCAN := 0.002              ## s of a frame for the look at the bodies, at most
+const ROUND := 30                ## frames for a look at all of them, after the first one
 const EACH := 0.15               ## s between two questions for the ways
 const WORKER := "waysWorker.js"
 
@@ -182,7 +183,7 @@ static func _box(faces: PackedVector3Array) -> AABB:
 ## Looks at some of the bodies: new ones, those that changed, those that came near or are far now.
 func _scan(eye: Vector3) -> void:
 	var until := Time.get_ticks_usec() + int(SCAN * 1e6)
-	var most := _solids.size()
+	var most := _solids.size() if _rounds == 0 else _solids.size() / ROUND + 1
 	while most > 0 and Time.get_ticks_usec() < until:
 		most -= 1
 		if _at >= _solids.size():
