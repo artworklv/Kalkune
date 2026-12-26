@@ -1,6 +1,5 @@
 // The materials of the buildings: one code for each render state (BLEND, MASK, two sides), because the browser needs about a
-// second for each other code. What differs between materials is a uniform. WHOLE: an opaque material of a house without holes,
-// while the ground is whole: a code with `discard` runs also in the depth and shadow passes, 1 ms of a frame.
+// second for each other code. What differs between materials is a uniform.
 //
 // CUSTOM0: a leaf of a door or a pane: [door + 1, lid, pane + 1]; a shard: its number; a part of a fallen balcony: its place
 // before the fall. CUSTOM1.x: how holes cut the vertex, 1000 x kind + base + 500 (web/src/destruction/plans.js); a plant or a
@@ -76,9 +75,7 @@ vec4 texel_at(vec2 uv) {
 
 void fragment() {
 	float soot = 1.0, cover = 0.0;
-#ifndef WHOLE
 	if (role != PROP && role != LOOSE && role != SHARDS && holed(hole_at, hole_normal, hole_cell, role == FALLEN, soot, cover)) discard;
-#endif
 	vec4 texel = texel_at(UV) * albedo * vec4(COLOR.rgb, 1.0);
 	vec4 orm = texture(orm_map, UV);
 	float roughness = orm.g * rough;

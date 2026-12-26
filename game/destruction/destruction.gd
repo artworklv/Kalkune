@@ -74,7 +74,6 @@ var _tile_shapes: Dictionary[String, CollisionShape3D] = {}      ## bodies of th
 var _tile_grids: Dictionary[String, bool] = {}
 var _gone: Array[String] = []
 var _eye := Vector2.INF
-var _cut_on: Dictionary[int, bool] = {}
 var _shake := 0.0
 ## Measured: the longest work in one frame and the longest single step (µs, its name), the time from the question to the last change (ms).
 var stats := {"frame": 0, "hole": 0.0, "worker": 0.0, "step": 0, "name": &""}
@@ -99,14 +98,7 @@ func setup(given: World) -> void:
 	_map.update_layer(Image.create_from_data(PAGE, PAGE, false, Image.FORMAT_RGBAH, pack.bytes(pack.doc.noise)), LAYERS - 1)
 	for i in HOUSES:
 		_make_house(pack, i, pack.doc.houses[i])
-	# the code with the cut of the two opaque states: the browser compiles it now
-	var cut: Dictionary[Shader, ShaderMaterial] = {_soil_material.shader: _soil_material}
-	for m: ShaderMaterial in world.site.materials_of(0):
-		var code := world.site.cut_shader(m.shader)
-		if not cut.has(code):
-			cut[code] = m.duplicate()
-			cut[code].shader = code
-	await warm(cut.values())
+	await warm([_soil_material])
 	ready_now = true
 	var net := world.module(&"net")
 	if net:
@@ -376,7 +368,6 @@ func _apply_now(pack: Pack) -> void:
 	for c: Dictionary in fresh:
 		_craters.append({"at": Vector3(c.at[0], c.at[1], c.at[2]), "radius": c.r, "bowl": c.A, "kind": int(c.kind)})
 	RenderingServer.global_shader_parameter_set(&"crater_on", 0.0 if _craters.is_empty() else 1.0)
-	_sync_cut()
 
 
 func _announce(question: Dictionary, doc: Dictionary, fresh: bool, began: int) -> void:
@@ -425,18 +416,9 @@ func _apply_field(pack: Pack, f: Dictionary) -> void:
 		h.texture.update_layer(Image.create_from_data(h.size.x, h.size.z, false, Image.FORMAT_RG8, layer), from + i)
 
 
-# the shader with the cut only where it can cut: a house with holes, all of the site while it has craters
-func _sync_cut() -> void:
-	for i in range(-1, houses.size()):
-		var on := not _craters.is_empty() or (i >= 0 and not houses[i].layers.is_empty())
-		if on != _cut_on.get(i, false):
-			_cut_on[i] = on
-			world.site.let_cut(i, on)
-
-
 # the materials of a house know its holes, or that it has none
 func _dress(index: int, on: bool) -> void:
-	_sync_cut()
+	world.site.wear_own(index, on)
 	for m: ShaderMaterial in world.site.materials_of(index):
 		m.set_shader_parameter("hole_on", on)
 		m.set_shader_parameter("hole_field", houses[index].texture)
@@ -789,7 +771,6 @@ func edge_material(index: int, edge: String) -> ShaderMaterial:
 			h.materials[edge] = world.site.material("rebar", -1, Site.Role.LOOSE)
 		else:
 			var m := world.site.material(title, index)      # the shader of the walls: nothing to compile at the first hole
-			m.shader = world.site.cut_shader(m.shader)
 			m.set_shader_parameter("hole_edge", _edge(h, edge == "slab"))
 			_shade(m, {"brick": 0.8, "concrete": 0.55, "wood": 0.75, "slab": 0.8 if h.slab else 0.55}[edge])
 			_give_rules(m, h)

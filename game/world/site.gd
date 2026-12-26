@@ -50,7 +50,7 @@ var _parts: ImageTexture
 var _moving: Dictionary[int, Door] = {}
 var _changed := false
 var _shaders: Dictionary[String, Shader] = {}
-var _whole: Dictionary[Shader, Shader] = {}            ## a code with the cut -> the same without it
+var _wardrobe: Dictionary[int, Array] = {}             ## house -> [mesh, material of all whole houses, material of this house]
 var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 
 
@@ -68,13 +68,20 @@ func build(pack: Pack) -> void:
 	for i in pack.doc.batches.size():
 		var b: Dictionary = pack.doc.batches[i]
 		var m: Dictionary = pack.doc.materials[int(b.material)]
-		var key := "%s|%s|%d" % [m.name, b.kind, b.house]
-		if not materials.has(key):
-			materials[key] = material(m.name, int(b.house), {"part": Role.PART, "prop": Role.PROP}.get(b.kind, Role.STATIC))
+		var own: Array[ShaderMaterial] = []
+		for house: int in [-1, int(b.house)] if b.house >= 0 else [-1]:
+			var key := "%s|%s|%d" % [m.name, b.kind, house]
+			if not materials.has(key):
+				materials[key] = material(m.name, house, {"part": Role.PART, "prop": Role.PROP}.get(b.kind, Role.STATIC))
+			own.append(materials[key])
 		var node := MeshInstance3D.new()
 		node.name = "%s_%s_%d" % [b.section, b.kind, i]
 		node.mesh = _mesh(pack, b)
-		node.material_override = materials[key]
+		node.material_override = own[0]
+		if own.size() > 1:
+			if not _wardrobe.has(int(b.house)):
+				_wardrobe[int(b.house)] = []
+			_wardrobe[int(b.house)].append([node, own[0], own[1]])
 		if m.alpha == "BLEND" or b.kind == "prop":
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
@@ -137,7 +144,11 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 		head += "#define %s\n" % m.alpha
 	var out := ShaderMaterial.new()
 	out.resource_name = m.name
-	out.shader = _shader(head, m.alpha == "OPAQUE" and role != Role.FALLEN)
+	if not _shaders.has(head):
+		var shader := Shader.new()
+		shader.code = head + _code
+		_shaders[head] = shader
+	out.shader = _shaders[head]
 	out.set_shader_parameter("role", role)
 	var color: Array = m.color
 	if m.has("k16_tint"):
@@ -164,28 +175,12 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 	return out
 
 
-func _shader(head: String, whole: bool) -> Shader:
-	var key := head + ("#define WHOLE\n" if whole else "")
-	if not _shaders.has(key):
-		var shader := Shader.new()
-		shader.code = key + _code
-		_shaders[key] = shader
-	return _shaders[key]
-
-
-## The materials of the house `house` (−1 = the yard) can have holes and craters, or it is whole: then its shader is cheaper.
-func let_cut(house: int, on: bool) -> void:
-	for m: ShaderMaterial in materials_of(house):
-		m.shader = cut_shader(m.shader) if on else _whole.get(m.shader, m.shader)
-
-
-## The code with the cut for the code of a whole material.
-func cut_shader(shader: Shader) -> Shader:
-	if not shader.code.contains("#define WHOLE\n"):
-		return shader
-	var out := _shader(shader.code.get_slice("#define WHOLE\n", 0), false)
-	_whole[out] = shader
-	return out
+## House `house` gets its own materials, which can have holes, or again those that all whole houses share: a frame then changes
+## the material half as often.
+func wear_own(house: int, own: bool) -> void:
+	for entry: Array in _wardrobe.get(house, []):
+		var node: MeshInstance3D = entry[0]
+		node.material_override = entry[2] if own else entry[1]
 
 
 ## A small part of a section with one surface class: the meta `surface` of the body; `ground` = the kind of the ground (ground.js).
