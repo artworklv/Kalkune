@@ -955,6 +955,14 @@ func toggle_device() -> void:
 	sound(&"play", ["light_click"])
 
 
+## The lamp on the chest goes on in the dark if no light is on: a wave of the siege begins.
+func light_torch() -> void:
+	var environment := world.module(&"environment")
+	if alive and not _torch and not _device and environment and 1.0 - float(environment.night) < 0.35:
+		_torch = true
+		sound(&"play", ["light_click"])
+
+
 ## The arms and what is in them.
 func _show_hands() -> void:
 	var s := seat()
