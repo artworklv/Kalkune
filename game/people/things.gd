@@ -25,12 +25,10 @@ func load_models() -> void:
 
 ## The mesh of a model file with the light of the module `environment`.
 static func lit(mesh: ArrayMesh) -> ArrayMesh:
-	const LIT := "res://environment/lit.gd"
-	if ResourceLoader.exists(LIT):
-		for s in mesh.get_surface_count():
-			var from := mesh.surface_get_material(s)
-			if from is BaseMaterial3D:
-				mesh.surface_set_material(s, load(LIT).from(from))
+	for s in mesh.get_surface_count():
+		var from := mesh.surface_get_material(s)
+		if from is BaseMaterial3D:
+			mesh.surface_set_material(s, Lit.from(from))
 	return mesh
 
 

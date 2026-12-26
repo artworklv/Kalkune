@@ -3,7 +3,7 @@ extends Node
 ## The command and the answer are JSON: {"place": [x, y, z, yaw, pitch]} puts the own player there, {"weapon": w} gives him
 ## a gun, {"shoot": w} fires it once at what he looks at (with `players` alone, without the module `weapons`), {"send": ev} sends an
 ## event, {"call": [module, function, arguments]} calls a function of a module; the answer is always the state of the game, with `stats()`
-## of the modules that have it. Only a server on this computer takes the commands: no cheats (owner
+## of the modules that have it, {"run": code} runs a GDScript expression with the `world` as its base (`value` of the answer); the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
 ## requirement 13).
 
 var world: World
@@ -37,6 +37,11 @@ func run(command: Dictionary) -> Dictionary:
 		net.send(_whole(command.send))
 	if command.has("call"):
 		world.module(command.call[0]).callv(command.call[1], command.call[2])
+	var value: Variant = null
+	if command.has("run"):
+		var e := Expression.new()
+		var names := ["world", "Marshalls", "RenderingServer", "Performance"]
+		value = e.get_error_text() if e.parse(command.run, names) != OK else str(e.execute([world, Marshalls, RenderingServer, Performance], world))
 	var others := []
 	for id: int in players.list:
 		var o: RemotePlayer = players.list[id]
@@ -47,7 +52,8 @@ func run(command: Dictionary) -> Dictionary:
 		if world.modules[title].has_method("stats"):
 			stats[title] = world.modules[title].stats()
 	return {
-		"stats": stats, "mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
+		"stats": stats,
+		"value": value, "mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
 		"prone": player.prone, "ladder": player.on_ladder, "door": player.aimed_door(), "open": world.site.doors.filter(func(d: Site.Door) -> bool: return d.target != 0.0).map(func(d: Site.Door) -> Array: return [d.index, d.angle]),
 		"flight": players._flight != null, "players": others, "fps": Engine.get_frames_per_second(), "draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 	}
