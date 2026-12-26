@@ -1,0 +1,106 @@
+# State of the port
+
+Each requirement of the owner (`AGENTS.md`, section 5) with its state. `done` needs a proof from the web build: a
+screenshot, a measured number or a test that plays it. `part` names what is missing. Two requirements can have the same
+number, as in the source.
+
+| No. | Requirement | State | Proof, or what is missing |
+| --- | --- | --- | --- |
+| 1 | The house plan and the textures must agree with `Kalkuni16_plans.pdf`. Where the owner gives a different fact … | open | |
+| 2 | The street doors: each entrance has 2 doors under the canopy. Walk to the house from the street. The left … | open | |
+| 2a | The entrance looks like the owner's photo. Use photo-like textures. The photo shows these parts: | open | |
+| 2b | The windows and the balconies look like the owner's photos (`window_unit`, `build_balcony`, `flower_box`): | open | |
+| 3 | The flats: stand on the landing and look at the door straight ahead. The flat on the right has 2 rooms. The … | open | |
+| 4 | The 3-room flat follows the owner's sketch (`THREE_ROOM`). The toilet and the shower are on the left of the … | open | |
+| 5 | The 2-room flat follows owner plan "2А". The 1-room flat follows owner plan "1" (`WEST_FLATS`). The owner … | open | |
+| 6 | The weather is late October in Latvia (`web/src/autumn.js`). | open | |
+| 7 | The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds … | open | |
+| 8 | Each player spawns with all weapons (pistol, assault rifle, rifle, bazooka, C4). Armor lies in random flats. … | open | |
+| 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | open | |
+| 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | open | |
+| 11 | A bazooka rocket makes a hole in a wall. A house does not collapse, and there is no percentage of destruction … | open | |
+| 12 | C4 has a timer and a radio detonator. The C4 and the detonator use a real model or a realistic generated … | open | |
+| 13 | There are no cheats (owner instruction of 2026-12-21). The reserve ammo has no end, but a magazine has a … | open | |
+| 14 | A player starts in the yard round the house, not in the house. | open | |
+| 15 | House 18 stands next to house 16, at the place that the geo data give. The owner's package `data/k18/` (start … | open | |
+| 16 | House 18, entrances: each of the 5 blocks has 2 doors. From the street, the left door opens to the stairs … | open | |
+| 17 | House 18, flats (`data/k18/AGENT.md`, section 5, "USER_312"): stand on a landing and look into the house. The … | open | |
+| 18 | The shooting is realistic, for all players: recoil moves the aim, the stance and the movement change the … | open | |
+| 19 | The graphics have realistic shaders: ambient occlusion, bloom, a blur outside the sights, light shafts, … | open | |
+| 20 | The game has a time of day and weather. All players see the same clock and the same weather. | open | |
+| 21 | Each flat has light: Soviet lamps with warm light, as near as possible to the owner's photos … | open | |
+| 22 | The lamps and the players cast shadows. | open | |
+| 23 | The walls have light switches. | open | |
+| 24 | Each stair hall has an electrical panel on each floor (owner's photo `blender/ref/lights/panel.png`), with a … | open | |
+| 25 | At night the light in the windows goes on by itself. | open | |
+| 26 | A shot at a lamp breaks it: its light goes off. | open | |
+| 27 | A shot gives light. The bazooka gives light 3 times: the flash of the launch, the light of the rocket in … | open | |
+| 28 | House 20 (Kalkūnes iela 20) stands on the site, at the place that the geo data and the satellite image give. … | open | |
+| 29 | The roads of the site go as the geo data and the satellite image show them. | open | |
+| 30 | The ground of the site has its real relief, and each house stands at its real height on it (section 2d). | open | |
+| 31 | Houses 18 and 20 break as house 16: wall holes, craters (section 2e). | open | |
+| 32 | Houses 18 and 20 have lamps, wall switches and panels as house 16 (section 2e). | open | |
+| 33 | Each window of a room and of a kitchen has Soviet-style curtains. A player aims at a curtain and presses E to … | open | |
+| 34 | House 14 (Kalkūnes iela 14) stands on the site, at the place of the house with this address. The owner's … | open | |
+| 34a | House 14 looks like the street photos (Google Street View, April 2024 and June 2026; owner instruction of … | open | |
+| 35 | The flats of house 14 are exactly the flats of the plans of `Kalkunes14_Plans.pdf` (sheets 03–09; … | open | |
+| 36 | The road next to house 14 goes on as the map shows it. The place where the road meets the house is level, as … | open | |
+| 37 | House 14 has lamps, curtains and destruction in its flats, as the other houses (sections 2e and 2f). | open | |
+| 38 | The water tower of Randene (the owner's package `data/randene/`, real place 55.847499, 26.481990) stands on … | open | |
+| 39 | The road to the water tower goes from the existing roads as the map shows it. It is a dirt road with a dirt … | open | |
+| 40 | The water tower can be destroyed (holes). It has a vertical ladder inside. | open | |
+| 41 | A mobile mast stands on the top of the water tower, as on the owner's photo (`blender/ref/randene/mast.png`). … | open | |
+| 42 | At the foot of the water tower stands a booth as on the owner's photo … | open | |
+| 43 | House 22 (Kalkūnes iela 22, real place 55.847010, 26.484361) is made from the owner's package `data/k22/` … | open | |
+| 44 | The roads to house 22 go from the existing roads as the map shows them. They are dirt roads with a dirt … | open | |
+| 45 | House 22 can be destroyed (holes). Its textures are optimized. | open | |
+| 46 | The yard of house 16 has a pond with willows round it, as on the owner's photo … | open | |
+| 47 | In houses 16 and 20 the ladder to the attic hatch stands at the rail of the 5th floor landing, not in the … | open | |
+| 48 | The territory (owner instruction of 2026-12-21): the game world is the polygon 55.86731714,26.46506969 → … | open | |
+| 49 | Inside the fence: the real relief (the laser scan), the roads, railways, level crossings, rivers and ponds of … | open | |
+| 50 | The world streams in tiles round the player, in the background, with the smallest possible stall of a frame. … | open | |
+| 51 | The territory does not break: no holes in the placeholder houses, the fence or the rails. (The fence = the … | open | |
+| 52 | The park behind house 16 (owner, 2026-12-22, the point 55.8459075, 26.4837063): in front of house 16 (behind … | open | |
+| 53 | Key M outside the houses shows the map of the whole territory inside the fence. Key 1: the relief (heights, … | open | |
+| 54 | Signs at all roads tell the player who leaves the detailed world: "Вы покидаете проработанный мир, далее … | open | |
+| 55 | The cars (owner, 2026-12-22). A car that drives into water (pond, river, lake) stalls and stays there. An … | open | |
+| 56 | Shader grass (owner, 2026-12-22): in the park and in the fields, with few polygons, by the most efficient … | open | |
+| 56 | A car that hits a tree, a building or another car at speed bends where it was hit. From 60 km/h its occupants … | open | |
+| 58 | The garages (owner, 2026-12-22): the garages north of house 14 as on the map and on Street View, with the car … | open | |
+| 59 | The life of the garages (owner, 2026-12-22): while the players do not see them, some garages open or close, … | open | |
+| 60 | More weapons (owner, 2026-12-22): ТТ, Desert Eagle, АС ВАЛ, M16A4, АКС-74У, MP5, РПК-74М, ПКП «Печенег», … | open | |
+| 61 | Each weapon can be modified in the inventory (key I): sights, suppressor and more modules, with pros and … | open | |
+| 62 | A player can lie down (key Z). A gun with a bipod opens it when the player lies; shooting is then easier. | open | |
+| 63 | The lake Mičurinieša ezers (owner, 2026-12-22, the point 55.828290920112295, 26.48994984827833): its banks in … | open | |
+| 64 | The quarter (owner, 2026-12-22): the real buildings at the points that the owner gave, as near as possible to … | open | |
+| 65 | Carpets (owner, 2026-12-22): Soviet carpets as on the owner's 2 photos, on the floor in the living rooms and … | open | |
+| 66 | The sands (Пески; owner, 2026-12-22, the point 55.83682685116155, 26.495719960140306): a legendary place. … | open | |
+| 67 | The garages can be destroyed (owner, 2026-12-22). | open | |
+| 68 | The yards (owner, 2026-12-22, the point 55.84582370461014, 26.485548625990283): add the objects that the map … | open | |
+| 69 | The detailed streets (owner, 2026-12-22): the streets round the site are modelled one after the other from … | open | |
+| 70 | The look of the detailed houses and streets: the year 2011 with the spirit of the USSR. | open | |
+| 71 | The main criterion of the detailed streets: no z-fighting, no overlapping faces, no artefacts. They block a … | open | |
+| 72 | The roads have their real type and surface (owner, 2026-12-22): asphalt, gravel, dirt, slabs; potholes; a … | open | |
+| 73 | A field is modelled from the aerial photo and with a rich imagination (owner, 2026-12-22): no empty lawns. | open | |
+| 74 | The car is the original model of the Moskvich (owner, 2026-12-22): the sedan 2140 SL of the source, not the … | open | |
+| 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | open | |
+| 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | open | |
+| 77 | The death (owner, 2026-12-23): as in GTA V, the camera goes up from the body and flies to the place of the … | open | |
+| 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | open | |
+| 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | open | |
+| 80 | The loading (owner, 2026-12-24): it must be short and must not stop the tab. The textures are pixelated near … | open | |
+| 81 | The city on the other bank (owner, 2026-12-24): where a wood stood beyond the Daugava, Daugavpils is visible … | open | |
+| 82 | The tyres leave marks (owner, 2026-12-24): when a car brakes, and in other cases. | open | |
+| 83 | No square patch on the ground that looks like a puddle (owner, 2026-12-24). | open | |
+| 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | open | |
+| 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | open | |
+| 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | open | |
+| 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | open | |
+| 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |
+| 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | open | |
+| 90 | There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA … | open | |
+| 91 | The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in … | open | |
+| 92 | The zombie siege: waves come out of the fields to the houses of the site, many bodies (thin, fat, torn), … | open | |
+| 93 | Quests, events and talks with the people of the yard that a language model writes, played by the server … | open | |
+| 94 | The languages English, Latvian and Russian, English first. The choice of the language is the first page, … | open | |
+| 95 | A player has a name and a code word; the browser remembers the sign-in (section 2ad). | open | |
