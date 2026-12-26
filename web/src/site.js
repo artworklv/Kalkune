@@ -117,7 +117,7 @@ class Batch {
  */
 export async function buildSite(site, quarter, meta, kv, roads = null, keep = null) {
   const houses = createHouses(meta, kv), pack = createPack(), files = [await readFlat(site), await readFlat(quarter)];
-  const laid = roads ? await laySiteRoads(files[0], roads) : [];
+  const laid = roads ? await laySiteRoads(files[0], roads) : { solids: [], meshes: [] };
   // the materials: one of kvartal.glb with a known name is that one
   const materials = [], images = [], byName = new Map(), indexOf = [];
   for (const [f, { doc, image }] of files.entries()) {
@@ -232,6 +232,12 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     }
   }
 
+  for (const { section, material, mesh } of laid.meshes) {
+    const mat = byName.get(material);
+    batch(section, 'static', mat, { house: -1 }).add(mesh, IDENTITY, null, 0, null);
+    if (LAWN.has(material)) lawn.get(mat).push([mesh, IDENTITY]);
+  }
+
   // the number of a door = its place in this list
   doors.sort((a, b) => a.house - b.house || a.n - b.n);
   for (const [i, d] of doors.entries()) {
@@ -267,7 +273,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     for (let i = 0; i < list.length; i += 9) parts[list[i + 2 * k] + list[i + 3 + 2 * k] + list[i + 6 + 2 * k] < at ? 0 : 1].push(...list.slice(i, i + 9));
     return parts.some((p) => !p.length) ? [list] : parts.flatMap(divide);
   };
-  for (const { material, ...road } of laid) solids.set(road, { house: -1, ...road, surface: CLASSES.indexOf(surfaceOf(material)), yard: true });
+  for (const { material, ...road } of laid.solids) solids.set(road, { house: -1, ...road, surface: CLASSES.indexOf(surfaceOf(material)), yard: true });
   const bodies = [...solids.values()].flatMap(({ list, ...b }) => divide(list).map((part) => ({ ...b, faces: Float32Array.from(part) })));
   keep?.(bodies);
   const ground = siteGrid(bodies.filter((b) => b.house < 0 && b.ground !== null).map((b) => ({ pos: b.faces })), SITE_RECT, 1);
