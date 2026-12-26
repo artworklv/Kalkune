@@ -112,6 +112,7 @@ var _arc: MeshInstance3D
 var _items: Dictionary[int, Dictionary] = {}
 var _welcomed := false
 var _look_id := -1
+var _seat_seen := {}
 
 
 func setup(game: World) -> void:
@@ -534,6 +535,10 @@ func _process(delta: float) -> void:
 		_firing = false
 		_aim_held = false
 	_refresh_arms()
+	var s := seat()
+	if s != _seat_seen:           # in, out, another seat or view: the hands show or hide
+		_seat_seen = s.duplicate()
+		_show_hands()
 	var move := _motion()
 	_move_bipod(dt, move)
 	_move_aim(dt, move)

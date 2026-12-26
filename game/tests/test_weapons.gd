@@ -447,6 +447,28 @@ func test_online_the_server_gets_the_events_of_the_protocol() -> bool:
 	return true
 
 
+## A module `vehicles` with the own player in a seat.
+class Cars extends Node:
+	var state := {}
+	func seat_state() -> Dictionary:
+		return state
+
+
+func test_a_driver_has_no_gun_in_the_view() -> bool:
+	await _start()
+	_take(1)
+	var cars := Cars.new()
+	_world.add_child(cars)
+	_world.modules[&"vehicles"] = cars
+	for c: Array in [[{"c": 0, "s": 0, "view": "fp"}, false], [{"c": 0, "s": 1, "view": "fp"}, true], [{"c": 0, "s": 1, "view": "tp"}, false], [{"c": 0, "s": 1, "view": "fp", "btr": true}, false], [{}, true]]:
+		cars.state = c[0]
+		await _wait(0.1)
+		t.equal(_guns.hands.visible, c[1], "the gun in the seat %s" % c[0])
+	_world.modules.erase(&"vehicles")
+	cars.queue_free()
+	return true
+
+
 ## The last one: the run counts what is left in the memory.
 func test_nothing_stays_after_the_game() -> bool:
 	var tree: SceneTree = t
