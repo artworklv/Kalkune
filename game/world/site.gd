@@ -3,6 +3,9 @@ extends Node3D
 ## The site: 8 houses, the garages, the yard, the quarter. web/src/site.js joined their meshes; here they get their
 ## materials, their collision and their doors. A door has the number that the server uses.
 
+## The player used a door: its new target angle, for the server.
+signal used(index: int, angle: float)
+
 const TURN := 2.6            ## rad/s: a leaf
 const ROWS := 4              ## of `parts` (site.gdshaderinc)
 const LAYER_WORLD := 1
@@ -287,24 +290,24 @@ func turn(index: int, angle: float, now := false) -> void:
 	_moving[index] = door
 
 
-## The player with the eye at `eye` uses the door: the new target angle, for the server.
+## The player with the eye at `eye` uses the door: the new target angle.
 func use(index: int, eye: Vector3) -> float:
-	var door := doors[index]
-	if door.target != 0.0:
-		turn(index, 0.0)
-		return 0.0
+	var angle := 0.0 if doors[index].target != 0.0 else _swing(doors[index], eye)
+	turn(index, angle)
+	used.emit(index, angle)
+	return angle
+
+
+## The angle to which the closed door opens.
+func _swing(door: Door, eye: Vector3) -> float:
 	if door.hatch:
-		turn(index, door.open_angle)
 		return door.open_angle
 	# the leaf opens away from the player; a turn by +90° about y sends its direction (dx, dz) to (dz, −dx)
 	var p := door.pose().affine_inverse() * eye
 	var middle := door.box.get_center()
 	var away := absf(door.open_angle) * (-1.0 if middle.z * p.x - middle.x * p.z > 0.0 else 1.0)
 	var in_sweep := Vector2(p.x, p.z).length() < 2.0 * Vector2(middle.x, middle.z).length() + 0.4
-	if door.fixed and (signf(door.open_angle) == signf(away) or not in_sweep):
-		away = door.open_angle
-	turn(index, away)
-	return away
+	return door.open_angle if door.fixed and (signf(door.open_angle) == signf(away) or not in_sweep) else away
 
 
 func _physics_process(delta: float) -> void:

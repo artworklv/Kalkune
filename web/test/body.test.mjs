@@ -1,0 +1,34 @@
+// The body files: each look without the skin under its clothes, clips with whole key arrays.
+import { expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { buildBody } from '../src/body.js';
+
+const DIR = new URL('../../models/', import.meta.url).pathname;
+const read = (n) => Bun.file(DIR + n).arrayBuffer();
+
+test.skipIf(!existsSync(`${DIR}chars_m.glb`))('chars_m.glb: 5 looks, 173 clips, coarser levels', async () => {
+  const out = await buildBody(await read('chars_m.glb'), await read('anims_m.glb'), await Bun.file(`${DIR}chars_meta.json`).json(), 'm');
+  const size = new DataView(out).getUint32(0, true), base = (4 + size + 3) & ~3;
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, size)));
+  expect(Object.keys(doc.looks)).toEqual(['0', '1', '2', '3', '4']);
+  // each look has its own skin: what the clothes hide is gone, so it is smaller than the whole body of 26756 triangles
+  const glb = base + doc.glb[0], json = new DataView(out).getUint32(glb + 12, true);
+  const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(out, glb + 20, json)));
+  const triangles = (name) => gltf.accessors[gltf.meshes.find((m) => m.name === name).primitives[0].indices].count / 3;
+  for (const names of Object.values(doc.looks)) {
+    const skin = names.find((n) => n.startsWith('body'));
+    expect(triangles(skin)).toBeGreaterThan(3000);
+    expect(triangles(skin)).toBeLessThan(20000);
+    for (const [, run] of doc.lods[skin]) expect(run[1] / 12).toBeLessThan(triangles(skin));
+  }
+  expect(gltf.animations).toBeUndefined();
+  expect(doc.clips.length).toBe(173);
+  const walk = doc.clips.find((c) => c.name === 'Walk'), [, , run] = walk.tracks.find(([bone, kind]) => bone === 'thigh_l' && kind === 'rotation');
+  const keys = new Float32Array(out, base + run[0], run[1] / 4);
+  expect(keys.length % 6).toBe(0);
+  for (let i = 0; i < keys.length; i += 6) {
+    expect(Math.hypot(...keys.subarray(i + 2, i + 6))).toBeCloseTo(1, 2);
+    if (i) expect(keys[i]).toBeGreaterThan(keys[i - 6]);
+  }
+  expect(keys.at(-6)).toBeCloseTo(walk.length, 3);
+});

@@ -1,13 +1,17 @@
 class_name Probe
 extends Node
 ## For tests in the browser: with ?debug in the address the page has `k16(code)`, which runs a GDScript expression with the
-## `world` as its base and gives its value as text: k16('module("environment").choose({"hour": 2})').
+## `world` as its base and gives its value as text: k16('module("environment").choose({"hour": 2})'). Only with a server on
+## this computer (`?server=ws://127.0.0.1:...`): no cheats (owner requirement 13).
 
 static var _run: JavaScriptObject
 
 
 static func open(world: World) -> void:
 	if not OS.has_feature("web") or not str(JavaScriptBridge.eval("location.search")).contains("debug"):
+		return
+	var net := world.module(&"net")
+	if net == null or not net.is_local(net._url):
 		return
 	_run = JavaScriptBridge.create_callback(func(args: Array) -> void:
 		var e := Expression.new()

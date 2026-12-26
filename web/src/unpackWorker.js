@@ -1,4 +1,5 @@
 // Downloads a model and makes it readable for Godot, away from the thread of the game.
+import { buildBody } from './body.js';
 import { flattenGlb } from './flattenGlb.js';
 import { createDestruction } from './destruction/index.js';
 import { buildSite } from './site.js';
@@ -16,6 +17,11 @@ const MAKE = {
   flat: async (url) => flattenGlb(await buffer(url)),
   scene: async (url) => unpackGlb(await buffer(url)),
   raw: buffer,
+  // `url` = chars_<m or f>.glb: the clips of anims_<m or f>.glb and the looks of chars_meta.json belong to it
+  body: async (url) => {
+    const [data, more, meta] = await Promise.all([buffer(url), buffer(url.replace('chars_', 'anims_')), get(url.replace(/chars_\w\.glb/, 'chars_meta.json'))]);
+    return buildBody(data, more, await meta.json(), /chars_(\w)\.glb/.exec(url)[1]);
+  },
   // `url` = the directory of the models
   site: async (url) => {
     const [k16, kvartal, meta, kv] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), get(`${url}/k16_meta.json`), get(`${url}/kvartal.json`)]);
