@@ -1,9 +1,13 @@
 // Downloads a model and makes it readable for Godot, away from the thread of the game.
 import { buildBody } from './body.js';
 import { flattenGlb } from './flattenGlb.js';
+import { buildCurtains } from './curtains.js';
+import { buildLamps } from './lamps.js';
+import { buildPlants } from './plants.js';
 import { createDestruction } from './destruction/index.js';
 import { buildSite } from './site.js';
 import { unpackGlb } from './unpackGlb.js';
+import { weatherNoise } from './weatherNoise.js';
 
 const get = async (url) => {
   const res = await fetch(url);
@@ -31,6 +35,10 @@ const MAKE = {
   flat: async (url) => flattenGlb(await buffer(url)),
   scene: async (url) => unpackGlb(await buffer(url)),
   raw: buffer,
+  noise: async () => weatherNoise(),
+  lamps: async (url) => buildLamps(await (await get(`${url}/k16_meta.json`)).json(), await (await get(`${url}/kvartal.json`)).json()),
+  curtains: async (url) => buildCurtains(await (await get(`${url}/k16_meta.json`)).json(), (name) => buffer(`${url}/curtains/${name}`)),
+  plants: async (url) => buildPlants((name) => buffer(`${url}/${name}`)),
   // `url` = chars_<m or f>.glb: the clips of anims_<m or f>.glb and the looks of chars_meta.json belong to it
   body: async (url) => {
     const [data, more, meta] = await Promise.all([buffer(url), buffer(url.replace('chars_', 'anims_')), get(url.replace(/chars_\w\.glb/, 'chars_meta.json'))]);

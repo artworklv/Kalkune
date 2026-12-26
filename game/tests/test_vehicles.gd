@@ -760,6 +760,30 @@ func test_a_page_without_a_server_plays_alone() -> bool:
 	return true
 
 
+## The module `plants` takes 6 m/s from the car at once: the trunk breaks.
+class Trees extends Water:
+	var steps := 0
+
+	func vehicle(id: int, _kind: int, _own: bool, _mass: float, _pose: Transform3D, velocity: Vector3, _delta: float) -> Vector3:
+		steps += int(id == 0)
+		return velocity * (1.0 - 6.0 / velocity.length()) if id == 0 and steps == 12 else velocity
+
+
+func test_a_tree_that_a_car_fells_bends_it() -> bool:
+	await _join()
+	var trees := Trees.new()
+	_world.modules[&"plants"] = trees
+	_v.list[0].body.wake()
+	_v.list[0].body.linear_velocity = Vector3(0, 0, -15)
+	await _pass(0.5)
+	_world.modules[&"plants"] = _water
+	trees.free()
+	var told := _net.got("crash")
+	t.check(told.size() == 1 and absf(told[0].v - 6.0) < 1.5 and told[0].p[2] < -1.8, "one crash at the nose with the speed that the trunk took: %s" % [told])
+	t.check(_v.list[0].velocity.length() > 5.0, "and it drives on")
+	return true
+
+
 func test_the_marks_of_the_tyres() -> bool:
 	var none := TyreMarks.mark_of("asphalt", 15, 0, 0, false, false, false, 0, 0)
 	t.equal(none, Vector2.ZERO, "a wheel that only rolls leaves nothing")

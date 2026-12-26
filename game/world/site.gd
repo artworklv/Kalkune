@@ -8,6 +8,7 @@ signal used(index: int, angle: float)
 
 const TURN := 2.6            ## rad/s: a leaf
 const ROWS := 4              ## of `parts` (site.gdshaderinc)
+const QUARTER := 7           ## the house of the quarter at Jubilejas iela
 const LAYER_WORLD := 1
 const LAYER_DOORS := 2
 const LAYER_PANES := 4
@@ -49,6 +50,8 @@ var shared_images: Dictionary[String, Array] = {}
 var ground: Dictionary
 var ground_heights: PackedFloat32Array
 var classes: Array
+var lawn: Array[Dictionary] = []      ## the triangles with grass {material, faces, colors}, and what stands on them {block, faces} (plants)
+var dress := Callable()              ## the module `environment`: the weather and the options of each new material
 var moved: Dictionary[int, bool] = {}      ## the doors that turned since the module audio looked; true = at once, without a sound
 ## The collision: the shape of each body, in the order of `collision` of site.js (module `destruction` cuts them).
 var solids: Array[CollisionShape3D] = []
@@ -94,9 +97,13 @@ func build(pack: Pack) -> void:
 		var m: Dictionary = pack.doc.materials[int(b.material)]
 		var own: Array[ShaderMaterial] = []
 		for house: int in [-1, int(b.house)] if b.house >= 0 else [-1]:
-			var key := "%s|%s|%d" % [m.name, b.kind, house]
+			var quarter := int(b.house) == QUARTER      # its lamps are in the shader only there
+			var worn: bool = m.name == "k16_asphalt" and b.has("col")      # the drives, not the pads of the houses
+			var key := "%s|%s|%d|%s|%s" % [m.name, b.kind, house, quarter, worn]
 			if not materials.has(key):
 				materials[key] = material(m.name, house, {"part": Role.PART, "prop": Role.PROP}.get(b.kind, Role.STATIC))
+				materials[key].set_shader_parameter("lamp_places", 1 if quarter else 0)
+				materials[key].set_shader_parameter("drive_on", worn)
 			own.append(materials[key])
 		var node := MeshInstance3D.new()
 		node.name = "%s_%s_%d" % [b.section, b.kind, i]
@@ -115,8 +122,11 @@ func build(pack: Pack) -> void:
 		_solid(pack, c)
 		if solids.size() % 1024 == 0:
 			await get_tree().process_frame
-
-
+	for l: Dictionary in pack.doc.lawn:
+		l.faces = pack.vec3(l.faces)
+		if l.has("colors"):
+			l.colors = pack.colors(l.colors)
+		lawn.append(l)
 
 func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	var a := []
@@ -133,8 +143,11 @@ func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 		flags = Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	a[Mesh.ARRAY_CUSTOM1] = pack.floats(b.cut)
 	flags |= (Mesh.ARRAY_CUSTOM_RG_FLOAT if b.kind == "prop" else Mesh.ARRAY_CUSTOM_R_FLOAT) << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+	var lods := {}
+	for l: Array in b.get("lods", []):
+		lods[float(l[0])] = pack.ints(l[1])
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, flags)
 	if b.kind == "part":
 		mesh.custom_aabb = mesh.get_aabb().grow(1.6)      # an open leaf
 	return mesh
@@ -162,8 +175,7 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 	# `k16_share`: the textures of another material in the colour `k16_tint`
 	var source: Dictionary = _sources.get(m.get("k16_share", ""), m)
 	var head := "shader_type spatial;\n"
-	if m.both or both:
-		head += "render_mode cull_disabled;\n"
+	head += "render_mode specular_occlusion_disabled%s;\n" % (", cull_disabled" if m.both or both else "")
 	if m.alpha != "OPAQUE":
 		head += "#define %s\n" % m.alpha
 	var out := ShaderMaterial.new()
@@ -190,12 +202,43 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 		out.set_shader_parameter("relief_on", true)
 		out.set_shader_parameter("normal_map", _textures[int(source.normal.image)])
 		out.set_shader_parameter("normal_scale", source.normal.scale)
+		out.set_shader_parameter("packed_rough", bool(source.get("k16_nr", false)))
+	out.set_shader_parameter("lamp_places", 1 if house == QUARTER else 0)
 	out.set_shader_parameter("crater_tone", TONES[int(m.ground)] if m.ground != null and int(m.ground) < TONES.size() else TONES[0])
 	if role == Role.PART:
 		out.set_shader_parameter("parts", _parts)
+	adopt(out, house)
+	if dress.is_valid():
+		dress.call(out)
+	return out
+
+
+## A material of another module on a thing of house `house`: the holes cut it too. It needs `#define HOUSE` and holed().
+func adopt(material: ShaderMaterial, house: int) -> void:
 	if not _of_house.has(house):
 		_of_house[house] = []
-	_of_house[house].append(out)
+	_of_house[house].append(material)
+
+
+## The option `ssr`: the puddles of a material show what is near them.
+func set_mirror(material: ShaderMaterial, on: bool) -> void:
+	var code := material.shader.code.replace("#define MIRROR\n", "").replace(", depth_draw_always;", ";")
+	if on:
+		var end := code.find(";\n", code.find("render_mode"))
+		code = code.insert(end + 2, "#define MIRROR\n").insert(end, ", depth_draw_always")
+	var head := code.trim_suffix(_code)
+	if not _shaders.has(head):
+		var shader := Shader.new()
+		shader.code = code
+		_shaders[head] = shader
+	material.shader = _shaders[head]
+
+
+## All materials of the site: the yard, the shared ones and those of each house.
+func materials() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	for list: Array in _of_house.values():
+		out.append_array(list)
 	return out
 
 

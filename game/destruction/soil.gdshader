@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_occlusion_disabled;
 // The earth in a crater and behind the basement walls: its layers by the depth below the old ground, and the broken cover with
 // its bed (asphalt, setts, slabs, concrete) at the edge of the pit.
 #include "res://world/holes.gdshaderinc"
@@ -30,8 +30,8 @@ vec3 flat_color(int l) {
 // the pictures in the colours of wet Latvian soil: the sand damp and browner
 vec3 layer_color(int l, vec3 p, vec3 w) {
 	if (!textured) return flat_color(l);
-	vec3 c = texture(soil_color, vec3(p.zy * SCALE, float(l))).rgb * w.x + texture(soil_color, vec3(p.xz * SCALE, float(l))).rgb * w.y
-		+ texture(soil_color, vec3(p.xy * SCALE, float(l))).rgb * w.z;
+	vec3 c = env_linear(texture(soil_color, vec3(p.zy * SCALE, float(l))).rgb) * w.x + env_linear(texture(soil_color, vec3(p.xz * SCALE, float(l))).rgb) * w.y
+		+ env_linear(texture(soil_color, vec3(p.xy * SCALE, float(l))).rgb) * w.z;
 	return l == 2 ? c * vec3(0.72, 0.62, 0.48) : c;
 }
 
@@ -107,10 +107,13 @@ void fragment() {
 		vec3 skin = kind > 4 ? color * 0.9 : mix(thrown(p, vec3(0.062, 0.044, 0.031)), layer_color(0, p, w) * 0.55, smoothstep(0.0, 0.08, abs(t.r)));
 		color = mix(color, skin, smoothstep(t.a - 0.08, t.a - 0.02, p.y));
 	}
-	float roughness = 0.78;
-	weather(p, n, color, roughness);
-	ALBEDO = color;
-	ROUGHNESS = roughness;
-	NORMAL = normalize((VIEW_MATRIX * vec4(layer_normal(a, p, n, w), 0.0)).xyz);
-	EMISSION = lamplight(p, n, color);
+	float roughness = 0.78, metallic = 0.0, sky;
+	vec3 bump = vec3(0.0), relief = layer_normal(a, p, n, w);
+	env_surface(p, n, vec4(1.0), false, color, roughness, metallic, bump);
+	NORMAL = normalize((VIEW_MATRIX * vec4(relief + bump, 0.0)).xyz);
+	mat3 to_game = mat3(INV_VIEW_MATRIX);
+	vec3 lamp = lamp_surface(p, n, relief, to_game * VIEW, color, roughness, metallic, sky);
+	ENV_OUTPUT(p, color, roughness, metallic, sky, lamp)
 }
+
+#include "res://world/light.gdshaderinc"

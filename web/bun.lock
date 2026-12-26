@@ -5,11 +5,14 @@
     "": {
       "name": "kalkune-web",
       "dependencies": {
+        "jpeg-js": "^0.4.4",
         "meshoptimizer": "^0.25.0",
       },
     },
   },
   "packages": {
+    "jpeg-js": ["jpeg-js@0.4.4", "", {}, "sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg=="],
+
     "meshoptimizer": ["meshoptimizer@0.25.0", "", {}, "sha512-ewwuAo3ujPZ7T3Y2oTkEoLlXvNOqnr0cjyAxfv5djXJqwD9QlxDDO0qGtsqB4Z9QUVvhruKXg9q/xfK9I5S1xQ=="],
   }
 }

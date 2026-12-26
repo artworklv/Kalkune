@@ -17,6 +17,8 @@ const NEAR_BTR := 6.2
 const RUN_MIN := 4.2                     ## m/s
 const RUN_GAP := 1.0                     ## s between two runs over one player
 const WAKE_GAP := 2.0
+## Moskvich, BTR: half width, half length, the lowest and the highest y of what it knocks down (things.js).
+const THINGS: Array[Vector4] = [Vector4(0.84, 2.14, 0.1, 1.45), Vector4(1.5, 3.9, 0.35, 2.0)]
 const SHOVE_S := 0.6                     ## s: a rammed car that this page gets in this time takes the push
 const BLAST_S := 0.5                     ## s: … and the push of a blast
 const ROCKET_R := 5.0
@@ -36,6 +38,7 @@ var guns: VehicleGuns
 var ready_ms := 0
 
 var _net: Node
+var _is_built := false
 var _garages: Node
 var _blasts: Array[Dictionary] = []
 var _send_in := 0.0
@@ -46,6 +49,7 @@ var _lying := CapsuleShape3D.new()
 
 
 func setup(game: World) -> void:
+	game.built.connect(func() -> void: _is_built = true)
 	world = game
 	var began := Time.get_ticks_msec()
 	_body_shape.radius = 0.28
@@ -102,6 +106,10 @@ func _dress_btrs() -> void:
 	for v in list:
 		if v.kind.armour:
 			v.dress_btr()
+	if _is_built:                             # too late for the warm-up of `environment`: its shaders compile now, not at the first look
+		var destruction := world.module(&"destruction")
+		if destruction:
+			destruction.warm(models.btr_looks())
 
 
 func create(homes: Array[Dictionary]) -> void:
@@ -430,10 +438,9 @@ func _meet_things(v: Vehicle, dt: float) -> void:
 	var things: Object = territory.get("things") if territory else null
 	if things and things.has_method("drive"):
 		var k := v.kind
-		var out: Vector3 = things.drive(v.body.global_transform, v.body.linear_velocity, k.mass, Vector4(k.half.x, k.half.z, 0.2, 2.0 * k.box_y), dt)
+		var out: Vector3 = things.drive(v.body.global_transform, v.body.linear_velocity, k.mass, THINGS[k.id], dt)
 		if out != v.body.linear_velocity:
-			v.body.linear_velocity = out
-			v.body.now = out                  # what it knocked down is no crash
+			v.body.linear_velocity = out      # a loss of more than `hit_dv` is a crash, as at a tree
 
 
 # the vehicles of this page against the players and against a vehicle at rest that nobody simulates

@@ -7,7 +7,7 @@ extends RigidBody3D
 ## The engine of Godot has the same idea in VehicleBody3D, but no grip for each wheel and no brake in newtons.
 
 const LAYER := 16
-const LAYER_BUMPER := 256                 ## only for cars
+const LAYER_BUMPER := 4096                ## only for cars
 const LAYER_SHELL := 2048                 ## only for players: a player does not hold a vehicle up or stop it
 const LAYER_STOPS := 512                  ## trunks that stop a vehicle (module `plants`)
 const GROUND := Site.LAYER_WORLD | LAYER

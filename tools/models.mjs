@@ -12,9 +12,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBody } from '../web/src/body.js';
 import { flattenGlb } from '../web/src/flattenGlb.js';
+import { buildCurtains } from '../web/src/curtains.js';
+import { buildLamps } from '../web/src/lamps.js';
+import { buildPlants } from '../web/src/plants.js';
 import { buildSite } from '../web/src/site.js';
 import { unpackGlb } from '../web/src/unpackGlb.js';
 import { SET, write } from './tiles.mjs';
+import { weatherNoise } from '../web/src/weatherNoise.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DIR = join(ROOT, 'models'), LOCK = join(ROOT, 'models.lock.json'), REPO = 'edgarMeinart/Kalkune';
@@ -76,6 +80,11 @@ async function native() {
   }
   const file = (n) => Bun.file(join(DIR, n));
   await Bun.write(join(ROOT, 'build/site/models'), await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json(), await file('site_roads.glb').arrayBuffer()));
+  const meta = await file('k16_meta.json').json();
+  await Bun.write(join(ROOT, 'build/noise/models'), weatherNoise());
+  await Bun.write(join(ROOT, 'build/lamps/models'), buildLamps(meta, await file('kvartal.json').json()));
+  await Bun.write(join(ROOT, 'build/curtains/models'), await buildCurtains(meta, (n) => file(`curtains/${n}`).arrayBuffer()));
+  await Bun.write(join(ROOT, 'build/plants/models'), await buildPlants((n) => file(n).arrayBuffer()));
   await write(SET);      // some tiles of the territory, from the host
   for (const b of ['m', 'f']) await Bun.write(join(ROOT, `build/body/chars_${b}.glb`), await buildBody(await file(`chars_${b}.glb`).arrayBuffer(), await file(`anims_${b}.glb`).arrayBuffer(), await file('chars_meta.json').json(), b));
   cpSync(realpathSync(DIR), join(ROOT, 'build/raw'), { recursive: true, filter: (p) => !/\.(glb|tar\.gz)$/.test(p) });
