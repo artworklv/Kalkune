@@ -15,16 +15,57 @@ static func waiting() -> int:
 	return int(_page.shaders())
 
 
-## Waits until everything in the view was drawn with its program. `progress` gets the part 0..1 that is ready.
-static func settle(tree: SceneTree, progress := Callable()) -> void:
+## Waits until everything in the view was drawn with its program. `progress` gets the part 0..1 that is ready. `calm` = also
+## until 10 frames in a row are short: the driver works on after the first picture (5 s at most, a slow machine has none).
+static func settle(tree: SceneTree, progress := Callable(), calm := false) -> void:
 	var quiet := 0
+	var last := Time.get_ticks_msec()
+	var end := 0
 	var most := 1
-	while quiet < 3:                      # a new pass (a shadow, a light) asks for its programs one frame later
+	var seen := 0
+	while quiet < (10 if calm else 3) and (end == 0 or last < end):      # a new pass (a shadow, a light) asks for its programs one frame later
 		await tree.process_frame
 		var left := waiting()
 		most = maxi(most, left)
-		quiet = 0 if left else quiet + 1
+		var now := Time.get_ticks_msec()
+		quiet = 0 if left or (calm and now - last > 150) else quiet + 1
+		last = now
+		end = 0 if left else end if end else now + 5000
+		# the first use of a program costs time again: a picture now and then has only some new ones
+		var draw := left == 0 or left > seen or left <= seen - 12
+		if draw:
+			seen = left
 		if view:
-			view.render_target_update_mode = SubViewport.UPDATE_DISABLED if left else SubViewport.UPDATE_ALWAYS
+			view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if draw else SubViewport.UPDATE_DISABLED
 		if progress.is_valid():
 			progress.call(1.0 - float(left) / most)
+
+
+## A grain with each material before the eye until its programs are ready: `materials` as meshes, `instanced` as a MultiMesh
+## (another program).
+static func grains(owner: Node, camera: Camera3D, materials: Array[Material], instanced: Array[Material]) -> void:
+	var grain := QuadMesh.new()
+	grain.size = Vector2.ONE * 0.001
+	var nodes: Array[GeometryInstance3D] = []
+	for i in materials.size() + instanced.size():
+		var node: GeometryInstance3D
+		if i < materials.size():
+			node = MeshInstance3D.new()
+			(node as MeshInstance3D).mesh = grain
+			node.material_override = materials[i]
+		else:
+			var multi := MultiMeshInstance3D.new()
+			multi.multimesh = MultiMesh.new()
+			multi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multi.multimesh.use_custom_data = true
+			multi.multimesh.mesh = grain
+			multi.multimesh.instance_count = 1
+			node = multi
+			node.material_override = instanced[i - materials.size()]
+		node.extra_cull_margin = 100.0
+		owner.add_child(node)
+		node.global_position = camera.global_position - camera.global_basis.z
+		nodes.append(node)
+	await settle(owner.get_tree())
+	for node in nodes:
+		node.queue_free()

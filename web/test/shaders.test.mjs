@@ -109,6 +109,20 @@ test('another program that is ready draws while one waits', () => {
   expect(calls.filter(([k]) => k === 'draw')).toEqual([['draw', ready], ['draw', ready]]);
 });
 
+test('a program with transform feedback is ready before its draw call', () => {
+  const { gl, calls } = card(), p = gl.createProgram();
+  for (const type of [1, 2]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, WORLD);
+    gl.attachShader(p, s);
+  }
+  gl.transformFeedbackVaryings(p, ['out_vertex'], 1);
+  gl.linkProgram(p);
+  gl.useProgram(p);
+  expect(calls.some(([k]) => k === 'link')).toBe(true);
+  expect(gl.now).toBe(p);
+});
+
 test('the programs of the depth have no light', () => {
   const { gl, program, tick } = card(), p = program(`#define MODE_RENDER_DEPTH\n${WORLD}const bool m_ONLY_DEPTH=false;\n`);
   gl.useProgram(p);

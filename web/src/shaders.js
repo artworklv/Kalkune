@@ -31,7 +31,7 @@ export function uniformsOf(...texts) {
 }
 
 /** Puts the queue into the WebGL functions of `P` (WebGL2RenderingContext.prototype). `atOnce` = the programs that the driver makes side by side. */
-export function install(P, { atOnce = 8, timer = setTimeout } = {}) {
+export function install(P, { atOnce = 4, timer = setTimeout } = {}) {
   const gl = {};      // the functions of the browser
   for (const k of Object.getOwnPropertyNames(P)) {
     const d = Object.getOwnPropertyDescriptor(P, k);
@@ -207,6 +207,7 @@ export function install(P, { atOnce = 8, timer = setTimeout } = {}) {
   P.useProgram = function (p) {
     const s = p && states.get(p);
     current = p;
+    if (s?.feedback) force(this, p, s);      // beginTransformFeedback needs it before the draw call
     skip = !!s && s.step !== READY;
     if (skip) return;
     bound = p;

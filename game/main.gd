@@ -78,7 +78,7 @@ func _warm_up(menu: Node) -> void:
 			node.warm_up()
 	await Shaders.settle(get_tree(), func(part: float) -> void:
 		if menu:
-			menu.progress(0.8 + 0.2 * part, "load.world"))
+			menu.progress(0.8 + 0.2 * part, "load.world"), true)
 	await get_tree().process_frame      # the grains are gone
 
 
