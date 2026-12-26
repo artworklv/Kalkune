@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back;
 // Bullet holes, stains, scorch and pits. An instance shows the tile INSTANCE_CUSTOM.x of the atlas (4 x 4); a pit
 // has the uv of its own mesh (`tiled` = false).
-#include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#include "res://world/lamplight.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
@@ -27,13 +27,15 @@ void vertex() {
 
 void fragment() {
 	vec4 texel = texture(albedo_map, UV);
-	float roughness = rough;
-	weather(game_at, game_normal, texel.rgb, roughness);
-	ALBEDO = texel.rgb;
-	EMISSION = lamplight(game_at, game_normal, texel.rgb);
+	vec3 color = env_linear(texel.rgb), face = normalize(game_normal), bump = vec3(0.0);
+	float roughness = rough, metallic = 0.0;
+	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
+	NORMAL = env_relief(NORMAL, VERTEX, UV, texture(normal_map, UV).rg, depth_scale);
+	float sky;
+	mat3 to_game = mat3(INV_VIEW_MATRIX);
+	vec3 lamp = lamp_surface(game_at, face, to_game * NORMAL, to_game * VIEW, color, roughness, metallic, sky);
+	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 	ALPHA = texel.a;
-	ROUGHNESS = roughness;
-	METALLIC = 0.0;
-	NORMAL_MAP = texture(normal_map, UV).rgb;
-	NORMAL_MAP_DEPTH = depth_scale;
 }
+
+#include "res://world/light.gdshaderinc"

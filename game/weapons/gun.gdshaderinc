@@ -1,4 +1,5 @@
 // The guns, their modules, the charge and the grenades. FIRST_PERSON: in the own hands. PAINT: a skin of arsenal.json.
+#include "res://world/weather.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #include "res://fx/colors.gdshaderinc"
 #include "res://weapons/first_person.gdshaderinc"
@@ -27,20 +28,26 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 color = texture(albedo_map, UV).rgb * albedo.rgb;
+	vec3 color = env_linear(texture(albedo_map, UV).rgb) * env_linear(albedo.rgb);
 	vec4 orm = texture(orm_map, UV);
-	ROUGHNESS = orm.g * rough;
-	METALLIC = orm.b * metal;
+	float roughness = orm.g * rough, metallic = orm.b * metal;
 #ifdef PAINT
 	// the light and dark places of the map stay: a factor alone shows nothing on a black gun
-	vec3 bare = to_linear(color);
-	float shade = clamp(dot(bare, vec3(0.3, 0.6, 0.1)) * 5.0, 0.0, 1.0);
-	color = to_srgb(mix(bare, paint.rgb * (0.7 + 0.6 * shade), paint.a));
-	METALLIC = gold ? 1.0 : orm.b * 0.12;
-	ROUGHNESS = orm.g * (gold ? 0.45 : 1.0);
+	float shade = clamp(dot(color, vec3(0.3, 0.6, 0.1)) * 5.0, 0.0, 1.0);
+	color = mix(color, paint.rgb * (0.7 + 0.6 * shade), paint.a);
+	metallic = gold ? 1.0 : orm.b * 0.12;
+	roughness = orm.g * (gold ? 0.45 : 1.0);
 #endif
-	ALBEDO = color;
-	EMISSION = lamplight(game_at, game_normal, color) + to_srgb(to_linear(texture(glow_map, UV).rgb) * glow);
-	NORMAL_MAP = texture(normal_map, UV).rgb;
-	NORMAL_MAP_DEPTH = normal_scale;
+	vec3 face = normalize(game_normal), bump = vec3(0.0);
+#ifndef FIRST_PERSON
+	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
+#endif
+	NORMAL = env_relief(NORMAL, VERTEX, UV, texture(normal_map, UV).rg, normal_scale);
+	float sky;
+	mat3 to_game = mat3(INV_VIEW_MATRIX);
+	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * NORMAL, to_game * VIEW, color, roughness, metallic, sky);
+	lamp += env_linear(texture(glow_map, UV).rgb) * glow;
+	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 }
+
+#include "res://world/light.gdshaderinc"

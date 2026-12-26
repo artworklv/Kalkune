@@ -26,7 +26,6 @@ var _fire: FxParticles
 var _smoke: FxParticles
 var _stains: Array[Dictionary] = []      ## drops on their way to the floor: {t, at, size}
 var _zaps: Array[Dictionary] = []
-var _lights: FxLights
 var _clock := 0.0
 
 
@@ -43,8 +42,7 @@ func setup(game: World) -> void:
 	_fire = FxParticles.new(500, FxParticles.Look.FIRE, images["particles.png"], images["volumes.png"])
 	marks = FxMarks.new(world, images["decals.png"], images["decals_n.png"], images["pits.webp"], images["pits_n.webp"])
 	rubble = FxRubble.new(world)
-	_lights = FxLights.new()
-	for node: Node in [marks, rubble, _smoke, _mix, _add, _fire, _lights]:
+	for node: Node in [marks, rubble, _smoke, _mix, _add, _fire]:
 		add_child(node)
 	# `destruction` starts after this module
 	_listen.call_deferred()
@@ -114,9 +112,7 @@ func _ambient() -> Color:
 ## A short light, or a held one until `end()`: from the module `lamps`, without it a small light of this module.
 func flash(at: Vector3, kind: String, strength := 1.0, also: Array = []) -> Object:
 	var lamps := world.module(&"lamps")
-	if lamps and lamps.has_method("flash"):
-		return lamps.flash(at, kind, strength, also)
-	return _lights.flash(at, kind, strength) if _lights else null
+	return lamps.flash(at, kind, strength, also) if lamps else null
 
 
 # ---------------------------------------------------------------- particles

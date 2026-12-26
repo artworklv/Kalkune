@@ -18,6 +18,7 @@ signal _downloaded
 
 func _ready() -> void:
 	hint.text = ""
+	get_tree().root.disable_3d = true      # each frame with half of the world costs its shaders
 	world = World.new()
 	world.name = "World3D"
 	world.player = player
@@ -58,7 +59,10 @@ func _ready() -> void:
 		if node:
 			if menu:
 				menu.progress(0.7 + 0.3 * i / MODULES.size(), "load.world")
+			var from := Time.get_ticks_msec()
 			await node.setup(world)
+			print("%s: %d ms" % [MODULES[i], Time.get_ticks_msec() - from])
+	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
 	world.built.emit()
 	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
@@ -78,6 +82,8 @@ func _make(title: StringName) -> Node:
 func _download() -> void:
 	_file = PackedByteArray()
 	_downloading = true
+	for how: String in [Files.NOISE, Files.LAMPS, Files.CURTAINS, Files.PLANTS]:      # the workers begin while the site is built
+		Files.begin.call_deferred("models", how)
 	_file = await Files.fetch("models", Files.SITE)
 	_downloading = false
 	_downloaded.emit()

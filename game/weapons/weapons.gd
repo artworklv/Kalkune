@@ -650,7 +650,7 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(Options.opts.adsSens if aiming else Options.opts.sens) / 100.0
 	move_factor = (0.55 if _aim_held and w >= 0 else 1.0) * (stats().move if alive and current != Arsenal.NONE else 1.0)
 	var environment := world.module(&"environment")
-	if environment and environment.has_method("set_aim"):
+	if environment:
 		environment.set_aim(_eased, scoped, scope.radius)
 	_heat = maxf(0.0, _heat - HEAT_DECAY * dt)
 	_since += dt
@@ -781,7 +781,7 @@ func break_on_way(b: Shots.Bullet, from: Vector3, to: Vector3, way: Vector3) -> 
 			_glass_sound(pane.position)
 			b.broken.g.append(pane.index)
 	var lamps := world.module(&"lamps")
-	if lamps and lamps.has_method("shot"):
+	if lamps:
 		var out: Dictionary = lamps.shot(from, to)
 		b.broken.l = (b.broken.l + out.l).slice(0, 4)       # as the server takes them
 		b.broken.m = (b.broken.m + out.m).slice(0, 2)
@@ -792,7 +792,7 @@ func break_on_way(b: Shots.Bullet, from: Vector3, to: Vector3, way: Vector3) -> 
 		b.town.g.append_array(out.get("g", []))
 		b.town.l.append_array(out.get("l", []))
 	var plants := world.module(&"plants")
-	if plants and plants.has_method("shot"):
+	if plants:
 		b.broken.tr.append_array(plants.shot(from, to, b.e.dmg).get("tr", []))
 
 
@@ -1284,7 +1284,7 @@ func _break_round(at: Vector3, radius: float, hole: float, mine := true) -> Dict
 	if territory:
 		_send_broken(territory.blast(at, radius, mine, hole))
 	var lamps := world.module(&"lamps")
-	return lamps.blast(at, radius, hole) if lamps and lamps.has_method("blast") else {"l": [], "m": []}
+	return lamps.blast(at, radius, hole) if lamps else {"l": [], "m": []}
 
 
 # ---------------------------------------------------------------- blasts
@@ -1346,7 +1346,7 @@ func _break_list(ev: Dictionary, at: Vector3) -> void:
 			glass.break_pane(int(i), null, Vector3.ZERO, 3.0, at)
 		_glass_sound(at)
 	var lamps := world.module(&"lamps")
-	if lamps and lamps.has_method("break_list") and (ev.get("l", []) or ev.get("m", [])):
+	if lamps and (ev.get("l", []) or ev.get("m", [])):
 		lamps.break_list({"l": ev.get("l", []), "m": ev.get("m", [])}, Vector3.ZERO)
 
 
@@ -1637,5 +1637,5 @@ func _on_grenade_end(ev: Dictionary) -> void:
 		players.blasted(p)
 	# it shakes the view of a player near it
 	var destruction := world.module(&"destruction")
-	if destruction and destruction.has_method("quake") and p.distance_to(view.origin) < 18.0:
+	if destruction and p.distance_to(view.origin) < 18.0:
 		destruction.quake(p, (1.0 - p.distance_to(view.origin) / 18.0) ** 2)

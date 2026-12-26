@@ -2,6 +2,7 @@
 // BatchedMesh. The meshes of one section and one material are one mesh. The leaves of the doors and the panes are such
 // meshes too: each vertex has the number of its door and of its pane, and the shader turns or hides it
 // (game/world/site.gdshader). The numbers are those of the server: the order of the houses, then `n` of the build.
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { createPack } from './pack.js';
 import { IDENTITY, matrixOf, multiply, place, readFlat, turn } from './readFlat.js';
 import { CLASSES, surfaceOf } from './surfaces.js';
@@ -14,13 +15,61 @@ import { siteGrid } from './destruction/siteGrid.js';
 
 const sectionOf = (name) => /__(K0_-?\d+_-?\d+|[KJTNQ]\d|V\d\d|[A-D])(?:_|$)/.exec(name)?.[1] ?? 'col';
 
+// The Poly Haven plants and manholes at the entrances (props.js of the old game): for each material the distance (m) from which a
+// level is used, its part of the triangles, its largest error as a part of the size of the model. Godot takes a level when
+// its error is less than a pixel: EDGE x the distance, for a picture 1600 pixels wide.
+const PROPS = { shrub_04: [[10, 0.3, 0.01], [25, 0.08, 0.04]], water_manhole_cover: [[6, 0.15, 0.01], [20, 0.03, 0.05]] };
+const EDGE = 0.0017, PRUNE_ABOVE = 0.6;
+const propLevels = new Map();
+function levelsOf(key, name, { pos, idx }) {
+  if (!propLevels.has(key)) {
+    const table = PROPS[name] ?? PROPS.shrub_04;
+    const levels = table.map(([, part, error], n) => {
+      const target = Math.max(3, Math.floor(idx.length * part / 3) * 3);
+      let [out] = MeshoptSimplifier.simplify(idx, pos, 3, target, error);
+      if (n === table.length - 1 && out.length > PRUNE_ABOVE * idx.length) [out] = MeshoptSimplifier.simplify(idx, pos, 3, target, error, ['Prune']);
+      return out.length >= 3 && out.length < idx.length ? out : idx;
+    });
+    propLevels.set(key, { edges: table.map(([d]) => d * EDGE), levels });
+  }
+  return propLevels.get(key);
+}
+
+// A far willow strand is straight (pond.js of the old game): each of its 8 triangles per card has one of the 4 corners at v = 0
+// or 1. null = the packer mixed the cards: they stay as they are.
+function farWillow({ uv, pos, idx }) {
+  if (idx.length % 24) return null;
+  const out = new Uint32Array(idx.length / 2), U = (k) => uv[2 * k], same = (p, q) => U(p) === U(q) && [0, 1, 2].every((e) => pos[3 * p + e] === pos[3 * q + e]);
+  let n = 0;
+  for (let i = 0; i < idx.length; i += 24) {
+    const c = [-1, -1, -1, -1];      // the 2 corners at the top, the 2 at the bottom
+    for (let j = i; j < i + 24; j++) {
+      const k = idx[j], v = uv[2 * k + 1];
+      if (v !== 0 && v !== 1) continue;
+      const first = c[2 * v] < 0 || U(k) === U(c[2 * v]), slot = 2 * v + (first ? 0 : 1);
+      if (c[slot] >= 0 && c[slot] !== k && !same(k, c[slot])) return null;
+      c[slot] = k;
+    }
+    if (c.includes(-1)) return null;
+    if (U(c[0]) !== U(c[2])) [c[2], c[3]] = [c[3], c[2]];
+    if (U(c[0]) !== U(c[2]) || U(c[1]) !== U(c[3])) return null;
+    out.set([c[0], c[1], c[2], c[1], c[3], c[2], c[0], c[2], c[1], c[1], c[2], c[3]], n);
+    n += 12;
+  }
+  return out;
+}
+
+// Where grass grows (game/plants/grass.gd): the lawn of the site and what stands on it. Not the willows: their boughs hang over it.
+const LAWN = new Set(['k16_grass', 'k16_park_floor', 'k16_sands_turf']), GROUND = /^solid__K0_-?\d+_-?\d+$/;
+const BLOCK = /^(solid|deco)__(?!T1).*_site$|^solid__K0_curbs$|^solid__(T1_G0|T2_G0|T2_L1)$/;
+
 // The collision is in bodies of this size (m), so that a hole or a crater makes only few of them new.
 const BODY = [8, 3, 8], GROUND_BODY = [16, 1000, 16], WHOLE_BODY = [32, 1000, 32], MOST = 9 * 1500;      // numbers of a body: more are divided
 
 /** The vertices of one mesh of the result; it grows. `code` = how holes cut a vertex (destruction/plans.js `vertexCode`): a number, or one for each vertex. */
 class Batch {
   constructor() { this.list = []; this.n = 0; this.i = 0; }
-  add(p, m, part, code = 0) { this.list.push([p, m, part, code]); this.n += p.pos.length / 3; this.i += p.idx.length; }
+  add(p, m, part, code = 0, lod = null) { this.list.push([p, m, part, code, lod]); this.n += p.pos.length / 3; this.i += p.idx.length; }
   write(pack) {
     const pos = new Float32Array(3 * this.n), nor = new Float32Array(3 * this.n), uv = new Float32Array(2 * this.n), idx = new Uint32Array(this.i);
     const col = this.list.some(([p]) => p.col) ? new Float32Array(4 * this.n).fill(1) : null;
@@ -46,6 +95,17 @@ class Batch {
     const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx), cut: pack.add(cut) };
     if (col) out.col = pack.add(col);
     if (parts) out.part = pack.add(parts);
+    if (this.list[0][4]) {
+      out.lods = this.list[0][4].edges.map((edge, n) => {
+        const index = new Uint32Array(this.list.reduce((sum, [, , , , lod]) => sum + lod.levels[n].length, 0));
+        let at = 0, first = 0;
+        for (const [p, , , , lod] of this.list) {
+          for (const i of lod.levels[n]) index[at++] = i + first;
+          first += p.pos.length / 3;
+        }
+        return [edge, pack.add(index)];
+      });
+    }
     return out;
   }
 }
@@ -76,6 +136,10 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     });
   }
 
+  await MeshoptSimplifier.ready;
+  propLevels.clear();
+  const lawn = new Map(), block = [];
+  const onLawn = (name) => { const part = kv.parts[+(/^solid__V(\d\d)_L0$/.exec(name)?.[1] ?? -1)]; return !!part && (!!part.cut || !!part.yard); };
   const doors = [], batches = new Map(), solids = new Map();
   const paneStart = [0];
   for (const h of [...meta.houses, kv.houses]) paneStart.push(paneStart.at(-1) + h.panes);
@@ -152,13 +216,21 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
         });
         if (base === 'col') continue;
       }
-      const prop = base.startsWith('prop'), middle = [0, 0];
+      if (GROUND.test(name)) visit(root, IDENTITY, (p, m, mat) => { if (LAWN.has(materials[mat].name)) { if (!lawn.has(mat)) lawn.set(mat, []); lawn.get(mat).push([p, m]); } });
+      else if (BLOCK.test(name) || onLawn(name)) visit(root, IDENTITY, (p, m) => block.push([p, m]));
+      const prop = base.startsWith('prop'), willow = base.startsWith('pond_leaves'), middle = [0, 0];
       if (prop) {
         const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
         visit(root, IDENTITY, (p, m) => { for (let v = 0; v < p.pos.length; v += 3) { const q = place(m, p.pos[v], p.pos[v + 1], p.pos[v + 2]); for (const k of [0, 1]) { lo[k] = Math.min(lo[k], q[2 * k]); hi[k] = Math.max(hi[k], q[2 * k]); } } });
         for (const k of [0, 1]) middle[k] = (lo[k] + hi[k]) / 2;
       }
-      visit(root, IDENTITY, (p, m, mat) => batch(section + (base === 'pond_leaves' ? name : ''), prop ? 'prop' : 'static', mat, { house }).add(p, m, null, prop ? middle : codes(p, m, house, name)));
+      // the models of one entrance are one mesh with levels of detail
+      const own = prop ? `${base}${house}_${/_(\d+)_\d+$/.exec(name)?.[1]}` : section + (willow ? name : '');
+      visit(root, IDENTITY, (p, m, mat) => {
+        const far = willow && farWillow(p);
+        const lod = prop ? levelsOf(`${f}|${node.mesh}|${p.idx.length}`, materials[mat].name, p) : far ? { edges: [110 * EDGE], levels: [far] } : null;
+        batch(own, prop ? 'prop' : 'static', mat, { house }).add(p, m, null, prop ? middle : codes(p, m, house, name), lod);
+      });
     }
   }
 
@@ -202,9 +274,22 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
   keep?.(bodies);
   const ground = siteGrid(bodies.filter((b) => b.house < 0 && b.ground !== null).map((b) => ({ pos: b.faces })), SITE_RECT, 1);
   const collision = bodies.map((b) => ({ ...b, faces: pack.add(b.faces) }));
+  const facesOf = (list) => {
+    const faces = new Float32Array(3 * list.reduce((n, [p]) => n + p.idx.length, 0));
+    let at = 0;
+    for (const [p, m] of list) for (const v of p.idx) { faces.set(place(m, p.pos[3 * v], p.pos[3 * v + 1], p.pos[3 * v + 2]), at); at += 3; }
+    return pack.add(faces);
+  };
+  const colorsOf = (list) => {
+    const colors = new Float32Array(4 * list.reduce((n, [p]) => n + p.idx.length, 0)).fill(1);
+    let at = 0;
+    for (const [p] of list) for (const v of p.idx) { if (p.col) colors.set(p.col.subarray(4 * v, 4 * v + 4), at); at += 4; }
+    return pack.add(colors);
+  };
   return pack.finish({
     ground: { ...ground, h: pack.add(ground.h) },
     materials, images, classes: CLASSES,
+    lawn: [...[...lawn].map(([mat, list]) => ({ material: materials[mat].name, faces: facesOf(list), colors: colorsOf(list) })), { block: true, faces: facesOf(block) }],
     batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
     doors: doors.map(({ parts, node, ...d }) => d), collision, floors: pack.add(new Float32Array(floors.flat())),
   });

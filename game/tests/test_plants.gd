@@ -1,0 +1,132 @@
+extends RefCounted
+## The trees that fall, the trunks that stop, the water of the pond, the furniture.
+
+const Stage := preload("res://tests/stage.gd")
+const Falls := preload("res://plants/tree_fall.gd")
+var t: Object
+var _world: World
+var _p: Node
+
+
+func _start() -> void:
+	_world = await Stage.open(t)
+	_p = _world.module(&"plants")
+	_p.falls.set_server([])
+	Stage.net.sent.clear()
+
+
+func _frames(seconds: float) -> void:
+	for i in int(seconds * 60.0):
+		await (t as SceneTree).physics_frame
+
+
+## A tree of the yard with a trunk between two diameters and free ground round it.
+func _tree(least: float, most: float) -> Object:
+	for tree: Object in _p.trees.by_id.values():
+		if 2.0 * tree.r > least and 2.0 * tree.r < most and not tree.down and _p.trees.near(tree.at.x, tree.at.z, 7.0).size() == 1 :
+			return tree
+	return null
+
+
+func test_the_numbers_of_the_old_game() -> bool:
+	var old: Dictionary = Stage.old().trees
+	for r: Array in old.rams:
+		var got := Falls.ram(int(r[0]), r[1], r[2], r[3], int(r[4]))
+		t.check(absf(got[0] - r[5]) < 0.001 and got[1] == int(r[6]), "ram %s: %s" % [r, got])
+	for r: Array in old.blasts:
+		t.equal(Falls.blown(r[0], r[1], r[2]), int(r[3]), "a blast %s" % [r])
+	for r: Array in old.pressed:
+		t.equal([Falls.pressed(0, int(r[0])), Falls.pressed(1, int(r[0]))], [int(r[1]), int(r[2])], "a bush at %s" % r[0])
+	for r: Array in old.strength:
+		t.equal(Falls.strength(r[0]), int(r[1]), "the damage for a trunk of %.2f m" % r[0])
+	return true
+
+
+func test_a_btr_fells_a_tree_and_the_server_hears_of_it() -> bool:
+	await _start()
+	var tree := _tree(0.15, 0.3)
+	_world.player.place(tree.at + Vector3(-15, 1, 0), 0.0)
+	var pose := Transform3D(Basis(Vector3.UP, -PI / 2.0), tree.at + Vector3(-6, 0.8, 0))      # its front to +x
+	var v := Vector3(12, 0, 0)
+	for i in 120:
+		v = _p.vehicle(1, 1, true, 13600.0, pose, v, 1.0 / 60.0)
+		pose.origin += v / 60.0
+		await (t as SceneTree).physics_frame
+	await _frames(4.0)
+	t.equal(tree.down, true, "the tree lies")
+	t.check(v.x > 0.8 and v.x < 12.0, "the BTR lost speed: %.1f m/s" % v.x)
+	t.check(tree.fall.x > 0.7 and absf(tree.fall.y) < 0.4, "it fell the way that the BTR went: %s" % tree.fall)
+	t.check(Stage.net.sent.size() > 0 and Stage.net.sent[0].t == "trees" and int(Stage.net.sent[0].f[0]) == tree.id, "the message: %s" % [Stage.net.sent])
+	_p._on_event({"t": "treset"})
+	t.equal([tree.down, tree.fall], [false, Vector4(0, 0, 0, 1)], "after a restore it stands")
+	return true
+
+
+func test_a_thick_tree_stops_a_car() -> bool:
+	await _start()
+	var tree := _tree(0.45, 2.0)
+	var pose := Transform3D(Basis(Vector3.UP, -PI / 2.0), tree.at + Vector3(-2.3, 0.6, 0))
+	var v: Vector3 = _p.vehicle(2, 0, true, 1100.0, pose, Vector3(9, 0, 0), 1.0 / 60.0)
+	t.equal(v, Vector3(9, 0, 0), "the physics stops the car, not the rule")
+	await _frames(0.3)
+	var hit := _world.ray(tree.at + Vector3(-2, 1, 0), tree.at + Vector3(2, 1, 0), 512)
+	t.check(not hit.is_empty(), "there is a trunk for the vehicles")
+	t.check(not tree.down, "the tree stands")
+	return true
+
+
+func test_a_bush_bows_and_comes_up_again() -> bool:
+	await _start()
+	var bush := _tree(0.026, 0.058)
+	_world.player.place(bush.at + Vector3(-8, 1, 0), 0.0)
+	var pose := Transform3D(Basis(Vector3.UP, -PI / 2.0), bush.at + Vector3(-4, 0.6, 0))
+	var most := 0.0
+	for i in 90:
+		var v: Vector3 = _p.vehicle(3, 0, true, 1100.0, pose, Vector3(6, 0, 0), 1.0 / 60.0)
+		t.check(v.x > 5.9, "a bush does not stop a car") if v.x <= 5.9 else null
+		pose.origin.x += 0.1
+		await (t as SceneTree).physics_frame
+		most = maxf(most, Vector2(bush.fall.x, bush.fall.y).length())
+	await _frames(4.0)
+	var rest := Vector2(bush.fall.x, bush.fall.y).length()
+	t.check(most > 1.0, "under the car it lies: %.2f" % most)
+	t.check(rest < 0.7 * most and rest > 0.2, "then it comes up, not all the way: %.2f" % rest)
+	return true
+
+
+func test_a_blast_and_bullets() -> bool:
+	await _start()
+	var tree := _tree(0.12, 0.3)
+	_p.blast(tree.at + Vector3(2, 0.5, 0), 2.5, true)
+	t.check(_p.falls.state.get(tree.id, Vector3i.ZERO).x > 0, "the blast leans it")
+	var list: Array = _p.shot(tree.at + Vector3(-5, 1.2, 0), tree.at + Vector3(5, 1.2, 0), 60.0).tr
+	t.equal(list.size(), 1, "the bullet goes through one trunk")
+	t.equal([int(list[0][0]), list[0][1]], [tree.id, Falls.strength(2.0 * tree.r)], "its number and strength")
+	t.check(absf(int(list[0][2]) - 12) <= 1, "the height: %s dm" % list[0][2])
+	var way: float = _p.wall(tree.at + Vector3(-5, 1.2, 0), tree.at + Vector3(5, 1.2, 0))
+	t.check(way > 4.2 and way < 5.0, "a rocket ends at it: %.2f m" % way)
+	return true
+
+
+func test_a_trunk_stops_the_player() -> bool:
+	await _start()
+	var tree := _tree(0.2, 1.0)
+	var player := _world.player
+	var ground: float = _p.trees.floor_at(tree.at + Vector3(-2, 0, 0))
+	player.place(Vector3(tree.at.x - 2.0, ground + 0.05, tree.at.z), -PI / 2.0)      # looks to +x
+	await _frames(0.4)
+	player.keys[&"forward"] = true
+	await _frames(1.5)
+	player.keys.clear()
+	t.check(player.position.x < tree.at.x and player.position.x > tree.at.x - 1.2, "the trunk at %.2f, the player at %.2f" % [tree.at.x, player.position.x])
+	return true
+
+
+func test_water_and_furniture() -> bool:
+	await _start()
+	t.check(absf(_p.water_depth(Vector3(29.6, -3.1, -31.9)) - 0.57) < 0.02, "the pond is over the feet")
+	t.equal(_p.water_depth(Vector3(24, -3, -9)), 0.0, "no water in the yard")
+	var hit := _world.ray(Vector3(21.843, 0.3, -97.939), Vector3(21.843, -0.95, -97.939))      # the first chair of furniture.json
+	t.equal(hit.get("surface"), "wood", "the chair in house 12")
+	Stage.close()                         # the next suites have their own site
+	return true

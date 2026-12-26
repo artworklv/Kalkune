@@ -2,7 +2,7 @@ extends Node
 ## `?debug` in the address of the page: `kalkune.debug(command)` for the checks in a browser, as `k16.test` of the old game.
 ## The command and the answer are JSON: {"place": [x, y, z, yaw, pitch]} puts the own player there, {"weapon": w} gives him
 ## a gun, {"shoot": w} fires it once at what he looks at (with `players` alone, without the module `weapons`), {"send": ev} sends an
-## event; the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
+## event, {"run": code} runs a GDScript expression with the `world` as its base (`value` of the answer); the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
 ## requirement 13).
 
 var world: World
@@ -36,6 +36,11 @@ func run(command: Dictionary) -> Dictionary:
 		net.send(command.send)
 	var weapons := world.module(&"weapons")
 	var fx := world.module(&"fx")
+	var value: Variant = null
+	if command.has("run"):
+		var e := Expression.new()
+		var names := ["world", "Marshalls", "RenderingServer", "Performance"]
+		value = e.get_error_text() if e.parse(command.run, names) != OK else str(e.execute([world, Marshalls, RenderingServer, Performance], world))
 	var others := []
 	for id: int in players.list:
 		var o: RemotePlayer = players.list[id]
@@ -43,7 +48,7 @@ func run(command: Dictionary) -> Dictionary:
 			"weapon": o.weapon, "clip": str(o.actor._base.clip) if o.actor and o.actor._base else "", "shown": o.actor != null and o.actor.visible})
 	return {
 		"gun": weapons.gun_state() if weapons else {}, "hp": weapons.hp if weapons else 0, "charges": weapons.charges.all.size() if weapons else 0, "marks": fx.marks.count if fx else 0,
-		"mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
+		"value": value, "mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
 		"prone": player.prone, "ladder": player.on_ladder, "door": player.aimed_door(), "open": world.site.doors.filter(func(d: Site.Door) -> bool: return d.target != 0.0).map(func(d: Site.Door) -> Array: return [d.index, d.angle]),
 		"flight": players._flight != null, "players": others, "fps": Engine.get_frames_per_second(), "draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 	}
