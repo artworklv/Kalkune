@@ -4,17 +4,44 @@ extends Node
 const FLAT := "flat"      ## for Glb: static models
 const SCENE := "scene"    ## for GLTFDocument: skeletons and clips
 const SITE := "site"      ## the site as a Pack; the path is the directory of the models
+const NOISE := "noise"    ## the noise of the weather as RGB bytes
+const LAMPS := "lamps"    ## the lamps of the site as a Pack
+const CURTAINS := "curtains"
+const PLANTS := "plants"
 const BODY := "body"      ## a character: skeleton and meshes for GLTFDocument, clips as key arrays (web/src/body.js)
 const RAW := "raw"
 
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
 var _next := 0
 
+var _early := {}
+signal _came(key: String)
 signal _arrived(id: int, bytes: PackedByteArray)
+
+
+## The page begins with a file that `fetch` takes later: the workers and the network work while the game builds.
+func begin(path: String, how := RAW) -> void:
+	if not OS.has_feature("web"):
+		return
+	var key := path + "|" + how
+	_early[key] = null
+	_early[key] = await _load(path, how)
+	_came.emit(key)
 
 
 ## The bytes of `path` ("models/k16.glb"), empty after a fault.
 func fetch(path: String, how := RAW) -> PackedByteArray:
+	var key := path + "|" + how
+	if not _early.has(key):
+		return await _load(path, how)
+	while _early[key] == null:
+		await _came
+	var bytes: PackedByteArray = _early[key]
+	_early.erase(key)
+	return bytes
+
+
+func _load(path: String, how := RAW) -> PackedByteArray:
 	if not OS.has_feature("web"):
 		var local := ProjectSettings.globalize_path("res://").path_join("../build/%s" % how).path_join(path.trim_prefix("models/"))
 		if not FileAccess.file_exists(local):

@@ -233,11 +233,6 @@ func _make_site_roads(pack: Pack) -> void:
 	_add_lamps("site", tile, pack)
 
 
-## [[x0, z0, x1, z1], …]: no tree of the site stands there (module `plants`).
-func clear_of_trees() -> Array:
-	return _site_roads.doc.clear if _site_roads else []
-
-
 func _start_city() -> void:
 	var pack := await _files.fetch("city")
 	if pack == null:
@@ -774,14 +769,6 @@ func use(from: Vector3, to: Vector3) -> Dictionary:
 	if not u.is_empty() and not u.wait:
 		u.use.call()
 	return u
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("use") or not _world.player.active or _world.player.aimed_door() >= 0:
-		return
-	var camera := _world.player.camera
-	if not use(camera.global_position, camera.global_position - camera.global_basis.z * Player.REACH).is_empty():
-		get_viewport().set_input_as_handled()
 
 
 ## The panes of the open houses near a player (module `glass`).

@@ -162,7 +162,7 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 		head += "#define OVER_WORLD\n#include \"%s\"\n" % OVER_WORLD
 	if not _shaders.has(head):
 		var shader := Shader.new()
-		shader.code = "shader_type spatial;\nrender_mode cull_disabled%s;\n%s#include \"res://players/actor.gdshaderinc\"\n" % [", depth_draw_opaque" if hair else "", head]
+		shader.code = "shader_type spatial;\nrender_mode cull_disabled, specular_occlusion_disabled%s;\n%s#include \"res://players/actor.gdshaderinc\"\n" % [", depth_draw_opaque" if hair else "", head]
 		_shaders[head] = shader
 	var out := ShaderMaterial.new()
 	out.resource_name = title

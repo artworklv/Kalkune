@@ -9,11 +9,15 @@ const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", 
 
 var world: World
 var _aimed := -1
+var _usable := {}      # the switch, panel, meter, curtain, or the door or gate of the territory in front of the eye
 
 
 func _ready() -> void:
 	var began := Time.get_ticks_msec()
+	get_tree().root.disable_3d = true      # each frame with half of the world costs its shaders
 	hint.text = "…"
+	for how: String in [Files.NOISE, Files.LAMPS, Files.CURTAINS, Files.PLANTS]:      # the workers begin while the site is built
+		Files.begin.call_deferred("models", how)
 	var pack := Pack.open(await Files.fetch("models", Files.SITE))
 	if pack == null:
 		hint.text = "The model did not load. Load the page again."
@@ -41,7 +45,10 @@ func _ready() -> void:
 		node.name = title
 		world.modules[title] = node
 		world.add_child(node)
+		var from := Time.get_ticks_msec()
 		await node.setup(world)
+		print("%s: %d ms" % [title, Time.get_ticks_msec() - from])
+	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
 	world.built.emit()
 	hint.text = ""
 	Probe.open(world)
@@ -52,13 +59,26 @@ func _process(_delta: float) -> void:
 	if world == null or not player.active:
 		return
 	_aimed = player.aimed_door()
-	var land := world.module(&"territory")
 	var eye := player.camera.global_position
-	hint.text = "E" if _aimed >= 0 or land and not land.usable(eye, eye - player.camera.global_basis.z * Player.REACH).is_empty() else ""
+	var to := eye - player.camera.global_basis.z * Player.REACH
+	_usable = {}
+	for title: StringName in [&"lamps", &"territory"]:      # the nearer one
+		var module := world.module(title)
+		var there: Dictionary = module.usable(eye, to) if module else {}
+		if not there.is_empty() and (_usable.is_empty() or there.dist < _usable.dist):
+			_usable = there
+	if _aimed >= 0 and not _usable.is_empty():
+		var hit := world.ray(eye, to)
+		if not hit.is_empty() and eye.distance_to(hit.position) < _usable.dist:
+			_usable = {}
+	hint.text = "E" if _aimed >= 0 or not _usable.is_empty() else ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("use") and not _usable.is_empty():
+		if not _usable.get("wait", false):      # the rooms behind the door still load
+			_usable.use.call()
 	elif event.is_action_pressed("use") and _aimed >= 0:
 		world.site.use(_aimed, player.camera.global_position)

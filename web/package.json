@@ -7,6 +7,7 @@
     "build": "bun build src/loader.js src/unpackWorker.js src/tileWorker.js --outdir ../build/web --minify"
   },
   "dependencies": {
+    "jpeg-js": "^0.4.4",
     "meshoptimizer": "^0.25.0"
   }
 }
