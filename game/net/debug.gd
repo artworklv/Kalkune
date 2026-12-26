@@ -34,12 +34,15 @@ func run(command: Dictionary) -> Dictionary:
 		_shoot(int(command.shoot))
 	if command.has("send"):
 		net.send(command.send)
+	var weapons := world.module(&"weapons")
+	var fx := world.module(&"fx")
 	var others := []
 	for id: int in players.list:
 		var o: RemotePlayer = players.list[id]
 		others.append({"id": id, "name": o.name, "at": _list(o.position), "yaw": o.yaw, "alive": o.alive, "crouched": o.crouched, "prone": o.prone, "swims": o.swims, "peek": o.peek,
 			"weapon": o.weapon, "clip": str(o.actor._base.clip) if o.actor and o.actor._base else "", "shown": o.actor != null and o.actor.visible})
 	return {
+		"gun": weapons.gun_state() if weapons else {}, "hp": weapons.hp if weapons else 0, "charges": weapons.charges.all.size() if weapons else 0, "marks": fx.marks.count if fx else 0,
 		"mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
 		"prone": player.prone, "ladder": player.on_ladder, "door": player.aimed_door(), "open": world.site.doors.filter(func(d: Site.Door) -> bool: return d.target != 0.0).map(func(d: Site.Door) -> Array: return [d.index, d.angle]),
 		"flight": players._flight != null, "players": others, "fps": Engine.get_frames_per_second(), "draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),

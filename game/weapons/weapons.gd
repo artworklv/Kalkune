@@ -521,6 +521,7 @@ func _process(delta: float) -> void:
 	var stance := _stance()
 	move.sway = stance.sway
 	move.legs = _legs_open
+	throw_view.restore()
 	hands.update(dt, move, _eased)
 	scope.update(view, world.player.camera)
 	_move_throw(dt)

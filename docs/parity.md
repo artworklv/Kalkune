@@ -19,13 +19,13 @@ number, as in the source.
 | 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | part | Flight through walls, no doors, no state to the others: test_movement.gd, test_net.gd. The entry is module `menu`. |
 | 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | open | |
 | 11 | A bazooka rocket makes a hole in a wall. A house does not collapse, and there is no percentage of destruction … | open | |
-| 12 | C4 has a timer and a radio detonator. The C4 and the detonator use a real model or a realistic generated … | open | |
-| 13 | There are no cheats (owner instruction of 2026-12-21). The reserve ammo has no end, but a magazine has a … | open | |
+| 12 | C4 has a timer and a radio detonator. The C4 and the detonator use a real model or a realistic generated … | done | Radio, timers of 5 to 30 s, defusing, the model of the old game: changelog/2026-12-26-weapons.md. |
+| 13 | There are no cheats (owner instruction of 2026-12-21). The reserve ammo has no end, but a magazine has a … | done | Magazines with a limit, reload, keys 1 to 5, the wheel; the debug commands work on a local server only: changelog/2026-12-26-weapons.md. |
 | 14 | A player starts in the yard round the house, not in the house. | open | |
 | 15 | House 18 stands next to house 16, at the place that the geo data give. The owner's package `data/k18/` (start … | open | |
 | 16 | House 18, entrances: each of the 5 blocks has 2 doors. From the street, the left door opens to the stairs … | open | |
 | 17 | House 18, flats (`data/k18/AGENT.md`, section 5, "USER_312"): stand on a landing and look into the house. The … | open | |
-| 18 | The shooting is realistic, for all players: recoil moves the aim, the stance and the movement change the … | open | |
+| 18 | The shooting is realistic, for all players: recoil moves the aim, the stance and the movement change the … | done | Recoil, spread by stance and movement, sway, breath, bullets with gravity and drag, the PSO-1 as a picture in the picture; the numbers against the old code: test_weapons.gd, changelog/2026-12-26-weapons.md. |
 | 19 | The graphics have realistic shaders: ambient occlusion, bloom, a blur outside the sights, light shafts, … | open | |
 | 20 | The game has a time of day and weather. All players see the same clock and the same weather. | open | |
 | 21 | Each flat has light: Soviet lamps with warm light, as near as possible to the owner's photos … | open | |
@@ -34,7 +34,7 @@ number, as in the source.
 | 24 | Each stair hall has an electrical panel on each floor (owner's photo `blender/ref/lights/panel.png`), with a … | open | |
 | 25 | At night the light in the windows goes on by itself. | open | |
 | 26 | A shot at a lamp breaks it: its light goes off. | open | |
-| 27 | A shot gives light. The bazooka gives light 3 times: the flash of the launch, the light of the rocket in … | open | |
+| 27 | A shot gives light. The bazooka gives light 3 times: the flash of the launch, the light of the rocket in … | part | The 3 lights of the rocket and the shaped charge: changelog/2026-12-26-weapons.md. The short lights do not come from the module `lamps` yet. |
 | 28 | House 20 (Kalkūnes iela 20) stands on the site, at the place that the geo data and the satellite image give. … | open | |
 | 29 | The roads of the site go as the geo data and the satellite image show them. | open | |
 | 30 | The ground of the site has its real relief, and each house stands at its real height on it (section 2d). | open | |
@@ -68,9 +68,9 @@ number, as in the source.
 | 56 | A car that hits a tree, a building or another car at speed bends where it was hit. From 60 km/h its occupants … | open | |
 | 58 | The garages (owner, 2026-12-22): the garages north of house 14 as on the map and on Street View, with the car … | open | |
 | 59 | The life of the garages (owner, 2026-12-22): while the players do not see them, some garages open or close, … | open | |
-| 60 | More weapons (owner, 2026-12-22): ТТ, Desert Eagle, АС ВАЛ, M16A4, АКС-74У, MP5, РПК-74М, ПКП «Печенег», … | open | |
-| 61 | Each weapon can be modified in the inventory (key I): sights, suppressor and more modules, with pros and … | open | |
-| 62 | A player can lie down (key Z). A gun with a bipod opens it when the player lies; shooting is then easier. | part | Key Z, seen by the others (changelog/2026-12-26-players.md). The bipod waits for module `weapons`. |
+| 60 | More weapons (owner, 2026-12-22): ТТ, Desert Eagle, АС ВАЛ, M16A4, АКС-74У, MP5, РПК-74М, ПКП «Печенег», … | done | 14 guns with clips and arms, 2 main guns, a pistol, the RPG-7 and C4: changelog/2026-12-26-weapons.md. The sounds are in the module `audio`. |
+| 61 | Each weapon can be modified in the inventory (key I): sights, suppressor and more modules, with pros and … | done | Sights, muzzle, underbarrel, side, magazine, ammo, finish, 3 stored kits: changelog/2026-12-26-weapons.md. |
+| 62 | A player can lie down (key Z). A gun with a bipod opens it when the player lies; shooting is then easier. | part | The bipod opens and changes recoil and spread: test_weapons.gd. The pose of the other players: players. |
 | 63 | The lake Mičurinieša ezers (owner, 2026-12-22, the point 55.828290920112295, 26.48994984827833): its banks in … | open | |
 | 64 | The quarter (owner, 2026-12-22): the real buildings at the points that the owner gave, as near as possible to … | open | |
 | 65 | Carpets (owner, 2026-12-22): Soviet carpets as on the owner's 2 photos, on the floor in the living rooms and … | open | |
@@ -94,10 +94,10 @@ number, as in the source.
 | 83 | No square patch on the ground that looks like a puddle (owner, 2026-12-24). | open | |
 | 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | part | Keys Q and X, a wall stops the head: test_movement.gd; the bodies of the others lean: changelog/2026-12-26-players.md |
 | 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | open | |
-| 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | open | |
+| 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | part | Dust, pieces, pits and rubble by the kind of the ground: changelog/2026-12-26-weapons.md. The crater itself is in the module `destruction`. |
 | 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | open | |
 | 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |
-| 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | open | |
+| 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | done | F-1, RGD-5 and smoke with the throw of the old game: changelog/2026-12-26-weapons.md. |
 | 90 | There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA … | open | |
 | 91 | The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in … | open | |
 | 92 | The zombie siege: waves come out of the fields to the houses of the site, many bodies (thin, fat, torn), … | open | |

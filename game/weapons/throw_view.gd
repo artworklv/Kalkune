@@ -111,6 +111,7 @@ var _hold: Dictionary
 var _took := false
 var _took_at := Transform3D.IDENTITY
 var _loose: Array[Dictionary] = []
+var _clean: Array[Transform3D] = []        ## the bones before the throw
 
 
 func _init(hands: FirstPerson, data: Dictionary) -> void:
@@ -143,6 +144,11 @@ func start(kind: int) -> bool:
 	_ring = _ring_of()
 	_nade.visible = false
 	_hands.add_child(_nade)
+	_clean.clear()
+	if _hands.arms:
+		var bones := _hands.skeleton()
+		for i in bones.get_bone_count():
+			_clean.append(bones.get_bone_pose(i))
 	_go("draw")
 	_keys_l = _ready_keys(DRAW_L, "l", _vec(_hold.p))
 	_keys_r = _ready_keys(DRAW_R, "r", _vec((_body().cap if _parts.has("cap") else _body().ring).p))
@@ -163,6 +169,18 @@ func cancel(now := false) -> void:
 			_end()
 	elif phase == "draw" or phase == "hold":
 		_go("return")
+
+
+## Once in a frame before FirstPerson.update: takes the arms back out of the throw. The clips move only some of the bones:
+## a shoulder or a finger without a track would keep its place, and the next frame would start from there.
+func restore() -> void:
+	if _clean.is_empty() or _hands.arms == null:
+		return
+	var bones := _hands.skeleton()
+	for i in _clean.size():
+		bones.set_bone_pose(i, _clean[i])
+	if not active:
+		_clean.clear()
 
 
 func _body() -> Dictionary:
