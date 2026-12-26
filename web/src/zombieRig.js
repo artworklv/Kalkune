@@ -124,8 +124,7 @@ export async function buildRig(data) {
     const p = doc.meshes[node.mesh].primitives[0], at = p.attributes, idx = Uint32Array.from(src.read(p.indices, true));
     const pos = src.read(at.POSITION), nor = src.read(at.NORMAL), uv = src.read(at.TEXCOORD_0), tan = tangents(pos, nor, uv, idx);
     for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];      // Godot: clockwise
-    const weights = Uint8Array.from(src.read(at.WEIGHTS_0), (w) => Math.round(255 * w));
-    meshes[node.name] = { pos: pack.add(pos), nor: pack.add(nor), tan: pack.add(tan), uv: pack.add(uv), bones: pack.add(Uint8Array.from(src.read(at.JOINTS_0, true))), weights: pack.add(weights), idx: pack.add(idx), material: p.material };
+    meshes[node.name] = { pos: pack.add(pos), nor: pack.add(nor), tan: pack.add(tan), uv: pack.add(uv), bones: pack.add(src.read(at.JOINTS_0)), weights: pack.add(src.read(at.WEIGHTS_0)), idx: pack.add(idx), material: p.material };
   }
   const image = (t) => doc.textures[t.index].extensions?.KHR_texture_basisu?.source ?? doc.textures[t.index].source;
   return pack.finish({

@@ -30,7 +30,8 @@ the skill (`godot-gdscript`, `godot-shaders`, `godot-physics`, …). The engine 
 6. Godot has no `BatchedMesh`. The worker joins the meshes of one section and one material (`web/src/site.js`): 17.8 → 3.4 ms for a frame in the yard of house 16. A leaf of a door and a pane are vertices with a number; `game/world/site.gdshaderinc` turns or hides them after the texture `parts`.
 7. The number of a door = its place in the list of `site.js`: the order of the houses, then `n` of the build. It must stay equal to the ranges of the server.
 8. The clips of a body are mixed by `Puppet` (`game/players/puppet.gd`): an `AnimationTree` in the not deterministic mode takes a list of clips with times and weights, as the mixer of three.js. Do not build blend trees.
-9. Measure frames only with `--headless=new --use-angle=gl --disable-gpu-vsync --disable-frame-rate-limit`: a browser window that is covered draws once in a second, and all waits for a frame take a second too.
+9. A crowd (the zombies) has no skeletons: the matrices of all bones for each frame of each clip are a texture, a body is one instance of a MultiMesh. Its cost on the thread of the game is its clock. A single body with a gun in its hands (`game/players/`) stays a skeleton.
+10. Measure frames only with `--headless=new --use-angle=gl --disable-gpu-vsync --disable-frame-rate-limit`: a browser window that is covered draws once in a second, and all waits for a frame take a second too.
 
 ## 3. Worktree, pull request, deployment
 

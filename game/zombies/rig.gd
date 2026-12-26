@@ -88,6 +88,7 @@ func _common(m: ShaderMaterial, matrices: Texture2D, state: Texture2D, flags: Pa
 	m.set_shader_parameter("state", state)
 	m.set_shader_parameter("info", flags)
 	m.set_shader_parameter("joints", joints)
+	m.set_shader_parameter("cuts", PackedInt32Array(CUTS.map(func(bone: String) -> int: return bones.find(bone))))
 	m.set_shader_parameter("spine", bones.find("spine_01"))
 	m.set_shader_parameter("spine_rest", frame)
 
@@ -99,11 +100,13 @@ func _mesh(d: Dictionary, materials: Array[ShaderMaterial]) -> ArrayMesh:
 	a[Mesh.ARRAY_NORMAL] = _pack.vec3(d.nor)
 	a[Mesh.ARRAY_TANGENT] = _pack.floats(d.tan)
 	a[Mesh.ARRAY_TEX_UV] = _pack.vec2(d.uv)
-	a[Mesh.ARRAY_CUSTOM0] = _pack.bytes(d.bones)
-	a[Mesh.ARRAY_CUSTOM1] = _pack.bytes(d.weights)
+	a[Mesh.ARRAY_CUSTOM0] = _pack.floats(d.bones)
+	a[Mesh.ARRAY_CUSTOM1] = _pack.floats(d.weights)
 	a[Mesh.ARRAY_INDEX] = _pack.ints(d.idx)
+	# as floats: the web renderer gives the shader only the first of 4 packed bytes
+	var flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
 	mesh.surface_set_material(0, materials[int(d.material)])
 	return mesh
 

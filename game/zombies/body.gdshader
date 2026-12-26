@@ -19,7 +19,7 @@ varying flat int body_row;
 
 void vertex() {
 	Body body = body_of(int(INSTANCE_CUSTOM.x + 0.5));
-	ivec4 bone = ivec4(CUSTOM0 * 255.0 + 0.5);
+	ivec4 bone = ivec4(CUSTOM0 + 0.5);
 	vec4 weight = CUSTOM1 / max(dot(CUSTOM1, vec4(1.0)), 0.001);
 	mat4 m = bone_of(body, bone.x) * weight.x;
 	if (weight.y > 0.0) m += bone_of(body, bone.y) * weight.y;

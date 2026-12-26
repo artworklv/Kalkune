@@ -9,6 +9,7 @@
 uniform highp sampler2D bones : filter_nearest, repeat_disable;
 uniform highp sampler2D state : filter_nearest, repeat_disable;
 uniform int info[53];             // bits 0..3 = part of the ragdoll, 4 = over spine_01, 5 = over spine_03, 6.. = 1 + the cut that takes it off
+uniform int cuts[5];              // the bone of each cut
 uniform vec3 joints[7];           // rest places: of the 5 cuts, spine_01, spine_03
 uniform int spine;                // the bone spine_01 …
 uniform mat4 spine_rest;          // … and its frame in the rest pose
@@ -79,7 +80,7 @@ mat4 bone_of(Body body, int bone) {
 	mat4 m = blend_of(bone, body.a, body.b);
 	if (gone) {
 		// a torn limb is a point at its joint: the skin closes there, the stump covers it
-		vec3 at = (m * vec4(joints[cut - 1], 1.0)).xyz;
+		vec3 at = (blend_of(cuts[cut - 1], body.a, body.b) * vec4(joints[cut - 1], 1.0)).xyz;
 		m = mat4(m[0] * 0.001, m[1] * 0.001, m[2] * 0.001, vec4(at, 1.0));
 	}
 	if ((bits & 16) != 0 && body.swing.w > 0.0) m = m * (1.0 - body.swing.w) + body.spine_now * frame_of(bone, body.hit) * body.spine_back * m * body.swing.w;

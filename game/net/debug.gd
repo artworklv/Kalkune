@@ -34,7 +34,7 @@ func run(command: Dictionary) -> Dictionary:
 	if command.has("shoot"):
 		_shoot(int(command.shoot))
 	if command.has("send"):
-		net.send(command.send)
+		net.send(_whole(command.send))
 	if command.has("call"):
 		world.module(command.call[0]).callv(command.call[1], command.call[2])
 	var others := []
@@ -62,11 +62,30 @@ func _shoot(w: int) -> void:
 	_shots += 1
 	net.send({"t": "fire", "w": w, "o": _list(eye), "d": _list(way), "s": _shots})
 	var land := {"t": "land", "s": _shots, "p": _list(eye + way * 50.0), "g": []}
-	if h:
+	var zombies := world.module(&"zombies")
+	var z: Dictionary = zombies.hit(eye, eye + way * (h.dist if h else 100.0)) if zombies else {}
+	if z:
+		land.p = _list(z.position)
+		land.z = zombies.shot(z, way, Guns.id(w))
+	elif h:
 		land.p = _list(h.position)
 		land.hit = h.id
 		players.struck(h.id, h.part, h.position, way, w)
 	net.send(land)
+
+
+## The numbers of JSON are floats here; the server takes 1 as a number of a gun, but not 1.0.
+static func _whole(value: Variant) -> Variant:
+	if value is float and value == floorf(value):
+		return int(value)
+	if value is Array:
+		return value.map(_whole)
+	if value is Dictionary:
+		var out := {}
+		for key: Variant in value:
+			out[key] = _whole(value[key])
+		return out
+	return value
 
 
 static func _list(v: Vector3) -> Array:
