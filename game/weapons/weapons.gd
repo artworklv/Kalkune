@@ -167,6 +167,29 @@ func setup(game: World) -> void:
 		local = LocalRules.new(world)
 		local.event.connect(_on_event)
 		revive()
+	await _warm()
+
+
+## Draws what the first shot, blast, scope and grenade need, as specks before the eye: the driver compiles the shaders now.
+func _warm() -> void:
+	var at := world.player.camera.global_transform * Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -0.3, -1.5))
+	var specks := Node3D.new()
+	specks.transform = at
+	add_child(specks)
+	for own_hands: bool in [true, false]:
+		specks.add_child(models.held("charge", own_hands))
+		for finish in 2:           # as built, painted
+			var mods := Arsenal.default_mods(1)
+			mods[Arsenal.SKIN] = finish
+			mods[Arsenal.SIGHT] = Arsenal.options(1, Arsenal.SIGHT)[1]
+			specks.add_child(models.fitted(1, mods, own_hands).node)
+	var lens := GunModels.disc(1.0)
+	lens.material_override = scope.material
+	specks.add_child(lens)
+	fx_call(&"warm", [at.origin])
+	for i in 3:
+		await get_tree().process_frame
+	specks.queue_free()
 
 
 ## The page of a developer plays without the server.

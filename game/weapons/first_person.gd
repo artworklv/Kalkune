@@ -153,6 +153,7 @@ func hold(number: int, mods: Array) -> void:
 		lens = GunModels.disc(places.lens.r)
 		lens.position = Vector3(places.lens.x, places.lens.y, places.lens.z)
 		lens.layers = GunModels.LAYER_OWN
+		lens.extra_cull_margin = 1.0       # the lens of a short eye relief is before the near plane of the camera
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lens.material_override = scope.material
 		lens.visible = false

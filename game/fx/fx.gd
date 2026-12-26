@@ -74,6 +74,16 @@ static func picture(path: String) -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 
+## Draws each kind of effect once, too small to see, at `at` before the camera. The driver compiles a shader at its first
+## use: else the first shot and the first blast stop the game.
+func warm(at: Vector3) -> void:
+	var tiny := FxParticles.pack(Color(0.01, 0.01, 0.01))
+	for set_: FxParticles in [_mix, _add, _smoke, _fire]:
+		set_.add(at, Vector3.ZERO, 0.5, 0.001, 0.001, tiny, tiny, 0, Vector3.ZERO, Color(0, 0, 1, 0.01))
+	marks.warm(at)
+	flash(at, "heat", 0.001)
+
+
 func _process(delta: float) -> void:
 	if marks == null:
 		return
