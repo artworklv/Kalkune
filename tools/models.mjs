@@ -67,9 +67,10 @@ async function pull() {
 
 async function native() {
   const make = { flat: flattenGlb, scene: unpackGlb };
+  const code = Math.max(...['unpackGlb.js', 'flattenGlb.js'].map((n) => statSync(join(ROOT, 'web/src', n)).mtimeMs));
   for (const n of Object.keys(lock().files).filter((f) => f.endsWith('.glb'))) {
     const how = SKELETON.test(n) ? 'scene' : 'flat', to = join(ROOT, 'build', how, n);
-    if (existsSync(to) && statSync(to).mtimeMs > statSync(join(DIR, n)).mtimeMs) continue;
+    if (existsSync(to) && statSync(to).mtimeMs > Math.max(code, statSync(join(DIR, n)).mtimeMs)) continue;
     await Bun.write(to, await make[how](await Bun.file(join(DIR, n)).arrayBuffer()));
   }
   const file = (n) => Bun.file(join(DIR, n));
