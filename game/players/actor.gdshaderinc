@@ -17,7 +17,9 @@ varying vec3 game_normal;
 void vertex() {
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = mat3(MODEL_MATRIX) * NORMAL;
-#ifdef ARMS
+#ifdef OVER_WORLD
+	POSITION = first_person((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX);
+#elif defined(ARMS)
 	Z_CLIP_SCALE = 0.1;
 #endif
 }

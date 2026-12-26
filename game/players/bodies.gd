@@ -8,6 +8,7 @@ const LOWER := ["Root", "pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foo
 const LEGS := ["Idle", "Walk", "Jog", "Sprint", "CrouchIdle", "CrouchWalk", "Jump", "Sit", "Drive", "ProneIdle", "ProneCrawl", "SwimIdle",
 	"Sill0", "Sill1", "Sill2", "Sill3", "Sill4", "Sill5", "StepL", "StepR", "JumpStart", "JumpLand", "TurnL", "TurnR"]
 const HITS := ["HitChest", "HitHead"]
+const OVER_WORLD := "res://weapons/first_person.gdshaderinc"      ## of the module `weapons`
 const SOFT := "hair|eyebrow|eyelash|ponytail|bob0|short0|long0|braid|afro"
 
 class Body:
@@ -156,6 +157,9 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 	for flag: Array in [["HAIR", hair], ["ARMS", arms], ["HAS_NORMAL", from.normal_texture != null], ["HAS_ORM", pbr.has("metallicRoughnessTexture")]]:
 		if flag[1]:
 			head += "#define %s\n" % flag[0]
+	# the arms and the gun in them need the same way to draw over the world
+	if arms and ResourceLoader.exists(OVER_WORLD):
+		head += "#define OVER_WORLD\n#include \"%s\"\n" % OVER_WORLD
 	if not _shaders.has(head):
 		var shader := Shader.new()
 		shader.code = "shader_type spatial;\nrender_mode cull_disabled%s;\n%s#include \"res://players/actor.gdshaderinc\"\n" % [", depth_draw_opaque" if hair else "", head]

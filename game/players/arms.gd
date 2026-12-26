@@ -17,6 +17,7 @@ func _init(bodies: Bodies, which: int) -> void:
 	name = "Arms"
 	for title in meshes:
 		meshes[title].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		meshes[title].extra_cull_margin = 100.0      # the shader draws them at another depth
 
 
 ## The idle clip of the gun at `idle_t`, toward its still aim pose by `still` (0..1), then the clip `clip` ("" = none) at

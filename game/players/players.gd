@@ -230,6 +230,12 @@ func blasted(at: Vector3) -> void:
 	_blast_t = _now()
 
 
+## The own player changes the magazine: his shadow does it too.
+func reloading(empty: bool, _seconds: float) -> void:
+	if _shadow:
+		_shadow.reload(empty)
+
+
 func planted(id: int) -> void:
 	if list.has(id) and list[id].actor:
 		list[id].actor.plant()
