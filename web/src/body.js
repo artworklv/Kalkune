@@ -17,7 +17,7 @@ const HAIR = /^(eye|short|ponytail|bob|long|braid|afro)/;
 // the largest error of the coarser levels as a part of the size of the mesh (CAPS of the old lod.js)
 const CAPS = { body: [0.004, 0.012], hair: [0.008, 0.024] };
 
-function open(buf) {
+export function open(buf) {
   const n = new DataView(buf).getUint32(12, true), bin = 28 + n;
   const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, n)));
   return {
@@ -39,7 +39,7 @@ function open(buf) {
 }
 
 /** The tangents of a mesh with a normal map: GLTFDocument would make them on the thread of the game. */
-function tangents(pos, nor, uv, idx) {
+export function tangents(pos, nor, uv, idx) {
   const n = pos.length / 3, t = new Float32Array(3 * n), b = new Float32Array(3 * n), out = new Float32Array(4 * n);
   for (let i = 0; i < idx.length; i += 3) {
     const [p, q, r] = [idx[i], idx[i + 1], idx[i + 2]];

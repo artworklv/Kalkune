@@ -1,0 +1,303 @@
+extends RefCounted
+## The siege: the kinds against the numbers of the server, a zombie that comes from the yard into a flat, an attack that a
+## step aside avoids, the hits, the torn parts, the death, the messages of both sides.
+
+const FRAME := 1.0 / 60.0
+const Mode := ZombieKinds.Mode
+
+## The module `net` without a link.
+class Net extends Node:
+	signal event(ev: Dictionary)
+	signal zombies(data: PackedByteArray)
+	signal closed(reason: String)
+	var my_id := 1
+	var mode := "play"
+	var alive := true
+	var seated := false
+	var connected := true
+	var time := INF
+	var sent: Array[Dictionary] = []
+	var frames: Array[PackedByteArray] = []
+	var parts: Array = []
+
+	func send(ev: Dictionary) -> void:
+		sent.append(ev)
+
+	func send_bytes(data: PackedByteArray) -> void:
+		frames.append(data)
+
+	func send_part(kind: String, index: int, value: Variant) -> void:
+		parts.append([kind, index, value])
+
+	func of(kind: String) -> Array[Dictionary]:
+		return sent.filter(func(e: Dictionary) -> bool: return e.t == kind)
+
+## The HUD takes the states of the siege.
+class Hud extends Node:
+	var siege := Siege.new()
+	var titles: Array[String] = []
+
+	func title(text: String, _mood := "", _sub := "") -> void:
+		titles.append(text)
+
+class Siege extends RefCounted:
+	var state := {}
+	var bosses := []
+	var raid := {}
+
+	func show_state(ev: Dictionary) -> void:
+		state = ev
+
+	func show_bosses(list: Array) -> void:
+		bosses = list
+
+	func show_raid(ev: Dictionary) -> void:
+		raid = ev
+
+var t: Object
+var _world: World
+var _zombies: Node
+var _net: Net
+var _hud: Hud
+var _next := 0
+
+
+func _start() -> void:
+	if _world:
+		return
+	var tree: SceneTree = t
+	_world = World.new()
+	tree.root.add_child(_world)
+	var player := Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	player.add_child(camera)
+	_world.add_child(player)
+	_world.player = player
+	_world.site = Site.new()
+	_world.add_child(_world.site)
+	await _world.site.build(Pack.open(await Files.fetch("models", Files.SITE)))
+	_net = Net.new()
+	_hud = Hud.new()
+	for row: Array in [[&"net", _net], [&"hud", _hud]]:
+		_world.modules[row[0]] = row[1]
+		_world.add_child(row[1])
+	_zombies = load("res://zombies/zombies.gd").new()
+	_world.modules[&"zombies"] = _zombies
+	_world.add_child(_zombies)
+	_zombies.setup(_world)
+	_zombies.set_process(false)
+	await _zombies.horde.load_models()
+	await tree.physics_frame
+	await tree.physics_frame
+
+
+func _add(kind: int, at: Vector3, more := {}) -> Zombie:
+	_next += 1
+	_net.event.emit({"t": "zspawn", "z": [{"id": float(_next), "k": float(kind), "v": 0.0, "p": [at.x, at.y, at.z], "yaw": 0.0, "hp": 100.0, "max": 100.0, "lost": 0.0, "how": 0.0, "own": 1.0}.merged(more, true)]})
+	return _zombies.all[_next]
+
+
+func _run(seconds: float, until := Callable()) -> float:
+	var s := 0.0
+	while s < seconds:
+		_zombies._process(FRAME)
+		s += FRAME
+		await (t as SceneTree).process_frame
+		if until.is_valid() and until.call():
+			break
+	return s
+
+
+func _reset(at := Vector3(24, -0.96, -9)) -> void:
+	_zombies.clear()
+	_net.sent.clear()
+	_net.frames.clear()
+	_net.parts.clear()
+	_net.alive = true
+	_world.player.position = at
+
+
+func test_kinds() -> bool:
+	await _start()
+	var clips: Dictionary = await Files.json("models/zombies_meta.json")
+	t.equal(ZombieKinds.KINDS.size(), 10, "ten kinds")
+	# hp, speed, reach, cooldown of the server (src/game/siege.rs)
+	var rule := [[1.3, 1.5, 1.6], [5.0, 1.5, 1.0], [1.0, 1.7, 2.2], [1.0, 1.3, 1.4], [1.9, 1.5, 1.5], [5.4, 1.6, 1.6], [2.6, 1.5, 1.6], [2.2, 2.6, 2.6], [3.2, 2.0, 1.4], [1.1, 2.4, 2.8]]
+	for k in 10:
+		var kind := ZombieKinds.KINDS[k]
+		t.equal([kind.speed, kind.reach, kind.cd], rule[k], "%s: the numbers of the server" % kind.id)
+		var body: ZombieBody = _zombies.horde.create(k, 0)
+		t.check(body != null and clips.looks.any(func(l: Dictionary) -> bool: return l.id == body.look.id and kind.id in l.kinds), "%s has a look" % kind.id)
+		for clip: String in kind.attacks + kind.walk:
+			t.check(body.has(clip), "%s has the clip %s" % [kind.id, clip])
+		_zombies.horde.dispose(body)
+	t.equal([ZombieKinds.wire("head"), ZombieKinds.wire("upperarm_l"), ZombieKinds.wire("lowerarm_r"), ZombieKinds.wire("thigh_l"), ZombieKinds.wire("calf_r"), ZombieKinds.wire("chest")], [1, 2, 3, 4, 5, 0], "the parts on the wire")
+	t.equal([ZombieKinds.killer(237), ZombieKinds.killer(240), ZombieKinds.killer(5)], ["z.brute", "z.acid", ""], "what killed a player")
+	return true
+
+
+func test_skeleton() -> bool:
+	await _start()
+	var body: ZombieBody = _zombies.horde.create(0, 0)
+	body.loop("Idle1")
+	body.advance(0.1)
+	var head := body.joint("head")
+	var foot := body.joint("foot_l")
+	t.check(head.y > 1.2 and head.y < 1.7 and foot.y < 0.2, "a walker stands: head %.2f, foot %.2f" % [head.y, foot.y])
+	var front := body.raycast(Vector3(0, 1.1, -5), Vector3(0, 0, 1), 20.0)
+	t.check(front.get("part", "") in ["chest", "pelvis", "lowerarm_l", "lowerarm_r", "upperarm_l", "upperarm_r"], "a ray at the chest hits %s" % front)
+	var ends := body.capsule(body.parts[2])
+	var middle := (ends[0] + ends[1]) / 2.0
+	t.equal(body.raycast(middle + Vector3(0, 0, -4), Vector3(0, 0, 1), 9.0).get("part"), "head", "a ray at the head")
+	_zombies.horde.set_lost(body, ZombieKinds.HEAD)
+	t.check(body.raycast(middle + Vector3(0, 0, -4), Vector3(0, 0, 1), 9.0).get("part") != "head", "a lost head cannot be hit")
+	# the clip of an attack comes over the walk and goes again
+	body.loop("Walk1")
+	body.play("AttackR")
+	body.advance(0.3)
+	t.check(body.mix()[0] >= body.rig.clips.AttackR[0] and body.mix()[0] < body.rig.clips.AttackR[0] + body.rig.clips.AttackR[1], "the attack shows")
+	for i in 90:
+		body.advance(FRAME)
+	t.check(body.shot == null and body.mix()[3] == 0.0 and body.mix()[0] >= body.rig.clips.Walk1[0], "then the walk again")
+	_zombies.horde.dispose(body)
+	return true
+
+
+## From the yard through the street door into the stairs of house 16, to the player on the 1st floor.
+func test_way_into_the_house() -> bool:
+	await _start()
+	_reset(Vector3(22.5, 0.0, 4.2))
+	var z := _add(1, Vector3(24, -0.96, -14))
+	var beats := [false]
+	var s: float = await _run(60.0, func() -> bool:
+		beats[0] = beats[0] or z.mode == Mode.BASH
+		return z.position.distance_to(_world.player.position) < 1.5)
+	t.check(z.position.distance_to(_world.player.position) < 1.6, "the runner reaches the player in the house: at %s after %.1f s, mode %d, way %d" % [z.position, s, z.mode, z.way.size() / 5])
+	t.check(beats[0], "it beats on the closed door")
+	for door in _world.site.doors:
+		if door.target == 0.0 and not door.hatch and door.closed.origin.distance_to(_world.player.position) < 8.0:
+			var middle := door.closed * door.box.get_center()
+			var across := (door.closed.basis * (Vector3.BACK if door.box.size.z < door.box.size.x else Vector3.RIGHT)).normalized()
+			var pushed := _add(0, Vector3(middle.x, _world.player.position.y, middle.z) - across * 0.45, {"v": 7.0})
+			pushed.velocity = across * 6.0
+			for i in 10:
+				_zombies.brain._move(pushed, 0.033)
+			t.check((pushed.position - middle).dot(across) < 0.0, "a push does not bring a body through the closed door %d" % door.index)
+			break
+	t.check(_net.parts.any(func(p: Array) -> bool: return p[0] == "door"), "the door gives way for all players: %s" % [_net.parts])
+	t.check(absf(z.position.y - _world.player.position.y) < 0.8, "it stands on the floor of the player: %.2f" % z.position.y)
+	return true
+
+
+func test_attack() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position
+	var z := _add(0, at + Vector3(0, 0, -1.2), {"yaw": PI})
+	await _run(3.0, func() -> bool: return _net.of("zhit").size() > 0)
+	t.check(_net.of("zatk").size() > 0 and _net.of("zhit").size() > 0, "a walker in reach attacks and hits")
+	t.check(_net.of("zhit").all(func(e: Dictionary) -> bool: return e.z == z.id and e.id == 1 and e.a in [0, 1, 2, 3]), "the hit names the zombie, the player and the attack")
+	_reset()
+	z = _add(0, at + Vector3(0, 0, -1.2), {"yaw": PI})
+	await _run(3.0, func() -> bool: return not z.attack.is_empty())
+	_world.player.position = at + Vector3(0, 0, 4)
+	await _run(1.0)
+	t.equal(_net.of("zhit").size(), 0, "a step back in the wind-up avoids the hit")
+	# the leap of a lurker, the roar and the charge of a brute
+	_reset()
+	z = _add(5, at + Vector3(0, 0, -5), {"yaw": PI})
+	z.special = 0.0
+	await _run(2.0, func() -> bool: return _net.of("zhit").size() > 0)
+	t.check(_net.of("zatk").any(func(e: Dictionary) -> bool: return e.a == ZombieKinds.Attack.LEAP) and _net.of("zhit").size() > 0, "a lurker leaps at the player")
+	_reset()
+	z = _add(7, at + Vector3(0, 0, -16), {"yaw": PI, "hp": 2600.0, "max": 2600.0})
+	z.special = 0.0
+	var charged := [false]
+	await _run(8.0, func() -> bool:
+		charged[0] = charged[0] or z.mode == Mode.CHARGE
+		return _net.of("zhit").size() > 0)
+	t.check(_net.of("zatk")[0].a == ZombieKinds.Attack.ROAR and charged[0] and _net.of("zhit").size() > 0, "a brute roars, charges and hits: %s" % [_net.sent])
+	_reset()
+	z = _add(9, at + Vector3(0, 0, -10), {"yaw": PI, "hp": 3800.0, "max": 3800.0})
+	z.special = 0.0
+	await _run(5.0, func() -> bool: return _net.of("zacid").size() > 0)
+	t.check(_net.of("zspit").size() > 0 and _net.of("zacid").size() > 0, "the acid of a glutton reaches who stands still")
+	return true
+
+
+func test_hits() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position
+	var z := _add(0, at + Vector3(0, 0, -8), {"own": 2.0})
+	await _run(0.2)
+	var h: Dictionary = _zombies.hit(at + Vector3(0, 1.1, 0), at + Vector3(0, 1.1, -30))
+	t.equal(h.get("id"), z.id, "the ray of a bullet finds the zombie")
+	t.equal(_zombies.shot(h, Vector3(0, 0, -1), "ak74m"), [z.id, ZombieKinds.wire(h.part)], "land.z of an own hit")
+	t.equal(z.body.wound_count(), 1, "a wound")
+	t.check(z.body.wounds[3] > 0.04, "its radius")
+	_net.event.emit({"t": "zhurt", "z": float(z.id), "hp": 40.0, "part": 4.0, "by": 1.0, "lost": 8.0, "cut": 8.0})
+	t.check(z.hp == 40.0 and z.body.lost == ZombieKinds.LEG_L and z.crawls(), "a leg is off: it crawls")
+	t.check(_zombies.horde.gibs.size() == 1, "the leg flies")
+	var body := z.body
+	_net.event.emit({"t": "zdie", "z": float(z.id), "by": 1.0, "w": 0.0, "part": 1.0, "p": [0, 0, 0], "gib": false})
+	t.check(not _zombies.all.has(z.id) and not body.alive and body.lost & ZombieKinds.HEAD, "a deadly shot in the head takes it off")
+	t.equal(_zombies.kills, 1, "the kill counts")
+	var from := body.ragdoll.middle().y
+	for i in 90:
+		await (t as SceneTree).physics_frame
+		_zombies._process(FRAME)
+	t.check(body.ragdoll.frozen or body.ragdoll.middle().y < from - 0.3, "the body falls: %.2f -> %.2f" % [from, -99.0 if body.ragdoll.frozen else body.ragdoll.middle().y])
+	t.check(body.frozen.size() == 132, "its parts have places for the shader")
+	var fat := _add(2, at + Vector3(0, 0, -8), {"hp": 340.0, "max": 340.0})
+	await _run(0.1)
+	var gibs: int = _zombies.horde.gibs.size()
+	_net.event.emit({"t": "zdie", "z": float(fat.id), "by": 1.0, "w": 0.0, "part": 0.0, "p": [0, 0, 0], "gib": false})
+	t.check(_zombies.horde.gibs.size() >= gibs + 16 and not fat.body in _zombies.horde.bodies, "a fat one bursts")
+	return true
+
+
+func test_messages() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position
+	var own := _add(3, at + Vector3(3, 0, -9))
+	var other := _add(1, at + Vector3(-3, 0, -9), {"own": 2.0})
+	await _run(1.0)
+	var frame: PackedByteArray = _net.frames[0]
+	t.equal([frame[0], frame[1], frame.size(), frame.decode_u16(2), frame[18]], [9, 1, 19, own.id, Mode.CRAWL], "frame 9: the own zombie with its mode")
+	t.check(absf(frame.decode_s32(4) / 100.0 - (at.x + 3)) < 1.0, "its place")
+	# frame 8 moves the zombie of the other page
+	var data := PackedByteArray()
+	data.resize(28)
+	data[0] = 8
+	data.encode_double(1, 10.0)
+	data[9] = 1
+	data.encode_u16(10, other.id)
+	for i in 3:
+		data.encode_s32(12 + 4 * i, roundi((at + Vector3(-3, 0, -8))[i] * 100.0))
+	data.encode_s16(24, 15000)
+	data[26] = Mode.RUN
+	_net.zombies.emit(data)
+	await _run(0.05)
+	t.check(other.draw.distance_to(at + Vector3(-3, 0, -8)) < 0.02 and absf(other.yaw - 1.5) < 0.001 and other.mode == Mode.RUN, "frame 8 puts it there: %s" % other.draw)
+	_net.event.emit({"t": "zown", "z": [[float(other.id), 1.0]]})
+	await _run(1.5)
+	t.check(other.position.distance_to(at + Vector3(-3, 0, -8)) > 1.0, "with a new owner it goes on from there")
+	# the siege for the HUD
+	var boss := _add(7, at + Vector3(9, 0, -20), {"hp": 1300.0, "max": 2600.0, "own": 2.0})
+	_net.event.emit({"t": "siege", "st": "prep", "wave": 0.0, "waves": 10.0, "left": 0.0, "total": 0.0, "lives": 5.0, "next": 60.0, "boss": [], "from": [[0.0, 0.0, 90.0]]})
+	t.equal(_hud.siege.state.st, "prep", "the HUD gets the state")
+	_net.event.emit({"t": "siege", "st": "wave", "wave": 3.0, "waves": 10.0, "left": 23.0, "total": 23.0, "lives": 5.0, "next": 0.0, "boss": [float(boss.id)]})
+	await _run(0.05)
+	t.equal([_hud.siege.bosses.size(), _hud.siege.bosses[0].hp, _hud.siege.bosses[0].max], [1, 1300.0, 2600.0], "… and the health of the boss")
+	t.equal(_zombies.siege_can(), "stop", "the siege can be stopped")
+	_net.event.emit({"t": "zgone", "z": [float(boss.id)]})
+	t.check(not _zombies.all.has(boss.id), "a zombie that is gone")
+	_net.closed.emit("")
+	t.check(_zombies.all.is_empty() and _zombies.state.st == "idle", "the end of the game clears all")
+	_world.queue_free()
+	for i in 3:
+		await (t as SceneTree).process_frame
+	return true

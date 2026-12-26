@@ -27,20 +27,22 @@ const BEND := 2.6                 ## rad: the most of a knee or an elbow
 var frozen := false
 var parts: Dictionary[String, RigidBody3D] = {}
 
-var _actor: Actor
+var _actor: Object                    ## an Actor, or a body with the same functions (game/zombies/body.gd)
+var _capsules: Array                 ## as Actor.BODY
 var _age := 0.0
 var _offsets: Array[Array] = []      ## [bone, body, the bone in the space of the body]
 var _balls: Array[Array] = []
 
 
 ## `cause` = {part, point, way, w} of the killing shot, {blast: Vector3}, or {}: a small push along the facing.
-func _init(actor: Actor, cause: Dictionary) -> void:
+func _init(actor: Object, cause: Dictionary, capsules: Array = Actor.BODY) -> void:
 	name = "Ragdoll"
 	_actor = actor
+	_capsules = capsules
 	top_level = true
 	var ends: Dictionary[String, PackedVector3Array] = {}
-	for p: Dictionary in Actor.BODY:
-		var two := actor.capsule(p)
+	for p: Dictionary in _capsules:
+		var two: PackedVector3Array = actor.capsule(p)
 		ends[p.part] = two
 		var body := RigidBody3D.new()
 		body.name = p.part
@@ -64,7 +66,7 @@ func _init(actor: Actor, cause: Dictionary) -> void:
 		body.add_child(node)
 		add_child(body)
 		parts[p.part] = body
-	for f: Array in FOLLOWS:
+	for f: Array in FOLLOWS if actor is Actor else []:
 		var body := parts[f[1]]
 		_offsets.append([actor.bones[f[0]], body, body.transform.affine_inverse() * actor.bone_world(f[0])])
 	for j: Array in JOINTS:
@@ -102,7 +104,7 @@ func _join(j: Array, ends: Dictionary[String, PackedVector3Array]) -> void:
 		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, bend)
 		hinge.basis = Basis(Quaternion(Vector3.BACK, axis.normalized()))
 		joint = hinge
-	joint.position = _actor.bone_world(j[2]).origin
+	joint.position = _actor.joint(j[2])
 	joint.exclude_nodes_from_collision = true
 	add_child(joint)
 	joint.node_a = NodePath("../" + a.name)
@@ -111,7 +113,7 @@ func _join(j: Array, ends: Dictionary[String, PackedVector3Array]) -> void:
 
 func _push(cause: Dictionary) -> void:
 	if cause.has("blast"):
-		for p: Dictionary in Actor.BODY:
+		for p: Dictionary in _capsules:
 			var body := parts[p.part]
 			var d := body.position.distance_to(cause.blast)
 			if d < BLAST:
@@ -150,7 +152,7 @@ func follow() -> void:
 	if frozen:
 		return
 	_actor.global_position = parts.pelvis.get_global_transform_interpolated().origin - Vector3(0, 0.9, 0)
-	var into := _actor.skeleton.global_transform.affine_inverse()
+	var into: Transform3D = _actor.skeleton.global_transform.affine_inverse()
 	for o in _offsets:
 		_actor.skeleton.set_bone_global_pose(o[0], into * (o[1] as RigidBody3D).get_global_transform_interpolated() * o[2])
 
