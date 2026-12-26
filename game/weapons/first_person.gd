@@ -147,7 +147,7 @@ func hold(number: int, mods: Array) -> void:
 	_ads_pose = Transform3D(Basis.IDENTITY, Vector3(-places.x, -places.y, -places.eye)) * (_actor * _rest).affine_inverse()
 	var e := Arsenal.effective(number, mods)
 	if e.flash > 0.0:
-		_flash = _make_flash(e.flash)
+		_flash = make_flash(e.flash)
 		places.muzzle.add_child(_flash)
 	if places.lens and scope:
 		lens = GunModels.disc(places.lens.r)
@@ -411,7 +411,7 @@ func _track(track: Dictionary, t: float) -> Transform3D:
 
 
 ## Two crossed flames of the length `l` along the barrel, and a star toward the shooter.
-func _make_flash(l: float) -> Node3D:
+func make_flash(l: float) -> Node3D:
 	var out := Node3D.new()
 	for i in 3:
 		var quad := QuadMesh.new()

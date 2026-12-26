@@ -81,7 +81,6 @@ func warm(at: Vector3) -> void:
 	for set_: FxParticles in [_mix, _add, _smoke, _fire]:
 		set_.add(at, Vector3.ZERO, 0.5, 0.001, 0.001, tiny, tiny, 0, Vector3.ZERO, Color(0, 0, 1, 0.01))
 	marks.warm(at)
-	flash(at, "heat", 0.001)
 
 
 func _process(delta: float) -> void:

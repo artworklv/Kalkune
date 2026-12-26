@@ -187,9 +187,19 @@ func _warm() -> void:
 	var lens := GunModels.disc(1.0)
 	lens.material_override = scope.material
 	specks.add_child(lens)
+	var flame := hands.make_flash(0.25)
+	flame.visible = true
+	specks.add_child(flame)
+	var streak := GunModels.disc(1.0)
+	streak.material_override = shots.material_override
+	specks.add_child(streak)
 	fx_call(&"warm", [at.origin])
-	for i in 3:
-		await get_tree().process_frame
+	# a short light in reach is another program of each material
+	for light: bool in [false, true]:
+		if light:
+			flash("heat", at.origin, 0.001)
+		for i in 3:
+			await get_tree().process_frame
 	specks.queue_free()
 
 
