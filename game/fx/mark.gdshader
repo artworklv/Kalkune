@@ -18,9 +18,10 @@ void vertex() {
 	if (tiled) UV = (UV + vec2(mod(INSTANCE_CUSTOM.x, 4.0), floor(INSTANCE_CUSTOM.x / 4.0))) * 0.25;
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
-	// toward the eye: the wall behind has the same depth far away
+	// toward the eye: the wall behind has the same depth far away. The 0.025 m: thin claddings (the brick between the street
+	// doors, 0.018 m) stand before the solid wall that stops a bullet
 	vec3 view = (VIEW_MATRIX * vec4(game_at, 1.0)).xyz;
-	view *= 1.0 - 0.0012 - 0.00002 * length(view);
+	view *= 1.0 - 0.0012 - 0.00002 * length(view) - 0.025 / max(length(view), 0.25);
 	POSITION = PROJECTION_MATRIX * vec4(view, 1.0);
 }
 
