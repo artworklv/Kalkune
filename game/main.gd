@@ -80,5 +80,5 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif player.active and event.is_action_pressed("use"):
 		if _aimed >= 0:
 			world.site.use(_aimed, player.camera.global_position)
-		elif _other.get("use") is Callable:
+		elif _other.get("use") is Callable and not _other.get("wait", false):
 			_other.use.call()

@@ -1,5 +1,6 @@
 extends SceneTree
 ## All tests: each `test_*` method of each res://tests/test_*.gd. A test returns true at its end.
+## `… --script res://tests/run.gd -- territory` runs only test_territory.gd.
 
 var passed := 0
 var failed := 0
@@ -9,6 +10,9 @@ func _initialize() -> void:
 	await process_frame
 	for file in DirAccess.get_files_at("res://tests"):
 		if OS.has_environment("ONLY") and not file.contains(OS.get_environment("ONLY")) or not (file.begins_with("test_") and file.ends_with(".gd")):
+			continue
+		var only := OS.get_cmdline_user_args()
+		if only and file.trim_prefix("test_").trim_suffix(".gd") not in only:
 			continue
 		var suite: Object = load("res://tests/" + file).new()
 		suite.set("t", self)
