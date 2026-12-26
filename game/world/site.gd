@@ -280,6 +280,8 @@ func _solid(pack: Pack, c: Dictionary) -> void:
 	body.collision_mask = 0
 	body.set_meta("surface", classes[int(c.surface)])
 	body.set_meta("house", int(c.house))
+	if c.get("veil", false):
+		body.set_meta("see_through", true)
 	if c.ground != null:
 		body.set_meta("ground", int(c.ground))
 	body.add_child(node)

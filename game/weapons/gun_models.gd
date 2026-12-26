@@ -1,0 +1,355 @@
+class_name GunModels
+extends RefCounted
+## The guns with their modules (attachments.js): weapons.glb, arsenal.glb, attachments.glb, the charge and the grenades.
+## A gun points along −z. The origin of a module is its mount: the nodes with the meta `role` mount_sight, mount_muzzle,
+## mount_under and mount_side of the gun.
+
+const LAYER_WORLD := 1
+const LAYER_OWN := 2         ## the own arms and gun: no scope and no shadow sees them
+## Paints (linear colour): how much they cover. Paint is not a metal; gold is.
+const SKINS := {"black": [Vector4(0.016, 0.016, 0.018, 0.85), false], "sand": [Vector4(0.42, 0.3, 0.17, 0.85), false],
+	"olive": [Vector4(0.085, 0.1, 0.042, 0.85), false], "winter": [Vector4(0.6, 0.64, 0.68, 0.88), false], "gold": [Vector4(0.95, 0.6, 0.18, 0.95), true]}
+const WINDOWS: Array[String] = ["kobra", "okp7", "holo", "rmr"]
+const HELD: Dictionary[String, String] = {"f1": "gr_f1", "rgd5": "gr_rgd5", "rdg2": "gr_rdg2"}
+
+var _files: Dictionary[String, Glb] = {}
+var _roots: Dictionary[String, Array] = {}          ## name of a root -> [Glb, number of the node]
+var _meshes: Dictionary[String, ArrayMesh] = {}
+var _materials: Dictionary[String, ShaderMaterial] = {}
+var _shaders: Dictionary[String, Shader] = {}
+var _lens_front: Dictionary[String, float] = {}
+
+
+func add_file(title: String, data: PackedByteArray) -> bool:
+	var glb := Glb.open(data)
+	if glb == null:
+		return false
+	_files[title] = glb
+	for i: float in glb.roots():
+		_roots[glb.nodes[int(i)].name] = [glb, int(i), title]
+	return true
+
+
+func has(root: String) -> bool:
+	return _roots.has(root)
+
+
+## The first node below `root` with the role `role`.
+static func part(root: Node, role: String) -> Node3D:
+	for child in root.get_children():
+		if child.get_meta("role", "") == role:
+			return child
+		var below := part(child, role)
+		if below:
+			return below
+	return null
+
+
+## A model by the name of its root node, at the origin.
+func model(root: String, own := false, skin := "stock") -> Node3D:
+	if not _roots.has(root):
+		return null
+	var at := _roots[root]
+	var node := _node(at[0], at[2], at[1], own, skin)
+	node.transform = Transform3D.IDENTITY
+	return node
+
+
+func _node(glb: Glb, title: String, index: int, own: bool, skin: String) -> Node3D:
+	var d: Dictionary = glb.nodes[index]
+	var node: Node3D
+	if d.has("mesh"):
+		var shown := MeshInstance3D.new()
+		shown.mesh = _mesh(glb, title, int(d.mesh))
+		var primitives: Array = glb.doc.meshes[int(d.mesh)].primitives
+		for i in primitives.size():
+			shown.set_surface_override_material(i, _material(glb, title, int(primitives[i].material), own, skin))
+		_dress(shown, own)
+		node = shown
+	else:
+		node = Node3D.new()
+	node.name = d.name
+	node.transform = glb.transform(d)
+	for key: String in d.get("extras", {}):
+		node.set_meta(key, d.extras[key])
+	for child: float in d.get("children", []):
+		node.add_child(_node(glb, title, int(child), own, skin))
+	return node
+
+
+func _dress(shown: GeometryInstance3D, own: bool) -> void:
+	shown.layers = LAYER_OWN if own else LAYER_WORLD
+	if own:
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# the depth of the hands has its own scale: a box that the frustum tests would cut the gun at the near plane
+		shown.extra_cull_margin = 4.0
+
+
+func _mesh(glb: Glb, title: String, index: int) -> ArrayMesh:
+	var key := "%s|%d" % [title, index]
+	if _meshes.has(key):
+		return _meshes[key]
+	var mesh := ArrayMesh.new()
+	for p: Dictionary in glb.doc.meshes[index].primitives:
+		var a := glb.arrays(p)
+		a[Mesh.ARRAY_COLOR] = null      # the map has all colours already
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], _levels(glb, p))
+	_meshes[key] = mesh
+	return mesh
+
+
+## The levels of detail that web/src/levels.js added.
+func _levels(glb: Glb, p: Dictionary) -> Dictionary:
+	var out := {}
+	for level: Array in glb.doc.get("levels", {}).get(str(int(p.indices)), []):
+		out[float(level[0])] = glb.indices({"indices": level[1]})
+	return out
+
+
+func _shader(own: bool, painted: bool) -> Shader:
+	return shader("gun", "render_mode cull_disabled;\n", own, "#define PAINT\n" if painted else "")
+
+
+## `<title>.gdshaderinc` as a shader, for the own hands or for the world.
+func shader(title: String, modes: String, own: bool, defines := "") -> Shader:
+	var code := "shader_type spatial;\n%s%s%s#include \"res://weapons/%s.gdshaderinc\"\n" % [modes, "#define FIRST_PERSON\n" if own else "", defines, title]
+	if not _shaders.has(code):
+		var made := Shader.new()
+		made.code = code
+		_shaders[code] = made
+	return _shaders[code]
+
+
+func _material(glb: Glb, title: String, index: int, own: bool, skin: String) -> ShaderMaterial:
+	var key := "%s|%d|%s|%s" % [title, index, own, skin]
+	if _materials.has(key):
+		return _materials[key]
+	var d: Dictionary = glb.doc.materials[index]
+	var pbr: Dictionary = d.get("pbrMetallicRoughness", {})
+	var m := ShaderMaterial.new()
+	m.resource_name = d.get("name", "")
+	m.shader = _shader(own, SKINS.has(skin))
+	var c: Array = pbr.get("baseColorFactor", [1, 1, 1, 1])
+	m.set_shader_parameter("albedo", Color(c[0], c[1], c[2], c[3]).linear_to_srgb())
+	m.set_shader_parameter("rough", pbr.get("roughnessFactor", 1.0))
+	m.set_shader_parameter("metal", pbr.get("metallicFactor", 1.0))
+	if pbr.has("baseColorTexture"):
+		m.set_shader_parameter("albedo_map", glb.texture(int(pbr.baseColorTexture.index)))
+	if pbr.has("metallicRoughnessTexture"):
+		m.set_shader_parameter("orm_map", glb.texture(int(pbr.metallicRoughnessTexture.index)))
+	if d.has("normalTexture"):
+		m.set_shader_parameter("normal_map", glb.texture(int(d.normalTexture.index)))
+		m.set_shader_parameter("normal_scale", d.normalTexture.get("scale", 1.0))
+	if d.has("emissiveFactor"):
+		var e: Array = d.emissiveFactor
+		m.set_shader_parameter("glow", Vector3(e[0], e[1], e[2]) * float(d.get("extensions", {}).get("KHR_materials_emissive_strength", {}).get("emissiveStrength", 1.0)))
+		if d.has("emissiveTexture"):
+			m.set_shader_parameter("glow_map", glb.texture(int(d.emissiveTexture.index)))
+	if SKINS.has(skin):
+		m.set_shader_parameter("finish", SKINS[skin][0])
+		m.set_shader_parameter("gold", SKINS[skin][1])
+	_materials[key] = m
+	return m
+
+
+## Gun `w` with the modules `mods`: {node, S}. S = the places of the gun in its own axes: x, y (the line of the sights
+## along −z), eye (z of the eye), sway (rad), lens ({x, y, z, r} or {}), scope (the row of a magnifying sight or {}),
+## muzzle (Node3D), beam (Node3D or null), side ("none", "laser", "light"), legs ({node, hinge, fold} or {}).
+func fitted(w: int, mods: Array, own := false) -> Dictionary:
+	var g: Dictionary = Arsenal.guns[w]
+	var id: String = g.id
+	var skin: String = Arsenal.mod(mods, Arsenal.SKIN).id
+	var e := Arsenal.effective(w, mods)
+	var gun := model("w_" + id, own, skin)
+	if gun == null:
+		return {}
+	var sight: String = Arsenal.mod(mods, Arsenal.SIGHT).id
+	var muzzle_mod: String = Arsenal.mod(mods, Arsenal.MUZZLE).id
+	var under: String = Arsenal.mod(mods, Arsenal.UNDER).id
+	var side: String = Arsenal.mod(mods, Arsenal.SIDE).id
+	var line := part(gun, "sight").position
+	var s := {"x": line.x, "y": line.y, "eye": part(gun, "eye").position.z, "sway": float(g.sway), "lens": {}, "scope": e.scope,
+		"muzzle": part(gun, "muzzle"), "beam": null, "side": side, "legs": {}}
+	if mods[Arsenal.MAG]:
+		_lengthen(gun, id)
+
+	# the sight
+	var built := part(gun, "scope")
+	if built:
+		built.visible = sight == g.get("def", {}).get("sight", "")
+	if built and built.visible:
+		var lens := part(gun, "lens")
+		s.lens = {"x": lens.position.x, "y": lens.position.y, "z": _front(id, built, lens), "r": float(lens.get_meta("r"))}
+	elif sight == "none":
+		var front := part(gun, "sight_iron")
+		var rear := part(gun, "eye_iron")
+		if front and rear:
+			s.x = front.position.x
+			s.y = front.position.y
+			s.eye = rear.position.z
+	else:
+		var handle := part(gun, "handle")
+		if handle:
+			handle.visible = false
+		# the sight of a pistol moves with its slide, that of a belt-fed gun with its feed cover
+		var seat := part(gun, "bolt" if Arsenal.is_pistol(w) else "cover")
+		var base := part(gun, "mount_sight").position
+		var m := _put("a_" + sight, base, seat if seat else gun, own, skin)
+		if sight != "rmr":
+			m.add_child(model("base_dovetail" if g.rail == "dovetail" else "base_rail", own, skin))
+		var axis := part(m, "sight").position
+		s.x = base.x + axis.x
+		s.y = base.y + axis.y
+		var lens := part(m, "lens")
+		if lens:
+			var r := float(lens.get_meta("r"))
+			s.lens = {"x": base.x + lens.position.x, "y": base.y + lens.position.y, "z": base.z + lens.position.z, "r": r}
+			s.eye = s.lens.z + float(e.scope.scope.relief)
+			m.add_child(_glass(lens.position - Vector3(0, 0, 0.0008), r, own))
+		else:
+			var window := part(m, "window")
+			m.add_child(_window(window, WINDOWS.find(sight), own))
+			# the eye 17 cm behind the window; a pistol stays at the length of the arms
+			if not Arsenal.is_pistol(w):
+				s.eye = base.z + window.position.z + 0.17
+
+	if muzzle_mod != "none":
+		var kind := "comp"
+		if muzzle_mod == "supp":
+			kind = "supp_pistol" if g.cls == "pistol" or id == "mp5" else "supp_heavy" if g.cls == "heavy" else "supp_rifle"
+		var m := _put("a_" + kind, part(gun, "mount_muzzle").position, gun, own, skin)
+		s.muzzle.position = m.position + part(m, "tip").position
+
+	var legs := part(gun, "bipod")
+	if under != "none":
+		var m := _put("a_" + under, part(gun, "mount_under").position, gun, own, skin)
+		if under == "bipod":
+			legs = part(m, "legs")
+	if legs:
+		var h: Array = legs.get_meta("hinge")
+		# the extras have the axes of Blender: +y forward, +z up
+		s.legs = {"node": legs, "hinge": Vector3(h[0], h[2], -h[1]), "fold": deg_to_rad(legs.get_meta("fold"))}
+		set_legs(s.legs, 0.0)
+
+	if side != "none":
+		var m := _put("a_" + side, part(gun, "mount_side").position, gun, own, skin)
+		if Arsenal.is_pistol(w):
+			m.rotation.z = PI / 2.0       # under the frame, not at the left side
+		s.beam = part(m, "beam")
+	return {"node": gun, "S": s}
+
+
+## The legs of a bipod: 0 = folded along the barrel, 1 = open.
+static func set_legs(legs: Dictionary, t: float) -> void:
+	var turn := Basis(Vector3.RIGHT, legs.fold * (1.0 - t))
+	legs.node.transform = Transform3D(turn, legs.hinge - turn * legs.hinge)
+
+
+func _put(root: String, at: Vector3, parent: Node3D, own: bool, skin: String) -> Node3D:
+	var m := model(root, own, skin)
+	m.position = at
+	parent.add_child(m)
+	return m
+
+
+## The extended magazine: the clips move a new node with the role, the mesh in it is longer.
+func _lengthen(gun: Node3D, id: String) -> void:
+	var old := part(gun, "mag") as MeshInstance3D
+	if old == null:
+		return
+	var box := old.mesh.get_aabb()
+	var belt := id == "pkp" or id == "m249"
+	var tall := 1.2 if belt else 1.3
+	var wide := 1.2 if belt else 1.0
+	var parent := old.get_parent()
+	var seat := Node3D.new()
+	seat.name = "mag_ext"
+	seat.set_meta("role", "mag")
+	parent.remove_child(old)
+	parent.add_child(seat)
+	seat.add_child(old)
+	old.remove_meta("role")
+	old.scale = Vector3(wide, tall, 1.0)
+	old.position = Vector3(box.get_center().x * (1.0 - wide), box.end.y * (1.0 - tall), 0.0)
+
+
+## z of the picture of a scope: 0.5 mm before its eye glass, which bulges toward the eye.
+func _front(id: String, scope: MeshInstance3D, lens: Node3D) -> float:
+	if _lens_front.has(id):
+		return _lens_front[id]
+	var c := lens.position
+	var out := c.z
+	var r := 0.8 * float(lens.get_meta("r"))
+	for v in scope.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		if v.z + 0.0005 > out and v.z - c.z < 0.01 and Vector2(v.x - c.x, v.y - c.y).length() < r:
+			out = v.z + 0.0005
+	_lens_front[id] = out
+	return out
+
+
+## Dark glass for all who do not look through the scope.
+func _glass(at: Vector3, r: float, own: bool) -> MeshInstance3D:
+	var out := disc(r)
+	out.position = at
+	out.set_meta("window", true)
+	var key := "glass|%s" % own
+	if not _materials.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = _shader(own, false)
+		m.set_shader_parameter("albedo", Color(0.04, 0.08, 0.125))
+		m.set_shader_parameter("rough", 0.12)
+		m.set_shader_parameter("metal", 0.1)
+		_materials[key] = m
+	out.material_override = _materials[key]
+	_dress(out, own)
+	return out
+
+
+func _window(window: Node3D, kind: int, own: bool) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(window.get_meta("w"), window.get_meta("h"))
+	var out := MeshInstance3D.new()
+	out.name = "window_glass"
+	out.mesh = quad
+	out.position = window.position
+	out.set_meta("window", true)
+	var key := "window|%d|%s" % [kind, own]
+	if not _materials.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = shader("sight_window", "render_mode unshaded, cull_disabled, depth_draw_never;\n", own)
+		m.set_shader_parameter("kind", kind)
+		m.render_priority = 3
+		_materials[key] = m
+	out.material_override = _materials[key]
+	_dress(out, own)
+	return out
+
+
+## A round disc toward +z with the radius `r`; its uv is 0..1.
+static func disc(r: float) -> MeshInstance3D:
+	var at := PackedVector3Array([Vector3.ZERO])
+	var uv := PackedVector2Array([Vector2(0.5, 0.5)])
+	var normals := PackedVector3Array([Vector3.BACK])
+	var index := PackedInt32Array()
+	for i in 32:
+		var way := Vector2.from_angle(TAU * i / 32.0)
+		at.append(Vector3(way.x, way.y, 0.0) * r)
+		uv.append(Vector2(0.5 + 0.5 * way.x, 0.5 - 0.5 * way.y))
+		normals.append(Vector3.BACK)
+		index.append_array([0, 1 + (i + 1) % 32, 1 + i])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = at
+	a[Mesh.ARRAY_NORMAL] = normals
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	var out := MeshInstance3D.new()
+	out.mesh = mesh
+	return out
+
+
+## What a hand holds: "charge", "detonator", "f1", "rgd5", "rdg2".
+func held(title: String, own := false) -> Node3D:
+	return model({"charge": "c4", "detonator": "detonator"}.get(title, HELD.get(title, title)), own)

@@ -1,0 +1,130 @@
+class_name Devices
+extends Node3D
+## The lasers and the lights on the guns of all players (devices.js): the red dot where the line of the shot meets the
+## first surface, a faint beam before the gun, and the light of a lamp as one held light near the place it points at.
+
+const LASER_RANGE := 120.0
+const BEAM := 3.0
+const TORCH_REACH := 5.0
+
+class Holder:
+	var laser := false
+	var dot: MeshInstance3D
+	var beam: MeshInstance3D
+	var light: Object
+	var seen := true
+
+var combat: Combat
+var holders: Dictionary[int, Holder] = {}
+var _dot_material := StandardMaterial3D.new()
+var _glow_material := StandardMaterial3D.new()
+var _beam_material := StandardMaterial3D.new()
+
+
+func _init(weapons: Combat) -> void:
+	combat = weapons
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var spot := GradientTexture2D.new()
+	spot.fill = GradientTexture2D.FILL_RADIAL
+	spot.fill_from = Vector2(0.5, 0.5)
+	spot.fill_to = Vector2(1.0, 0.5)
+	spot.width = 64
+	spot.height = 64
+	spot.gradient = Gradient.new()
+	spot.gradient.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 1.0])
+	spot.gradient.colors = PackedColorArray([Color.WHITE, Color(0.9, 0.9, 0.9), Color(0.25, 0.25, 0.25), Color.BLACK])
+	for m: StandardMaterial3D in [_dot_material, _glow_material, _beam_material]:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.disable_fog = true
+	for m: StandardMaterial3D in [_dot_material, _glow_material]:
+		m.albedo_texture = spot
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true
+	_dot_material.albedo_color = Color(2.5, 0.6, 0.45)
+	_glow_material.albedo_color = Color(1.25, 1.2, 1.1)
+	_beam_material.vertex_color_use_as_albedo = true
+
+
+func _make(laser: bool) -> Holder:
+	var h := Holder.new()
+	h.laser = laser
+	h.dot = MeshInstance3D.new()
+	h.dot.mesh = QuadMesh.new()
+	h.dot.material_override = _dot_material if laser else _glow_material
+	h.dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(h.dot)
+	if laser:
+		h.beam = MeshInstance3D.new()
+		h.beam.mesh = ImmediateMesh.new()
+		h.beam.material_override = _beam_material
+		h.beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(h.beam)
+	return h
+
+
+## In each frame for each holder whose device is on. `from` = the front of the device, `eye`, `way` = the line of the
+## shot, `own` = the own player (no glow of the lamp in the own eyes), `reach` = how far from the eye the light stands.
+func show_device(id: int, laser: bool, from: Vector3, eye: Vector3, way: Vector3, own: bool, reach := TORCH_REACH) -> void:
+	var h: Holder = holders.get(id)
+	if h and h.laser != laser:
+		_drop(id)
+		h = null
+	if h == null:
+		h = _make(laser)
+		holders[id] = h
+	h.seen = true
+	var far := LASER_RANGE if laser else reach + 0.5
+	var hit := combat.trace.reach(eye, way, far)
+	var d: float = hit.dist if hit else far
+	var body := combat.trace.living(eye, eye + way * d)
+	if body and not (int(body.id) == id and not body.zombie):
+		d = body.dist
+	if not laser:
+		var at := eye + way * maxf(0.3, minf(reach, d - 0.4))
+		if h.light:
+			h.light.position = at
+		else:
+			h.light = combat.flash("torch", at)
+		h.dot.visible = not own
+		h.dot.position = from
+		h.dot.scale = Vector3.ONE * 0.14
+		return
+	h.dot.visible = d < LASER_RANGE
+	h.dot.position = eye + way * maxf(0.0, d - 0.015)      # a little toward the eye of the shooter
+	h.dot.scale = Vector3.ONE * maxf(0.022, 0.0045 * h.dot.position.distance_to(combat.view.origin))
+	var to := eye + way * d - from
+	var length := to.length()
+	var mesh := h.beam.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	mesh.surface_set_color(Color(0.38, 0.06, 0.04))
+	mesh.surface_add_vertex(from)
+	mesh.surface_set_color(Color.BLACK)
+	mesh.surface_add_vertex(from + to * minf(BEAM, length) / maxf(length, 1e-3))
+	mesh.surface_end()
+
+
+## After the calls of a frame: the devices that are off now go out.
+func sweep() -> void:
+	for id: int in holders.keys():
+		if holders[id].seen:
+			holders[id].seen = false
+		else:
+			_drop(id)
+
+
+func _drop(id: int) -> void:
+	var h := holders[id]
+	if h.light:
+		h.light.end()
+	h.dot.queue_free()
+	if h.beam:
+		h.beam.queue_free()
+	holders.erase(id)
+
+
+func clear() -> void:
+	for id: int in holders.keys():
+		_drop(id)
