@@ -63,11 +63,11 @@ number, as in the source.
 | 52 | The park behind house 16 (owner, 2026-12-22, the point 55.8459075, 26.4837063): in front of house 16 (behind … | open | |
 | 53 | Key M outside the houses shows the map of the whole territory inside the fence. Key 1: the relief (heights, … | open | |
 | 54 | Signs at all roads tell the player who leaves the detailed world: "Вы покидаете проработанный мир, далее … | open | |
-| 55 | The cars (owner, 2026-12-22). A car that drives into water (pond, river, lake) stalls and stays there. An … | open | |
+| 55 | The cars (owner, 2026-12-22). A car that drives into water (pond, river, lake) stalls and stays there. An … | part | A car stalls in the pond and fills, the BTR swims in the lake: changelog/2026-12-26-vehicles.md. The depth of the pond comes from module `plants`: seen in a trial merge. |
 | 56 | Shader grass (owner, 2026-12-22): in the park and in the fields, with few polygons, by the most efficient … | open | |
-| 56 | A car that hits a tree, a building or another car at speed bends where it was hit. From 60 km/h its occupants … | open | |
-| 58 | The garages (owner, 2026-12-22): the garages north of house 14 as on the map and on Street View, with the car … | open | |
-| 59 | The life of the garages (owner, 2026-12-22): while the players do not see them, some garages open or close, … | open | |
+| 56 | A car that hits a tree, a building or another car at speed bends where it was hit. From 60 km/h its occupants … | part | A wall and another car, web build: changelog/2026-12-26-vehicles.md. The tree comes with module `plants`; the call is there. |
+| 58 | The garages (owner, 2026-12-22): the garages north of house 14 as on the map and on Street View, with the car … | done | 117 boxes with their gates and cars: changelog/2026-12-26-vehicles.md, test_garages.gd. |
+| 59 | The life of the garages (owner, 2026-12-22): while the players do not see them, some garages open or close, … | done | The server opens boxes and moves their cars, 2 pages show the same: changelog/2026-12-26-vehicles.md. |
 | 60 | More weapons (owner, 2026-12-22): ТТ, Desert Eagle, АС ВАЛ, M16A4, АКС-74У, MP5, РПК-74М, ПКП «Печенег», … | open | |
 | 61 | Each weapon can be modified in the inventory (key I): sights, suppressor and more modules, with pros and … | open | |
 | 62 | A player can lie down (key Z). A gun with a bipod opens it when the player lies; shooting is then easier. | part | Key Z, seen by the others (changelog/2026-12-26-players.md). The bipod waits for module `weapons`. |
@@ -75,14 +75,14 @@ number, as in the source.
 | 64 | The quarter (owner, 2026-12-22): the real buildings at the points that the owner gave, as near as possible to … | open | |
 | 65 | Carpets (owner, 2026-12-22): Soviet carpets as on the owner's 2 photos, on the floor in the living rooms and … | open | |
 | 66 | The sands (Пески; owner, 2026-12-22, the point 55.83682685116155, 26.495719960140306): a legendary place. … | part | The pillars, the railway, the relief: changelog/2026-12-26-territory.md. The bushes and trees need module `plants`. |
-| 67 | The garages can be destroyed (owner, 2026-12-22). | done | changelog/2026-12-26-holes.md: walls, roofs and gates (test and web build). |
+| 67 | The garages can be destroyed (owner, 2026-12-22). | done | A blast tears the gate off and opens the box: changelog/2026-12-26-vehicles.md. |
 | 68 | The yards (owner, 2026-12-22, the point 55.84582370461014, 26.485548625990283): add the objects that the map … | open | |
 | 69 | The detailed streets (owner, 2026-12-22): the streets round the site are modelled one after the other from … | done | All 691 interiors loaded in the web build, a player walks into house 4891 with key E: changelog/2026-12-26-territory.md. |
 | 70 | The look of the detailed houses and streets: the year 2011 with the spirit of the USSR. | done | The models of the old game: changelog/2026-12-26-territory.md. |
 | 71 | The main criterion of the detailed streets: no z-fighting, no overlapping faces, no artefacts. They block a … | part | No fault seen in the pictures of changelog/2026-12-26-territory.md; not each street was walked. |
 | 72 | The roads have their real type and surface (owner, 2026-12-22): asphalt, gravel, dirt, slabs; potholes; a … | done | Asphalt, dirt, slabs, gravel of the measured roads: changelog/2026-12-26-territory.md. |
 | 73 | A field is modelled from the aerial photo and with a rich imagination (owner, 2026-12-22): no empty lawns. | part | Fields and gardens from the old tiles: changelog/2026-12-26-territory.md. The plants need module `plants`. |
-| 74 | The car is the original model of the Moskvich (owner, 2026-12-22): the sedan 2140 SL of the source, not the … | open | |
+| 74 | The car is the original model of the Moskvich (owner, 2026-12-22): the sedan 2140 SL of the source, not the … | done | The sedan with its cabin, instruments and doors: changelog/2026-12-26-vehicles.md. |
 | 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | open | |
 | 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | part | The jump, the sill and the glass that stops, breaks and mends: test_movement.gd, test_destruction.gd (changelog/2026-12-26-holes.md). The gun on the sill: module `weapons`. |
 | 77 | The death (owner, 2026-12-23): as in GTA V, the camera goes up from the body and flies to the place of the … | done | The flight in the web build: changelog/2026-12-26-players.md |
@@ -90,7 +90,7 @@ number, as in the source.
 | 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | part | All clips of the old game play for the others: changelog/2026-12-26-players.md, test_players.gd. The first-person clips are module `weapons`. |
 | 80 | The loading (owner, 2026-12-24): it must be short and must not stop the tab. The textures are pixelated near … | open | |
 | 81 | The city on the other bank (owner, 2026-12-24): where a wood stood beyond the Daugava, Daugavpils is visible … | done | The city by day and at night, with its lights in the river: changelog/2026-12-26-territory.md. |
-| 82 | The tyres leave marks (owner, 2026-12-24): when a car brakes, and in other cases. | open | |
+| 82 | The tyres leave marks (owner, 2026-12-24): when a car brakes, and in other cases. | done | Braking, sliding, soft ground, earth on the road: changelog/2026-12-26-vehicles.md, test_vehicles.gd. |
 | 83 | No square patch on the ground that looks like a puddle (owner, 2026-12-24). | open | |
 | 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | part | Keys Q and X, a wall stops the head: test_movement.gd; the bodies of the others lean: changelog/2026-12-26-players.md |
 | 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | part | A fence falls after a blast in the web build; gates, wickets, bullets and a car: test_territory.gd. A local server gives doors and switches to all: changelog/2026-12-26-territory.md. |
@@ -98,7 +98,7 @@ number, as in the source.
 | 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | open | |
 | 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |
 | 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | open | |
-| 90 | There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA … | open | |
+| 90 | There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA … | done | Cabin, crew, turret, 2 guns, swimming: changelog/2026-12-26-vehicles.md, test_vehicles.gd. |
 | 91 | The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in … | open | |
 | 92 | The zombie siege: waves come out of the fields to the houses of the site, many bodies (thin, fat, torn), … | open | |
 | 93 | Quests, events and talks with the people of the yard that a language model writes, played by the server … | open | |
