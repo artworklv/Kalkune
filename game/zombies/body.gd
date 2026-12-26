@@ -1,0 +1,331 @@
+class_name ZombieBody
+extends RefCounted
+## One zombie on the screen: which clips it shows, what is torn off, its wounds, where a bullet hits it. The horde draws it.
+
+const FADE := 0.22
+const WOUNDS := 8
+const FOLLOW := {"pelvis": 0, "chest": 1, "head": 2, "upperarm_l": 3, "upperarm_r": 4, "lowerarm_l": 5, "lowerarm_r": 6, "thigh_l": 7, "thigh_r": 8, "calf_l": 9, "calf_r": 10}
+
+## One clip on its way.
+class Act:
+	var clip: String
+	var row: int
+	var rows: int
+	var length: float
+	var time := 0.0
+	var rate := 1.0
+	var once := false
+	var weight := 0.0
+	var goal := 1.0
+	var pace := INF            ## of the weight, 1/s
+
+var kind: int
+var look: Dictionary
+var rig: ZombieRig
+var row: int                    ## of the state texture
+var size: float                 ## against a player of 1.75 m
+var parts: Array[Dictionary] = []      ## the hit capsules: `Actor.BODY` in the size of this body
+var position := Vector3.ZERO
+var yaw := 0.0
+var velocity := Vector3.ZERO
+var lost := 0
+var alive := true
+var visible := false
+var level := 0
+var wounds := PackedFloat32Array()     ## 4 numbers each: place in the rest pose, radius
+var ragdoll: ZombieRagdoll
+var frozen := PackedFloat32Array()     ## the move of the 11 parts of a dead body
+var dead := 0.0                        ## s since the death
+var sunk := 0.0
+var skip := 0.0                        ## s that wait: a far body moves in steps
+var swing := Vector3.ZERO              ## the chest after a hit: axis × angle in the world
+var base: Act
+var shot: Act
+
+var _acts: Array[Act] = []
+var _hold := false
+var _hit_row := 0
+var _hit_rows := 0
+var _hit_t := INF
+var _hit_weight := 0.0
+var _speed := Vector3.ZERO
+var _wound_at := 0
+
+
+func _init(k: int, l: Dictionary, r: ZombieRig) -> void:
+	kind = k
+	look = l
+	rig = r
+	size = l.h / 1.75
+	var wide: float = maxf(size, l.get("r", 0.3) / 0.3)
+	for p: Dictionary in Actor.BODY:
+		var own := p.duplicate()
+		own.r = p.r * (wide if p.part == "pelvis" or p.part == "chest" else size)
+		own.mass = p.mass * size ** 3
+		for key: String in ["len", "ext"]:
+			if p.has(key):
+				own[key] = p[key] * size
+		parts.append(own)
+
+
+# ---------------------------------------------------------------- the clips
+
+func has(clip: String) -> bool:
+	return rig.has(clip)
+
+
+## {dur, hit (s of the contact), speed (m/s of the feet)}
+func info(clip: String) -> Dictionary:
+	return rig.meta.get(clip, {})
+
+
+func _start(clip: String, fade: float) -> Act:
+	var a := Act.new()
+	var run: Array = rig.clips[clip]
+	a.clip = clip
+	a.row = int(run[0])
+	a.rows = int(run[1])
+	a.length = run[2]
+	_set_goal(a, 1.0, fade)
+	_acts.append(a)
+	return a
+
+
+static func _set_goal(a: Act, goal: float, fade: float) -> void:
+	a.goal = goal
+	a.pace = 1.0 / fade if fade > 0.0 else INF
+	if fade <= 0.0:
+		a.weight = goal
+
+
+## The clip under the others; `rate` = its speed.
+func loop(clip: String, rate := 1.0, fade := FADE) -> void:
+	if base == null or base.clip != clip:
+		if base:
+			_set_goal(base, 0.0, fade)
+		base = _start(clip, fade if base else 0.0)
+		base.time = randf() * base.length
+		if shot:
+			base.weight = 0.0
+			base.goal = 0.0
+	base.rate = rate
+
+
+## A clip once over the loop. `hold`: it stays at its last pose. Returns its length in s.
+func play(clip: String, rate := 1.0, fade := 0.12, hold := false) -> float:
+	stop(fade)
+	if not has(clip):
+		return 0.0
+	shot = _start(clip, fade)
+	shot.once = true
+	shot.rate = rate
+	_hold = hold
+	if base:
+		_set_goal(base, 0.0, maxf(fade, 0.01))
+	return shot.length / rate
+
+
+func stop(fade := 0.18) -> void:
+	if shot == null:
+		return
+	_set_goal(shot, 0.0, fade)
+	shot = null
+	if base:
+		base.time = 0.0
+		_set_goal(base, 1.0, fade)
+
+
+func advance(delta: float) -> void:
+	if shot and shot.time / shot.rate >= shot.length / shot.rate - 0.15 and not _hold:
+		stop(0.2)
+	var over := false
+	for a in _acts:
+		a.time += delta * a.rate
+		a.time = minf(a.time, a.length) if a.once else fposmod(a.time, a.length)
+		a.weight = move_toward(a.weight, a.goal, a.pace * delta) if a.pace != INF else a.goal
+		over = over or (a.weight <= 0.0 and a != base)
+	if over:
+		_acts = _acts.filter(func(a: Act) -> bool: return a.weight > 0.0 or a == base or a == shot)
+	if _hit_t < INF:
+		_hit_t += delta
+		if _hit_t * ZombieRig.FPS >= _hit_rows - 1:
+			_hit_t = INF
+	if swing.length_squared() + _speed.length_squared() > 1e-5:
+		var h := minf(delta, 0.04)
+		_speed = (_speed - swing * 190.0 * h) * exp(-13.0 * h)
+		swing += _speed * h
+	else:
+		swing = Vector3.ZERO
+
+
+## The two clips with the most weight as (row, next row, part) and the part of the second one: 8 numbers.
+func mix() -> PackedFloat32Array:
+	var a: Act = null
+	var b: Act = null
+	for x in _acts:
+		if a == null or x.weight > a.weight:
+			b = a
+			a = x
+		elif b == null or x.weight > b.weight:
+			b = x
+	if a == null:
+		a = _start("Idle1", 0.0)
+	var f := a.time * ZombieRig.FPS
+	var i := mini(int(f), a.rows - 1)
+	var out := PackedFloat32Array([a.row + i, a.row + mini(i + 1, a.rows - 1), f - i, 0.0, 0.0, 0.0, 0.0, 0.0])
+	if b and b.weight > 0.001:
+		f = b.time * ZombieRig.FPS
+		i = mini(int(f), b.rows - 1)
+		out[3] = b.weight / (a.weight + b.weight)
+		out[4] = b.row + i
+		out[5] = b.row + mini(i + 1, b.rows - 1)
+		out[6] = f - i
+	return out
+
+
+func _hit_state() -> PackedFloat32Array:
+	if _hit_t == INF:
+		return PackedFloat32Array([0, 0, 0, 0])
+	var f := _hit_t * ZombieRig.FPS
+	var i := mini(int(f), _hit_rows - 1)
+	return PackedFloat32Array([_hit_row + i, _hit_row + mini(i + 1, _hit_rows - 1), f - i, _hit_weight])
+
+
+# ---------------------------------------------------------------- the places
+
+func transform() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw + PI), position - Vector3(0, sunk, 0))
+
+
+## The place of a joint of the skeleton in the world.
+func joint(bone: String) -> Vector3:
+	return transform() * _local(bone, mix())
+
+
+func _local(bone: String, m: PackedFloat32Array) -> Vector3:
+	var i: int = ZombieRig.LARGE[bone]
+	var a := rig.at(i, rig.rest[i], int(m[0]), int(m[1]), m[2])
+	return a if m[3] <= 0.0 else a.lerp(rig.at(i, rig.rest[i], int(m[4]), int(m[5]), m[6]), m[3])
+
+
+## The two ends of the capsule `p` of `parts`.
+func capsule(p: Dictionary) -> PackedVector3Array:
+	return _capsule(p, mix(), transform())
+
+
+func _capsule(p: Dictionary, m: PackedFloat32Array, to: Transform3D) -> PackedVector3Array:
+	var a := _local(p.a, m)
+	var b: Vector3
+	if p.has("from"):
+		b = a + (a - _local(p.from, m)).normalized() * float(p.len)
+	else:
+		b = _local(p.b, m)
+		b += (b - a).normalized() * float(p.get("ext", 0.0))
+	return PackedVector3Array([to * a, to * b])
+
+
+func gone(part: String) -> bool:
+	return lost != 0 and lost >> maxi(ZombieRig.CUTS.find(part), 0) & 1 == 1 and part in ZombieRig.CUTS
+
+
+## The nearest part on the ray: {part, position, dist} or {}.
+func raycast(from: Vector3, way: Vector3, far: float) -> Dictionary:
+	var middle := position + Vector3(0, float(look.h) / 2.0, 0)
+	var near := from + way * clampf((middle - from).dot(way), 0.0, far)
+	if not alive or near.distance_squared_to(middle) > float(look.h) ** 2:
+		return {}
+	var best := {}
+	var m := mix()
+	var to := transform()
+	for p in parts:
+		if gone(p.part):
+			continue
+		var ends := _capsule(p, m, to)
+		var t := Actor.ray_capsule(from, way, ends[0], ends[1], p.r)
+		if t >= 0.0 and t <= far and (best.is_empty() or t < best.dist):
+			best = {"part": p.part, "position": from + way * t, "dist": t}
+	return best
+
+
+# ---------------------------------------------------------------- the damage
+
+## A wound at the point `at` (world) of the body part `part`, `r` m wide.
+func wound(at: Vector3, part: String, r := 0.05) -> void:
+	var bone := "spine_02"
+	for p in parts:
+		if p.part == part:
+			bone = p.a
+	var m := mix()
+	var back := transform() * rig.matrix(ZombieRig.LARGE[bone], int(m[0] if m[3] < 0.5 else m[4]))
+	var p := back.affine_inverse() * at
+	if wounds.is_empty():
+		wounds.resize(4 * WOUNDS)
+	var i := 4 * (_wound_at % WOUNDS)
+	wounds[i] = p.x
+	wounds[i + 1] = p.y
+	wounds[i + 2] = p.z
+	wounds[i + 3] = r * size
+	_wound_at += 1
+
+
+func wound_count() -> int:
+	return mini(_wound_at, WOUNDS)
+
+
+## The push of a hit from the direction `way`.
+func flinch(part: String, way: Vector3, k := 1.0) -> void:
+	var axis := Vector3.UP.cross(way)
+	if axis.length_squared() > 1e-6:
+		_speed += axis.normalized() * 7.0 * k / size
+	if ZombieKinds.KINDS[kind].has("boss"):
+		return
+	var run: Array = rig.hits["HitHead" if part == "head" else "HitChest"]
+	_hit_row = int(run[0])
+	_hit_rows = int(run[1])
+	_hit_t = 0.0
+	_hit_weight = minf(1.0, 0.7 * k)
+
+
+## Writes the first 4 texels of the state of this body.
+func write(to: PackedFloat32Array) -> void:
+	var i := 4 * ZombieRig.STATE * row
+	var m := mix()
+	var hit := _hit_state()
+	var turned := swing.rotated(Vector3.UP, -(yaw + PI))
+	for k in 7:
+		to[i + k] = m[k]
+	to[i + 7] = lost
+	to[i + 8] = turned.x
+	to[i + 9] = turned.y
+	to[i + 10] = turned.z
+	to[i + 11] = hit[3]
+	to[i + 12] = hit[0]
+	to[i + 13] = hit[1]
+	to[i + 14] = hit[2]
+	to[i + 15] = 0.0 if frozen.is_empty() else 1.0
+
+
+## Writes the wounds (a change is rare).
+func write_wounds(to: PackedFloat32Array) -> void:
+	var i := 4 * (ZombieRig.STATE * row + 4)
+	for k in 4 * WOUNDS:
+		to[i + k] = wounds[k] if k < wounds.size() else 0.0
+
+
+func write_parts(to: PackedFloat32Array) -> void:
+	var i := 4 * (ZombieRig.STATE * row + 12)
+	for k in frozen.size():
+		to[i + k] = frozen[k]
+
+
+## The places of the 11 parts of the ragdoll: `moves` = the move of each part since the death, in the space of the body.
+func pose_parts(moves: Array[Transform3D]) -> void:
+	frozen.resize(12 * moves.size())
+	for n in moves.size():
+		var m := moves[n]
+		for r in 3:
+			var i := 12 * n + 4 * r
+			frozen[i] = m.basis.x[r]
+			frozen[i + 1] = m.basis.y[r]
+			frozen[i + 2] = m.basis.z[r]
+			frozen[i + 3] = m.origin[r]
