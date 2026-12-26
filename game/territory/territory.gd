@@ -401,11 +401,24 @@ func _fill(tile: TownTile, key: String, pack: Pack) -> void:
 ## The module `plants` is there (it starts after this one): it gets the tiles that are loaded.
 func plants_ready() -> void:
 	_planted = true
+	_world.module(&"plants").add_ground("houses", [{"faces": _floors(), "block": true}])
 	if _site_roads:
 		_world.module(&"plants").add_ground("site_roads", _site_roads.grass)
 	for key: String in tiles.keys():
 		if tiles.has(key):
 			await _plant(tiles[key])
+
+
+## The ground plans of the houses as triangles: no grass grows in them.
+func _floors() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for ring in _blocks:
+		var flat := PackedVector2Array()
+		for k in range(0, ring.size(), 2):
+			flat.append(Vector2(ring[k], ring[k + 1]))
+		for k in Geometry2D.triangulate_polygon(flat):
+			out.append(Vector3(flat[k].x, 0.0, flat[k].y))
+	return out
 
 
 func _plant(tile: TownTile) -> void:
@@ -421,14 +434,18 @@ func _plant(tile: TownTile) -> void:
 
 
 func _unload(tile: TownTile) -> void:
+	_mark("unload")
 	things.remove(tile.key)
+	_mark("unload things")
 	houses.remove(tile.key)
+	_mark("unload houses")
 	_lamps.erase(tile.key)
 	if _planted_of.erase(tile.key):
 		var plants := _world.module(&"plants")
 		plants.remove_trees(tile.key)
 		plants.remove_reeds(tile.key)
 		plants.remove_ground(tile.key)
+		_mark("unload plants")
 	_grass_of.erase(tile.key)
 	tiles.erase(tile.key)
 	for node: Node3D in _far.get(tile.key, []):
@@ -470,11 +487,11 @@ func _process(delta: float) -> void:
 	if hold_player and not _world.module(&"vehicles"):
 		velocity = player.velocity
 	var urgent := _held or not ready_at(eye.x, eye.z)
+	_step = began
 	_until = began + (BUDGET_FIRST if not _live else BUDGET_NEAR if urgent else BUDGET)
 	_plan_time -= delta
 	if _plan_time <= 0.0 and _live:
 		_plan_time = PLAN_TICK
-		_step = began
 		_plan(eye)
 		_mark("plan")
 		for tile: TownTile in tiles.values():

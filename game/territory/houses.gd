@@ -338,15 +338,17 @@ func _solid_door(d: Door) -> void:
 
 
 func remove(key: String) -> void:
+	if not _of_tile.has(key):
+		return
+	for k: int in doors.keys():
+		if doors[k].house in _of_tile[key]:
+			if doors[k].body:
+				doors[k].body.queue_free()
+			_moving.erase(doors[k])
+			doors.erase(k)
 	for house: House in _of_tile.get(key, []):
 		for part in house.interiors:
 			_drop(part)
-		for k: int in doors.keys():
-			if doors[k].house == house:
-				if doors[k].body:
-					doors[k].body.queue_free()
-				_moving.erase(doors[k])
-				doors.erase(k)
 		if house.pane_body:
 			house.pane_body.queue_free()
 		for i in REAL:

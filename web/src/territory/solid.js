@@ -32,7 +32,8 @@ export function solids(pack, meshes, tile) {
     for (let t = 0; t < idx.length; t += 3) {
       const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2];
       const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-      if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-7) continue;      // Jolt refuses a triangle without an area
+      const wide = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(ux - vx, uy - vy, uz - vz));
+      if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < Math.max(wide, 0.01) * 1e-3) continue;      // Jolt refuses a triangle that is less than 1 mm high
       const i = col(((pos[a] + pos[b] + pos[c]) / 3 - tile.x0) / CELL), k = col(((pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 - tile.z0) / CELL);
       const cut = house && m.fid1[idx[t]] < KEEP_BIT, key = `${i}|${k}|${surface}|${ground}|${shore}|${cut}`;
       let cell = cells.get(key);

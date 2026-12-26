@@ -24,6 +24,7 @@ func _start() -> void:
 	camera.name = "Camera"
 	_player.add_child(camera)
 	tree.root.add_child(_player)
+	camera.make_current()      # not the one of another test
 	_world.player = _player
 	_world.site = Site.new()
 	_world.add_child(_world.site)
@@ -40,12 +41,17 @@ func _start() -> void:
 func _go(x: float, z: float, y := NAN) -> void:
 	_player.place(Vector3(x, y if not is_nan(y) else 0.0, z), 0.0)
 	_player.camera.position.y = 1.63
-	for i in 3000:
-		await (t as SceneTree).process_frame
-		if _land.tiles.has(_land.key_at(x, z)) and _land.ready_at(x, z) and _land.tiles[_land.key_at(x, z)].shown or (_land.in_site(x, z) and i > 5):
-			break
+	await (t as SceneTree).process_frame
+	await _until(func() -> bool: return _land.in_site(x, z) or _land.tiles.has(_land.key_at(x, z)) and _land.ready_at(x, z) and _land.tiles[_land.key_at(x, z)].shown)
 	if is_nan(y):
 		_player.place(Vector3(x, _land.ground(x, z) + 1.0, z), 0.0)
+
+
+## Waits by the clock: on a busy machine a pack needs many frames or few.
+func _until(there: Callable, seconds := 60.0) -> void:
+	var end := Time.get_ticks_msec() + seconds * 1000.0
+	while not there.call() and Time.get_ticks_msec() < end:
+		await (t as SceneTree).process_frame
 
 
 func _run(seconds: float, held: Array[StringName] = []) -> void:
@@ -111,10 +117,7 @@ func test_house_with_rooms_opens() -> bool:
 	await _go(-2, -298)
 	var house: TownHouses.House = _land.houses.houses.get(4891)
 	t.check(house != null and house.rooms.size() == 7, "the house is there with its rooms")
-	for i in 600:
-		if house.interiors[0].ready:
-			break
-		await (t as SceneTree).process_frame
+	await _until(func() -> bool: return house.interiors[0].ready)
 	t.check(house.interiors[0].ready, "its interior came")
 	var door: TownHouses.Door = null
 	for d: TownHouses.Door in _land.houses.doors.values():
@@ -143,6 +146,7 @@ func test_switch_pane_and_lamp() -> bool:
 	await _start()
 	await _go(-2, -298)
 	var house: TownHouses.House = _land.houses.houses[4891]
+	await _until(func() -> bool: return house.interiors[0].ready)
 	var room: TownHouses.Room = null
 	for r in house.rooms:
 		if r.has_switch and r.fixture:
@@ -193,10 +197,7 @@ func test_fence_falls_and_stands_again() -> bool:
 	await _start()
 	await _go(-60, -300)
 	var things := _land.things
-	for i in 2000:
-		if _land.settled():
-			break
-		await (t as SceneTree).process_frame
+	await _until(_land.settled)
 	var at := _first(TownThings.PANEL, "picket")
 	t.check(not at.is_empty(), "a picket fence")
 	var l: TownThings.Layer = at[0]

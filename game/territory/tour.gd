@@ -49,6 +49,21 @@ func _do(ask: Dictionary) -> Variant:
 			drive(Vector2(ask.x, ask.z), Vector2(ask.to_x, ask.to_z), ask.speed)
 		"use":
 			return str(_land.use(player.camera.global_position, player.camera.global_position - player.camera.global_basis.z * 2.4))
+		"door":      # in front of the street door of a house
+			for d: TownHouses.Door in _land.houses.doors.values():
+				if d.house.id == ask.house and d.outside:
+					var middle := d.pose() * Vector3(d.size.x / 2.0, 0, 0)
+					var out := middle - d.house.box.get_center()
+					var way := d.pose().basis.z * signf(d.pose().basis.z.dot(Vector3(out.x, 0, out.z)))
+					_land.hold_player = true
+					player.set_physics_process(true)
+					player.set_process(true)
+					player.place(middle + way * 1.4 + Vector3.UP * 0.4, atan2(way.x, way.z))
+					player.pitch = 0.0
+		"blast":      # where the eye looks
+			var from := player.camera.global_position
+			var hit := _world.ray(from, from - player.camera.global_basis.z * 60.0, 0xffffffff)
+			return str(_land.blast(hit.get("position", from), ask.radius, true, float(ask.get("hole", 0.0))))
 		"hour":
 			var environment := _world.module(&"environment")
 			if environment:

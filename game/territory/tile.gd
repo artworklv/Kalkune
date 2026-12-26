@@ -278,7 +278,10 @@ func _grass() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for g: Dictionary in doc.get("grass", []):
 		if g.material:
-			out.append({"material": g.material, "faces": _pack.vec3(g.faces), "colors": _pack.colors(g.colors)})
+			var entry := {"material": g.material, "faces": _pack.vec3(g.faces)}
+			if g.has("colors"):
+				entry.colors = _pack.colors(g.colors)
+			out.append(entry)
 		else:
 			out.append({"water": true, "faces": _pack.vec3(g.faces)})
 	return out

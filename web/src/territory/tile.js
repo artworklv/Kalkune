@@ -321,20 +321,20 @@ function waterCells(pack, meshes, tile) {
   return { start: pack.add(start), of: pack.add(Int32Array.from(cells.flat())), tris: pack.add(Float32Array.from(tris)) };
 }
 
-/** The ground with grass and the waters in it as triangles (module `plants`). */
+/** The ground as triangles for the module `plants`: that with grass, 'bare' (nothing grows there: it lies over grass), '' = the waters. */
 function grassFaces(pack, meshes) {
   const out = [];
-  for (const material of [...GRASS, '']) {
+  for (const material of [...GRASS, 'bare', '']) {
     const faces = [], colors = [];
     for (const m of meshes) {
       const water = m.name.startsWith('water__') || /^solid__.*_lake$/.test(m.name);
-      if (material ? water || m.material !== material || !/_ground$|^solid__(rd|wt)_/.test(m.name) : !water) continue;
+      if (material ? water || (GRASS.has(m.material) ? m.material : 'bare') !== material || !/_ground$|^solid__(rd|wt)_/.test(m.name) : !water) continue;
       for (const v of m.idx) {
         faces.push(m.pos[3 * v], m.pos[3 * v + 1], m.pos[3 * v + 2]);
-        if (material) { const w = m.col ? m.col.length / (m.pos.length / 3) : 0; colors.push(...(w ? [m.col[w * v], m.col[w * v + 1], m.col[w * v + 2], 1] : [1, 1, 1, 1])); }
+        if (GRASS.has(material)) { const w = m.col ? m.col.length / (m.pos.length / 3) : 0; colors.push(...(w ? [m.col[w * v], m.col[w * v + 1], m.col[w * v + 2], 1] : [1, 1, 1, 1])); }
       }
     }
-    if (faces.length) out.push({ material, faces: pack.add(Float32Array.from(faces)), ...(material && { colors: pack.add(Float32Array.from(colors)) }) });
+    if (faces.length) out.push({ material, faces: pack.add(Float32Array.from(faces)), ...(GRASS.has(material) && { colors: pack.add(Float32Array.from(colors)) }) });
   }
   return out;
 }
