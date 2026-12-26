@@ -16,7 +16,7 @@ var combat: Weapons
 var shown := 1                 ## the gun in the middle
 var _slot := Arsenal.SIGHT
 var _left := VBoxContainer.new()
-var _left_scroll := ScrollContainer.new()
+var _left_scroll: ScrollContainer
 var _left_foot := VBoxContainer.new()       ## under the list: it does not scroll
 var _right := VBoxContainer.new()
 var _right_foot := VBoxContainer.new()
@@ -41,6 +41,7 @@ func _init(weapons: Weapons) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_force_pass_scroll_events = false      # a list at its end does not give the wheel to the game
 	var back := TextureRect.new()
 	var shade := GradientTexture2D.new()
 	shade.gradient = Gradient.new()

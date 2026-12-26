@@ -112,8 +112,9 @@ export async function buildSite(site, quarter, meta, kv) {
       const section = sectionOf(name);
       if (base === 'solid' || base === 'col') {
         visit(root, IDENTITY, (p, m, mat) => {
-          const key = `${house}|${section}|${materials[mat].surface}`;
-          if (!solids.has(key)) solids.set(key, { house, section, surface: materials[mat].surface, list: [] });
+          // bullets and the aim go through the wire fence of the water tower, players do not
+          const veil = materials[mat].name === 'k16_wt_mesh', key = `${house}|${section}|${materials[mat].surface}|${veil}`;
+          if (!solids.has(key)) solids.set(key, { house, section, surface: materials[mat].surface, veil, list: [] });
           solids.get(key).list.push([p, m]);
         });
         if (base === 'col') continue;
@@ -130,11 +131,11 @@ export async function buildSite(site, quarter, meta, kv) {
   }
 
   const collision = [];
-  for (const { house, section, surface, list } of solids.values()) {
+  for (const { house, section, surface, veil, list } of solids.values()) {
     const faces = new Float32Array(3 * list.reduce((n, [p]) => n + p.idx.length, 0));
     let at = 0;
     for (const [p, m] of list) for (const v of p.idx) { faces.set(place(m, p.pos[3 * v], p.pos[3 * v + 1], p.pos[3 * v + 2]), at); at += 3; }
-    collision.push({ house, section, surface, faces: pack.add(faces) });
+    collision.push({ house, section, surface, veil, faces: pack.add(faces) });
   }
   return pack.finish({
     materials, images, classes: CLASSES,

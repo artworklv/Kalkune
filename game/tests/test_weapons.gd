@@ -441,3 +441,15 @@ func test_online_the_server_gets_the_events_of_the_protocol() -> bool:
 	_guns._on_event({"t": "welcome"})
 	_guns.revive()
 	return true
+
+
+## The last one: the run counts what is left in the memory.
+func test_nothing_stays_after_the_game() -> bool:
+	var tree: SceneTree = t
+	_guns = null
+	_world.player.queue_free()
+	_world.queue_free()
+	_world = null
+	for i in 3:
+		await tree.process_frame
+	return true
