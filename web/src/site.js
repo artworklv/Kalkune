@@ -5,6 +5,7 @@
 import { createPack } from './pack.js';
 import { IDENTITY, matrixOf, multiply, place, readFlat, turn } from './readFlat.js';
 import { CLASSES, surfaceOf } from './surfaces.js';
+import { laySiteRoads } from './territory/siteRoads.js';
 
 // the houses in the order of the server (houses.js of the old game)
 const HOUSES = [/^(?:(?:solid|deco|glass)__[A-D]_|col$|door_(?![KJTNQV])|prop_(?!K20_))/, /^(?:(?:solid|deco|glass)__K[1-5]_|col__K18$|door_K[1-5]_)/,
@@ -43,9 +44,10 @@ class Batch {
   }
 }
 
-/** @param {ArrayBuffer} site k16.glb @param {ArrayBuffer} quarter kvartal.glb @param {object} meta k16_meta.json @param {object} kv kvartal.json */
-export async function buildSite(site, quarter, meta, kv) {
-  const pack = createPack(), files = [await readFlat(site), await readFlat(quarter)];
+/** @param {ArrayBuffer} site k16.glb @param {ArrayBuffer} quarter kvartal.glb @param {object} meta k16_meta.json @param {object} kv kvartal.json
+ * @param {ArrayBuffer | null} roads site_roads.glb: the measured roads in place of the old ones */
+export async function buildSite(site, quarter, meta, kv, roads = null) {
+  const pack = createPack(), files = [await readFlat(site), await readFlat(quarter)], laid = await laySiteRoads(files[0], roads);
   // the materials: one of kvartal.glb with a known name is that one
   const materials = [], images = [], byName = new Map(), indexOf = [];
   for (const [f, { doc, image }] of files.entries()) {
@@ -137,6 +139,8 @@ export async function buildSite(site, quarter, meta, kv) {
     collision.push({ house, section, surface, faces: pack.add(faces) });
   }
   return pack.finish({
+    ground: { ...laid.grid, h: pack.add(laid.grid.h) },
+    roads: laid.solids.map(({ material, faces, ...s }) => ({ house: -1, ...s, surface: CLASSES.indexOf(surfaceOf(material)), faces: pack.add(faces) })),      // as `collision`
     materials, images, classes: CLASSES,
     batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
     doors: doors.map(({ parts, node, ...d }) => d), collision,

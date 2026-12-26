@@ -27,7 +27,14 @@ class Door:
 	func pose() -> Transform3D:
 		return Transform3D(Basis(axis, angle) * closed.basis, closed.origin)
 
+## The textures that the materials of the territory have too (`k16_share`): name -> [image, normal image]. `territory` empties it.
+const SHARED: Array[String] = ["k16_asphalt", "k16_ceiling", "k16_curb", "k16_dirt", "k16_door_planks", "k16_grass", "k16_linoleum", "k16_porch", "k16_wallpaper", "k16_wt_mesh"]
+
 var doors: Array[Door] = []
+var shared_images: Dictionary[String, Array] = {}
+## The height of the ground on a net: x0, z0, cell, nx, nz (m), h.
+var ground: Dictionary
+var ground_heights: PackedFloat32Array
 var classes: Array
 var _image: Image
 var _parts: ImageTexture
@@ -40,11 +47,25 @@ var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 func build(pack: Pack) -> void:
 	classes = pack.doc.classes
 	await _build_doors(pack.doc.doors)
+	ground = pack.doc.ground
+	ground_heights = pack.floats(ground.h)
 	var textures: Array[ImageTexture] = []
+	var keep: Dictionary[int, Image] = {}
+	for m: Dictionary in pack.doc.materials:
+		if m.name in SHARED:
+			for t: Variant in [m.map, m.normal]:
+				if t != null:
+					keep[int(t.image)] = null
 	for entry: Dictionary in pack.doc.images:
-		textures.append(ImageTexture.create_from_image(pack.image(entry)))
+		var image := pack.image(entry)
+		if keep.has(textures.size()):
+			keep[textures.size()] = image
+		textures.append(ImageTexture.create_from_image(image))
 		if textures.size() % 24 == 0:
 			await get_tree().process_frame
+	for m: Dictionary in pack.doc.materials:
+		if m.name in SHARED:
+			shared_images[m.name] = [keep.get(int(m.map.image)) if m.map != null else null, keep.get(int(m.normal.image)) if m.normal != null else null]
 	var materials: Dictionary[String, ShaderMaterial] = {}
 	var shared: Dictionary[String, Dictionary] = {}
 	for m: Dictionary in pack.doc.materials:
@@ -64,7 +85,7 @@ func build(pack: Pack) -> void:
 		add_child(node)
 		if i % 128 == 127:
 			await get_tree().process_frame
-	for c: Dictionary in pack.doc.collision:
+	for c: Dictionary in pack.doc.collision + pack.doc.roads:
 		_solid(pack, c)
 
 
@@ -138,6 +159,8 @@ func _solid(pack: Pack, c: Dictionary) -> void:
 	body.collision_mask = 0
 	body.set_meta("surface", classes[int(c.surface)])
 	body.set_meta("house", int(c.house))
+	if c.has("ground") and int(c.ground) >= 0:
+		body.set_meta("ground", int(c.ground))
 	body.add_child(node)
 	add_child(body)
 

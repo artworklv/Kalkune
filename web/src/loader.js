@@ -1,13 +1,16 @@
-// The page side of game/core/files.gd: `kalkune.load(url, how, done)` with done(bytes | null, error).
-const WORKERS = 2;
-const workers = [], waiting = new Map();
+// The page side of game/core/files.gd: `kalkune.load(url, how, done)` with done(bytes | null, error), and of
+// game/territory/files.gd: `kalkune.tile(name, done)` gives a number for `kalkune.drop(number)`.
+const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2;
+const workers = [], tiles = [], waiting = new Map();
+// ?tiles=<address> takes the streamed files of another host
+const host = new URLSearchParams(location.search).get('tiles') ?? undefined;
 let last = 0;
 
-function worker() {
-  const w = new Worker(new URL('unpackWorker.js', document.baseURI), { type: 'module' });
+function worker(file) {
+  const w = new Worker(new URL(file, document.baseURI), { type: 'module' });
   w.onmessage = ({ data: { id, bytes, error } }) => {
     const done = waiting.get(id);
-    waiting.delete(id);
+    if (!waiting.delete(id)) return;
     done(bytes ?? null, error ?? '');
   };
   return w;
@@ -15,8 +18,19 @@ function worker() {
 
 window.kalkune = {
   load(url, how, done) {
-    if (workers.length < WORKERS) workers.push(worker());
+    if (workers.length < WORKERS) workers.push(worker('unpackWorker.js'));
     waiting.set(++last, done);
     workers[last % workers.length].postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
+  },
+  tile(name, done) {
+    if (tiles.length < TILE_WORKERS) tiles.push(worker('tileWorker.js'));
+    waiting.set(++last, done);
+    tiles[last % tiles.length].postMessage({ id: last, name, models: new URL('models', document.baseURI).href, host });
+    return last;
+  },
+  /** A part of a pack: the game copies only what it needs now, 37 MB in one frame stop the picture. */
+  part: (buffer, at, n) => new Uint8Array(buffer, at, n),
+  drop(id) {
+    if (waiting.delete(id)) for (const w of tiles) w.postMessage({ drop: id });
   },
 };

@@ -15,8 +15,8 @@ const MAKE = {
   raw: buffer,
   // `url` = the directory of the models
   site: async (url) => {
-    const [k16, kvartal, meta, kv] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), get(`${url}/k16_meta.json`), get(`${url}/kvartal.json`)]);
-    return buildSite(k16, kvartal, await meta.json(), await kv.json());
+    const [k16, kvartal, meta, kv, roads] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), get(`${url}/k16_meta.json`), get(`${url}/kvartal.json`), buffer(`${url}/site_roads.glb`)]);
+    return buildSite(k16, kvartal, await meta.json(), await kv.json(), roads);
   },
 };
 
