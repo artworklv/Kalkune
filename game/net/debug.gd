@@ -1,0 +1,62 @@
+extends Node
+## `?debug` in the address of the page: `kalkune.debug(command)` for the checks in a browser, as `k16.test` of the old game.
+## The command and the answer are JSON: {"place": [x, y, z, yaw, pitch]} puts the own player there, {"weapon": w} gives him
+## a gun, {"shoot": w} fires it once at what he looks at (with `players` alone, without the module `weapons`), {"send": ev} sends an
+## event; the answer is always the state of the game.
+
+var world: World
+var _call: JavaScriptObject
+var _shots := 0
+
+
+func _ready() -> void:
+	_call = JavaScriptBridge.create_callback(func(args: Array) -> void:
+		JavaScriptBridge.get_interface("kalkune").answer = JSON.stringify(run(JSON.parse_string(str(args[0]))), "", false))
+	JavaScriptBridge.get_interface("kalkune").debug = _call
+
+
+func run(command: Dictionary) -> Dictionary:
+	var player := world.player
+	var net := world.module(&"net")
+	var players := world.module(&"players")
+	if command.has("place"):
+		var p: Array = command.place
+		player.place(Vector3(p[0], p[1], p[2]), p[3])
+		player.pitch = p[4] if p.size() > 4 else 0.0
+		player.reset_physics_interpolation()
+	if command.has("weapon"):
+		net.weapon = int(command.weapon)
+	if command.has("shoot"):
+		_shoot(int(command.shoot))
+	if command.has("send"):
+		net.send(command.send)
+	var others := []
+	for id: int in players.list:
+		var o: RemotePlayer = players.list[id]
+		others.append({"id": id, "name": o.name, "at": _list(o.position), "yaw": o.yaw, "alive": o.alive, "crouched": o.crouched, "prone": o.prone, "swims": o.swims, "peek": o.peek,
+			"weapon": o.weapon, "clip": str(o.actor._base.clip) if o.actor and o.actor._base else "", "shown": o.actor != null and o.actor.visible})
+	return {
+		"mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
+		"prone": player.prone, "ladder": player.on_ladder, "door": player.aimed_door(), "open": world.site.doors.filter(func(d: Site.Door) -> bool: return d.target != 0.0).map(func(d: Site.Door) -> Array: return [d.index, d.angle]),
+		"flight": players._flight != null, "players": others, "fps": Engine.get_frames_per_second(), "draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+	}
+
+
+func _shoot(w: int) -> void:
+	var net := world.module(&"net")
+	var players := world.module(&"players")
+	var eye := world.player.camera.global_position
+	var way := -world.player.camera.global_basis.z
+	var h: Dictionary = players.hit(eye, eye + way * 100.0)
+	_shots += 1
+	net.send({"t": "fire", "w": w, "o": _list(eye), "d": _list(way), "s": _shots})
+	var land := {"t": "land", "s": _shots, "p": _list(eye + way * 50.0), "g": []}
+	if h:
+		land.p = _list(h.position)
+		land.hit = h.id
+		players.struck(h.id, h.part, h.position, way, w)
+	net.send(land)
+
+
+static func _list(v: Vector3) -> Array:
+	return [v.x, v.y, v.z]

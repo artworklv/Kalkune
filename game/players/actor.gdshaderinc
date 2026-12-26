@@ -1,0 +1,53 @@
+// The skin, the clothes and the hair of a body. HAIR: soft cards; ARMS: the first-person arms, drawn over the world.
+#include "res://world/lamplight.gdshaderinc"
+#include "res://world/weather.gdshaderinc"
+
+uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float rough = 1.0;
+uniform float metal = 0.0;
+uniform float normal_scale = 1.0;
+// the wounds of this body (wounds.gd), in the UV space of the mesh; sRGB with a premultiplied alpha
+uniform sampler2D wounds : hint_default_transparent, filter_linear, repeat_enable;
+
+varying vec3 game_at;
+varying vec3 game_normal;
+
+void vertex() {
+	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	game_normal = mat3(MODEL_MATRIX) * NORMAL;
+#ifdef ARMS
+	Z_CLIP_SCALE = 0.1;
+#endif
+}
+
+void fragment() {
+	vec4 texel = texture(albedo_map, UV);
+	float roughness = rough, metallic = metal;
+#ifdef HAS_ORM
+	vec4 orm = texture(orm_map, UV);
+	roughness *= orm.g;
+	metallic *= orm.b;
+#endif
+#ifndef HAIR
+	vec4 wound = texture(wounds, UV);
+	texel.rgb = mix(texel.rgb, pow(wound.rgb / max(wound.a, 0.004), vec3(2.2)), wound.a);
+	roughness = mix(roughness, 0.3, wound.a * 0.8);
+#endif
+#ifndef ARMS
+	weather(game_at, game_normal, texel.rgb, roughness);
+#endif
+	ALBEDO = texel.rgb;
+	EMISSION = lamplight(game_at, game_normal, texel.rgb);
+	ROUGHNESS = roughness;
+	METALLIC = metallic;
+#ifdef HAS_NORMAL
+	NORMAL_MAP = texture(normal_map, UV).rgb;
+	NORMAL_MAP_DEPTH = normal_scale;
+#endif
+#ifdef HAIR
+	if (texel.a < 0.02) discard;
+	ALPHA = texel.a;
+#endif
+}

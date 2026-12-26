@@ -3,13 +3,14 @@
 //   models.mjs snapshot <web/public of kalkune-16>   copies its files to models/ and writes models.lock.json
 //   models.mjs push                                  uploads what the release does not have
 //   models.mjs pull                                  downloads what is missing and checks each hash
-//   models.mjs native                                build/{flat,scene,site,raw} for the editor and the tests
+//   models.mjs native                                build/{flat,scene,site,body,raw} for the editor and the tests
 // A published file never changes: its name in the release has its hash. The small files are one archive.
 import { $ } from 'bun';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildBody } from '../web/src/body.js';
 import { flattenGlb } from '../web/src/flattenGlb.js';
 import { buildSite } from '../web/src/site.js';
 import { unpackGlb } from '../web/src/unpackGlb.js';
@@ -73,6 +74,7 @@ async function native() {
   }
   const file = (n) => Bun.file(join(DIR, n));
   await Bun.write(join(ROOT, 'build/site/models'), await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json()));
+  for (const b of ['m', 'f']) await Bun.write(join(ROOT, `build/body/chars_${b}.glb`), await buildBody(await file(`chars_${b}.glb`).arrayBuffer(), await file(`anims_${b}.glb`).arrayBuffer(), await file('chars_meta.json').json(), b));
   cpSync(realpathSync(DIR), join(ROOT, 'build/raw'), { recursive: true, filter: (p) => !/\.(glb|tar\.gz)$/.test(p) });
 }
 
