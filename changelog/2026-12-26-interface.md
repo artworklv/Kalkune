@@ -1,6 +1,6 @@
 # The menu, the HUD, the maps and the sounds
 
-Date: 2026-12-26. Pull request: #PR.
+Date: 2026-12-26. Pull request: [#9](https://github.com/edgarMeinart/Kalkune/pull/9).
 
 ## What changes
 
