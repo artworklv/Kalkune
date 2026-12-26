@@ -2,7 +2,7 @@ extends Node
 ## `?debug` in the address of the page: `kalkune.debug(command)` for the checks in a browser, as `k16.test` of the old game.
 ## The command and the answer are JSON: {"place": [x, y, z, yaw, pitch]} puts the own player there, {"weapon": w} gives him
 ## a gun, {"shoot": w} fires it once at what he looks at (with `players` alone, without the module `weapons`), {"send": ev} sends an
-## event, {"run": code} runs a GDScript expression with the `world` as its base (`value` of the answer); the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
+## event; the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
 ## requirement 13).
 
 var world: World
@@ -34,11 +34,6 @@ func run(command: Dictionary) -> Dictionary:
 		_shoot(int(command.shoot))
 	if command.has("send"):
 		net.send(command.send)
-	var value: Variant = null
-	if command.has("run"):
-		var e := Expression.new()
-		var names := ["world", "Marshalls", "RenderingServer", "Performance"]
-		value = e.get_error_text() if e.parse(command.run, names) != OK else str(e.execute([world, Marshalls, RenderingServer, Performance], world))
 	var others := []
 	for id: int in players.list:
 		var o: RemotePlayer = players.list[id]

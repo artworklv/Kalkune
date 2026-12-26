@@ -79,6 +79,9 @@ func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
 	t.check(not _world.player.active, "the player waits for the menu")
 	_menu.show_page("menu")
 	_menu._start.name_input.text = ""
+	_menu._start.name_input.grab_focus()
+	await (t as SceneTree).process_frame
+	t.check(_menu._start.name_input.is_editing(), "the name can be typed at once")
 	_menu._start.button("play").pressed.emit()
 	t.check(not _menu._running and _menu._start._net_status.visible, "no name: no game")
 	_menu._start.name_input.text = "Test"
@@ -229,6 +232,24 @@ func test_the_siege_counts_down_and_beats() -> bool:
 	t.equal([_hud.siege._wave.text, _hud.siege._info.text, _hud.siege._digits.visible], ["Wave 2 / 5", "Left: 7  ·  Lives: 4", false], "the wave")
 	_hud.siege.show_state({"st": "idle"})
 	t.check(not _hud.siege.visible, "over")
+	return true
+
+
+func test_the_death_screen_counts_and_knows_the_last_life() -> bool:
+	await _start()
+	_hud._dead_from = {"until": Time.get_ticks_msec() / 1000.0 + 2.5, "total": 5.0, "parts": [&"skull", "Boris", {"gun": 2}]}
+	await _run(0.1)
+	t.check(_hud._dead.visible and _hud.away() and _hud._dead.get_child_count() == 4, "who, with what, the time")
+	var zombies := Node.new()
+	zombies.set_script(load("res://tests/fake_zombies.gd"))
+	_world.modules[&"zombies"] = zombies
+	await _run(0.1)
+	t.equal(_hud._dead.get_child_count(), 2, "no lives: no time to wait for")
+	_world.modules.erase(&"zombies")
+	zombies.free()
+	_hud._dead_from = {}
+	await _run(0.1)
+	t.check(not _hud._dead.visible, "alive again")
 	return true
 
 

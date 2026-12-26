@@ -14,6 +14,7 @@ const KEYS_S := 6.0            ## s: the keys of the seat after getting in
 const TITLE_S := 4.5
 const RESPAWN := 5.0
 const DROWNED := 202
+const ZOMBIES: Array[int] = [230, 240]      ## `w` of a death by a zombie
 const MODES: Dictionary[String, String] = {"semi": "semi", "burst": "burst", "auto": "mode"}      ## one shot, three shots, on and on
 ## The pictogram and the text of a door by its kind.
 const DOORS: Dictionary[String, String] = {"gate": "gate", "house_gate": "gate", "fence_gate": "gate", "wicket": "gate", "garage": "gate", "lift": "gate", "hatch": "hatch"}
@@ -696,6 +697,8 @@ func title(text: String, mood := "", sub := "") -> void:
 
 ## The picture of the cause of a death: the gun, the car, its fire, the water.
 static func cause(w: int) -> Dictionary:
+	if w >= ZOMBIES[0] and w <= ZOMBIES[1] and ResourceLoader.exists("res://zombies/kinds.gd"):
+		return {"text": I18n.text(load("res://zombies/kinds.gd").killer(w))}
 	if w in [210, 211]:
 		return {"icon": "gr%d" % (w - 210)}
 	if w >= 0 and w < Glyphs.GUN_ROWS:
@@ -759,7 +762,12 @@ func _process(delta: float) -> void:
 	_read_weapons()
 	siege.tick(delta, world.player.position, _look_yaw())
 	if _dead_from:
-		dead(_dead_from.parts, _dead_from.until - Time.get_ticks_msec() / 1000.0, _dead_from.total)
+		var zombies := world.module(&"zombies")
+		var fight: Variant = zombies.get("state") if zombies else null
+		if fight is Dictionary and fight.get("lives", 1) == 0 and fight.get("st", "idle") != "idle":
+			dead([&"skull", I18n.text("siege.noLives")])      # nobody comes back in this siege
+		else:
+			dead(_dead_from.parts, _dead_from.until - Time.get_ticks_msec() / 1000.0, _dead_from.total)
 	else:
 		var net := world.module(&"net")
 		if net and net.mode == "play" and not net.alive and net.welcome.is_empty():

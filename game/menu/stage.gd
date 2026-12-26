@@ -78,7 +78,10 @@ static func picture(texture: Texture2D) -> TextureRect:
 static func field(key: String, px: int, longest: int) -> LineEdit:
 	var n := LineEdit.new()
 	n.keep_editing_on_text_submit = true
-	n.focus_entered.connect(func() -> void: n.edit.call_deferred())      # else the first Enter only starts the editing
+	n.focus_entered.connect(func() -> void:      # else the first Enter only starts the editing
+		(func() -> void:
+			if is_instance_valid(n) and n.has_focus():
+				n.edit()).call_deferred())
 	n.placeholder_text = key
 	n.max_length = longest
 	n.alignment = HORIZONTAL_ALIGNMENT_CENTER
