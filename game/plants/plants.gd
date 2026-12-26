@@ -19,6 +19,7 @@ var _ring := PackedVector2Array()
 
 func setup(world: World) -> void:
 	_world = world
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF      # its things move in _process
 	for p: Array in world.meta.pond.poly:
 		_ring.append(Vector2(p[0], p[1]))
 	var pack := Pack.open(await Files.fetch("models", Files.PLANTS))
@@ -42,7 +43,7 @@ func setup(world: World) -> void:
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(_on_event)
-		net.opened.connect(func() -> void: falls.set_server(net.welcome.get("town", {}).get("trees", [])))
+		net.welcomed.connect(func() -> void: falls.set_server(net.welcome.get("town", {}).get("trees", [])))
 		if not net.welcome.is_empty():
 			falls.set_server(net.welcome.get("town", {}).get("trees", []))
 	var territory := world.module(&"territory")      # it started before: the tiles that are there already

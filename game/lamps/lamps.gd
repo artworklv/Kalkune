@@ -193,6 +193,7 @@ var _body_far := BODY_FAR
 
 func setup(world: World) -> void:
 	_world = world
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF      # its things move in _process
 	_env = world.module(&"environment")
 	_hour = _env.abs if _env else 14.5
 	var pack := Pack.open(await Files.fetch("models", Files.LAMPS))
@@ -218,9 +219,16 @@ func setup(world: World) -> void:
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(_on_event)
-		net.opened.connect(func() -> void: _on_welcome(net.welcome))
+		net.welcomed.connect(func() -> void: _on_welcome(net.welcome))
 		if not net.welcome.is_empty():
 			_on_welcome(net.welcome)
+
+
+## The lamps and meters know each other: without this they stay in memory.
+func _exit_tree() -> void:
+	for m in meters:
+		m.lamps.clear()
+	_anim.clear()
 
 
 static func _v3(a: Array) -> Vector3:

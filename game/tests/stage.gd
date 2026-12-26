@@ -5,6 +5,7 @@ class Net:
 	extends Node
 	signal event(ev: Dictionary)
 	signal opened
+	signal welcomed
 	var mode := "play"
 	var welcome := {}
 	var sent: Array[Dictionary] = []
@@ -48,6 +49,8 @@ static func open(tree: SceneTree) -> World:
 
 static func close() -> void:
 	world.free()
+	Lit._shaders.clear()
+	load("res://plants/water.gd")._made.clear()
 	world = null
 
 

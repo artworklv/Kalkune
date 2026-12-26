@@ -24,6 +24,7 @@ func _ready() -> void:
 	world = World.new()
 	world.name = "World3D"
 	world.player = player
+	player.world = world
 	world.meta = await Files.json("models/k16_meta.json")
 	world.kv = await Files.json("models/kvartal.json")
 	add_child(world)
@@ -46,8 +47,8 @@ func _ready() -> void:
 		var from := Time.get_ticks_msec()
 		await node.setup(world)
 		print("%s: %d ms" % [title, Time.get_ticks_msec() - from])
+	world.built.emit()
 	hint.text = ""
-	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
 

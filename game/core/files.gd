@@ -8,6 +8,7 @@ const NOISE := "noise"    ## the noise of the weather as RGB bytes
 const LAMPS := "lamps"    ## the lamps of the site as a Pack
 const CURTAINS := "curtains"
 const PLANTS := "plants"
+const BODY := "body"      ## a character: skeleton and meshes for GLTFDocument, clips as key arrays (web/src/body.js)
 const RAW := "raw"
 
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
@@ -42,7 +43,7 @@ func fetch(path: String, how := RAW) -> PackedByteArray:
 
 func _load(path: String, how := RAW) -> PackedByteArray:
 	if not OS.has_feature("web"):
-		var local := ProjectSettings.globalize_path("res://").path_join("../build/%s" % how).path_join(path.get_file())
+		var local := ProjectSettings.globalize_path("res://").path_join("../build/%s" % how).path_join(path.trim_prefix("models/"))
 		if not FileAccess.file_exists(local):
 			push_error("files: no %s (tools/models.mjs pull)" % local)
 		return FileAccess.get_file_as_bytes(local)
