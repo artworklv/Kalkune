@@ -100,7 +100,12 @@ func _build_door() -> void:
 	code_input = Stage.field("profile.code", 42, 64)
 	code_input.secret = true
 	code_input.secret_character = "•"
-	Stage.put(_code_box, code_input, 50, 0, 280, 88)
+	for state: String in ["normal", "read_only", "focus"]:      # the letters stay beside the eye, the frame goes round the plate
+		var box := code_input.get_theme_stylebox(state).duplicate() as StyleBox
+		box.content_margin_left = 68
+		box.content_margin_right = 68
+		code_input.add_theme_stylebox_override(state, box)
+	Stage.put(_code_box, code_input, 0, 0, 380, 88)
 	_eye = Stage.icon_button("eye", 44, Color("2c1c08"))
 	_eye.tooltip_text = "profile.show"
 	_eye.modulate.a = 0.55

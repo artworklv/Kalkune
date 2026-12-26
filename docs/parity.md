@@ -17,7 +17,7 @@ number, as in the source.
 | 7 | The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds … | part | 2 pages on one local server see each other (changelog/2026-12-26-players.md). The entry with a name is module `menu`. |
 | 8 | Each player spawns with all weapons (pistol, assault rifle, rifle, bazooka, C4). Armor lies in random flats. … | open | |
 | 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | part | Flight through walls, no doors, no state to the others: test_movement.gd, test_net.gd. The entry is module `menu`. |
-| 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | done | The site downloads behind the first page, not with the data saver: changelog/2026-12-26-interface.md. |
+| 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | done | The site downloads behind the first page: changelog/2026-12-26-interface.md. The data saver was not tried in the browser. |
 | 11 | A bazooka rocket makes a hole in a wall. A house does not collapse, and there is no percentage of destruction … | done | Rocket hole, C4 hole, floor hole in the web build; the rules are those of the old game (test): changelog/2026-12-26-holes.md. The gun is of module `weapons`. |
 | 12 | C4 has a timer and a radio detonator. The C4 and the detonator use a real model or a realistic generated … | open | |
 | 13 | There are no cheats (owner instruction of 2026-12-21). The reserve ammo has no end, but a magazine has a … | open | |
@@ -61,8 +61,8 @@ number, as in the source.
 | 50 | The world streams in tiles round the player, in the background, with the smallest possible stall of a frame. … | open | |
 | 51 | The territory does not break: no holes in the placeholder houses, the fence or the rails. (The fence = the … | open | |
 | 52 | The park behind house 16 (owner, 2026-12-22, the point 55.8459075, 26.4837063): in front of house 16 (behind … | open | |
-| 53 | Key M outside the houses shows the map of the whole territory inside the fence. Key 1: the relief (heights, … | part | Map, layers, way point, address: changelog/2026-12-26-interface.md. Cars and BTRs come with `vehicles`, the crowds were tested without other players. |
-| 54 | Signs at all roads tell the player who leaves the detailed world: "Вы покидаете проработанный мир, далее … | @54@ |  |
+| 53 | Key M outside the houses shows the map of the whole territory inside the fence. Key 1: the relief (heights, … | part | Map, both layers with 6 players, way point, address in the web build: changelog/2026-12-26-interface.md. The icons of cars and BTRs come with `vehicles`. |
+| 54 | Signs at all roads tell the player who leaves the detailed world: "Вы покидаете проработанный мир, далее … | part | No road needs a sign with the map of today, as in the old game; the look was seen with a test command: changelog/2026-12-26-interface.md. |
 | 55 | The cars (owner, 2026-12-22). A car that drives into water (pond, river, lake) stalls and stays there. An … | open | |
 | 56 | Shader grass (owner, 2026-12-22): in the park and in the fields, with few polygons, by the most efficient … | open | |
 | 56 | A car that hits a tree, a building or another car at speed bends where it was hit. From 60 km/h its occupants … | open | |
@@ -95,7 +95,7 @@ number, as in the source.
 | 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | part | Keys Q and X, a wall stops the head: test_movement.gd; the bodies of the others lean: changelog/2026-12-26-players.md |
 | 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | open | |
 | 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | part | Earth, asphalt, sand and a pit in the web build: changelog/2026-12-26-holes.md. Sett, paver, concrete and gravel: only the test. The particles wait for module `fx`. |
-| 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | part | The relief looks as in the old game: changelog/2026-12-26-interface.md. The heat needs 3 players in one place, not seen in a browser yet. |
+| 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | done | Relief and heat of 6 players in the web build, beside the old game: changelog/2026-12-26-interface.md. |
 | 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |
 | 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | open | |
 | 90 | There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA … | open | |
@@ -103,4 +103,4 @@ number, as in the source.
 | 92 | The zombie siege: waves come out of the fields to the houses of the site, many bodies (thin, fat, torn), … | open | |
 | 93 | Quests, events and talks with the people of the yard that a language model writes, played by the server … | open | |
 | 94 | The languages English, Latvian and Russian, English first. The choice of the language is the first page, … | done | The first page, 716 texts in each language equal to the old game: changelog/2026-12-26-interface.md. |
-| 95 | A player has a name and a code word; the browser remembers the sign-in (section 2ad). | @95@ |  |
+| 95 | A player has a name and a code word; the browser remembers the sign-in (section 2ad). | part | Code word and sign-in after a reload in the web build: changelog/2026-12-26-interface.md. A wrong code word was not tried in the browser. |
