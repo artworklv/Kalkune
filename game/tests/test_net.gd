@@ -66,6 +66,65 @@ func test_only_a_local_server_takes_debug_commands() -> bool:
 	return true
 
 
+## A page without all modules must not join the players. The address is a stand-in that nobody answers: if the guard fails,
+## the test must not reach the real server. For the real address only the decision is checked.
+func test_an_unfinished_page_stays_alone() -> bool:
+	var tree: SceneTree = t
+	var world := World.new()
+	tree.root.add_child(world)
+	world.meta = {"spawn": {"x": 24.0, "y": -0.95, "z": -9.0}}
+	world.site = Site.new()
+	world.add_child(world.site)
+	world.player = Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	world.player.add_child(camera)
+	world.add_child(world.player)
+	var net: Node = load("res://net/net.gd").new()
+	net._page = {"join": "Anna", "look": "3"}
+	net._url = "ws://127.0.0.2:9/ws"
+	net.modules = [&"net", &"not_written_yet"] as Array[StringName]
+	world.add_child(net)
+	net.setup(world)
+	var modes := []
+	net.mode_changed.connect(func(mode: String, _problem: String) -> void: modes.append(mode))
+
+	world.built.emit()
+	t.equal([net.mode, net.alive, net.alone, net.connected, net._socket], ["play", true, true, false, null], "?join: he walks, without a socket")
+	net.leave()
+	net.play("Anna", 2, {"pass": "code"})
+	t.equal([net._socket, net._access, net.look, net.alive], [null, {}, 2, true], "Play: no socket, the code word is forgotten")
+	t.check(world.player.position.distance_to(Vector3(24, -0.9, -9)) < 0.1, "he starts in the yard")
+	net.spectate()
+	t.equal([net._socket, net.mode, net.alive], [null, "spec", false], "Spectate: no socket")
+	net._retry = 0.01
+	net._poll(1.0)
+	t.equal(net._socket, null, "a spectator who tries again: no socket")
+	net.forget()
+	net.language = "lv"
+	net.send({"t": "restore"})
+	for i in 3:
+		await tree.process_frame
+	t.equal([net._socket, net.mode], [null, "spec"], "nothing else opens one, and nothing throws him out")
+	t.equal(modes, ["play", "menu", "play", "spec"], "the modes as with a server")
+
+	# the decision, without a connection
+	net._url = net.PRODUCTION
+	t.check(net.is_alone(), "the players, not all modules: alone")
+	net.modules = [&"net"] as Array[StringName]
+	t.check(net.complete() and not net.is_alone(), "all modules: he joins the players")
+	net.modules = [&"net", &"not_written_yet"] as Array[StringName]
+	net._url = "ws://localhost:9/ws"
+	t.check(not net.is_alone(), "a server for tests always")
+	# a complete page makes the socket
+	net.modules = [&"net"] as Array[StringName]
+	net._url = "ws://127.0.0.2:9/ws"
+	net.play("Anna", 0, {})
+	t.check(net._socket != null and not net.alone, "with all modules the socket is made")
+	world.free()
+	return true
+
+
 func test_the_players_are_100_ms_behind() -> bool:
 	var shown := _play(4.0, 3)
 	var last := shown[-1]
