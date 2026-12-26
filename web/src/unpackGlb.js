@@ -8,13 +8,31 @@ const MESHOPT = ['EXT_meshopt_compression', 'KHR_meshopt_compression'];
 const DROPPED = new Set([...MESHOPT, 'KHR_mesh_quantization']);
 const align = (n) => (n + 3) & ~3;
 
-/** @param {ArrayBuffer} data @returns {Promise<ArrayBuffer>} the same buffer when nothing is compressed */
+/**
+ * Godot 4.7 (modules/ktx) makes a KTX2 texture with the transfer function sRGB 32 bits a texel and turns it into linear light with
+ * 8 bits: 4 to 8 times the memory, seconds of work, and too dark, as the Compatibility renderer reads sRGB. Marked as linear
+ * its texels stay as they are, in a compressed format of the GPU. Only the colour textures are sRGB: the normal, roughness and
+ * metal maps are marked as linear in the files, they do not change.
+ */
+function keepSrgb(doc, bytes, first) {
+  for (const { mimeType, bufferView } of doc.images ?? []) {
+    if (mimeType !== 'image/ktx2') continue;
+    const at = first + (doc.bufferViews[bufferView].byteOffset ?? 0), view = new DataView(bytes.buffer, bytes.byteOffset + at);
+    const transfer = view.getUint32(48, true) + 14;      // the byte `transferFunction` of the data format descriptor
+    if (view.getUint8(transfer) === 2) view.setUint8(transfer, 1);
+  }
+}
+
+/** @param {ArrayBuffer} data its textures change in place @returns {Promise<ArrayBuffer>} the same buffer when no mesh is compressed */
 export async function unpackGlb(data) {
   const head = new DataView(data);
   if (data.byteLength < 20 || head.getUint32(0, true) !== MAGIC) throw new Error('not a GLB');
   const jsonSize = head.getUint32(12, true);
   const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, jsonSize)));
-  if (!doc.extensionsRequired?.some((e) => DROPPED.has(e))) return data;
+  if (!doc.extensionsRequired?.some((e) => DROPPED.has(e))) {
+    keepSrgb(doc, new Uint8Array(data), 20 + jsonSize + 8);
+    return data;
+  }
   await MeshoptDecoder.ready;
 
   const bin = 20 + jsonSize + 8;
@@ -58,5 +76,6 @@ export async function unpackGlb(data) {
       MeshoptDecoder.decodeGltfBuffer(target, packed.count, packed.byteStride, source, packed.mode, packed.filter);
     } else target.set(new Uint8Array(data, bin + from, v.byteLength));
   }
+  keepSrgb(doc, bytes, base);
   return out;
 }

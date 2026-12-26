@@ -64,6 +64,24 @@ test('a flat model has float32 and uint32 runs, and turned triangles', async () 
   }
 });
 
+test('an sRGB texture is marked as linear, a linear one stays, and nothing else changes', async () => {
+  const image = (transfer) => {      // the head of a KTX2 file: the offset of its descriptor at byte 48, the transfer function in it
+    const b = new Uint8Array(140).map((_, i) => i);
+    new DataView(b.buffer).setUint32(48, 104, true);
+    b[104 + 14] = transfer;
+    return b;
+  };
+  const doc = { asset: { version: '2.0' }, buffers: [{ byteLength: 280 }], bufferViews: [0, 140].map((byteOffset) => ({ buffer: 0, byteOffset, byteLength: 140 })),
+    images: [0, 1].map((bufferView) => ({ bufferView, mimeType: 'image/ktx2' })) };
+  const both = new Uint8Array(280);
+  both.set(image(2));
+  both.set(image(1), 140);
+  for (const extra of [{}, { extensionsRequired: ['KHR_mesh_quantization'] }]) {
+    const out = await unpackGlb(glb({ ...doc, ...extra }, both)), { doc: after, bin: base } = read(out);
+    for (const i of [0, 1]) expect(new Uint8Array(out, base + after.bufferViews[i].byteOffset, 140)).toEqual(image(1));
+  }
+});
+
 test('a file that is no GLB is a fault', async () => {
   expect(unpackGlb(new TextEncoder().encode('<html>404 of the host</html>').buffer)).rejects.toThrow('not a GLB');
 });
