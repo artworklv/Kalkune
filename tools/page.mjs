@@ -1,0 +1,67 @@
+// The web build in a Chromium without a window, over the DevTools protocol: for tools/tour.mjs and for a look at a change.
+// Take `chrome` of agent_queue.py first (AGENTS.md section 3) and give its profile.
+import { spawn } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const FLAGS = ['--headless=new', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required'];
+
+/** Serves build/web; `tiles` = a directory with the streamed files (else the page asks the host of tiles.json). */
+export function serve(root, { tiles } = {}) {
+  return Bun.serve({
+    port: 0, hostname: '127.0.0.1',
+    fetch(req) {
+      const path = decodeURIComponent(new URL(req.url).pathname), file = path.startsWith('/town/') && tiles ? join(tiles, path.slice(6)) : join(root, path === '/' ? '/index.html' : path);
+      return existsSync(file) && statSync(file).isFile() ? new Response(Bun.file(file)) : new Response('no', { status: 404 });
+    },
+  });
+}
+
+export async function open(url, { profile, size = [1280, 720], binary = '/usr/sbin/chromium' }) {
+  const child = spawn(binary, [...FLAGS, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const at = await new Promise((ok, fail) => {
+    let text = '';
+    child.stderr.on('data', (d) => { text += d; const m = /DevTools listening on (ws:\S+)/.exec(text); if (m) ok(m[1]); });
+    child.on('exit', () => fail(new Error(text)));
+  });
+  const base = at.replace(/^ws/, 'http').replace(/\/devtools.*/, ''), tab = (await (await fetch(`${base}/json`)).json()).find((t) => t.type === 'page');
+  const ws = new WebSocket(tab.webSocketDebuggerUrl), waiting = new Map(), log = [];
+  await new Promise((ok) => { ws.onopen = ok; });
+  let last = 0;
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); }
+    if (m.method === 'Runtime.consoleAPICalled') log.push([m.params.type, m.params.args.map((a) => a.value ?? a.description).join(' ')]);
+    if (m.method === 'Runtime.exceptionThrown') log.push(['exception', m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text]);
+    if (m.method === 'Log.entryAdded') log.push([m.params.entry.level, `${m.params.entry.text} ${m.params.entry.url ?? ''}`]);
+  };
+  const send = (method, params = {}) => new Promise((ok, fail) => { const id = ++last; waiting.set(id, (m) => (m.error ? fail(new Error(`${method}: ${m.error.message}`)) : ok(m.result))); ws.send(JSON.stringify({ id, method, params })); });
+  await send('Runtime.enable');
+  await send('Log.enable');
+  await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url });
+  const page = {
+    log, send,
+    async eval(code) {
+      const r = await send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+      return r.result.value;
+    },
+    /** A command of game/territory/tour.gd. */
+    async town(ask) { return JSON.parse(await page.eval(`(kalkune.town(${JSON.stringify(JSON.stringify(ask))}), kalkune.answer)`)); },
+    async until(test, ms = 120000) {
+      for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(200)) if (await test()) return true;
+      throw new Error(`waited ${ms / 1000} s; the last lines of the log: ${JSON.stringify(log.slice(-5))}`);
+    },
+    async ready() { await page.until(() => page.eval('!!window.kalkune?.town')); },
+    async key(code, down) { await send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', code, key: code.replace(/^Key/, '').toLowerCase(), windowsVirtualKeyCode: code.startsWith('Key') ? code.charCodeAt(3) : { ShiftLeft: 16, Space: 32 }[code] }); },
+    async click(x = size[0] / 2, y = size[1] / 2) { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); },
+    async shot(file) { await Bun.write(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); return file; },
+    /** The times of `n` frames in ms, sorted. */
+    async frames(n = 300) { return page.eval(`new Promise((ok) => { const t = []; let was = 0; const f = (now) => { if (was) t.push(now - was); was = now; t.length < ${n} ? requestAnimationFrame(f) : ok(t.sort((a, b) => a - b)); }; requestAnimationFrame(f); })`); },
+    close() { ws.close(); child.kill(); },
+  };
+  return page;
+}

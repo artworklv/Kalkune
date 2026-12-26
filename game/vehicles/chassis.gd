@@ -8,7 +8,7 @@ extends RigidBody3D
 
 const LAYER := 16
 const LAYER_BUMPER := 256                 ## only for cars
-const LAYER_SHELL := 1024                 ## only for players: a player does not hold a vehicle up or stop it
+const LAYER_SHELL := 2048                 ## only for players: a player does not hold a vehicle up or stop it
 const LAYER_STOPS := 512                  ## trunks that stop a vehicle (module `plants`)
 const GROUND := Site.LAYER_WORLD | LAYER
 const MEETS := Site.LAYER_WORLD | Site.LAYER_DOORS | LAYER | 32 | 128 | LAYER_BUMPER | LAYER_STOPS

@@ -52,7 +52,9 @@ func _process(_delta: float) -> void:
 	if world == null or not player.active:
 		return
 	_aimed = player.aimed_door()
-	hint.text = "E" if _aimed >= 0 else ""
+	var land := world.module(&"territory")
+	var eye := player.camera.global_position
+	hint.text = "E" if _aimed >= 0 or land and not land.usable(eye, eye - player.camera.global_basis.z * Player.REACH).is_empty() else ""
 
 
 func _unhandled_input(event: InputEvent) -> void:

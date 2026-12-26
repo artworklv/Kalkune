@@ -46,7 +46,18 @@ func ints(run: Array) -> PackedInt32Array:
 func image(entry: Dictionary) -> Image:
 	var out := Image.new()
 	var data := bytes(entry.run)
-	var err := out.load_ktx_from_buffer(data) if entry.type == "image/ktx2" else out.load_png_from_buffer(data)
+	var err := load_ktx(out, data) if entry.type == "image/ktx2" else out.load_png_from_buffer(data)
 	if err != OK:
 		push_error("pack: an image: %s" % error_string(err))
 	return out
+
+
+## The loader of Godot 4.7 makes an sRGB KTX2 texture 32 bits a texel and converts it to linear light in 8 bits: 4 to 8 times
+## the memory, seconds of work, and twice too dark, as Compatibility wants sRGB. With the transfer function `linear` in the
+## header the texels stay as they are, in a compressed format of the GPU.
+static func load_ktx(out: Image, data: PackedByteArray) -> Error:
+	if data.size() > 80:
+		var transfer := data.decode_u32(48) + 14
+		if transfer < data.size() and data[transfer] == 2:
+			data[transfer] = 1
+	return out.load_ktx_from_buffer(data)

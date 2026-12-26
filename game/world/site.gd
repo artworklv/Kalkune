@@ -38,9 +38,16 @@ class Door:
 	func pose() -> Transform3D:
 		return Transform3D(Basis(axis, angle) * closed.basis, closed.origin)
 
+## The textures that the materials of the territory have too (`k16_share`): name -> [image, normal image]. `territory` empties it.
+const SHARED: Array[String] = ["k16_asphalt", "k16_ceiling", "k16_curb", "k16_dirt", "k16_door_planks", "k16_grass", "k16_linoleum", "k16_porch", "k16_wallpaper", "k16_wt_mesh"]
+
 var doors: Array[Door] = []
 ## The leaves of a gate turn together: the number of a leaf -> [[number, its angle when it is open], …] (module `garages`).
 var gates: Dictionary[int, Array] = {}
+var shared_images: Dictionary[String, Array] = {}
+## The height of the ground on a net: x0, z0, cell, nx, nz (m), h.
+var ground: Dictionary
+var ground_heights: PackedFloat32Array
 var classes: Array
 ## The collision: the shape of each body, in the order of `collision` of site.js (module `destruction` cuts them).
 var solids: Array[CollisionShape3D] = []
@@ -60,10 +67,24 @@ var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 func build(pack: Pack) -> void:
 	classes = pack.doc.classes
 	await _build_doors(pack.doc.doors)
+	ground = pack.doc.ground
+	ground_heights = pack.floats(ground.h)
+	var keep: Dictionary[int, Image] = {}
+	for m: Dictionary in pack.doc.materials:
+		if m.name in SHARED:
+			for t: Variant in [m.map, m.normal]:
+				if t != null:
+					keep[int(t.image)] = null
 	for entry: Dictionary in pack.doc.images:
-		_textures.append(ImageTexture.create_from_image(pack.image(entry)))
+		var image := pack.image(entry)
+		if keep.has(_textures.size()):
+			keep[_textures.size()] = image
+		_textures.append(ImageTexture.create_from_image(image))
 		if _textures.size() % 24 == 0:
 			await get_tree().process_frame
+	for m: Dictionary in pack.doc.materials:
+		if m.name in SHARED:
+			shared_images[m.name] = [keep.get(int(m.map.image)) if m.map != null else null, keep.get(int(m.normal.image)) if m.normal != null else null]
 	var materials: Dictionary[String, ShaderMaterial] = {}
 	for m: Dictionary in pack.doc.materials:
 		_sources[m.name] = m

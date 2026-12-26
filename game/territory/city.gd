@@ -1,0 +1,178 @@
+class_name TownCity
+extends Node3D
+## The city on the other bank of the Daugava (city.js of the old game): 6000 houses, the churches, the two bridges, 46,000
+## trees, the lights. It stands 0.3 to 9 km away and the camera of the game sees 1200 m: what is nearer is a part of the
+## world, the rest is a picture of a second camera behind the world. The water of the river mirrors the picture.
+
+const NEAR := 900.0
+const FAR := 9000.0
+const LAYER := 1 << 25                ## not in the mask of a usual camera: only the second one sees what is farther
+const HAZE_CLEAR := 9000.0            ## m to 1/e in the clear weather
+const MIN_VISIBLE := 0.02
+
+var meta: Dictionary
+var enabled := true
+var _view := SubViewport.new()
+var _eye := Camera3D.new()
+var _materials: Array[ShaderMaterial] = []
+var _quad: MeshInstance3D
+var _water: MeshInstance3D
+var _box: AABB
+var _shaders: Dictionary[String, Shader] = {}
+var _code := FileAccess.get_file_as_string("res://territory/city.gdshaderinc")
+var _lamps: Array[ShaderMaterial] = []
+var _beacons: Array[ShaderMaterial] = []
+
+
+func build(pack: Pack, pause: Callable) -> void:
+	meta = pack.doc
+	name = "city"
+	visible = false
+	_box = AABB(Vector3(meta.box[0], -40, meta.box[1]), Vector3(meta.box[2] - meta.box[0], 260, meta.box[3] - meta.box[1]))
+	var ground := Image.new()
+	ground.load_webp_from_buffer(pack.bytes(meta.ground))
+	ground.generate_mipmaps()
+	var map := ImageTexture.create_from_image(ground)
+	for far: bool in [false, true]:
+		var made: Dictionary[String, ShaderMaterial] = {}
+		for layer: String in ["house", "ground", "tree", "lamp", "beacon"]:
+			made[layer] = _material("lamp" if layer == "beacon" else layer, "blend_add, depth_draw_never, unshaded, fog_disabled, cull_disabled" if layer in ["lamp", "beacon"] else "unshaded, fog_disabled" + (", cull_disabled" if layer == "tree" else ""))
+			made[layer].set_shader_parameter("exposure", 0.5 if far else 1.0)
+		made.ground.set_shader_parameter("map", map)
+		made.ground.set_shader_parameter("water", meta.water)
+		made.beacon.set_shader_parameter("color", Vector3(3.4, 0.16, 0.08))
+		_lamps.append(made.lamp)
+		_beacons.append(made.beacon)
+		var layers := LAYER if far else 1
+		for s: Dictionary in meta.surfaces:
+			var node := MeshInstance3D.new()
+			node.mesh = TownTile.surface(pack, s) if not far else (get_node("near_%d" % meta.surfaces.find(s)) as MeshInstance3D).mesh
+			node.name = "%s_%d" % ["far" if far else "near", meta.surfaces.find(s)]
+			node.material_override = made[s.layer]
+			_put(node, layers)
+			await pause.call()
+		for kind: String in ["trees", "lamps", "beacons"]:
+			var multi := MultiMesh.new()
+			multi.transform_format = MultiMesh.TRANSFORM_3D
+			multi.mesh = QuadMesh.new()
+			multi.instance_count = int(meta[kind].n)
+			multi.buffer = pack.floats(meta[kind].rows)
+			multi.custom_aabb = _box
+			var node := MultiMeshInstance3D.new()
+			node.multimesh = multi
+			node.material_override = made[{"trees": "tree", "lamps": "lamp", "beacons": "beacon"}[kind]]
+			_put(node, layers)
+			await pause.call()
+	_view.name = "Picture"
+	_view.transparent_bg = true
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.positional_shadow_atlas_size = 0
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_view.size = Vector2i(16, 16)
+	_eye.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF      # it copies the camera of the game each frame
+	_eye.near = NEAR
+	_eye.far = FAR
+	_eye.cull_mask = LAYER
+	_eye.environment = Environment.new()      # no sky, no tone mapping: the world does it
+	_view.add_child(_eye)
+	add_child(_view)
+	_quad = MeshInstance3D.new()
+	_quad.mesh = QuadMesh.new()
+	_quad.material_override = _material("picture", "blend_premul_alpha, depth_draw_never, unshaded, fog_disabled, cull_disabled")
+	_quad.material_override.render_priority = -120
+	_quad.custom_aabb = AABB(Vector3.ONE * -9000.0, Vector3.ONE * 18000.0)
+	_put(_quad, 1)
+	_water = MeshInstance3D.new()
+	_water.mesh = _sheet()
+	_water.position.y = meta.water
+	_water.material_override = _material("water", "blend_mix, depth_draw_never, unshaded, fog_disabled, cull_disabled")
+	_water.material_override.render_priority = 1
+	_put(_water, 1)
+	for node in [_quad, _water]:
+		node.material_override.set_shader_parameter("picture", _view.get_texture())
+
+
+func _put(node: GeometryInstance3D, layers: int) -> void:
+	node.layers = layers
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+
+func _material(layer: String, modes: String) -> ShaderMaterial:
+	if not _shaders.has(layer):
+		var shader := Shader.new()
+		shader.code = "shader_type spatial;\nrender_mode %s;\n#define LAYER_%s\n%s" % [modes, layer.to_upper(), _code]
+		_shaders[layer] = shader
+	var out := ShaderMaterial.new()
+	out.shader = _shaders[layer]
+	_materials.append(out)
+	return out
+
+
+## The sheet of the water from its rings.
+func _sheet() -> ArrayMesh:
+	var points := PackedVector3Array()
+	var index := PackedInt32Array()
+	for ring: Array in meta.rings:
+		var flat := PackedVector2Array()
+		for k in range(0, ring.size(), 2):
+			flat.append(Vector2(ring[k], ring[k + 1]))
+		var first := points.size()
+		for p in flat:
+			points.append(Vector3(p.x, 0, p.y))
+		for i in Geometry2D.triangulate_polygon(flat):
+			index.append(first + i)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = points
+	a[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return mesh
+
+
+## `fog` = the density of the fog of the weather; `size` = the pixels of the picture.
+func update(camera: Camera3D, hour: float, day: float, night: float, fog: float, size: Vector2i) -> void:
+	var at := camera.global_position
+	var haze := HAZE_CLEAR * pow(0.0016 / maxf(fog, 1e-5), 1.2)
+	var seen := exp(-maxf(200.0, at.distance_to(at.clamp(_box.position, _box.end))) / haze)
+	visible = enabled and seen >= MIN_VISIBLE and _in_view(camera)
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible else SubViewport.UPDATE_DISABLED
+	if not visible:
+		return
+	if _view.size != size:
+		_view.size = size
+	_eye.global_transform = camera.global_transform
+	_eye.fov = camera.fov
+	for m in _materials:
+		m.set_shader_parameter("town_time", Vector3(hour, day, night))
+		m.set_shader_parameter("haze", haze)
+	var on := night if hour >= 16.6667 or hour < 7.3333 else 0.0
+	for m in _lamps:
+		m.set_shader_parameter("on", on)
+	for m in _beacons:
+		m.set_shader_parameter("on", night)
+	var f := 1.0 / tan(deg_to_rad(camera.fov) / 2.0)
+	var project := Projection(Vector4(f * size.y / size.x, 0, 0, 0), Vector4(0, f, 0, 0), Vector4(0, 0, -1, -1), Vector4(0, 0, -1, 0))
+	for node in [_quad, _water]:
+		node.material_override.set_shader_parameter("picture_view", project * Projection(camera.global_transform.affine_inverse()))
+		node.material_override.set_shader_parameter("picture_on", 1.0)
+
+
+## The box of the city is in the view (farther than the far plane of the game too).
+func _in_view(camera: Camera3D) -> bool:
+	if _box.grow(300.0).has_point(camera.global_position):
+		return true
+	var back := camera.global_transform.affine_inverse()
+	var size := camera.get_viewport().get_visible_rect().size
+	var ty := tan(deg_to_rad(camera.fov) / 2.0)
+	var tx := ty * size.x / size.y
+	var out := [0, 0, 0, 0, 0]
+	for i in 8:
+		var p := back * _box.get_endpoint(i)
+		out[0] += int(p.z > 0.0)
+		out[1] += int(p.x < p.z * tx)
+		out[2] += int(p.x > -p.z * tx)
+		out[3] += int(p.y < p.z * ty)
+		out[4] += int(p.y > -p.z * ty)
+	return not out.has(8)
