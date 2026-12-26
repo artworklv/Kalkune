@@ -809,14 +809,6 @@ func use(from: Vector3, to: Vector3) -> Dictionary:
 	return u
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("use") or not _world.player.active or _world.player.aimed_door() >= 0:
-		return
-	var camera := _world.player.camera
-	if not use(camera.global_position, camera.global_position - camera.global_basis.z * Player.REACH).is_empty():
-		get_viewport().set_input_as_handled()
-
-
 ## The panes of the open houses near a player (module `glass`).
 func panes_near(feet: Vector3, radius: float) -> Array[Dictionary]:
 	return houses.panes_near(feet, radius)

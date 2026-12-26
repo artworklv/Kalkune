@@ -8,57 +8,135 @@ const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", 
 @onready var hint: Label = $Hud/Hint
 
 var world: World
-var _aimed := -1
+var _aimed := -1                    ## the door on the view
+var _other := {}                    ## another thing on the view (`usable` of a module)
+var _file := PackedByteArray()      ## the site, as the worker made it
+var _downloading := false
+
+signal _downloaded
 
 
 func _ready() -> void:
-	var began := Time.get_ticks_msec()
-	hint.text = "…"
-	var pack := Pack.open(await Files.fetch("models", Files.SITE))
-	if pack == null:
-		hint.text = "The model did not load. Load the page again."
-		return
+	hint.text = ""
 	world = World.new()
 	world.name = "World3D"
 	world.player = player
 	player.world = world
+	add_child(world)
+	# the first page shows at once, with the profile of the player; the site downloads behind it
+	_make(&"net")
+	var menu := _make(&"menu")
+	if menu:
+		menu.open(world)
+		if not (OS.has_feature("web") and JavaScriptBridge.eval("!!navigator.connection?.saveData", true)):
+			_download()
+		await menu.chosen
+	var pack := Pack.open(await _site_file())
+	while pack == null:
+		if menu == null:
+			hint.text = "The model did not load. Load the page again."
+			return
+		menu.failed("k16.glb")
+		await menu.chosen
+		pack = Pack.open(await _site_file())
+	var began := Time.get_ticks_msec()
 	world.meta = await Files.json("models/k16_meta.json")
 	world.kv = await Files.json("models/kvartal.json")
-	add_child(world)
 	world.site = Site.new()
 	world.add_child(world.site)
 	await world.site.build(pack)
+	world.floors = Floors.open(pack)
+	pack = null
+	_file = PackedByteArray()
 	var spawn: Dictionary = world.meta.spawn
 	player.ladders = Player.ladders_of(world.meta, world.kv)
 	player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
 	player.site = world.site
-	player.active = true
-	for title in MODULES:
-		var path := "res://%s/%s.gd" % [title, title]
-		if not ResourceLoader.exists(path):
-			continue
-		var node: Node = load(path).new()
-		node.name = title
-		world.modules[title] = node
-		world.add_child(node)
-		await node.setup(world)
+	player.active = menu == null
+	for i in MODULES.size():
+		var node := _make(MODULES[i])
+		if node:
+			if menu:
+				menu.progress(0.7 + 0.3 * i / MODULES.size(), "load.world")
+			await node.setup(world)
 	world.built.emit()
-	hint.text = ""
 	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
 
+## The node of the module `title`, null while its script is not in the project.
+func _make(title: StringName) -> Node:
+	var path := "res://%s/%s.gd" % [title, title]
+	if not world.modules.has(title) and ResourceLoader.exists(path):
+		var node: Node = load(path).new()
+		node.name = title
+		world.modules[title] = node
+		world.add_child(node)
+	return world.module(title)
+
+
+func _download() -> void:
+	_file = PackedByteArray()
+	_downloading = true
+	_file = await Files.fetch("models", Files.SITE)
+	_downloading = false
+	_downloaded.emit()
+
+
+func _site_file() -> PackedByteArray:
+	if not _downloading and _file.is_empty():
+		_download()
+	if _downloading:
+		await _downloaded
+	return _file
+
+
 func _process(_delta: float) -> void:
-	if world == null or not player.active:
+	if world == null or world.site == null or not player.active:
 		return
-	_aimed = player.aimed_door()
-	var land := world.module(&"territory")
-	var eye := player.camera.global_position
-	hint.text = "E" if _aimed >= 0 or land and not land.usable(eye, eye - player.camera.global_basis.z * Player.REACH).is_empty() else ""
+	_aim()
+
+
+## What key E uses: the nearest of a door and of the things that the modules find on the view (`usable`).
+func _aim() -> void:
+	var from := player.camera.global_position
+	var to := from - player.camera.global_basis.z * Player.REACH
+	var hit := world.ray(from, to)
+	_aimed = hit.door if hit else -1
+	_other = {}
+	var nearest := from.distance_to(hit.position) if hit else Player.REACH
+	for title in world.modules:
+		var node := world.modules[title]
+		if node.has_method("usable"):
+			var found: Dictionary = node.usable(from, to)
+			if found and found.get("dist", 0.0) <= nearest + 0.1:
+				nearest = found.get("dist", 0.0)
+				_other = found
+				_other.module = node
+				_aimed = -1
+	var hud := world.module(&"hud")
+	if hud == null:
+		hint.text = "E" if _aimed >= 0 or _other else ""
+	elif _aimed >= 0:
+		hud.hint_door(world.site.doors[_aimed].kind, world.site.doors[_aimed].target != 0.0)
+	elif _other.get("wait", false):
+		hud.hint(&"", [&"wait"], I18n.text("hud.loading"))
+	elif _other.has("parts"):
+		hud.hint(&"use", _other.parts, _other.get("text", ""))
+	elif _other.has("kind"):
+		hud.hint_door(_other.kind, _other.get("open", false))
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed and world.module(&"menu") == null:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event.is_action_pressed("use") and _aimed >= 0:
-		world.site.use(_aimed, player.camera.global_position)
+	elif player.active and event.is_action_pressed("use"):
+		var eye := player.camera.global_position
+		if _aimed >= 0:
+			world.site.use(_aimed, eye)
+		elif _other.get("wait", false):
+			pass      # his house still loads
+		elif _other.get("use") is Callable:
+			_other.use.call()
+		elif _other and _other.module.has_method("use"):
+			_other.module.use(eye, eye - player.camera.global_basis.z * Player.REACH)

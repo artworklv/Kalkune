@@ -27,6 +27,7 @@ var my_id := 0
 var welcome := {}
 var mode := "menu"               ## menu, play, spec
 var alive := false               ## the own player; module `players` sets it
+var alone := false               ## he plays or watches without a server (`is_alone`): no `welcome`, no other players
 var player_name := ""
 var look := 0
 var signed := false              ## this connection has the profile
@@ -43,7 +44,11 @@ var time := INF                  ## the server time to show in this frame (100 m
 
 var connected: bool: get = _is_connected
 
+## The modules that a page needs before it may join the players (`complete`).
+var modules: Array[StringName] = load("res://main.gd").MODULES
+
 var _world: World
+var _page := {}                  ## the parameters of the address
 var _url := PRODUCTION
 var _socket: WebSocketPeer
 var _access := {}
@@ -58,29 +63,43 @@ var _car_sent: Dictionary[int, PackedByteArray] = {}
 var _keep: JavaScriptObject
 
 
+func _init() -> void:
+	if OS.has_feature("web"):
+		_page = JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))", true))
+	_url = _page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
+
+
 func setup(world: World) -> void:
 	_world = world
 	_state.resize(18)
 	_state[0] = 1
 	world.site.used.connect(func(index: int, angle: float) -> void: send_part("door", index, angle))
 	event.connect(_table)
-	var page := {}
 	if OS.has_feature("web"):
-		page = JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))", true))
 		# a hidden tab draws no frame: the link lives on a timer of the page then
 		_keep = JavaScriptBridge.create_callback(func(_args: Array) -> void:
 			if Time.get_ticks_msec() - _seen > 900:
 				_poll(1.0))
 		JavaScriptBridge.get_interface("window").setInterval(_keep, 1000)
-	_url = page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
-	if page.has("debug"):
+	if _page.has("debug"):
 		var debug: Node = load("res://net/debug.gd").new()
 		debug.world = world
 		debug.may_change = is_local(_url)
 		add_child(debug)
 	# for tests: `?join=<name>&look=<n>` enters without the menu
-	if page.has("join"):
-		world.built.connect(func() -> void: play(page.join, int(page.get("look", 0)), {}))
+	if _page.has("join"):
+		world.built.connect(func() -> void: play(_page.join, int(_page.get("look", 0)), {}))
+
+
+## All modules of the game are in this build.
+func complete() -> bool:
+	return modules.all(func(title: StringName) -> bool: return ResourceLoader.exists("res://%s/%s.gd" % [title, title]))
+
+
+## The server of the players gives a page the zombies and the cars near it to move. A page without all modules cannot move
+## them: they would stand still for everybody. So it stays alone; only a server for tests takes it.
+func is_alone() -> bool:
+	return not is_local(_url) and not complete()
 
 
 ## Joins the game. `access`: {"pass"} or {"token"} of the profile, or {} = a guest.
@@ -107,11 +126,21 @@ func _start(to: String, title: String, body: int, access: Dictionary) -> void:
 	player_name = title
 	look = body
 	mode = to
+	alone = is_alone()
+	if alone:
+		_access = {}
+		alive = mode == "play"
+		if alive and _world:
+			var spawn: Dictionary = _world.meta.spawn
+			_world.player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
 	mode_changed.emit(mode, "")
 	_connect()
 
 
+## The only place that makes a socket.
 func _connect() -> void:
+	if is_alone():
+		return
 	_drop()
 	_socket = WebSocketPeer.new()
 	# `welcome` of a full game has some 100 KB; a hidden tab gets the frames of a whole second at once
@@ -136,6 +165,7 @@ func _drop() -> void:
 	ping = -1.0
 	signed = false
 	alive = false
+	alone = false
 	my_id = 0
 	welcome = {}
 	time = INF

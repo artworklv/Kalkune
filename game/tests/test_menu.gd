@@ -1,0 +1,118 @@
+extends RefCounted
+## Languages and keys.
+
+const CYRILLIC := "[Ѐ-ӿ]"
+
+var t: Object
+
+
+func test_each_language_has_the_same_keys_and_parameters() -> bool:
+	var param := RegEx.create_from_string("\\{\\w+\\}")
+	var russian := RegEx.create_from_string(CYRILLIC)
+	for area in I18n.AREAS:
+		var d: Dictionary = (load("res://menu/lang/%s.json" % area) as JSON).data
+		for l: String in ["lv", "ru"]:
+			t.equal(d[l].keys(), d.en.keys(), "keys of %s %s" % [area, l])
+			for k: String in d.en:
+				var a := param.search_all(d.en[k]).map(func(m: RegExMatch) -> String: return m.get_string())
+				var b := param.search_all(d[l].get(k, "")).map(func(m: RegExMatch) -> String: return m.get_string())
+				a.sort()
+				b.sort()
+				if a != b and "|" not in d.en[k]:
+					t.equal(b, a, "parameters of %s %s" % [l, k])
+		for l: String in ["en", "lv"]:
+			for k: String in d[l]:
+				if russian.search(d[l][k]):
+					t.check(false, "Russian in %s %s" % [l, k])
+	return true
+
+
+func test_an_unknown_language_is_english_and_a_missing_text_too() -> bool:
+	I18n.language = "de"
+	t.equal(I18n.language, "en", "no German")
+	I18n.language = "lv"
+	t.equal(I18n.text("menu.play"), "Spēlēt", "Latvian")
+	var kept: String = I18n._texts.lv["menu.play"]
+	I18n._texts.lv.erase("menu.play")
+	t.equal(I18n.text("menu.play"), "Play", "a text that Latvian has not")
+	I18n._texts.lv["menu.play"] = kept
+	I18n.language = "en"
+	return true
+
+
+func test_plural_numbers_and_names_follow_the_language() -> bool:
+	var forms := func(l: String) -> Array:
+		I18n.language = l
+		return [1, 2, 5, 10, 11, 21].map(func(n: int) -> String: return I18n.plural("hud.players", n))
+	t.equal(forms.call("en"), ["1 player", "2 players", "5 players", "10 players", "11 players", "21 players"], "en")
+	t.equal(forms.call("lv"), ["1 spēlētājs", "2 spēlētāji", "5 spēlētāji", "10 spēlētāju", "11 spēlētāju", "21 spēlētājs"], "lv")
+	t.equal(forms.call("ru"), ["1 игрок", "2 игрока", "5 игроков", "10 игроков", "11 игроков", "21 игрок"], "ru")
+	I18n.language = "lv"
+	t.equal([I18n.named("Комната 2"), I18n.named("кухня"), I18n.named("Кладовая 13/16/17"), I18n.named("Kalkūnes iela 9")], ["Istaba 2", "Virtuve", "Noliktava 13/16/17", "Kalkūnes iela 9"], "names")
+	t.equal(I18n.text("level.n", {"n": 3.0}), "3. stāvs", "a number of JSON")
+	I18n.language = "en"
+	t.equal([I18n.number(1234567), I18n.number(12.34, 1), I18n.number(-0.01, 1)], ["1,234,567", "12.3", "0.0"], "numbers")
+	return true
+
+
+func test_the_font_has_each_letter_of_the_texts() -> bool:
+	var font := Glyphs.font()
+	var missing := {}
+	for l: Array in I18n.LANGS:
+		for s: String in I18n._texts[l[0]].values():
+			for c in s:
+				if not font.has_char(c.unicode_at(0)):
+					missing[c] = true
+	for c in "".join(Binds.NAMES.values()):
+		if not font.has_char(c.unicode_at(0)):
+			missing[c] = true
+	t.equal(missing.keys(), [], "letters without a picture")
+	return true
+
+
+func _press(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	return e
+
+
+func test_a_new_key_moves_the_actions_and_a_conflict_swaps() -> bool:
+	var stored := Prefs.text(Binds.STORE)
+	Binds.reset()
+	t.check(_press(KEY_R).is_action(&"reload"), "R reloads")
+	t.check(Binds.bind("KeyR", "KeyU"), "R -> U")
+	t.check(_press(KEY_U).is_action(&"reload") and not _press(KEY_R).is_action(&"reload"), "only U reloads")
+	t.equal([Binds.slot_of("KeyR"), Binds.slot_of("KeyU"), Binds.slot_of("KeyO")], ["", "KeyR", "KeyO"], "R does nothing now")
+	# forward gets the key of the use of doors: they swap
+	t.check(Binds.bind("KeyW", "KeyE"), "W -> E")
+	t.check(_press(KEY_E).is_action(&"forward") and _press(KEY_W).is_action(&"use") and not _press(KEY_E).is_action(&"use"), "W and E swap")
+	t.check(not Binds.bind("KeyW", "Escape") and not Binds.bind("KeyY", "KeyO"), "a fixed key, a key without a slot")
+	# one slot on foot and in the car
+	Binds.bind("Space", "KeyO")
+	t.check(_press(KEY_O).is_action(&"jump") and _press(KEY_O).is_action(&"brake"), "jump and brake go together")
+	Binds._read()
+	Binds.apply()
+	t.equal([Binds.label("KeyR"), Binds.label("KeyW"), Binds.label("KeyE"), Binds.label("Space")], ["U", "E", "W", "O"], "stored")
+	Prefs.put(Binds.STORE, "{\"KeyR\": \"KeyT\"}")
+	Binds._read()
+	t.equal(Binds.label("KeyR"), "R", "two slots on one key: a broken value")
+	Prefs.put(Binds.STORE, "no json")
+	Binds._read()
+	t.equal(Binds.label("KeyR"), "R", "no JSON")
+	Binds.reset()
+	t.equal(Prefs.text(Binds.STORE), "", "the defaults are not stored")
+	Prefs.put(Binds.STORE, stored)
+	Binds._read()
+	Binds.apply()
+	return true
+
+
+func test_the_right_shift_is_the_left_one_until_it_has_its_own_slot() -> bool:
+	var right := _press(KEY_SHIFT)
+	right.location = KEY_LOCATION_RIGHT
+	t.check(right.is_action(&"sprint"), "both shifts run")
+	Binds.bind("KeyG", "ShiftRight")
+	t.check(not right.is_action(&"sprint") and right.is_action(&"grenade"), "the right one has the grenade")
+	Binds.reset()
+	return true
