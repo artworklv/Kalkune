@@ -2,9 +2,12 @@
 // part 0..1 of all bytes asked for that is here; `task(file, message, done)`: a worker file with a state of its own (one
 // worker for each file), `message` = JSON; it answers { id, bytes, error }. `page(lang, title, lost, reload)`: the texts of the
 // page itself; `lost` and `reload` stand there when the graphics card restarted, because the engine cannot draw then.
+// Of game/territory/files.gd: `kalkune.tile(name, done)` gives a number for `kalkune.drop(number)`.
 // The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
-const WORKERS = 2, SOUND_HZ = 44100;
-const workers = [], waiting = new Map(), own = new Map(), sizes = new Map();
+const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2, SOUND_HZ = 44100;
+const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
+// ?tiles=<address> takes the streamed files of another host
+const host = new URLSearchParams(location.search).get('tiles') ?? undefined;
 let last = 0, home = null, decoder = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload' };
 
 function worker(file = 'unpackWorker.js') {
@@ -12,7 +15,7 @@ function worker(file = 'unpackWorker.js') {
   w.onmessage = ({ data: { id, bytes, error, url, got, total } }) => {
     if (url) { sizes.set(url, [Math.min(got, total), total]); return; }
     const done = waiting.get(id);
-    waiting.delete(id);
+    if (!waiting.delete(id)) return;
     done(bytes ?? null, error ?? '');
   };
   return w;
@@ -45,12 +48,12 @@ window.kalkune = {
   },
   load(url, how, done) {
     if (how === 'site') {
-      home ??= worker();
+      home ??= worker('unpackWorker.js');
       waiting.set(++last, done);
       home.postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
       return;
     }
-    if (workers.length < WORKERS) workers.push(worker());
+    if (workers.length < WORKERS) workers.push(worker('unpackWorker.js'));
     waiting.set(++last, done);
     workers[last % workers.length].postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
   },
@@ -78,5 +81,16 @@ window.kalkune = {
     let got = 0, total = 0;
     for (const [g, t] of sizes.values()) { got += g; total += t; }
     return total ? got / total : 0;
+  },
+  tile(name, done) {
+    if (tiles.length < TILE_WORKERS) tiles.push(worker('tileWorker.js'));
+    waiting.set(++last, done);
+    tiles[last % tiles.length].postMessage({ id: last, name, models: new URL('models', document.baseURI).href, host });
+    return last;
+  },
+  /** A part of a pack: the game copies only what it needs now, 37 MB in one frame stop the picture. */
+  part: (buffer, at, n) => new Uint8Array(buffer, at, n),
+  drop(id) {
+    if (waiting.delete(id)) for (const w of tiles) w.postMessage({ drop: id });
   },
 };

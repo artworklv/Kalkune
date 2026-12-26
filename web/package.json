@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "bun test test/",
-    "build": "bun build src/loader.js src/unpackWorker.js src/mapWorker.js --outdir ../build/web --minify"
+    "build": "bun build src/loader.js src/unpackWorker.js src/mapWorker.js src/tileWorker.js --outdir ../build/web --minify"
   },
   "dependencies": {
     "meshoptimizer": "^0.25.0"

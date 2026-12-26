@@ -134,6 +134,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var eye := player.camera.global_position
 		if _aimed >= 0:
 			world.site.use(_aimed, eye)
+		elif _other.get("wait", false):
+			pass      # his house still loads
 		elif _other.get("use") is Callable:
 			_other.use.call()
 		elif _other and _other.module.has_method("use"):

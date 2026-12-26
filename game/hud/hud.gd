@@ -819,8 +819,11 @@ func _show_hint() -> void:
 		Glyphs.fill(_hint, ([{"key": now[0]}] if now[0] else []) + now[1], 40, 58)
 
 
-## The hint of a door: `kind` of the door, `open` = its target is open.
+## The hint of a door: `kind` of the door, `open` = its target is open. Kind `switch` = a lamp, `open` = it is on.
 func hint_door(kind: String, open: bool) -> void:
+	if kind == "switch":
+		hint(&"use", [{"icon": "lamp", "cls": "ban" if open else ""}], I18n.text("light.off" if open else "light.on"))
+		return
 	var pic: String = DOORS.get(kind, "closed" if open else "door")
 	hint(&"use", [{"icon": pic}], I18n.text("door.close" if open else "door.open", {"what": I18n.text("door.%s" % DOOR_TEXTS.get(kind, "door"))}))
 

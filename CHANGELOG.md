@@ -4,7 +4,8 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-26
 
-- The game has its menu in English, Latvian and Russian, with the code word, the settings and your own keys; the HUD; the map of the territory and the floor plans (key M); and its sounds. [Details](changelog/2026-12-26-interface.md)
+- The game has its menu in English, Latvian and Russian, with the code word, the settings and your own keys; the HUD; the map of the territory and the floor plans (key M); and its sounds. Until all parts are there, a visitor of the page walks alone and does not join the players of the old game. [Details](changelog/2026-12-26-interface.md)
+- The whole map is there: streets, fields, rivers, the lake, the sands, the city on the other bank. The tiles load round you. You can go into 580 houses; fences fall, gates open. [Details](changelog/2026-12-26-territory.md)
 - Walls, floors and roofs break: a rocket or a C4 charge makes a hole that you walk or fall through, balconies break off and fall, the ground gets craters of earth, asphalt, stone or sand, gates and doors fly off, glass breaks and mends. The weapons come with the next parts; until then only a blast of the server makes a hole. [Details](changelog/2026-12-26-holes.md)
 - The other players are there: the page joins the server of the old game, 8 looks walk, run, crouch, lie, climb, swim and jump with guns in their hands, doors open for all, hits leave wounds, the dead fall and your own view flies to the respawn. New for you: jump out of a window (Space), look round a corner (Q, X), rest the gun on a sill (V), swim, fly as a spectator. [Details](changelog/2026-12-26-players.md)
 - The textures have their right colours and stay compressed on the GPU: they were too dark. The game loads faster and needs less video memory. [Details](changelog/2026-12-26-textures.md)
