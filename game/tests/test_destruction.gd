@@ -329,6 +329,117 @@ func test_craters_make_each_other_deeper() -> bool:
 	return true
 
 
+## The houses of the territory: a wall and a floor of 40 x 40 pieces with one hole.
+func test_a_foreign_body_is_cut() -> bool:
+	await _start()
+	var wall := PackedVector3Array()
+	var ground := PackedVector3Array()
+	for i in 40:
+		for k in 40:
+			var a := Vector3(i, k, 0) * 0.25
+			wall.append_array([a, a + Vector3(0, 0.25, 0), a + Vector3(0.25, 0, 0), a + Vector3(0.25, 0, 0), a + Vector3(0, 0.25, 0), a + Vector3(0.25, 0.25, 0)])
+			var b := Vector3(i, 0, k) * 0.25
+			ground.append_array([b, b + Vector3(0.25, 0, 0), b + Vector3(0, 0, 0.25), b + Vector3(0.25, 0, 0), b + Vector3(0.25, 0, 0.25), b + Vector3(0, 0, 0.25)])
+	var area := func(faces: PackedVector3Array) -> float:
+		var sum := 0.0
+		for i in range(0, faces.size(), 3):
+			sum += (faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).length() / 2.0
+		return sum
+	var hole := PackedVector4Array([Vector4(5, 5, 0, 1.5)])
+	var left: float = area.call(await _home.cut(wall, hole))
+	t.check(absf(100.0 - left - PI * 2.25) < 0.15, "a hole of 1.5 m in the wall: %.2f m2" % (100.0 - left))
+	left = area.call(await _home.cut(ground, PackedVector4Array([Vector4(5, 0, 5, 1.5)]), 0.35))
+	t.check(absf(100.0 - left - PI * 1.15 * 1.15) < 0.15, "1.15 m in the floor: %.2f m2" % (100.0 - left))
+	return true
+
+
+## A tile of the territory: flat ground in strips of 16 m, one for each kind, and a house without rules.
+class Town extends Node3D:
+	signal tile_loaded(key: String, rect: Rect2)
+	signal tile_unloaded(key: String)
+	const AT := Vector3(600, -5, 300)
+	const RECT := Rect2(500, 200, 256, 256)
+	var here := false
+
+	func ground_grid(x: float, z: float) -> Dictionary:
+		if not here or not RECT.has_point(Vector2(x, z)):
+			return {}
+		var h := PackedFloat32Array()
+		h.resize(129 * 129)
+		h.fill(AT.y)
+		return {"x0": RECT.position.x, "z0": RECT.position.y, "cell": 2.0, "nx": 129, "nz": 129, "h": h}
+
+	func blocks() -> Array[PackedFloat32Array]:
+		return [PackedFloat32Array([596, 308, 604, 308, 604, 316, 596, 316])]
+
+	func come() -> void:
+		for kind in 7:
+			var a := AT + Vector3(kind * 16 - 8, 0, -8)
+			var faces := PackedVector3Array()
+			for i in 8:
+				for k in 8:
+					var c := Vector3(i, 0, k) * 2.0
+					faces.append_array([c, c + Vector3(2, 0, 0), c + Vector3(0, 0, 2), c + Vector3(2, 0, 0), c + Vector3(2, 0, 2), c + Vector3(0, 0, 2)])
+			var shape := ConcavePolygonShape3D.new()
+			shape.set_faces(faces)
+			var node := CollisionShape3D.new()
+			node.shape = shape
+			var body := StaticBody3D.new()
+			body.position = a
+			body.set_meta("ground", kind)
+			body.set_meta("tile", "9,9")
+			body.set_meta("surface", "asphalt")
+			body.add_child(node)
+			add_child(body)
+		here = true
+
+
+func test_craters_of_each_ground_in_the_territory() -> bool:
+	await _start()
+	var town := Town.new()
+	_world.add_child(town)
+	_world.modules[&"territory"] = town
+	await _home.meet(town)
+	var at := func(kind: int) -> Vector3: return Town.AT + Vector3(kind * 16, 0, 0)
+	# the tile is not here: the crater waits
+	_home.set_state([], [[Town.AT.x, Town.AT.y, Town.AT.z, 1.5]])
+	await _settle()
+	t.check(_home.crater_list().is_empty() and _home._waiting.size() == 1, "a crater waits for its tile")
+	town.come()
+	await _run(0.1)
+	town.tile_loaded.emit("9,9", Town.RECT)
+	await _settle()
+	t.equal(_home.crater_list().size(), 1, "it comes with the tile")
+	var deep: Array[float] = [Town.AT.y - _home.surface(Town.AT.x, Town.AT.z)]
+	for kind in range(1, 7):
+		var p: Vector3 = at.call(kind)
+		t.equal(_home.blast(p, 0.0, 1.5, &"heat"), kind, "the kind of the ground")
+		await _settle()
+		deep.append(Town.AT.y - _home.surface(p.x, p.z))
+	t.equal(_home.crater_list().map(func(c: Dictionary) -> int: return c.kind), [0, 1, 2, 3, 4, 5, 6], "all kinds")
+	t.check(deep.min() > 0.25 and deep.max() < 0.8 and deep[4] < deep[1] and deep[1] < deep[0], "depths: %s" % [deep])
+	for kind in 7:
+		var p: Vector3 = at.call(kind)
+		_player.place(p + Vector3(0, 0.5, 0), 0.0)
+		await _run(0.7)
+		t.check(absf(Town.AT.y - _player.position.y - deep[kind]) < 0.12, "the player in the pit of kind %d: %.2f, %.2f" % [kind, Town.AT.y - _player.position.y, deep[kind]])
+	_player.place(at.call(0) + Vector3(6, 0.5, 4), 0.0)
+	await _run(0.7)
+	t.check(absf(Town.AT.y - _player.position.y) < 0.05, "the ground beside a pit carries him")
+	# no crater under a house without rules
+	_home.blast(Town.AT + Vector3(0, 0, 12), 0.0, 1.5, &"heat")
+	await _settle()
+	t.equal(_home.crater_list().size(), 7, "none in the house")
+	_home.restore()
+	await _settle()
+	_player.place(Town.AT + Vector3(0, 0.5, 0), 0.0)
+	await _run(0.7)
+	t.check(absf(Town.AT.y - _player.position.y) < 0.05, "the ground is whole again: %.2f" % (Town.AT.y - _player.position.y))
+	_world.modules.erase(&"territory")
+	town.queue_free()
+	return true
+
+
 func test_z_the_world_goes() -> bool:
 	_world.queue_free()
 	_player.queue_free()

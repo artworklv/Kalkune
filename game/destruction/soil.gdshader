@@ -50,6 +50,12 @@ int kind_at(vec2 xz) {
 	return int(texelFetch(kinds, ivec3(ivec2(floor(t - page * 64.0)) + 1, int(layer + 0.5)), 0).r * 255.0 + 0.5);
 }
 
+// grains on a face with the normal `n`: hole_noise has no change along one line, so the plane of the cut goes with the face
+float grain(vec3 p, vec3 n) {
+	vec3 a = abs(n);
+	return hole_noise(a.z >= a.x && a.z >= a.y ? p : a.x >= a.y ? p.yzx : p.zxy);
+}
+
 void fragment() {
 	vec3 p = game_at, n = normalize(game_normal);
 	vec4 t = crater_at(plate ? p.xz - n.xz * 0.15 : p.xz);
@@ -71,7 +77,7 @@ void fragment() {
 	float below = t.a - p.y;
 	int kind = plate ? 0 : kind_at(p.xz);
 	if (kind > 0) {
-		float pebble = hole_noise(p * 31.0), grit = hole_noise(p * 61.0), wave = below + (hole_noise(p * 4.7) - 0.5) * 0.14 + (hole_noise(p * 1.9) - 0.5) * 0.12;
+		float pebble = grain(p * 31.0, n), grit = grain(p * 61.0, n), wave = below + (grain(p * 4.7, n) - 0.5) * 0.14 + (grain(p * 1.9, n) - 0.5) * 0.12;
 		vec3 stones = mix(vec3(0.13, 0.115, 0.095), vec3(0.36, 0.325, 0.275), smoothstep(0.4, 0.8, pebble)) * (0.75 + 0.45 * grit);
 		vec3 bed = vec3(0.36, 0.28, 0.18) * (0.8 + 0.35 * grit);
 		if (kind == 1) {
@@ -81,7 +87,7 @@ void fragment() {
 			if (below < 0.12) {
 				// the sides of the setts: blocks of granite of about 10 cm with sand between them
 				vec2 across = vec2(p.x + p.z, p.x - p.z) * 5.6, q = abs(fract(across) - 0.5);
-				color = max(q.x, q.y) > 0.44 ? bed * 0.7 : mix(vec3(0.17, 0.16, 0.155), vec3(0.3, 0.27, 0.25), hole_noise(vec3(floor(across), 2.0))) * (0.75 + 0.5 * grit);
+				color = max(q.x, q.y) > 0.44 ? bed * 0.7 : mix(vec3(0.17, 0.16, 0.155), vec3(0.3, 0.27, 0.25), hole_noise2(floor(across))) * (0.75 + 0.5 * grit);
 			} else if (wave < 0.27) color = bed;
 			else if (wave < 0.5) color = stones;
 		} else if (kind == 3) {

@@ -106,13 +106,18 @@ func setup(given: World) -> void:
 		if not net.welcome.is_empty():
 			_on_event(net.welcome)
 	var town := world.module(&"territory")
-	if town and town.has_signal(&"tile_loaded"):
-		town.tile_loaded.connect(_on_tile)
-		town.tile_unloaded.connect(func(key: String) -> void: _forget_tile(key))
-		var rings: Array[String] = []
-		for ring: PackedFloat32Array in town.blocks():
-			rings.append(Cutter.packed(ring.to_byte_array()))
-		await _cutter.ask({"op": "blocks", "rings": rings})
+	if town:
+		await meet(town)
+
+
+## The ground outside the site: its tiles, and its houses without rules (no crater under them).
+func meet(town: Node) -> void:
+	town.tile_loaded.connect(_on_tile)
+	town.tile_unloaded.connect(_forget_tile)
+	var rings: Array[String] = []
+	for ring: PackedFloat32Array in town.blocks():
+		rings.append(Cutter.packed(ring.to_byte_array()))
+	await _cutter.ask({"op": "blocks", "rings": rings})
 
 
 # ---------------------------------------------------------------- for the other modules
@@ -447,9 +452,12 @@ static func mesh_of(pack: Pack, m: Dictionary) -> ArrayMesh:
 
 
 func _apply_solid(pack: Pack, s: Dictionary) -> void:
-	var node: CollisionShape3D = _tile_shapes.get(s.id) if s.id is String else world.site.solids[int(s.id)]
-	if is_instance_valid(node):
-		set_faces(node, pack.vec3(s.faces), true)
+	var tile := s.id is String
+	var node: CollisionShape3D = _tile_shapes.get(s.id) if tile else world.site.solids[int(s.id)]
+	if not is_instance_valid(node):
+		return
+	var faces := pack.vec3(s.faces)
+	set_faces(node, node.global_transform.affine_inverse() * faces if tile else faces, true)
 
 
 ## New faces for the shape of a body; no faces = no shape.
@@ -553,7 +561,7 @@ func _can_dig(c: Vector4) -> bool:
 	if SITE.encloses(Rect2(c.x - r, c.z - r, 2 * r, 2 * r)):
 		return true
 	var town := world.module(&"territory")
-	if town == null or not town.has_method(&"ground_grid"):
+	if town == null:
 		return false
 	for dx: float in [-r, r]:
 		for dz: float in [-r, r]:
@@ -606,7 +614,7 @@ func _bodies_in(rect: Rect2, ground: Dictionary) -> void:
 		body.tree_exiting.connect(func() -> void:
 			_tile_shapes.erase(id)
 			_gone.append(id))
-		var faces: PackedVector3Array = body.global_transform * (node.shape as ConcavePolygonShape3D).get_faces()
+		var faces: PackedVector3Array = node.global_transform * (node.shape as ConcavePolygonShape3D).get_faces()
 		ground.bodies.append({"id": id, "ground": int(body.get_meta("ground")), "faces": Cutter.packed(faces.to_byte_array())})
 
 

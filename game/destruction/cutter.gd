@@ -45,6 +45,10 @@ func ask(question: Dictionary) -> Pack:
 		JavaScriptBridge.get_interface("kalkune").ask(text, _callbacks[id])
 	else:
 		var raw := text.to_utf8_buffer()
+		if raw.size() > 32768:      # more than a pipe takes at once
+			var path := OS.get_cache_dir().path_join("kalkune-%d-%d.json" % [OS.get_process_id(), id])
+			FileAccess.open(path, FileAccess.WRITE).store_buffer(raw)
+			raw = JSON.stringify({"file": path}).to_utf8_buffer()
 		var head := PackedByteArray()
 		head.resize(4)
 		head.encode_u32(0, raw.size())
