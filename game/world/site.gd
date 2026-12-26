@@ -50,6 +50,7 @@ var ground_heights: PackedFloat32Array
 var classes: Array
 var lawn: Array[Dictionary] = []      ## the triangles with grass {material, faces, colors}, and what stands on them {block, faces} (plants)
 var dress := Callable()              ## the module `environment`: the weather and the options of each new material
+var moved: Dictionary[int, bool] = {}      ## the doors that turned since the module audio looked; true = at once, without a sound
 ## The collision: the shape of each body, in the order of `collision` of site.js (module `destruction` cuts them).
 var solids: Array[CollisionShape3D] = []
 var _sources: Dictionary[String, Dictionary] = {}      ## the materials of site.js by name
@@ -346,6 +347,7 @@ func turn(index: int, angle: float, now := false) -> void:
 	door.target = angle
 	if now:
 		door.angle = angle
+	moved[index] = now
 	_moving[index] = door
 
 
@@ -377,6 +379,8 @@ func _physics_process(delta: float) -> void:
 		return
 	for index: int in _moving.keys():
 		var door := _moving[index]
+		if door.angle != door.target:
+			moved[index] = false
 		door.angle = move_toward(door.angle, door.target, TURN * delta)
 		door.body.transform = door.pose()
 		_write(door)

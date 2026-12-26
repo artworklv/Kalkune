@@ -17,7 +17,7 @@ number, as in the source.
 | 7 | The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds … | part | 2 pages on one local server see each other (changelog/2026-12-26-players.md). The entry with a name is module `menu`. |
 | 8 | Each player spawns with all weapons (pistol, assault rifle, rifle, bazooka, C4). Armor lies in random flats. … | open | |
 | 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | part | Flight through walls, no doors, no state to the others: test_movement.gd, test_net.gd. The entry is module `menu`. |
-| 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | open | |
+| 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | done | The site downloads behind the first page, with the data saver only after Play, both in the web build: changelog/2026-12-26-interface.md. |
 | 11 | A bazooka rocket makes a hole in a wall. A house does not collapse, and there is no percentage of destruction … | done | Rocket hole, C4 hole, floor hole in the web build; the rules are those of the old game (test): changelog/2026-12-26-holes.md. The gun is of module `weapons`. |
 | 12 | C4 has a timer and a radio detonator. The C4 and the detonator use a real model or a realistic generated … | open | |
 | 13 | There are no cheats (owner instruction of 2026-12-21). The reserve ammo has no end, but a magazine has a … | open | |
@@ -61,8 +61,8 @@ number, as in the source.
 | 50 | The world streams in tiles round the player, in the background, with the smallest possible stall of a frame. … | done | 40 m/s through loading tiles in the web build, median 2.6 ms, longest work 13 ms: changelog/2026-12-26-territory.md. |
 | 51 | The territory does not break: no holes in the placeholder houses, the fence or the rails. (The fence = the … | part | Holes only in detailed houses: test_territory.gd. Not tried with a rocket in the web build. |
 | 52 | The park behind house 16 (owner, 2026-12-22, the point 55.8459075, 26.4837063): in front of house 16 (behind … | part | The trees, the forest floor and the lawn of the park: changelog/2026-12-26-environment.md. The other wishes of this point were not looked at. |
-| 53 | Key M outside the houses shows the map of the whole territory inside the fence. Key 1: the relief (heights, … | open | |
-| 54 | Signs at all roads tell the player who leaves the detailed world: "Вы покидаете проработанный мир, далее … | open | |
+| 53 | Key M outside the houses shows the map of the whole territory inside the fence. Key 1: the relief (heights, … | part | Map, both layers with 6 players, way point, address in the web build: changelog/2026-12-26-interface.md. The icons of cars and BTRs come with `vehicles`. |
+| 54 | Signs at all roads tell the player who leaves the detailed world: "Вы покидаете проработанный мир, далее … | part | No road needs a sign with the map of today, as in the old game; the look was seen with a test command: changelog/2026-12-26-interface.md. |
 | 55 | The cars (owner, 2026-12-22). A car that drives into water (pond, river, lake) stalls and stays there. An … | open | |
 | 56 | Shader grass (owner, 2026-12-22): in the park and in the fields, with few polygons, by the most efficient … | done | Lawns, park and forest floor, blades as geometry with 3 levels: changelog/2026-12-26-environment.md |
 | 56 | A car that hits a tree, a building or another car at speed bends where it was hit. From 60 km/h its occupants … | open | |
@@ -83,24 +83,24 @@ number, as in the source.
 | 72 | The roads have their real type and surface (owner, 2026-12-22): asphalt, gravel, dirt, slabs; potholes; a … | done | Asphalt, dirt, slabs, gravel of the measured roads: changelog/2026-12-26-territory.md. |
 | 73 | A field is modelled from the aerial photo and with a rich imagination (owner, 2026-12-22): no empty lawns. | part | Fields and gardens from the old tiles: changelog/2026-12-26-territory.md. The plants need module `plants`. |
 | 74 | The car is the original model of the Moskvich (owner, 2026-12-22): the sedan 2140 SL of the source, not the … | open | |
-| 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | open | |
+| 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | part | Pages, keys and HUD states beside the old game: changelog/2026-12-26-interface.md. The page of the weapons comes with `weapons`. |
 | 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | part | The jump, the sill and the glass that stops, breaks and mends: test_movement.gd, test_destruction.gd (changelog/2026-12-26-holes.md). The gun on the sill: module `weapons`. |
 | 77 | The death (owner, 2026-12-23): as in GTA V, the camera goes up from the body and flies to the place of the … | done | The flight in the web build: changelog/2026-12-26-players.md |
 | 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | done | `choose` runs the clock forward in 3.5 to 7 s with racing clouds (test_environment.gd): changelog/2026-12-26-environment.md. The page of the menu: module `menu`. |
 | 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | part | All clips of the old game play for the others: changelog/2026-12-26-players.md, test_players.gd. The first-person clips are module `weapons`. |
-| 80 | The loading (owner, 2026-12-24): it must be short and must not stop the tab. The textures are pixelated near … | open | |
+| 80 | The loading (owner, 2026-12-24): it must be short and must not stop the tab. The textures are pixelated near … | part | The bar and the button Start: changelog/2026-12-26-interface.md. The load time of the whole game is not measured yet. |
 | 81 | The city on the other bank (owner, 2026-12-24): where a wood stood beyond the Daugava, Daugavpils is visible … | done | The city by day and at night, with its lights in the river: changelog/2026-12-26-territory.md. |
 | 82 | The tyres leave marks (owner, 2026-12-24): when a car brakes, and in other cases. | open | |
 | 83 | No square patch on the ground that looks like a puddle (owner, 2026-12-24). | open | |
 | 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | part | Keys Q and X, a wall stops the head: test_movement.gd; the bodies of the others lean: changelog/2026-12-26-players.md |
 | 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | part | A fence falls after a blast in the web build; gates, wickets, bullets and a car: test_territory.gd. A local server gives doors and switches to all: changelog/2026-12-26-territory.md. |
 | 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | part | Earth, asphalt, sand and a pit in the web build: changelog/2026-12-26-holes.md. Sett, paver, concrete and gravel: only the test. The particles wait for module `fx`. |
-| 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | open | |
+| 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | done | Relief and heat of 6 players in the web build, beside the old game: changelog/2026-12-26-interface.md. |
 | 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |
 | 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | open | |
 | 90 | There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA … | open | |
 | 91 | The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in … | part | Trees lean, break, fall, go flat; the same numbers as the old code (test_plants.gd). The vehicles call it: module `vehicles`. |
 | 92 | The zombie siege: waves come out of the fields to the houses of the site, many bodies (thin, fat, torn), … | open | |
 | 93 | Quests, events and talks with the people of the yard that a language model writes, played by the server … | open | |
-| 94 | The languages English, Latvian and Russian, English first. The choice of the language is the first page, … | open | |
-| 95 | A player has a name and a code word; the browser remembers the sign-in (section 2ad). | open | |
+| 94 | The languages English, Latvian and Russian, English first. The choice of the language is the first page, … | done | The first page, 716 texts in each language equal to the old game: changelog/2026-12-26-interface.md. |
+| 95 | A player has a name and a code word; the browser remembers the sign-in (section 2ad). | part | Code word and sign-in after a reload in the web build: changelog/2026-12-26-interface.md. A wrong code word was not tried in the browser. |

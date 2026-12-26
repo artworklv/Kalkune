@@ -10,6 +10,18 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 
 Files="*res://core/files.gd"
 
+[audio]
+
+; the mixer of the engine, not the samples of the browser: buses, effects and the filter behind a wall need it
+general/default_playback_type.web=0
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
 [input]
 
 forward={

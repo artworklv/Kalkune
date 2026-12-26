@@ -47,6 +47,10 @@ func _load(path: String, how := RAW) -> PackedByteArray:
 		if not FileAccess.file_exists(local):
 			push_error("files: no %s (tools/models.mjs pull)" % local)
 		return FileAccess.get_file_as_bytes(local)
+	return await _wait_for(func(done: JavaScriptObject) -> void: JavaScriptBridge.get_interface("kalkune").load(path, how, done))
+
+
+func _wait_for(start: Callable) -> PackedByteArray:
 	_next += 1
 	var id := _next
 	_callbacks[id] = JavaScriptBridge.create_callback(func(args: Array) -> void:
@@ -56,13 +60,41 @@ func _load(path: String, how := RAW) -> PackedByteArray:
 		else:
 			bytes = JavaScriptBridge.js_buffer_to_packed_byte_array(args[0])
 		_arrived.emit.call_deferred(id, bytes))
-	JavaScriptBridge.get_interface("kalkune").load(path, how, _callbacks[id])
+	start.call(_callbacks[id])
 	while true:
 		var got: Array = await _arrived
 		if got[0] == id:
 			_callbacks.erase(id)
 			return got[1]
 	return PackedByteArray()
+
+
+## The answer of a worker file with its own state (loader.js `call`); empty after a fault and outside of a page.
+func ask(worker: String, message: Dictionary) -> PackedByteArray:
+	if not OS.has_feature("web"):
+		return PackedByteArray()
+	return await _wait_for(func(done: JavaScriptObject) -> void:
+		JavaScriptBridge.get_interface("kalkune").task(worker, JSON.stringify(message), done))
+
+
+## A mono sound of an Ogg file; null after a fault. `loops` = it goes on from its start.
+func sound(path: String, loops: bool) -> AudioStream:
+	if not OS.has_feature("web"):
+		var file := AudioStreamOggVorbis.load_from_buffer(await fetch(path))
+		if file:
+			file.loop = loops
+		return file
+	var samples := await _wait_for(func(done: JavaScriptObject) -> void: JavaScriptBridge.get_interface("kalkune").sound(path, done))
+	if samples.is_empty():
+		return null
+	var out := AudioStreamWAV.new()
+	out.format = AudioStreamWAV.FORMAT_16_BITS
+	out.mix_rate = 44100
+	out.data = samples
+	if loops:
+		out.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		out.loop_end = samples.size() / 2
+	return out
 
 
 func json(path: String) -> Variant:

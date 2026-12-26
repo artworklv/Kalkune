@@ -239,6 +239,26 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     for (const [p, m, mat, pane] of d.parts) batch(`D${d.house}_${d.section}`, 'part', mat, { house: d.house }).add(p, m, [i + 1, lid ? 1 : 0, pane + 1], vertexCode(houses[d.house].key === 'G' ? 0 : 2));
   }
 
+  // the floor finishes (parquet, linoleum, tile, grating) are not in the collision: the steps need them (game/audio/floors.gd)
+  const floors = [];
+  const finish = (p, m, mat) => {
+    if (/^k16_furn_(?!carpet)/.test(materials[mat].name)) return;      // the top of a table is no floor; a carpet is
+    for (let t = 0; t < p.idx.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => { const v = 3 * p.idx[t + k]; return place(m, p.pos[v], p.pos[v + 1], p.pos[v + 2]); });
+      const x = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), y = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), z = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const n = Math.hypot(x, y, z);
+      if (n > 0.02 && -y / n > 0.9) floors.push([...a, ...b, ...c, materials[mat].surface]);
+    }
+  };
+  for (const [f, file] of files.entries()) {
+    const visit = (i, up) => {
+      const n = file.doc.nodes[i], m = multiply(up, matrixOf(n));
+      if (n.mesh !== undefined) for (const p of file.doc.meshes[n.mesh].primitives) finish(file.primitive(p), m, indexOf[f][p.material]);
+      for (const c of n.children ?? []) visit(c, m);
+    };
+    for (const root of file.doc.scenes[file.doc.scene ?? 0].nodes) if (file.doc.nodes[root].name?.startsWith('deco__')) visit(root, IDENTITY);
+  }
+
   const divide = (list) => {
     if (list.length <= MOST) return [list];
     // at the middle of the longer side of the ground
@@ -269,6 +289,6 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     materials, images, classes: CLASSES,
     lawn: [...[...lawn].map(([mat, list]) => ({ material: materials[mat].name, faces: facesOf(list), colors: colorsOf(list) })), { block: true, faces: facesOf(block) }],
     batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
-    doors: doors.map(({ parts, node, ...d }) => d), collision,
+    doors: doors.map(({ parts, node, ...d }) => d), collision, floors: pack.add(new Float32Array(floors.flat())),
   });
 }
