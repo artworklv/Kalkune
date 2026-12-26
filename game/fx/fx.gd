@@ -237,6 +237,9 @@ func _hole(at: Vector3, normal: Vector3, surface: String, k: float, along: Vecto
 func impact(at: Vector3, normal: Vector3, surface: String, _w := 0, way := Vector3.ZERO, thing: Node3D = null) -> void:
 	if marks == null:
 		return
+	if surface == "glass":        # a pane of the streets breaks: nothing is left that could have a hole
+		particles({"n": 26, "p": at, "v": normal * 1.5, "spread": 2.2, "tile": SHARD, "color": 0xdfe9e6, "size": 0.05, "life": 1.2, "gravity": 1.0, "drag": 0.4, "spin": 12.0, "hold": true})
+		return
 	if way == Vector3.ZERO:
 		way = -normal
 	_hole(at, normal, surface, 1.0, Vector3.ZERO, 1.0, thing)

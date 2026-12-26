@@ -804,7 +804,7 @@ func break_on_way(b: Shots.Bullet, from: Vector3, to: Vector3, way: Vector3) -> 
 		b.broken.l = (b.broken.l + out.l).slice(0, 4)       # as the server takes them
 		b.broken.m = (b.broken.m + out.m).slice(0, 2)
 	var territory := world.module(&"territory")
-	if territory and territory.has_method("shot"):
+	if territory:
 		var out: Dictionary = territory.shot(from, to, b.e.dmg)
 		b.broken.th.append_array(out.get("th", []))
 		b.town.g.append_array(out.get("g", []))
@@ -833,7 +833,7 @@ func landed(b: Shots.Bullet, end: Dictionary) -> void:
 		var zombies := world.module(&"zombies")
 		ev.z = zombies.shot(target, end.way, Arsenal.guns[b.w].id) if zombies.has_method("shot") else [target.id, target.part]
 	var territory := world.module(&"territory")
-	if end.hit and target.is_empty() and end.hit.thing >= 0 and territory.has_method("thing_strength"):
+	if end.hit and target.is_empty() and end.hit.thing >= 0:
 		var strength: float = territory.thing_strength(end.hit.thing)
 		if strength > 0.0 and not b.broken.th.any(func(x: Array) -> bool: return int(x[0]) == end.hit.thing):
 			b.broken.th.append([end.hit.thing, strength])
@@ -862,7 +862,7 @@ func _struck(target: Dictionary, way: Vector3, w: int) -> void:
 ## The mark of a bullet on the surface `hit`, or the splash where it went into water.
 func _mark(hit: Dictionary, at: Vector3, from: Vector3, way: Vector3, w: int) -> void:
 	var territory := world.module(&"territory")
-	var deep: float = territory.water_depth(at) if territory and territory.has_method("water_depth") else 0.0
+	var deep: float = territory.water_depth(at) if territory else 0.0
 	if deep > 0.1:
 		sound(&"play", ["bullet_water", at - way * minf(from.distance_to(at), deep / maxf(0.05, -way.y))])
 	if hit.is_empty():
@@ -895,7 +895,7 @@ func break_glass(from: Vector3, to: Vector3, way: Vector3) -> bool:
 			tell({"t": "smash", "g": [pane.index]})
 			return true
 	var territory := world.module(&"territory")
-	if territory and territory.has_method("glass_between") and territory.glass_between(from, to):
+	if territory and territory.glass_between(from, to):
 		_send_broken(territory.shot(from, to, 1.0))
 		return true
 	return false
@@ -1297,15 +1297,22 @@ func _panes(at: Vector3, radius: float) -> Array:
 
 
 ## The lamps and meters of the site that an own blast breaks; the parts of the detailed houses go to the server at once.
-func _break_round(at: Vector3, radius: float, hole: float) -> Dictionary:
+func _break_round(at: Vector3, radius: float, hole: float, mine := true) -> Dictionary:
 	var territory := world.module(&"territory")
-	if territory and territory.has_method("blast"):
-		_send_broken(territory.blast(at, radius, true, hole))
+	if territory:
+		_send_broken(territory.blast(at, radius, mine, hole))
 	var lamps := world.module(&"lamps")
 	return lamps.blast(at, radius, hole) if lamps and lamps.has_method("blast") else {"l": [], "m": []}
 
 
 # ---------------------------------------------------------------- blasts
+
+## The fences, posts and signs of the streets near a blast of somebody else.
+func _fell_things(at: Vector3, radius: float) -> void:
+	var territory := world.module(&"territory")
+	if territory:
+		territory.blast(at, radius, false)
+
 
 ## The own rocket explodes at `at`: this page tells who and what is in sight.
 func rocket_ends(rid: int, at: Vector3, way: Vector3) -> void:
@@ -1323,7 +1330,7 @@ func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 	var hit := trace.reach(at - way * 0.3, way, 0.8)       # what stood there before the blast
 	var hole: float = ev.hole
 	var territory := world.module(&"territory")
-	if ev.get("town", false) and not (territory and territory.has_method("add_hole") and territory.add_hole(at, hole)):
+	if ev.get("town", false) and not (territory and territory.add_hole(at, hole)):
 		hole = 0.0
 	var jet := way if kind == "heat" else Vector3.ZERO
 	var destruction := world.module(&"destruction")
@@ -1478,6 +1485,8 @@ func _on_event(ev: Dictionary) -> void:
 			var mine: bool = rockets.flying.has(int(ev.rid)) and rockets.flying[int(ev.rid)].own
 			var way := rockets.remove(int(ev.rid))
 			_blast(ev, "heat", way, mine)
+			if not mine:        # the own page did it before it told the blast
+				_fell_things(vec(ev.p), rockets.rule.radius)
 			_break_list(ev, vec(ev.p))
 		"charge":
 			charges.add(ev)
@@ -1492,7 +1501,7 @@ func _on_event(ev: Dictionary) -> void:
 			_blast(ev, "c4", charges.remove(int(ev.id)), mine)
 			# the server keeps no list of what C4 breaks: each page breaks it
 			var at := vec(ev.p)
-			var broke := _break_round(at, Arsenal.guns[Arsenal.C4].range, _charge_rule.hole)
+			var broke := _break_round(at, Arsenal.guns[Arsenal.C4].range, _charge_rule.hole, mine)
 			_break_list({"g": _panes(at, _charge_rule.hole), "l": broke.l, "m": broke.m}, at)
 		"defused":
 			var c: Charges.Charge = charges.all.get(int(ev.id))
@@ -1622,6 +1631,8 @@ func _on_grenade_end(ev: Dictionary) -> void:
 	if int(ev.k) == Grenades.SMOKE:
 		return
 	_break_list(ev, p)
+	if int(ev.by) != my_id():
+		_fell_things(p, 3.0)
 	for title: StringName in [&"plants", &"vehicles", &"zombies"]:
 		var module := world.module(title)
 		if module and module.has_method("blast"):
