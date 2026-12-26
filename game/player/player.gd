@@ -63,6 +63,8 @@ var crouched := false
 var prone := false
 var on_ladder := false
 var active := false
+## Who takes the mouse now (the world map): the view stands while this is not empty.
+var blind: Dictionary[StringName, bool] = {}
 var on_floor := false
 var flies := false           ## a spectator
 var peek := 0.0              ## round a corner: −1 = left .. 1 = right
@@ -78,6 +80,7 @@ var seat: Object             ## who moves him and his view in place of this scri
 var keys: Dictionary[StringName, bool] = {}
 
 var _eye := STAND_H - EYE_DROP
+var _stay_down := false      ## the option crouchToggle: he stays down until the next press
 var _air := 0.0
 var _vault := {}
 var _mount := {}
@@ -205,10 +208,12 @@ func aimed_door() -> int:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and blind.is_empty():
 		if not _of_weapons(&"wheel_open", false) and not _of_weapons(&"page_open", false):
-			var by: float = _of_weapons(&"sensitivity", 1.0)
-			look(-event.relative.x * 0.0022 * by, -event.relative.y * 0.0022 * by)
+			var opts := Options.opts
+			var by: float = 0.0022 * _of_weapons(&"sensitivity", opts.sens / 100.0)      # the guns count with the options themselves
+			var way: Vector2 = event.screen_relative / DisplayServer.screen_get_scale()      # the picture of the canvas has another scale
+			look(-way.x * by, way.y * (by if opts.invertY else -by))
 	if event.is_echo() or seat or _of_weapons(&"page_open", false):
 		return
 	if _mount:
@@ -221,6 +226,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		start_mount()
 	if event.is_action_pressed("jump") and start_vault():
 		return
+	if Options.opts.crouchToggle and not prone and event.is_action_pressed("crouch"):
+		_stay_down = not _stay_down
+	elif event.is_action_pressed("jump") or event.is_action_pressed("sprint"):
+		_stay_down = false      # a jump or a run stands him up
 	if event.is_action_pressed("prone"):
 		toggle_prone()
 	elif prone and (event.is_action_pressed("jump") or event.is_action_pressed("crouch")):
@@ -555,10 +564,11 @@ func _controls(delta: float, ladder: Dictionary, wade: float) -> void:
 		get_up()
 	if prone:
 		return
-	if _held("crouch") and not crouched:
+	var down := _stay_down if active and Options.opts.crouchToggle else _held("crouch")
+	if down and not crouched:
 		crouched = true
 		_set_height(CROUCH_H)
-	elif crouched and not _held("crouch") and _free(STAND_H):
+	elif crouched and not down and _free(STAND_H):
 		crouched = false
 		_set_height(STAND_H)
 

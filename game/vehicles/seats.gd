@@ -24,10 +24,6 @@ const SIGHT_ZOOM: Array[float] = [1.3, 4.0]     ## the 1PZ-2: wide and near
 const CHASE := 10.5                        ## m: the camera behind the hull of a BTR
 const CHASE_UP := 3.3
 const SEAT_NAMES: Array[Array] = [["seat.0", "seat.1", "seat.2", "seat.3", "seat.4"], ["seat.0", "btr.commander", "btr.gunner", "btr.troop1", "btr.troop2", "btr.troop3", "btr.troop4", "btr.troop5"]]
-const SEAT_WORDS: Array[Array] = [["Driver", "Front right", "Rear left", "Rear middle", "Rear right"], ["Driver", "Commander", "Gunner", "Troops 1", "Troops 2", "Troops 3", "Troops 4", "Troops 5"]]
-## The keys, where the module `menu` did not make the actions.
-const KEYS: Dictionary[StringName, Key] = {&"brake": KEY_SPACE, &"handbrake": KEY_SHIFT, &"camera": KEY_V, &"lean": KEY_Q, &"lights": KEY_L, &"horn": KEY_H, &"vehicle_gun": KEY_X, &"reload": KEY_R}
-const BUTTONS: Dictionary[StringName, MouseButton] = {&"fire": MOUSE_BUTTON_LEFT, &"aim": MOUSE_BUTTON_RIGHT, &"wheel": MOUSE_BUTTON_MIDDLE}
 
 var vehicles: Node
 var player: Player
@@ -67,18 +63,7 @@ func _init(module: Node) -> void:
 	player = module.world.player
 	name = "seats"
 	process_priority = -4                     # after the view of the player, before the gun in his hands
-	for action in KEYS:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			var key := InputEventKey.new()
-			key.physical_keycode = KEYS[action]
-			InputMap.action_add_event(action, key)
-	for action in BUTTONS:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			var button := InputEventMouseButton.new()
-			button.button_index = BUTTONS[action]
-			InputMap.action_add_event(action, button)
+	Binds.apply()                             # the keys are there before the menu
 	var layer := CanvasLayer.new()
 	layer.add_child(wheel)
 	add_child(layer)
@@ -237,7 +222,7 @@ func open_wheel(c: int) -> void:
 		wheel_of = c
 		var names: Array[String] = []
 		for i in to.seats.size():
-			names.append(vehicles.text(SEAT_NAMES[to.kind.id][i], SEAT_WORDS[to.kind.id][i]))
+			names.append(I18n.text(SEAT_NAMES[to.kind.id][i]))
 		wheel.show_for(names, _sitters(to), to.kind.id, maxi(0, to.seats.find(0)))
 		vehicles.sound("ui_click")
 

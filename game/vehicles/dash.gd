@@ -38,7 +38,6 @@ var page: Page
 var rects: Dictionary
 var face: Array
 var state := {}
-var texts: Callable
 
 
 ## The instruments of one car.
@@ -98,8 +97,8 @@ static func turn(part: float) -> float:
 	return (2.0 * clampf(part, 0.0, 1.0) - 1.0) * SWEEP
 
 
-## Makes the pictures. `home` holds the viewports; `text` = the texts of the page by their keys.
-static func paint(home: Node, models: VehicleModels, text: Callable) -> void:
+## Makes the pictures. `home` holds the viewports.
+static func paint(home: Node, models: VehicleModels) -> void:
 	var ports: Array[SubViewport] = []
 	for p: Page in [Page.DAY, Page.NIGHT, Page.LIVE]:
 		var port := SubViewport.new()
@@ -112,7 +111,6 @@ static func paint(home: Node, models: VehicleModels, text: Callable) -> void:
 		sheet.page = p
 		sheet.rects = models.dash_extras.rects
 		sheet.face = models.dash_extras.face
-		sheet.texts = text
 		sheet.size = port.size
 		port.add_child(sheet)
 		home.add_child(port)
@@ -231,8 +229,8 @@ func _scales(tint: Color, only := false) -> void:
 				else:
 					_write(str(roundi(v / 1000.0)), at + way * r * 0.66, 62, red if v > RPM_RED else pale)
 		if side > 0.0:
-			_write(texts.call("dash.kmh", "km/h"), at + Vector2(0, r * 0.64), 30, pale)
-			_write(texts.call("dash.maker", "AZLK"), at + Vector2(0, r * 0.84), 17, DIM * tint)
+			_write(I18n.text("dash.kmh"), at + Vector2(0, r * 0.64), 30, pale)
+			_write(I18n.text("dash.maker"), at + Vector2(0, r * 0.84), 17, DIM * tint)
 			if not only:
 				_box(Rect2(at + Vector2(-72, r * 0.30), Vector2(144, 36)), Color("0b0b0b"), DIM, 4, 2)
 			for i in 6:
@@ -240,10 +238,10 @@ func _scales(tint: Color, only := false) -> void:
 					_box(Rect2(at + Vector2(-69 + 23.3 * i, r * 0.30 + 3), Vector2(21, 30)), PALE if i == 5 else Color("151515"), Color.TRANSPARENT, 2)
 				_write("068836"[i], at + Vector2(-58.5 + 23.3 * i, r * 0.30 + 19), 25, Color("151515") if i == 5 and not only else pale)
 		else:
-			_write(texts.call("dash.rpm", "rpm"), at + Vector2(0, r * 0.30), 30, pale)
+			_write(I18n.text("dash.rpm"), at + Vector2(0, r * 0.30), 30, pale)
 			_write("×1000", at + Vector2(0, r * 0.46), 28, pale)
 			# fuel and temperature: the two sectors of the real dial, small
-			for g: Array in [[-1.0, texts.call("dash.fuel", "FUEL"), "0", "1", 0.72], [1.0, "t°", "50", "110", 0.48]]:
+			for g: Array in [[-1.0, I18n.text("dash.fuel"), "0", "1", 0.72], [1.0, "t°", "50", "110", 0.48]]:
 				var x: float = g[0] * r * 0.24
 				var w := r * 0.36
 				var y := r * 0.80
@@ -329,8 +327,8 @@ func _lamps() -> void:
 	var dark: bool = state.night
 	draw_rect(Rect2(Vector2.ZERO, size), Color("050505") if dark else Color("1a1b1a"))
 	var list: Array[Array] = [
-		[state.lights, GREEN, texts.call("dash.lights", "LIGHT"), 38], [state.reverse, Color("c9c9bf"), "R", 50], [state.brake, RED, "( ! )", 50],
-		[state.lights, Color("2c7be0"), "≡D", 50], [state.off, RED, texts.call("dash.oil", "OIL"), 32], [state.off, RED, "− +", 52]]
+		[state.lights, GREEN, I18n.text("dash.lights"), 38], [state.reverse, Color("c9c9bf"), "R", 50], [state.brake, RED, "( ! )", 50],
+		[state.lights, Color("2c7be0"), "≡D", 50], [state.off, RED, I18n.text("dash.oil"), 32], [state.off, RED, "− +", 52]]
 	for i in 6:
 		var r := Rect2(14 + i % 3 * 164, 22 + i / 3 * 100, 156, 84)
 		_box(r, list[i][1] if list[i][0] else Color("0c0d0c"), Color("303230"), 8, 4)

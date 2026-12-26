@@ -60,7 +60,11 @@ func setup(game: World) -> void:
 		push_error("vehicles: car.glb did not load")
 		return
 	if DisplayServer.get_name() != "headless":
-		Dash.paint(self, models, text)
+		Dash.paint(self, models)
+		world.built.connect(func() -> void:
+			var menu := world.module(&"menu")
+			if menu:
+				menu.language_changed.connect(Dash.repaint.bind(self)), CONNECT_ONE_SHOT)
 	marks = TyreMarks.new(world, water_depth)
 	add_child(marks)
 	seats = VehicleSeats.new(self)
@@ -266,7 +270,7 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 		out.parts = [{"icon": "car", "cls": "over"}, {"icon": "boom", "cls": "bad"}, str(ceili(h.boom))]
 	elif v.st == 0:
 		out.parts = [{"icon": picture}]
-		out.text = text("btr.enter" if v.kind.armour else "car.enter", "get in")
+		out.text = I18n.text("btr.enter" if v.kind.armour else "car.enter")
 	elif v.st == 1:
 		out.parts = [{"icon": picture}, {"icon": "fire2", "cls": "bad"}]
 	else:
@@ -292,11 +296,6 @@ func flash(at: Vector3, kind_: String, also: Array = []) -> Object:
 		if module and module.has_method("flash"):
 			return module.flash(at, kind_, 1.0, also)
 	return null
-
-
-func text(key: String, usual := "") -> String:
-	var menu := world.module(&"menu") if world else null
-	return menu.text(key) if menu else usual
 
 
 ## Below the crosshair; the parts are those of `hud.note`.
