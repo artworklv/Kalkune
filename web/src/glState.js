@@ -1,0 +1,44 @@
+// The engine binds each texture of a material again for each draw call: 12 700 calls in a frame of the yard, and the browser
+// checks each of them. Here only a call that changes something goes on. The engine also asks for 2 states in each frame, and
+// such a question waits until the graphics process has done all calls before it: the answer is known here.
+const TEXTURE = 0x84C0, SCISSOR = 0x0C11, FRAMEBUFFER = 0x8D40, DRAW = 0x8CA9, BOUND = 0x8CA6;
+
+/** Puts the filter into the WebGL functions of `P` (WebGL2RenderingContext.prototype) for the first context that uses them. */
+export function install(P) {
+  const gl = {}, units = [];
+  let unit = 0, real = 0, scissor = false, target = null, home = null;
+  // the page has one context for the game; another one (a small canvas of a tool) goes past this filter
+  const mine = (c) => (home ??= c) === c;
+  const wrap = (name, make) => { gl[name] = P[name]; if (gl[name]) P[name] = make(gl[name]); };
+  const reach = (c) => { if (unit !== real) { gl.activeTexture.call(c, TEXTURE + unit); real = unit; } };
+
+  wrap('activeTexture', (f) => function (at) { if (mine(this)) unit = at - TEXTURE; else f.call(this, at); });
+  wrap('bindTexture', (f) => function (kind, texture) {
+    if (!mine(this)) return f.call(this, kind, texture);
+    const now = units[unit] ??= new Map();
+    texture ??= null;
+    if (now.get(kind) === texture) return;
+    reach(this);
+    f.call(this, kind, texture);
+    now.set(kind, texture);
+  });
+  for (const name of Object.getOwnPropertyNames(P)) {
+    if (!/^(tex(Image|SubImage|Storage|Parameter)|compressedTex|copyTex|generateMipmap|getTexParameter)/.test(name)) continue;
+    wrap(name, (f) => function (...a) { if (mine(this)) reach(this); return f.apply(this, a); });
+  }
+  wrap('deleteTexture', (f) => function (texture) {
+    if (mine(this)) for (const now of units) if (now) for (const [kind, t] of now) if (t === texture) now.set(kind, null);
+    f.call(this, texture);
+  });
+  wrap('enable', (f) => function (what) { if (what === SCISSOR && mine(this)) scissor = true; f.call(this, what); });
+  wrap('disable', (f) => function (what) { if (what === SCISSOR && mine(this)) scissor = false; f.call(this, what); });
+  wrap('bindFramebuffer', (f) => function (at, buffer) { if ((at === FRAMEBUFFER || at === DRAW) && mine(this)) target = buffer ?? null; f.call(this, at, buffer); });
+  wrap('deleteFramebuffer', (f) => function (buffer) { if (buffer === target && mine(this)) target = null; f.call(this, buffer); });
+  wrap('getParameter', (f) => function (what) {
+    if (mine(this)) {
+      if (what === SCISSOR) return scissor;
+      if (what === BOUND) return target;
+    }
+    return f.call(this, what);
+  });
+}

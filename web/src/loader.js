@@ -4,6 +4,7 @@
 // page itself; `lost` and `reload` stand there when the graphics card restarted, because the engine cannot draw then.
 // Of game/territory/files.gd: `kalkune.tile(name, done)` gives a number for `kalkune.drop(number)`.
 // The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
+import { install as filter } from './glState.js';
 import { install } from './shaders.js';
 
 const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2, SOUND_HZ = 44100;
@@ -43,6 +44,8 @@ window.addEventListener('webglcontextlost', (e) => {
 const lock = Element.prototype.requestPointerLock;
 Element.prototype.requestPointerLock = function (...how) { return lock.apply(this, how)?.catch(() => {}); };
 
+// before the queue: it uses the functions that it finds
+if (window.WebGL2RenderingContext) filter(WebGL2RenderingContext.prototype);
 const programs = window.WebGL2RenderingContext && install(WebGL2RenderingContext.prototype);
 
 window.kalkune = {

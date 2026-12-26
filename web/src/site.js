@@ -66,6 +66,33 @@ const BLOCK = /^(solid|deco)__(?!T1).*_site$|^solid__K0_curbs$|^solid__(T1_G0|T2
 // The collision is in bodies of this size (m), so that a hole or a crater makes only few of them new.
 const BODY = [8, 3, 8], GROUND_BODY = [16, 1000, 16], WHOLE_BODY = [32, 1000, 32], MOST = 9 * 1500;      // numbers of a body: more are divided
 
+/** One mesh for the shadows of all opaque materials of a section: a light draws it in one call in place of 10. */
+function casters(batches, materials, pack) {
+  const groups = new Map();
+  for (const { batch, section, kind, house = -1, material } of batches) {
+    const m = materials[material];
+    if (kind === 'prop' || m.alpha !== 'OPAQUE') continue;
+    const key = `${section}|${kind}|${house}|${!!m.both}`;
+    if (!groups.has(key)) groups.set(key, { section, kind, house, both: !!m.both, list: [] });
+    groups.get(key).list.push(batch.made);
+  }
+  return [...groups.values()].map(({ list, ...rest }) => {
+    const join = (k) => {
+      const all = new Float32Array(list.reduce((n, b) => n + b[k].length, 0));
+      let at = 0;
+      for (const b of list) { all.set(b[k], at); at += b[k].length; }
+      return pack.add(all);
+    };
+    const idx = new Uint32Array(list.reduce((n, b) => n + b.idx.length, 0));
+    let at = 0, first = 0;
+    for (const b of list) {
+      for (const i of b.idx) idx[at++] = i + first;
+      first += b.pos.length / 3;
+    }
+    return { ...rest, pos: join('pos'), nor: join('nor'), cut: join('cut'), idx: pack.add(idx), ...(list[0].part && { part: join('part') }) };
+  });
+}
+
 /** The vertices of one mesh of the result; it grows. `code` = how holes cut a vertex (destruction/plans.js `vertexCode`): a number, or one for each vertex. */
 class Batch {
   constructor() { this.list = []; this.n = 0; this.i = 0; }
@@ -92,6 +119,7 @@ class Batch {
       v += count;
       t += p.idx.length;
     }
+    this.made = { pos, nor, idx, cut, part: parts };
     const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx), cut: pack.add(cut) };
     if (col) out.col = pack.add(col);
     if (parts) out.part = pack.add(parts);
@@ -289,6 +317,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     materials, images, classes: CLASSES,
     lawn: [...[...lawn].map(([mat, list]) => ({ material: materials[mat].name, faces: facesOf(list), colors: colorsOf(list) })), { block: true, faces: facesOf(block) }],
     batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
+    casters: casters([...batches.values()], materials, pack),
     doors: doors.map(({ parts, node, ...d }) => d), collision, floors: pack.add(new Float32Array(floors.flat())),
   });
 }
