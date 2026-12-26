@@ -1,6 +1,7 @@
 // Downloads a model and makes it readable for Godot, away from the thread of the game.
 import { buildBody } from './body.js';
 import { flattenGlb } from './flattenGlb.js';
+import { createDestruction } from './destruction/index.js';
 import { buildSite } from './site.js';
 import { unpackGlb } from './unpackGlb.js';
 import { buildRig } from './zombieRig.js';
@@ -11,6 +12,8 @@ const get = async (url) => {
   return res;
 };
 const buffer = async (url) => (await get(url)).arrayBuffer();
+let site = null;      // what the destruction needs of the site
+let destruction = null;
 const MAKE = {
   flat: async (url) => flattenGlb(await buffer(url)),
   scene: async (url) => unpackGlb(await buffer(url)),
@@ -24,13 +27,15 @@ const MAKE = {
   // `url` = the directory of the models
   site: async (url) => {
     const [k16, kvartal, meta, kv] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), get(`${url}/k16_meta.json`), get(`${url}/kvartal.json`)]);
-    return buildSite(k16, kvartal, await meta.json(), await kv.json());
+    const [m, q] = [await meta.json(), await kv.json()];
+    return buildSite(k16, kvartal, m, q, (bodies) => { site = [m, q, bodies]; });
   },
 };
 
-self.onmessage = async ({ data: { id, url, how } }) => {
+self.onmessage = async ({ data: { id, url, how, ask } }) => {
   try {
-    const bytes = await MAKE[how](url);
+    if (ask) destruction ??= createDestruction(...site);
+    const bytes = ask ? destruction.ask(JSON.parse(ask)) : await MAKE[how](url);
     self.postMessage({ id, bytes }, [bytes]);
   } catch (e) {
     self.postMessage({ id, error: String(e?.message ?? e) });
