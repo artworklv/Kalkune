@@ -1,6 +1,6 @@
 # The territory: the whole map outside the site
 
-Date: 2026-12-26. Pull request: PRLINK.
+Date: 2026-12-26. Pull request: [#10](https://github.com/edgarMeinart/Kalkune/pull/10).
 
 ## What changes
 
@@ -31,7 +31,7 @@ Date: 2026-12-26. Pull request: PRLINK.
 
 ## Checks
 
-- `tools/check.sh`: CHECKS.
+- `tools/check.sh`: 27 tests of the worker, 352 checks in Godot, all pass. `test_territory.gd` plays it: the player walks out of the yard, opens a door and goes in, turns a switch, breaks a pane and a lamp, a hole opens a wall and the server mends it, a car fells a fence, a gate opens, the Laucesa is wet at the mill.
 - `tools/tour.mjs` in the web build (Chromium, 1280 × 720, RTX 4060, tiles from a copy on this machine): 370 of 370 tiles loaded; each interior loaded (691 of 691, in 580 houses); a player fell on up to 5 points of each tile: 1,764 falls ended on the ground, 64 in a water, 0 went through. 0 lines in the console.
 - All files of the index were built once by the worker in Bun: 370 tiles, 319 detail files, 173 water files, 691 interiors, no fault.
 - Real keys in the web build: the player goes to house 4891, key E opens the door, he walks in.
