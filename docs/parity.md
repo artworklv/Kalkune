@@ -39,7 +39,7 @@ number, as in the source.
 | 29 | The roads of the site go as the geo data and the satellite image show them. | open | |
 | 30 | The ground of the site has its real relief, and each house stands at its real height on it (section 2d). | open | |
 | 31 | Houses 18 and 20 break as house 16: wall holes, craters (section 2e). | done | changelog/2026-12-26-holes.md: both houses in the web build, 6000 points of each house as in the old game. |
-| 32 | Houses 18 and 20 have lamps, wall switches and panels as house 16 (section 2e). | done | Lamps, switches, panels of houses 18 and 20: test_lamps.gd counts and lights them; changelog/2026-12-26-environment.md |
+| 32 | Houses 18 and 20 have lamps, wall switches and panels as house 16 (section 2e). | part | Lamps, switches and panels of houses 18 and 20: test_lamps.gd counts and lights them (changelog/2026-12-26-environment.md). Not looked at in the web build. |
 | 33 | Each window of a room and of a kitchen has Soviet-style curtains. A player aims at a curtain and presses E to … | done | 1090 curtains, key E in the web build: changelog/2026-12-26-environment.md |
 | 34 | House 14 (Kalkūnes iela 14) stands on the site, at the place of the house with this address. The owner's … | open | |
 | 34a | House 14 looks like the street photos (Google Street View, April 2024 and June 2026; owner instruction of … | open | |
@@ -86,7 +86,7 @@ number, as in the source.
 | 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | part | Pages, keys and HUD states beside the old game: changelog/2026-12-26-interface.md. The page of the weapons comes with `weapons`. |
 | 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | part | The jump, the sill and the glass that stops, breaks and mends: test_movement.gd, test_destruction.gd (changelog/2026-12-26-holes.md). The gun on the sill: module `weapons`. |
 | 77 | The death (owner, 2026-12-23): as in GTA V, the camera goes up from the body and flies to the place of the … | done | The flight in the web build: changelog/2026-12-26-players.md |
-| 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | done | `choose` runs the clock forward in 3.5 to 7 s with racing clouds (test_environment.gd): changelog/2026-12-26-environment.md. The page of the menu: module `menu`. |
+| 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | part | The clock runs forward in 3.5 to 7 s with racing clouds: test_environment.gd. Not yet played from the page of the menu in the web build. |
 | 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | part | All clips of the old game play for the others: changelog/2026-12-26-players.md, test_players.gd. The first-person clips are module `weapons`. |
 | 80 | The loading (owner, 2026-12-24): it must be short and must not stop the tab. The textures are pixelated near … | part | The bar and the button Start: changelog/2026-12-26-interface.md. The load time of the whole game is not measured yet. |
 | 81 | The city on the other bank (owner, 2026-12-24): where a wood stood beyond the Daugava, Daugavpils is visible … | done | The city by day and at night, with its lights in the river: changelog/2026-12-26-territory.md. |
