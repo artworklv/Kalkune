@@ -48,7 +48,7 @@ number, as in the source.
 | 37 | House 14 has lamps, curtains and destruction in its flats, as the other houses (sections 2e and 2f). | part | Destruction: changelog/2026-12-26-holes.md. Lamps and curtains: module `lamps`. |
 | 38 | The water tower of Randene (the owner's package `data/randene/`, real place 55.847499, 26.481990) stands on … | open | |
 | 39 | The road to the water tower goes from the existing roads as the map shows it. It is a dirt road with a dirt … | open | |
-| 40 | The water tower can be destroyed (holes). It has a vertical ladder inside. | done | Holes: changelog/2026-12-26-holes.md. The ladder past a hole: test_destruction.gd. |
+| 40 | The water tower can be destroyed (holes). It has a vertical ladder inside. | part | Holes in the web build: changelog/2026-12-26-holes.md. The ladder past a hole is proven only by test_destruction.gd, not yet in the web build. |
 | 41 | A mobile mast stands on the top of the water tower, as on the owner's photo (`blender/ref/randene/mast.png`). … | open | |
 | 42 | At the foot of the water tower stands a booth as on the owner's photo … | open | |
 | 43 | House 22 (Kalkūnes iela 22, real place 55.847010, 26.484361) is made from the owner's package `data/k22/` … | open | |
@@ -94,7 +94,7 @@ number, as in the source.
 | 83 | No square patch on the ground that looks like a puddle (owner, 2026-12-24). | open | |
 | 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | part | Keys Q and X, a wall stops the head: test_movement.gd; the bodies of the others lean: changelog/2026-12-26-players.md |
 | 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | open | |
-| 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | done | 7 kinds of ground (test), earth, asphalt, sand and a pit in the web build: changelog/2026-12-26-holes.md. The particles: module `fx`. |
+| 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | part | Earth, asphalt, sand and a pit in the web build: changelog/2026-12-26-holes.md. Sett, paver, concrete and gravel: only the test. The particles wait for module `fx`. |
 | 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | open | |
 | 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |
 | 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | open | |
