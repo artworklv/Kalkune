@@ -129,8 +129,7 @@ func send(ev: Dictionary) -> void:
 				_loading = {"w": ev.w, "at": now + RELOAD_SLACK * _stats(ev.w).reload}
 		"boom":
 			if _rockets.erase(ev.id):
-				var hole := _wall_near(ev.p, Ballistics.ROCKET.hole)
-				event.emit({"t": "boom", "rid": ev.id, "p": ev.p, "hole": hole, "crater": _crater(ev.p, Ballistics.ROCKET.hole), "g": ev.g, "l": ev.l, "m": ev.m})
+				event.emit({"t": "boom", "rid": ev.id, "p": ev.p, "crater": _crater(ev.p, Ballistics.ROCKET.hole), "g": ev.g, "l": ev.l, "m": ev.m}.merged(_walls(ev.p, Ballistics.ROCKET.hole)))
 				_blast(ev.p, ev.v, Arsenal.guns[Arsenal.RPG].dmg, Ballistics.ROCKET.radius, Arsenal.RPG)
 		"plant":
 			if _can_use(Arsenal.C4):
@@ -238,13 +237,21 @@ func _explode(id: int) -> void:
 	var p: Array = charges[id].p
 	charges.erase(id)
 	var at := Vector3(p[0], p[1], p[2])
-	event.emit({"t": "blast", "id": id, "p": p, "hole": _wall_near(p, Ballistics.CHARGE.hole), "crater": _crater(p, Ballistics.CHARGE.hole)})
+	event.emit({"t": "blast", "id": id, "p": p, "crater": _crater(p, Ballistics.CHARGE.hole)}.merged(_walls(p, Ballistics.CHARGE.hole)))
 	hurt(blast_damage(Arsenal.guns[Arsenal.C4].dmg, at.distance_to(_chest()), Arsenal.guns[Arsenal.C4].range), Arsenal.C4)
 	for other: int in charges.keys():
 		if charges.has(other):
 			var q: Array = charges[other].p
 			if at.distance_to(Vector3(q[0], q[1], q[2])) < Ballistics.CHARGE.chain:
 				_explode(other)
+
+
+## The hole of a blast in the walls: {hole, town}. `town` = in a house of the territory, which may be none (`add_hole`).
+func _walls(p: Array, r: float) -> Dictionary:
+	var hole := _wall_near(p, r)
+	var territory := world.module(&"territory")
+	var town: bool = hole == 0.0 and territory != null and not territory.in_site(p[0], p[2])
+	return {"hole": r if town else hole, "town": town}
 
 
 ## The radius of the hole when a house is within `r`, else 0.
