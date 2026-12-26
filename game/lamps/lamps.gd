@@ -60,6 +60,7 @@ class Lamp:
 	var li: int                 ## the storey
 	var stair: bool
 	var column: int
+	var sec: String             ## the section of its house; with `h` the stair hall
 	var out: bool
 	var dead: bool
 	var blinker: bool
@@ -275,6 +276,7 @@ func _read() -> void:
 		l.li = int(d.li)
 		l.stair = d.stair
 		l.column = int(d.column)
+		l.sec = d.sec
 		l.out = d.out
 		l.dead = d.dead
 		l.blinker = d.blinker
