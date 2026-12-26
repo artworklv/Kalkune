@@ -21,6 +21,7 @@ func _ready() -> void:
 	world = World.new()
 	world.name = "World3D"
 	world.player = player
+	player.world = world
 	add_child(world)
 	# the first page shows at once, with the profile of the player; the site downloads behind it
 	_make(&"net")
@@ -58,7 +59,7 @@ func _ready() -> void:
 			if menu:
 				menu.progress(0.7 + 0.3 * i / MODULES.size(), "load.world")
 			await node.setup(world)
-	Probe.open(world)
+	world.built.emit()
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
 

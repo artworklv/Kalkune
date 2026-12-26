@@ -778,6 +778,8 @@ func _read_weapons() -> void:
 	var lives: bool = net == null or (net.mode == "play" and net.alive)
 	var hp: int = weapons.hp if weapons else 100
 	body(("prone" if player.prone else "crouch" if player.crouched else "stand") if lives else "", hp, int(weapons.armor) if weapons else 0)
+	var audio := world.module(&"audio")
+	air(player.air / Player.AIR if player.air < Player.AIR and lives else NAN, audio.submerged if audio else player.under)
 	if weapons == null:
 		return
 	gun(weapons.gun_state())

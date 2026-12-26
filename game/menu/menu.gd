@@ -97,7 +97,7 @@ func _ready() -> void:
 ## The first page. `at` has the module net already (its profile), not the world.
 func open(at: World) -> void:
 	world = at
-	debug = OS.has_feature("web") and str(JavaScriptBridge.eval("String(new URLSearchParams(location.search).has('debug'))", true)) == "true"
+	debug = OS.has_feature("web") and str(JavaScriptBridge.eval("((q) => String((q.has('debug') || q.has('join')) && !q.has('menu')))(new URLSearchParams(location.search))", true)) == "true"
 	if Prefs.text(LOADING_KEY):
 		Prefs.put(LOADING_KEY, "")
 		Options.gfx.merge(LIGHT, true)

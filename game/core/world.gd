@@ -2,6 +2,9 @@ class_name World
 extends Node3D
 ## What the modules of the game share (docs/modules.md). main.gd makes it, loads the site and starts the modules.
 
+## All modules are set up.
+signal built
+
 var meta: Dictionary          ## k16_meta.json
 var kv: Dictionary            ## kvartal.json
 var site: Site

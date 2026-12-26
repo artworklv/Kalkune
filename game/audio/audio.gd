@@ -706,6 +706,7 @@ func _process(delta: float) -> void:
 	if _inside_at <= 0.0:
 		_inside_at = 0.1
 		inside = indoors(ear)
+		submerge(water_over(ear) > 0.0)
 		var where := "room" if inside else "yard"
 		if where != place:
 			_set_place(where)
@@ -719,7 +720,7 @@ func _process(delta: float) -> void:
 	_hiss()
 	var player := world.player
 	if player.active or player.keys:
-		_own_steps.move(player.position, delta, player.crouched, player._on_floor, player.on_ladder)
+		_own_steps.move(player.position, delta, player.crouched, player.on_floor, player.on_ladder)
 
 
 func _hear_step(delta: float) -> void:

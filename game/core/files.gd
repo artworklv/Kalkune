@@ -4,6 +4,7 @@ extends Node
 const FLAT := "flat"      ## for Glb: static models
 const SCENE := "scene"    ## for GLTFDocument: skeletons and clips
 const SITE := "site"      ## the site as a Pack; the path is the directory of the models
+const BODY := "body"      ## a character: skeleton and meshes for GLTFDocument, clips as key arrays (web/src/body.js)
 const RAW := "raw"
 
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
