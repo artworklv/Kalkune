@@ -253,6 +253,9 @@ func setup(at: World) -> void:
 		menu.language_changed.connect(func() -> void: _seen.clear())
 	get_viewport().size_changed.connect(_fit)
 	siege.beat.connect(func() -> void: _sound("siege_heart"))
+	var net := world.module(&"net")
+	if net:
+		net.joining_again.connect(func() -> void: note([&"net", I18n.text("net.again")]))
 	var players := world.module(&"players")
 	if players:
 		players.hurt.connect(func(_by: int, dmg: float, way: float) -> void:

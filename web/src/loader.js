@@ -4,6 +4,8 @@
 // page itself; `lost` and `reload` stand there when the graphics card restarted, because the engine cannot draw then.
 // Of game/territory/files.gd: `kalkune.tile(name, done)` gives a number for `kalkune.drop(number)`.
 // The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
+import { pageLink } from './link.js';
+
 const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2, SOUND_HZ = 44100;
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
 // ?tiles=<address> takes the streamed files of another host
@@ -42,6 +44,8 @@ const lock = Element.prototype.requestPointerLock;
 Element.prototype.requestPointerLock = function (...how) { return lock.apply(this, how)?.catch(() => {}); };
 
 window.kalkune = {
+  // of game/net/link.gd: the worker starts now, a page that stands still later cannot start one
+  link: pageLink(new Worker(new URL('linkWorker.js', document.baseURI), { type: 'module' })),
   ask(json, done) {
     waiting.set(++last, done);
     home.postMessage({ id: last, ask: json });

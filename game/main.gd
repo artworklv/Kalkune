@@ -55,6 +55,8 @@ func _ready() -> void:
 	player.site = world.site
 	player.active = menu == null
 	for i in MODULES.size():
+		if MODULES[i] == &"menu":      # the last one: it lets the player in
+			await _first_pictures()
 		var node := _make(MODULES[i])
 		if node:
 			if menu:
@@ -62,10 +64,18 @@ func _ready() -> void:
 			var from := Time.get_ticks_msec()
 			await node.setup(world)
 			print("%s: %d ms" % [MODULES[i], Time.get_ticks_msec() - from])
-	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
-	world.built.emit()
 	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
+
+
+## The first pictures compile the shaders: the page stands still for seconds. The player comes in, and the page joins the
+## server, when the frames come in time.
+func _first_pictures() -> void:
+	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
+	world.built.emit()
+	var net := world.module(&"net")
+	if net:
+		await net.settled()
 
 
 ## The node of the module `title`, null while its script is not in the project.
