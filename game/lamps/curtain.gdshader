@@ -5,6 +5,7 @@ render_mode cull_disabled, specular_occlusion_disabled;
 #ifndef ROUGH
 #define ROUGH 0.9
 #endif
+#define HOUSE
 #include "res://world/holes.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
@@ -30,10 +31,10 @@ void vertex() {
 }
 
 void fragment() {
-	float soot = 1.0;
+	float soot = 1.0, cover = 0.0;
 	vec3 f = normalize(face);
 	if (dot(mat3(VIEW_MATRIX) * f, VIEW) < 0.0) f = -f;
-	if (holed(at, f, -1.0, soot)) discard;
+	if (holed(at, f, vec2(2.0, -500.0), false, soot, cover)) discard;
 	vec4 texel = texture(fabrics, vec3(UV, layer));
 	vec3 color = env_linear(texel.rgb) * soot;
 	float sky;

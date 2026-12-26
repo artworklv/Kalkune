@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-26
 
 - The world has its light and its plants: the clock with 7 weathers, sun, moon and wet roads, 1756 lamps with switches, panels and meters, 1090 curtains, trees that lean and fall, grass, reeds and the pond. [Details](changelog/2026-12-26-environment.md)
+- Walls, floors and roofs break: a rocket or a C4 charge makes a hole that you walk or fall through, balconies break off and fall, the ground gets craters of earth, asphalt, stone or sand, gates and doors fly off, glass breaks and mends. The weapons come with the next parts; until then only a blast of the server makes a hole. [Details](changelog/2026-12-26-holes.md)
 - The other players are there: the page joins the server of the old game, 8 looks walk, run, crouch, lie, climb, swim and jump with guns in their hands, doors open for all, hits leave wounds, the dead fall and your own view flies to the respawn. New for you: jump out of a window (Space), look round a corner (Q, X), rest the gun on a sill (V), swim, fly as a spectator. [Details](changelog/2026-12-26-players.md)
 - The textures have their right colours and stay compressed on the GPU: they were too dark. The game loads faster and needs less video memory. [Details](changelog/2026-12-26-textures.md)
 - You can walk: the yard, the flats, the stairs and the ladders of the 8 houses, with 2208 doors and hatches that open (key E). No other players and no weapons yet. [Details](changelog/2026-12-26-site.md)

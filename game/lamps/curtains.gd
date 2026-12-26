@@ -79,6 +79,7 @@ func setup(world: World, lamps: Node) -> void:
 		m.set_shader_parameter("panels", _texture)
 		m.set_shader_parameter("lamp_places", 0)
 		materials.append(m)
+	var of_house := {}                    # each house has its own holes
 	for d: Dictionary in _doc.meshes:
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
@@ -92,7 +93,12 @@ func setup(world: World, lamps: Node) -> void:
 		mesh.custom_aabb = _bounds(a[Mesh.ARRAY_CUSTOM0])
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
-		node.material_override = materials[int(d.thin)]
+		var key := Vector2i(int(d.h), int(d.thin))
+		if not of_house.has(key):
+			of_house[key] = materials[key.y].duplicate()
+			if world.site:
+				world.site.adopt(of_house[key], key.x)
+		node.material_override = of_house[key]
 		# a closed drape makes the room dark; the tulle casts no shadow
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if d.thin else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		node.visibility_range_end = 220.0

@@ -31,6 +31,8 @@ the skill (`godot-gdscript`, `godot-shaders`, `godot-physics`, …). The engine 
 7. The number of a door = its place in the list of `site.js`: the order of the houses, then `n` of the build. It must stay equal to the ranges of the server.
 8. The clips of a body are mixed by `Puppet` (`game/players/puppet.gd`): an `AnimationTree` in the not deterministic mode takes a list of clips with times and weights, as the mixer of three.js. Do not build blend trees.
 9. Measure frames only with `--headless=new --use-angle=gl --disable-gpu-vsync --disable-frame-rate-limit`: a browser window that is covered draws once in a second, and all waits for a frame take a second too.
+10. Holes and craters are computed in the worker that built the site (`web/src/destruction/`). The cut is in the shader (`game/world/holes.gdshaderinc`) and in the faces of small collision bodies. A rule that changes in `plans.js` changes in the shader too: they are twins. `web/test/destruction.test.mjs` compares the rules with the old game; `tools/old_holes.mjs <web/src of kalkune-16>` runs the code of the old game and writes its answers again.
+11. The crater map is one array texture: layer 0 finds the page (16 m) of a place, so it needs one texture unit and no window that follows the camera. A material takes at most 16 textures in WebGL 2, and the engine needs some of them.
 
 ## 3. Worktree, pull request, deployment
 

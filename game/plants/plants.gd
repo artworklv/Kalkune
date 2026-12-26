@@ -63,6 +63,7 @@ func _on_event(ev: Dictionary) -> void:
 
 # ---------------------------------------------------------------- the pond
 func _dress_pond() -> void:
+	var given := {}
 	for node in _world.site.get_children():
 		if not node is MeshInstance3D or node.material_override == null:
 			continue
@@ -80,6 +81,12 @@ func _dress_pond() -> void:
 				leaves.set_shader_parameter("lamp_places", 0)
 				EnvironmentWeather.dress(leaves, from.resource_name)
 				node.material_override = leaves
+		given[node] = node.material_override
+	for list: Array in _world.site._wardrobe.values():      # a house with a hole gets its own materials: not these
+		for entry: Array in list:
+			if entry[0].material_override != entry[1]:
+				entry[1] = given[entry[0]]
+				entry[2] = given[entry[0]]
 
 
 func water_material(kind: String) -> ShaderMaterial:

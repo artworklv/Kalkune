@@ -6,6 +6,7 @@ render_mode cull_disabled, skip_vertex_transform, ambient_light_disabled, specul
 #define LEAF_SHADE 0.0
 #include "res://plants/leaf.gdshaderinc"
 #include "res://world/holes.gdshaderinc"
+#include "res://world/holes.gdshaderinc"
 
 const float SPAN = 160.0, FULL = 3.0;
 const vec3 REACH = vec3(6.0, 20.0, 48.0), PART = vec3(1.0, 0.3333333, 0.1);
@@ -43,6 +44,7 @@ void vertex() {
 			vec2 q = xz - pressed[i].xy;
 			if (abs(dot(q, pressed[i].zw)) < 2.1 && abs(q.x * pressed[i].w - q.y * pressed[i].z) < 0.9) grow = 0.0;
 		}
+		if (crater_on > 0.5 && crater_at(xz).g > 0.02) grow = 0.0;      // no blades in a crater
 		if (grow > 0.0) {
 			float t = CUSTOM1.y, clump = fract(CUSTOM1.z + h0), rnd = CUSTOM1.w;
 			vec3 wx = textureLod(env_noise, (xz - NOISE_BOX.xy) * NOISE_BOX.zw, 0.0).rgb;

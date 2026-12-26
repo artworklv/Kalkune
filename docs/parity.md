@@ -18,7 +18,7 @@ number, as in the source.
 | 8 | Each player spawns with all weapons (pistol, assault rifle, rifle, bazooka, C4). Armor lies in random flats. … | open | |
 | 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | part | Flight through walls, no doors, no state to the others: test_movement.gd, test_net.gd. The entry is module `menu`. |
 | 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | open | |
-| 11 | A bazooka rocket makes a hole in a wall. A house does not collapse, and there is no percentage of destruction … | open | |
+| 11 | A bazooka rocket makes a hole in a wall. A house does not collapse, and there is no percentage of destruction … | done | Rocket hole, C4 hole, floor hole in the web build; the rules are those of the old game (test): changelog/2026-12-26-holes.md. The gun is of module `weapons`. |
 | 12 | C4 has a timer and a radio detonator. The C4 and the detonator use a real model or a realistic generated … | open | |
 | 13 | There are no cheats (owner instruction of 2026-12-21). The reserve ammo has no end, but a magazine has a … | open | |
 | 14 | A player starts in the yard round the house, not in the house. | open | |
@@ -38,22 +38,22 @@ number, as in the source.
 | 28 | House 20 (Kalkūnes iela 20) stands on the site, at the place that the geo data and the satellite image give. … | open | |
 | 29 | The roads of the site go as the geo data and the satellite image show them. | open | |
 | 30 | The ground of the site has its real relief, and each house stands at its real height on it (section 2d). | open | |
-| 31 | Houses 18 and 20 break as house 16: wall holes, craters (section 2e). | open | |
+| 31 | Houses 18 and 20 break as house 16: wall holes, craters (section 2e). | done | changelog/2026-12-26-holes.md: both houses in the web build, 6000 points of each house as in the old game. |
 | 32 | Houses 18 and 20 have lamps, wall switches and panels as house 16 (section 2e). | done | Lamps, switches, panels of houses 18 and 20: test_lamps.gd counts and lights them; changelog/2026-12-26-environment.md |
 | 33 | Each window of a room and of a kitchen has Soviet-style curtains. A player aims at a curtain and presses E to … | done | 1090 curtains, key E in the web build: changelog/2026-12-26-environment.md |
 | 34 | House 14 (Kalkūnes iela 14) stands on the site, at the place of the house with this address. The owner's … | open | |
 | 34a | House 14 looks like the street photos (Google Street View, April 2024 and June 2026; owner instruction of … | open | |
 | 35 | The flats of house 14 are exactly the flats of the plans of `Kalkunes14_Plans.pdf` (sheets 03–09; … | open | |
 | 36 | The road next to house 14 goes on as the map shows it. The place where the road meets the house is level, as … | open | |
-| 37 | House 14 has lamps, curtains and destruction in its flats, as the other houses (sections 2e and 2f). | part | Lamps and curtains of house 14: test_lamps.gd. Destruction: module `destruction`. |
+| 37 | House 14 has lamps, curtains and destruction in its flats, as the other houses (sections 2e and 2f). | part | Destruction: changelog/2026-12-26-holes.md. Lamps and curtains: test_lamps.gd; not looked at in the web build. |
 | 38 | The water tower of Randene (the owner's package `data/randene/`, real place 55.847499, 26.481990) stands on … | open | |
 | 39 | The road to the water tower goes from the existing roads as the map shows it. It is a dirt road with a dirt … | open | |
-| 40 | The water tower can be destroyed (holes). It has a vertical ladder inside. | open | |
+| 40 | The water tower can be destroyed (holes). It has a vertical ladder inside. | part | Holes in the web build: changelog/2026-12-26-holes.md. The ladder past a hole is proven only by test_destruction.gd, not yet in the web build. |
 | 41 | A mobile mast stands on the top of the water tower, as on the owner's photo (`blender/ref/randene/mast.png`). … | part | The red light of the mast is on from dusk to dawn: changelog/2026-12-26-environment.md. The mast is part of the site model. |
 | 42 | At the foot of the water tower stands a booth as on the owner's photo … | open | |
 | 43 | House 22 (Kalkūnes iela 22, real place 55.847010, 26.484361) is made from the owner's package `data/k22/` … | open | |
 | 44 | The roads to house 22 go from the existing roads as the map shows them. They are dirt roads with a dirt … | open | |
-| 45 | House 22 can be destroyed (holes). Its textures are optimized. | open | |
+| 45 | House 22 can be destroyed (holes). Its textures are optimized. | done | changelog/2026-12-26-holes.md: a hole in the web build, 6000 points as in the old game. |
 | 46 | The yard of house 16 has a pond with willows round it, as on the owner's photo … | done | Pond, duckweed, the willows with swaying boughs, wading depth: changelog/2026-12-26-environment.md |
 | 47 | In houses 16 and 20 the ladder to the attic hatch stands at the rail of the 5th floor landing, not in the … | part | Ladder and hatch of house 16, section A: test_site.gd. The other houses are not walked yet. |
 | 48 | The territory (owner instruction of 2026-12-21): the game world is the polygon 55.86731714,26.46506969 → … | open | |
@@ -75,7 +75,7 @@ number, as in the source.
 | 64 | The quarter (owner, 2026-12-22): the real buildings at the points that the owner gave, as near as possible to … | open | |
 | 65 | Carpets (owner, 2026-12-22): Soviet carpets as on the owner's 2 photos, on the floor in the living rooms and … | open | |
 | 66 | The sands (Пески; owner, 2026-12-22, the point 55.83682685116155, 26.495719960140306): a legendary place. … | open | |
-| 67 | The garages can be destroyed (owner, 2026-12-22). | open | |
+| 67 | The garages can be destroyed (owner, 2026-12-22). | done | changelog/2026-12-26-holes.md: walls, roofs and gates (test and web build). |
 | 68 | The yards (owner, 2026-12-22, the point 55.84582370461014, 26.485548625990283): add the objects that the map … | open | |
 | 69 | The detailed streets (owner, 2026-12-22): the streets round the site are modelled one after the other from … | open | |
 | 70 | The look of the detailed houses and streets: the year 2011 with the spirit of the USSR. | open | |
@@ -84,7 +84,7 @@ number, as in the source.
 | 73 | A field is modelled from the aerial photo and with a rich imagination (owner, 2026-12-22): no empty lawns. | open | |
 | 74 | The car is the original model of the Moskvich (owner, 2026-12-22): the sedan 2140 SL of the source, not the … | open | |
 | 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | open | |
-| 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | part | The jump and the sill: test_movement.gd in the real house 16 with the window data given by the test. In the page it waits for module `glass`. |
+| 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | part | The jump, the sill and the glass that stops, breaks and mends: test_movement.gd, test_destruction.gd (changelog/2026-12-26-holes.md). The gun on the sill: module `weapons`. |
 | 77 | The death (owner, 2026-12-23): as in GTA V, the camera goes up from the body and flies to the place of the … | done | The flight in the web build: changelog/2026-12-26-players.md |
 | 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | done | `choose` runs the clock forward in 3.5 to 7 s with racing clouds (test_environment.gd): changelog/2026-12-26-environment.md. The page of the menu: module `menu`. |
 | 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | part | All clips of the old game play for the others: changelog/2026-12-26-players.md, test_players.gd. The first-person clips are module `weapons`. |
@@ -94,7 +94,7 @@ number, as in the source.
 | 83 | No square patch on the ground that looks like a puddle (owner, 2026-12-24). | open | |
 | 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | part | Keys Q and X, a wall stops the head: test_movement.gd; the bodies of the others lean: changelog/2026-12-26-players.md |
 | 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | open | |
-| 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | open | |
+| 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | part | Earth, asphalt, sand and a pit in the web build: changelog/2026-12-26-holes.md. Sett, paver, concrete and gravel: only the test. The particles wait for module `fx`. |
 | 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | open | |
 | 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |
 | 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | open | |

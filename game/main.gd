@@ -51,6 +51,7 @@ func _ready() -> void:
 	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
 	world.built.emit()
 	hint.text = ""
+	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
 

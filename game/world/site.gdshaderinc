@@ -1,4 +1,10 @@
-// The materials of the buildings. PART: the leaves of the doors and the panes; CUSTOM0 = [door + 1, lid, pane + 1].
+// The materials of the buildings: one code for each render state (BLEND, MASK, two sides), because the browser needs about a
+// second for each other code. What differs between materials is a uniform.
+//
+// CUSTOM0: a leaf of a door or a pane: [door + 1, lid, pane + 1]; a shard: its number; a part of a fallen balcony: its place
+// before the fall. CUSTOM1.x: how holes cut the vertex, 1000 x kind + base + 500 (web/src/destruction/plans.js); a plant or a
+// manhole: CUSTOM1.xy = the place of its middle, it goes with the ground under it.
+#define HOUSE
 #include "res://world/holes.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #define DRIVE_WEAR
@@ -7,9 +13,13 @@
 #include "res://world/mirror.gdshaderinc"
 #endif
 
-uniform sampler2D albedo_map : source_color, SAMPLING;
-uniform sampler2D orm_map : SAMPLING;
-uniform sampler2D normal_map : hint_normal, SAMPLING;
+const int STATIC = 0, PART = 1, PROP = 2, LOOSE = 3, SHARDS = 4, FALLEN = 5;      // Site.Role
+uniform int role = 0;
+uniform bool pixels = false;         // the texels show near the eye
+uniform bool relief_on = false;
+uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform float rough = 1.0;
 uniform float metal = 0.0;
@@ -18,55 +28,75 @@ uniform float cutoff = 0.5;
 uniform bool packed_rough = false;       // the blue channel of the normal map is the roughness (k16_nr)
 uniform vec3 glow = vec3(0.0);             // a light of its own (linear)
 uniform float bump_on = 1.0;              // the option `bump` of the graphics
-
-#ifdef PART
-// row 0: the hinge and the angle of each door; row 1: its axis, and 1 = the leaf is gone; row 2: x = 1: the pane is gone
+uniform vec3 crater_tone = vec3(0.062, 0.044, 0.031);
+// PART: row 0: the hinge and the angle of each door; row 1: its axis, and 1 = the leaf is gone; row 2: x = 1: the pane is gone;
+// row 3: how far a leaf lies from its hinge (a blast tore it off). SHARDS: row 0: the place of a shard, its size; row 1: its turn.
 uniform sampler2D parts : filter_nearest, repeat_disable;
-#endif
 
 varying vec3 game_at;
 varying vec3 game_normal;
+varying vec3 hole_at;                // FALLEN: before the fall, in the frame of the house
+varying vec3 hole_normal;
+varying vec2 hole_cell;
 
 void vertex() {
-#ifdef PART
-	int door = int(CUSTOM0.x + 0.5) - 1, pane = int(CUSTOM0.z + 0.5) - 1;
-	if (door >= 0) {
-		vec4 hinge = texelFetch(parts, ivec2(door, 0), 0), axis = texelFetch(parts, ivec2(door, 1), 0);
-		float s = sin(hinge.w), c = cos(hinge.w);
-		vec3 v = VERTEX - hinge.xyz;
-		VERTEX = hinge.xyz + v * c + cross(axis.xyz, v) * s + axis.xyz * dot(axis.xyz, v) * (1.0 - c);
-		NORMAL = NORMAL * c + cross(axis.xyz, NORMAL) * s + axis.xyz * dot(axis.xyz, NORMAL) * (1.0 - c);
-		if (axis.w > 0.5) VERTEX = hinge.xyz;
+	if (role == PART) {
+		int door = int(CUSTOM0.x + 0.5) - 1, pane = int(CUSTOM0.z + 0.5) - 1;
+		if (door >= 0) {
+			vec4 hinge = texelFetch(parts, ivec2(door, 0), 0), axis = texelFetch(parts, ivec2(door, 1), 0);
+			float s = sin(hinge.w), c = cos(hinge.w);
+			vec3 v = VERTEX - hinge.xyz;
+			VERTEX = hinge.xyz + texelFetch(parts, ivec2(door, 3), 0).xyz + v * c + cross(axis.xyz, v) * s + axis.xyz * dot(axis.xyz, v) * (1.0 - c);
+			NORMAL = NORMAL * c + cross(axis.xyz, NORMAL) * s + axis.xyz * dot(axis.xyz, NORMAL) * (1.0 - c);
+			if (axis.w > 0.5) VERTEX = hinge.xyz;
+		}
+		if (pane >= 0 && texelFetch(parts, ivec2(pane, 2), 0).x > 0.5) VERTEX = vec3(0.0);
+	} else if (role == SHARDS) {
+		int shard = int(CUSTOM0.x + 0.5);
+		vec4 place = texelFetch(parts, ivec2(shard, 0), 0), q = texelFetch(parts, ivec2(shard, 1), 0);
+		VERTEX = place.xyz + place.w * (VERTEX + 2.0 * cross(q.xyz, cross(q.xyz, VERTEX) + q.w * VERTEX));
+		NORMAL += 2.0 * cross(q.xyz, cross(q.xyz, NORMAL) + q.w * NORMAL);
 	}
-	if (pane >= 0 && texelFetch(parts, ivec2(pane, 2), 0).x > 0.5) VERTEX = vec3(0.0);
-#endif
+	if (role == PROP) {
+		if (crater_on > 0.5 && crater_at(CUSTOM1.xy).g > 0.5) VERTEX = vec3(0.0);
+	} else hole_cell = vec2(floor(CUSTOM1.x / 1000.0), mod(CUSTOM1.x, 1000.0) - 500.0);
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = mat3(MODEL_MATRIX) * NORMAL;
+	hole_at = game_at;
+	hole_normal = game_normal;
+	if (role == FALLEN) {
+		hole_at = CUSTOM0.xyz;
+		hole_normal = NORMAL;
+		hole_cell = vec2(1.0, -500.0);
+	}
+}
+
+vec4 texel_at(vec2 uv) {
+	vec2 at = uv;
+	if (pixels) {
+		vec2 size = vec2(textureSize(albedo_map, 0));
+		at = (floor(uv * size) + 0.5) / size;
+	}
+	return textureGrad(albedo_map, at, dFdx(uv), dFdy(uv));
 }
 
 void fragment() {
-	float soot = 1.0;
-	if (holed(game_at, game_normal, -1.0, soot)) discard;
-	vec4 texel = texture(albedo_map, UV);
-	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb);
+	float soot = 1.0, cover = 0.0;
+	if (role != PROP && role != LOOSE && role != SHARDS && holed(hole_at, hole_normal, hole_cell, role == FALLEN, soot, cover)) discard;
+	vec4 texel = texel_at(UV);
+	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb), face = normalize(game_normal), bump = vec3(0.0), grain = vec3(0.5);
 	float alpha = texel.a * albedo.a;
 	vec4 orm = texture(orm_map, UV);
-	float roughness = orm.g * rough, metallic = orm.b * metal, relief = normal_scale * bump_on;
-	vec3 face = normalize(game_normal), bump = vec3(0.0);
-#ifdef HAS_NORMAL
-	vec3 grain = texture(normal_map, UV).rgb;
-	if (packed_rough) roughness = clamp(roughness * 2.0 * grain.b, 0.03, 1.0);
-#endif
-#ifdef VERTEX_COLOR
+	float roughness = orm.g * rough, metallic = orm.b * metal;
+	if (relief_on) {
+		grain = texture(normal_map, UV).rgb;
+		if (packed_rough) roughness = clamp(roughness * 2.0 * grain.b, 0.03, 1.0);
+	}
 	float puddle = env_surface(game_at, face, COLOR, true, color, roughness, metallic, bump);
-#else
-	float puddle = env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
-#endif
+	if (cover > 0.0) color = mix(color, thrown(game_at, crater_tone), cover);
 	color *= soot;
 	vec3 n = NORMAL;
-#ifdef HAS_NORMAL
-	n = env_relief(NORMAL, VERTEX, UV, grain.rg, relief * (1.0 - puddle));
-#endif
+	if (relief_on) n = env_relief(NORMAL, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
 	if (bump != vec3(0.0)) n = normalize(n + mat3(VIEW_MATRIX) * bump);
 	NORMAL = n;
 	float sky;

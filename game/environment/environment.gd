@@ -118,6 +118,7 @@ var _cool := 0.0
 var _scale_before := 1.0
 var _dry := {}
 var _sun_mirror := Vector3.UP
+var _wear: Texture2D
 
 
 func setup(world: World) -> void:
@@ -188,6 +189,9 @@ func warm_up() -> void:
 		await get_tree().process_frame
 	for probe in probes:
 		probe.queue_free()
+	var destruction := _world.module(&"destruction")
+	if destruction:
+		destruction.warm([destruction._soil_material])
 
 
 # ---------------------------------------------------------------- the clock and the weather
@@ -673,24 +677,31 @@ func _dress_site() -> void:
 				q.append([g.x, g.z])
 			rows.append({"q": q, "top": p.y + r[4]})
 	set_rows(rows)
-	var wear: Texture2D = null
-	for m: ShaderMaterial in site_materials():
-		dress(m, m.resource_name)
-		if m.resource_name == "k16_asphalt":
-			if wear == null:
-				var image := Image.new()
-				if image.load_webp_from_buffer(await Files.fetch("models/drive-wear.webp")) == OK:
-					image.generate_mipmaps()
-					wear = ImageTexture.create_from_image(image)
-			m.set_shader_parameter("drive_wear", wear)
+	var image := Image.new()
+	if image.load_webp_from_buffer(await Files.fetch("models/drive-wear.webp")) == OK:
+		image.generate_mipmaps()
+		_wear = ImageTexture.create_from_image(image)
+	for m in site_materials():
+		_dress(m)
+	_world.site.dress = _dress                # also the pieces and the edges that a blast makes later
+
+
+## The weather and the options of a material of the site.
+func _dress(m: ShaderMaterial) -> void:
+	dress(m, m.resource_name)
+	m.set_shader_parameter("drive_wear", _wear)
+	_options(m)
+
+
+func _options(m: ShaderMaterial) -> void:
+	if EnvironmentWeather.BUMP.has(m.resource_name.trim_prefix("k16_")):
+		m.set_shader_parameter("bump_on", 1.0 if graphics.bump else 0.0)
+	if EnvironmentWeather.row(m.resource_name)[0].z > 0.0:      # puddles
+		_world.site.set_mirror(m, graphics.ssr)
 
 
 func site_materials() -> Array[ShaderMaterial]:
-	var out: Array[ShaderMaterial] = []
-	for node in _world.site.get_children():
-		if node is MeshInstance3D and node.material_override is ShaderMaterial and not out.has(node.material_override):
-			out.append(node.material_override)
-	return out
+	return _world.site.materials()
 
 
 # ---------------------------------------------------------------- the options
@@ -708,11 +719,7 @@ func set_graphics(options: Dictionary) -> void:
 		_scale = _scale_max()
 	if _world.site:
 		for m in site_materials():
-			if EnvironmentWeather.BUMP.has(m.resource_name.trim_prefix("k16_")):
-				m.set_shader_parameter("bump_on", 1.0 if graphics.bump else 0.0)
-			var row: Vector4 = EnvironmentWeather.row(m.resource_name)[0]
-			if row.z > 0.0:                   # puddles
-				_world.site.set_mirror(m, graphics.ssr)
+			_options(m)
 
 
 func _scale_max() -> float:

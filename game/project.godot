@@ -158,9 +158,18 @@ lamp_count={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+crater_map={
+"type": "sampler2DArray",
+"value": ""
+}
+crater_on={
+"type": "float",
+"value": 0.0
+}
 
 [physics]
 
+jolt_physics_3d/limits/max_bodies=32768
 3d/physics_engine="Jolt Physics"
 common/physics_interpolation=true
 
