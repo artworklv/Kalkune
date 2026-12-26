@@ -14,9 +14,9 @@ number, as in the source.
 | 4 | The 3-room flat follows the owner's sketch (`THREE_ROOM`). The toilet and the shower are on the left of the … | open | |
 | 5 | The 2-room flat follows owner plan "2А". The 1-room flat follows owner plan "1" (`WEST_FLATS`). The owner … | open | |
 | 6 | The weather is late October in Latvia (`web/src/autumn.js`). | open | |
-| 7 | The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds … | open | |
+| 7 | The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds … | part | 2 pages on one local server see each other (changelog/2026-12-26-players.md). The entry with a name is module `menu`. |
 | 8 | Each player spawns with all weapons (pistol, assault rifle, rifle, bazooka, C4). Armor lies in random flats. … | open | |
-| 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | open | |
+| 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | part | Flight through walls, no doors, no state to the others: test_movement.gd, test_net.gd. The entry is module `menu`. |
 | 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | open | |
 | 11 | A bazooka rocket makes a hole in a wall. A house does not collapse, and there is no percentage of destruction … | open | |
 | 12 | C4 has a timer and a radio detonator. The C4 and the detonator use a real model or a realistic generated … | open | |
@@ -29,7 +29,7 @@ number, as in the source.
 | 19 | The graphics have realistic shaders: ambient occlusion, bloom, a blur outside the sights, light shafts, … | open | |
 | 20 | The game has a time of day and weather. All players see the same clock and the same weather. | open | |
 | 21 | Each flat has light: Soviet lamps with warm light, as near as possible to the owner's photos … | open | |
-| 22 | The lamps and the players cast shadows. | open | |
+| 22 | The lamps and the players cast shadows. | part | The players cast shadows in the sun, the own one too (changelog/2026-12-26-players.md). The shadows of the lamps are module `lamps`. |
 | 23 | The walls have light switches. | open | |
 | 24 | Each stair hall has an electrical panel on each floor (owner's photo `blender/ref/lights/panel.png`), with a … | open | |
 | 25 | At night the light in the windows goes on by itself. | open | |
@@ -70,7 +70,7 @@ number, as in the source.
 | 59 | The life of the garages (owner, 2026-12-22): while the players do not see them, some garages open or close, … | open | |
 | 60 | More weapons (owner, 2026-12-22): ТТ, Desert Eagle, АС ВАЛ, M16A4, АКС-74У, MP5, РПК-74М, ПКП «Печенег», … | open | |
 | 61 | Each weapon can be modified in the inventory (key I): sights, suppressor and more modules, with pros and … | open | |
-| 62 | A player can lie down (key Z). A gun with a bipod opens it when the player lies; shooting is then easier. | open | |
+| 62 | A player can lie down (key Z). A gun with a bipod opens it when the player lies; shooting is then easier. | part | Key Z, seen by the others (changelog/2026-12-26-players.md). The bipod waits for module `weapons`. |
 | 63 | The lake Mičurinieša ezers (owner, 2026-12-22, the point 55.828290920112295, 26.48994984827833): its banks in … | open | |
 | 64 | The quarter (owner, 2026-12-22): the real buildings at the points that the owner gave, as near as possible to … | open | |
 | 65 | Carpets (owner, 2026-12-22): Soviet carpets as on the owner's 2 photos, on the floor in the living rooms and … | open | |
@@ -84,15 +84,15 @@ number, as in the source.
 | 73 | A field is modelled from the aerial photo and with a rich imagination (owner, 2026-12-22): no empty lawns. | open | |
 | 74 | The car is the original model of the Moskvich (owner, 2026-12-22): the sedan 2140 SL of the source, not the … | open | |
 | 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | open | |
-| 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | open | |
-| 77 | The death (owner, 2026-12-23): as in GTA V, the camera goes up from the body and flies to the place of the … | open | |
+| 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | part | The jump and the sill: test_movement.gd in the real house 16 with the window data given by the test. In the page it waits for module `glass`. |
+| 77 | The death (owner, 2026-12-23): as in GTA V, the camera goes up from the body and flies to the place of the … | done | The flight in the web build: changelog/2026-12-26-players.md |
 | 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | open | |
-| 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | open | |
+| 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | part | All clips of the old game play for the others: changelog/2026-12-26-players.md, test_players.gd. The first-person clips are module `weapons`. |
 | 80 | The loading (owner, 2026-12-24): it must be short and must not stop the tab. The textures are pixelated near … | open | |
 | 81 | The city on the other bank (owner, 2026-12-24): where a wood stood beyond the Daugava, Daugavpils is visible … | open | |
 | 82 | The tyres leave marks (owner, 2026-12-24): when a car brakes, and in other cases. | open | |
 | 83 | No square patch on the ground that looks like a puddle (owner, 2026-12-24). | open | |
-| 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | open | |
+| 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | part | Keys Q and X, a wall stops the head: test_movement.gd; the bodies of the others lean: changelog/2026-12-26-players.md |
 | 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | open | |
 | 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | open | |
 | 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | open | |

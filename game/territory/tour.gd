@@ -7,6 +7,7 @@ const POINTS: Array[Vector2] = [Vector2(0.5, 0.5), Vector2(0.17, 0.21), Vector2(
 
 var rows: Array[Dictionary] = []
 var running := false
+var may_change := true      ## false on the server of the players: only the state (owner requirement 13)
 var _land: Territory
 var _world: World
 var _call: JavaScriptObject
@@ -26,20 +27,18 @@ func serve() -> void:
 
 func _do(ask: Dictionary) -> Variant:
 	var player := _world.player
-	match ask.do:
+	match ask.do if may_change or ask.do == "rows" else "state":
 		"go":
 			player.place(Vector3(ask.x, ask.get("y", _land.ground(ask.x, ask.z) + 1.0), ask.z), ask.get("yaw", player.yaw))
 			player.pitch = ask.get("pitch", 0.0)
 		"view":      # a camera without a body, over the ground
 			player.set_physics_process(false)
 			player.set_process(false)
-			_land.hold_player = false
 			var base := _land.ground(ask.x, ask.z)
 			player.position = Vector3(ask.x, (0.0 if is_nan(base) else base) + ask.get("up", 1.6) - 1.6, ask.z)
 			player.camera.position.y = 1.6
 			player.camera.rotation = Vector3(ask.get("pitch", 0.0), ask.get("yaw", 0.0), 0)
 		"body":
-			_land.hold_player = true
 			player.set_physics_process(true)
 		"tour":
 			run(ask.get("tiles", []))
@@ -55,7 +54,6 @@ func _do(ask: Dictionary) -> Variant:
 					var middle := d.pose() * Vector3(d.size.x / 2.0, 0, 0)
 					var out := middle - d.house.box.get_center()
 					var way := d.pose().basis.z * signf(d.pose().basis.z.dot(Vector3(out.x, 0, out.z)))
-					_land.hold_player = true
 					player.set_physics_process(true)
 					player.set_process(true)
 					player.place(middle + way * 1.4 + Vector3.UP * 0.4, atan2(way.x, way.z))
@@ -143,7 +141,6 @@ func drive(from: Vector2, to: Vector2, speed: float) -> void:
 	rows.clear()
 	var player := _world.player
 	player.set_physics_process(false)
-	_land.hold_player = false
 	var length := from.distance_to(to)
 	var way := (to - from) / length
 	var s := 0.0

@@ -8,7 +8,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, only: { type: 'string', multiple: true, default: [] } } });
-const server = serve(join(ROOT, 'build/web'), o), url = `http://127.0.0.1:${server.port}/?debug${o.tiles ? `&tiles=http://127.0.0.1:${server.port}/town` : ''}`;
+const server = serve(join(ROOT, 'build/web'), o), url = `http://127.0.0.1:${server.port}/?debug&server=ws://127.0.0.1:9${o.tiles ? `&tiles=http://127.0.0.1:${server.port}/town` : ''}`;
 const page = await open(url, { profile: o.profile });
 try {
   await page.ready();

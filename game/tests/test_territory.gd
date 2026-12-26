@@ -26,6 +26,7 @@ func _start() -> void:
 	tree.root.add_child(_player)
 	camera.make_current()      # not the one of another test
 	_world.player = _player
+	_player.world = _world
 	_world.site = Site.new()
 	_world.add_child(_world.site)
 	await _world.site.build(Pack.open(FileAccess.get_file_as_bytes("res://../build/site/models")))

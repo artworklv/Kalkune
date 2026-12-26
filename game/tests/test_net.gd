@@ -1,0 +1,310 @@
+extends RefCounted
+## The time line of the other players against a link that jitters, the frames of the protocol, the tables of the doors.
+
+const TICK := 1.0 / 30.0
+const FRAME := 1.0 / 60.0
+
+var t: Object
+
+
+## Plays a walk along +x at `speed` through a link with a random delay, so that now and then 2 frames come at once (TCP
+## loses none). Returns the shown places at each frame of the page.
+func _play(speed: float, seed_of: int) -> Array[Track]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_of
+	var track := Track.new()
+	var playout := Playout.new()
+	var way: Array[Dictionary] = []      # {page: arrival, t: server time, x}
+	var free := 0.0
+	for i in 300:
+		var server := 1000.0 + i * TICK
+		# a link of 40 ms with 0..60 ms on top; a frame never overtakes the one before it
+		var arrival := maxf(free, i * TICK + 0.04 + rng.randf() * (0.06 if rng.randf() < 0.3 else 0.015))
+		free = arrival
+		way.append({"page": arrival, "t": server, "x": speed * i * TICK})
+	var out: Array[Track] = []
+	var now := 0.0
+	while now < 9.5:
+		now += FRAME
+		while way and way[0].page <= now:
+			var f: Dictionary = way.pop_front()
+			playout.arrive(f.t, f.page)
+			track.push(f.t, Vector3(f.x, 0, 0), 0.0)
+		if track.poses.is_empty():
+			continue
+		track.sample(playout.time(now, FRAME))
+		var shown := Track.new()
+		shown.at = track.at
+		shown.velocity = track.velocity
+		shown.yaw = now
+		out.append(shown)
+	return out
+
+
+func test_a_walk_over_a_jittered_link_is_even() -> bool:
+	for seed_of in 6:
+		var shown := _play(4.0, seed_of)
+		var steps := PackedFloat32Array()
+		for i in range(90, shown.size()):
+			steps.append((shown[i].at.x - shown[i - 1].at.x) / FRAME)
+		var least := 99.0
+		var most := 0.0
+		for s in steps:
+			least = minf(least, s)
+			most = maxf(most, s)
+		# without the time line the steps are 0 (no frame came) and 8 m/s and more (two at once)
+		t.check(least > 3.2 and most < 4.8, "seed %d: the shown speed stays near 4 m/s: %.2f .. %.2f" % [seed_of, least, most])
+	return true
+
+
+func test_only_a_local_server_takes_debug_commands() -> bool:
+	var net: GDScript = load("res://net/net.gd")
+	for url: String in ["ws://127.0.0.1:8787/ws", "ws://localhost:9000/ws"]:
+		t.check(net.is_local(url), "%s is for tests" % url)
+	for url: String in [net.PRODUCTION, "wss://K16.70-34-221-126.sslip.io:443/ws", "wss://127.0.0.1@k16.70-34-221-126.sslip.io/ws", "wss://127.0.0.1.example.org/ws", ""]:
+		t.check(not net.is_local(url), "%s is a server of players" % url)
+	return true
+
+
+func test_the_players_are_100_ms_behind() -> bool:
+	var shown := _play(4.0, 3)
+	var last := shown[-1]
+	# the best link delay is 40 ms: the page shows server time − 40 ms − 100 ms
+	var behind := last.yaw * 4.0 - last.at.x
+	t.check(absf(behind - 4.0 * 0.14) < 0.12, "behind the server by the link and the buffer: %.3f m" % behind)
+	return true
+
+
+func test_a_player_who_stands_starts_without_a_glide() -> bool:
+	var track := Track.new()
+	track.push(1.0, Vector3.ZERO, 0.0)
+	track.push(1.033, Vector3(0.1, 0, 0), 0.0)
+	# a snapshot has changes only: he stood for 2 s
+	track.push(3.0, Vector3(0.2, 0, 0), 0.0)
+	track.sample(2.5)
+	t.check(is_equal_approx(track.at.x, 0.1) and track.velocity == Vector3.ZERO, "he still stands in the pause: %s" % track.at)
+	track.sample(3.0 - Track.STEP / 2.0)
+	t.check(absf(track.at.x - 0.15) < 0.01, "the move takes one tick: %s" % track.at)
+	return true
+
+
+func test_a_jump_of_more_than_5_m_is_no_walk() -> bool:
+	var track := Track.new()
+	track.push(1.0, Vector3.ZERO, 0.0)
+	track.push(1.033, Vector3(80, 0, 0), 1.0)
+	track.sample(1.01)
+	t.equal(track.at, Vector3(80, 0, 0), "he is there at once")
+	return true
+
+
+func test_the_turn_takes_the_short_way() -> bool:
+	var track := Track.new()
+	track.push(1.0, Vector3.ZERO, 3.1)
+	track.push(1.1, Vector3(0.1, 0, 0), -3.1)
+	track.sample(1.05)
+	t.check(absf(absf(wrapf(track.yaw, -PI, PI)) - PI) < 0.01, "over ±π, not through 0: %.3f" % track.yaw)
+	return true
+
+
+func test_the_track_of_a_car() -> bool:
+	var track := PoseTrack.new()
+	track.push(1.0, Transform3D(Basis(Vector3.UP, 0.0), Vector3.ZERO), Vector3(0, 0, -10), PackedByteArray([1]))
+	track.push(1.1, Transform3D(Basis(Vector3.UP, 1.0), Vector3(0, 0, -1)), Vector3(0, 0, -12), PackedByteArray([2]))
+	t.check(track.sample(1.05), "it has a pose")
+	t.check(absf(track.at.origin.z + 0.5) < 0.001 and absf(track.at.basis.get_euler().y - 0.5) < 0.01, "half way: %s" % track.at)
+	t.equal(track.bytes[0], 2, "the lamps of the newer frame")
+	return true
+
+
+func test_the_state_frame() -> bool:
+	var net: GDScript = load("res://net/net.gd")
+	var data := PackedByteArray()
+	data.resize(18)
+	data[0] = 1
+	net.pack_state(data, Vector3(-3999.994, 1.234, 2500.5), 3.5, -0.5, 5, 11)
+	t.equal([data.decode_s32(1), data.decode_s32(5), data.decode_s32(9)], [-399999, 123, 250050], "the place in cm")
+	t.check(absf(data.decode_s16(13) / 10000.0 - (3.5 - TAU)) < 0.001, "the yaw within ±π")
+	t.equal([data.decode_s8(15), data[16], data[17]], [-40, 5, 11], "pitch, flags, weapon")
+	return true
+
+
+func test_the_bullet_frames() -> bool:
+	var net: GDScript = load("res://net/net.gd")
+	var data := PackedByteArray()
+	data.resize(43)
+	data[0] = 4
+	data.encode_u16(1, 700)
+	data[3] = 2
+	data.encode_u32(4, 99)
+	for i in 6:
+		data.encode_float(8 + 4 * i, i + 0.5)
+	data.encode_u16(32, 12)
+	data[34] = 2
+	data[36] = 1
+	for i in 3:
+		data.encode_u16(37 + 2 * i, 100 + i)
+	var ev: Dictionary = net.bullet_event(data)
+	t.equal([ev.t, ev.id, ev.w, ev.s, ev.hit, ev.g, ev.l, ev.m], ["land", 700, 2, 99, 12, [100, 101], [], [102]], "land")
+	t.equal(ev.p, [3.5, 4.5, 5.5], "its end")
+	data[34] = 200
+	t.equal(net.bullet_event(data), {}, "a frame that is too short is nothing")
+	return true
+
+
+func test_the_parts_are_those_of_the_server() -> bool:
+	var net: GDScript = load("res://net/net.gd")
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://../build/raw/k16_meta.json"))
+	var kv: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://../build/raw/kvartal.json"))
+	var n: Array[int] = net.part_counts(meta, kv)
+	t.equal(n.size(), 56, "7 kinds of 8 houses")
+	t.equal(n.slice(0, 7), [444, 492, 358, 324, 20, 80, 320], "house 16")
+	t.equal(n[49], 347, "the doors of the quarter")
+	return true
+
+
+## A server in this process: takes the connections, keeps what comes, says what the test says.
+class Server extends Node:
+	var tcp := TCPServer.new()
+	var peer: WebSocketPeer
+	var joins := 0
+	var texts: Array[Dictionary] = []
+	var states: Array[PackedByteArray] = []
+
+	func _ready() -> void:
+		tcp.listen(0, "127.0.0.1")
+
+	func _process(_delta: float) -> void:
+		if tcp.is_connection_available():
+			peer = WebSocketPeer.new()
+			peer.accept_stream(tcp.take_connection())
+		if peer == null:
+			return
+		peer.poll()
+		while peer.get_available_packet_count() > 0:
+			var data := peer.get_packet()
+			if not peer.was_string_packet():
+				states.append(data)
+				continue
+			var ev: Dictionary = JSON.parse_string(data.get_string_from_utf8())
+			if ev.t == "ping":
+				tell({"t": "pong", "c": ev.c})
+			else:
+				joins += int(ev.t == "join")
+				texts.append(ev)
+
+	func tell(ev: Dictionary) -> void:
+		peer.send_text(JSON.stringify(ev))
+
+var _world: World
+var _net: Node
+var _server: Server
+
+
+func _link() -> void:
+	var tree: SceneTree = t
+	_world = World.new()
+	tree.root.add_child(_world)
+	_world.meta = {"houses": [{"doors": 2, "panes": 1}], "extraPanes": [{"h": 1}]}
+	_world.kv = {"houses": {"doors": 3}}
+	_world.site = Site.new()
+	_world.add_child(_world.site)
+	var door := {"house": 0, "kind": "door", "fixed": false, "open": 1.5, "quat": [0, 0, 0, 1], "at": [0, 0, 0], "box": [[0, 0, 0], [0.9, 2, 0.05]]}
+	await _world.site._build_doors([door, door])
+	_world.player = Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	_world.player.add_child(camera)
+	_world.add_child(_world.player)
+	_server = Server.new()
+	_world.add_child(_server)
+	OS.set_environment("KALKUNE_SERVER", "ws://127.0.0.1:%d" % _server.tcp.get_local_port())
+	_net = load("res://net/net.gd").new()
+	_world.add_child(_net)
+	_net.setup(_world)
+	OS.unset_environment("KALKUNE_SERVER")
+
+
+func _until(done: Callable, seconds := 5.0) -> bool:
+	var end := Time.get_ticks_msec() + seconds * 1000.0
+	while Time.get_ticks_msec() < end:
+		if done.call():
+			return true
+		await (t as SceneTree).process_frame
+	return false
+
+
+const WELCOME := {"t": "welcome", "id": 5, "players": [], "tables": {"door": [[1, -0.7]], "sw": [], "panel": [], "meter": [], "curtain": []}}
+
+
+func test_the_link() -> bool:
+	await _link()
+	_net.kit = {"k": [1, 2, 0], "m": []}
+	_net.play("Anna", 5, {"pass": "code"})
+	t.check(await _until(func() -> bool: return _server.joins == 1), "the page joins")
+	var join := _server.texts[0]
+	t.equal([join.name, join.look, join.spec, join.v, join.pass, join.lang, join.k, join.n], ["Anna", 5.0, false, 16.0, "code", "en", [1.0, 2.0, 0.0], [2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]], "its message")
+	_server.tell(WELCOME)
+	await _until(func() -> bool: return _net.my_id == 5)
+	t.check(absf(_world.site.doors[1].angle + 0.7) < 0.001, "a door that somebody opened stands open")
+	t.check(await _until(func() -> bool: return _net.ping >= 0.0), "the round trip")
+
+	# the own state: only while he lives, and only when it changed
+	await _until(func() -> bool: return false, 0.2)
+	t.equal(_server.states.size(), 0, "a dead player sends no state")
+	_net.alive = true
+	await _until(func() -> bool: return false, 0.4)
+	t.equal(_server.states.size(), 1, "he stands: one state")
+	var walk := Time.get_ticks_msec()
+	await _until(func() -> bool:
+		_world.player.position.x += 0.02
+		return false, 1.0)
+	var rate := _server.states.size() / ((Time.get_ticks_msec() - walk) / 1000.0)
+	t.check(rate > 24.0 and rate < 32.0, "he walks: 30 states in a second, not each frame: %.1f" % rate)
+
+	# the doors in both directions
+	_server.texts.clear()
+	_world.site.use(0, Vector3(0.4, 1.6, 1.0))
+	await _until(func() -> bool: return not _server.texts.is_empty())
+	t.equal([_server.texts[0].t, _server.texts[0].k, _server.texts[0].i, absf(_server.texts[0].v)], ["set", "door", 0.0, 1.5], "the own door reaches the server")
+	_server.tell({"t": "set", "k": "door", "i": 0, "v": 0})
+	t.check(await _until(func() -> bool: return _world.site.doors[0].target == 0.0), "another player closes it")
+	t.equal(_server.texts.size(), 1, "and that does not go back to the server")
+
+	# the link breaks: a player goes to the menu
+	var problems := []
+	_net.mode_changed.connect(func(mode: String, problem: String) -> void: problems.append([mode, problem]))
+	_server.peer.close()
+	t.check(await _until(func() -> bool: return _net.mode == "menu"), "the link broke")
+	t.equal(problems, [["menu", "net.offline"]], "the menu says why")
+	return true
+
+
+func test_a_server_that_refuses() -> bool:
+	for answer: Array in [[{"t": "stale", "v": 17}, "net.stale"], [{"t": "full"}, "net.full"], [{"t": "auth", "ok": false, "why": "taken"}, ""]]:
+		_server.joins = 0
+		var reasons := []
+		var note := func(reason: String) -> void: reasons.append(reason)
+		_net.closed.connect(note)
+		_net.play("Anna", 0, {})
+		await _until(func() -> bool: return _server.joins == 1)
+		_server.tell(answer[0])
+		await _until(func() -> bool: return not reasons.is_empty())
+		t.equal([reasons, _net.mode, _net.connected], [[answer[1]], "menu", false], answer[0].t)
+		_net.closed.disconnect(note)
+	t.equal(_net.profile.problem, "taken", "the profile knows why")
+	return true
+
+
+func test_a_spectator_comes_back() -> bool:
+	_server.joins = 0
+	_net.spectate()
+	await _until(func() -> bool: return _server.joins == 1)
+	t.check(_server.texts[-1].spec, "a spectator")
+	_server.tell(WELCOME)
+	await _until(func() -> bool: return _net.my_id == 5)
+	_server.peer.close()
+	await _until(func() -> bool: return _net.my_id == 0)
+	t.equal(_net.mode, "spec", "he stays a spectator")
+	t.check(await _until(func() -> bool: return _server.joins == 2, 6.0), "and joins again by himself")
+	_world.free()
+	return true

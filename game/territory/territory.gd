@@ -40,7 +40,6 @@ var materials := TownMaterials.new()
 var city: TownCity = null
 var detailed: Dictionary[int, bool] = {}   ## the houses of detail.json
 var velocity := Vector3.ZERO               ## of the player or his car, for the look-ahead: `vehicles` sets it
-var hold_player := true                    ## false: nothing stops where the ground is missing (a camera without a body)
 var test_hour := -1.0                      ## without the module `environment`
 var slowest := ["", 0]                     ## the longest step of the work on tiles: its name, µs
 var longest := 0                           ## µs: the longest work of one frame since the last `state`
@@ -69,7 +68,6 @@ var _house_of: Dictionary[int, Dictionary] = {}
 var _by_square: Dictionary[Vector2i, Array] = {}      ## squares of 64 m -> the placeholder houses that touch them
 var _blocks: Array[PackedFloat32Array] = []
 var _grass_of: Dictionary[String, bool] = {}
-var _held := false
 var _live := false                 ## the parts and the materials are there: the tiles come
 var _lamps: Dictionary[String, Array] = {}
 var _lamp_lights: Array[OmniLight3D] = []
@@ -139,6 +137,8 @@ func setup(world: World) -> void:
 	_live = true
 	if OS.has_feature("web") and String(JavaScriptBridge.eval("location.search")).contains("debug"):
 		var tour := TownTour.new(self, world)
+		var net := world.module(&"net")
+		tour.may_change = net == null or net.is_local(net._url)
 		add_child(tour)
 		tour.serve()
 	_connect_net()
@@ -484,9 +484,9 @@ func _process(delta: float) -> void:
 	var began := Time.get_ticks_usec()
 	var eye := _eye()
 	var player := _world.player
-	if hold_player and not _world.module(&"vehicles"):
+	if not _world.module(&"vehicles"):
 		velocity = player.velocity
-	var urgent := _held or not ready_at(eye.x, eye.z)
+	var urgent := not ready_at(eye.x, eye.z, eye.y)
 	_step = began
 	_until = began + (BUDGET_FIRST if not _live else BUDGET_NEAR if urgent else BUDGET)
 	_plan_time -= delta
@@ -517,19 +517,6 @@ func _process(delta: float) -> void:
 		city.update(player.camera, fposmod(clock(), 24.0), floorf(clock() / 24.0), night(), fog, Vector2i(size) if size.x > 16.0 else Vector2i(1280, 720))
 		_mark("city")
 	longest = maxi(longest, Time.get_ticks_usec() - began)
-
-
-## Where the ground is not there yet, the player stands still.
-func _physics_process(_delta: float) -> void:
-	if _world == null or meta.is_empty() or not hold_player:
-		return
-	var at := _world.player.position
-	var hold := not ready_at(at.x, at.z) or not houses.ready_at(at + Vector3.UP * 0.5)
-	if hold != _held:
-		_held = hold
-		_world.player.set_physics_process(not hold)
-		if hold:
-			_world.player.velocity = Vector3.ZERO
 
 
 func _unload_far(eye: Vector3) -> void:
@@ -644,9 +631,11 @@ func built(x: float, z: float) -> bool:
 
 
 ## The collision under the point is there: the site, a loaded tile, or a place without a tile.
-func ready_at(x: float, z: float) -> bool:
+func ready_at(x: float, z: float, y := NAN) -> bool:
 	if meta.is_empty():
 		return true
+	if not is_nan(y) and not houses.ready_at(Vector3(x, y + 0.5, z)):
+		return false
 	if in_site(x, z, -8.0):
 		return true
 	var key := key_at(x, z)

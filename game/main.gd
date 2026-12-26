@@ -21,6 +21,7 @@ func _ready() -> void:
 	world = World.new()
 	world.name = "World3D"
 	world.player = player
+	player.world = world
 	world.meta = await Files.json("models/k16_meta.json")
 	world.kv = await Files.json("models/kvartal.json")
 	add_child(world)
@@ -41,6 +42,7 @@ func _ready() -> void:
 		world.modules[title] = node
 		world.add_child(node)
 		await node.setup(world)
+	world.built.emit()
 	hint.text = ""
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
