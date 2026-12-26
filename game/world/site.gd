@@ -5,6 +5,7 @@ extends Node3D
 
 const TURN := 2.6            ## rad/s: a leaf
 const ROWS := 3              ## of `parts` (site.gdshaderinc)
+const QUARTER := 7           ## the house of the quarter at Jubilejas iela
 const LAYER_WORLD := 1
 const LAYER_DOORS := 2
 const LAYER_PANES := 4
@@ -29,6 +30,7 @@ class Door:
 
 var doors: Array[Door] = []
 var classes: Array
+var lawn: Array[Dictionary] = []      ## the triangles with grass {material, faces, colors}, and what stands on them {block, faces} (plants)
 var _image: Image
 var _parts: ImageTexture
 var _moving: Dictionary[int, Door] = {}
@@ -52,9 +54,10 @@ func build(pack: Pack) -> void:
 	for i in pack.doc.batches.size():
 		var b: Dictionary = pack.doc.batches[i]
 		var m: Dictionary = pack.doc.materials[int(b.material)]
-		var key := "%s|%s|%s" % [m.name, b.kind == "part", b.has("col")]
+		var quarter := int(b.house) == QUARTER      # its lamps are in the shader only there
+		var key := "%s|%s|%s|%s" % [m.name, b.kind == "part", b.has("col"), quarter]
 		if not materials.has(key):
-			materials[key] = _material(m, shared, textures, b.kind == "part", b.has("col"))
+			materials[key] = _material(m, shared, textures, b.kind == "part", b.has("col"), quarter)
 		var node := MeshInstance3D.new()
 		node.name = "%s_%s_%d" % [b.section, b.kind, i]
 		node.mesh = _mesh(pack, b)
@@ -66,6 +69,11 @@ func build(pack: Pack) -> void:
 			await get_tree().process_frame
 	for c: Dictionary in pack.doc.collision:
 		_solid(pack, c)
+	for l: Dictionary in pack.doc.lawn:
+		l.faces = pack.vec3(l.faces)
+		if l.has("colors"):
+			l.colors = pack.colors(l.colors)
+		lawn.append(l)
 
 
 func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
@@ -81,19 +89,21 @@ func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	if b.has("part"):
 		a[Mesh.ARRAY_CUSTOM0] = pack.floats(b.part)
 		flags = Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	var lods := {}
+	for l: Array in b.get("lods", []):
+		lods[float(l[0])] = pack.ints(l[1])
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, flags)
 	if b.kind == "part":
 		mesh.custom_aabb = mesh.get_aabb().grow(1.6)      # an open leaf
 	return mesh
 
 
-func _material(m: Dictionary, shared: Dictionary[String, Dictionary], textures: Array[ImageTexture], part: bool, colored: bool) -> ShaderMaterial:
+func _material(m: Dictionary, shared: Dictionary[String, Dictionary], textures: Array[ImageTexture], part: bool, colored: bool, quarter: bool) -> ShaderMaterial:
 	# `k16_share`: the textures of another material in the colour `k16_tint`
 	var source: Dictionary = shared.get(m.get("k16_share", ""), m)
 	var head := "shader_type spatial;\n"
-	if m.both:
-		head += "render_mode cull_disabled;\n"
+	head += "render_mode specular_occlusion_disabled%s;\n" % (", cull_disabled" if m.both else "")
 	var nearest: bool = source.map != null and source.map.nearest
 	head += "#define SAMPLING %s\n" % ("filter_nearest_mipmap_anisotropic, repeat_enable" if nearest else "filter_linear_mipmap_anisotropic, repeat_enable")
 	for flag: Array in [["PART", part], ["VERTEX_COLOR", colored], ["HAS_NORMAL", source.normal != null], ["BLEND", m.alpha == "BLEND"], ["MASK", m.alpha == "MASK"]]:
@@ -120,9 +130,26 @@ func _material(m: Dictionary, shared: Dictionary[String, Dictionary], textures: 
 	if source.normal != null:
 		out.set_shader_parameter("normal_map", textures[int(source.normal.image)])
 		out.set_shader_parameter("normal_scale", source.normal.scale)
+		out.set_shader_parameter("packed_rough", bool(source.get("k16_nr", false)))
+	out.set_shader_parameter("lamp_places", 1 if quarter else 0)
+	out.set_shader_parameter("drive_on", m.name == "k16_asphalt" and colored)      # not the pads of the houses
 	if part:
 		out.set_shader_parameter("parts", _parts)
 	return out
+
+
+## The option `ssr`: the puddles of a material show what is near them.
+func set_mirror(material: ShaderMaterial, on: bool) -> void:
+	var code := material.shader.code.replace("#define MIRROR\n", "").replace(", depth_draw_always;", ";")
+	if on:
+		var end := code.find(";\n", code.find("render_mode"))
+		code = code.insert(end + 2, "#define MIRROR\n").insert(end, ", depth_draw_always")
+	var head := code.trim_suffix(_code)
+	if not _shaders.has(head):
+		var shader := Shader.new()
+		shader.code = code
+		_shaders[head] = shader
+	material.shader = _shaders[head]
 
 
 ## The faces of one section with one surface class. The class is the meta `surface` of the body.

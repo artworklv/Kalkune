@@ -9,12 +9,12 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 | Module | Old files | Gives |
 | --- | --- | --- |
 | `net` | `net.js`, `profile.js` | Protocol of the server. Signals `opened`, `closed`, `event(ev: Dictionary)`, `snapshot(data: PackedByteArray)`, `cars(data)`, `zombies(data)`; the frames of types 3, 4, 5 come as `event`. `send(ev: Dictionary)`, `send_bytes(data)`, `my_id: int`, `welcome: Dictionary`, `mode: String` ("menu", "play", "spec"), `alive: bool`, `play(name, look, access)`, `spectate()`. Doors: `set` of table `door` in both directions. |
-| `environment` | `autumn.js`, `vertexLight.js` | `hour: float`, `night: float` (0..1), `wet: float`, `wind: Vector3`, `sun: DirectionalLight3D`, `set_clock(hour, rate, weather)`. Shader globals `env_*`. File `world/weather.gdshaderinc`. |
-| `lamps` | `lights.js`, `beacon.js`, `curtains.js` | Lamps, switches, panels, meters, curtains. `flash(at, kind, strength)`, `break_lamps(at, radius) -> Array`, `usable(from, to) -> Dictionary`. File `world/lamplight.gdshaderinc`. |
+| `environment` | `autumn.js`, `vertexLight.js`, `resolution.js` | The clock and the weather: `hour`, `abs` (hours since the first midnight), `goal`, `clock: String`, `rushing`, `night` (0..1), `wet`, `rain`, `fog`, `weather` (id), `wind: Vector3`, `light: Color` (linear, for smoke), `exposure`, `sun: DirectionalLight3D`. `set_env({hour, rate, weather}, now, run)`, `choose({hour, weather})` (a player: the clock runs there), `set_clock(hour, rate, weather)`, `set_graphics(options)`, `set_aim(a, scoped, lens_radius)`. The 3D picture is in its SubViewport `view`. Shader globals `env_*`. Files `world/weather.gdshaderinc` (`env_surface`, `ENV_OUTPUT`), `world/light.gdshaderinc`, `world/mirror.gdshaderinc`. `Lit.from(material)` = a standard material in the light of the game; `EnvironmentWeather.row(name)`, `.dress(material, name)`. |
+| `lamps` | `lights.js`, `beacon.js`, `curtains.js` | Lamps, switches, panels, meters, `curtains`. `flash(at, kind, strength, also) -> Object` (`position`, `gain`, `end()`), `usable(from, to) -> {kind, i, parts, use, dist, on}`, `lamp_at(at) -> PackedInt32Array`, `lamps[i].lit`, `units`, `windows()`. Damage: `shot(from, to)`, `blast(at, radius, hole)` -> `{l, m}` for the server, `break_list({l, m}, way)`, `break_lamps(at, radius) -> Array`, `rebuild(house)`. File `world/lamplight.gdshaderinc` (`lamp_surface`, `lamp_yard`); `world/lamp_rules.gdshaderinc` comes from `tools/lamp_rules.mjs`. |
 | `audio` | `audio.js`, `ambience.js` | `play(sound: String, at: Variant = null, volume := 1.0)`, `step(surface, at)`. |
 | `fx` | `fx.js`, `rubble.js`, `pits.js` | `impact(at, normal, surface, w)`, `ricochet(at, normal, way, surface)`, `blood(at, way)`, `blast(at, kind, surface)`, `trail(from, to)`, `muzzle(at, way, w)`. |
 | `territory` | `town.js`, `townWorker.js`, `detail.js`, `city.js`, `siteRoads.js`, `things.js` | The map outside the site. `ready_at(x, z) -> bool`, `ground(x, z) -> float`, `water_depth(at) -> float`, `address(from, to) -> String`. |
-| `plants` | `trees.js`, `grass.js`, `reeds.js`, `treeFall.js`, `pond.js` | Trees, grass, reeds, willows, the water of the pond. |
+| `plants` | `trees.js`, `grass.js`, `reeds.js`, `treeFall.js`, `pond.js`, `props.js`, `furniture.js` | Trees, grass, reeds, willows, the water, the furniture of the planner. `add_trees(key, rows)`, `add_reeds`, `add_ground(key, meshes)` and `remove_*` for the tiles; `shot(from, to, damage) -> {tr}`, `wall(from, to) -> float`, `blast(at, radius, own)`, `vehicle(id, kind, own, mass, pose, velocity, delta) -> Vector3` (each vehicle in each physics step), `set_vehicles([[place, nose, kind]])` (the lawn under them), `set_sight(half field)`, `water_depth(at)`, `trees_near(x, z, reach)`. Static: `plants/water.gd` `material("river"/"lake"/"flow")`. |
 | `destruction` | `destruction.js`, `terrain.js`, `plans.js`, `ground.js` | `blast(at, hole, crater, kind)`, `set_state(holes, craters)`, `restore()`, `in_hole(at) -> bool`. File `world/holes.gdshaderinc`. |
 | `glass` | `glass.js`, `windows.js` | `shot(from, to) -> Array` (panes), `break_pane(index, at, way)`, `mend(index)`. |
 | `players` | `actors.js`, `remote.js`, `ride.js`, `deathView.js` | The other players and the bodies. `hit(from, to) -> Dictionary` ({id, part, position}), `body(look) -> Node3D`. |
@@ -27,4 +27,13 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 | `map` | `worldMap.js`, `mapWorker.js`, `signs.js`, HUD places of `main.js` | Map, minimap, place names. |
 | `menu` | `menu.js`, `start.js`, `binds.js`, `i18n.js`, `lang/` | Entry, options, keys, languages. `text(key, params) -> String`. |
 
-Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets.
+Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets,
+256 trunks round the player, 512 trunks that stop a vehicle.
+
+## Rules of the light
+
+- Compatibility adds a light with a shadow after the conversion to sRGB. `world/light.gdshaderinc` corrects this, but the shader
+  cannot see which light it has. So `light_specular` is 1 for a light with a shadow and 0.5 for a light without one.
+- Models of other modules get their materials from `Lit.from(material)`: the lamps of the rooms, the fog and the sky of the game.
+- A shader of a module ends with `ENV_OUTPUT(at, color, rough, metal, sky, lamp)`; its colours are linear.
+- `?debug` in the address gives the page `k16(code)`: a GDScript expression on the `world`, for tests in the browser.

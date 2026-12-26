@@ -2,6 +2,7 @@
 // BatchedMesh. The meshes of one section and one material are one mesh. The leaves of the doors and the panes are such
 // meshes too: each vertex has the number of its door and of its pane, and the shader turns or hides it
 // (game/world/site.gdshader). The numbers are those of the server: the order of the houses, then `n` of the build.
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { createPack } from './pack.js';
 import { IDENTITY, matrixOf, multiply, place, readFlat, turn } from './readFlat.js';
 import { CLASSES, surfaceOf } from './surfaces.js';
@@ -14,10 +15,58 @@ const HOUSES = [/^(?:(?:solid|deco|glass)__[A-D]_|col$|door_(?![KJTNQV])|prop_(?
 
 const sectionOf = (name) => /__(K0_-?\d+_-?\d+|[KJTNQ]\d|V\d\d|[A-D])(?:_|$)/.exec(name)?.[1] ?? 'col';
 
+// The Poly Haven plants and manholes at the entrances (props.js of the old game): for each material the distance (m) from which a
+// level is used, its part of the triangles, its largest error as a part of the size of the model. Godot takes a level when
+// its error is less than a pixel: EDGE x the distance, for a picture 1600 pixels wide.
+const PROPS = { shrub_04: [[10, 0.3, 0.01], [25, 0.08, 0.04]], water_manhole_cover: [[6, 0.15, 0.01], [20, 0.03, 0.05]] };
+const EDGE = 0.0017, PRUNE_ABOVE = 0.6;
+const propLevels = new Map();
+function levelsOf(key, name, { pos, idx }) {
+  if (!propLevels.has(key)) {
+    const table = PROPS[name] ?? PROPS.shrub_04;
+    const levels = table.map(([, part, error], n) => {
+      const target = Math.max(3, Math.floor(idx.length * part / 3) * 3);
+      let [out] = MeshoptSimplifier.simplify(idx, pos, 3, target, error);
+      if (n === table.length - 1 && out.length > PRUNE_ABOVE * idx.length) [out] = MeshoptSimplifier.simplify(idx, pos, 3, target, error, ['Prune']);
+      return out.length >= 3 && out.length < idx.length ? out : idx;
+    });
+    propLevels.set(key, { edges: table.map(([d]) => d * EDGE), levels });
+  }
+  return propLevels.get(key);
+}
+
+// A far willow strand is straight (pond.js of the old game): each of its 8 triangles per card has one of the 4 corners at v = 0
+// or 1. null = the packer mixed the cards: they stay as they are.
+function farWillow({ uv, pos, idx }) {
+  if (idx.length % 24) return null;
+  const out = new Uint32Array(idx.length / 2), U = (k) => uv[2 * k], same = (p, q) => U(p) === U(q) && [0, 1, 2].every((e) => pos[3 * p + e] === pos[3 * q + e]);
+  let n = 0;
+  for (let i = 0; i < idx.length; i += 24) {
+    const c = [-1, -1, -1, -1];      // the 2 corners at the top, the 2 at the bottom
+    for (let j = i; j < i + 24; j++) {
+      const k = idx[j], v = uv[2 * k + 1];
+      if (v !== 0 && v !== 1) continue;
+      const first = c[2 * v] < 0 || U(k) === U(c[2 * v]), slot = 2 * v + (first ? 0 : 1);
+      if (c[slot] >= 0 && c[slot] !== k && !same(k, c[slot])) return null;
+      c[slot] = k;
+    }
+    if (c.includes(-1)) return null;
+    if (U(c[0]) !== U(c[2])) [c[2], c[3]] = [c[3], c[2]];
+    if (U(c[0]) !== U(c[2]) || U(c[1]) !== U(c[3])) return null;
+    out.set([c[0], c[1], c[2], c[1], c[3], c[2], c[0], c[2], c[1], c[1], c[2], c[3]], n);
+    n += 12;
+  }
+  return out;
+}
+
+// Where grass grows (game/plants/grass.gd): the lawn of the site and what stands on it. Not the willows: their boughs hang over it.
+const LAWN = new Set(['k16_grass', 'k16_park_floor', 'k16_sands_turf']), GROUND = /^solid__K0_-?\d+_-?\d+$/;
+const BLOCK = /^(solid|deco)__(?!T1).*_site$|^solid__K0_curbs$|^solid__(T1_G0|T2_G0|T2_L1)$/;
+
 /** The vertices of one mesh of the result; it grows. */
 class Batch {
   constructor() { this.list = []; this.n = 0; this.i = 0; }
-  add(p, m, part) { this.list.push([p, m, part]); this.n += p.pos.length / 3; this.i += p.idx.length; }
+  add(p, m, part, lod) { this.list.push([p, m, part, lod]); this.n += p.pos.length / 3; this.i += p.idx.length; }
   write(pack) {
     const pos = new Float32Array(3 * this.n), nor = new Float32Array(3 * this.n), uv = new Float32Array(2 * this.n), idx = new Uint32Array(this.i);
     const col = this.list.some(([p]) => p.col) ? new Float32Array(4 * this.n).fill(1) : null;
@@ -39,6 +88,17 @@ class Batch {
     const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx) };
     if (col) out.col = pack.add(col);
     if (parts) out.part = pack.add(parts);
+    if (this.list[0][3]) {
+      out.lods = this.list[0][3].edges.map((edge, n) => {
+        const index = new Uint32Array(this.list.reduce((sum, [, , , lod]) => sum + lod.levels[n].length, 0));
+        let at = 0, first = 0;
+        for (const [p, , , lod] of this.list) {
+          for (const i of lod.levels[n]) index[at++] = i + first;
+          first += p.pos.length / 3;
+        }
+        return [edge, pack.add(index)];
+      });
+    }
     return out;
   }
 }
@@ -64,7 +124,10 @@ export async function buildSite(site, quarter, meta, kv) {
     });
   }
 
-  const doors = [], batches = new Map(), solids = new Map();
+  await MeshoptSimplifier.ready;
+  propLevels.clear();
+  const doors = [], batches = new Map(), solids = new Map(), lawn = new Map(), block = [];
+  const onLawn = (name) => { const part = kv.parts[+(/^solid__V(\d\d)_L0$/.exec(name)?.[1] ?? -1)]; return !!part && (!!part.cut || !!part.yard); };
   const paneStart = [0];
   for (const h of [...meta.houses, kv.houses]) paneStart.push(paneStart.at(-1) + h.panes);
   const paneIndex = (name) => { const m = /^pane__(v|extra)?(\d+)$/.exec(name ?? ''); return m ? +m[2] + (m[1] === 'v' ? paneStart[meta.houses.length] : m[1] === 'extra' ? paneStart.at(-1) : 0) : -1; };
@@ -118,7 +181,20 @@ export async function buildSite(site, quarter, meta, kv) {
         });
         if (base === 'col') continue;
       }
-      visit(root, IDENTITY, (p, m, mat) => batch(section + (base === 'pond_leaves' ? name : ''), base.startsWith('prop') ? 'prop' : 'static', mat, { house }).add(p, m, null));
+      if (GROUND.test(name)) visit(root, IDENTITY, (p, m, mat) => { if (LAWN.has(materials[mat].name)) { if (!lawn.has(mat)) lawn.set(mat, []); lawn.get(mat).push([p, m]); } });
+      else if (BLOCK.test(name) || onLawn(name)) visit(root, IDENTITY, (p, m) => block.push([p, m]));
+      if (base.startsWith('prop')) {      // the models of one entrance are one mesh with levels of detail
+        visit(root, IDENTITY, (p, m, mat) => batch(`${base}${house}_${/_(\d+)_\d+$/.exec(name)?.[1]}`, 'prop', mat, { house }).add(p, m, null, levelsOf(`${f}|${node.mesh}|${p.idx.length}`, materials[mat].name, p)));
+        continue;
+      }
+      if (base.startsWith('pond_leaves')) {
+        visit(root, IDENTITY, (p, m, mat) => {
+          const far = farWillow(p);
+          batch(section + name, 'static', mat, { house }).add(p, m, null, far && { edges: [110 * EDGE], levels: [far] });
+        });
+        continue;
+      }
+      visit(root, IDENTITY, (p, m, mat) => batch(section + (base === 'pond_leaves' ? name : ''), 'static', mat, { house }).add(p, m, null));
     }
   }
 
@@ -129,16 +205,23 @@ export async function buildSite(site, quarter, meta, kv) {
     for (const [p, m, mat, pane] of d.parts) batch(`D${d.house}_${d.section}`, 'part', mat, { house: d.house }).add(p, m, [i + 1, lid ? 1 : 0, pane + 1]);
   }
 
-  const collision = [];
-  for (const { house, section, surface, list } of solids.values()) {
+  const facesOf = (list) => {
     const faces = new Float32Array(3 * list.reduce((n, [p]) => n + p.idx.length, 0));
     let at = 0;
     for (const [p, m] of list) for (const v of p.idx) { faces.set(place(m, p.pos[3 * v], p.pos[3 * v + 1], p.pos[3 * v + 2]), at); at += 3; }
-    collision.push({ house, section, surface, faces: pack.add(faces) });
-  }
+    return pack.add(faces);
+  };
+  const colorsOf = (list) => {
+    const colors = new Float32Array(4 * list.reduce((n, [p]) => n + p.idx.length, 0)).fill(1);
+    let at = 0;
+    for (const [p] of list) for (const v of p.idx) { if (p.col) colors.set(p.col.subarray(4 * v, 4 * v + 4), at); at += 4; }
+    return pack.add(colors);
+  };
+  const collision = [...solids.values()].map(({ house, section, surface, list }) => ({ house, section, surface, faces: facesOf(list) }));
   return pack.finish({
     materials, images, classes: CLASSES,
     batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
     doors: doors.map(({ parts, node, ...d }) => d), collision,
+    lawn: [...[...lawn].map(([mat, list]) => ({ material: materials[mat].name, faces: facesOf(list), colors: colorsOf(list) })), { block: true, faces: facesOf(block) }],
   });
 }

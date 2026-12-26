@@ -9,6 +9,7 @@ const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", 
 
 var world: World
 var _aimed := -1
+var _usable := {}      # the switch, panel, meter or curtain in front of the eye
 
 
 func _ready() -> void:
@@ -40,8 +41,11 @@ func _ready() -> void:
 		node.name = title
 		world.modules[title] = node
 		world.add_child(node)
+		var from := Time.get_ticks_msec()
 		await node.setup(world)
+		print("%s: %d ms" % [title, Time.get_ticks_msec() - from])
 	hint.text = ""
+	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
 
@@ -49,11 +53,21 @@ func _process(_delta: float) -> void:
 	if world == null or not player.active:
 		return
 	_aimed = player.aimed_door()
-	hint.text = "E" if _aimed >= 0 else ""
+	var lamps := world.module(&"lamps")
+	var eye := player.camera.global_position
+	var to := eye - player.camera.global_basis.z * Player.REACH
+	_usable = lamps.usable(eye, to) if lamps else {}
+	if _aimed >= 0 and not _usable.is_empty():      # the nearer one
+		var hit := world.ray(eye, to)
+		if not hit.is_empty() and eye.distance_to(hit.position) < _usable.dist:
+			_usable = {}
+	hint.text = "E" if _aimed >= 0 or not _usable.is_empty() else ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("use") and not _usable.is_empty():
+		_usable.use.call()
 	elif event.is_action_pressed("use") and _aimed >= 0:
 		world.site.use(_aimed, player.camera.global_position)

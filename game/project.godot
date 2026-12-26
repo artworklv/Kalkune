@@ -57,6 +57,93 @@ use={
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":69,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)]
 }
 
+[shader_globals]
+
+env_sun={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+env_sun_dir={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+env_moon={
+"type": "vec3",
+"value": Vector3(0, -1, 0)
+}
+env_sun_color={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+env_sky_up={
+"type": "vec3",
+"value": Vector3(0.4, 0.4, 0.4)
+}
+env_sky_side={
+"type": "vec3",
+"value": Vector3(0.35, 0.35, 0.35)
+}
+env_sky_down={
+"type": "vec3",
+"value": Vector3(0.2, 0.2, 0.2)
+}
+env_hemi_up={
+"type": "vec3",
+"value": Vector3(0.15, 0.15, 0.15)
+}
+env_hemi_down={
+"type": "vec3",
+"value": Vector3(0.05, 0.05, 0.05)
+}
+env_horizon={
+"type": "vec3",
+"value": Vector3(0.4, 0.4, 0.4)
+}
+env_zenith={
+"type": "vec3",
+"value": Vector3(0.2, 0.2, 0.25)
+}
+env_ground={
+"type": "vec3",
+"value": Vector3(0.15, 0.15, 0.12)
+}
+env_fog={
+"type": "vec4",
+"value": Vector4(0, 0.01, 0, -1)
+}
+env_sky={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+env_state={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+env_wind={
+"type": "vec4",
+"value": Vector4(0.8, 0.6, 0.35, 0)
+}
+env_noise={
+"type": "sampler2D",
+"value": ""
+}
+lamp_grid={
+"type": "sampler2D",
+"value": ""
+}
+lamp_data={
+"type": "sampler2D",
+"value": ""
+}
+plant_view={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lamp_count={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

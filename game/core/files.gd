@@ -4,6 +4,10 @@ extends Node
 const FLAT := "flat"      ## for Glb: static models
 const SCENE := "scene"    ## for GLTFDocument: skeletons and clips
 const SITE := "site"      ## the site as a Pack; the path is the directory of the models
+const NOISE := "noise"    ## the noise of the weather as RGB bytes
+const LAMPS := "lamps"    ## the lamps of the site as a Pack
+const CURTAINS := "curtains"
+const PLANTS := "plants"
 const RAW := "raw"
 
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
