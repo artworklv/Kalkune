@@ -136,6 +136,7 @@ func _warm_up(rig: String, looks: Array) -> void:
 			_draw()
 			await get_tree().process_frame
 		dispose(body)
+		_draw()
 		if rig != "avg":
 			break
 

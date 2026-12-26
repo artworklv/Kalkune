@@ -28,11 +28,12 @@ var _goods := PeopleUi.column(9)
 var _scroll := ScrollContainer.new()
 var _card := PeopleUi.column(9)
 var _why := ""
+var _covered: Array[CanvasLayer] = []
 
 
 func _init(game: World) -> void:
 	world = game
-	layer = 8
+	layer = 15                 # over the HUD and the minimap, under the menu
 	visible = false
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_theme_stylebox_override("panel", PeopleUi.plate(BACK, Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(110, 54, 110, 54)))
@@ -62,6 +63,21 @@ func _init(game: World) -> void:
 	all.add_child(foot)
 
 
+## The page is not opaque: the HUD, the minimap and the list of the quests are away while it is open.
+func _cover(on: bool) -> void:
+	if not on:
+		for l in _covered:
+			l.visible = true
+		_covered.clear()
+	elif _covered.is_empty():
+		for title: StringName in [&"hud", &"map", &"people"]:
+			var module := world.module(title)
+			for l: Node in module.get_children() if module else []:
+				if l is CanvasLayer and l != self and l.visible:
+					l.visible = false
+					_covered.append(l)
+
+
 func _text(key: String, params := {}) -> String:
 	return Texts.text(world, key, params)
 
@@ -76,6 +92,7 @@ func open(s: Shops.Shop) -> void:
 				if picked == "f1" and int(purse.get("own", 0)) >> Guns.number(id) & 1 == 0:
 					picked = id
 	visible = true
+	_cover(true)
 	draw()
 
 
@@ -83,6 +100,7 @@ func close() -> void:
 	if shop:
 		shop = null
 		visible = false
+		_cover(false)
 		closes.emit()
 
 
