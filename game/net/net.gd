@@ -76,6 +76,7 @@ func setup(world: World) -> void:
 	if page.has("debug"):
 		var debug: Node = load("res://net/debug.gd").new()
 		debug.world = world
+		debug.may_change = is_local(_url)
 		add_child(debug)
 	# for tests: `?join=<name>&look=<n>` enters without the menu
 	if page.has("join"):
@@ -242,6 +243,12 @@ func _poll(delta: float) -> void:
 	if _was_open and _ping_in <= 0.0:
 		_ping_in = PING
 		send({"t": "ping", "c": Time.get_ticks_usec() / 1000.0})
+
+
+## The server at `url` runs on this computer: a server for tests. All others are servers of players.
+static func is_local(url: String) -> bool:
+	var host := url.get_slice("://", 1).get_slice("/", 0)
+	return not host.contains("@") and host.get_slice(":", 0) in ["127.0.0.1", "localhost"]
 
 
 func _join() -> void:

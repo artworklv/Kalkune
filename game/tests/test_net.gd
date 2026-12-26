@@ -57,6 +57,15 @@ func test_a_walk_over_a_jittered_link_is_even() -> bool:
 	return true
 
 
+func test_only_a_local_server_takes_debug_commands() -> bool:
+	var net: GDScript = load("res://net/net.gd")
+	for url: String in ["ws://127.0.0.1:8787/ws", "ws://localhost:9000/ws"]:
+		t.check(net.is_local(url), "%s is for tests" % url)
+	for url: String in [net.PRODUCTION, "wss://K16.70-34-221-126.sslip.io:443/ws", "wss://127.0.0.1@k16.70-34-221-126.sslip.io/ws", "wss://127.0.0.1.example.org/ws", ""]:
+		t.check(not net.is_local(url), "%s is a server of players" % url)
+	return true
+
+
 func test_the_players_are_100_ms_behind() -> bool:
 	var shown := _play(4.0, 3)
 	var last := shown[-1]

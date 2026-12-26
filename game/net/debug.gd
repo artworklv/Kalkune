@@ -2,9 +2,11 @@ extends Node
 ## `?debug` in the address of the page: `kalkune.debug(command)` for the checks in a browser, as `k16.test` of the old game.
 ## The command and the answer are JSON: {"place": [x, y, z, yaw, pitch]} puts the own player there, {"weapon": w} gives him
 ## a gun, {"shoot": w} fires it once at what he looks at (with `players` alone, without the module `weapons`), {"send": ev} sends an
-## event; the answer is always the state of the game.
+## event; the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
+## requirement 13).
 
 var world: World
+var may_change := false
 var _call: JavaScriptObject
 var _shots := 0
 
@@ -19,6 +21,8 @@ func run(command: Dictionary) -> Dictionary:
 	var player := world.player
 	var net := world.module(&"net")
 	var players := world.module(&"players")
+	if not may_change:
+		command = {}
 	if command.has("place"):
 		var p: Array = command.place
 		player.place(Vector3(p[0], p[1], p[2]), p[3])
