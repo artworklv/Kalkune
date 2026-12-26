@@ -1,34 +1,43 @@
 extends Node3D
+## The page: loads the site and puts the player into the yard.
 
-@onready var camera: Camera3D = $Camera
+@onready var player: Player = $Player
+@onready var hint: Label = $Hud/Hint
+
+var site: Site
+var _aimed := -1
 
 
 func _ready() -> void:
-	var t := Time.get_ticks_msec()
-	var data := await Files.fetch("models/k16.glb", Files.FLAT)
-	print("k16: arrived ", Time.get_ticks_msec() - t, " ms")
-	t = Time.get_ticks_msec()
-	var glb := Glb.open(data)
-	var world := Node3D.new()
-	for i: int in glb.roots():
-		_add(glb, i, world)
-	add_child(world)
-	print("k16: built ", Time.get_ticks_msec() - t, " ms")
-	await get_tree().create_timer(2.0).timeout
-	print("k16: fps ", Engine.get_frames_per_second(), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-
-
-func _add(glb: Glb, index: int, parent: Node3D) -> void:
-	var d: Dictionary = glb.nodes[index]
-	var title: String = d.get("name", "")
-	if title.begins_with("col__"):
+	var began := Time.get_ticks_msec()
+	hint.text = "…"
+	var data := await Files.fetch("models", Files.SITE)
+	var pack := Pack.open(data)
+	if pack == null:
+		hint.text = "The model did not load. Load the page again."
 		return
-	var node := Node3D.new()
-	if d.has("mesh"):
-		node = MeshInstance3D.new()
-		node.mesh = glb.mesh(int(d.mesh))
-	node.name = title if title else "part"
-	node.transform = glb.transform(d)
-	parent.add_child(node)
-	for child: int in d.get("children", []):
-		_add(glb, child, node)
+	var meta: Dictionary = await Files.json("models/k16_meta.json")
+	var kv: Dictionary = await Files.json("models/kvartal.json")
+	site = Site.new()
+	add_child(site)
+	await site.build(pack)
+	player.ladders = Player.ladders_of(meta, kv)
+	player.place(Vector3(meta.spawn.x, meta.spawn.y + 0.05, meta.spawn.z), PI)
+	player.site = site
+	player.active = true
+	hint.text = ""
+	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
+
+
+func _process(_delta: float) -> void:
+	if site == null or not player.active:
+		return
+	_aimed = player.aimed_door()
+	hint.text = "E" if _aimed >= 0 else ""
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("use") and _aimed >= 0:
+		site.use(_aimed, player.camera.global_position)

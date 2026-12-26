@@ -28,7 +28,7 @@ There is no player, no game server and no light of the game yet.
 
 ## Known limits
 
-- 14 199 draw calls and 1 frame per second at 1280 × 720: each mesh is a node. The next step joins them by material.
+- 14 199 draw calls: each mesh is a node. Correction, same day: this page gave 1 frame per second. That was the browser, which draws a covered window once in a second. Without this limit the page has 53 frames per second (17.8 ms, RTX 4060, 1280 × 720).
 - The light is a placeholder: the facade is too dark.
 - GitHub Pages needs a public repository on the plan of the owner: the repository is public, as the old one.
 - `index.wasm` of the engine has 39.5 MB before the compression of the host.
