@@ -42,7 +42,7 @@ var _taken: Array[Dictionary] = []
 
 func _init(game: World) -> void:
 	world = game
-	purse.own = ALL if Weapons.is_debug() else Arsenal.free_guns()
+	purse.own = ALL if Combat.is_debug() else Arsenal.free_guns()
 
 
 ## The damage of a bullet with `dmg` after its ricochets and the panels of cars.

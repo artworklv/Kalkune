@@ -12,14 +12,14 @@ const GAP := 0.018
 const ICON := Vector2(150, 62)
 
 var open := false
-var combat: Weapons
+var combat: Combat
 var _list: Array[int] = []
 var _hover := 0
 var _pointer := Vector2.ZERO
 var _travel := 0.0
 
 
-func _init(weapons: Weapons) -> void:
+func _init(weapons: Combat) -> void:
 	combat = weapons
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -14,14 +14,14 @@ class Holder:
 	var light: Object
 	var seen := true
 
-var combat: Weapons
+var combat: Combat
 var holders: Dictionary[int, Holder] = {}
 var _dot_material := StandardMaterial3D.new()
 var _glow_material := StandardMaterial3D.new()
 var _beam_material := StandardMaterial3D.new()
 
 
-func _init(weapons: Weapons) -> void:
+func _init(weapons: Combat) -> void:
 	combat = weapons
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var spot := GradientTexture2D.new()

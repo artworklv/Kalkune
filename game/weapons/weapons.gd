@@ -1,4 +1,4 @@
-class_name Weapons
+class_name Combat
 extends Node3D
 ## The guns of the own player and all that flies (game.js, the combat part): fire modes, magazines, recoil, the sights,
 ## bullets, rockets, C4, grenades, armor, the wheel and the inventory. With a server the module `net` carries the events;

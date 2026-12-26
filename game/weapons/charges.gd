@@ -13,13 +13,13 @@ class Charge:
 	var screen: Label3D
 	var lit := false
 
-var combat: Weapons
+var combat: Combat
 var all: Dictionary[int, Charge] = {}
 var _now := 0.0
 var _body: StandardMaterial3D
 
 
-func _init(weapons: Weapons) -> void:
+func _init(weapons: Combat) -> void:
 	combat = weapons
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_body = StandardMaterial3D.new()
@@ -74,9 +74,9 @@ func add(ev: Dictionary) -> void:
 		var antenna := _part(rod, _body, Vector3(-0.028 - 0.08 * sin(0.25), top + 0.026 + 0.08 * cos(0.25), 0.035))
 		antenna.rotation.z = 0.25
 		c.node.add_child(antenna)
-	var n := Weapons.vec(ev.n).normalized()
+	var n := Combat.vec(ev.n).normalized()
 	var turn := Basis(Quaternion(Vector3.UP, n)) if n.y > -0.999 else Basis(Vector3.RIGHT, PI)
-	c.node.transform = Transform3D(turn * Basis(Vector3.UP, c.id * 2.39), Weapons.vec(ev.p) + n * 0.004)
+	c.node.transform = Transform3D(turn * Basis(Vector3.UP, c.id * 2.39), Combat.vec(ev.p) + n * 0.004)
 	# on a car the place is in its axes, and the charge moves with it
 	var vehicles := combat.world.module(&"vehicles")
 	var car: Node3D = vehicles.body_of(int(ev.car)) if ev.get("car") != null and vehicles and vehicles.has_method("body_of") else null

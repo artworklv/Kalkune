@@ -31,7 +31,7 @@ class Bullet:
 	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": []}
 	var town := {"g": [], "l": []}
 
-var combat: Weapons
+var combat: Combat
 var trace: ShotTrace
 var flying: Array[Bullet] = []
 var _ends: Array[Dictionary] = []      ## last streaks: {a, b, bright, until}
@@ -39,7 +39,7 @@ var _mesh := ImmediateMesh.new()
 var _now := 0.0
 
 
-func _init(weapons: Weapons) -> void:
+func _init(weapons: Combat) -> void:
 	combat = weapons
 	trace = weapons.trace
 	mesh = _mesh
@@ -236,7 +236,7 @@ func glance(b: Bullet, way: Vector3, hit: Dictionary) -> bool:
 	if out.is_empty():
 		return false
 	turn(b, hit.position + hit.normal * 0.01, out.way * speed * out.keep)
-	combat.tell({"t": "rico", "s": b.s, "p": Weapons.point(b.p), "d": Weapons.unit(out.way), "n": Weapons.unit(hit.normal), "v": roundi(speed * out.keep)})
+	combat.tell({"t": "rico", "s": b.s, "p": Combat.point(b.p), "d": Combat.unit(out.way), "n": Combat.unit(hit.normal), "v": roundi(speed * out.keep)})
 	combat.ricochet_seen(b.p, hit.normal, hit.surface, out.way, hit.get("node"))
 	return true
 

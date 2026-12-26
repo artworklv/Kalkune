@@ -27,13 +27,13 @@ class Rocket:
 	var sound: Object
 	var light: Object
 
-var combat: Weapons
+var combat: Combat
 var rule: Dictionary = Ballistics.ROCKET
 var flying: Dictionary[int, Rocket] = {}
 var _now := 0.0
 
 
-func _init(weapons: Weapons) -> void:
+func _init(weapons: Combat) -> void:
 	combat = weapons
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
@@ -170,7 +170,7 @@ func _glance(rid: int, r: Rocket) -> bool:
 	if out == Vector3.ZERO:
 		return false
 	var p: Vector3 = r.end.position + r.end.normal * 0.08
-	combat.tell({"t": "deflect", "id": rid, "p": Weapons.point(p), "d": Weapons.unit(out), "n": Weapons.unit(r.end.normal)})
+	combat.tell({"t": "deflect", "id": rid, "p": Combat.point(p), "d": Combat.unit(out), "n": Combat.unit(r.end.normal)})
 	turn(rid, p, out, r.end)
 	return true
 

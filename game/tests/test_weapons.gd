@@ -5,7 +5,7 @@ extends RefCounted
 var t: Object
 var _cases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/weapons.json"))
 var _world: World
-var _guns: Weapons
+var _guns: Combat
 
 
 func _near(a: float, b: float, slack: float, label: String) -> void:
@@ -117,11 +117,11 @@ func test_grenades_bounce_as_in_the_old_game() -> bool:
 ## The cone of game.js `aimDir`, by hand for the AK-74M (hip 0.04, sights 0.0015).
 func test_spread_follows_stance_and_movement() -> bool:
 	var e := Arsenal.effective(1, Arsenal.default_mods(1))
-	_near(Weapons.spread(e, Weapons.STAND, 0.0, 0.0, false, true, 0.0), 0.04, 1e-9, "standing, from the hip")
-	_near(Weapons.spread(e, Weapons.STAND, 1.0, 0.0, false, true, 0.0), 0.0015, 1e-9, "in the sights")
-	_near(Weapons.spread(e, Weapons.STAND, 0.0, 3.0, true, true, 0.0), 0.04 * 0.7 * 2.0, 1e-9, "crouched, 3 m/s")
-	_near(Weapons.spread(e, Weapons.STAND, 1.0, 6.0, false, false, 0.004), 0.0015 * 2.5 * 7.0 + 0.004, 1e-9, "a jump in the sights with a hot barrel")
-	_near(Weapons.spread(e, Weapons.BIPOD, 1.0, 0.0, false, true, 0.0), 0.00075, 1e-9, "on the bipod")
+	_near(Combat.spread(e, Combat.STAND, 0.0, 0.0, false, true, 0.0), 0.04, 1e-9, "standing, from the hip")
+	_near(Combat.spread(e, Combat.STAND, 1.0, 0.0, false, true, 0.0), 0.0015, 1e-9, "in the sights")
+	_near(Combat.spread(e, Combat.STAND, 0.0, 3.0, true, true, 0.0), 0.04 * 0.7 * 2.0, 1e-9, "crouched, 3 m/s")
+	_near(Combat.spread(e, Combat.STAND, 1.0, 6.0, false, false, 0.004), 0.0015 * 2.5 * 7.0 + 0.004, 1e-9, "a jump in the sights with a hot barrel")
+	_near(Combat.spread(e, Combat.BIPOD, 1.0, 0.0, false, true, 0.0), 0.00075, 1e-9, "on the bipod")
 	return true
 
 
@@ -419,7 +419,7 @@ func test_online_the_server_gets_the_events_of_the_protocol() -> bool:
 	wire.event.emit({"t": "shot", "id": 9, "w": 1, "s": 4, "o": [24.0, 0.6, -14.0], "d": [0.0, -0.2, 0.98]})
 	t.equal(_guns.shots.find(9, 4) != null, true, "it flies")
 	var ground := _guns.trace.reach(Vector3(24, 1, -9), Vector3.DOWN, 5.0)
-	wire.event.emit({"t": "land", "id": 9, "w": 1, "s": 4, "o": [24.0, 0.6, -14.0], "p": Weapons.point(ground.position), "g": [], "l": [], "m": []})
+	wire.event.emit({"t": "land", "id": 9, "w": 1, "s": 4, "o": [24.0, 0.6, -14.0], "p": Combat.point(ground.position), "g": [], "l": [], "m": []})
 	t.equal([marks.count, _guns.shots.find(9, 4)], [1, null], "the hole where it landed")
 	wire.event.emit({"t": "defused", "id": 3, "by": 9})
 	t.equal(_guns.charges.all.size(), 0, "another player defused the charge")

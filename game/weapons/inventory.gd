@@ -12,7 +12,7 @@ const SIDE := 330.0
 const FOOT := 64.0
 
 var open := false
-var combat: Weapons
+var combat: Combat
 var shown := 1                 ## the gun in the middle
 var _slot := Arsenal.SIGHT
 var _left := VBoxContainer.new()
@@ -36,7 +36,7 @@ var _idle := 0.0
 var _drag := false
 
 
-func _init(weapons: Weapons) -> void:
+func _init(weapons: Combat) -> void:
 	combat = weapons
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false

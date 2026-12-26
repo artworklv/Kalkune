@@ -32,13 +32,13 @@ class Grenade:
 	var spin := 0.0
 	var node: Node3D
 
-var combat: Weapons
+var combat: Combat
 var flying: Dictionary[int, Grenade] = {}
 var waiting: Array[Grenade] = []        ## own ones that the server has not numbered yet
 var clouds: Array[Dictionary] = []      ## {p, left, age, t, sound}
 
 
-func _init(weapons: Weapons) -> void:
+func _init(weapons: Combat) -> void:
 	combat = weapons
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
@@ -81,7 +81,7 @@ func add(ev: Dictionary, own: bool) -> void:
 	if g:
 		waiting.erase(g)
 	else:
-		g = _start(own, int(ev.k), Weapons.vec(ev.o), Weapons.vec(ev.v), ev.fuse)
+		g = _start(own, int(ev.k), Combat.vec(ev.o), Combat.vec(ev.v), ev.fuse)
 	g.id = int(ev.id)
 	g.end = g.t + float(ev.fuse)
 	flying[g.id] = g
@@ -90,8 +90,8 @@ func add(ev: Dictionary, own: bool) -> void:
 func move(ev: Dictionary) -> void:
 	var g: Grenade = flying.get(int(ev.id))
 	if g and not g.own:
-		g.p = Weapons.vec(ev.p)
-		g.v = Weapons.vec(ev.v)
+		g.p = Combat.vec(ev.p)
+		g.v = Combat.vec(ev.v)
 		g.rest = g.v == Vector3.ZERO
 
 
@@ -129,7 +129,7 @@ func _fly(g: Grenade, dt: float) -> void:
 		# it tumbles slower, least on earth
 		g.spin = minf(g.spin * (0.35 if hit.soft else 0.75), g.v.length() / g.r * 0.5)
 		if g.own and g.id and (hit.speed > TELL_V or g.rest):
-			combat.tell({"t": "gmove", "id": g.id, "p": Weapons.point(g.p), "v": Weapons.point(g.v)})
+			combat.tell({"t": "gmove", "id": g.id, "p": Combat.point(g.p), "v": Combat.point(g.v)})
 	g.node.position = g.p
 	if not g.rest:
 		g.node.basis = Basis(g.axis, g.spin * dt) * g.node.basis
@@ -170,7 +170,7 @@ func step(dt: float) -> void:
 
 ## The event `gblast`: the blast, or the cloud. Returns its place.
 func end(ev: Dictionary) -> Vector3:
-	var p := Weapons.vec(ev.p)
+	var p := Combat.vec(ev.p)
 	var k := int(ev.k)
 	var g: Grenade = flying.get(int(ev.id))
 	if g and k != SMOKE:
