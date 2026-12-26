@@ -26,6 +26,7 @@ var _list: Array
 var _site: Dictionary[String, Array]
 var _code := FileAccess.get_file_as_string("res://territory/town.gdshaderinc")
 var _shaders: Dictionary[String, Shader] = {}
+var samples: Dictionary[Shader, ShaderMaterial] = {}      ## a material with each shader, to compile them in advance
 var _weather: Script
 var _water: Script
 
@@ -227,6 +228,7 @@ func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.resource_name = "town_%s" % layer
 	out.shader = _shaders[key]
+	samples[out.shader] = out
 	if "USES_MAPS" in heads:
 		out.set_shader_parameter("table", table)
 		for title: StringName in _arrays:

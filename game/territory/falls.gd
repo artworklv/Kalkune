@@ -10,19 +10,19 @@ const COLS := 16
 const DROPS := 90
 const MIST := 12
 
-var _material := ShaderMaterial.new()
+var material := ShaderMaterial.new()
 
 
 func _init() -> void:
-	_material.shader = load("res://territory/falls.gdshader")
-	_material.render_priority = 3      # after the water
+	material.shader = load("res://territory/falls.gdshader")
+	material.render_priority = 3      # after the water
 
 
 func add(tile: Node3D, list: Array) -> void:
 	for f: Dictionary in list:
 		var node := MeshInstance3D.new()
 		node.mesh = _mesh(f.w, f.h, f.run)
-		node.material_override = _material
+		node.material_override = material
 		node.position = Vector3(f.x, f.y, f.z)
 		node.rotation.y = atan2(-f.dz, f.dx)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

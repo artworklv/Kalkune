@@ -68,6 +68,8 @@ var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 func build(pack: Pack) -> void:
 	classes = pack.doc.classes
 	await _build_doors(pack.doc.doors)
+	ground = pack.doc.ground
+	ground_heights = pack.floats(ground.h)
 	var keep: Dictionary[int, Image] = {}
 	for m: Dictionary in pack.doc.materials:
 		if m.name in SHARED:

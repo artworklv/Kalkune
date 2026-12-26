@@ -56,10 +56,10 @@ number, as in the source.
 | 45 | House 22 can be destroyed (holes). Its textures are optimized. | done | changelog/2026-12-26-holes.md: a hole in the web build, 6000 points as in the old game. |
 | 46 | The yard of house 16 has a pond with willows round it, as on the owner's photo … | done | Pond, duckweed, the willows with swaying boughs, wading depth: changelog/2026-12-26-environment.md |
 | 47 | In houses 16 and 20 the ladder to the attic hatch stands at the rail of the 5th floor landing, not in the … | part | Ladder and hatch of house 16, section A: test_site.gd. The other houses are not walked yet. |
-| 48 | The territory (owner instruction of 2026-12-21): the game world is the polygon 55.86731714,26.46506969 → … | open | |
-| 49 | Inside the fence: the real relief (the laser scan), the roads, railways, level crossings, rivers and ponds of … | open | |
-| 50 | The world streams in tiles round the player, in the background, with the smallest possible stall of a frame. … | open | |
-| 51 | The territory does not break: no holes in the placeholder houses, the fence or the rails. (The fence = the … | open | |
+| 48 | The territory (owner instruction of 2026-12-21): the game world is the polygon 55.86731714,26.46506969 → … | done | 370 of 370 tiles in the web build, the fence and the wood outside: changelog/2026-12-26-territory.md. |
+| 49 | Inside the fence: the real relief (the laser scan), the roads, railways, level crossings, rivers and ponds of … | part | All tiles with their ground, roads, rails, waters and houses; address by `address()`: changelog/2026-12-26-territory.md. The name on the map needs module `map`. |
+| 50 | The world streams in tiles round the player, in the background, with the smallest possible stall of a frame. … | done | 40 m/s through loading tiles in the web build, median 2.6 ms, longest work 13 ms: changelog/2026-12-26-territory.md. |
+| 51 | The territory does not break: no holes in the placeholder houses, the fence or the rails. (The fence = the … | part | Holes only in detailed houses: test_territory.gd. Not tried with a rocket in the web build. |
 | 52 | The park behind house 16 (owner, 2026-12-22, the point 55.8459075, 26.4837063): in front of house 16 (behind … | part | The trees, the forest floor and the lawn of the park: changelog/2026-12-26-environment.md. The other wishes of this point were not looked at. |
 | 53 | Key M outside the houses shows the map of the whole territory inside the fence. Key 1: the relief (heights, … | open | |
 | 54 | Signs at all roads tell the player who leaves the detailed world: "Вы покидаете проработанный мир, далее … | open | |
@@ -71,17 +71,17 @@ number, as in the source.
 | 60 | More weapons (owner, 2026-12-22): ТТ, Desert Eagle, АС ВАЛ, M16A4, АКС-74У, MP5, РПК-74М, ПКП «Печенег», … | open | |
 | 61 | Each weapon can be modified in the inventory (key I): sights, suppressor and more modules, with pros and … | open | |
 | 62 | A player can lie down (key Z). A gun with a bipod opens it when the player lies; shooting is then easier. | part | Key Z, seen by the others (changelog/2026-12-26-players.md). The bipod waits for module `weapons`. |
-| 63 | The lake Mičurinieša ezers (owner, 2026-12-22, the point 55.828290920112295, 26.48994984827833): its banks in … | open | |
+| 63 | The lake Mičurinieša ezers (owner, 2026-12-22, the point 55.828290920112295, 26.48994984827833): its banks in … | part | The lake with its bed, banks, dachas and fences: changelog/2026-12-26-territory.md. The water and the reeds need module `plants`. |
 | 64 | The quarter (owner, 2026-12-22): the real buildings at the points that the owner gave, as near as possible to … | open | |
 | 65 | Carpets (owner, 2026-12-22): Soviet carpets as on the owner's 2 photos, on the floor in the living rooms and … | open | |
-| 66 | The sands (Пески; owner, 2026-12-22, the point 55.83682685116155, 26.495719960140306): a legendary place. … | open | |
+| 66 | The sands (Пески; owner, 2026-12-22, the point 55.83682685116155, 26.495719960140306): a legendary place. … | part | The pillars, the railway, the relief: changelog/2026-12-26-territory.md. The bushes and trees need module `plants`. |
 | 67 | The garages can be destroyed (owner, 2026-12-22). | done | changelog/2026-12-26-holes.md: walls, roofs and gates (test and web build). |
 | 68 | The yards (owner, 2026-12-22, the point 55.84582370461014, 26.485548625990283): add the objects that the map … | open | |
-| 69 | The detailed streets (owner, 2026-12-22): the streets round the site are modelled one after the other from … | open | |
-| 70 | The look of the detailed houses and streets: the year 2011 with the spirit of the USSR. | open | |
-| 71 | The main criterion of the detailed streets: no z-fighting, no overlapping faces, no artefacts. They block a … | open | |
-| 72 | The roads have their real type and surface (owner, 2026-12-22): asphalt, gravel, dirt, slabs; potholes; a … | open | |
-| 73 | A field is modelled from the aerial photo and with a rich imagination (owner, 2026-12-22): no empty lawns. | open | |
+| 69 | The detailed streets (owner, 2026-12-22): the streets round the site are modelled one after the other from … | done | All 691 interiors loaded in the web build, a player walks into house 4891 with key E: changelog/2026-12-26-territory.md. |
+| 70 | The look of the detailed houses and streets: the year 2011 with the spirit of the USSR. | done | The models of the old game: changelog/2026-12-26-territory.md. |
+| 71 | The main criterion of the detailed streets: no z-fighting, no overlapping faces, no artefacts. They block a … | part | No fault seen in the pictures of changelog/2026-12-26-territory.md; not each street was walked. |
+| 72 | The roads have their real type and surface (owner, 2026-12-22): asphalt, gravel, dirt, slabs; potholes; a … | done | Asphalt, dirt, slabs, gravel of the measured roads: changelog/2026-12-26-territory.md. |
+| 73 | A field is modelled from the aerial photo and with a rich imagination (owner, 2026-12-22): no empty lawns. | part | Fields and gardens from the old tiles: changelog/2026-12-26-territory.md. The plants need module `plants`. |
 | 74 | The car is the original model of the Moskvich (owner, 2026-12-22): the sedan 2140 SL of the source, not the … | open | |
 | 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | open | |
 | 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | part | The jump, the sill and the glass that stops, breaks and mends: test_movement.gd, test_destruction.gd (changelog/2026-12-26-holes.md). The gun on the sill: module `weapons`. |
@@ -89,11 +89,11 @@ number, as in the source.
 | 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | done | `choose` runs the clock forward in 3.5 to 7 s with racing clouds (test_environment.gd): changelog/2026-12-26-environment.md. The page of the menu: module `menu`. |
 | 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | part | All clips of the old game play for the others: changelog/2026-12-26-players.md, test_players.gd. The first-person clips are module `weapons`. |
 | 80 | The loading (owner, 2026-12-24): it must be short and must not stop the tab. The textures are pixelated near … | open | |
-| 81 | The city on the other bank (owner, 2026-12-24): where a wood stood beyond the Daugava, Daugavpils is visible … | open | |
+| 81 | The city on the other bank (owner, 2026-12-24): where a wood stood beyond the Daugava, Daugavpils is visible … | done | The city by day and at night, with its lights in the river: changelog/2026-12-26-territory.md. |
 | 82 | The tyres leave marks (owner, 2026-12-24): when a car brakes, and in other cases. | open | |
 | 83 | No square patch on the ground that looks like a puddle (owner, 2026-12-24). | open | |
 | 84 | A player can look round a corner as in other shooters, with an animation (owner, 2026-12-24). | part | Keys Q and X, a wall stops the head: test_movement.gd; the bodies of the others lean: changelog/2026-12-26-players.md |
-| 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | open | |
+| 85 | The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the … | part | A fence falls after a blast in the web build; gates, wickets, bullets and a car: test_territory.gd. A local server gives doors and switches to all: changelog/2026-12-26-territory.md. |
 | 86 | A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, … | part | Earth, asphalt, sand and a pit in the web build: changelog/2026-12-26-holes.md. Sett, paver, concrete and gravel: only the test. The particles wait for module `fx`. |
 | 87 | The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, … | open | |
 | 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |

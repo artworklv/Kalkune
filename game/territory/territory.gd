@@ -135,6 +135,7 @@ func setup(world: World) -> void:
 		add_child(light)
 		_lamp_lights.append(light)
 	_live = true
+	world.built.connect(_warm)
 	if OS.has_feature("web") and String(JavaScriptBridge.eval("location.search")).contains("debug"):
 		var tour := TownTour.new(self, world)
 		var net := world.module(&"net")
@@ -143,6 +144,43 @@ func setup(world: World) -> void:
 		tour.serve()
 	_connect_net()
 	_start_city()
+
+
+## The browser compiles the shaders now, not in the street when the first lamp with a shadow is near: a grain with each material
+## before the eye, as a mesh and as an instance (these are two programs).
+func _warm() -> void:
+	var camera := _world.player.camera
+	var at := camera.global_position - camera.global_basis.z
+	var lamp := OmniLight3D.new()
+	lamp.shadow_enabled = true
+	lamp.light_specular = 1.0
+	lamp.light_energy = 0.001
+	add_child(lamp)
+	lamp.global_position = camera.global_position
+	var grain := QuadMesh.new()
+	grain.size = Vector2.ONE * 0.001
+	var nodes: Array[Node3D] = [lamp]
+	for material: ShaderMaterial in materials.samples.values() + [_falls.material]:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = grain
+		var multi := MultiMeshInstance3D.new()
+		multi.multimesh = MultiMesh.new()
+		multi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multi.multimesh.use_colors = true
+		multi.multimesh.mesh = grain
+		multi.multimesh.instance_count = 1
+		multi.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
+		multi.multimesh.set_instance_color(0, Color.WHITE)
+		for node: GeometryInstance3D in [mesh, multi]:
+			node.material_override = material
+			node.extra_cull_margin = 100.0
+			add_child(node)
+			node.global_position = at
+			nodes.append(node)
+	for i in 3:
+		await get_tree().process_frame
+	for node in nodes:
+		node.queue_free()
 
 
 func _time(what: String) -> void:
