@@ -218,8 +218,8 @@ func _physics_process(delta: float) -> void:
 		_fly(delta)
 		return
 	var territory := world.module(&"territory") if world else null
-	if territory and not territory.ready_at(position.x, position.z):
-		velocity = Vector3.ZERO            # the ground under him is still loading
+	if territory and not territory.ready_at(position.x, position.z, position.y):
+		velocity = Vector3.ZERO            # the ground or the rooms round him are still loading
 		return
 	if position.y < LOWEST and world:
 		var spawn: Dictionary = world.meta.spawn

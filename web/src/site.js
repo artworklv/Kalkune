@@ -5,9 +5,12 @@
 import { createPack } from './pack.js';
 import { IDENTITY, matrixOf, multiply, place, readFlat, turn } from './readFlat.js';
 import { CLASSES, surfaceOf } from './surfaces.js';
+import { laySiteRoads } from './territory/siteRoads.js';
+import { thin } from './territory/solid.js';
 import { createHouses, cutKind, floorCode, houseOf } from './destruction/houses.js';
-import { groundOf } from './destruction/ground.js';
+import { groundOf, SITE_RECT } from './destruction/ground.js';
 import { vertexCode } from './destruction/plans.js';
+import { siteGrid } from './destruction/siteGrid.js';
 
 const sectionOf = (name) => /__(K0_-?\d+_-?\d+|[KJTNQ]\d|V\d\d|[A-D])(?:_|$)/.exec(name)?.[1] ?? 'col';
 
@@ -49,10 +52,12 @@ class Batch {
 
 /**
  * @param {ArrayBuffer} site k16.glb @param {ArrayBuffer} quarter kvartal.glb @param {object} meta k16_meta.json @param {object} kv kvartal.json
+ * @param {ArrayBuffer | null} [roads] site_roads.glb: the measured roads in place of the old ones
  * @param {(bodies: object[]) => void} [keep] gets the collision for destruction/index.js
  */
-export async function buildSite(site, quarter, meta, kv, keep = null) {
+export async function buildSite(site, quarter, meta, kv, roads = null, keep = null) {
   const houses = createHouses(meta, kv), pack = createPack(), files = [await readFlat(site), await readFlat(quarter)];
+  const laid = roads ? await laySiteRoads(files[0], roads) : [];
   // the materials: one of kvartal.glb with a known name is that one
   const materials = [], images = [], byName = new Map(), indexOf = [];
   for (const [f, { doc, image }] of files.entries()) {
@@ -137,6 +142,7 @@ export async function buildSite(site, quarter, meta, kv, keep = null) {
           const size = ground !== null ? GROUND_BODY : yard || (house === 7 && cutKind(houses[7], name).kind === 0) ? WHOLE_BODY : BODY;
           for (let i = 0; i < p.idx.length; i += 3) {
             const t = [0, 1, 2].map((k) => { const v = 3 * p.idx[i + k]; return place(m, p.pos[v], p.pos[v + 1], p.pos[v + 2]); });
+            if (thin(t.flat(), 0, 3, 6)) continue;
             const cell = [0, 1, 2].map((k) => Math.floor((t[0][k] + t[1][k] + t[2][k]) / 3 / size[k]));
             const key = `${house}|${section}|${surface}|${ground}|${yard}|${veil}|${cell}`;
             let to = solids.get(key);
@@ -171,10 +177,13 @@ export async function buildSite(site, quarter, meta, kv, keep = null) {
     for (let i = 0; i < list.length; i += 9) parts[list[i + 2 * k] + list[i + 3 + 2 * k] + list[i + 6 + 2 * k] < at ? 0 : 1].push(...list.slice(i, i + 9));
     return parts.some((p) => !p.length) ? [list] : parts.flatMap(divide);
   };
+  for (const { material, ...road } of laid) solids.set(road, { house: -1, ...road, surface: CLASSES.indexOf(surfaceOf(material)), yard: true });
   const bodies = [...solids.values()].flatMap(({ list, ...b }) => divide(list).map((part) => ({ ...b, faces: Float32Array.from(part) })));
   keep?.(bodies);
+  const ground = siteGrid(bodies.filter((b) => b.house < 0 && b.ground !== null).map((b) => ({ pos: b.faces })), SITE_RECT, 1);
   const collision = bodies.map((b) => ({ ...b, faces: pack.add(b.faces) }));
   return pack.finish({
+    ground: { ...ground, h: pack.add(ground.h) },
     materials, images, classes: CLASSES,
     batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
     doors: doors.map(({ parts, node, ...d }) => d), collision,
