@@ -161,7 +161,7 @@ func setup(game: World) -> void:
 	page.add_child(inventory)
 	var net := world.module(&"net")
 	if net:
-		net.event.connect(_on_event)
+		net.event.connect(_from_net)
 		net.closed.connect(_leave)
 	if net == null or is_debug():
 		local = LocalRules.new(world)
@@ -171,7 +171,7 @@ func setup(game: World) -> void:
 
 ## The page of a developer plays without the server.
 static func is_debug() -> bool:
-	return OS.has_feature("web") and bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('debug')", true))
+	return OS.has_environment("KALKUNE_DEBUG") or OS.has_feature("web") and bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('debug')", true))
 
 
 func _particle_atlas() -> Texture2D:
@@ -1351,6 +1351,13 @@ func _pick_near() -> void:
 
 
 # ---------------------------------------------------------------- the events of the server
+
+func _from_net(ev: Dictionary) -> void:
+	if local and ev.t == "welcome":        # a developer joins a game: its rules count from now
+		local = null
+		die()
+	_on_event(ev)
+
 
 func _on_event(ev: Dictionary) -> void:
 	match ev.t:
