@@ -15,6 +15,8 @@ var _usable := {}      # the switch, panel, meter or curtain in front of the eye
 func _ready() -> void:
 	var began := Time.get_ticks_msec()
 	hint.text = "…"
+	for how: String in [Files.NOISE, Files.LAMPS, Files.CURTAINS, Files.PLANTS]:      # the workers begin while the site is built
+		Files.begin.call_deferred("models", how)
 	var pack := Pack.open(await Files.fetch("models", Files.SITE))
 	if pack == null:
 		hint.text = "The model did not load. Load the page again."

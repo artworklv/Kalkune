@@ -31,6 +31,7 @@ var _cells: Array[Vector2i] = []
 var _heights: Dictionary[Vector2i, float] = {}
 var _middle := Vector2.INF
 var _dirty := true
+var _bake_frames := 0
 var _eye := Vector3.INF
 var _way := Vector3.ZERO
 var _cars: Array = []
@@ -201,7 +202,9 @@ func _bake(eye: Vector3) -> void:
 		if key != "block":
 			(_materials[key] as ShaderMaterial).set_shader_parameter("base_y", base)
 	_eye_down.position = Vector3(_middle.x, base + 500.0, _middle.y)
-	_map.render_target_update_mode = SubViewport.UPDATE_ONCE
+	# UPDATE_ONCE works only the first time here
+	_map.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_bake_frames = 3
 	_blades.set_shader_parameter("baked", Vector3(_middle.x, base, _middle.y))
 	_dirty = false
 
@@ -218,6 +221,13 @@ func _height(cell: Vector2i, eye: Vector3) -> float:
 		_heights.clear()
 	_heights[cell] = hit.position.y
 	return hit.position.y
+
+
+func _process(_delta: float) -> void:
+	if _bake_frames > 0:
+		_bake_frames -= 1
+		if _bake_frames == 0:
+			_map.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _physics_process(_delta: float) -> void:

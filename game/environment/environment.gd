@@ -450,8 +450,7 @@ func _build_sky() -> void:
 	add_child(node)
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_split_1 = 0.22
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL      # one map, as in the old game: each split draws all houses again
 	sun.directional_shadow_max_distance = SHADOW_FAR
 	sun.directional_shadow_fade_start = SHADOW_FADE
 	sun.shadow_normal_bias = 1.0

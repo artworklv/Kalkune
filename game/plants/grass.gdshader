@@ -34,7 +34,7 @@ void vertex() {
 	if (fract(h0 * 13.0) > 0.5) p = p.yx;
 	if (fract(h0 * 29.0) > 0.5) p.y = -p.y;
 	vec2 xz = corner + 2.0 + p, st = (xz - baked.xz) / SPAN + 0.5;
-	vec4 g = textureLod(field, vec2(st.x, 1.0 - st.y), 0.0);      // the picture of a viewport stands on its head here
+	vec4 g = textureLod(field, st, 0.0);
 	if (g.a >= 0.9) {
 		vec3 root = vec3(xz.x, baked.y + g.r * 24.0 - 12.02, xz.y), eye = CAMERA_POSITION_WORLD;
 		float d = distance(root, eye), k = keep(d), thin = k * g.g, cover = 0.0;

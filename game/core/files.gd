@@ -13,11 +13,34 @@ const RAW := "raw"
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
 var _next := 0
 
+var _early := {}
+signal _came(key: String)
 signal _arrived(id: int, bytes: PackedByteArray)
+
+
+## The page begins with a file that `fetch` takes later: the workers and the network work while the game builds.
+func begin(path: String, how := RAW) -> void:
+	if not OS.has_feature("web"):
+		return
+	var key := path + "|" + how
+	_early[key] = null
+	_early[key] = await _load(path, how)
+	_came.emit(key)
 
 
 ## The bytes of `path` ("models/k16.glb"), empty after a fault.
 func fetch(path: String, how := RAW) -> PackedByteArray:
+	var key := path + "|" + how
+	if not _early.has(key):
+		return await _load(path, how)
+	while _early[key] == null:
+		await _came
+	var bytes: PackedByteArray = _early[key]
+	_early.erase(key)
+	return bytes
+
+
+func _load(path: String, how := RAW) -> PackedByteArray:
 	if not OS.has_feature("web"):
 		var local := ProjectSettings.globalize_path("res://").path_join("../build/%s" % how).path_join(path.get_file())
 		if not FileAccess.file_exists(local):
