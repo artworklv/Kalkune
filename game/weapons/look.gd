@@ -13,10 +13,7 @@ static var _boxes: Dictionary[String, StyleBoxFlat] = {}
 
 
 static func font(weight := 600) -> Font:
-	var path := "res://hud/glyphs.gd"
-	if ResourceLoader.exists(path):
-		return load(path).font(weight)
-	return ThemeDB.fallback_font
+	return Glyphs.font(weight)
 
 
 static func box(fill: Color, edge := Color.TRANSPARENT, pad := Vector2(8, 4), radius := 6) -> StyleBoxFlat:

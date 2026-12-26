@@ -20,10 +20,6 @@ const STAND := {"kick": 1.0, "hip": 1.0, "ads": 1.0, "heat": 1.0, "sway": -1.0}
 const PRONE := {"kick": 0.65, "hip": 0.6, "ads": 0.6, "heat": 1.0, "sway": 0.45}
 const BIPOD := {"kick": 0.25, "hip": 0.35, "ads": 0.5, "heat": 0.5, "sway": 0.15}
 const REST := {"kick": 0.55, "hip": 0.55, "ads": 0.6, "heat": 0.7, "sway": 0.35}      ## on a sill without a bipod
-## Actions that this module reads, with the default keys of binds.js.
-const KEYS := {"reload": KEY_R, "fire_mode": KEY_B, "device": KEY_N, "grenade": KEY_G, "next_grenade": KEY_H, "detonate": KEY_F, "fuse": KEY_T, "inventory": KEY_I,
-	"weapon_1": KEY_1, "weapon_2": KEY_2, "weapon_3": KEY_3, "weapon_4": KEY_4, "weapon_5": KEY_5}
-const BUTTONS := {"fire": MOUSE_BUTTON_LEFT, "aim": MOUSE_BUTTON_RIGHT, "wheel": MOUSE_BUTTON_MIDDLE, "next_weapon": MOUSE_BUTTON_WHEEL_DOWN, "previous_weapon": MOUSE_BUTTON_WHEEL_UP}
 
 var world: World
 var models := GunModels.new()
@@ -99,7 +95,7 @@ var _detonator := 0.0
 var _hip_fov := 72.0
 var _look := Vector2.ZERO
 var _kit_wait := 0.0
-var _slots := {"list": [], "w": Arsenal.NONE, "time": -99.0}
+var _slots := {}
 var _wheel_time := -9.0
 var _throw_data: Dictionary
 var _gun_anims: Dictionary
@@ -122,7 +118,6 @@ func setup(game: World) -> void:
 		_mode_at.append(0)
 		_last_fire.append(-99.0)
 	_pref = kit.k[0]
-	_register_keys()
 	trace = ShotTrace.new(world)
 	_hip_fov = world.player.camera.fov
 	for file: String in ["weapons", "attachments", "arsenal", "c4"]:
@@ -164,10 +159,8 @@ func setup(game: World) -> void:
 	if net:
 		net.event.connect(_from_net)
 		net.closed.connect(_leave)
-		net.mode_changed.connect(func(mode: String, _problem: String) -> void:
-			if mode == "play" and _is_alone():
-				_play_alone())
-	if net == null or is_debug() or net.mode == "play" and _is_alone():
+		net.mode_changed.connect(_on_mode)
+	if net == null or is_debug() or net.mode == "play" and net.is_alone():
 		_play_alone()
 	await _warm()
 
@@ -205,17 +198,20 @@ func _warm() -> void:
 	specks.queue_free()
 
 
-## The page does not go to the server of the players: `net` keeps it away while the game lacks modules.
-func _is_alone() -> bool:
-	var net := world.module(&"net")
-	return net.has_method("complete") and not net.complete() and not net.is_local(net._url)
+func _on_mode(mode: String, _problem: String) -> void:
+	if mode == "play" and world.module(&"net").is_alone():
+		_play_alone()
+	elif mode != "play" and local and not is_debug():
+		local = null
+		die()
+		_clear_world()
 
 
 ## The rules of the server on this page.
 func _play_alone() -> void:
 	if local == null:
 		local = LocalRules.new(world)
-		local.event.connect(_on_event)
+		local.event.connect(_from_rules)
 	revive()
 
 
@@ -233,27 +229,12 @@ func _load_gear() -> void:
 	models.add_file("gear", await Files.fetch("models/gear.glb", Files.FLAT))
 
 
-func _register_keys() -> void:
-	for action: String in KEYS:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			var key := InputEventKey.new()
-			key.physical_keycode = KEYS[action]
-			InputMap.action_add_event(action, key)
-	for action: String in BUTTONS:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			var button := InputEventMouseButton.new()
-			button.button_index = BUTTONS[action]
-			InputMap.action_add_event(action, button)
-
-
 # ---------------------------------------------------------------- the other modules
 
 ## The method of the module `audio`, when it is there.
 func sound(method: StringName, args: Array) -> Object:
 	var audio := world.module(&"audio")
-	if audio == null or not audio.has_method(method):
+	if audio == null:
 		return null
 	var out: Variant = audio.callv(method, args)
 	return out if out is Object else null
@@ -277,14 +258,12 @@ func note(parts: Array) -> void:
 
 ## The text `key` in the language of the player.
 func text(key: String, params := {}) -> String:
-	var menu := world.module(&"menu")
-	return menu.text(key, params) if menu else KitTexts.text(key, params)
+	return I18n.text(key, params)
 
 
 ## A name of a data file (it is Russian) in the language of the player.
 func named(title: String) -> String:
-	var menu := world.module(&"menu")
-	return menu.named(title) if menu and menu.has_method("named") else KitTexts.named(title)
+	return I18n.named(title)
 
 
 func online() -> bool:
@@ -381,9 +360,18 @@ func breath_state() -> float:
 	return hands.breath() if hands and _eased > 0.9 else NAN
 
 
-## The carried guns, the one in the hand, and s since the last change.
+## {list, w, time}: the carried guns, the one in the hand, the time of the last change; {} before the first.
 func slots_state() -> Dictionary:
-	return {"list": _slots.list, "w": _slots.w, "time": _now - float(_slots.time)}
+	return _slots
+
+
+## The menu may show the button of the inventory.
+func can_open_kit() -> bool:
+	return alive and seat().is_empty()
+
+
+func open_kit() -> void:
+	inventory.toggle()
 
 
 # ---------------------------------------------------------------- life
@@ -471,7 +459,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if wheel.open:
 			if event.is_pressed():
 				wheel.close()
-		elif _option("aimToggle", false):
+		elif Options.opts.aimToggle:
 			if event.is_pressed():
 				_aim_held = not _aim_held
 		else:
@@ -514,12 +502,6 @@ func _press(event: InputEvent) -> void:
 			tell({"t": "defuse", "id": c.id})
 			_act("Use")
 			get_viewport().set_input_as_handled()
-
-
-## An option of the player, `usual` without the module `menu`.
-func _option(key: String, usual: Variant) -> Variant:
-	const PATH := "res://menu/options.gd"
-	return load(PATH).opts.get(key, usual) if world.module(&"menu") and ResourceLoader.exists(PATH) else usual
 
 
 func _act(title: String) -> void:
@@ -665,7 +647,7 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 			camera.fov = fov
 	aiming = _aim_held and _ads > 0.0
 	var scoped := w >= 0 and hands.lens != null and _eased > 0.01
-	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(_option("adsSens" if aiming else "sens", 100)) / 100.0
+	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(Options.opts.adsSens if aiming else Options.opts.sens) / 100.0
 	move_factor = (0.55 if _aim_held and w >= 0 else 1.0) * (stats().move if alive and current != Arsenal.NONE else 1.0)
 	var environment := world.module(&"environment")
 	if environment and environment.has_method("set_aim"):
@@ -1080,7 +1062,7 @@ func _set_purse(ev: Dictionary) -> void:
 	if Arsenal.sanitize(kit, own).k != kit.k:         # a gun that is not his leaves the kit
 		set_kit(kit, false)
 	var hud := world.module(&"hud")
-	if ev.get("gain", 0) and hud and hud.has_method("purse"):
+	if ev.get("gain", 0) and hud:
 		hud.purse(money, ev.gain)
 	if ev.get("why", "") == "buy":
 		sound(&"play", ["shop_buy"])
@@ -1425,6 +1407,15 @@ func _pick_near() -> void:
 
 # ---------------------------------------------------------------- the events of the server
 
+## The own rules speak as the server does: the other modules hear their events from `net` too.
+func _from_rules(ev: Dictionary) -> void:
+	var net := world.module(&"net")
+	if net:
+		net.event.emit(ev)
+	else:
+		_on_event(ev)
+
+
 func _from_net(ev: Dictionary) -> void:
 	if local and ev.t == "welcome":        # a developer joins a game: its rules count from now
 		local = null
@@ -1461,7 +1452,7 @@ func _on_event(ev: Dictionary) -> void:
 					_respawn_alone()
 		"hitok":
 			var hud := world.module(&"hud")
-			if hud and hud.has_method("hit"):
+			if hud:
 				hud.hit()
 			sound(&"play", ["ui_hit"])
 		"shot":
@@ -1559,11 +1550,15 @@ func _on_inv(ev: Dictionary) -> void:
 ## Without a server the player comes back after the time of the server.
 func _respawn_alone() -> void:
 	await get_tree().create_timer(5.0).timeout
-	if alive:
+	if alive or local == null:
 		return
 	var at: Dictionary = world.meta.spawn
-	world.player.place(Vector3(at.x, at.y + 0.05, at.z), PI)
-	revive()
+	var ev := {"t": "spawn", "id": LocalRules.ME, "p": [at.x, at.y + 0.05, at.z], "yaw": PI}
+	if world.module(&"net"):
+		_from_rules(ev)              # `players` ends the flight of the camera and calls revive()
+	else:
+		world.player.place(vec(ev.p), PI)
+		revive()
 
 
 ## The bullet of another player leaves the muzzle.

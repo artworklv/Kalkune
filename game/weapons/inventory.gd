@@ -107,7 +107,7 @@ func _start() -> void:
 	combat.world.player.camera.add_child(_holder)
 	_light = combat.flash("inspect", combat.view.origin)
 	var menu := combat.world.module(&"menu")
-	if menu and menu.has_method("take_mouse"):
+	if menu:
 		menu.take_mouse(self)
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -134,7 +134,7 @@ func close() -> void:
 	combat.flush_kit()
 	combat._show_hands()
 	var menu := combat.world.module(&"menu")
-	if menu and menu.has_method("give_back"):
+	if menu:
 		menu.give_back(self)
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -435,7 +435,7 @@ func _render_bottom() -> void:
 	_bottom.add_child(_plain(combat.text("kit.random"), randomize_gun))
 	_bottom.add_child(_plain(combat.text("kit.reset"), func() -> void: _change(func(k: Dictionary) -> void: k.m[shown] = Arsenal.default_mods(shown))))
 	var menu := combat.world.module(&"menu")
-	_bottom.add_child(_plain(combat.text("kit.done", {"key": menu.key_label("inventory") if menu and menu.has_method("key_label") else "I"}), close, PageLook.GREEN))
+	_bottom.add_child(_plain(combat.text("kit.done", {"key": menu.key_label("inventory") if menu else "I"}), close, PageLook.GREEN))
 
 
 func _plain(words: String, press: Callable, fill := Color(0.078, 0.125, 0.094, 0.88)) -> Button:
