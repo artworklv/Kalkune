@@ -1,0 +1,37 @@
+// The rigs of the zombies: the rows of the texture and the table of the large bones say the same as the clip.
+import { expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { buildRig, CUTS, LARGE } from '../src/zombieRig.js';
+
+const DIR = new URL('../../models/', import.meta.url).pathname;
+const f16 = (h) => { const e = (h >> 10) & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024)); };
+
+test.skipIf(!existsSync(`${DIR}zombies_fat.glb`))('zombies_fat.glb: 2 looks with 3 levels, 31 clips, the same pose for the shader and for the hits', async () => {
+  const out = await buildRig(await Bun.file(`${DIR}zombies_fat.glb`).arrayBuffer());
+  const n = new DataView(out).getUint32(0, true), base = (4 + n + 3) & ~3, doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, n)));
+  const half = new Uint16Array(out, base + doc.matrices[0], doc.matrices[1] / 2), poses = new Float32Array(out, base + doc.poses[0], doc.poses[1] / 4), rest = new Float32Array(out, base + doc.rest[0], doc.rest[1] / 4);
+  expect(Object.keys(doc.meshes).sort()).toEqual(['z_fat_bare', 'z_fat_bare_1', 'z_fat_bare_2', 'z_fat_shirt', 'z_fat_shirt_1', 'z_fat_shirt_2']);
+  expect([Object.keys(doc.clips).length, Object.keys(doc.hits)]).toEqual([29, ['HitChest', 'HitHead']]);
+  expect(half.length).toBe(doc.rows * doc.bones.length * 12);
+  const joint = (row, bone) => {          // from the texture: rows of the matrix
+    const b = doc.bones.indexOf(bone), at = 4 * (row * 3 * doc.bones.length + 3 * b), p = rest.subarray(16 * b + 12, 16 * b + 15);
+    return [0, 1, 2].map((r) => f16(half[at + 4 * r]) * p[0] + f16(half[at + 4 * r + 1]) * p[1] + f16(half[at + 4 * r + 2]) * p[2] + f16(half[at + 4 * r + 3]));
+  };
+  const table = (row, bone) => {          // from the table: columns
+    const at = 12 * (row * LARGE.length + LARGE.indexOf(bone)), b = doc.bones.indexOf(bone), p = rest.subarray(16 * b + 12, 16 * b + 15);
+    return [0, 1, 2].map((r) => poses[at + r] * p[0] + poses[at + 3 + r] * p[1] + poses[at + 6 + r] * p[2] + poses[at + 9 + r]);
+  };
+  for (const [clip, high] of [['Idle1', 1.4], ['BellyWalk', 1.4], ['LieBack', 0.2]]) {
+    const [row, frames] = doc.clips[clip];
+    for (const f of [0, frames - 1]) for (const bone of ['head', 'foot_l', 'hand_r']) joint(row + f, bone).forEach((v, c) => expect(Math.abs(v - table(row + f, bone)[c])).toBeLessThan(0.004));
+    expect(table(row, 'head')[1]).toBeGreaterThan(high);
+  }
+  expect(table(doc.clips.LieBack[0], 'head')[1]).toBeLessThan(0.6);
+  // the bits of a bone: which cut takes it off
+  const cut = (bone) => (doc.info[doc.bones.indexOf(bone)] >> 6) - 1;
+  expect([cut('head'), cut('hand_l'), cut('index_03_r'), cut('foot_r'), cut('spine_03')]).toEqual([0, 1, 2, 4, -1]);
+  expect(CUTS.length).toBe(5);
+  // a hit starts at rest: its first row moves nothing
+  const row = doc.hits.HitChest[0], at = 4 * (row * 3 * doc.bones.length + 3 * doc.bones.indexOf('head'));
+  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].forEach((v, i) => expect(Math.abs(f16(half[at + i]) - v)).toBeLessThan(0.002));
+});

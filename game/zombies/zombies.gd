@@ -1,0 +1,771 @@
+extends Node3D
+## The zombies of the siege (zombies.js). The server has their health, the waves and the damage; it has no walls. So the page of
+## the player that a zombie hunts moves it, as the page of a driver moves a car, and sends its pose 30 times a second (binary
+## type 9); the other pages show it on the time line of the players (type 8).
+
+const Mode := ZombieKinds.Mode
+const Attack := ZombieKinds.Attack
+const STEP := 1.0 / 30.0
+const SEND := 1.0 / 30.0
+const FULL := 0.8                 ## s: all of them, also those that stand: the server gives the zombies of a silent page away
+const MOST_SENT := 50
+const FRESH := 0.6                ## s: a hit or a blast this long before a death pushes the body
+const IDLE := {"st": "idle", "wave": 0, "waves": 10, "left": 0, "total": 0, "lives": 0, "next": 0, "boss": []}
+
+signal siege_changed(state: Dictionary)
+
+var state := IDLE.duplicate()     ## the last event `siege`: st (idle, prep, wave, rest, won, lost), wave, waves, left, total, lives, next, boss, from
+var raid := {}                    ## the horde that the director announced: {p, left}
+var all: Dictionary[int, Zombie] = {}
+var kills := 0
+var heads := 0
+var horde: ZombieHorde
+var ways := WayFinder.new()
+var brain: ZombieBrain
+var acid: ZombieAcid
+
+var _world: World
+var _net: Node
+var _effects: ZombieEffects
+var _voices: ZombieVoices
+var _send_in := 0.0
+var _full_in := 0.0
+var _sent: Dictionary[int, String] = {}
+var _last_hits: Dictionary[int, Dictionary] = {}
+var _blast := Vector3.INF
+var _blast_t := -INF
+var _clock := 0.0
+var _daze := 0.0
+var _packet := PackedByteArray()
+
+
+func setup(world: World) -> void:
+	_world = world
+	_net = world.module(&"net")
+	_effects = ZombieEffects.new(world)
+	_voices = ZombieVoices.new(_effects)
+	horde = ZombieHorde.new(_effects)
+	add_child(horde)
+	add_child(ways)
+	ways.setup(world)
+	brain = ZombieBrain.new(world, ways, _effects)
+	brain.all = all
+	brain.says.connect(_say)
+	brain.shows.connect(_show)
+	brain.wakes.connect(func(z: Zombie, was: int) -> void: _effects.sound("z_alert" if was == Mode.DEAD else "z_leap", z.position))
+	brain.breaks.connect(_break_door)
+	acid = ZombieAcid.new(world, _effects)
+	brain.spits.connect(acid.spit)
+	acid.burns.connect(func(at: Vector3) -> void: _say({"t": "zacid", "p": ZombieBrain.rounded(at)}))
+	if _net:
+		_net.event.connect(_on_event)
+		_net.zombies.connect(_on_poses)
+		_net.closed.connect(func(_reason: String) -> void: clear())
+	var players := world.module(&"players")
+	if players:
+		players.died.connect(func(_by: int, _w: int, _s: float) -> void:
+			brain.fed_at = _world.player.position
+			brain.fed_for = 12.0)
+		players.hurt.connect(func(by: int, _damage: float, _way: float) -> void:
+			if by == 0 and _near_own():
+				_effects.sound("z_claw"))
+	# the models come once the game runs
+	if world.has_signal(&"built"):
+		world.built.connect(func() -> void: horde.load_models())
+
+
+func _near_own() -> bool:
+	return all.values().any(func(z: Zombie) -> bool: return z.position.distance_to(_world.player.position) < 4.0)
+
+
+# ---------------------------------------------------------------- for the other modules
+
+## "start" = the own player can call the siege, "stop" = one runs, "" = neither.
+func siege_can() -> String:
+	if _net == null or _net.mode != "play" or not _net.alive or _net.my_id == 0:
+		return ""
+	return "stop" if state.st in ["prep", "wave", "rest"] else "start" if state.st == "idle" else ""
+
+
+func siege(on: bool) -> void:
+	_say({"t": "siege", "on": on})
+
+
+## The nearest zombie on the way of a bullet: {id, part, position, dist} or {}.
+func hit(from: Vector3, to: Vector3) -> Dictionary:
+	var best := {}
+	var way := from.direction_to(to)
+	var far := from.distance_to(to)
+	for id in all:
+		var body := all[id].body
+		var h := body.raycast(from, way, best.get("dist", far)) if body else {}
+		if h:
+			best = h
+			best.id = id
+	return best
+
+
+## The own bullet of the gun `gun` hit `target` (of `hit`): the wound at once; the server answers with `zhurt`. Returns `land.z`.
+func shot(target: Dictionary, way: Vector3, gun := "") -> Array:
+	var z := all[target.id]
+	var w := Guns.number(gun)
+	var k := minf(1.8, float(Guns.list[w].get("flinch", 1.0)) if w >= 0 else 1.0)
+	horde.wound(z.body, target.position, target.part, 0.045 if target.part == "head" else 0.055)
+	z.body.flinch(target.part, way, k)
+	if target.part == "head":
+		_effects.sound("z_gore", target.position, 0.7)
+	_last_hits[z.id] = {"part": target.part, "way": way, "point": target.position, "w": w, "t": _clock}
+	return [z.id, ZombieKinds.wire(target.part)]
+
+
+## A blast at `at`: it throws the bodies of those who die of it.
+func blast(at: Vector3, _radius := 0.0, _own := false) -> void:
+	_blast = at
+	_blast_t = _clock
+
+
+## The bodies that a car can run over: {id, feet, velocity, crouched}.
+func car_bodies() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id in all:
+		var z := all[id]
+		if z.body:
+			out.append({"id": id, "feet": z.draw, "velocity": z.velocity, "crouched": z.crawls() or z.mode == Mode.DEAD})
+	return out
+
+
+## The places of those that hide or play dead.
+func lurkers() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for id in all:
+		if all[id].mode == Mode.HIDDEN or all[id].mode == Mode.DEAD:
+			out.append(all[id].draw)
+	return out
+
+
+## The living bosses of the wave for the HUD: [{name, hp, max}].
+func bosses() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if state.st == "wave":
+		for id: float in state.get("boss", []):
+			var z: Zombie = all.get(int(id))
+			if z:
+				out.append({"name": I18n.text("z." + z.kind.id), "hp": z.hp, "max": z.most})
+	return out
+
+
+func stats() -> Dictionary:
+	var eye := _world.player.position
+	var near := all.values().filter(func(z: Zombie) -> bool: return z.draw.distance_to(eye) < 60.0)
+	near.sort_custom(func(a: Zombie, b: Zombie) -> bool: return a.draw.distance_squared_to(eye) < b.draw.distance_squared_to(eye))
+	return {"siege": state, "near": near.slice(0, 12).map(func(z: Zombie) -> Array: return [z.id, z.k, z.mode, ZombieBrain.rounded(z.draw), z.hp, z.lost, z.own]), "zombies": all.size(), "own": _own().size(), "corpses": horde.corpses.size(), "ragdolls": horde.falling().size(), "gibs": horde.gibs.size(), "acid": acid.drops.size() + acid.pools.size(),
+		"ready": horde.ready_to_draw, "ways": ways.places}
+
+
+func set_shadows(on: bool) -> void:
+	horde.shadows = on
+
+
+func clear() -> void:
+	for id: int in all.keys():
+		_drop(all[id])
+	horde.clear()
+	acid.clear()
+	_voices.clear()
+	_last_hits.clear()
+	_sent.clear()
+	_daze = 0.0
+	raid = {}
+	state = IDLE.duplicate()
+	ways.clear()
+	siege_changed.emit(state)
+	_hud_state()
+
+
+# ---------------------------------------------------------------- the zombies
+
+func add(e: Dictionary) -> void:
+	if all.has(int(e.id)):
+		return
+	var z := Zombie.new(e)
+	all[z.id] = z
+	if z.how == ZombieKinds.How.DIG:
+		z.time = 2.4
+
+
+## The body of a zombie, as soon as the models are here.
+func _body(z: Zombie) -> ZombieBody:
+	if z.body or not horde.ready_to_draw:
+		return z.body
+	z.body = horde.create(z.k, z.look)
+	if z.body == null:
+		return null
+	z.body.position = z.draw
+	z.body.yaw = z.yaw
+	if z.lost:
+		horde.set_lost(z.body, z.lost)
+	if z.fresh and z.how == ZombieKinds.How.DIG and z.mode == Mode.RISE:
+		_dig_out(z)
+	z.fresh = false
+	return z.body
+
+
+func _dig_out(z: Zombie) -> void:
+	z.time = z.body.play("DigOut", 1.0, 0.0)
+	z.shown = Mode.RISE
+	_effects.sound("z_dig", z.position)
+	_effects.particles({"n": 26, "p": z.position, "jitter": 0.4, "dir": Vector3.UP, "cone": 0.8, "speed": [1.5, 4.0], "tile": ZombieEffects.Tile.CHIP, "color": 0x3b2c1d, "size": 0.05, "life": 1.6, "gravity": 1.0, "drag": 0.4,
+		"hold": true, "floor": z.position.y})
+	_effects.particles({"n": 10, "p": z.position, "jitter": 0.5, "spread": 0.8, "tile": ZombieEffects.Tile.SMOKE, "color": 0x5a4a38, "alpha": 0.5, "size": [0.3, 1.4], "life": 1.6, "drag": 2.0})
+
+
+## The zombie is no more; its body is the matter of the caller.
+func _drop(z: Zombie) -> void:
+	all.erase(z.id)
+	_sent.erase(z.id)
+	_last_hits.erase(z.id)
+	_voices.gone(z.id)
+
+
+func _mine(z: Zombie) -> bool:
+	return _net == null or z.own == _net.my_id
+
+
+func _own() -> Array[Zombie]:
+	var out: Array[Zombie] = []
+	for id in all:
+		if _mine(all[id]):
+			out.append(all[id])
+	return out
+
+
+func _say(event: Dictionary) -> void:
+	if _net:
+		_net.send(event)
+
+
+func _break_door(leaf: WayFinder.Leaf, from: Vector3) -> void:
+	if leaf.town:
+		var territory := _world.module(&"territory")
+		if territory and territory.get("houses"):
+			territory.houses.use_door(leaf.town, from + Vector3(0, 1.4, 0))
+	else:
+		var angle := _world.site.doors[leaf.index].open_angle
+		_world.site.turn(leaf.index, angle)
+		if _net:
+			_net.send_part("door", leaf.index, angle)
+	_effects.sound("wall_debris", from + Vector3.UP, 0.6)
+
+
+# ---------------------------------------------------------------- attacks on all pages
+
+## The pictures and the sounds of an attack.
+func _show(z: Zombie, a: int) -> void:
+	var body := _body(z)
+	var title: String = "CrawlAttack" if z.crawls() and a == Attack.BITE else ZombieKinds.CLIPS[a]
+	var rate: float = z.kind.get("rate", 1.0)
+	if body and a != Attack.LEAP:
+		body.play(title if body.has(title) else "AttackR", rate, 0.1)
+	var at := z.draw + Vector3(0, z.height() * 0.85, 0)
+	var d := at.distance_to(_effects.ears())
+	match a:
+		Attack.SCREAM:
+			var siren := z.k == ZombieKinds.SIREN
+			_effects.sound("boss_siren_scream" if siren else "z_scream", at)
+			var near := maxf(0.0, 1.0 - d / 22.0)
+			if near > 0.0:
+				_effects.deafen(near * (0.7 if siren else 0.35))
+				daze(near * (1.0 if siren else 0.45))
+		Attack.ROAR:
+			_effects.sound("boss_brute_roar", at)
+			daze(maxf(0.0, 0.4 - d / 60.0))
+		Attack.SPIT:
+			_effects.sound("boss_glutton_spit", at)
+		Attack.LEAP:
+			_effects.sound("z_leap", at)
+		_:
+			_effects.sound("z_bite" if a == Attack.BITE else z.kind.cry, at)
+			var contact: float = brain.clip_info(z, title).hit / rate
+			_effects.sound("z_swing", at, 1.0, maxf(0.0, contact - 0.1))
+			if a == Attack.SLAM:
+				get_tree().create_timer(contact).timeout.connect(_slam.bind(z.id))
+
+
+func _slam(id: int) -> void:
+	var z: Zombie = all.get(id)
+	if z == null:
+		return
+	var p := z.draw + Vector3(-sin(z.yaw), 0, -cos(z.yaw)) * 1.4
+	_effects.sound("boss_brute_slam", p)
+	_effects.quake(p, 0.55)
+	_effects.particles({"n": 26, "p": p, "jitter": 0.6, "dir": Vector3.UP, "cone": 1.3, "speed": [1.0, 4.0], "tile": ZombieEffects.Tile.DUST, "color": 0x7a6a55, "alpha": 0.6, "size": [0.3, 1.5], "life": 1.2, "drag": 3.0})
+
+
+## A scream blurs the view of the own player, 0..1.
+func daze(k: float) -> void:
+	_daze = minf(1.0, maxf(_daze, k))
+
+
+func _move_daze(delta: float) -> void:
+	if _daze <= 0.0:
+		return
+	_daze = maxf(0.0, _daze - delta / 2.5)
+	_world.player.punch += Vector2(sin(_clock * 17.0), sin(_clock * 23.0)) * 0.004 * _daze
+	var hud := _world.module(&"hud")
+	if hud and hud.has_method("grade") and (_net == null or _net.alive):
+		hud.grade(0.6 * _daze, 0.12 * _daze)
+
+
+# ---------------------------------------------------------------- the clips of the moment
+
+func _animate(z: Zombie, delta: float) -> void:
+	var body := z.body
+	if body == null:
+		return
+	body.velocity = z.velocity
+	var speed := Vector2(z.velocity.x, z.velocity.z).length()
+	var low := z.crawls()
+	if z.shown != z.mode:
+		_enter(z)
+	match z.mode:
+		Mode.HIDDEN:
+			body.loop("Hide" if body.has("Hide") else "Idle1")
+		Mode.DEAD:
+			body.loop("LieBack", 1.0, 0.0)
+		Mode.BASH:
+			body.loop("Bash")
+		Mode.AIR:
+			body.loop("Leap", 1.0, 0.08)
+		Mode.CHARGE:
+			_go(z, "Charge", speed)
+		Mode.EAT:
+			body.loop("Eat")
+		Mode.RISE, Mode.STAGGER:
+			if body.base == null:
+				body.loop("CrawlIdle" if low else "Idle1")
+		Mode.IDLE:
+			body.loop("CrawlIdle" if low else "Weep" if z.k == ZombieKinds.SIREN and not z.rage else "Idle1" if z.look & 1 else "Idle2")
+		_:
+			if low:
+				_go(z, "Crawl", speed)
+			elif z.k == ZombieKinds.SIREN:
+				_go(z, "SirenRun" if z.mode == Mode.RUN else "Walk1" if speed < 0.8 else "Walk3", speed)
+			else:
+				_go(z, z.walk, speed)
+	horde.move(body, delta, z.draw, z.yaw)
+	_voices.step(z, delta, speed)
+
+
+func _go(z: Zombie, title: String, speed: float) -> void:
+	if not z.body.has(title):
+		title = "Crawl" if z.crawls() else z.kind.walk[0]
+	var own: float = z.body.info(title).get("speed", 0.0)
+	z.body.loop(title, clampf(speed / own, 0.35, 2.4) if own > 0.0 else 1.0)
+
+
+func _enter(z: Zombie) -> void:
+	var was := z.shown
+	z.shown = z.mode
+	match z.mode:
+		Mode.CHARGE:
+			_effects.sound("boss_brute_charge", z.draw)
+		Mode.STAGGER:
+			z.body.play("Stagger", 1.0, 0.06)
+		Mode.RISE:
+			if was == Mode.DEAD:
+				z.body.play("GetUpBack", 1.0, 0.0)
+			elif was < 0 and z.how == ZombieKinds.How.DIG:
+				z.body.play("DigOut", 1.0, 0.0)
+
+
+# ---------------------------------------------------------------- hits
+
+func _on_hurt(z: Zombie, ev: Dictionary) -> void:
+	var body := _body(z)
+	var own: bool = _net != null and int(ev.by) == _net.my_id
+	var loss: float = z.hp - ev.hp
+	z.hp = ev.hp
+	var lost := int(ev.lost)
+	var cut := lost & ~z.lost
+	var part := int(ev.part)
+	if z.k == ZombieKinds.SIREN and not z.rage:
+		if _mine(z) and z.mode != Mode.AIR:
+			brain.enrage(z)
+		else:
+			z.rage = true
+	if own:
+		_hit_mark(part == 1)
+		if part == 1:
+			heads += 1
+	if z.mode == Mode.HIDDEN or z.mode == Mode.DEAD:
+		z.woke = true
+	if body:
+		_wound(z, ev, own, cut, lost)
+	z.lost = lost
+	if cut & ZombieKinds.LEGS and body and not z.kind.has("low"):
+		body.play("FallCrawl", 1.0, 0.08)
+	if z.voice_in > 0.3 and randf() < (0.25 if z.boss() else 0.6):
+		z.voice_in = randf_range(1.5, 4.0)
+		_effects.sound(z.kind.get("hurt", "z_hurt"), z.draw + Vector3(0, z.height() * 0.8, 0))
+	if _mine(z) and not z.boss() and z.mode != Mode.AIR and (cut or loss > 0.42 * z.most):
+		brain.stagger(z, brain.clip_info(z, "FallCrawl").dur if cut & ZombieKinds.LEGS else 0.75)
+
+
+func _wound(z: Zombie, ev: Dictionary, own: bool, cut: int, lost: int) -> void:
+	var part: String = ZombieKinds.PARTS[clampi(int(ev.part), 0, 5)]
+	var capsule: Dictionary = z.body.parts.filter(func(p: Dictionary) -> bool: return p.part == part)[0]
+	var ends := z.body.capsule(capsule)
+	var at := (ends[0] + ends[1]) / 2.0
+	var way := Vector3.UP
+	if own:
+		way = _world.player.forward()
+	else:
+		var players := _world.module(&"players")
+		var by: RemotePlayer = players.get_player(int(ev.by)) if players else null
+		if by:
+			way = Vector3(at.x - by.position.x, 0, at.z - by.position.z).normalized()
+			z.body.flinch(part, way)
+			horde.wound(z.body, at, part)
+			_effects.blood(at, way)
+	if cut:
+		horde.set_lost(z.body, lost, true, way)
+		_effects.sound("z_limb", at)
+
+
+func _hit_mark(head: bool) -> void:
+	var hud := _world.module(&"hud")
+	if hud and hud.has_method("hit"):
+		hud.hit()
+	_effects.sound("ui_hit", null, 1.0 if head else 0.6)
+
+
+func _on_die(z: Zombie, ev: Dictionary) -> void:
+	var body := _body(z)
+	var at := z.draw + Vector3(0, z.height() * 0.5, 0)
+	var head := int(ev.part) == 1
+	if _net and int(ev.by) == _net.my_id:
+		kills += 1
+	if body:
+		body.position = z.draw
+		body.yaw = z.yaw
+		horde.set_lost(body, z.lost | (ZombieKinds.HEAD if head and not z.boss() else 0), true)
+		if ev.get("gib", false) or z.k == ZombieKinds.FAT:
+			var fat := z.k == ZombieKinds.FAT
+			horde.burst(at, 1.5 if fat else 1.0, fat)
+			_effects.sound("z_fat_burst" if fat else "z_gore", at)
+			if fat:
+				_effects.quake(at, 0.3)
+			horde.dispose(body)
+		else:
+			var last: Dictionary = _last_hits.get(z.id, {})
+			horde.die(body, last if last and _clock - last.t < FRESH else {"blast": _blast} if _clock - _blast_t < FRESH else {})
+			_effects.sound("z_gore" if head else "z_limb", at, 0.6)
+	if z.k != ZombieKinds.FAT:
+		_effects.sound(z.kind.get("die", "z_death_f" if body and body.look.rig == "fem" else "z_death"), at, 0.35 if head else 1.0)
+	if z.boss():
+		_effects.quake(at, 0.5)
+		_title(I18n.text("siege.down", {"name": I18n.text("z." + z.kind.id)}), "win")
+	_drop(z)
+
+
+# ---------------------------------------------------------------- the siege
+
+func _title(text: String, mood := "", sub := "") -> void:
+	var hud := _world.module(&"hud")
+	if hud and hud.has_method("title"):
+		hud.title(text, mood, sub)
+
+
+func _hud_state() -> void:
+	var hud := _world.module(&"hud") if _world else null
+	if hud and hud.get("siege"):
+		hud.siege.show_state(state)
+
+
+func _on_siege(ev: Dictionary, first := false) -> void:
+	var was := state
+	state = ev
+	siege_changed.emit(state)
+	_hud_state()
+	if ev.st != "idle":
+		horde.load_models()
+		_effects.load_sounds()
+	if first or (was.st == ev.st and was.wave == ev.wave):
+		return
+	var score := I18n.text("siege.score", {"k": kills, "h": heads})
+	match ev.st:
+		"prep":
+			kills = 0
+			heads = 0
+			_after(5.0, _lamp)               # the clock of the siege runs to the night first
+			_title(I18n.text("siege.warn"), "bad", I18n.text("siege.warnSub"))
+			_effects.sound("siege_warn")
+			_effects.sound("siege_start", null, 1.0, 3.0)
+		"wave":
+			var names: Array[String] = []
+			for b in bosses():
+				if not b.name in names:
+					names.append(b.name)
+			_title(I18n.text("siege.wave", {"n": int(ev.wave)}), "bad", (" %s " % I18n.text("siege.and")).join(names))
+			_howl(was.get("from", []))
+			if names:
+				_effects.sound("siege_boss", null, 1.0, 2.5)
+		"rest":
+			_title(I18n.text("siege.rest"), "", score)
+			_effects.sound("siege_wave")
+		"won":
+			_title(I18n.text("siege.won"), "win", score)
+			_effects.sound("siege_win")
+		"lost":
+			_title(I18n.text("siege.lost"), "bad", I18n.text("siege.lostSub", {"n": int(ev.wave), "all": int(ev.waves)}))
+			_effects.sound("siege_lose")
+
+
+func _after(s: float, what: Callable) -> void:
+	get_tree().create_timer(s).timeout.connect(what)
+
+
+## The horde comes in the dark: the lamp on the chest goes on by itself.
+func _lamp() -> void:
+	var weapons := _world.module(&"weapons")
+	var environment := _world.module(&"environment")
+	if weapons and weapons.has_method("light_torch") and environment and environment.night > 0.65:
+		weapons.light_torch()
+
+
+## The countdown is over: the horde howls from where it stands, and the view trembles.
+func _howl(from: Array, near := false) -> void:
+	var ear := _effects.ears()
+	var places := from.slice(0, 2) if from else [[ear.x, ear.y, ear.z - 60.0]]
+	for i in places.size():
+		# the far voice of the horde is heard from its side, but not weaker than from 55 m
+		var at := ear + (Vector3(places[i][0], places[i][1], places[i][2]) - ear).limit_length(20.0 if near else 55.0)
+		_effects.sound("siege_howl_near" if near else "siege_howl", at, 0.6 if i else 1.0, i * 0.7)
+	daze(0.15 if near else 0.3)
+	if not near:
+		for k in 8:
+			_after(0.9 + k * 0.35, func() -> void: _effects.quake(_effects.ears(), 0.06))
+
+
+func _on_raid(ev: Dictionary) -> void:
+	_effects.load_sounds()
+	horde.load_models()
+	var hud := _world.module(&"hud")
+	if float(ev.left) > 0.0:
+		raid = ev.duplicate()
+		_title(I18n.text("siege.raid"), "bad", I18n.text("siege.raidSub"))
+		_effects.sound("siege_warn")
+		_lamp()
+		if hud and hud.get("siege"):
+			hud.siege.show_raid(ev)
+	else:
+		raid = {}
+		_howl([ev.p], true)
+
+
+# ---------------------------------------------------------------- the server
+
+func _on_event(ev: Dictionary) -> void:
+	var z: Zombie = all.get(int(ev.z)) if ev.get("z") is float else null
+	match ev.t:
+		"welcome":
+			clear()
+			for e: Dictionary in ev.get("zombies", []):
+				add(e)
+			if ev.get("siege"):
+				_on_siege(ev.siege, true)
+			for r: Dictionary in ev.get("raids", []):
+				_on_raid(r)
+		"siege":
+			_on_siege(ev)
+		"raid":
+			_on_raid(ev)
+		"zspawn":
+			for e: Dictionary in ev.z:
+				add(e)
+		"zown":
+			for row: Array in ev.z:
+				_give(int(row[0]), int(row[1]))
+		"zgone":
+			for id: float in ev.z:
+				var x: Zombie = all.get(int(id))
+				if x:
+					if x.body:
+						horde.dispose(x.body)
+					_drop(x)
+		"zatk":
+			if z and not _mine(z):
+				_show(z, int(ev.a))
+		"zwake":
+			if z:
+				z.woke = true
+		"zhurt":
+			if z:
+				_on_hurt(z, ev)
+		"zdie":
+			if z:
+				_on_die(z, ev)
+		"zblast":
+			_smash(ev)
+		"zspit":
+			acid.spit(Vector3(ev.o[0], ev.o[1], ev.o[2]), Vector3(ev.d[0], ev.d[1], ev.d[2]))
+
+
+## A brute went through a wall: the hole of `destruction` or of a house of the territory, the panes round it, the things of the street.
+func _smash(ev: Dictionary) -> void:
+	var at := Vector3(ev.p[0], ev.p[1], ev.p[2])
+	var hole: float = ev.hole
+	var territory := _world.module(&"territory")
+	if ev.get("town", false) and not (territory and territory.has_method("add_hole") and territory.add_hole(at, hole)):
+		hole = 0.0
+	var destruction := _world.module(&"destruction")
+	if destruction:
+		destruction.blast(at, hole, float(ev.get("crater", 0.0)), &"brute")
+	if territory and territory.get("things"):
+		var z: Zombie = all.get(int(ev.z))
+		territory.things.blast(at, 2.0, z != null and _mine(z))
+	if hole > 0.0:
+		_effects.sound("wall_debris", at, 1.0, 0.1)
+		var glass := _world.module(&"glass")
+		if glass:
+			for i: int in glass.panes_near(at, hole):
+				glass.break_pane(i, null, null, 2.0, at)
+	_effects.sound("boss_brute_slam", at)
+
+
+## The zombie `id` has a new page.
+func _give(id: int, own: int) -> void:
+	var z: Zombie = all.get(id)
+	if z == null or z.own == own:
+		return
+	z.own = own
+	# the new page goes on from the place that it shows
+	if _mine(z):
+		z.position = z.draw
+		z.attack = {}
+		z.hop = {}
+		z.stuck.t = 0.0
+		z.way.clear()
+		if z.mode == Mode.AIR or z.mode == Mode.CHARGE:
+			z.mode = Mode.WALK
+	else:
+		z.track.reset(z.draw, z.yaw)
+
+
+## Binary type 8: the poses of the zombies of the other pages.
+func _on_poses(data: PackedByteArray) -> void:
+	var t := data.decode_double(1)
+	var count := data[9]
+	if data.size() < 10 + 18 * count:
+		return
+	for i in count:
+		var b := 10 + 18 * i
+		var z: Zombie = all.get(data.decode_u16(b))
+		if z == null or _mine(z):
+			continue
+		z.track.push(t - data[b + 17] / 1000.0, Vector3(data.decode_s32(b + 2), data.decode_s32(b + 6), data.decode_s32(b + 10)) / 100.0, data.decode_s16(b + 14) / 10000.0)
+		z.mode = data[b + 16]
+		if z.mode == Mode.RUN and z.k == ZombieKinds.SIREN:
+			z.rage = true
+
+
+## Binary type 9: the poses of the own zombies.
+func _send_poses() -> void:
+	var full := _full_in <= 0.0
+	if full:
+		_full_in = FULL
+	_packet.resize(2 + 17 * MOST_SENT)
+	var n := 0
+	for id in all:
+		var z := all[id]
+		if n >= MOST_SENT or not _mine(z):
+			continue
+		var at := Vector3i((z.position * 100.0).round())
+		var yaw := roundi(wrapf(z.yaw, -PI, PI) * 10000.0)
+		var now := "%s %d %d" % [at, yaw >> 5, z.mode]
+		if not full and _sent.get(id) == now:
+			continue
+		_sent[id] = now
+		var b := 2 + 17 * n
+		_packet.encode_u16(b, id)
+		_packet.encode_s32(b + 2, at.x)
+		_packet.encode_s32(b + 6, at.y)
+		_packet.encode_s32(b + 10, at.z)
+		_packet.encode_s16(b + 14, yaw)
+		_packet[b + 16] = z.mode
+		n += 1
+	if n == 0:
+		return
+	_packet[0] = 9
+	_packet[1] = n
+	_net.send_bytes(_packet.slice(0, 2 + 17 * n))
+
+
+# ---------------------------------------------------------------- the frame
+
+func _see_player() -> void:
+	var p := brain.prey
+	var player := _world.player
+	p.id = _net.my_id if _net else 0
+	p.alive = _net == null or (_net.mode == "play" and _net.alive)
+	p.feet = player.position
+	p.yaw = player.yaw
+	p.eye = 0.3 if player.prone else 0.8 if player.crouched else 1.4
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	brain.clock = _clock
+	brain.fed_for = maxf(0.0, brain.fed_for - delta)
+	if raid:
+		raid.left -= delta
+		if raid.left < -2.0:
+			raid = {}
+	_voices.ambience(delta, all, state.st in ["wave", "prep", "rest"], state.st == "wave", brain.fed_at)
+	_move_daze(delta)
+	horde.begin(delta)
+	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
+		return
+	_see_player()
+	var prey := brain.prey
+	var own := _own()
+	if prey.alive and own:
+		ways.step(delta, prey.feet, own)
+	brain.begin()
+	var eye := _effects.ears()
+	var time: float = _net.time if _net else INF
+	var built := false
+	for id: int in all.keys():
+		var z := all[id]
+		if _mine(z):
+			_simulate(z, delta, eye)
+		else:
+			z.track.sample(time)
+			z.draw = z.track.at
+			z.yaw = z.track.yaw
+			z.velocity = z.velocity.lerp(z.track.velocity, 1.0 - exp(-10.0 * delta))
+		# at most one new body in a frame: a wave does not stop the game
+		if z.body == null and not built:
+			built = _body(z) != null
+		_animate(z, delta)
+	horde.finish()
+	acid.step(delta, prey.feet if prey.alive and not (_net and _net.seated) else Vector3.INF)
+	var hud := _world.module(&"hud")
+	if hud and hud.get("siege") and state.st == "wave":
+		hud.siege.show_bosses(bosses())
+	_full_in -= delta
+	_send_in -= delta
+	if _net and _net.connected and _send_in <= 0.0:
+		_send_in = maxf(_send_in + SEND, 0.0)
+		_send_poses()
+
+
+func _simulate(z: Zombie, delta: float, eye: Vector3) -> void:
+	# far ones think 10 times in a second, near ones 30 times
+	var slow := z.mode != Mode.AIR and z.mode != Mode.CHARGE and z.position.distance_squared_to(eye) > 1600.0
+	var step := 3.0 * STEP if slow else STEP
+	z.wait = minf(z.wait + delta, 3.0 * STEP)
+	while z.wait >= step - 1e-6:
+		z.wait -= step
+		brain.think(z, step)
+	z.draw = z.draw.lerp(z.position, 1.0 - exp(-(9.0 if slow else 20.0) * delta))

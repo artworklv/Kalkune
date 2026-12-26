@@ -327,10 +327,10 @@ func state_flags() -> int:
 func sill_gun() -> String:
 	if not alive or page_open or not Arsenal.is_bullet(current):
 		return ""
-	return "bipod" if stats().bipod else "rest"
+	return "bipod" if gun_stats().bipod else "rest"
 
 
-func stats(w := -1) -> Arsenal.Stats:
+func gun_stats(w := -1) -> Arsenal.Stats:
 	if w < 0:
 		w = current
 	return Arsenal.effective(w, kit.m[w])
@@ -339,14 +339,20 @@ func stats(w := -1) -> Arsenal.Stats:
 func fire_mode(w := -1) -> String:
 	if w < 0:
 		w = current
-	var modes := stats(w).modes
+	var modes := gun_stats(w).modes
 	return modes[_mode_at[w]] if _mode_at[w] < modes.size() else "semi"
+
+
+## For the checks in a browser (net/debug.gd).
+func stats() -> Dictionary:
+	var fx := world.module(&"fx")
+	return {"gun": gun_state(), "hp": hp, "charges": charges.all.size(), "marks": fx.marks.count if fx else 0}
 
 
 func gun_state() -> Dictionary:
 	if not alive or current == Arsenal.NONE or _crew(seat()):
 		return {}
-	var e := stats()
+	var e := gun_stats()
 	return {"w": current, "n": maxi(0, ammo[current]), "max": e.mag, "mode": fire_mode() if e.modes else "", "c4": current == Arsenal.C4, "fuse": FUSES[_fuse], "radio": charges.radio(),
 		"legs": _deployed, "rest": world.player.mounted and not _deployed, "device": _device or _torch,
 		"reload": clampf((_now - _reload.from) / (_reload.until - _reload.from), 0.0, 1.0) if _reload.get("w", -1) == current else null}
@@ -613,7 +619,7 @@ func _turn(yaw: float, pitch: float) -> void:
 
 ## It opens by itself when the player lies still or has the gun on a sill, and folds when he moves or gets up.
 func _move_bipod(dt: float, move: FirstPerson.Motion) -> void:
-	var can := alive and Arsenal.is_held(current) and stats().bipod and (world.player.prone or world.player.mounted) and move.on_floor and move.speed < 0.2 and not page_open
+	var can := alive and Arsenal.is_held(current) and gun_stats().bipod and (world.player.prone or world.player.mounted) and move.on_floor and move.speed < 0.2 and not page_open
 	_still = _still + dt if can else 0.0
 	var open := _still > LEGS_WAIT
 	if open != _legs_open:
@@ -637,18 +643,18 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 		_ads = 0.0
 		_ads_gun = w
 	if w >= 0:
-		var rate := dt / stats(w).ads_time
+		var rate := dt / gun_stats(w).ads_time
 		_ads = minf(1.0, _ads + rate) if _aim_held and _reload.is_empty() else maxf(0.0, _ads - rate)      # no sights while it reloads
 	_eased = smoothstep(0.0, 1.0, _ads)
 	var camera := world.player.camera
 	if seat().is_empty():
-		var fov := lerpf(_hip_fov, stats(w).fov, _eased) if w >= 0 else _hip_fov
+		var fov := lerpf(_hip_fov, gun_stats(w).fov, _eased) if w >= 0 else _hip_fov
 		if absf(camera.fov - fov) > 1e-4:
 			camera.fov = fov
 	aiming = _aim_held and _ads > 0.0
 	var scoped := w >= 0 and hands.lens != null and _eased > 0.01
 	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(Options.opts.adsSens if aiming else Options.opts.sens) / 100.0
-	move_factor = (0.55 if _aim_held and w >= 0 else 1.0) * (stats().move if alive and current != Arsenal.NONE else 1.0)
+	move_factor = (0.55 if _aim_held and w >= 0 else 1.0) * (gun_stats().move if alive and current != Arsenal.NONE else 1.0)
 	var environment := world.module(&"environment")
 	if environment:
 		environment.set_aim(_eased, scoped, scope.radius)
@@ -686,11 +692,11 @@ func aim_way(w: int, exact := false) -> Vector3:
 	var up := view.basis.y.normalized()
 	if not exact:
 		var move := _motion()
-		var r := spread(stats(w), _stance(), _eased, move.speed, move.crouched, move.on_floor, _heat) * sqrt(randf())
+		var r := spread(gun_stats(w), _stance(), _eased, move.speed, move.crouched, move.on_floor, _heat) * sqrt(randf())
 		var phi := randf() * TAU
 		out += right * r * cos(phi) + up * r * sin(phi) + up * hands.aim_off.y - right * hands.aim_off.x
 		out = out.normalized()
-	return out.rotated(right, stats(w).angle) if Arsenal.is_bullet(w) else out.normalized()
+	return out.rotated(right, gun_stats(w).angle) if Arsenal.is_bullet(w) else out.normalized()
 
 
 func _seat_allows(s: Dictionary) -> bool:
@@ -723,7 +729,7 @@ func _try_fire() -> void:
 		_burst = 0
 		start_reload(current)
 		return
-	var e := stats()
+	var e := gun_stats()
 	if _now - _last_fire[current] < e.cd:
 		return
 	_flush_kit()
@@ -813,7 +819,7 @@ func landed(b: Shots.Bullet, end: Dictionary) -> void:
 			ev[key] = b.broken[key]
 	if target and target.zombie:
 		var zombies := world.module(&"zombies")
-		ev.z = zombies.shot(target, end.way, Arsenal.guns[b.w].id) if zombies.has_method("shot") else [target.id, target.part]
+		ev.z = zombies.shot(target, end.way, Arsenal.guns[b.w].id)
 	var territory := world.module(&"territory")
 	if end.hit and target.is_empty() and end.hit.thing >= 0:
 		var strength: float = territory.thing_strength(end.hit.thing)
@@ -886,9 +892,9 @@ func break_glass(from: Vector3, to: Vector3, way: Vector3) -> bool:
 # ---------------------------------------------------------------- magazines
 
 func start_reload(w: int) -> void:
-	if not alive or w == Arsenal.NONE or _reload or throw_view.active or _crew(seat()) or ammo[w] < 0 or ammo[w] >= stats(w).mag:
+	if not alive or w == Arsenal.NONE or _reload or throw_view.active or _crew(seat()) or ammo[w] < 0 or ammo[w] >= gun_stats(w).mag:
 		return
-	var time := stats(w).reload
+	var time := gun_stats(w).reload
 	_burst = 0
 	_flush_kit()
 	_reload = {"w": w, "from": _now, "until": _now + time}
@@ -906,7 +912,7 @@ func _end_reload() -> void:
 	if _reload.is_empty() or _now < _reload.until:
 		return
 	var w: int = _reload.w
-	ammo[w] = stats(w).mag
+	ammo[w] = gun_stats(w).mag
 	_reload = {}
 	if w == Arsenal.C4:
 		sound(&"play", ["weapon_switch"])
@@ -964,13 +970,13 @@ func _open_wheel() -> void:
 func mag_text(w: int) -> String:
 	if ammo[w] < 0:
 		return ""
-	return text("hud.reloading") if _reload.get("w", -1) == w else "%d / %d" % [ammo[w], stats(w).mag]
+	return text("hud.reloading") if _reload.get("w", -1) == w else "%d / %d" % [ammo[w], gun_stats(w).mag]
 
 
 func next_mode() -> void:
 	if not alive or current == Arsenal.NONE or page_open:
 		return
-	var modes := stats().modes
+	var modes := gun_stats().modes
 	if modes.size() < 2:
 		return
 	_mode_at[current] = (_mode_at[current] + 1) % modes.size()
@@ -1024,13 +1030,13 @@ func set_kit(next: Dictionary, keep := true) -> void:
 		if _reload.get("w", -1) == w:
 			_reload = {}
 			hands.stop_reload()
-		ammo[w] = mini(ammo[w], stats(w).mag)
+		ammo[w] = mini(ammo[w], gun_stats(w).mag)
 	if not _pref in carried:
 		_pref = kit.k[0]
 	if current != Arsenal.NONE and not current in carried:
 		_reload = {}
 		current = _pref
-	if current != Arsenal.NONE and _mode_at[current] >= stats().modes.size():
+	if current != Arsenal.NONE and _mode_at[current] >= gun_stats().modes.size():
 		_mode_at[current] = 0
 	_burst = 0
 	if not Arsenal.is_held(current) or Arsenal.mod(kit.m[current], Arsenal.SIDE).id == "none":

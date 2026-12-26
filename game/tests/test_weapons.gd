@@ -180,7 +180,7 @@ func _wait(seconds: float) -> void:
 
 ## Gun `w` in the hand with a full magazine.
 func _take(w: int) -> void:
-	_guns.ammo[w] = _guns.stats(w).mag
+	_guns.ammo[w] = _guns.gun_stats(w).mag
 	_guns.local.ammo[w] = _guns.ammo[w]
 	_guns.select(w)
 	_guns._reload = {}
@@ -203,7 +203,7 @@ func test_each_gun_fires_empties_and_reloads() -> bool:
 		_guns.set_kit(next, false)
 		_guns.select(w)
 		t.equal([_guns.current, _guns.hands.w], [w, w], "%s in the hand" % Arsenal.guns[w].id)
-		_guns.ammo[w] = _guns.stats(w).mag
+		_guns.ammo[w] = _guns.gun_stats(w).mag
 		_guns.local.ammo[w] = _guns.ammo[w]
 		_world.player.yaw = PI
 		_world.player.pitch = -0.6
@@ -213,7 +213,7 @@ func test_each_gun_fires_empties_and_reloads() -> bool:
 		_guns.trigger(false)
 		await _wait(0.35)
 		var shots := 3 if _guns.fire_mode(w) == "burst" else 1
-		t.equal(_guns.ammo[w], _guns.stats(w).mag - shots, "%s: rounds after the trigger" % Arsenal.guns[w].id)
+		t.equal(_guns.ammo[w], _guns.gun_stats(w).mag - shots, "%s: rounds after the trigger" % Arsenal.guns[w].id)
 		t.check(marks.count >= 1, "%s: a hole in the ground" % Arsenal.guns[w].id)
 		_guns.ammo[w] = 0
 		_guns.local.ammo[w] = 0
@@ -221,7 +221,7 @@ func test_each_gun_fires_empties_and_reloads() -> bool:
 		t.check(_guns.gun_state().reload != null, "%s reloads" % Arsenal.guns[w].id)
 		_guns._reload.until = _guns._now
 		await _wait(0.1)
-		t.equal(_guns.ammo[w], _guns.stats(w).mag, "%s: a full magazine" % Arsenal.guns[w].id)
+		t.equal(_guns.ammo[w], _guns.gun_stats(w).mag, "%s: a full magazine" % Arsenal.guns[w].id)
 	_guns.set_kit(Arsenal.default_kit(), false)
 	return true
 
@@ -357,7 +357,7 @@ func test_a_module_changes_the_gun_and_no_magazine_is_filled() -> bool:
 	next.m[1] = [5, 1, 1, 1, 1, 2, 5]         # ACOG, suppressor, grip, laser, 45 rounds, armor-piercing, gold
 	_guns.set_kit(next, false)
 	await _wait(0.5)
-	t.equal([_guns.ammo[1], _guns.stats(1).mag, _guns.stats(1).quiet], [7, 45, true], "7 of 45 rounds, quiet")
+	t.equal([_guns.ammo[1], _guns.gun_stats(1).mag, _guns.gun_stats(1).quiet], [7, 45, true], "7 of 45 rounds, quiet")
 	t.equal(_guns.hands.places.scope.id, "acog", "the scope is on the gun")
 	_guns.toggle_device()
 	await _wait(0.1)
