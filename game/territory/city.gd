@@ -69,6 +69,7 @@ func build(pack: Pack, pause: Callable) -> void:
 	_view.positional_shadow_atlas_size = 0
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_view.size = Vector2i(16, 16)
+	_eye.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF      # it copies the camera of the game each frame
 	_eye.near = NEAR
 	_eye.far = FAR
 	_eye.cull_mask = LAYER

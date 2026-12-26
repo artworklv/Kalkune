@@ -341,8 +341,11 @@ func _fault(key: String, what: String) -> void:
 ## One tile after the other. A second load of a tile replaces it in one frame: the simple houses go, the detailed come.
 func _make_tiles() -> void:
 	while not _ready_packs.is_empty():
-		_ready_packs.sort_custom(func(a: Array, b: Array) -> bool: return _wanted.get(a[0], INF) < _wanted.get(b[0], INF))
-		var next: Array = _ready_packs.pop_front()
+		var first := 0
+		for i in _ready_packs.size():
+			if _wanted.get(String(_ready_packs[i][0]), INF) < _wanted.get(String(_ready_packs[first][0]), INF):
+				first = i
+		var next: Array = _ready_packs.pop_at(first)
 		_making = next[0]
 		if _wanted.has(_making):
 			await _make(_making, next[1])
@@ -462,12 +465,14 @@ func _build_solids(eye: Vector3) -> void:
 		var job := _squares.next(eye)
 		if job.is_empty():
 			return
+		if not is_instance_valid(job[0]):      # its tile went away
+			continue
 		if job[0] is TownThings.Layer:
 			if is_instance_valid(job[0].tile) and not job[0].tile.dead:
 				things.build(job[0], job[1])
 			continue
-		var tile: TownTile = job[0] if is_instance_valid(job[0]) else null
-		if tile == null or tile.dead:
+		var tile: TownTile = job[0]
+		if tile.dead:
 			continue
 		tile.build(job[1])
 		if tile.solid:
@@ -825,7 +830,7 @@ func _connect_net() -> void:
 	if net == null:
 		return
 	net.event.connect(_on_event)
-	things.fell_here.connect(func(list: Array, speed: float) -> void: _send({"t": "tfell", "f": list, "v": speed}))
+	things.fell_here.connect(func(list: Array, speed: float) -> void: _send({"t": "tfell", "f": list, "v": clampi(roundi(speed), 0, 255)}))      # the server reads whole numbers only
 	things.gate_used.connect(func(id: int, open: bool) -> void: _send({"t": "tset", "k": "gate", "i": id, "v": 1 if open else 0}))
 	houses.door_used.connect(func(key: int, angle: float) -> void: _send({"t": "tset", "k": "door", "i": key, "v": angle}))
 	houses.switch_used.connect(func(key: int, on: bool) -> void: _send({"t": "tset", "k": "sw", "i": key, "v": 1 if on else 0}))

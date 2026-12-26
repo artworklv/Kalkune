@@ -1,6 +1,6 @@
 class_name TownTour
 extends Node
-## Visits every built tile: it loads, and a falling player meets the ground at some points. For the page with `?debug`
+## Visits every built tile: it loads, and a falling player meets the ground or a water at some points. For the page with `?debug`
 ## (`kalkune.town(command)`, tools/tour.mjs) and for the tests without a window.
 
 const POINTS: Array[Vector2] = [Vector2(0.5, 0.5), Vector2(0.17, 0.21), Vector2(0.83, 0.19), Vector2(0.21, 0.81), Vector2(0.79, 0.77)]
@@ -109,7 +109,19 @@ func _visit(key: String) -> Dictionary:
 			return {"key": key, "fault": "did not load in 60 s"}
 	var tile := _land.tiles[key]
 	var out := {"key": key, "ms": Time.get_ticks_msec() - began, "triangles": tile.triangles, "bodies": tile.bodies.size(), "trees": tile.trees.size() / 10, "houses": _land.houses._of_tile[key].size(),
-		"things": _land.things.layers[key].ids.size(), "water": tile.has_water(), "simple": tile.simple, "points": 0, "stood": 0, "fell": []}
+		"things": _land.things.layers[key].ids.size(), "water": tile.has_water(), "simple": tile.simple, "points": 0, "stood": 0, "afloat": 0, "open": 0, "interiors": 0, "ready": 0, "fell": []}
+	for house: TownHouses.House in _land.houses._of_tile[key]:      # each interior: it loads, and a player stands in a room
+		if house.interiors.is_empty():
+			continue
+		out.open += 1
+		for part in house.interiors:
+			out.interiors += 1
+			var middle := part.box.get_center()
+			player.place(Vector3(middle.x, part.box.position.y + 0.6, middle.z), 0.0)
+			var end := Time.get_ticks_msec() + 20000
+			while not part.ready and Time.get_ticks_msec() < end:
+				await get_tree().process_frame
+			out.ready += int(part.ready)
 	for p in POINTS:
 		var x := rect.position.x + p.x * rect.size.x
 		var z := rect.position.y + p.y * rect.size.y
@@ -125,10 +137,12 @@ func _visit(key: String) -> Dictionary:
 		while frames < 240:
 			await get_tree().physics_frame
 			frames += 1
-			if player.is_on_floor() and frames > 5:
+			if frames > 5 and (player.is_on_floor() or player.swims):
 				break
 		var y := _land.ground(player.position.x, player.position.z)
-		if player.is_on_floor() and player.position.y > y - 1.0:
+		if player.swims:
+			out.afloat += 1
+		elif player.is_on_floor() and (player.position.y > y - 1.0 or _land.water_depth(player.position) > 0.0):
 			out.stood += 1
 		else:
 			out.fell.append([x, z, "at %.2f, ground %.2f" % [player.position.y, y]])

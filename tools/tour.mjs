@@ -17,8 +17,9 @@ try {
   await page.until(async () => { r = await page.town({ do: 'rows' }); return !r.running; }, 3600000);
   const faults = page.log.filter(([kind]) => ['error', 'exception', 'warning'].includes(kind));
   writeFileSync(join(ROOT, 'build/tour.json'), JSON.stringify({ rows: r.rows, faults }, null, 1));
-  const bad = r.rows.filter((x) => x.fault || x.simple || x.stood !== x.points);
-  console.log(`${r.rows.length} tiles, ${r.rows.length - bad.length} good, ${r.rows.reduce((n, x) => n + (x.stood ?? 0), 0)} of ${r.rows.reduce((n, x) => n + (x.points ?? 0), 0)} falls end on the ground, ${faults.length} lines in the console`);
+  const bad = r.rows.filter((x) => x.fault || x.simple || x.stood + x.afloat !== x.points || x.ready !== x.interiors);
+  const sum = (k) => r.rows.reduce((n, x) => n + (x[k] ?? 0), 0);
+  console.log(`${r.rows.length} tiles, ${r.rows.length - bad.length} good, ${sum('stood')} of ${sum('points')} falls end on the ground, ${sum('afloat')} in a water, ${sum('ready')} of ${sum('interiors')} interiors load, ${faults.length} lines in the console`);
   for (const x of bad) console.log(JSON.stringify(x));
   for (const f of faults.slice(0, 20)) console.log(f.join(': '));
   process.exitCode = bad.length || faults.length ? 1 : 0;
