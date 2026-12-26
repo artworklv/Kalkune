@@ -208,7 +208,7 @@ func _link() -> void:
 	_world.kv = {"houses": {"doors": 3}}
 	_world.site = Site.new()
 	_world.add_child(_world.site)
-	var door := {"house": 0, "kind": "door", "fixed": false, "open": 1.5, "quat": [0, 0, 0, 1], "at": [0, 0, 0], "box": [[0, 0, 0], [0.9, 2, 0.05]]}
+	var door := {"name": "D1", "house": 0, "kind": "door", "fixed": false, "open": 1.5, "quat": [0, 0, 0, 1], "at": [0, 0, 0], "box": [[0, 0, 0], [0.9, 2, 0.05]]}
 	await _world.site._build_doors([door, door])
 	_world.player = Player.new()
 	var camera := Camera3D.new()

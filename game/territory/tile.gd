@@ -5,7 +5,7 @@ extends Node3D
 
 const HF_N := 129
 const LAYER_THINGS := 128
-const LAYER_SHORE := 256
+const LAYER_SHORE := 1024
 ## A part smaller than this (m) is not drawn beyond SMALL_FAR: it is less than 3 pixels there.
 const SMALL := 1.3
 const SMALL_FAR := 230.0

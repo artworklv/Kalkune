@@ -1,6 +1,6 @@
 // The materials of the tiles. One draw call holds many of them: the opaque ones share a shader, a vertex carries the
 // number of its material (its place in OPAQUE), and a small texture has the numbers of each (parts.js, town.gd).
-import { groundOf } from './ground.js';
+import { groundOf } from '../destruction/ground.js';
 
 const list = (prefix, names) => names.split(' ').map((n) => prefix + n);
 export const OPAQUE = [
@@ -26,6 +26,6 @@ export function layerOf(name) {
   const own = OWN[name];
   if (own !== undefined) return own;
   if (numberOf(name) < 0) throw new Error(`the material ${name} is not in the list`);
-  if (groundOf(name) >= 0) return 'ground';
+  if (groundOf(name) !== undefined) return 'ground';
   return name === 'k16_dt_blind' || name.startsWith('k16_dt_in_') ? 'inside' : 'town';
 }

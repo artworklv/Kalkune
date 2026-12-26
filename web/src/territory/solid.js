@@ -1,10 +1,17 @@
 // The collision of a tile for Jolt: the triangles in squares of 32 m, one body for each square, surface class and kind of
 // ground (docs/modules.md): a square is built in one frame, a crater changes only its own.
 import { CLASSES, surfaceOf } from '../surfaces.js';
-import { groundOf } from './ground.js';
+import { groundOf } from '../destruction/ground.js';
 
 const CELL = 32, KEEP_BIT = 1 << 19;
 const BODY = 9 * 1500;      // numbers: Jolt sorts the triangles of a body in one go, 10,000 of them are 40 ms of a frame
+
+/** Jolt refuses a triangle that is less than 1 mm high; `a`, `b`, `c` = the places of its corners in `pos`. */
+export function thin(pos, a, b, c) {
+  const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+  const wide = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(ux - vx, uy - vy, uz - vz));
+  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < Math.max(wide, 0.01) * 1e-3;
+}
 
 /** The triangles in groups of neighbours of at most BODY numbers. */
 function halves(faces) {
@@ -27,13 +34,11 @@ export function solids(pack, meshes, tile) {
   const col = (v) => Math.min(n - 1, Math.max(0, Math.floor(v)));
   for (const m of meshes) {
     if (!/^(solid|col|glass)__/.test(m.name) || m.material === 'k16_dt_glass' || m.thing) continue;      // panes and things have boxes of their own
-    const surface = CLASSES.indexOf(surfaceOf(m.material)), ground = /^(solid)__/.test(m.name) ? groundOf(m.material) : -1, shore = m.material === 'k16_town_shore';
+    const surface = CLASSES.indexOf(surfaceOf(m.material)), ground = /^(solid)__/.test(m.name) ? groundOf(m.material) ?? -1 : -1, shore = m.material === 'k16_town_shore';
     const house = !!m.fid1 && /^k16_dt_(ex|in)_/.test(m.material), { pos, idx } = m;
     for (let t = 0; t < idx.length; t += 3) {
       const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2];
-      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-      const wide = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(ux - vx, uy - vy, uz - vz));
-      if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < Math.max(wide, 0.01) * 1e-3) continue;      // Jolt refuses a triangle that is less than 1 mm high
+      if (thin(pos, a, b, c)) continue;
       const i = col(((pos[a] + pos[b] + pos[c]) / 3 - tile.x0) / CELL), k = col(((pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 - tile.z0) / CELL);
       const cut = house && m.fid1[idx[t]] < KEEP_BIT, key = `${i}|${k}|${surface}|${ground}|${shore}|${cut}`;
       let cell = cells.get(key);

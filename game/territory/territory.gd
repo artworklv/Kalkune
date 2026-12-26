@@ -254,7 +254,10 @@ func _part(title: String) -> Array:
 
 # ---------------------------------------------------------------- the tiles
 
+## "" while the map loads: the player and the other modules ask before `setup` ends.
 func key_at(x: float, z: float) -> String:
+	if meta.is_empty():
+		return ""
 	return "%d,%d" % [floori((x - meta.tiles.x0) / meta.tiles.size), floori((z - meta.tiles.z0) / meta.tiles.size)]
 
 
@@ -781,6 +784,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## The panes of the open houses near a player (module `glass`).
+func panes_near(feet: Vector3, radius: float) -> Array[Dictionary]:
+	return houses.panes_near(feet, radius)
+
+
+## The own body or barrel goes through a pane.
+func smash(index: int, way: Vector3) -> void:
+	if houses.break_pane(index, way):
+		_send({"t": "tbreak", "g": [index], "l": []})
+
+
 ## A bullet on this step of its way: breaks panes and lamps, wears fences. {th: [[thing, damage that fells it]], g, l}.
 func shot(from: Vector3, to: Vector3, _damage := 0.0) -> Dictionary:
 	var g: Array[int] = []
@@ -840,7 +854,7 @@ func _connect_net() -> void:
 
 func _send(ev: Dictionary) -> void:
 	var net := _world.module(&"net")
-	if net.mode == "play":
+	if net and net.mode == "play":
 		net.send(ev)
 
 

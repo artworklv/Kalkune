@@ -620,6 +620,21 @@ static func pane_place(p: PackedFloat32Array, k: int) -> Transform3D:
 	return Transform3D(Basis(u, Vector3.UP, u.cross(Vector3.UP)), Vector3(p[o], p[o + 1], p[o + 2]))
 
 
+## The panes round the feet of a player, for the way through a window (module `glass`).
+func panes_near(feet: Vector3, radius: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for house: House in houses.values():
+		if _far(house.box, feet) > radius:
+			continue
+		for k in house.panes.size() / 8:
+			var o := k * 8
+			var size := Vector2(house.panes[o + 5], house.panes[o + 6])
+			if Vector2(house.panes[o] - feet.x, house.panes[o + 2] - feet.z).length() < radius + size.length() / 2.0:
+				var at := pane_place(house.panes, k)
+				out.append({"town": true, "index": house.id * 1024 + k, "centre": at.origin, "along": at.basis.x, "normal": at.basis.z, "width": size.x, "height": size.y})
+	return out
+
+
 func _solid_panes(house: House) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER_PANES
@@ -738,19 +753,6 @@ func blast_parts(at: Vector3, radius: float, hole: float) -> Dictionary:
 			if d < hole or (d < radius and _world.ray(at, at.move_toward(r.light, d - 0.2)).is_empty()):
 				l.append(r.key)
 	return {"g": g, "l": l}
-
-
-## The panes within `r` of the point, whole or broken: {key, at (x = along the pane, z = its normal), width, height, broken}.
-func panes_near(at: Vector3, r: float) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for house: House in houses.values():
-		if _far(house.box, at) > r:
-			continue
-		for k in house.panes.size() / 8:
-			var place := pane_place(house.panes, k)
-			if Vector2(place.origin.x - at.x, place.origin.z - at.z).length() < r + house.panes[k * 8 + 5] / 2.0:
-				out.append({"key": house.id * 1024 + k, "at": place, "width": house.panes[k * 8 + 5], "height": house.panes[k * 8 + 6], "broken": broken_panes.has(house.id * 1024 + k)})
-	return out
 
 
 ## The distance to the holes: negative inside, at most 1.

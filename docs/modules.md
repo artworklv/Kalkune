@@ -13,10 +13,10 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 | `lamps` | `lights.js`, `beacon.js`, `curtains.js` | Lamps, switches, panels, meters, curtains. `flash(at, kind, strength)`, `break_lamps(at, radius) -> Array`, `usable(from, to) -> Dictionary`. File `world/lamplight.gdshaderinc`. |
 | `audio` | `audio.js`, `ambience.js` | `play(sound: String, at: Variant = null, volume := 1.0)`, `step(surface, at)`. |
 | `fx` | `fx.js`, `rubble.js`, `pits.js` | `impact(at, normal, surface, w)`, `ricochet(at, normal, way, surface)`, `blood(at, way)`, `blast(at, kind, surface)`, `trail(from, to)`, `muzzle(at, way, w)`. |
-| `territory` | `town.js`, `townWorker.js`, `detail.js`, `city.js`, `siteRoads.js`, `things.js` | The map outside the site. `ready_at(x, z, y := NAN) -> bool` (with `y` the rooms of a house too), `ground(x, z) -> float`, `water_depth(at) -> float`, `address(from, to) -> String`; `built(x, z)`, `room_at(at) -> {house, name}`, `aim_house(from, to) -> int`, `usable(from, to) -> {kind, open, wait, dist, use}`, `use(from, to)`, `ground_grid(x, z)`, `blocks()`, `stream(x, z, r)`; for weapons `shot(from, to, damage)`, `blast(at, radius, own, hole)`, `add_hole(at, radius)`, `glass_between(from, to)`; for cars `things.drive(…)`, `velocity`. Signals `tile_loaded(key, rect)`, `tile_unloaded(key)`. Bodies have the metas `surface`, `ground`, `tile`. File `territory/town.gdshaderinc`. |
+| `territory` | `town.js`, `townWorker.js`, `detail.js`, `city.js`, `siteRoads.js`, `things.js` | The map outside the site. `ready_at(x, z, y := NAN) -> bool` (with `y` the rooms of a house too), `ground(x, z) -> float`, `water_depth(at) -> float`, `address(from, to) -> String`; `built(x, z)`, `room_at(at) -> {house, name}`, `aim_house(from, to) -> int`, `usable(from, to) -> {kind, open, wait, dist, use}`, `use(from, to)`, `ground_grid(x, z)`, `blocks()`, `stream(x, z, r)`; for weapons `shot(from, to, damage)`, `blast(at, radius, own, hole)`, `add_hole(at, radius)`, `glass_between(from, to)`; for `glass` `panes_near(feet, radius)`, `smash(index, way)`; for cars `things.drive(…)`, `velocity`. Signals `tile_loaded(key, rect)`, `tile_unloaded(key)`. Bodies have the metas `surface`, `ground`, `tile`. File `territory/town.gdshaderinc`. |
 | `plants` | `trees.js`, `grass.js`, `reeds.js`, `treeFall.js`, `pond.js` | Trees, grass, reeds, willows, the water of the pond. |
-| `destruction` | `destruction.js`, `terrain.js`, `plans.js`, `ground.js` | `blast(at, hole, crater, kind)`, `set_state(holes, craters)`, `restore()`, `in_hole(at) -> bool`. File `world/holes.gdshaderinc`. |
-| `glass` | `glass.js`, `windows.js` | `shot(from, to) -> Array` (panes), `break_pane(index, at, way)`, `mend(index)`. |
+| `destruction` | `destruction.js`, `terrain.js`, `plans.js`, `ground.js` | See "Holes, craters, glass" below. File `world/holes.gdshaderinc`. |
+| `glass` | `glass.js`, `windows.js` | See "Holes, craters, glass" below. |
 | `players` | `actors.js`, `ride.js`, `deathView.js` | The other players and the bodies. `list: Dictionary[int, RemotePlayer]`, `get_player(id)`, `name_of(id)`, `online()`, `crowd()`, `plan_dots()`, `living() -> Array[Dictionary]`, `hit(from, to, skip_vehicle) -> Dictionary` ({id, part, position, dist}), `struck(id, part, at, way, w)`, `fired(id, w)`, `muzzle(id)`, `blasted(at)`, `planted(id)`, `act(name)` (Actor.ACTS), `mods(id, w)`, `body(look) -> Node3D`, `first_person(look) -> Arms` (`pose(gun, idle_t, still, clip, clip_t, w)`), `vest_item()`, `throw_data()`, `set_shadows(on)`. Signals `killed(by, id, w)`, `died(by, w, seconds)`, `revived`, `hurt(by, damage, way)`, `grade(gray, flash)`. It asks `weapons` for `fitted(w, mods)` and `held_model(name)`; `vehicles` for `pose(c)`, `kind(c)`, `flood(c)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `lower_window(c, s, down)`, `throw_point(c, s, way, v)`. |
 | `weapons` | `game.js`, `arsenal.*`, `ballistics.js`, `scope.js`, `attachments.js`, `devices.js`, `inventory.js`, `wheel.js`, `grenades.js`, `throwView.js` | The guns of the own player, bullets, rockets, C4, grenades, armor. |
 | `vehicles` | `vehicles.js`, `drive.js`, `dent.js`, `dash.js`, `btr.js`, `btrGuns.js`, `tracks.js` | Moskvich and BTR-80. |
@@ -36,4 +36,29 @@ him, {} = none), `flies` (spectator), `active` (the keys work), `punch` (the vie
 `?debug` in the address gives `kalkune.debug(command)` (`game/net/debug.gd`), `?join=<name>&look=<n>` enters without the menu and
 `?server=<ws url>` or the environment variable `KALKUNE_SERVER` selects a server.
 
-Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets, 256 the shore where nobody goes on.
+Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets, 1024 the shore where nobody goes on.
+
+## Holes, craters, glass
+
+The rules and the geometry are in the worker that built the site (`web/src/destruction/`; without a page: the same code in a
+process of Bun, `native.js`). `game/destruction/cutter.gd` asks it with JSON and gets a Pack with all that changed.
+
+`destruction`:
+
+- `blast(at, hole, crater, kind, jet) -> int`: a blast of the server. `kind`: `&"heat"` (rocket), `&"c4"`, `&"brute"`, `&"car"`. The pieces fly at once, the hole comes some frames later. Returns the kind of the ground that it dug (0 earth, 1 asphalt, 2 sett, 3 paver, 4 concrete, 5 gravel, 6 sand, 7 a crater), else −1. `digs(at, radius) -> bool` asks only.
+- `set_state(holes, craters)`, `restore(house := -1)`. The events `welcome` and `rebuild` of module `net` call them.
+- `in_hole(at) -> bool`, `sdf(at) -> float` (m to the nearest hole, negative inside), `dug(x, z) -> bool`, `surface(x, z) -> float`, `is_free(x, z) -> bool`, `ground_kind(at, radius) -> int`, `crater_list()` ({at, radius, bowl, kind}).
+- `await faces_near(at, radius)`: the triangles there after the cut (marks on walls). `await cut(faces, holes, slab)`: a body of a house of the territory without its holes.
+- `quake(at, power)`: the camera shakes. `debris.throw(kind, at, speed, size)`, `shapes` ({mesh, material} of each piece).
+- `warm(materials)`: compiles the shaders of materials before they are needed. `give_rules(material, house)`: a material of `Site.material()` that is made later.
+- Signals `hole_made(house, at, radius)`, `crater_made(at, radius, bowl, kind)`, `restored(house)`; `gates.gate_torn(index)`: a gate of the garages flew off. A lamp, a mark or a curtain in a hole asks `in_hole` or `sdf` after them.
+- The physics has the holes: each ray, body and player meets what is left. The body meta `ground` = the kind of the ground (100 = a curb), `pit` = the soil of a crater.
+- A shader of the ground: `#include "res://world/holes.gdshaderinc"`, then `if (dug(game_at, 0.45, cover)) discard;` and `mix(color, thrown(game_at, crater_tone), cover)`. It uses one texture unit. `holed()` is only for the materials of `Site.material()`.
+- From `territory`: `ground_grid(x, z)`, `blocks()`, `tile_loaded(key, rect)`, `tile_unloaded(key)`; a body of its ground has the metas `ground` and `tile` and one `ConcavePolygonShape3D`.
+
+`glass` (the number of a pane = that of the server):
+
+- `shot(from, to) -> Array` of {index, position, t, door}, the nearest first; `first_pane(from, to)`; `panes_near(at, radius)` (in sight of a blast); `leaf_open(door, from, to)`: the way goes through the glass opening of a leaf; `is_broken(index)`.
+- `break_pane(index, at, way, power := 1.0, from := null, clear := false)`, `knock_out(index)`, `mend(index)`, `set_broken(list)`. The events `welcome`, `mend` and `smash` call them. Signals `broke(index, at, still)`, `mended(index)`.
+- `window_at(feet, forward) -> Dictionary`, {} = none: `index`, `centre`, `along` (unit, along the sill), `out` (unit, the way through), `width`, `height`, `dist` (m to the glass), `lat` (the place along `along`, beside a bar), `sill` (game height), `rest` (a gun can lie there), `jump` (the way is free), `land` (the feet behind it), `town` (a pane of the territory). `window_point(win, out, lat, up)`, `window_gone(win)`, `smash(win, at, way)`.
+- From `territory`: `panes_near(feet, radius) -> Array` of {town: true, index, centre, along, normal, width, height} and `smash(index, way)`.
