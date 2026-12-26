@@ -42,6 +42,7 @@ func _ready() -> void:
 		world.add_child(node)
 		await node.setup(world)
 	hint.text = ""
+	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
 

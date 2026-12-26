@@ -41,7 +41,7 @@ func _ready() -> void:
 	_shape.shape = _capsule
 	add_child(_shape)
 	collision_layer = 0
-	collision_mask = Site.LAYER_WORLD | Site.LAYER_DOORS
+	collision_mask = Site.LAYER_WORLD | Site.LAYER_DOORS | Site.LAYER_PANES
 	floor_max_angle = acos(0.35)
 	floor_snap_length = STEP_UP
 	safe_margin = 0.01

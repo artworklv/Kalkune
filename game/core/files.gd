@@ -15,7 +15,7 @@ signal _arrived(id: int, bytes: PackedByteArray)
 ## The bytes of `path` ("models/k16.glb"), empty after a fault.
 func fetch(path: String, how := RAW) -> PackedByteArray:
 	if not OS.has_feature("web"):
-		var local := ProjectSettings.globalize_path("res://").path_join("../build/%s" % how).path_join(path.get_file())
+		var local := ProjectSettings.globalize_path("res://").path_join("../build/%s" % how).path_join(path.trim_prefix("models/"))
 		if not FileAccess.file_exists(local):
 			push_error("files: no %s (tools/models.mjs pull)" % local)
 		return FileAccess.get_file_as_bytes(local)
