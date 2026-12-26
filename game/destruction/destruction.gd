@@ -328,6 +328,11 @@ func _run(question: Dictionary, fresh: bool) -> void:
 		_todo.append(_apply_plates.bind(pack, p))
 	for b: Dictionary in doc.breaks:
 		_todo.append(falls.break_off.bind(pack, b))
+	while pack and pack.doc.get("more", false):
+		pack = await _cutter.ask({"op": "more"})
+		if pack:
+			for s: Dictionary in pack.doc.solids:
+				_todo.append(_apply_solid.bind(pack, s))
 	_todo.append(_announce.bind(question, doc, fresh, began))
 
 

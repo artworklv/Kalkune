@@ -5,7 +5,7 @@ import { CURB } from './ground.js';
 
 /** The faces lower than this above the base ground go where the ground changed. */
 export const LOW_UP = 0.45;
-const FINE = 0.35;      // m: a piece at the edge of a hole is at most this far from its middle to a corner
+const FINE = 0.5;       // m: a piece at the edge of a hole is at most this far from its middle to a corner (the drawn edge goes 0.24 m to and fro)
 const DEEP = 40;         // halvings of the longest side of a triangle
 
 /** How deep in a hole the house is cut at a face with the normal height `ny`: 0 for walls, `slabCut` for floors, NaN for never. */

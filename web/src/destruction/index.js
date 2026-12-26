@@ -15,6 +15,7 @@ import { siteGrid } from './siteGrid.js';
 import { fracture } from './glass.js';
 
 const SLAB_CUT = -0.35;      // a hole cuts slabs only this deep inside its sphere (metres)
+const MOST = 600000;
 const LAYERS = 256;          // of the crater map; layer 0 finds the page, the last one has the noise of the edges
 
 const floats = (text) => { const s = atob(text), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return new Float32Array(b.buffer); };
@@ -134,12 +135,18 @@ export function createDestruction(meta, kv, bodies) {
       for (const p of H.liners.take(pack)) out.liners.push({ house: H.id, ...p });
       if (H.low && (!plated.has(H.id) || squares.length)) { plated.add(H.id); out.plates.push({ house: H.id, faces: pack.add(terrain.plates(H.id, false)) }); }
     }
+    cutBodies(pack, out);
+  }
+  // the faces of the changed bodies, at most MOST numbers in one answer: a large one stops the page. `more` = the game asks again
+  function cutBodies(pack, out) {
+    let n = 0;
     out.solids = [];
     for (const s of stale) {
+      if (n > MOST) { out.more = true; return; }
+      stale.delete(s);
       const was = s.cut, faces = solids.facesOf(s);
-      if (was || s.cut) out.solids.push({ id: s.id, faces: pack.add(faces) });
+      if (was || s.cut) { out.solids.push({ id: s.id, faces: pack.add(faces) }); n += faces.length; }
     }
-    stale.clear();
   }
 
   function hole([x, y, z, r], still) {
@@ -247,6 +254,7 @@ export function createDestruction(meta, kv, bodies) {
       layPages(new Set(), pack, out);
       return out;
     },
+    more(q, pack) { const out = {}; cutBodies(pack, out); return out; },
     faces: (q, pack) => ({ faces: pack.add(solids.facesNear(q.at, q.r)) }),
     /** The holes of the houses of the territory in the faces of a body. */
     cut(q, pack) {

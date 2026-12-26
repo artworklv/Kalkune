@@ -91,6 +91,18 @@ describe.if(existsSync(PACK))('destruction', () => {
     expect(dug.filter(Boolean).length).toBeGreaterThan(300);
   });
 
+  test('a large answer comes in parts', () => {
+    const W = world(), holes = Array.from({ length: 60 }, (_, i) => [2 + i, 1.2 + 2.8 * (i % 5), i % 2 ? 0 : 9.8, 1.5]), seen = new Set();
+    let a = read(W.ask({ op: 'state', holes, craters: [] })).doc, parts = 1;
+    for (; ; parts++) {
+      for (const s of a.solids) { expect(seen.has(s.id)).toBe(false); seen.add(s.id); }
+      if (!a.more) break;
+      a = read(W.ask({ op: 'more' })).doc;
+    }
+    expect(parts).toBeGreaterThan(1);
+    expect(seen.size).toBeGreaterThan(200);
+  });
+
   test('a restored house has its whole faces again', () => {
     const W = world();
     const cut = read(W.ask({ op: 'blast', hole: [20, 4.2, 0, 1.5], crater: [24, -0.95, -9, 1.5] })).doc.solids.map((s) => s.id).sort();
