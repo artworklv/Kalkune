@@ -87,7 +87,16 @@ func _me() -> int:
 
 
 func _lives() -> bool:
+	var rules := _rules()
+	if rules:
+		return rules.alive
 	return _net != null and _net.mode == "play" and _net.alive
+
+
+## The rules of `weapons` on this page for a player without a server, else null: he has the dealers, but no people, no quests and no siege.
+func _rules() -> Object:
+	var weapons := _world.module(&"weapons")
+	return weapons.get("local") if weapons else null
 
 
 func _hides() -> bool:
@@ -324,8 +333,15 @@ func _read_kit() -> void:
 
 
 func _buy(id: String) -> void:
-	if Shops.stop(id, purse, shop_page.armor).is_empty():
-		_net.send({"t": "buy", "s": shop_page.shop.index, "i": id})
+	if not Shops.stop(id, purse, shop_page.armor).is_empty():
+		return
+	var ev := {"t": "buy", "s": shop_page.shop.index, "i": id}
+	var rules := _rules()
+	if rules:
+		rules.send(ev)
+		_on_purse(rules.purse.merged({"why": "buy"}))
+	else:
+		_net.send(ev)
 
 
 ## The bought gun goes into the kit: the pistol slot, or the main slot that is in the hand.
