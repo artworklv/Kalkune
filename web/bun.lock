@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 1,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "kalkune-web",
+      "dependencies": {
+        "meshoptimizer": "^0.25.0",
+      },
+    },
+  },
+  "packages": {
+    "meshoptimizer": ["meshoptimizer@0.25.0", "", {}, "sha512-ewwuAo3ujPZ7T3Y2oTkEoLlXvNOqnr0cjyAxfv5djXJqwD9QlxDDO0qGtsqB4Z9QUVvhruKXg9q/xfK9I5S1xQ=="],
+  }
+}

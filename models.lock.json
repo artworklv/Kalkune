@@ -1,0 +1,125 @@
+{
+ "release": "models",
+ "files": {
+  "anims_f.glb": {
+   "sha256": "e75f1004b32c9da222fe17542cf1a10cd4af6f9b73eaba00eeb96befe499b118",
+   "size": 871884
+  },
+  "anims_m.glb": {
+   "sha256": "5820418707980a9ddd3aeac821efa3d989a9568621b16abdf7e6ef4f125b5370",
+   "size": 864424
+  },
+  "arsenal.glb": {
+   "sha256": "8d31c7316cfa6c220ba471f4c2a853b0982ee9f8ab6f1e18cadd85b6b74f639c",
+   "size": 33996468
+  },
+  "attachments.glb": {
+   "sha256": "1ad1bdf692daed6dd79375a6f137907b21a15b3d27ad6ee357190dc4c6242d3c",
+   "size": 7044844
+  },
+  "btr.glb": {
+   "sha256": "19f78075b79d47e55a8b3d0cdfb82ebb6c2967f2b5bf4a737ffaacd339300711",
+   "size": 5667292
+  },
+  "c4.glb": {
+   "sha256": "25a0a14a8cac2905c84cd4a733e2a8a3da5e131f369fdb1840aadd7c57574614",
+   "size": 739340
+  },
+  "car.glb": {
+   "sha256": "920df57bfa3a8188daad73d40fe857769cba38104eb1b3b0e6012c254c66fa0e",
+   "size": 6108772
+  },
+  "chars_f.glb": {
+   "sha256": "25f5ca366ba951b80f0a9c40170d3349343a4e61b3afa7cfab9996d5285954d4",
+   "size": 11850740
+  },
+  "chars_m.glb": {
+   "sha256": "88ada13cb5df75dbd4d268c323c76de4e550f72e2ee96656f768c128e7444f8a",
+   "size": 15396912
+  },
+  "city.glb": {
+   "sha256": "562b71300faeeadb97a64f55a35b514f8521a06f01be56773b933fa5611cfbe9",
+   "size": 3875976
+  },
+  "data.tar.gz": {
+   "sha256": "88cb3365339613cd0ac475aefc9ff525056afee138188c32a02719e2b278b929",
+   "size": 31914268
+  },
+  "detail_parts.glb": {
+   "sha256": "911692d88c8c3391477c8f3cb44dc5e8dca1f7b0cba204c9f049366f13cd0728",
+   "size": 10033104
+  },
+  "furniture.glb": {
+   "sha256": "8d2dcd1b0d878247b88c34fafad43487869a7af09d6e57b57b22914518ce9b42",
+   "size": 46768
+  },
+  "gear.glb": {
+   "sha256": "a821fa0c9492250bab44568b6f5e0a4c2c30283c2e56ba4a79da8919d3a99422",
+   "size": 2926436
+  },
+  "k16.glb": {
+   "sha256": "4170635964ed6a4ac851bc606b22d079c7475a063f9d3d1ef8738aa7205498c9",
+   "size": 73158656
+  },
+  "kvartal.glb": {
+   "sha256": "b32754709707a4140c3bb4ae8f60daa36fe9f71d1084ba1b4e3bd79edecf6e54",
+   "size": 6155700
+  },
+  "lights.glb": {
+   "sha256": "ca01c67bd0b4f64a415c1f844756e5cfb35f0b6c86f3d213de8c07a954e9ff31",
+   "size": 2533960
+  },
+  "site_roads.glb": {
+   "sha256": "472e4d35a64ba7ccfe6c1a8729fb720ca863c7a182fad065242497add85b8697",
+   "size": 1299000
+  },
+  "town_far.glb": {
+   "sha256": "b0c1de96c34652bf7ec270e46c6b2802308b17ef19f1c4c274240c090567a924",
+   "size": 6313884
+  },
+  "town_parts.glb": {
+   "sha256": "c11606d244617a09ae86e984bda15dbbf3520bc77178c38343b83f811add6b69",
+   "size": 6190520
+  },
+  "trees.glb": {
+   "sha256": "1bead7207b3fa43fcf721f2c3f88e1ae5bcf474d41f18d95c0a45b4ce57d01b0",
+   "size": 8997140
+  },
+  "weapons.glb": {
+   "sha256": "06d2c49b586db88fb1a3cb2d1b868ff3cccfe015523f0cace62f6e9e31e83ed8",
+   "size": 25888160
+  },
+  "zombies_avg.glb": {
+   "sha256": "c7a816c2db6bd828581f610484cf1ab21b17a6ab743eecc8fe00d363a885a90c",
+   "size": 11393272
+  },
+  "zombies_brute.glb": {
+   "sha256": "c8996385b7aa80f7df43db91bb66900fae21fcfccc54e6dc5a88f72997e0e7de",
+   "size": 5786632
+  },
+  "zombies_fat.glb": {
+   "sha256": "e1c820df167749c3106c3b40d50b2dafcbcac069a48ca1cb96869d18bb9c8e7e",
+   "size": 3882204
+  },
+  "zombies_fem.glb": {
+   "sha256": "bc99c3fcfd671f215deea42ebb14735b785ef046d2a0adae4ab1cc1090d2cc56",
+   "size": 5833792
+  },
+  "zombies_glutton.glb": {
+   "sha256": "ca9547b441a98b1ad787979ed7a91c11591ddde9dd57afa7f49bd386139c1b74",
+   "size": 6183992
+  },
+  "zombies_gore.glb": {
+   "sha256": "6f148c5e6519b0035f4f78b718b3a6fa1d3e05a44974c5beb89e2e27e61f0ba6",
+   "size": 1552876
+  },
+  "zombies_siren.glb": {
+   "sha256": "fbce4b67a0618e7ebb1de9a99b94fc005a1113d7dd3c613858cb3df6f7012de8",
+   "size": 4429356
+  },
+  "zombies_thin.glb": {
+   "sha256": "605d57ceb608057dc047e394a4d9deb79d75ce72b2ac1b42ec09d13e5cbb90a1",
+   "size": 5409924
+  }
+ }
+}
