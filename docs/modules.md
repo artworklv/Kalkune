@@ -19,8 +19,8 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 | `glass` | `glass.js`, `windows.js` | See "Holes, craters, glass" below. |
 | `players` | `actors.js`, `ride.js`, `deathView.js` | The other players and the bodies. `list: Dictionary[int, RemotePlayer]`, `get_player(id)`, `name_of(id)`, `online()`, `crowd()`, `plan_dots()`, `living() -> Array[Dictionary]`, `hit(from, to, skip_vehicle) -> Dictionary` ({id, part, position, dist}), `struck(id, part, at, way, w)`, `fired(id, w)`, `muzzle(id)`, `blasted(at)`, `planted(id)`, `act(name)` (Actor.ACTS), `mods(id, w)`, `body(look) -> Node3D`, `first_person(look) -> Arms` (`pose(gun, idle_t, still, clip, clip_t, w)`), `vest_item()`, `throw_data()`, `set_shadows(on)`. Signals `killed(by, id, w)`, `died(by, w, seconds)`, `revived`, `hurt(by, damage, way)`, `grade(gray, flash)`. It asks `weapons` for `fitted(w, mods)` and `held_model(name)`; `vehicles` for `pose(c)`, `kind(c)`, `flood(c)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `lower_window(c, s, down)`, `throw_point(c, s, way, v)`. |
 | `weapons` | `game.js`, `arsenal.*`, `ballistics.js`, `scope.js`, `attachments.js`, `devices.js`, `inventory.js`, `wheel.js`, `grenades.js`, `throwView.js` | The guns of the own player, bullets, rockets, C4, grenades, armor. |
-| `vehicles` | `vehicles.js`, `drive.js`, `dent.js`, `dash.js`, `btr.js`, `btrGuns.js`, `tracks.js` | Moskvich and BTR-80. |
-| `garages` | `garages.js` | The gates and the life of the garages. |
+| `vehicles` | `vehicles.js`, `drive.js`, `dent.js`, `dash.js`, `btr.js`, `btrGuns.js`, `tracks.js` | Moskvich (vehicles 0 to 12) and BTR-80. `list: Array[Vehicle]`, `pose(c)`, `kind(c)`, `flood(c)`, `velocity` of a `Vehicle`; `near(at, reach)`, `aimed(from, way, reach)`; `seat_state() -> {c, s, view, lean, btr}` ({} = on foot; `view` is board, fp, sight, tp or drone), `eye_of(seat)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `throw_point(c, s, way, v)`; `ray(from, way, length, skip) -> Array` of {dist, car, kind (pane, body, wheel), pane, part, position, normal, armour, node}, the last one stops the bullet; `break_pane(c, pane, at, way)`, `body_of(c) -> Node3D` (what is stuck to it goes with it), `blast(at, radius, own)`, `map_marks()`, `seated()`. Signals `seat_changed(c, s)`, `exploded(c, at)`. It has the guns of the BTR with their own flight of the bullets. `probe({"put": [c, x, y, z, yaw, m/s, roll]})` for the checks in a browser. It asks `plants`, `territory` (`water_depth`, `ready_at`, `ground`), `lamps` (`flash`), `fx`, `audio`, `hud`. |
+| `garages` | `garages.js` | The 117 boxes: `boxes`, `box_at(p)`, `inside(p)`, `openness(box)`, `hides(at, eye)` (a car in a shut box is not drawn). The leaves of a gate turn together: `Site.gates`. It gives `lamps.set_sky(lamp, part)` the day in a box and hears `hole_made` and `restored` of `destruction`. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege. |
 | `people` | `quests.js`, `shops.js` | People, talks, quests, dealers. |
 | `hud` | `hud.js`, `glyphs.js`, `siegeHud.js` | `note(parts)`, `feed(parts)`, `hint(text)`. |
@@ -30,13 +30,15 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 The own player (`game/player/player.gd`, `world.player`; `main.js`) reads `glass` (windows), `territory` and `plants`
 (`water_depth(at)`) and `weapons` (`sensitivity`, `move_factor`, `aiming`, `view_offset`, `wheel_open`, `page_open`, `sill_gun()`). Its
 fields for all: `position` (the feet), `velocity`, `yaw`, `pitch`, `crouched`, `prone`, `on_floor`, `on_ladder`, `peek` (−1 left .. 1 right),
-`swims`, `under`, `air` (s, 20 = full), `mounted` and `sill` (the gun lies on a sill, m over the feet, else NAN), `window` (the window before
+`seat` (the seat that moves him, module `vehicles`; null = on foot), `swims`, `under`, `air` (s, 20 = full), `mounted` and `sill` (the gun lies on a sill, m over the feet, else NAN), `window` (the window before
 him, {} = none), `flies` (spectator), `active` (the keys work), `punch` (the view after a hit).
 
 `?debug` in the address gives `kalkune.debug(command)` (`game/net/debug.gd`), `?join=<name>&look=<n>` enters without the menu and
 `?server=<ws url>` or the environment variable `KALKUNE_SERVER` selects a server.
 
-Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets.
+Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets,
+256 the bumper of a BTR (only for cars), 512 trunks that stop a vehicle, 1024 the bodies of the vehicles for the players (they stand on
+them, and do not hold them up).
 
 ## Holes, craters, glass
 

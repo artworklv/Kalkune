@@ -73,14 +73,17 @@ func _thicken(door: Site.Door) -> void:
 
 ## The box at a point of the game below its ceiling, or null.
 func box_at(p: Vector3) -> Box:
-	var at := Vector2(p.x, p.z)
 	for b in boxes:
-		var d := at - b.corner
-		var u := d.dot(b.along) / b.along.length_squared()
-		var w := d.dot(b.into) / b.into.length_squared()
-		if u >= 0.0 and u <= 1.0 and w >= 0.0 and w <= 1.0 and p.y > b.heights.x - 1.0 and p.y < lerpf(b.heights.y, b.heights.z, w):
+		if _holds(b, p):
 			return b
 	return null
+
+
+func _holds(b: Box, p: Vector3) -> bool:
+	var d := Vector2(p.x, p.z) - b.corner
+	var u := d.dot(b.along) / b.along.length_squared()
+	var w := d.dot(b.into) / b.into.length_squared()
+	return u >= 0.0 and u <= 1.0 and w >= 0.0 and w <= 1.0 and p.y > b.heights.x - 1.0 and p.y < lerpf(b.heights.y, b.heights.z, w)
 
 
 ## Under the roof of a box (the sound of a room, dry steps).
@@ -97,13 +100,22 @@ func openness(b: Box) -> float:
 	return open
 
 
+## The box in whose place a car at `at` stands, or null.
+func place_of(at: Vector3) -> Box:
+	for b in boxes:
+		if absf(b.car.x - at.x) <= NEAR_CAR and absf(b.car.z - at.z) <= NEAR_CAR and absf(b.car.y - at.y) <= 1.0:
+			return b
+	return null
+
+
+## Box `b` is shut and the eye is not in it.
+func covers(b: Box, eye: Vector3) -> bool:
+	return b != null and not b.holed and openness(b) == 0.0 and not _holds(b, eye)
+
+
 ## The car at `at` stands in a closed box, and the eye is not in this box.
 func hides(at: Vector3, eye: Vector3) -> bool:
-	for b in boxes:
-		if absf(b.car.x - at.x) > NEAR_CAR or absf(b.car.z - at.z) > NEAR_CAR or absf(b.car.y - at.y) > 1.0:
-			continue
-		return not b.holed and openness(b) == 0.0 and box_at(eye) != b
-	return false
+	return covers(place_of(at), eye)
 
 
 func _on_hole(house: int, at: Vector3, radius: float) -> void:

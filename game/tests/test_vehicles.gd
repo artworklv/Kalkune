@@ -732,6 +732,34 @@ func test_a_player_on_the_deck_goes_with_the_btr() -> bool:
 	return true
 
 
+func test_a_page_without_a_server_plays_alone() -> bool:
+	await _join()
+	_v._go_offline()
+	_net.alive = false               # mode "play" without an answer of a server
+	_net.sent.clear()
+	var car: Vehicle = _v.list[0]
+	car.respawn()
+	_world.player.place(car.transform * Vector3(-1.5, 0.0, 0.0), 0.0)
+	await _pass(0.6)
+	_press(&"use")
+	_press(&"fire")
+	await _pass(1.2)
+	t.check(_v.seat_state().get("c", -1) == 0 and _v.seat_state().s == 0, "he sits down at once: %s" % _v.seat_state())
+	var from := car.position
+	_v.seats.keys[&"forward"] = true
+	await _pass(2.0)
+	_v.seats.keys.clear()
+	t.check(car.position.distance_to(from) > 3.0, "he drives: %s" % car.position)
+	_v.crash(0, {"v": 14.0, "p": [0.0, 0.6, -2.05], "d": [0.0, 0.0, 1.0], "w": 0.8, "lost": 0, "dent": true})
+	t.equal(car.dents.size(), 1, "a crash bends it")
+	_press(&"use")
+	await _pass(0.3)
+	t.check(_v.seat_state().is_empty(), "he gets out")
+	t.equal(_net.sent.size(), 0, "nothing goes to a server")
+	_net.alive = true
+	return true
+
+
 func test_the_marks_of_the_tyres() -> bool:
 	var none := TyreMarks.mark_of("asphalt", 15, 0, 0, false, false, false, 0, 0)
 	t.equal(none, Vector2.ZERO, "a wheel that only rolls leaves nothing")

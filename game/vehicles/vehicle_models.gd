@@ -4,6 +4,8 @@ extends RefCounted
 ## its vertices in the frame of the car, because its dents are there; its node turns about the hinge.
 
 const DOORS: Array[String] = ["door_FL", "door_FR", "door_RL", "door_RR"]
+## The hull and the shut doors as one mesh: 5 draws less for a car, 18 for a BTR, in each pass of the shadows too.
+const BTR_WHOLE := "btr_whole"
 const BENT: Array[String] = ["body", "lamp_front", "lamp_rear", "dash_face", "steering"]
 const WHEELS: Array[String] = ["FL", "FR", "RL", "RR"]
 const YARD_CARS := 5                  ## the cars from this number on live in the garages: they have the paint of their owner
@@ -66,6 +68,7 @@ func open_car(data: PackedByteArray) -> bool:
 		car_parts[title] = p
 	for title in DOORS:
 		door_boxes.append(car_parts[title].mesh.get_aabb())
+	car_parts.whole = _part((["body"] + DOORS).map(func(t: String) -> Array: return [_car, by_name[t], VehicleKind.vec(by_name[t].get("translation", [0, 0, 0]))]))
 	for title: String in ["dash_live", "needle_speed", "needle_tach"]:
 		car_parts[title] = _part([[_car, by_name[title], Vector3.ZERO]])
 		car_parts[title].hinge = VehicleKind.vec(by_name[title].get("translation", [0, 0, 0]))
@@ -99,8 +102,15 @@ func open_btr(data: PackedByteArray) -> bool:
 			p.hinge = at.origin
 			p.basis = at.basis
 			btr_parts[n.name] = p
+	btr_parts[BTR_WHOLE] = _part(_btr.nodes.filter(func(n: Dictionary) -> bool: return n.has("mesh") and is_btr_shell(n.name)).map(
+			func(n: Dictionary) -> Array: return [_btr, n, _btr.transform(n)]))
 	load_ms += Time.get_ticks_msec() - began
 	return true
+
+
+## The hull, the side doors and the hatches of a BTR.
+static func is_btr_shell(title: String) -> bool:
+	return title == "btr_hull" or title.begins_with("door_") or title.begins_with("hatch_")
 
 
 static func _primitives(glb: Glb, node: Dictionary) -> Array:
@@ -114,8 +124,11 @@ func _part(from: Array) -> Part:
 	for f: Array in from:
 		for p: Dictionary in _primitives(f[0], f[1]):
 			var arrays: Array = f[0].arrays(p)
-			if f[2] != Vector3.ZERO:
-				arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.IDENTITY, f[2]) * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			var place: Transform3D = f[2] if f[2] is Transform3D else Transform3D(Basis.IDENTITY, f[2])
+			if place != Transform3D.IDENTITY:
+				arrays[Mesh.ARRAY_VERTEX] = place * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			if place.basis != Basis.IDENTITY:
+				arrays[Mesh.ARRAY_NORMAL] = Transform3D(place.basis, Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
 			var m := int(p.get("material", -1))
 			if surfaces.has(m):
 				_join(surfaces[m], arrays)
@@ -134,6 +147,8 @@ static func _join(to: Array, more: Array) -> void:
 	var n: int = to[Mesh.ARRAY_VERTEX].size()
 	for kind: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV]:
 		to[kind].append_array(more[kind])
+	if to[Mesh.ARRAY_COLOR] != null:
+		to[Mesh.ARRAY_COLOR].append_array(more[Mesh.ARRAY_COLOR])
 	var index: PackedInt32Array = more[Mesh.ARRAY_INDEX]
 	for i in index.size():
 		index[i] += n

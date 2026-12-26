@@ -567,11 +567,6 @@ func _place() -> void:
 		player.pitch = _pitch
 
 
-func _shake(part := 1.0) -> Vector3:
-	var destruction: Node = vehicles.world.module(&"destruction")
-	return destruction.shake() * part if destruction and destruction.has_method("shake") else Vector3.ZERO
-
-
 func _camera(dt: float) -> void:
 	var camera := player.camera
 	if crew():
@@ -579,7 +574,7 @@ func _camera(dt: float) -> void:
 		return
 	if view == "fp":
 		var turn := v.basis.orthonormalized() * Basis.from_euler(Vector3(_pitch, _yaw, 0) + _recoil_view())
-		camera.global_transform = Transform3D(turn, v.eye(s, lean) + _shake())
+		camera.global_transform = Transform3D(turn, v.eye(s, lean))
 		if _board:
 			_move_board(dt)
 		return
@@ -699,7 +694,7 @@ func _crew_camera(dt: float) -> void:
 		camera.global_position = v.position + Vector3(22.0 * sin(_drone), 6.0 + _drone_h, 22.0 * cos(_drone))
 		camera.look_at(v.position + Vector3(0, 1.2, 0))
 	elif mode == "cabin":
-		camera.global_transform = Transform3D(v.basis.orthonormalized() * Basis.from_euler(Vector3(_pitch, _yaw, 0)), v.eye(s, false) + _shake())
+		camera.global_transform = Transform3D(v.basis.orthonormalized() * Basis.from_euler(Vector3(_pitch, _yaw, 0)), v.eye(s, false))
 		if _board:
 			_move_board(dt)
 		var ahead := -camera.global_basis.z
@@ -708,14 +703,14 @@ func _crew_camera(dt: float) -> void:
 		camera.global_basis = Basis.from_euler(Vector3(_crew.y, _crew.x, 0))
 		var ahead := -camera.global_basis.z
 		if mode == "sight":
-			camera.global_position = v.turret_point(v.kind.sight_at, true) + _shake(0.3) + vehicles.guns.shake() * 0.4
+			camera.global_position = v.turret_point(v.kind.sight_at, true) + vehicles.guns.shake() * 0.4
 			start = camera.global_position
 		else:                                     # the springs of the hull do not shake the picture
 			_pivot_y += (v.position.y - _pivot_y) * (1.0 - exp(-9.0 * dt))
 			start = Vector3(v.position.x, _pivot_y + CHASE_UP, v.position.z)
 			var hit: Dictionary = vehicles.world.ray(start, start - ahead * (CHASE + 0.4))
 			var free := maxf(1.2, start.distance_to(hit.position) - 0.4) if hit else CHASE
-			camera.global_position = start - ahead * minf(CHASE, free) + _shake() + vehicles.guns.shake()
+			camera.global_position = start - ahead * minf(CHASE, free) + vehicles.guns.shake()
 	# the guns go to what the line of sight meets behind the own hull
 	if works() and _board.is_empty() and mode != "drone":
 		_way = vehicles.guns.aim(v, start if mode != "cabin" else camera.global_position, -camera.global_basis.z)

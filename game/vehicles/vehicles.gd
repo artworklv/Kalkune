@@ -561,7 +561,7 @@ func _process(dt: float) -> void:
 		_garages = world.module(&"garages")
 	for v in list:
 		v.take_pose(time, dt)
-		v.visible = _garages == null or not _garages.hides(v.position, eye)
+		v.visible = not v.is_shut_in(_garages, eye)
 		v.update(dt, eye)
 	seats.update(dt)
 	guns.update(dt)

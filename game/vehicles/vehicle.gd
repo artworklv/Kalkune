@@ -104,6 +104,12 @@ var _turret: Node3D
 var _guns: Node3D
 var _needles: Array[Node3D] = [null, null]
 var _needle_rest: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
+var _whole: MeshInstance3D
+var _body_mesh: MeshInstance3D
+var _idle := 0.0
+var _box: Object                             ## its box in the garages
+var _box_at := Vector3.INF
+var _skipped := 0.0
 var _skins: Array[Array] = []                ## [node, surface, material number] of a BTR
 var _panes_dirty := true
 var _moved: Array[Array] = []                ## players who left a seat of the BTR: [id, seat, s]
@@ -159,7 +165,10 @@ func _mesh(part: VehicleModels.Part, material: Material, shadow := true, far := 
 func _dress_car() -> void:
 	var parts := _models.car_parts
 	materials = _models.car_materials(c)
-	add_child(_mesh(parts.body, materials.body))
+	_whole = _mesh(parts.whole, materials.body)
+	add_child(_whole)
+	_body_mesh = _mesh(parts.body, materials.body)
+	add_child(_body_mesh)
 	add_child(_mesh(parts.lamp_front, materials.lamp_front, false))
 	add_child(_mesh(parts.lamp_rear, materials.lamp_rear, false))
 	var pane_node := _mesh(parts.glass, materials.glass, false)
@@ -186,6 +195,7 @@ func _dress_car() -> void:
 	add_child(_steering)
 	dash = Dash.Face.new(_models)
 	add_child(dash)
+	_show_whole()
 
 
 ## The file of the BTR is here.
@@ -206,8 +216,25 @@ func dress_btr() -> void:
 		doors[title].rest = doors[title].node.basis
 	for lamp: String in ["lamp_front", "lamp_rear"]:
 		materials[lamp] = find_child(lamp, true, false).get_surface_override_material(0)
+	_whole = find_child(VehicleModels.BTR_WHOLE, true, false)
+	_body_mesh = find_child("btr_hull", true, false)
+	_show_whole()
 	if st == 2:
 		_burnt_look(true)
+
+
+## With all doors shut the hull and the doors are one mesh.
+func _show_whole() -> void:
+	if _whole == null:
+		return
+	var shut := true
+	for title in doors:
+		shut = shut and doors[title].a == 0.0 and not doors[title].lost
+	_whole.visible = shut
+	_body_mesh.visible = not shut
+	for title in doors:
+		if doors[title].node:
+			doors[title].node.visible = not shut and not doors[title].lost
 
 
 func _btr_node(title: String) -> MeshInstance3D:
@@ -428,7 +455,7 @@ func set_lost(mask: int, fly: bool, speed := 17.0) -> void:
 		if fly:
 			_fly_door(d, i, speed)
 		d.lost = true
-		d.node.visible = false
+		_show_whole()
 	_panes_dirty = true
 	if fresh & 15:
 		_shell = null
@@ -619,7 +646,24 @@ func take_pose(time: float, dt: float) -> void:
 			_read_bytes(track.bytes, dt)
 
 
+## In a shut box of the garages, and the eye is not in it.
+func is_shut_in(garages: Node, eye: Vector3) -> bool:
+	if garages == null:
+		return false
+	if _box_at.distance_squared_to(position) > 0.01:      # 117 boxes: only for a car that moved
+		_box_at = position
+		_box = garages.place_of(position)
+	return _box != null and garages.covers(_box, eye)
+
+
+## A vehicle at rest without anybody changes nothing: it gets two updates in a second.
 func update(dt: float, eye: Vector3) -> void:
+	_idle = _idle + dt if asleep and st == 0 and lost == 0 and over == 0.0 and _moved.is_empty() and seats.max() == 0 else 0.0
+	_skipped += dt
+	if _idle > 1.5 and _skipped < 0.5:
+		return
+	dt = _skipped
+	_skipped = 0.0
 	var now: float = vehicles.clock()
 	var far := position.distance_to(eye)
 	if kind.armour:
@@ -658,6 +702,7 @@ func _move_doors(dt: float) -> void:
 		_panes_dirty = _panes_dirty or kind.id == 0
 		if d.node:
 			d.node.transform = _door_pose(d)
+		_show_whole()
 
 
 func _door_pose(d: Door) -> Transform3D:
