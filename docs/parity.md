@@ -27,7 +27,7 @@ number, as in the source.
 | 17 | House 18, flats (`data/k18/AGENT.md`, section 5, "USER_312"): stand on a landing and look into the house. The … | open | |
 | 18 | The shooting is realistic, for all players: recoil moves the aim, the stance and the movement change the … | open | |
 | 19 | The graphics have realistic shaders: ambient occlusion, bloom, a blur outside the sights, light shafts, … | part | Ambient occlusion, bloom, sight blur, light shafts, tone curve, wet roads: changelog/2026-12-26-environment.md. The blur waits for the sights of `weapons`. |
-| 20 | The game has a time of day and weather. All players see the same clock and the same weather. | part | Clock, sky, sun, moon, 7 weathers; the messages `env` of the server are read: changelog/2026-12-26-environment.md. Not yet seen with two players on one server. |
+| 20 | The game has a time of day and weather. All players see the same clock and the same weather. | part | Clock, sky, sun, moon, 7 weathers; the messages `env` of the server are read: changelog/2026-12-26-environment.md. A weather of another player came to the page on a local server. The rate of the clock was not compared on two pages. |
 | 21 | Each flat has light: Soviet lamps with warm light, as near as possible to the owner's photos … | done | 1756 lamps, each lit in the same hours as in the old game (test_lamps.gd): changelog/2026-12-26-environment.md |
 | 22 | The lamps and the players cast shadows. | part | The 3 nearest lamps and the sun cast shadows, also of the own player: changelog/2026-12-26-environment.md. Other players: not looked at. |
 | 23 | The walls have light switches. | done | Key E at a switch in the web build: changelog/2026-12-26-environment.md |

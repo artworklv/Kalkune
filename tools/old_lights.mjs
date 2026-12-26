@@ -2,7 +2,7 @@
 // The numbers of the old game for game/tests/test_lamps.gd and test_environment.gd: runs lights.js and `celestial` of
 // autumn.js of the old checkout (argument 1 = its web/) with stubs for the renderer and writes game/tests/data/night.json.
 import { join, resolve } from 'node:path';
-const old = resolve(process.argv[2] ?? join(import.meta.dir, '../../kalkune-16-zombies/web'));
+const old = resolve(process.argv[2] ?? join(import.meta.dir, '../../kalkune-16-port16/web'));
 const context = new Proxy({}, { get: (_, k) => (k === 'canvas' ? {} : k === 'measureText' ? () => ({ width: 1 }) : (...a) => (String(k).startsWith('create') ? { addColorStop() {} } : k === 'getImageData' ? { data: new Uint8ClampedArray(4 * a[2] * a[3]) } : undefined)), set: () => true });
 globalThis.document = { createElement: () => ({ getContext: () => context, width: 1, height: 1, style: {} }), createElementNS: () => ({ style: {}, getContext: () => context }) };
 globalThis.__START_SIZE__ = new Proxy({}, { get: () => 1 });
