@@ -16,6 +16,7 @@ const SIGHT := 60.0
 const BASH_S := 0.75             ## s between two blows on a door
 const BASHES := [4, 7]           ## blows until a door gives way
 const SPIT_T := 1.05
+const CELL := 1.5                ## m: two bodies that push each other are in cells side by side
 const THINGS := 128              ## layer of the fences and posts of the streets
 const VEHICLES := 16
 
@@ -47,6 +48,7 @@ var _ray := PhysicsRayQueryParameters3D.new()
 var _touch := PhysicsShapeQueryParameters3D.new()
 var _capsules: Dictionary[int, CapsuleShape3D] = {}
 var _normal := Vector3.ZERO
+var _crowd: Dictionary[Vector2i, Array] = {}
 
 
 func _init(world: World, finder: WayFinder, effects: ZombieEffects) -> void:
@@ -242,22 +244,38 @@ func _turn(z: Zombie, yaw: float, h: float, rate: float) -> void:
 	z.yaw = wrapf(z.yaw + clampf(wrapf(yaw - z.yaw, -PI, PI), -rate * h, rate * h), -PI, PI)
 
 
+## Once in a frame, before the steps: who stands where.
+func begin() -> void:
+	_crowd.clear()
+	for id in all:
+		var z := all[id]
+		if z.mode == Mode.DEAD:
+			continue
+		var cell := Vector2i(floori(z.position.x / CELL), floori(z.position.z / CELL))
+		if _crowd.has(cell):
+			_crowd[cell].append(z)
+		else:
+			_crowd[cell] = [z]
+
+
 ## The others push: a crowd stays wide.
 func _apart(z: Zombie, way: Vector3) -> Vector3:
 	var push := Vector3.ZERO
 	var wide: float = z.kind.r + 0.35
-	for id in all:
-		var o := all[id]
-		var dx := z.position.x - o.position.x
-		if dx > 1.5 or dx < -1.5 or o == z or o.mode == Mode.DEAD:
-			continue
-		var dz := z.position.z - o.position.z
-		var r: float = wide + o.kind.r
-		var s := dx * dx + dz * dz
-		if s >= r * r or absf(z.position.y - o.position.y) > 1.5:
-			continue
-		var l := maxf(sqrt(s), 0.01)
-		push += Vector3(dx, 0, dz) * ((r - l) / (r * l))
+	var cx := floori(z.position.x / CELL)
+	var cz := floori(z.position.z / CELL)
+	for i in 9:
+		for o: Zombie in _crowd.get(Vector2i(cx - 1 + i % 3, cz - 1 + i / 3), []):
+			if o == z:
+				continue
+			var dx := z.position.x - o.position.x
+			var dz := z.position.z - o.position.z
+			var r: float = wide + o.kind.r
+			var s := dx * dx + dz * dz
+			if s >= r * r or absf(z.position.y - o.position.y) > 1.5:
+				continue
+			var l := maxf(sqrt(s), 0.01)
+			push += Vector3(dx, 0, dz) * ((r - l) / (r * l))
 	return way if push == Vector3.ZERO else (way + push * 1.6).normalized()
 
 

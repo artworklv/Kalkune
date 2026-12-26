@@ -67,6 +67,8 @@ func _init(e: Dictionary) -> void:
 	own = int(e.own)
 	how = int(e.how)
 	mode = [ZombieKinds.Mode.WALK, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.HIDDEN][how]
+	if mode == ZombieKinds.Mode.WALK and crawls():
+		mode = ZombieKinds.Mode.CRAWL
 	walk = kind.walk.pick_random()
 	pace = randf_range(0.88, 1.12)
 	wait = randf() / 30.0

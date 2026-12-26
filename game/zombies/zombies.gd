@@ -707,6 +707,7 @@ func _process(delta: float) -> void:
 	var own := _own()
 	if prey.alive and own:
 		ways.step(delta, prey.feet, own)
+	brain.begin()
 	var eye := _effects.ears()
 	var time: float = _net.time if _net else INF
 	var built := false
