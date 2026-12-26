@@ -303,7 +303,7 @@ func car_materials(number: int) -> Dictionary[String, ShaderMaterial]:
 	out.body = _material(_car, 0, painted)
 	if number >= YARD_CARS:
 		var c := Color(PAINTS[(number - YARD_CARS) % PAINTS.size()]).srgb_to_linear()
-		out.body.set_shader_parameter("paint", Vector3(c.r, c.g, c.b))
+		out.body.set_shader_parameter("coat", Vector3(c.r, c.g, c.b))
 	out.wheel = _material(_car, 0, [])
 	out.glass = _material(_car, 2, ["DENTS_ON", "GLASS"])
 	out.glass.set_shader_parameter("alpha", 0.35)

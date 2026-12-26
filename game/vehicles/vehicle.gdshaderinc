@@ -12,7 +12,7 @@ uniform sampler2D orm_map : hint_default_white, filter_linear_mipmap_anisotropic
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D glow_map : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 albedo = vec3(1.0);          // linear, as all colours here
-uniform vec3 paint = vec3(0.0);
+uniform vec3 coat = vec3(0.0);
 uniform vec3 glow = vec3(0.0);
 uniform float rough = 1.0;
 uniform float metal = 0.0;
@@ -55,7 +55,7 @@ void fragment() {
 	color *= COLOR.rgb;
 #endif
 #ifdef PAINT
-	color = mix(color, paint * min(color.r / 0.36, 1.6), smoothstep(0.4, 0.6, (color.r - color.b) / max(color.r, 1e-3)));
+	color = mix(color, coat * min(color.r / 0.36, 1.6), smoothstep(0.4, 0.6, (color.r - color.b) / max(color.r, 1e-3)));
 #endif
 	vec4 orm = texture(orm_map, UV);
 	float roughness = orm.g * rough, metallic = orm.b * metal;
