@@ -236,3 +236,12 @@ func test_the_crowd_needs_three() -> bool:
 	t.equal(WorldMap.crowd_points(PackedVector2Array([Vector2.ZERO, Vector2(30, 0)])).size(), 0, "two are no crowd")
 	t.equal(WorldMap.crowd_points(PackedVector2Array([Vector2.ZERO, Vector2(50, 0), Vector2(-50, 0), Vector2(400, 0)])).size(), 3, "three round one, and nobody far")
 	return true
+
+
+## The next tests build the same site at the same place: this one must go.
+func test_the_world_can_be_closed() -> bool:
+	await _start()
+	_world.queue_free()
+	await (t as SceneTree).process_frame
+	t.check(not is_instance_valid(_world), "closed")
+	return true

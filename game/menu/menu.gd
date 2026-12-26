@@ -23,7 +23,7 @@ var fps := 0
 var _layer := CanvasLayer.new()
 var _root := Control.new()
 var _ground := Control.new()        ## the wall of the pages, or the shade of the pause
-var _wall := TextureRect.new()
+var _wall: Texture2D
 var _shade := TextureRect.new()
 var _start := StartPage.new()
 var _controls := ControlsPage.new()
@@ -53,7 +53,6 @@ func _init() -> void:
 	_layer.add_child(_root)
 	_ground.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_ground)
-	_wall.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.62, 1.0])
@@ -125,7 +124,7 @@ func open(at: World) -> void:
 
 func _load_pictures() -> void:
 	var door := await _picture("door")
-	_wall.texture = await _picture("wall")
+	_wall = await _picture("wall")
 	_ground.queue_redraw()
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	var names: Array = meta.looks.map(func(l: Dictionary) -> String: return l.name)
@@ -229,7 +228,7 @@ func give_back(who: Object) -> void:
 func resume() -> void:
 	_capturing = 0.6
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if DisplayServer.get_name() == "headless":
+	if debug or DisplayServer.get_name() == "headless":
 		_show_game()
 
 
@@ -247,6 +246,7 @@ func _show_game() -> void:
 	open_page = ""
 	_capturing = 0.0
 	world.player.active = true
+	_start.say("")
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus:
 		focus.release_focus()
@@ -385,8 +385,8 @@ func _draw_wall() -> void:
 	_ground.draw_rect(Rect2(0, 0, view.x, 186 * k), Color("94755a"))
 	_ground.draw_rect(Rect2(0, 186 * k, view.x, 26 * k), Color("0b0805"))
 	_ground.draw_rect(Rect2(0, 212 * k, view.x, view.y), Color("0f1c13"))
-	if _wall.texture:
-		_ground.draw_texture_rect(_wall.texture, Rect2(0, 0, view.x, 1080 * k), false)
+	if _wall:
+		_ground.draw_texture_rect(_wall, Rect2(0, 0, view.x, 1080 * k), false)
 	_ground.draw_rect(Rect2(0, 0, view.x, 186 * k), Color(246 / 255.0, 230 / 255.0, 202 / 255.0, 0.34))
 	_ground.draw_rect(Rect2(0, 212 * k, view.x, view.y), Color(13 / 255.0, 28 / 255.0, 18 / 255.0, 0.74))
 

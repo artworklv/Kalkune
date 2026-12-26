@@ -32,6 +32,11 @@ window.addEventListener('webglcontextlost', (e) => {
   button.focus();
 }, true);
 
+// The browser refuses the pointer for a second after Esc and in a page without the focus. The menu sees that and stays, so
+// the refusal is no error.
+const lock = Element.prototype.requestPointerLock;
+Element.prototype.requestPointerLock = function (...how) { return lock.apply(this, how)?.catch(() => {}); };
+
 window.kalkune = {
   load(url, how, done) {
     if (workers.length < WORKERS) workers.push(worker());
