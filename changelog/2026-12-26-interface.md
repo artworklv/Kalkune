@@ -17,7 +17,7 @@ Date: 2026-12-26. Pull request: [#9](https://github.com/edgarMeinart/Kalkune/pul
 - The page decodes the Ogg files to 16-bit samples, and Godot mixes them itself (`default_playback_type.web=0`). The samples of the browser know no effects, so they cannot do the filter behind a wall, the reverb or the levels of the buses. The sounds of the siege load only at its start.
 - `web/src/mapWorker.js` draws the relief of the map in a worker.
 - `web/src/loader.js`: the text for a lost graphics card in the language of the player, in place of the English message of the engine.
-- Changed outside of the four directories: `game/main.gd` (menu first, download behind it, key E takes the nearest thing), `game/player/player.gd` (sensitivity, invert, crouch as a switch, the view stands while the map is open), `game/world/site.gd` (which doors turned), `game/core/files.gd`, `game/core/world.gd`, `game/project.godot`, `game/net/debug.gd` (`run`), `web/src/site.js`, `web/src/unpackWorker.js`.
+- Changed outside of the four directories: `game/main.gd` (menu first, download behind it, key E takes the nearest thing), `game/player/player.gd` (sensitivity, invert, crouch as a switch, the view stands while the map is open), `game/world/site.gd` (which doors turned), `game/core/files.gd`, `game/core/world.gd`, `game/project.godot`, `web/src/site.js`, `web/src/unpackWorker.js`.
 
 ## Checks
 
