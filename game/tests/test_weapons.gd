@@ -371,6 +371,7 @@ func test_a_module_changes_the_gun_and_no_magazine_is_filled() -> bool:
 class Wire extends Node:
 	signal event(ev: Dictionary)
 	signal closed
+	signal mode_changed(mode: String, problem: String)
 	var mode := "play"
 	var my_id := 7
 	var signed := false

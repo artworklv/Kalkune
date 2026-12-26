@@ -164,10 +164,11 @@ func setup(game: World) -> void:
 	if net:
 		net.event.connect(_from_net)
 		net.closed.connect(_leave)
-	if net == null or is_debug():
-		local = LocalRules.new(world)
-		local.event.connect(_on_event)
-		revive()
+		net.mode_changed.connect(func(mode: String, _problem: String) -> void:
+			if mode == "play" and _is_alone():
+				_play_alone())
+	if net == null or is_debug() or net.mode == "play" and _is_alone():
+		_play_alone()
 	await _warm()
 
 
@@ -190,9 +191,10 @@ func _warm() -> void:
 	var flame := hands.make_flash(0.25)
 	flame.visible = true
 	specks.add_child(flame)
-	var streak := GunModels.disc(1.0)
-	streak.material_override = shots.material_override
-	specks.add_child(streak)
+	for m: Material in [shots.material_override, _arc.material_override]:
+		var speck := GunModels.disc(1.0)
+		speck.material_override = m
+		specks.add_child(speck)
 	fx_call(&"warm", [at.origin])
 	# a short light in reach is another program of each material
 	for light: bool in [false, true]:
@@ -201,6 +203,20 @@ func _warm() -> void:
 		for i in 3:
 			await get_tree().process_frame
 	specks.queue_free()
+
+
+## The page does not go to the server of the players: `net` keeps it away while the game lacks modules.
+func _is_alone() -> bool:
+	var net := world.module(&"net")
+	return net.has_method("complete") and not net.complete() and not net.is_local(net._url)
+
+
+## The rules of the server on this page.
+func _play_alone() -> void:
+	if local == null:
+		local = LocalRules.new(world)
+		local.event.connect(_on_event)
+	revive()
 
 
 ## The page of a developer plays without the server.
