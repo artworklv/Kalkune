@@ -1,0 +1,77 @@
+#!/usr/bin/env bun
+// The models and data of the game: not in git, but in a GitHub release (AGENTS.md section 2, no. 3).
+//   models.mjs snapshot <web/public of kalkune-16>   copies its files to models/ and writes models.lock.json
+//   models.mjs push                                  uploads what the release does not have
+//   models.mjs pull                                  downloads what is missing and checks each hash
+//   models.mjs native                                build/{flat,scene,raw} for the editor and the tests
+// A published file never changes: its name in the release has its hash. The small files are one archive.
+import { $ } from 'bun';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { flattenGlb } from '../web/src/flattenGlb.js';
+import { unpackGlb } from '../web/src/unpackGlb.js';
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const DIR = join(ROOT, 'models'), LOCK = join(ROOT, 'models.lock.json'), REPO = 'edgarMeinart/Kalkune';
+const STREAMED = ['detail', 'water', 'town'];                        // the host serves them
+const SKELETON = /^(chars|anims|zombies_(?!gore))/;
+const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+const lock = () => JSON.parse(readFileSync(LOCK, 'utf8'));
+const remote = (name, sha) => name.replace(/(\.tar\.gz|\.glb)$/, `.${sha.slice(0, 16)}$1`);
+
+async function snapshot(from) {
+  rmSync(DIR, { recursive: true, force: true });
+  mkdirSync(DIR, { recursive: true });
+  const glbs = readdirSync(from).filter((n) => n.endsWith('.glb'));
+  for (const n of glbs) cpSync(join(from, n), join(DIR, n));
+  const rest = readdirSync(from).filter((n) => !n.endsWith('.glb') && !STREAMED.includes(n) && !n.startsWith('.')).sort();
+  await $`tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C ${from} -cf - ${rest} | gzip -n > ${join(DIR, 'data.tar.gz')}`;
+  await $`tar -C ${DIR} -xzf ${join(DIR, 'data.tar.gz')}`;
+  const files = {};
+  for (const n of [...glbs, 'data.tar.gz'].sort()) files[n] = { sha256: digest(join(DIR, n)), size: statSync(join(DIR, n)).size };
+  writeFileSync(LOCK, `${JSON.stringify({ release: 'models', files }, null, 1)}\n`);
+}
+
+async function push() {
+  const { release, files } = lock();
+  if ((await $`gh release view ${release} -R ${REPO}`.quiet().nothrow()).exitCode) {
+    await $`gh release create ${release} -R ${REPO} --title Models --notes ${'The models of models.lock.json. Each name has the hash of its content; a file never changes.'}`;
+  }
+  const have = new Set((await $`gh release view ${release} -R ${REPO} --json assets --jq '.assets[].name'`.text()).split('\n'));
+  const out = join(ROOT, 'build/upload');
+  mkdirSync(out, { recursive: true });
+  for (const [n, { sha256 }] of Object.entries(files)) {
+    const name = remote(n, sha256);
+    if (have.has(name)) continue;
+    cpSync(join(DIR, n), join(out, name));
+    await $`gh release upload ${release} ${join(out, name)} -R ${REPO}`;
+    rmSync(join(out, name));
+  }
+}
+
+async function pull() {
+  const { release, files } = lock();
+  mkdirSync(DIR, { recursive: true });
+  for (const [n, { sha256 }] of Object.entries(files)) {
+    const path = join(DIR, n);
+    if (existsSync(path) && digest(path) === sha256) continue;
+    await $`gh release download ${release} -R ${REPO} -p ${remote(n, sha256)} -O ${path} --clobber`;
+    if (digest(path) !== sha256) throw new Error(`${n}: the hash is wrong`);
+    if (n === 'data.tar.gz') await $`tar -C ${DIR} -xzf ${path}`;
+  }
+}
+
+async function native() {
+  const make = { flat: flattenGlb, scene: unpackGlb };
+  for (const n of Object.keys(lock().files).filter((f) => f.endsWith('.glb'))) {
+    const how = SKELETON.test(n) ? 'scene' : 'flat', to = join(ROOT, 'build', how, n);
+    if (existsSync(to) && statSync(to).mtimeMs > statSync(join(DIR, n)).mtimeMs) continue;
+    await Bun.write(to, await make[how](await Bun.file(join(DIR, n)).arrayBuffer()));
+  }
+  cpSync(DIR, join(ROOT, 'build/raw'), { recursive: true, filter: (p) => !/\.(glb|tar\.gz)$/.test(p) });
+}
+
+const [op, arg] = process.argv.slice(2);
+await { snapshot: () => snapshot(arg), push, pull, native }[op]();

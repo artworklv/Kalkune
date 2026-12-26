@@ -1,0 +1,12 @@
+{
+  "name": "kalkune-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test test/",
+    "build": "bun build src/loader.js src/unpackWorker.js --outdir ../build/web --minify"
+  },
+  "dependencies": {
+    "meshoptimizer": "^0.25.0"
+  }
+}
