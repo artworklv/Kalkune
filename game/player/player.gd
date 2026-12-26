@@ -73,6 +73,7 @@ var mounted := false         ## the gun lies on a sill …
 var sill := NAN              ## … this high above the feet
 var window := {}             ## the window before him (`glass.window_at`), {} = none
 var punch := Vector2.ZERO    ## the view after a hit (yaw, pitch), only visual
+var seat: Object             ## who moves him and his view in place of this script: the module `vehicles` in a seat (seats.gd)
 ## The keys, so that a test can press them without a keyboard.
 var keys: Dictionary[StringName, bool] = {}
 
@@ -126,11 +127,43 @@ func revive(feet: Vector3, turn: float) -> void:
 	active = true
 
 
+## Into a seat: no lying, no window, no gun on a sill.
+func leave_stance() -> void:
+	_vault = {}
+	_end_mount()
+	prone = false
+	peek = 0.0
+	swims = false
+
+
+## Nothing meets him while he sits in a vehicle.
+func set_solid(on: bool) -> void:
+	_shape.disabled = not on
+
+
+func crouch_now() -> void:
+	crouched = true
+	_set_height(CROUCH_H)
+
+
+## Out of a seat: upright where there is room.
+func stand_up() -> void:
+	_set_height(CROUCH_H)
+	crouched = true
+	if _free(STAND_H):
+		crouched = false
+		_set_height(STAND_H)
+	_eye = _capsule.height - EYE_DROP
+
+
 func forward() -> Vector3:
 	return Vector3(-sin(yaw), 0, -cos(yaw))
 
 
 func look(d_yaw: float, d_pitch: float) -> void:
+	if seat:
+		seat.look(d_yaw, d_pitch)
+		return
 	yaw = wrapf(yaw + d_yaw, -PI, PI)
 	pitch = clampf(pitch + d_pitch, -0.35 if prone else -1.5, 0.6 if prone else 1.5)
 	if _mount:
@@ -161,7 +194,7 @@ func get_up() -> bool:
 
 ## The door in front of the eye, or −1.
 func aimed_door() -> int:
-	if flies or not active:
+	if flies or not active or seat:
 		return -1
 	var eye := camera.global_position
 	var q := PhysicsRayQueryParameters3D.create(eye, eye - camera.global_basis.z * REACH, Site.LAYER_WORLD | Site.LAYER_DOORS)
@@ -176,7 +209,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _of_weapons(&"wheel_open", false) and not _of_weapons(&"page_open", false):
 			var by: float = _of_weapons(&"sensitivity", 1.0)
 			look(-event.relative.x * 0.0022 * by, -event.relative.y * 0.0022 * by)
-	if event.is_echo() or _of_weapons(&"page_open", false):
+	if event.is_echo() or seat or _of_weapons(&"page_open", false):
 		return
 	if _mount:
 		for action: StringName in [&"forward", &"back", &"left", &"right", &"jump", &"crouch", &"prone", &"sill"]:
@@ -212,7 +245,7 @@ func _sound(title: String, volume := 1.0) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if site == null:
+	if site == null or seat:
 		return
 	if flies:
 		_fly(delta)
@@ -230,7 +263,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var deep := _depth()
 	swims = not on_ladder and deep > (SWIM_OUT if swims else SWIM_IN)
-	_breathe(delta)
+	breathe(delta, _water(global_position + Vector3(0, _eye, 0)) > 0.0)
 	var ladder := _ladder()
 	var facing := not ladder.is_empty() and cos(yaw - float(ladder.yaw)) > 0.3
 	on_ladder = not ladder.is_empty() and (position.y > ladder.z0 + 0.15 or (_held("forward") and facing))
@@ -274,6 +307,11 @@ func _move_eye(delta: float) -> void:
 
 ## The view moves with each frame, not with the steps of the physics.
 func _process(delta: float) -> void:
+	if seat == null:
+		show_view(delta)
+
+
+func show_view(delta: float) -> void:
 	if site:
 		_move_eye(delta)
 	punch *= exp(-delta / 0.1)
@@ -330,9 +368,9 @@ func _swim(delta: float, deep: float) -> void:
 
 
 ## The air that goes out under water, the gasp of a player who comes up without much of it.
-func _breathe(delta: float) -> void:
+func breathe(delta: float, wet: bool) -> void:
 	var was := under
-	under = _water(global_position + Vector3(0, _eye, 0)) > 0.0
+	under = wet
 	_bubbles -= delta
 	if under:
 		if _bubbles <= 0.0:

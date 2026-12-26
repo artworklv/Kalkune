@@ -31,6 +31,8 @@ class Door:
 		return Transform3D(Basis(axis, angle) * closed.basis, closed.origin)
 
 var doors: Array[Door] = []
+## The leaves of a gate turn together: the number of a leaf -> [[number, its angle when it is open], …] (module `garages`).
+var gates: Dictionary[int, Array] = {}
 var classes: Array
 var _image: Image
 var _parts: ImageTexture
@@ -200,6 +202,13 @@ func turn(index: int, angle: float, now := false) -> void:
 
 ## The player with the eye at `eye` uses the door: the new target angle.
 func use(index: int, eye: Vector3) -> float:
+	if gates.has(index):
+		var leaves := gates[index].filter(func(l: Array) -> bool: return not doors[l[0]].gone)
+		var opens := leaves.all(func(l: Array) -> bool: return doors[l[0]].target == 0.0)
+		for l: Array in leaves:
+			turn(l[0], l[1] if opens else 0.0)
+			used.emit(l[0], doors[l[0]].target)
+		return doors[index].target
 	var angle := 0.0 if doors[index].target != 0.0 else _swing(doors[index], eye)
 	turn(index, angle)
 	used.emit(index, angle)
