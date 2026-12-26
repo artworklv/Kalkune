@@ -1,0 +1,289 @@
+class_name LocalRules
+extends RefCounted
+## The rules of the server for a page without one: it takes the messages that go to the server and answers with the same
+## events (game.rs, grenades.rs): magazines, damage, charges, grenades, armor. So the game has one way for both.
+
+const ME := 0
+const HP := 100
+const ARMOR := 100
+const ARMOR_PICK := 50
+const FIRE_SLACK := 0.8
+const RELOAD_SLACK := 0.8
+const RICO_DMG := 0.5
+const PANEL_DMG := 0.7
+const NADE_FUSE: Array[float] = [3.8, 3.8, 2.0]
+const NADE_DMG: Array[float] = [170.0, 140.0]
+const NADE_RADIUS: Array[float] = [14.0, 9.0]
+const W_GRENADE := 210
+
+signal event(ev: Dictionary)
+
+const ALL := (1 << 14) - 1        ## the developer has each gun
+
+var world: World
+var kit: Dictionary
+var hp := HP
+var armor := 0
+var ammo: Array[int] = []
+var alive := false
+var purse := {"money": 0, "own": 0, "gren": [1, 1, 1]}
+var now := 0.0
+var charges: Dictionary[int, Dictionary] = {}
+var items: Dictionary[int, Vector3] = {}
+
+var _loading := {}                ## {w, at}
+var _last: Array[float] = []
+var _shots: Dictionary[int, Dictionary] = {}
+var _rockets: Dictionary[int, Dictionary] = {}
+var _nades: Dictionary[int, Dictionary] = {}
+var _next := 1
+var _taken: Array[Dictionary] = []
+
+
+func _init(game: World) -> void:
+	world = game
+	purse.own = ALL if Combat.is_debug() else Arsenal.free_guns()
+
+
+## The damage of a bullet with `dmg` after its ricochets and the panels of cars.
+static func bullet_damage(dmg: float, ricochets: int, panels: int) -> int:
+	return roundi(dmg * RICO_DMG ** ricochets * PANEL_DMG ** mini(panels, 4))
+
+
+## The damage of a blast with `centre` at 0 m and nothing at `radius`.
+static func blast_damage(centre: float, dist: float, radius: float) -> int:
+	return roundi(centre * (1.0 - dist / radius)) if dist < radius else 0
+
+
+## What the vest takes of `dmg`: 2/3, or 1/3 of armor-piercing rounds, as far as it goes.
+static func absorbed(dmg: int, vest: int, pierce: bool) -> int:
+	return mini(vest, roundi(dmg * (1.0 if pierce else 2.0) / 3.0))
+
+
+func spawn(new_kit: Dictionary) -> void:
+	kit = new_kit
+	hp = HP
+	armor = 0
+	alive = true
+	_loading = {}
+	_last.clear()
+	ammo.clear()
+	for w in Arsenal.guns.size():
+		_last.append(-99.0)
+		ammo.append(_stats(w).mag)
+	for i in 3:
+		purse.gren[i] = maxi(1, purse.gren[i])
+	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate()})
+	_tell()
+
+
+func _stats(w: int) -> Arsenal.Stats:
+	return Arsenal.effective(w, kit.m[w])
+
+
+func _tell() -> void:
+	event.emit({"t": "inv", "hp": hp, "armor": armor, "ammo": ammo.duplicate()})
+
+
+func _settle() -> void:
+	if _loading and _loading.at <= now:
+		ammo[_loading.w] = _stats(_loading.w).mag
+		_loading = {}
+
+
+func _carries(w: int) -> bool:
+	return w == Arsenal.RPG or w == Arsenal.C4 or w in kit.k
+
+
+func _number() -> int:
+	_next += 1
+	return _next
+
+
+func _can_use(w: int) -> bool:
+	_settle()
+	return alive and _carries(w) and ammo[w] > 0 and _loading.get("w", -1) != w and now - _last[w] >= FIRE_SLACK * _stats(w).cd
+
+
+func send(ev: Dictionary) -> void:
+	match ev.t:
+		"fire":
+			if not _can_use(ev.w):
+				return
+			ammo[ev.w] -= 1
+			_last[ev.w] = now
+			if ev.w == Arsenal.RPG:
+				var rid := _number()
+				_rockets[rid] = ev
+				event.emit({"t": "rocket", "rid": rid, "id": ME, "o": ev.o, "d": ev.d})
+			else:
+				_shots[ev.s] = {"w": ev.w, "e": _stats(ev.w), "rico": 0}
+		"rico":
+			if _shots.has(ev.s):
+				_shots[ev.s].rico += 1
+		"land":
+			_land(ev)
+		"reload":
+			_settle()
+			if alive and _carries(ev.w) and ammo[ev.w] < _stats(ev.w).mag:
+				_loading = {"w": ev.w, "at": now + RELOAD_SLACK * _stats(ev.w).reload}
+		"boom":
+			if _rockets.erase(ev.id):
+				event.emit({"t": "boom", "rid": ev.id, "p": ev.p, "crater": _crater(ev.p, Ballistics.ROCKET.hole), "g": ev.g, "l": ev.l, "m": ev.m}.merged(_walls(ev.p, Ballistics.ROCKET.hole)))
+				_blast(ev.p, ev.v, Arsenal.guns[Arsenal.RPG].dmg, Ballistics.ROCKET.radius, Arsenal.RPG)
+		"plant":
+			if _can_use(Arsenal.C4):
+				ammo[Arsenal.C4] -= 1
+				_last[Arsenal.C4] = now
+				var id := _number()
+				charges[id] = {"p": ev.p, "at": now + ev.fuse if ev.fuse > 0.0 else 0.0}
+				event.emit({"t": "charge", "id": id, "by": ME, "p": ev.p, "n": ev.n, "fuse": ev.fuse})
+				_tell()
+		"det":
+			for id: int in charges.keys():
+				if charges.has(id) and charges[id].at == 0.0:
+					_explode(id)
+		"defuse":
+			if charges.erase(int(ev.id)):
+				event.emit({"t": "defused", "id": ev.id, "by": ME})
+		"throw":
+			if purse.gren[ev.k] > 0:
+				purse.gren[ev.k] -= 1
+				var id := _number()
+				_nades[id] = {"k": ev.k}
+				event.emit({"t": "gren", "id": id, "by": ME, "k": ev.k, "o": ev.o, "v": ev.v, "fuse": NADE_FUSE[ev.k]})
+				event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate()})
+		"gboom":
+			if not _nades.has(int(ev.id)):
+				return
+			var k: int = _nades[int(ev.id)].k
+			_nades.erase(int(ev.id))
+			event.emit({"t": "gblast", "id": ev.id, "by": ME, "k": k, "p": ev.p, "g": ev.get("g", []), "l": ev.get("l", []), "m": ev.get("m", [])})
+			if k < 2:
+				_blast(ev.p, ev.v, NADE_DMG[k], NADE_RADIUS[k], W_GRENADE + k)
+		"kit":
+			var old := kit
+			kit = {"k": ev.k, "m": ev.m}
+			for w in ammo.size():
+				ammo[w] = mini(ammo[w], _stats(w).mag)
+			if _loading and (not _carries(_loading.w) or old.m[_loading.w] != kit.m[_loading.w]):
+				_loading = {}
+			_tell()
+		"pick":
+			if alive and armor < ARMOR and items.has(int(ev.id)):
+				armor = mini(ARMOR, armor + ARMOR_PICK)
+				_taken.append({"id": ev.id, "p": items[int(ev.id)], "at": now + 30.0})
+				items.erase(int(ev.id))
+				event.emit({"t": "gone", "id": ev.id, "by": ME})
+				_tell()
+		"buy":
+			_buy(ev.i)
+
+
+## A shop without a server gives all for nothing.
+func _buy(id: String) -> void:
+	var w := Arsenal.number(id)
+	var n := ["f1", "rgd5", "rdg2"].find(id)
+	if w >= 0:
+		purse.own |= 1 << w
+	elif n >= 0:
+		purse.gren[n] = mini(4, purse.gren[n] + 1)
+	elif id == "vest":
+		armor = ARMOR
+		_tell()
+	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "gain": 0, "why": "buy"})
+
+
+func _land(ev: Dictionary) -> void:
+	if not _shots.has(ev.s):
+		return
+	var shot := _shots[ev.s]
+	_shots.erase(ev.s)
+	if ev.get("hit") != null:
+		var players := world.module(&"players")
+		if players and players.has_method("damage"):
+			players.damage(int(ev.hit), bullet_damage(shot.e.dmg, shot.rico, ev.get("cp", []).size()), shot.w)
+			event.emit({"t": "hitok", "id": ev.hit})
+
+
+func _blast(p: Array, seen: Array, centre: float, radius: float, w: int) -> void:
+	if ME in seen:
+		var at := Vector3(p[0], p[1], p[2])
+		hurt(blast_damage(centre, at.distance_to(_chest()), radius), w)
+
+
+func _chest() -> Vector3:
+	return ShotTrace.chest(world.player.global_position, world.player.crouched, world.player.prone)
+
+
+## The own player takes `dmg` from the cause `w`; the vest takes its part.
+func hurt(dmg: int, w: int, pierce := false) -> void:
+	if not alive or dmg <= 0:
+		return
+	var part := absorbed(dmg, armor, pierce)
+	armor -= part
+	hp = maxi(0, hp - dmg + part)
+	if hp > 0:
+		event.emit({"t": "hurt", "by": ME, "dmg": dmg})
+		_tell()
+		return
+	alive = false
+	armor = 0
+	_loading = {}
+	event.emit({"t": "kill", "by": ME, "id": ME, "w": w})
+
+
+func _explode(id: int) -> void:
+	var p: Array = charges[id].p
+	charges.erase(id)
+	var at := Vector3(p[0], p[1], p[2])
+	event.emit({"t": "blast", "id": id, "p": p, "crater": _crater(p, Ballistics.CHARGE.hole)}.merged(_walls(p, Ballistics.CHARGE.hole)))
+	hurt(blast_damage(Arsenal.guns[Arsenal.C4].dmg, at.distance_to(_chest()), Arsenal.guns[Arsenal.C4].range), Arsenal.C4)
+	for other: int in charges.keys():
+		if charges.has(other):
+			var q: Array = charges[other].p
+			if at.distance_to(Vector3(q[0], q[1], q[2])) < Ballistics.CHARGE.chain:
+				_explode(other)
+
+
+## The hole of a blast in the walls: {hole, town}. `town` = in a house of the territory, which may be none (`add_hole`).
+func _walls(p: Array, r: float) -> Dictionary:
+	var hole := _wall_near(p, r)
+	var territory := world.module(&"territory")
+	var town: bool = hole == 0.0 and territory != null and not territory.in_site(p[0], p[2])
+	return {"hole": r if town else hole, "town": town}
+
+
+## The radius of the hole when a house is within `r`, else 0.
+func _wall_near(p: Array, r: float) -> float:
+	var ball := SphereShape3D.new()
+	ball.radius = r
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = ball
+	q.transform.origin = Vector3(p[0], p[1], p[2])
+	q.collision_mask = Site.LAYER_WORLD
+	for hit in world.get_world_3d().direct_space_state.intersect_shape(q, 32):
+		var body: Node = hit.collider
+		if body.get_meta("house", -1) >= 0 and not body.get_meta("surface", "") in ["grass", "asphalt"]:
+			return r
+	return 0.0
+
+
+## The radius of the crater when the blast is at the ground.
+func _crater(p: Array, r: float) -> float:
+	var at := Vector3(p[0], p[1], p[2])
+	var hit := world.ray(at + Vector3(0, 0.1, 0), at - Vector3(0, 0.32 * r, 0), Site.LAYER_WORLD)
+	return r if hit and hit.surface in ["grass", "asphalt"] else 0.0
+
+
+func tick(dt: float) -> void:
+	now += dt
+	_settle()
+	for id: int in charges.keys():
+		if charges.has(id) and charges[id].at > 0.0 and now >= charges[id].at:
+			_explode(id)
+	for i in range(_taken.size() - 1, -1, -1):
+		if now >= _taken[i].at:
+			items[int(_taken[i].id)] = _taken[i].p
+			event.emit({"t": "item", "id": _taken[i].id, "k": 5, "p": [_taken[i].p.x, _taken[i].p.y, _taken[i].p.z]})
+			_taken.remove_at(i)
