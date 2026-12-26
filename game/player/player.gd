@@ -24,11 +24,14 @@ var crouched := false
 var prone := false
 var on_ladder := false
 var active := false
+## Who takes the mouse now (the world map, the wheel of the guns): the view stands while this is not empty.
+var blind: Dictionary[StringName, bool] = {}
 ## The keys, so that a test can press them without a keyboard.
 var keys: Dictionary[StringName, bool] = {}
 
 var _eye := STAND_H - EYE_DROP
 var _on_floor := false
+var _stay_down := false      ## the option crouchToggle: he stays down until the next press
 var _air := 0.0
 var _capsule := CapsuleShape3D.new()
 var _shape := CollisionShape3D.new()
@@ -94,8 +97,14 @@ func aimed_door() -> int:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		look(-event.relative.x * 0.0022, -event.relative.y * 0.0022)
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and blind.is_empty():
+		var by: Vector2 = event.screen_relative / DisplayServer.screen_get_scale()
+		var f: float = 0.0022 * Options.opts.sens / 100.0
+		look(-by.x * f, by.y * (f if Options.opts.invertY else -f))
+	elif Options.opts.crouchToggle and not prone and event.is_action_pressed("crouch"):
+		_stay_down = not _stay_down
+	elif event.is_action_pressed("jump") or event.is_action_pressed("sprint"):
+		_stay_down = false      # a jump or a run stands him up
 	elif event.is_action_pressed("prone"):
 		toggle_prone()
 
@@ -178,10 +187,11 @@ func _controls(delta: float, ladder: Dictionary) -> void:
 		get_up()
 	if prone:
 		return
-	if _held("crouch") and not crouched:
+	var down := _stay_down if active and Options.opts.crouchToggle else _held("crouch")
+	if down and not crouched:
 		crouched = true
 		_set_height(CROUCH_H)
-	elif crouched and not _held("crouch") and _free(STAND_H):
+	elif crouched and not down and _free(STAND_H):
 		crouched = false
 		_set_height(STAND_H)
 

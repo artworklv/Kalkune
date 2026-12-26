@@ -1,0 +1,584 @@
+extends Node
+## The menus: the first page (language, then the door with the name), the pause, keys, settings, time and weather. main.gd
+## calls `open` before the world loads and waits for `chosen`; `setup` runs last and starts the game.
+
+signal chosen                       ## the player took Play or Spectate (or the page has ?debug): the world loads
+signal options_changed
+signal graphics_changed
+signal language_changed
+
+const NAME_KEY := "k16.name"
+const LOOK_KEY := "k16.look"
+const LOADING_KEY := "k16.loading"      ## stays when the tab stopped in the load: the next visit starts with light graphics
+const CODE_MIN := 4
+const RESTORE_NAME := "SuperEdgar"
+const LIGHT := {"ao": false, "shadows": false, "grass": false, "trees3d": false, "dof": false, "scale": 60}
+
+var world: World
+var open_page := ""                 ## the page that shows, "" = the game
+var debug := false
+var hud_scale := 1.0
+var fps := 0
+
+var _layer := CanvasLayer.new()
+var _root := Control.new()
+var _ground := Control.new()        ## the wall of the pages, or the shade of the pause
+var _wall := TextureRect.new()
+var _shade := TextureRect.new()
+var _start := StartPage.new()
+var _controls := ControlsPage.new()
+var _settings := SettingsPage.new()
+var _env := EnvPage.new()
+var _pages: Dictionary[String, Control] = {}
+var _opener: Control
+var _running := false               ## a game runs: the pause replaces the first page
+var _ready_to_enter := false
+var _waits := false                 ## the world is ready, the mouse needs one more click
+var _choice := {}                   ## {spectate, name, look, access}
+var _loading := false
+var _env_next := false              ## key P: the pause opens on this page
+var _holders: Dictionary[Object, bool] = {}
+var _capturing := 0.0               ## s: the browser may still answer to the last request for the mouse
+var _was_captured := false
+var _frames := 0
+var _frames_from := 0
+var _part := 0.0
+var _by_key := true
+
+
+func _init() -> void:
+	_layer.layer = 50
+	add_child(_layer)
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(_root)
+	_ground.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_ground)
+	_wall.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.62, 1.0])
+	var green := Color(12 / 255.0, 24 / 255.0, 16 / 255.0)
+	gradient.colors = PackedColorArray([Color(green, 0.94), Color(green, 0.8), Color(green, 0.25), Color(green, 0.1)])
+	var shade := GradientTexture2D.new()
+	shade.gradient = gradient
+	shade.width = 256
+	shade.height = 4
+	_shade.texture = shade
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ground.draw.connect(_draw_wall)
+	_root.add_child(_shade)
+	_pages = {"menu": _start, "controls": _controls, "settings": _settings, "envpage": _env}
+	for id in _pages:
+		_root.add_child(_pages[id])
+		_pages[id].visible = false
+		var back := _pages[id].find_child("Back", true, false) as Button
+		if back:
+			back.pressed.connect(show_page.bind("menu"))
+	_controls.changed.connect(_store_opts)
+	_settings.options_changed.connect(_store_opts)
+	_settings.graphics_changed.connect(_store_gfx)
+	_settings.language_chosen.connect(_on_language)
+	_settings.sign_out.connect(_sign_out)
+	_settings.forget.connect(func() -> void: _net().forget())
+	_env.choose.connect(_choose_env)
+	_start.play.connect(_on_play)
+	_start.spectate.connect(func() -> void: _choose({"spectate": true}))
+	_start.pressed.connect(_on_pressed)
+	_start.look_changed.connect(func() -> void:
+		if _profile():
+			_profile().look_changed = true)
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(fit)
+	fit()
+
+
+## The first page. `at` has the module net already (its profile), not the world.
+func open(at: World) -> void:
+	world = at
+	debug = OS.has_feature("web") and str(JavaScriptBridge.eval("String(new URLSearchParams(location.search).has('debug'))", true)) == "true"
+	if Prefs.text(LOADING_KEY):
+		Prefs.put(LOADING_KEY, "")
+		Options.gfx.merge(LIGHT, true)
+		_settings.sync()
+		_start.say("load.light", {}, true)
+	_start.name_input.text = Prefs.text(NAME_KEY)
+	if _net():
+		_net().language = I18n.language
+		_net().profile.changed.connect(_on_profile)
+	_show_profile()
+	_apply_opts()
+	_apply_gfx()
+	if debug:
+		_root.visible = false
+		chosen.emit.call_deferred()
+	else:
+		show_page("menu")
+		if not I18n.chosen():
+			_start.ask_language(func() -> void:
+				_on_language()
+				_start.first().grab_focus())
+	await _load_pictures()
+
+
+func _load_pictures() -> void:
+	var door := await _picture("door")
+	_wall.texture = await _picture("wall")
+	_ground.queue_redraw()
+	var meta: Dictionary = await Files.json("models/chars_meta.json")
+	var names: Array = meta.looks.map(func(l: Dictionary) -> String: return l.name)
+	var faces: Array[Texture2D] = []
+	for i in names.size():
+		faces.append(await _picture("look_%d" % i))
+	_start.dress(door, faces, names, int(Prefs.text(LOOK_KEY)))
+	Glyphs.set_guns(await _image("guns"))
+	_controls.render()
+
+
+func _image(name: String) -> Image:
+	var image := Image.new()
+	image.load_webp_from_buffer(await Files.fetch("models/ui/%s.webp" % name))
+	return image
+
+
+func _picture(name: String) -> Texture2D:
+	return ImageTexture.create_from_image(await _image(name))
+
+
+## All modules are there: the choice of the player starts the game.
+func setup(at: World) -> void:
+	world = at
+	var net := _net()
+	if net:
+		net.mode_changed.connect(_on_mode)
+	_apply_opts()
+	_apply_gfx()
+	Prefs.put(LOADING_KEY, "")
+	_loading = false
+	_ready_to_enter = true
+	world.player.active = false
+	if debug:
+		_running = true
+		_show_game()
+		return
+	if _choice.is_empty():
+		return
+	# a long load makes the click on the first page too old for the mouse: then one more click starts the game
+	if not OS.has_feature("web") or JavaScriptBridge.eval("navigator.userActivation?.isActive ?? false", true):
+		_enter()
+	else:
+		_waits = true
+		_start.say("load.done")
+		_refresh()
+		_start.button("resume").grab_focus()
+
+
+## The progress of the load, 0..1, with its text.
+func progress(part: float, key := "", params: Dictionary = {}) -> void:
+	_part = maxf(_part, part)
+	_start.progress(_part)
+	if key:
+		_start.say(key, params)
+
+
+func failed(why: String) -> void:
+	Prefs.put(LOADING_KEY, "")
+	_loading = false
+	_start.say("load.failedReload", {"why": why})
+
+
+# ---------------------------------------------------------------- texts and keys for the other modules
+
+func text(key: String, params: Dictionary = {}) -> String:
+	return I18n.text(key, params)
+
+
+func plural(key: String, n: int, params: Dictionary = {}) -> String:
+	return I18n.plural(key, n, params)
+
+
+func named(russian: String) -> String:
+	return I18n.named(russian)
+
+
+func key_label(action: StringName) -> String:
+	return Binds.action_label(action)
+
+
+# ---------------------------------------------------------------- the mouse: game, pause, pages of other modules
+
+## A page of another module (inventory, shop) takes the mouse pointer: no pause panel, the player stands.
+func take_mouse(who: Object) -> void:
+	_holders[who] = true
+	_root.visible = false
+	open_page = ""
+	world.player.active = false
+	_release_keys()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func give_back(who: Object) -> void:
+	_holders.erase(who)
+	if _holders.is_empty() and _running:
+		resume()
+
+
+## Back to the game. When the browser refuses the mouse, the pause shows.
+func resume() -> void:
+	_capturing = 0.6
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if DisplayServer.get_name() == "headless":
+		_show_game()
+
+
+func pause(page := "menu") -> void:
+	if not _running or not _holders.is_empty():
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	world.player.active = false
+	_release_keys()
+	show_page(page)
+
+
+func _show_game() -> void:
+	_root.visible = false
+	open_page = ""
+	_capturing = 0.0
+	world.player.active = true
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus:
+		focus.release_focus()
+
+
+func _release_keys() -> void:
+	for action: StringName in Binds.ACTIONS:
+		Input.action_release(action)
+
+
+func _process(delta: float) -> void:
+	_measure()
+	if _loading and world and OS.has_feature("web"):
+		var part: float = JavaScriptBridge.get_interface("kalkune").progress()
+		progress(0.6 * part, "load.model" if part < 1.0 else "load.world", {"n": floori(100.0 * part)})
+	if not _running:
+		return
+	if open_page == "envpage" and world.module(&"environment") and world.module(&"environment").rushing:
+		_env.run(world.module(&"environment").hour)
+	if debug or not _holders.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	_capturing -= delta
+	if captured and open_page:
+		_show_game()
+	elif not captured and not open_page and _capturing <= 0.0:
+		pause("envpage" if _env_next else "menu")
+		_env_next = false
+
+
+func _measure() -> void:
+	_frames += 1
+	var now := Time.get_ticks_msec()
+	if now - _frames_from >= 500:
+		fps = roundi(_frames * 1000.0 / (now - _frames_from))
+		_frames = 0
+		_frames_from = now
+		if open_page == "settings":
+			_settings.meter(fps if _running else -1, 1000.0 / maxi(1, fps) if _running else 0.0)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey or event is InputEventMouseButton:
+		_by_key = event is InputEventKey
+	if event is InputEventKey and open_page == "controls" and _controls.take(event):
+		get_viewport().set_input_as_handled()
+		return
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	if event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE:
+		if open_page and open_page != "menu":
+			show_page("menu")
+			get_viewport().set_input_as_handled()
+		elif not open_page and _running and _holders.is_empty():
+			pause()
+			get_viewport().set_input_as_handled()
+	elif not open_page and _running and _holders.is_empty() and event.is_action_pressed(&"environment"):
+		pause("envpage")
+		get_viewport().set_input_as_handled()
+	elif open_page and event.keycode == KEY_ENTER and get_viewport().gui_get_focus_owner() is CheckButton:
+		var box := get_viewport().gui_get_focus_owner() as CheckButton
+		box.button_pressed = not box.button_pressed
+		get_viewport().set_input_as_handled()
+
+
+# ---------------------------------------------------------------- the pages
+
+func show_page(id: String, tab := "") -> void:
+	var from := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if open_page == "menu" and id != "menu":
+		_opener = from
+	open_page = id
+	_root.visible = true
+	_ground.mouse_filter = Control.MOUSE_FILTER_STOP
+	_controls.capture = ""
+	for other in _pages:
+		_pages[other].visible = other == id
+	_shade.visible = _running and id in ["menu", "envpage"]
+	_ground.queue_redraw()
+	_show_profile()
+	_refresh()
+	match id:
+		"controls":
+			var weapons := world.module(&"weapons") if world else null
+			if weapons and weapons.has_method("carried"):
+				_controls.guns = PackedInt32Array(weapons.carried())
+			_controls.render()
+		"settings":
+			if tab:
+				_settings.set_tab.call(tab)
+			_settings.meter(fps if _running else -1, 1000.0 / maxi(1, fps) if _running else 0.0)
+		"envpage":
+			_sync_env()
+	var target: Control = _start.first() if id == "menu" else _first_in(_pages[id])
+	if id == "menu" and _opener and _opener.is_visible_in_tree():
+		target = _opener
+	if id == "menu":
+		_opener = null
+	if target and target.is_visible_in_tree():
+		target.grab_focus(not _by_key)      # after a click the focus has no frame
+
+
+func _first_in(page: Control) -> Control:
+	for n: Node in page.find_children("*", "Button", true, false):
+		if n.name != "Back" and (n as Control).is_visible_in_tree() and (n as Control).focus_mode == Control.FOCUS_ALL and (not n.toggle_mode or n.button_pressed or page == _env):
+			return n
+	return page.find_child("Back", true, false)
+
+
+func fit() -> void:
+	var view := _root.get_viewport_rect().size if is_inside_tree() else Stage.SIZE
+	var contain := minf(view.x / 1920.0, view.y / 1080.0)
+	_start.fit(view, _running)
+	for id: String in ["controls", "settings", "envpage"]:
+		_pages[id].scale = Vector2(contain, contain)
+		_pages[id].position = Vector2((view.x - 1920.0 * contain) / 2.0, 0)
+	# one px of the HUD: the canvas has 1080 px in the height already, a small window has larger pictograms
+	var css := contain * _canvas_scale() / maxf(1.0, DisplayServer.screen_get_scale())
+	hud_scale = Options.opts.hud / 100.0 * clampf(css, 0.7, 1.6) / maxf(css, 0.01) * contain
+	_ground.queue_redraw()
+
+
+func _canvas_scale() -> float:
+	return get_viewport().get_screen_transform().get_scale().x if is_inside_tree() else 1.0
+
+
+func _draw_wall() -> void:
+	var view := _ground.size
+	if open_page == "menu" or (open_page == "envpage"):
+		if not _running:
+			_ground.draw_rect(Rect2(Vector2.ZERO, view), Color("1a140d"))
+		return
+	if open_page == "":
+		return
+	var k := _pages["settings"].scale.x
+	_ground.draw_rect(Rect2(0, 0, view.x, 186 * k), Color("94755a"))
+	_ground.draw_rect(Rect2(0, 186 * k, view.x, 26 * k), Color("0b0805"))
+	_ground.draw_rect(Rect2(0, 212 * k, view.x, view.y), Color("0f1c13"))
+	if _wall.texture:
+		_ground.draw_texture_rect(_wall.texture, Rect2(0, 0, view.x, 1080 * k), false)
+	_ground.draw_rect(Rect2(0, 0, view.x, 186 * k), Color(246 / 255.0, 230 / 255.0, 202 / 255.0, 0.34))
+	_ground.draw_rect(Rect2(0, 212 * k, view.x, view.y), Color(13 / 255.0, 28 / 255.0, 18 / 255.0, 0.74))
+
+
+## The buttons of the list for this moment.
+func _refresh() -> void:
+	var net := _net()
+	var siege := ""
+	if _running and net and net.mode == "play" and net.alive:
+		var zombies := world.module(&"zombies")
+		siege = zombies.siege_can() if zombies and zombies.has_method("siege_can") else ""
+	var weapons := world.module(&"weapons") if world else null
+	var kit: bool = _running and weapons != null and (not weapons.has_method("can_open_kit") or weapons.can_open_kit())
+	var restore: bool = _running and net and net.mode != "menu" and net.signed and _profile().name == RESTORE_NAME
+	_start.show_buttons("menu.begin" if _waits else "menu.resume" if _running else "", not _loading and not _waits and not _running, kit, siege, restore)
+	fit()
+
+
+func _on_pressed(what: String) -> void:
+	match what:
+		"resume":
+			if _running:
+				resume()
+			else:
+				_enter()
+		"kit":
+			var weapons := world.module(&"weapons")
+			if weapons and weapons.has_method("open_kit"):
+				weapons.open_kit()
+		"siege":
+			_net().send({"t": "siege", "on": _start.button("siege").text == "siege.start"})
+			resume()
+		"restore":
+			_net().send({"t": "restore"})
+			resume()
+		"sign_out":
+			_sign_out()
+		_:
+			if what.begins_with("page:"):
+				show_page(what.get_slice(":", 1), what.get_slice(":", 2) if what.count(":") > 1 else "")
+
+
+# ---------------------------------------------------------------- the choice
+
+func _on_play(name: String, code: String) -> void:
+	if name == "":
+		_start.say("menu.noName", {}, true)
+		_start.name_input.grab_focus()
+		return
+	var profile := _profile()
+	if not (profile and profile.on) and code != "" and code.length() < CODE_MIN:
+		_start.complain("profile.short")
+		_start.code_input.grab_focus()
+		return
+	Prefs.put(NAME_KEY, name)
+	Prefs.put(LOOK_KEY, str(_start.look))
+	_choose({"name": name, "look": _start.look, "access": profile.access(code) if profile else {}})
+
+
+func _choose(choice: Dictionary) -> void:
+	_choice = choice
+	_start.say("", {}, true)
+	if _ready_to_enter:
+		_enter()
+		return
+	_loading = true
+	Prefs.put(LOADING_KEY, "1")
+	_start.say("load.game")
+	_refresh()
+	chosen.emit()
+
+
+func _enter() -> void:
+	_waits = false
+	_running = true
+	var net := _net()
+	_start.say("")
+	if net:
+		if _choice.get("spectate", false):
+			net.spectate()
+		else:
+			net.play(_choice.name, _choice.look, _choice.access)
+	resume()
+
+
+## The server took or closed the connection: `problem` = the key of a text.
+func _on_mode(mode: String, problem: String) -> void:
+	if mode != "menu":
+		return
+	_running = false
+	_holders.clear()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	world.player.active = false
+	show_page("menu")
+	_start.say(problem, {}, true)
+	_start.say("")
+
+
+# ---------------------------------------------------------------- profile, options
+
+func _net() -> Node:
+	return world.module(&"net") if world else null
+
+
+func _profile() -> Object:
+	return _net().profile if _net() else null
+
+
+func _show_profile() -> void:
+	_start.show_profile(_profile())
+	_settings.show_profile(_profile(), _running, _net() != null and _net().signed)
+
+
+func _on_profile(look := -1) -> void:
+	var profile := _profile()
+	if look >= 0:
+		_start.look = look
+		Prefs.put(LOOK_KEY, str(look))
+	if profile.on:
+		_start.code_input.text = ""
+		_start.show_code(false)
+		Prefs.put(NAME_KEY, profile.name)
+	_show_profile()
+	if profile.problem in ["pass", "expired", "taken", "many"]:      # the server refused: the field that needs a new text
+		_opener = _start.code_input
+		if open_page == "menu":
+			_start.code_input.grab_focus()
+			_start.code_input.select_all()
+
+
+func _sign_out() -> void:
+	if _profile():
+		_profile().clear()
+	_show_profile()
+	if open_page == "menu":
+		_start.code_input.grab_focus()
+
+
+func _on_language() -> void:
+	if _net():
+		_net().language = I18n.language
+	_show_profile()
+	language_changed.emit()
+
+
+func _store_opts() -> void:
+	Options.store_opts()
+	_apply_opts()
+
+
+func _apply_opts() -> void:
+	fit()
+	if world and world.module(&"audio"):
+		world.module(&"audio").volume = Options.opts.volume / 100.0
+	options_changed.emit()
+
+
+func _store_gfx() -> void:
+	Options.store_gfx()
+	_apply_gfx()
+
+
+func _apply_gfx() -> void:
+	for title: StringName in world.modules if world else {}:
+		if title != &"menu" and world.modules[title].has_method("set_graphics"):
+			world.modules[title].set_graphics(Options.gfx)
+	graphics_changed.emit()
+
+
+# ---------------------------------------------------------------- time and weather
+
+func _can_set_env() -> bool:
+	var net := _net()
+	return net == null or net.mode == "menu" or (net.mode == "play" and net.alive)
+
+
+func _sync_env() -> void:
+	var env := world.module(&"environment") if world else null
+	_env.sync(env.hour if env else 14.5, env.weather if env else "drizzle", _can_set_env())
+
+
+## A living player sets the clock and the weather for all; without a server the page changes only itself.
+func _choose_env(change: Dictionary) -> void:
+	var net := _net()
+	if net and net.mode != "menu":
+		if _can_set_env():
+			net.send({"t": "env"}.merged(change))
+		return
+	var env := world.module(&"environment")
+	if env == null:
+		return
+	if change.has("hour"):      # the clock goes forward to this hour, as on the server
+		env.set_env({"hour": env.goal + fposmod(change.hour - env.goal, 24.0)}, false, true)
+	else:
+		env.set_env(change, false, true)

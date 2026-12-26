@@ -1,0 +1,238 @@
+extends RefCounted
+## The modules menu, hud, map and audio together in the real site: a player walks, opens a door, looks at the map.
+
+var t: Object
+var _world: World
+var _menu: Node
+var _hud: Node
+var _map: Node
+var _audio: Node
+
+
+func _start() -> void:
+	if _world:
+		return
+	var tree: SceneTree = t
+	_world = World.new()
+	tree.root.add_child(_world)
+	var read := func(name: String) -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string("res://../build/raw/%s" % name))
+	_world.meta = read.call("k16_meta.json")
+	_world.kv = read.call("kvartal.json")
+	var pack := Pack.open(FileAccess.get_file_as_bytes("res://../build/site/models"))
+	_world.site = Site.new()
+	_world.add_child(_world.site)
+	await _world.site.build(pack)
+	_world.floors = Floors.open(pack)
+	var player := Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	player.add_child(camera)
+	_world.player = player
+	_world.add_child(player)
+	camera.current = true
+	player.ladders = Player.ladders_of(_world.meta, _world.kv)
+	player.site = _world.site
+	player.place(Vector3(24, -0.9, -9), PI)
+	for title: StringName in [&"menu", &"audio", &"hud", &"map"]:
+		var node: Node = load("res://%s/%s.gd" % [title, title]).new()
+		_world.modules[title] = node
+		_world.add_child(node)
+	_menu = _world.module(&"menu")
+	_audio = _world.module(&"audio")
+	_hud = _world.module(&"hud")
+	_map = _world.module(&"map")
+	Prefs.put(I18n.KEY, "en")
+	_menu.open(_world)
+	for title: StringName in [&"audio", &"hud", &"map", &"menu"]:
+		await _world.module(title).setup(_world)
+	for i in 600:
+		if _audio.state().waiting == 0:
+			break
+		await tree.process_frame
+
+
+func _run(seconds: float, held: Array[StringName] = []) -> void:
+	for k in held:
+		_world.player.keys[k] = true
+	for i in int(seconds * 60.0):
+		await (t as SceneTree).physics_frame
+	_world.player.keys.clear()
+
+
+func _press(code: Key) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = code
+		e.keycode = code
+		e.pressed = down
+		Input.parse_input_event(e)
+		await (t as SceneTree).process_frame
+	await (t as SceneTree).process_frame
+
+
+func _played(title: String) -> int:
+	return _audio.played.get(title, 0)
+
+
+func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
+	await _start()
+	t.check(not _world.player.active, "the player waits for the menu")
+	_menu.show_page("menu")
+	_menu._start.name_input.text = ""
+	_menu._start.button("play").pressed.emit()
+	t.check(not _menu._running and _menu._start._net_status.visible, "no name: no game")
+	_menu._start.name_input.text = "Test"
+	_menu._start.button("play").pressed.emit()
+	await (t as SceneTree).process_frame
+	t.check(_menu._running and _world.player.active and _menu.open_page == "", "the game runs")
+	await _press(KEY_ESCAPE)
+	t.check(_menu.open_page == "menu" and not _world.player.active, "Esc: the pause")
+	_menu._start.button("page:settings").grab_focus()
+	_menu._start.button("page:settings").pressed.emit()
+	t.equal(_menu.open_page, "settings", "a page")
+	await _press(KEY_ESCAPE)
+	t.check(_menu.open_page == "menu" and _menu._start.button("page:settings").has_focus(), "Esc: back, with the focus where it was")
+	_menu._start.button("resume").pressed.emit()
+	await (t as SceneTree).process_frame
+	t.check(_world.player.active, "back in the game")
+	await _press(KEY_P)
+	t.equal(_menu.open_page, "envpage", "P: time and weather")
+	_menu.resume()
+	return true
+
+
+func test_a_new_key_is_taken_on_the_page() -> bool:
+	await _start()
+	_menu.show_page("controls")
+	var page: ControlsPage = _menu._controls
+	page.selected = "KeyR"
+	page.capture = "KeyR"
+	await _press(KEY_U)
+	t.equal([Binds.label("KeyR"), page.capture, _menu.open_page], ["U", "", "controls"], "R -> U")
+	page.capture = "KeyR"
+	await _press(KEY_ESCAPE)
+	t.equal([Binds.label("KeyR"), _menu.open_page], ["U", "controls"], "Esc leaves the key and the page")
+	Binds.reset()
+	_menu.resume()
+	return true
+
+
+func test_all_sounds_are_there() -> bool:
+	await _start()
+	var s: Dictionary = _audio.state()
+	t.equal(s.waiting, 0, "nothing waits")
+	for title: String in _audio._t.takes:
+		if not title.begins_with("z_") and not title.begins_with("boss_") and not title.begins_with("siege_"):
+			t.check(_audio.has(title) and _audio._takes[title].size() == int(_audio._t.takes[title]), "takes of %s" % title)
+	return true
+
+
+func test_steps_sound_as_the_floor() -> bool:
+	await _start()
+	_world.player.place(Vector3(24, -0.9, -9), PI)
+	await _run(0.5)
+	var hard := _played("step_concrete") + _played("step_grass") + _played("step_wet")
+	await _run(2.0, [&"back"])
+	t.check(_played("step_concrete") + _played("step_grass") + _played("step_wet") > hard, "steps in the yard: %s" % _audio.played)
+	# the room of a flat has parquet, the landing terrazzo
+	t.equal(_audio.floor_at(Vector3(1.6, 2.8, 2.0)), "wood", "parquet of a room")
+	t.check(_audio.floor_at(Vector3(8.0, 2.8, 4.2)) in ["plaster", "tile"], "the landing: %s" % _audio.floor_at(Vector3(8.0, 2.8, 4.2)))
+	var wood := _played("step_wood")
+	_audio.step("wood", Vector3(24, 0, -8))
+	await _run(0.2)
+	t.equal(_played("step_wood"), wood + 1, "a step of another player")
+	return true
+
+
+func test_a_door_sounds_and_a_wall_muffles() -> bool:
+	await _start()
+	_world.player.place(Vector3(8.0, 2.85, 4.2), PI)
+	await _run(0.5)
+	var index := -1
+	for d in _world.site.doors:
+		if d.house == 0 and d.kind == "apt_door" and d.closed.origin.distance_to(Vector3(8, 2.8, 4.9)) < 1.5:
+			index = d.index
+	var before := _played("door_open")
+	_world.site.use(index, _world.player.position)
+	await _run(1.2)
+	t.equal(_played("door_open"), before + 1, "the latch at the start")
+	_world.site.use(index, _world.player.position)
+	var closed := _played("door_close")
+	await _run(1.2)
+	t.equal(_played("door_close"), closed + 1, "the latch at the end")
+	before = _played("door_open")
+	_world.site.turn(index, 1.5, true)
+	await _run(0.3)
+	t.equal(_played("door_open"), before, "a door of a join makes no sound")
+	_world.site.turn(index, 0.0, true)
+	await _run(0.2)
+	t.check(_audio.inside and _audio.place == "room", "the reverb of a room")
+	t.check(_audio.behind_wall(Vector3(24, 2, -9), _audio.ears().distance_to(Vector3(24, 2, -9))), "a wall between the landing and the yard")
+	t.check(not _audio.behind_wall(_audio.ears() + Vector3(0, 0, -1), 1.0), "a free line")
+	return true
+
+
+func test_a_blast_of_others_dulls_the_ears_and_they_recover() -> bool:
+	await _start()
+	_audio.deaf = 0.0
+	_audio.blast("rocket", _audio.ears() + Vector3(0, 1, 0), true)
+	await _run(0.2)
+	t.check(_audio.deaf < 0.01, "the own rocket")
+	_audio.blast("c4", _world.player.position + Vector3(0, 1, 0))
+	await _run(0.2)
+	var dull: float = _audio.deaf
+	t.check(dull > 0.7, "C4 beside the ears: %.2f" % dull)
+	await _run(2.0)
+	t.check(_audio.deaf < dull * 0.75, "it goes: %.2f" % _audio.deaf)
+	_audio.deaf = 0.0
+	return true
+
+
+func test_the_map_shows_the_plan_in_a_house_and_the_world_outside() -> bool:
+	await _start()
+	_world.player.active = true
+	_world.player.place(Vector3(24, -0.9, -9), PI)
+	await _press(KEY_M)
+	t.check(_map.world_shown and _map.world_map.visible, "the yard: the world map")
+	t.check(_world.player.blind.has(&"map"), "the view stands")
+	_map.world_map.layer = 1
+	await _press(KEY_2)
+	t.equal(_map.world_map.layer, 2, "key 2: the crowds")
+	await _press(KEY_1)
+	_map.world_map.press()
+	_map.world_map.release()
+	t.check(not _map.world_map.way.is_empty(), "a click sets the way point")
+	_map.world_map.move(Vector2(0, -18))
+	_map.world_map.press()
+	_map.world_map.release()
+	await _press(KEY_M)
+	t.check(not _map.open and _world.player.blind.is_empty(), "closed")
+	_world.player.place(Vector3(8.0, 5.65, 4.2), PI)
+	await _run(0.4)
+	await _press(KEY_M)
+	t.check(not _map.world_shown and _map._sheet.visible and _map._caption.text.contains("Floor 3"), "the landing: the plan of floor 3: %s" % _map._caption.text)
+	await _press(KEY_M)
+	return true
+
+
+func test_the_siege_counts_down_and_beats() -> bool:
+	await _start()
+	var beats := [0]
+	_hud.siege.beat.connect(func() -> void: beats[0] += 1)
+	_hud.siege.show_state({"st": "prep", "next": 3.0, "wave": 0, "lives": 5, "from": [[24, 0, -80]]})
+	t.equal(_hud.siege._digits.text, "0:03", "3 s")
+	await _run(2.2)
+	t.check(beats[0] == 3 and _hud.siege._digits.text == "0:01", "a beat each second: %s, %s" % [beats, _hud.siege._digits.text])
+	_hud.siege.show_state({"st": "wave", "wave": 2, "waves": 5, "left": 7, "total": 14, "lives": 4})
+	_hud.siege.show_bosses([{"name": "The Brute", "hp": 50, "max": 200}])
+	await _run(0.1)
+	t.equal([_hud.siege._wave.text, _hud.siege._info.text, _hud.siege._digits.visible], ["Wave 2 / 5", "Left: 7  ·  Lives: 4", false], "the wave")
+	_hud.siege.show_state({"st": "idle"})
+	t.check(not _hud.siege.visible, "over")
+	return true
+
+
+func test_the_crowd_needs_three() -> bool:
+	t.equal(WorldMap.crowd_points(PackedVector2Array([Vector2.ZERO, Vector2(30, 0)])).size(), 0, "two are no crowd")
+	t.equal(WorldMap.crowd_points(PackedVector2Array([Vector2.ZERO, Vector2(50, 0), Vector2(-50, 0), Vector2(400, 0)])).size(), 3, "three round one, and nobody far")
+	return true

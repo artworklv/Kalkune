@@ -1,11 +1,15 @@
-// The page side of game/core/files.gd: `kalkune.load(url, how, done)` with done(bytes | null, error).
-const WORKERS = 2;
-const workers = [], waiting = new Map();
-let last = 0;
+// The page side of game/core/files.gd: `kalkune.load(url, how, done)` with done(bytes | null, error); `progress()` = the
+// part 0..1 of all bytes asked for that is here; `ask(file, message, done)`: a worker file with a state of its own (one
+// worker for each file), `message` = JSON; it answers { id, bytes, error }. `page(lang, title, lost, reload)`: the texts of the
+// page itself; `lost` and `reload` stand there when the graphics card restarted, because the engine cannot draw then.
+const WORKERS = 2, SOUND_HZ = 44100;
+const workers = [], waiting = new Map(), own = new Map(), sizes = new Map();
+let last = 0, decoder = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload' };
 
-function worker() {
-  const w = new Worker(new URL('unpackWorker.js', document.baseURI), { type: 'module' });
-  w.onmessage = ({ data: { id, bytes, error } }) => {
+function worker(file = 'unpackWorker.js') {
+  const w = new Worker(new URL(file, document.baseURI), { type: 'module' });
+  w.onmessage = ({ data: { id, bytes, error, url, got, total } }) => {
+    if (url) { sizes.set(url, [Math.min(got, total), total]); return; }
     const done = waiting.get(id);
     waiting.delete(id);
     done(bytes ?? null, error ?? '');
@@ -13,10 +17,50 @@ function worker() {
   return w;
 }
 
+// before the listener of the engine, which only has an English alert()
+window.addEventListener('webglcontextlost', (e) => {
+  if (e.target.id !== 'canvas') return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  document.exitPointerLock?.();
+  const box = document.body.appendChild(document.createElement('div')), button = document.createElement('button');
+  box.style.cssText = 'position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;background:#17110d;color:#ecd9ae;font:600 28px sans-serif';
+  button.style.cssText = 'padding:10px 28px;font:inherit;color:#17110d;background:#d9b45f;border:0;cursor:pointer';
+  button.textContent = words.reload;
+  button.onclick = () => location.reload();
+  box.append(words.lost, button);
+  button.focus();
+}, true);
+
 window.kalkune = {
   load(url, how, done) {
     if (workers.length < WORKERS) workers.push(worker());
     waiting.set(++last, done);
     workers[last % workers.length].postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
+  },
+  ask(file, message, done) {
+    if (!own.has(file)) own.set(file, worker(file));
+    waiting.set(++last, done);
+    own.get(file).postMessage({ ...JSON.parse(message), id: last, base: document.baseURI });
+  },
+  // a sound file as 16-bit samples with SOUND_HZ in a second: Godot mixes these without a decoder
+  sound(url, done) {
+    fetch(new URL(url, document.baseURI)).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); })
+      .then((file) => (decoder ??= new OfflineAudioContext(1, 1, SOUND_HZ)).decodeAudioData(file))
+      .then((sound) => {
+        const from = sound.getChannelData(0), to = new Int16Array(from.length);
+        for (let i = 0; i < from.length; i++) to[i] = Math.max(-1, Math.min(1, from[i])) * 32767;
+        done(to.buffer, '');
+      }).catch((e) => done(null, String(e?.message ?? e)));
+  },
+  page(lang, title, lost, reload) {
+    document.documentElement.lang = lang;
+    document.title = title;
+    words = { lost, reload };
+  },
+  progress() {
+    let got = 0, total = 0;
+    for (const [g, t] of sizes.values()) { got += g; total += t; }
+    return total ? got / total : 0;
   },
 };

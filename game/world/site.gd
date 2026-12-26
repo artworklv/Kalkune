@@ -29,6 +29,7 @@ class Door:
 
 var doors: Array[Door] = []
 var classes: Array
+var moved: Dictionary[int, bool] = {}      ## the doors that turned since the module audio looked; true = at once, without a sound
 var _image: Image
 var _parts: ImageTexture
 var _moving: Dictionary[int, Door] = {}
@@ -192,6 +193,7 @@ func turn(index: int, angle: float, now := false) -> void:
 	door.target = angle
 	if now:
 		door.angle = angle
+	moved[index] = now
 	_moving[index] = door
 
 
@@ -220,6 +222,8 @@ func _physics_process(delta: float) -> void:
 		return
 	for index: int in _moving.keys():
 		var door := _moving[index]
+		if door.angle != door.target:
+			moved[index] = false
 		door.angle = move_toward(door.angle, door.target, TURN * delta)
 		door.body.transform = door.pose()
 		_write(door)
