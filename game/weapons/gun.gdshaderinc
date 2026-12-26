@@ -13,7 +13,7 @@ uniform sampler2D glow_map : source_color, filter_linear_mipmap, hint_default_wh
 uniform float rough = 1.0;
 uniform float metal = 1.0;
 uniform float normal_scale = 1.0;
-uniform vec4 paint = vec4(0.0);      // linear colour, and how much it covers
+uniform vec4 finish = vec4(0.0);      // linear colour, and how much it covers
 uniform bool gold = false;
 
 varying vec3 game_at;
@@ -34,7 +34,7 @@ void fragment() {
 #ifdef PAINT
 	// the light and dark places of the map stay: a factor alone shows nothing on a black gun
 	float shade = clamp(dot(color, vec3(0.3, 0.6, 0.1)) * 5.0, 0.0, 1.0);
-	color = mix(color, paint.rgb * (0.7 + 0.6 * shade), paint.a);
+	color = mix(color, finish.rgb * (0.7 + 0.6 * shade), finish.a);
 	metallic = gold ? 1.0 : orm.b * 0.12;
 	roughness = orm.g * (gold ? 0.45 : 1.0);
 #endif

@@ -146,7 +146,7 @@ func _material(glb: Glb, title: String, index: int, own: bool, skin: String) -> 
 		if d.has("emissiveTexture"):
 			m.set_shader_parameter("glow_map", glb.texture(int(d.emissiveTexture.index)))
 	if SKINS.has(skin):
-		m.set_shader_parameter("paint", SKINS[skin][0])
+		m.set_shader_parameter("finish", SKINS[skin][0])
 		m.set_shader_parameter("gold", SKINS[skin][1])
 	_materials[key] = m
 	return m
