@@ -27,6 +27,7 @@ func test_each_flat_door_has_the_stair_hall_of_its_section() -> bool:
 			hall = "ABCD"[int(hall)] if section in "ABCD" else hall
 		if f.hall.get_slice(":", 0) != str(house) or hall != section:
 			wrong.append("%s -> %s" % [f.key, f.hall])
+	flats.free()
 	t.check(doors.get(0, 0) > 0 and doors.get(0, 0) == doors.get(2, 0), "house 20 has the flats of house 16: %s" % doors)
 	t.check(wrong.is_empty(), "%d flats have a wrong hall: %s" % [wrong.size(), wrong.slice(0, 8)])
 	return true
