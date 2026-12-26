@@ -28,6 +28,7 @@ uniform int env_dry_count = 0;
 uniform vec4 env_dry20 = vec4(1e6, 1e6, 1.0, 0.0);
 uniform float env_dry20_up = 0.0;
 
+const float BOOST = 8.0;                 // environment.gd BOOST: the picture is stored brighter. The EXPOSURE of Godot is not this number
 varying vec3 lit_base;                    // for light.gdshaderinc: the light of the surface before its lights with shadows
 varying float lit_clear;                  // and what the fog leaves of the light
 

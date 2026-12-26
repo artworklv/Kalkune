@@ -30,9 +30,9 @@ void light() {
 	}
 	if (SPECULAR_AMOUNT < 0.75) SPECULAR_LIGHT += sum;
 	else {
-		vec3 before = lit_base * EXPOSURE, step_up = env_srgb(before + sum * lit_clear * EXPOSURE) - env_srgb(before);
+		vec3 before = lit_base * BOOST, step_up = env_srgb(before + sum * lit_clear * BOOST) - env_srgb(before);
 		// the renderer multiplies by what the fog leaves and by the exposure, then converts: the inverse
-		SPECULAR_LIGHT += pow((step_up + 0.055) / 1.055, vec3(2.4)) * step(vec3(1e-5), step_up) / max(lit_clear * EXPOSURE, 1e-4);
+		SPECULAR_LIGHT += pow((step_up + 0.055) / 1.055, vec3(2.4)) * step(vec3(1e-5), step_up) / max(lit_clear * BOOST, 1e-4);
 	}
 }
 #endif

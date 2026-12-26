@@ -107,7 +107,7 @@ void fragment() {
 	if (puddle > 0.02) {
 		vec3 ray = reflect(-VIEW, NORMAL);
 		if ((to_game * ray).y > 0.0) {
-			vec4 seen = mirror(VERTEX + NORMAL * 0.02, ray, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, EXPOSURE, 0.15, 1.3, 16, vec2(20.0, 32.0));
+			vec4 seen = mirror(VERTEX + NORMAL * 0.02, ray, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, BOOST, 0.15, 1.3, 16, vec2(20.0, 32.0));
 			RADIANCE = vec4(seen.rgb, max(RADIANCE.a, seen.a * puddle));
 		}
 	}
