@@ -96,7 +96,7 @@ static func chest(feet: Vector3, crouched: bool, prone: bool) -> Vector3:
 func victims(at: Vector3, from: Vector3, radius: float, own: int, own_alive: bool) -> Array[int]:
 	var out: Array[int] = []
 	var players := world.module(&"players")
-	if players and players.has_method("living"):
+	if players:
 		for p: Dictionary in players.living():
 			if exposed(at, from, chest(p.feet, p.crouched, p.prone), radius):
 				out.append(int(p.id))

@@ -278,10 +278,6 @@ func _crew(s: Dictionary) -> bool:
 	return not s.is_empty() and (int(s.s) == 0 or bool(s.get("btr", false)))
 
 
-func _player(field: StringName) -> bool:
-	return world.player.get(field) == true
-
-
 # ---------------------------------------------------------------- for the modules `players`, `net` and `hud`
 
 ## Gun `w` with the modules `mods` for the hands of another player: {node, S} (GunModels.fitted).
@@ -295,7 +291,7 @@ func held_model(title: String) -> Node3D:
 
 
 func state_flags() -> int:
-	return (8 if _device or _torch else 0) | (64 if _player(&"mounted") else 0)
+	return (8 if _device or _torch else 0) | (64 if world.player.mounted else 0)
 
 
 ## How the gun in the hand lies on a sill: "bipod", "rest", or "" = it cannot (the RPG-7 needs room behind it).
@@ -323,7 +319,7 @@ func gun_state() -> Dictionary:
 		return {}
 	var e := stats()
 	return {"w": current, "n": maxi(0, ammo[current]), "max": e.mag, "mode": fire_mode() if e.modes else "", "c4": current == Arsenal.C4, "fuse": FUSES[_fuse], "radio": charges.radio(),
-		"legs": _deployed, "rest": _player(&"mounted") and not _deployed, "device": _device or _torch,
+		"legs": _deployed, "rest": world.player.mounted and not _deployed, "device": _device or _torch,
 		"reload": clampf((_now - _reload.from) / (_reload.until - _reload.from), 0.0, 1.0) if _reload.get("w", -1) == current else null}
 
 
@@ -425,7 +421,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if wheel.open:
 			if event.is_pressed():
 				wheel.close()
-		elif _aim_toggles():
+		elif _option("aimToggle", false):
 			if event.is_pressed():
 				_aim_held = not _aim_held
 		else:
@@ -470,14 +466,15 @@ func _press(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-func _aim_toggles() -> bool:
-	var options: Variant = world.module(&"menu").get("options") if world.module(&"menu") else null
-	return options is Dictionary and options.get("aimToggle", false)
+## An option of the player, `usual` without the module `menu`.
+func _option(key: String, usual: Variant) -> Variant:
+	const PATH := "res://menu/options.gd"
+	return load(PATH).opts.get(key, usual) if world.module(&"menu") and ResourceLoader.exists(PATH) else usual
 
 
 func _act(title: String) -> void:
 	var players := world.module(&"players")
-	if players and players.has_method("act"):
+	if players:
 		players.act(title)
 
 
@@ -544,11 +541,10 @@ func _process(delta: float) -> void:
 ## The arms of the look that the player chose, from the module `players`.
 func _refresh_arms() -> void:
 	var players := world.module(&"players")
-	if players == null or not players.has_method("first_person"):
+	if players == null:
 		return
 	var net := world.module(&"net")
-	var look: Variant = net.get("look") if net else null
-	var id := int(look) if look is int or look is float else 0
+	var id: int = net.look if net else 0
 	if id == _look_id:
 		return
 	_look_id = id
@@ -558,9 +554,8 @@ func _refresh_arms() -> void:
 func _motion() -> FirstPerson.Motion:
 	var player := world.player
 	var out := FirstPerson.Motion.new()
-	out.speed = 0.0 if _player(&"mounted") else Vector2(player.velocity.x, player.velocity.z).length()
-	var ground: Variant = player.get("on_floor")
-	out.on_floor = ground if ground is bool else player._on_floor
+	out.speed = 0.0 if world.player.mounted else Vector2(player.velocity.x, player.velocity.z).length()
+	out.on_floor = player.on_floor
 	out.crouched = player.crouched
 	out.hold = Input.is_action_pressed("sprint") and _is_active()
 	var look := Vector2(player.yaw, player.pitch)
@@ -570,7 +565,7 @@ func _motion() -> FirstPerson.Motion:
 
 
 func _stance() -> Dictionary:
-	return BIPOD if _deployed else REST if _player(&"mounted") else PRONE if world.player.prone else STAND
+	return BIPOD if _deployed else REST if world.player.mounted else PRONE if world.player.prone else STAND
 
 
 ## The view turns by the recoil: that is no move of the mouse.
@@ -581,7 +576,7 @@ func _turn(yaw: float, pitch: float) -> void:
 
 ## It opens by itself when the player lies still or has the gun on a sill, and folds when he moves or gets up.
 func _move_bipod(dt: float, move: FirstPerson.Motion) -> void:
-	var can := alive and Arsenal.is_held(current) and stats().bipod and (world.player.prone or _player(&"mounted")) and move.on_floor and move.speed < 0.2 and not page_open
+	var can := alive and Arsenal.is_held(current) and stats().bipod and (world.player.prone or world.player.mounted) and move.on_floor and move.speed < 0.2 and not page_open
 	_still = _still + dt if can else 0.0
 	var open := _still > LEGS_WAIT
 	if open != _legs_open:
@@ -615,7 +610,7 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 			camera.fov = fov
 	aiming = _aim_held and _ads > 0.0
 	var scoped := w >= 0 and hands.lens != null and _eased > 0.01
-	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0)
+	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(_option("adsSens" if aiming else "sens", 100)) / 100.0
 	move_factor = (0.55 if _aim_held and w >= 0 else 1.0) * (stats().move if alive and current != Arsenal.NONE else 1.0)
 	var environment := world.module(&"environment")
 	if environment and environment.has_method("set_aim"):
@@ -631,6 +626,11 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 
 func _tell_players() -> void:
 	view_offset = Vector2(throw_view.view.y, throw_view.view.x)
+	var net := world.module(&"net")
+	if net:
+		net.weapon = current
+		net.device = _device or _torch
+		net.kit = kit
 
 
 # ---------------------------------------------------------------- fire
@@ -674,7 +674,7 @@ func _seat_allows(s: Dictionary) -> bool:
 
 
 func _try_fire() -> void:
-	if not alive or not _is_active() or page_open or current == Arsenal.NONE or _reload or wheel.open or throw_view.active or _player(&"thrown") or _player(&"vaulting"):
+	if not alive or not _is_active() or page_open or current == Arsenal.NONE or _reload or wheel.open or throw_view.active or world.player._vault:
 		_burst = 0
 		return
 	var s := seat()
@@ -797,10 +797,11 @@ func landed(b: Shots.Bullet, end: Dictionary) -> void:
 
 
 func _struck(target: Dictionary, way: Vector3, w: int) -> void:
-	fx_call(&"blood", [target.position, way, Arsenal.guns[w].get("blood", 0.35)])
 	var players := world.module(&"players")
-	if not target.get("zombie", false) and players and players.has_method("struck"):
+	if players and not target.get("zombie", false):
 		players.struck(int(target.id), target.part, target.position, way, w)
+	else:
+		fx_call(&"blood", [target.position, way, Arsenal.guns[w].get("blood", 0.35)])
 
 
 ## The mark of a bullet on the surface `hit`, or the splash where it went into water.
@@ -860,7 +861,7 @@ func start_reload(w: int) -> void:
 	else:
 		hands.reload(ammo[w] == 0, time)
 	var players := world.module(&"players")
-	if players and players.has_method("reloading"):
+	if players:
 		players.reloading(ammo[w] == 0, time)
 
 
@@ -1001,7 +1002,7 @@ func _flush_kit(due := false) -> void:
 	_kit_wait = 0.0
 	tell({"t": "kit", "k": kit.k, "m": kit.m})
 	var net := world.module(&"net")
-	if online() and net.get("signed") == true:
+	if online() and net.signed:
 		net.send({"t": "save", "kit": kit})
 
 
@@ -1119,7 +1120,7 @@ func grip(down: bool) -> void:
 			_act("Under" if _soft else "Over")
 		return
 	var player := world.player
-	if not alive or not _is_active() or page_open or throw_view.active or wheel.open or seat() or not models.has("gr_f1") or player.on_ladder or _player(&"swims") or _player(&"mounted"):
+	if not alive or not _is_active() or page_open or throw_view.active or wheel.open or seat() or not models.has("gr_f1") or player.on_ladder or world.player.swims or world.player.mounted:
 		return
 	if grenade_count[_nade] == 0:
 		var other := grenade_count.find_custom(func(n: int) -> bool: return n > 0)
@@ -1180,7 +1181,7 @@ func _launch() -> void:
 
 
 func _move_throw(dt: float) -> void:
-	if throw_view.active and (not alive or page_open or not _is_active() or seat() or _player(&"swims")):
+	if throw_view.active and (not alive or page_open or not _is_active() or seat() or world.player.swims):
 		_drop_grip(true)
 	throw_view.update(dt)
 	grenades.step(dt)
@@ -1276,7 +1277,7 @@ func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 		if module and module.has_method("blast"):
 			module.blast(at, radius, mine)
 	var players := world.module(&"players")
-	if players and players.has_method("blasted"):
+	if players:
 		players.blasted(at)
 
 
@@ -1308,7 +1309,7 @@ func _move_devices() -> void:
 	if _torch and alive and seat().is_empty():
 		devices.show_device(-2, false, view.origin, view.origin, -view.basis.z, true, 1.5)
 	var players := world.module(&"players")
-	if players and players.has_method("living"):
+	if players:
 		for p: Dictionary in players.living():
 			if not p.get("device", false) or p.get("seat"):
 				continue
@@ -1316,8 +1317,10 @@ func _move_devices() -> void:
 			if eye.distance_to(view.origin) > LAMP_REACH:
 				continue
 			var look := Vector3(-sin(p.yaw) * cos(p.pitch), sin(p.pitch), -cos(p.yaw) * cos(p.pitch))
-			var front: Vector3 = p.get("beam", Vector3.INF)
-			devices.show_device(int(p.id), p.get("side", "light") == "laser", front if front != Vector3.INF else eye + look * 0.2 - Vector3(0, 0.33, 0), eye, look, false)
+			var body: RemotePlayer = players.get_player(p.id)
+			var kind: String = Arsenal.mod(body.mods_of(body.weapon), Arsenal.SIDE).id if body.weapon < Arsenal.guns.size() and Arsenal.is_held(body.weapon) else "none"
+			var front := body.actor.beam_world() if body.actor and kind != "none" else Vector3.INF        # none: the lamp on the chest
+			devices.show_device(int(p.id), kind == "laser", front if front != Vector3.INF else eye + look * 0.2 - Vector3(0, 0.33, 0), eye, look, false)
 	devices.sweep()
 
 
@@ -1325,7 +1328,7 @@ func _move_devices() -> void:
 
 func _add_item(ev: Dictionary) -> void:
 	var players := world.module(&"players")
-	var node: Node3D = players.vest_item() if players and players.has_method("vest_item") else Node3D.new()
+	var node: Node3D = players.vest_item() if players else Node3D.new()
 	node.position = vec(ev.p)
 	node.rotation.y = int(ev.id) * 2.39996
 	add_child(node)
@@ -1402,8 +1405,7 @@ func _on_event(ev: Dictionary) -> void:
 			var players := world.module(&"players")
 			if not mine:
 				sound(&"shot", [Arsenal.RPG, vec(ev.o), false])
-				fx_call(&"muzzle", [players.muzzle(int(ev.id)) if players and players.has_method("muzzle") else vec(ev.o), vec(ev.d), Arsenal.RPG])
-				if players and players.has_method("fired"):
+				if players:
 					players.fired(int(ev.id), Arsenal.RPG)
 			rockets.add(int(ev.rid), vec(ev.o), vec(ev.d), mine, hands.muzzle_at(view))
 		"deflect":
@@ -1419,7 +1421,7 @@ func _on_event(ev: Dictionary) -> void:
 			var mine := int(ev.by) == my_id()
 			sound(&"play", ["weapon_pickup", null if mine else vec(ev.p)])
 			var players := world.module(&"players")
-			if players and players.has_method("planted"):
+			if players:
 				players.planted(int(ev.by))
 		"blast":
 			var c: Charges.Charge = charges.all.get(int(ev.id))
@@ -1501,15 +1503,14 @@ func _on_shot(ev: Dictionary) -> void:
 	var from := vec(ev.o)
 	var way := vec(ev.d)
 	var players := world.module(&"players")
-	var muzzle: Vector3 = players.muzzle(id) if players and players.has_method("muzzle") else from
-	var mods: Array = players.mods(id, w) if players and players.has_method("mods") else Arsenal.default_mods(w)
+	var muzzle: Vector3 = players.muzzle(id) if players else from
+	var mods: Array = players.mods(id, w) if players else Arsenal.default_mods(w)
 	var e := Arsenal.effective(w, mods if mods else Arsenal.default_mods(w))
-	if players and players.has_method("fired"):
+	if players:
 		players.fired(id, w)
 	sound(&"shot", [w, from, e.quiet])
 	shots.add(false, int(ev.s), id, w, from, way, muzzle, e)
 	if not e.quiet:
-		fx_call(&"muzzle", [muzzle, way, w])
 		flash(Arsenal.guns[w].id, muzzle + way * 0.25, 1.0, [from])
 
 
@@ -1563,7 +1564,7 @@ func _on_grenade_end(ev: Dictionary) -> void:
 		if module and module.has_method("blast"):
 			module.blast(p, 2.5, int(ev.by) == my_id())
 	var players := world.module(&"players")
-	if players and players.has_method("blasted"):
+	if players:
 		players.blasted(p)
 	# it shakes the view of a player near it
 	var destruction := world.module(&"destruction")

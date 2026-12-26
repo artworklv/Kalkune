@@ -172,8 +172,9 @@ func _stand(yaw := 0.0, pitch := 0.0) -> void:
 
 func _wait(seconds: float) -> void:
 	var tree: SceneTree = t
-	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
-	while Time.get_ticks_msec() < until:
+	# the time of the game: on a busy machine a frame is longer than the longest step of the guns
+	var until := _guns._now + seconds
+	while _guns._now < until:
 		await tree.process_frame
 
 
@@ -374,6 +375,9 @@ class Wire extends Node:
 	var my_id := 7
 	var signed := false
 	var look := 0
+	var weapon := 255
+	var device := false
+	var kit := {}
 	var sent: Array[Dictionary] = []
 	func send(ev: Dictionary) -> void:
 		sent.append(ev)
