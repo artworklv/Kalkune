@@ -1,6 +1,6 @@
 # The clock, the weather, the lamps, the plants
 
-Date: 2026-12-26. Pull request: PRLINK
+Date: 2026-12-26. Pull request: [12](https://github.com/edgarMeinart/Kalkune/pull/12)
 
 ## What changes
 
