@@ -1,0 +1,155 @@
+// The particles of FxParticles. The GPU moves them: an instance has only its start, and the way with drag and gravity
+// has a closed form. ADD: they shine. CLOUD: the fire, smoke and dust of a blast; FIRE: its flames.
+#include "res://fx/books.gdshaderinc"
+#include "res://fx/colors.gdshaderinc"
+
+uniform sampler2D atlas : source_color, filter_linear_mipmap;
+uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
+uniform float now = 0.0;
+uniform vec3 ambient = vec3(1.0);
+
+varying flat vec4 color;
+varying flat float book;
+varying flat float softness;
+varying vec2 at;
+varying vec4 frames;
+varying flat float mixed;
+varying float depth;
+
+// 7 bits for the root of each channel, 3 bits for a power of 2 (FxParticles.pack)
+vec3 unpack(float x) {
+	uint u = uint(x + 0.5);
+	vec3 c = vec3(float((u >> 17u) & 127u), float((u >> 10u) & 127u), float((u >> 3u) & 127u)) / 127.0;
+	return c * c * exp2(float(u & 7u));
+}
+
+void vertex() {
+	vec3 v0 = MODEL_MATRIX[0].xyz, one = MODEL_MATRIX[1].xyz, two = MODEL_MATRIX[2].xyz, p = MODEL_MATRIX[3].xyz;
+	float age = now - one.x, t = age / one.y;
+	vec2 corner = VERTEX.xy;
+	if (age < 0.0 || t >= 1.0) {
+		VERTEX = vec3(0.0);
+		POSITION = vec4(0.0, 0.0, -2.0, 1.0);
+	} else {
+		int kind = int(COLOR.x + 0.5), tile = kind & 31;
+		bool hold = (kind & 32) != 0, fixed_axis = (kind & 64) != 0;
+		float drag = COLOR.y, fall = COLOR.z * 9.81, stretch = COLOR.w;
+#ifdef CLOUD
+		float moved = age;
+#else
+		float moved = min(age, INSTANCE_CUSTOM.z);       // it lies after that
+#endif
+		vec3 v = v0;
+		if (!fixed_axis) {
+			if (drag > 0.001) {
+				vec3 end = vec3(0.0, -fall / drag, 0.0);
+				float e = exp(-drag * moved);
+				p += (v0 - end) * (1.0 - e) / drag + end * moved;
+				v = (v0 - end) * e + end;
+			} else {
+				p += v0 * moved - vec3(0.0, 0.5 * fall * moved * moved, 0.0);
+				v = v0 - vec3(0.0, fall * moved, 0.0);
+			}
+		}
+		book = tile >= 16 && tile < 31 ? float(tile - 16) : -1.0;
+		vec3 c0 = unpack(one.z);
+		float size, alpha, turn;
+		vec2 q = vec2(corner.x + 0.5, 0.5 - corner.y);
+		vec4 pair = vec4(0.0);        // a varying cannot be an `out` argument
+		float blend = 0.0;
+#ifdef CLOUD
+		size = two.x + (two.y - two.x) * (book == 0.0 ? pow(t, 0.6) : sqrt(t));
+		// a flipbook thins out by itself: it fades later than a disc; a puff comes in in 0.15 s, the fireball shows first
+		float from = INSTANCE_CUSTOM.y;
+		alpha = INSTANCE_CUSTOM.w * (book < 0.0 ? 1.0 - t : (1.0 - t * t) * min(1.0, age * (book == 1.0 && from == 0.0 ? 6.5 : 12.0)));
+		c0 = mix(c0, unpack(two.z), t);
+		turn = INSTANCE_CUSTOM.x;
+		q.x = 0.5 + corner.x * INSTANCE_CUSTOM.z;
+		if (book >= 0.0) open_book(book, from + (1.0 - from) * t, q, pair, blend);
+#else
+		size = two.x + (two.y - two.x) * sqrt(t);
+		alpha = INSTANCE_CUSTOM.w * (hold ? min(1.0, (1.0 - t) / 0.1) : book >= 0.0 ? 1.0 - t * t : 1.0 - t);
+		turn = INSTANCE_CUSTOM.x + INSTANCE_CUSTOM.y * moved;
+#endif
+		vec3 view = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
+		float len = fixed_axis ? stretch : stretch > 0.0 && moved >= age ? 1.002 + stretch * length(v) : 1.0;
+		vec2 off;
+		if (len > 1.001) {
+			// the long side of a sprite (the u of the atlas) goes along the axis
+			vec2 a = (VIEW_MATRIX * vec4(normalize(v + vec3(1e-6)), 0.0)).xy;
+			float l = length(a);
+			vec2 d = l > 1e-4 ? a / l : vec2(0.0, 1.0);
+			off = d * corner.y * size * mix(1.0, len, l) + vec2(d.y, -d.x) * corner.x * size;
+			q = vec2(corner.y + 0.5, 0.5 - corner.x);
+		} else {
+			float s = sin(turn), c = cos(turn);
+			off = mat2(vec2(c, s), vec2(-s, c)) * corner * size;
+		}
+#ifndef CLOUD
+		if (book >= 0.0) open_book(book, t, q, pair, blend);
+#endif
+		view.xy += off;
+		frames = pair;
+		mixed = blend;
+		depth = -view.z;
+		softness = size;
+		color = vec4(c0, alpha);
+		at = book >= 0.0 || tile == 31 ? q : (q + vec2(float(tile % 4), float(tile / 4))) * 0.25;
+		VERTEX = view;
+		NORMAL = vec3(0.0, 0.0, 1.0);
+		POSITION = PROJECTION_MATRIX * vec4(view, 1.0);
+	}
+}
+
+void fragment() {
+	float world = texture(depth_texture, SCREEN_UV).r;
+	vec4 behind = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, world) * 2.0 - 1.0, 1.0);
+	float room = -behind.z / behind.w - depth;       // m between the particle and what is behind it
+#ifdef CLOUD
+	vec3 light;       // the light that it adds; a = the part of the background that it covers
+	float a;
+	if (book < 0.0) {        // a disc of light: a hot centre, a soft edge
+		float r = length(at - 0.5) * 2.0;
+		float k = color.a * exp(-7.0 * r * r) * (1.0 - smoothstep(0.6, 1.0, r));
+		light = to_srgb(color.rgb * k);
+		a = 0.0;
+	} else {
+		vec3 s = read_book(frames, mixed);
+#ifdef FIRE
+		// hot clumps and cooler gaps; the soot of the fireball is near black
+		light = to_srgb((heat_color(s.x) * (s.x * s.x * smoothstep(0.05, 0.6, s.z)) * color.rgb + vec3(0.05, 0.042, 0.036) * ambient * (0.3 * s.z + s.y)) * color.a);
+#else
+		light = to_srgb(color.rgb * ambient * (0.3 + 0.7 * s.y / max(s.z, 0.02))) * s.z * color.a;
+#endif
+		a = s.z * color.a;
+	}
+#ifdef FIRE
+	float soft = clamp(room / max(0.2, 0.2 * softness), 0.0, 1.0);
+#else
+	float soft = clamp(room / max(0.4, 0.2 * softness), 0.0, 1.0);
+#endif
+	ALBEDO = light * soft;
+	ALPHA = a * soft;
+#else
+	vec4 texel;
+	if (book >= 0.0) {
+		vec3 s = read_book(frames, mixed);
+#ifdef ADD
+		texel = vec4(heat_color(s.x), s.x);
+#else
+		texel = vec4(vec3(0.3 + 0.7 * s.y / max(s.z, 0.02)), s.z);      // white smoke, lit from above
+#endif
+	} else {
+		texel = texture(atlas, at);
+		texel.rgb = to_linear(texel.rgb);
+	}
+#ifdef ADD
+	float a = texel.a * color.a * clamp(room / 0.05, 0.0, 1.0);
+	ALBEDO = to_srgb(texel.rgb * color.rgb * a);
+	ALPHA = 1.0;
+#else
+	ALBEDO = to_srgb(texel.rgb * color.rgb * 0.6 * ambient);
+	ALPHA = min(1.0, texel.a * color.a) * clamp(room / 0.15, 0.0, 1.0);
+#endif
+#endif
+}

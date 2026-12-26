@@ -331,8 +331,8 @@ func show_page(id: String, tab := "") -> void:
 	match id:
 		"controls":
 			var weapons := world.module(&"weapons") if world else null
-			if weapons and weapons.has_method("carried"):
-				_controls.guns = PackedInt32Array(weapons.carried())
+			if weapons:
+				_controls.guns = PackedInt32Array(weapons.carried)
 			_controls.render()
 		"settings":
 			if tab:
