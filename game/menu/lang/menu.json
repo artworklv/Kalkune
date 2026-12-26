@@ -78,7 +78,8 @@
   "weather.drizzle": "drizzle",
   "weather.rain": "rain",
   "weather.fog": "fog",
-  "weather.sleet": "sleet"
+  "weather.sleet": "sleet",
+  "net.alone": "This version is not finished yet. You are alone in it."
  },
  "lv": {
   "page.title": "Kalkūnes iela 16 — pirmās personas spēle",
@@ -159,7 +160,8 @@
   "weather.drizzle": "smidzina",
   "weather.rain": "lietus",
   "weather.fog": "migla",
-  "weather.sleet": "slapjš sniegs"
+  "weather.sleet": "slapjš sniegs",
+  "net.alone": "Šī versija vēl nav pabeigta. Citu spēlētāju tajā nav."
  },
  "ru": {
   "page.title": "Kalkūnes iela 16 — от первого лица",
@@ -240,6 +242,7 @@
   "weather.drizzle": "морось",
   "weather.rain": "дождь",
   "weather.fog": "туман",
-  "weather.sleet": "мокрый снег"
+  "weather.sleet": "мокрый снег",
+  "net.alone": "Эта версия ещё не готова. Других игроков в ней нет."
  }
 }

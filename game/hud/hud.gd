@@ -70,6 +70,7 @@ var _flash := ColorRect.new()
 var _grade := ColorRect.new()
 var _title := Lines.new()
 var _perf: Label
+var _alone: Label              ## this version is not finished: no other players
 var _aimed := 0.0
 var _hit := 0.0
 var _want: Array = []                ## the hint of this frame: [action, parts, text]
@@ -113,9 +114,12 @@ func _init() -> void:
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))
 	_perf = Glyphs.label("", 22, 600, Glyphs.CREAM, true)
 	_dock(_perf, Vector2(0.5, 1), Vector2(0, -8), Vector2(0.5, 1))
+	_alone = Glyphs.label("net.alone", 26, 600, Glyphs.CREAM, true)
+	_alone.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
+	_dock(_alone, Vector2(0.5, 1), Vector2(0, -36), Vector2(0.5, 1))
 	_build_car()
 	_build_btr()
-	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _dead, _breath, _air, _car, _btr, _mark, _sight, _reticle, _perf]:
+	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _dead, _breath, _air, _car, _btr, _mark, _sight, _reticle, _perf, _alone]:
 		n.visible = false
 	for n: Control in [_purse, _slots, _title]:
 		n.modulate.a = 0.0
@@ -759,6 +763,8 @@ func _process(delta: float) -> void:
 		if row.get_meta("until") < Time.get_ticks_msec():
 			_feed.remove_child(row)
 			row.queue_free()
+	var net := world.module(&"net")
+	_alone.visible = net != null and net.alone
 	_read_weapons()
 	siege.tick(delta, world.player.position, _look_yaw())
 	if _dead_from:
@@ -769,7 +775,6 @@ func _process(delta: float) -> void:
 		else:
 			dead(_dead_from.parts, _dead_from.until - Time.get_ticks_msec() / 1000.0, _dead_from.total)
 	else:
-		var net := world.module(&"net")
 		if net and net.mode == "play" and not net.alive and net.welcome.is_empty():
 			dead([&"net"])
 		else:

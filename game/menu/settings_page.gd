@@ -246,13 +246,15 @@ func _paragraph(key: String, color: Color) -> Label:
 
 
 ## `profile` of the module net or null; `playing` = the pause; `live` = this connection has the profile.
-func show_profile(profile: Object, playing: bool, live: bool) -> void:
+func show_profile(profile: Object, playing: bool, live: bool, alone := false) -> void:
 	var on: bool = profile != null and profile.on
 	var stats: Dictionary = profile.stats if on and profile.stats else {}
 	_profile_name.visible = on
 	if on:
 		_profile_name.text = " · ".join([profile.name, profile.title].filter(func(s: Variant) -> bool: return s != null and s != ""))
 	_profile_note.text = ("" if stats else "profile.noStats") if on else "profile.forgotten" if profile and profile.problem == "forgotten" else "profile.guest"
+	if alone:
+		_profile_note.text = "net.alone"
 	_profile_note.visible = _profile_note.text != ""
 	for n in _stats.get_children():
 		_stats.remove_child(n)

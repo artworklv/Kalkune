@@ -395,7 +395,7 @@ func _draw_wall() -> void:
 func _refresh() -> void:
 	var net := _net()
 	var siege := ""
-	if _running and net and net.mode == "play" and net.alive:
+	if _running and net and net.mode == "play" and net.alive and not _is_alone():
 		var zombies := world.module(&"zombies")
 		siege = zombies.siege_can() if zombies and zombies.has_method("siege_can") else ""
 	var weapons := world.module(&"weapons") if world else null
@@ -432,6 +432,10 @@ func _on_pressed(what: String) -> void:
 # ---------------------------------------------------------------- the choice
 
 func _on_play(name: String, code: String) -> void:
+	if _is_alone():
+		Prefs.put(LOOK_KEY, str(_start.look))
+		_choose({"name": "", "look": _start.look, "access": {}})
+		return
 	if name == "":
 		_start.say("menu.noName", {}, true)
 		_start.name_input.grab_focus()
@@ -491,13 +495,20 @@ func _net() -> Node:
 	return world.module(&"net") if world else null
 
 
+## This build has not all modules: no server, no name, no code word.
+func _is_alone() -> bool:
+	return _net() != null and _net().is_alone()
+
+
 func _profile() -> Object:
 	return _net().profile if _net() else null
 
 
 func _show_profile() -> void:
-	_start.show_profile(_profile())
-	_settings.show_profile(_profile(), _running, _net() != null and _net().signed)
+	var alone := _is_alone()
+	var profile := null if alone else _profile()
+	_start.show_profile(profile, alone)
+	_settings.show_profile(profile, _running, _net() != null and _net().signed, alone)
 
 
 func _on_profile(look := -1) -> void:

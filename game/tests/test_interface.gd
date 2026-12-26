@@ -104,6 +104,35 @@ func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
 	return true
 
 
+func test_an_unfinished_page_asks_no_name_and_says_so() -> bool:
+	await _start()
+	var net: Node = load("res://net/net.gd").new()
+	net._url = "ws://127.0.0.2:9/ws"      # not local: a server of players, but nobody is there
+	net.modules = [&"net", &"not_written_yet"] as Array[StringName]
+	_world.modules[&"net"] = net
+	_world.add_child(net)
+	net.setup(_world)
+	_menu._running = false
+	_menu.show_page("menu")
+	t.check(not _menu._start.name_input.is_visible_in_tree() and not _menu._start.code_input.is_visible_in_tree(), "no name, no code word")
+	t.check(_menu._start._alone.is_visible_in_tree(), "the door says why")
+	_menu._start.name_input.text = ""
+	_menu._start.button("play").pressed.emit()
+	await _run(0.2)
+	t.check(_world.player.active and net.mode == "play" and _hud._alone.is_visible_in_tree(), "Play without a name, the line in the game")
+	t.check(not _hud._dead.visible and _hud._body.visible, "he lives")
+	_menu._running = false
+	_menu.show_page("menu")
+	_menu._start.button("spectate").pressed.emit()
+	await _run(0.2)
+	t.check(net.mode == "spec" and _hud._alone.is_visible_in_tree() and not _hud._body.visible, "Spectate: no body, the same line")
+	_world.modules.erase(&"net")
+	net.free()
+	_menu.show_page("menu")
+	_menu.resume()
+	return true
+
+
 func test_a_new_key_is_taken_on_the_page() -> bool:
 	await _start()
 	_menu.show_page("controls")

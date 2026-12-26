@@ -30,7 +30,9 @@ var _peephole := ShaderMaterial.new()
 var _number: Label
 var _bar: ColorRect
 var _bar_box: ColorRect
+var _name_box := Control.new()
 var _code_box: Control
+var _alone: Label                 ## in place of the name and the code word
 var _eye: Button
 var _about: Label
 var _problem: Label
@@ -90,9 +92,11 @@ func _build_door() -> void:
 		b.pressed.connect(func() -> void:
 			look += side
 			look_changed.emit())
-	Stage.put(_fields, Stage.plate(380, 124, true), 112, 292, 380, 124)
+	_name_box.mouse_filter = MOUSE_FILTER_IGNORE
+	Stage.put(_fields, _name_box, 112, 292, 380, 124)
+	Stage.put(_name_box, Stage.plate(380, 124, true), 0, 0, 380, 124)
 	name_input = Stage.field("menu.name", 60, 16)
-	Stage.put(_fields, name_input, 112, 292, 380, 124)
+	Stage.put(_name_box, name_input, 0, 0, 380, 124)
 	_code_box = Control.new()
 	_code_box.mouse_filter = MOUSE_FILTER_IGNORE
 	Stage.put(_fields, _code_box, 112, 440, 380, 88)
@@ -116,6 +120,10 @@ func _build_door() -> void:
 	_problem = _note(36, Color("ffb08f"))
 	_about = _note(30, Color("ecd9ae"))
 	_about.text = "profile.about"
+	_alone = _note(40, Color("ecd9ae"))
+	_alone.text = "net.alone"
+	_alone.position.y = 330
+	_alone.visible = false
 	_signed = VBoxContainer.new()
 	_signed.add_theme_constant_override("separation", 14)
 	Stage.put(_fields, _signed, 52, 440, 500)
@@ -248,8 +256,16 @@ func show_code(on: bool) -> void:
 	_eye.modulate.a = 1.0 if on else 0.55
 
 
-## The profile on the door: `profile` of the module net, or null.
-func show_profile(profile: Object) -> void:
+## The profile on the door: `profile` of the module net, or null. `alone` = no server can check a name or a code word.
+func show_profile(profile: Object, alone := false) -> void:
+	_alone.visible = alone
+	_name_box.visible = not alone
+	if alone:
+		_code_box.visible = false
+		_signed.visible = false
+		_problem.visible = false
+		_about.visible = false
+		return
 	var on: bool = profile != null and profile.on
 	var problem: String = profile.problem if profile else ""
 	if on:
@@ -265,7 +281,7 @@ func show_profile(profile: Object) -> void:
 func complain(key: String) -> void:
 	_problem.text = key
 	_problem.visible = key != ""
-	_about.visible = key == "" and not _signed.visible
+	_about.visible = key == "" and not _signed.visible and not _alone.visible
 
 
 func _submit() -> void:
@@ -299,7 +315,7 @@ func ask_language(done: Callable) -> void:
 func first() -> Control:
 	for id: String in ["resume", "play"]:
 		if _buttons[id].is_visible_in_tree():
-			return name_input if id == "play" and name_input.text == "" else _buttons[id]
+			return name_input if id == "play" and name_input.text == "" and _name_box.visible else _buttons[id]
 	return _buttons["page:controls"]
 
 
