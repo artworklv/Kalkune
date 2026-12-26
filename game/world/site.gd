@@ -47,6 +47,7 @@ var _parts: ImageTexture
 var _moving: Dictionary[int, Door] = {}
 var _changed := false
 var _shaders: Dictionary[String, Shader] = {}
+var _whole: Dictionary[Shader, Shader] = {}            ## a code with the cut -> the same without it
 var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 
 
@@ -109,7 +110,7 @@ func has_material(title: String) -> bool:
 	return _sources.has(title)
 
 
-## The materials of a house: module `destruction` gives them its holes.
+## The materials of a house (−1 = the yard): module `destruction` gives them its holes.
 func materials_of(house: int) -> Array:
 	return _of_house.get(house, [])
 
@@ -131,13 +132,9 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 		head += "render_mode cull_disabled;\n"
 	if m.alpha != "OPAQUE":
 		head += "#define %s\n" % m.alpha
-	if not _shaders.has(head):
-		var shader := Shader.new()
-		shader.code = head + _code
-		_shaders[head] = shader
 	var out := ShaderMaterial.new()
 	out.resource_name = m.name
-	out.shader = _shaders[head]
+	out.shader = _shader(head, m.alpha == "OPAQUE" and role != Role.FALLEN)
 	out.set_shader_parameter("role", role)
 	var color: Array = m.color
 	if m.has("k16_tint"):
@@ -158,10 +155,33 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 	out.set_shader_parameter("crater_tone", TONES[int(m.ground)] if m.ground != null and int(m.ground) < TONES.size() else TONES[0])
 	if role == Role.PART:
 		out.set_shader_parameter("parts", _parts)
-	if house >= 0:
-		if not _of_house.has(house):
-			_of_house[house] = []
-		_of_house[house].append(out)
+	if not _of_house.has(house):
+		_of_house[house] = []
+	_of_house[house].append(out)
+	return out
+
+
+func _shader(head: String, whole: bool) -> Shader:
+	var key := head + ("#define WHOLE\n" if whole else "")
+	if not _shaders.has(key):
+		var shader := Shader.new()
+		shader.code = key + _code
+		_shaders[key] = shader
+	return _shaders[key]
+
+
+## The materials of the house `house` (−1 = the yard) can have holes and craters, or it is whole: then its shader is cheaper.
+func let_cut(house: int, on: bool) -> void:
+	for m: ShaderMaterial in materials_of(house):
+		m.shader = cut_shader(m.shader) if on else _whole.get(m.shader, m.shader)
+
+
+## The code with the cut for the code of a whole material.
+func cut_shader(shader: Shader) -> Shader:
+	if not shader.code.contains("#define WHOLE\n"):
+		return shader
+	var out := _shader(shader.code.get_slice("#define WHOLE\n", 0), false)
+	_whole[out] = shader
 	return out
 
 

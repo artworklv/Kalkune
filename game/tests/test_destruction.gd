@@ -353,6 +353,22 @@ func test_a_foreign_body_is_cut() -> bool:
 	return true
 
 
+func test_the_ladder_of_the_water_tower_stays_in_a_hole() -> bool:
+	await _start()
+	var wt: Dictionary = _world.meta.wt
+	var frame := Player.frame(wt)
+	var l: Dictionary = wt.ladder
+	var foot := frame * Vector3((l.X0 + l.X1) / 2.0, l.Z0 + 0.1, (l.Y0 + l.Y1) / 2.0)
+	_home.blast(foot + Vector3(0, 6.0, 0), 1.5, 0.0, &"heat")
+	await _settle()
+	t.check(_home.in_hole(foot + Vector3(0, 6.0, 0)), "a hole at the ladder")
+	_player.place(foot, wt.yaw + PI / 2.0)
+	await _run(8.0, [&"forward"])
+	t.check(_player.position.y > foot.y + 10.0, "he climbs past the hole: %.1f m" % (_player.position.y - foot.y))
+	await _restore()
+	return true
+
+
 ## A tile of the territory: flat ground in strips of 16 m, one for each kind, and a house without rules.
 class Town extends Node3D:
 	signal tile_loaded(key: String, rect: Rect2)
