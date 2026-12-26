@@ -1,0 +1,129 @@
+class_name ZombieVoices
+extends RefCounted
+## What is heard of the zombies: calls, steps, blows on doors, the weeping, the horde far away, the music of the siege, the howl.
+
+const Mode := ZombieKinds.Mode
+const MOST := 7.0                ## calls in a second
+
+var _effects: ZombieEffects
+var _budget := MOST
+var _weep: Dictionary[int, Object] = {}
+var _horde: Object
+var _music: Object
+var _music_name := ""
+var _eating: Object
+
+
+func _init(effects: ZombieEffects) -> void:
+	_effects = effects
+
+
+static func _stop(voice: Object, fade: float) -> void:
+	if voice:
+		voice.stop(fade)
+
+
+func _say(title: String, at: Vector3, rate := 1.0) -> void:
+	if _budget < 1.0:
+		return
+	_budget -= 1.0
+	_effects.sound(title, at, 1.0, 0.0, rate)
+
+
+## The sounds of one zombie in this frame; `speed` = m/s over the ground.
+func step(z: Zombie, delta: float, speed: float) -> void:
+	var low := z.crawls()
+	var d := z.draw.distance_to(_effects.ears())
+	z.voice_in -= delta
+	if z.voice_in <= 0.0:
+		var quiet := z.mode == Mode.HIDDEN or z.mode == Mode.DEAD
+		z.voice_in = randf_range(6, 13) if quiet else randf_range(1.8, 4) if z.kind.has("run") else randf_range(3, 9)
+		if d < 70.0:
+			var at := z.draw + Vector3(0, 0.3 if low else z.height() * 0.9, 0)
+			var rate := 0.92 + (z.look % 16) / 100.0
+			if quiet:
+				_say("z_lurk", at)
+			elif low:
+				_say("z_crawl", at, rate)
+			elif z.kind.voice:
+				_say("z_idle_f" if z.k == 0 and z.body and z.body.look.rig == "fem" else z.kind.voice, at, rate)
+	if z.mode == Mode.BASH and d < 45.0:
+		z.knock_in -= delta
+		if z.knock_in <= 0.0:
+			z.knock_in = ZombieBrain.BASH_S * randf_range(0.8, 1.3)
+			_effects.sound("z_door", z.draw + Vector3(0, 1.2, 0))
+	# the steps: by the way, not by the time
+	z.walked += speed * delta
+	var brute := z.k == ZombieKinds.BRUTE
+	if z.walked > (1.25 if brute else 1.5 if z.kind.has("run") else 0.75) and z.mode != Mode.AIR:
+		z.walked = 0.0
+		if brute:
+			_effects.sound("boss_brute_step", z.draw)
+			if d < 25.0:
+				_effects.quake(z.draw, 0.2 if z.mode == Mode.CHARGE else 0.08)
+		elif d < 18.0 and not low:
+			_effects.sound("z_step", z.draw)
+	if z.k == ZombieKinds.SIREN:
+		_weeping(z, d)
+
+
+func _weeping(z: Zombie, d: float) -> void:
+	var w: Object = _weep.get(z.id)
+	if w == null and not z.rage and d < 90.0:
+		w = _effects.voice("boss_siren_weep_loop", z.draw, {"loop": true, "fade": 1.5})
+		if w:
+			_weep[z.id] = w
+	if w and z.rage:
+		gone(z.id, 0.4)
+	elif w:
+		w.move(z.draw, 0.1)
+
+
+func gone(id: int, fade := 0.5) -> void:
+	_stop(_weep.get(id), fade)
+	_weep.erase(id)
+
+
+## The horde far away and the music. `active`: a siege runs; `wave`: they attack.
+func ambience(delta: float, all: Dictionary[int, Zombie], active: bool, wave: bool, fed_at: Vector3) -> void:
+	_budget = minf(MOST, _budget + MOST * delta)
+	var far := 0
+	var eats := false
+	var ears := _effects.ears()
+	for id in all:
+		var z := all[id]
+		eats = eats or z.mode == Mode.EAT
+		if z.mode != Mode.HIDDEN and z.mode != Mode.DEAD and z.draw.distance_squared_to(ears) > 900.0:
+			far += 1
+	if eats and _eating == null:
+		_eating = _effects.voice("z_eat_loop", fed_at, {"loop": true, "fade": 0.4})
+	elif not eats and _eating:
+		_stop(_eating, 0.4)
+		_eating = null
+	if _horde == null and far > 3:
+		_horde = _effects.voice("z_horde_loop", null, {"loop": true, "volume": 0.0, "fade": 1.0})
+	if _horde:
+		_horde.set_mix(minf(1.0, far / 18.0), 2600.0, 1.5)
+		if not active and far == 0:
+			_stop(_horde, 2.0)
+			_horde = null
+	var want := "" if not active else "siege_battle_loop" if wave else "siege_tension_loop"
+	if want == _music_name:
+		return
+	var next := _effects.voice(want, null, {"loop": true, "fade": 3.0}) if want else null
+	if next == null and want:
+		return               # still loading
+	_stop(_music, 2.5)
+	_music = next
+	_music_name = want
+
+
+func clear() -> void:
+	for id: int in _weep.keys():
+		gone(id)
+	for v: Object in [_horde, _music, _eating]:
+		_stop(v, 0.5)
+	_horde = null
+	_music = null
+	_eating = null
+	_music_name = ""

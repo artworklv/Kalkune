@@ -2,7 +2,8 @@ extends Node
 ## `?debug` in the address of the page: `kalkune.debug(command)` for the checks in a browser, as `k16.test` of the old game.
 ## The command and the answer are JSON: {"place": [x, y, z, yaw, pitch]} puts the own player there, {"weapon": w} gives him
 ## a gun, {"shoot": w} fires it once at what he looks at (with `players` alone, without the module `weapons`), {"send": ev} sends an
-## event, {"run": code} runs a GDScript expression with the `world` as its base (`value` of the answer); the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
+## event, {"call": [module, function, arguments]} calls a function of a module; the answer is always the state of the game, with `stats()`
+## of the modules that have it, {"run": code} runs a GDScript expression with the `world` as its base (`value` of the answer); the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
 ## requirement 13).
 
 var world: World
@@ -33,7 +34,9 @@ func run(command: Dictionary) -> Dictionary:
 	if command.has("shoot"):
 		_shoot(int(command.shoot))
 	if command.has("send"):
-		net.send(command.send)
+		net.send(_whole(command.send))
+	if command.has("call"):
+		world.module(command.call[0]).callv(command.call[1], command.call[2])
 	var value: Variant = null
 	if command.has("run"):
 		var e := Expression.new()
@@ -44,7 +47,12 @@ func run(command: Dictionary) -> Dictionary:
 		var o: RemotePlayer = players.list[id]
 		others.append({"id": id, "name": o.name, "at": _list(o.position), "yaw": o.yaw, "alive": o.alive, "crouched": o.crouched, "prone": o.prone, "swims": o.swims, "peek": o.peek,
 			"weapon": o.weapon, "clip": str(o.actor._base.clip) if o.actor and o.actor._base else "", "shown": o.actor != null and o.actor.visible})
+	var stats := {}
+	for title in world.modules:
+		if world.modules[title].has_method("stats"):
+			stats[title] = world.modules[title].stats()
 	return {
+		"stats": stats,
 		"value": value, "mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
 		"prone": player.prone, "ladder": player.on_ladder, "door": player.aimed_door(), "open": world.site.doors.filter(func(d: Site.Door) -> bool: return d.target != 0.0).map(func(d: Site.Door) -> Array: return [d.index, d.angle]),
 		"flight": players._flight != null, "players": others, "fps": Engine.get_frames_per_second(), "draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -60,11 +68,30 @@ func _shoot(w: int) -> void:
 	_shots += 1
 	net.send({"t": "fire", "w": w, "o": _list(eye), "d": _list(way), "s": _shots})
 	var land := {"t": "land", "s": _shots, "p": _list(eye + way * 50.0), "g": []}
-	if h:
+	var zombies := world.module(&"zombies")
+	var z: Dictionary = zombies.hit(eye, eye + way * (h.dist if h else 100.0)) if zombies else {}
+	if z:
+		land.p = _list(z.position)
+		land.z = zombies.shot(z, way, Guns.id(w))
+	elif h:
 		land.p = _list(h.position)
 		land.hit = h.id
 		players.struck(h.id, h.part, h.position, way, w)
 	net.send(land)
+
+
+## The numbers of JSON are floats here; the server takes 1 as a number of a gun, but not 1.0.
+static func _whole(value: Variant) -> Variant:
+	if value is float and value == floorf(value):
+		return int(value)
+	if value is Array:
+		return value.map(_whole)
+	if value is Dictionary:
+		var out := {}
+		for key: Variant in value:
+			out[key] = _whole(value[key])
+		return out
+	return value
 
 
 static func _list(v: Vector3) -> Array:

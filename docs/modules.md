@@ -21,8 +21,8 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 | `weapons` | `game.js`, `arsenal.*`, `ballistics.js`, `scope.js`, `attachments.js`, `devices.js`, `inventory.js`, `wheel.js`, `grenades.js`, `throwView.js` | The guns of the own player, bullets, rockets, C4, grenades, armor. |
 | `vehicles` | `vehicles.js`, `drive.js`, `dent.js`, `dash.js`, `btr.js`, `btrGuns.js`, `tracks.js` | Moskvich and BTR-80. |
 | `garages` | `garages.js` | The gates and the life of the garages. |
-| `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege. |
-| `people` | `quests.js`, `shops.js` | People, talks, quests, dealers. |
+| `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
+| `people` | `quests.js`, `shops.js`, `shopView.js` | People, talks, quests, dealers; see below. |
 | `hud` | `hud.js`, `glyphs.js`, `siegeHud.js` | `note(parts)`, `feed(parts)`, `hint(action, parts, text)`; more below. |
 | `map` | `worldMap.js`, `mapWorker.js`, `signs.js`, HUD places of `main.js` | `place_of(at) -> String`, `address_of(house, seen) -> String`, `indoors(at) -> bool`, `show_map(on)`, `open`, `world_shown`. |
 | `menu` | `menu.js`, `start.js`, `binds.js`, `i18n.js`, `lang/` | Entry, options, keys, languages. `text(key, params) -> String`; more below. |
@@ -45,6 +45,26 @@ Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 de
   cannot see which light it has. So `light_specular` is 1 for a light with a shadow and 0.5 for a light without one.
 - Models of other modules get their materials from `Lit.from(material)`: the lamps of the rooms, the fog and the sky of the game.
 - A shader of a module ends with `ENV_OUTPUT(at, color, rough, metal, sky, lamp)`; its colours are linear.
+
+## The siege and the people
+
+- **`zombies`**, for the weapons: `hit(from, to) -> {id, part, position, dist}`, `shot(target, way, gun) -> [id, part]` (the wound at once; the answer
+  is `land.z` for the server), `blast(at, radius, own)` (throws the bodies of those who die of it). For the vehicles: `car_bodies() -> [{id, feet, velocity,
+  crouched}]`; a car that hits one sends `zrun`. For the HUD: `state` (the last event `siege`), `raid`, `bosses() -> [{name, hp, max}]`, `kills`, `heads`,
+  signal `siege_changed(state)`; the module calls `hud.siege.show_state`, `show_bosses`, `show_raid`, `hud.title`, `hud.hit`. For the menu: `siege_can()
+  -> "start" | "stop" | ""`, `siege(on)`. For the quests: `lurkers()` (who hides). `set_shadows(on)`, `stats()`. `ZombieKinds.killer(w)` = the text key of
+  what killed a player.
+- **Bodies** (`horde.gd`): all bodies of one look at one level are one MultiMesh. A body is a row of the texture `state`
+  (`skin.gdshaderinc`): the frames of two clips, the swing after a hit, the lost parts, the wounds, the moves of a dead body.
+  The clips are a texture of bone matrices (`web/src/zombieRig.js`, `Files.RIG`). There are no skeletons and no animation nodes.
+- **Ways** (`way_finder.gd`): the worker `waysWorker.js` searches. It gets each `CollisionShape3D` of layer 1 round the player by itself,
+  also those that come later; a new shape on the same node or a new layer counts as a change, so no module must tell of a hole or a tile. A
+  door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
+- **`people`**: `usable(from, to)` gives key E for a quest, a crate, a person or a dealer before the doors. `talking()`: the keys 1 to 3 and Enter
+  belong to the talk. `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server, `stats()`. The rules of the shop are static functions
+  of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
+  and `give_back`.
+- `kalkune.debug({"call": [module, function, arguments]})` calls a function of a module, only with a server on this computer.
 
 ## The menu, the HUD and the sounds for the other modules
 

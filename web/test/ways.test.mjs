@@ -1,0 +1,82 @@
+// The ways of the zombies on the real site against those of the old game (tools/old_ways.mjs).
+import { expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { createWays } from '../src/ways/index.js';
+import old from './fixtures/ways.json';
+import { siteWorld } from './siteWorld.mjs';
+
+const DIR = new URL('../../models/', import.meta.url).pathname;
+const base64 = (f) => Buffer.from(f.buffer, f.byteOffset, f.byteLength).toString('base64');
+const matrix = ([x, y, z, w]) => [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)];
+
+/** Walks from `p` as a zombie of the game: along the points of each answer. */
+function walk(ways, player, p) {
+  let [x, y, z] = p, first = null, lost = 0;
+  const doors = [];
+  for (let n = 0; n < 200; n++) {
+    const a = new Float32Array(ways.ask({ op: 'ways', p: player, z: [7, x, y, z] }));
+    if (!a[1]) return first === null ? null : { left: first, doors, end: [x, y, z], lost: ++lost };
+    first ??= a[6];
+    for (let i = 0; i < a[1]; i++) {
+      const [px, py, pz, door, left] = a.subarray(2 + 5 * i, 7 + 5 * i);
+      if (door >= 0 && doors.at(-1) !== door) doors.push(door);
+      [x, y, z] = [px, py, pz];
+      if (left < 0.3 || (i === a[1] - 1 && a[1] < 12)) return { left: first, doors, end: [x, y, z] };
+    }
+  }
+  return { left: first, doors, end: [x, y, z], stuck: true };
+}
+
+test.skipIf(!existsSync(`${DIR}k16.glb`))('the ways on the site are those of the old game', async () => {
+  const { bodies, doors, samples } = await siteWorld(DIR), ways = createWays();
+  ways.ask({ op: 'world', add: bodies.map((f, i) => [i, base64(f)]), doors: doors.map((d) => [d.id, matrix(d.quat), d.at, d.box[0], d.box[1]]) });
+  let found = 0;
+  for (const [s, { player, from }] of samples.entries()) {
+    ways.ask({ op: 'ways', p: player, z: [] });
+    const began = performance.now();
+    while (ways.work(1000));
+    console.log(`player ${s}: ${ways.stats().places} places in ${Math.round(performance.now() - began)} ms`);
+    from.forEach((p, i) => {
+      const now = walk(ways, player, p), was = old[s][i];
+      if (was?.left > 53) return;      // the search ends at 55 m
+      expect({ s, i, found: now !== null }).toEqual({ s, i, found: was !== null });
+      if (!was) return;
+      found++;
+      expect(now.stuck ?? now.lost).toBeUndefined();
+      // the push out of a wall depends on the order of the triangles: some places stand some cm elsewhere
+      expect(Math.abs(now.left - was.left)).toBeLessThan(1.3);
+      // the old zombie looked for the leaf only when he stood at it, so his list can miss one
+      expect(now.doors).toEqual(expect.arrayContaining(was.doors));
+      expect(Math.hypot(...now.end.map((v, c) => v - was.end[c]))).toBeLessThan(1.6);
+    });
+  }
+  expect(found).toBeGreaterThan(40);
+}, 60000);
+
+test('a new wall closes the way, the hole in it opens it again', () => {
+  const ways = createWays(), quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
+  const ground = new Float32Array(quad([-20, 0, -20], [20, 0, -20], [20, 0, 20], [-20, 0, 20]));
+  const wall = (x0, x1) => quad([x0, 0, 3], [x1, 0, 3], [x1, 3, 3], [x0, 3, 3]);
+  const ask = () => { ways.ask({ op: 'ways', p: [0, 0, 0], z: [] }); while (ways.work(1000)); return new Float32Array(ways.ask({ op: 'ways', p: [0, 0, 0], z: [1, 0.2, 0, 6] })); };
+  ways.ask({ op: 'world', add: [['ground', base64(ground)]] });
+  expect(ask()[1]).toBeGreaterThan(5);
+  ways.ask({ op: 'world', add: [['wall', base64(new Float32Array(wall(-20, 20)))]] });
+  expect(ask()[1]).toBe(0);
+  ways.ask({ op: 'world', add: [['wall', base64(new Float32Array([...wall(-20, 6), ...wall(8, 20)]))]] });
+  const way = ask();
+  expect(way[1]).toBe(12);
+  expect(way[6]).toBeGreaterThan(14);
+  expect(way[2]).toBeGreaterThan(0.2);
+});
+
+test('the door on the way has its number, whatever its state', () => {
+  const ways = createWays(), quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
+  const wall = (x0, x1) => quad([x0, 0, 3], [x1, 0, 3], [x1, 3, 3], [x0, 3, 3]);
+  ways.ask({ op: 'world', add: [['all', base64(new Float32Array([...quad([-9, 0, -9], [9, 0, -9], [9, 0, 9], [-9, 0, 9]), ...wall(-9, 0), ...wall(1, 9)]))]],
+    doors: [[42, [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 3], [0, 0, -0.05], [1, 2, 0.05]]], turn: [[42, 1.5, 1.5, false]] });
+  ways.ask({ op: 'ways', p: [0.5, 0, 0], z: [] });
+  while (ways.work(1000));
+  const a = new Float32Array(ways.ask({ op: 'ways', p: [0.5, 0, 0], z: [1, 0.5, 0, 5] })), seen = [];
+  for (let i = 0; i < a[1]; i++) seen.push(a[5 + 5 * i]);
+  expect(seen).toContain(42);
+});

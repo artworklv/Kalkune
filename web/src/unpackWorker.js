@@ -7,6 +7,7 @@ import { buildPlants } from './plants.js';
 import { createDestruction } from './destruction/index.js';
 import { buildSite } from './site.js';
 import { unpackGlb } from './unpackGlb.js';
+import { buildRig } from './zombieRig.js';
 import { weatherNoise } from './weatherNoise.js';
 
 const get = async (url) => {
@@ -34,6 +35,7 @@ let destruction = null;
 const MAKE = {
   flat: async (url) => flattenGlb(await buffer(url)),
   scene: async (url) => unpackGlb(await buffer(url)),
+  rig: async (url) => buildRig(await buffer(url)),
   raw: buffer,
   noise: async () => weatherNoise(),
   lamps: async (url) => buildLamps(await (await get(`${url}/k16_meta.json`)).json(), await (await get(`${url}/kvartal.json`)).json()),

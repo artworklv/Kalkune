@@ -1044,6 +1044,10 @@ func capsule(p: Dictionary) -> PackedVector3Array:
 	return PackedVector3Array([a, b])
 
 
+func joint(bone: String) -> Vector3:
+	return bone_world(bone).origin
+
+
 ## The nearest capsule on the ray: {part, position, dist} or {}.
 func raycast(from: Vector3, way: Vector3, far: float) -> Dictionary:
 	if not alive:
