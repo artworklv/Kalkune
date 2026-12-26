@@ -1,6 +1,6 @@
 # The foundation of the port to Godot
 
-Date: 2026-12-26.
+Date: 2026-12-26. Pull request: [#1](https://github.com/edgarMeinart/Kalkune/pull/1).
 
 ## What changes
 
@@ -30,4 +30,5 @@ There is no player, no game server and no light of the game yet.
 
 - 14 199 draw calls and 1 frame per second at 1280 × 720: each mesh is a node. The next step joins them by material.
 - The light is a placeholder: the facade is too dark.
+- GitHub Pages needs a public repository on the plan of the owner: the repository is public, as the old one.
 - `index.wasm` of the engine has 39.5 MB before the compression of the host.
