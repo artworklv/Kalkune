@@ -14,6 +14,7 @@ var _usable := {}      # the switch, panel, meter or curtain in front of the eye
 
 func _ready() -> void:
 	var began := Time.get_ticks_msec()
+	get_tree().root.disable_3d = true      # each frame with half of the world costs its shaders
 	hint.text = "…"
 	for how: String in [Files.NOISE, Files.LAMPS, Files.CURTAINS, Files.PLANTS]:      # the workers begin while the site is built
 		Files.begin.call_deferred("models", how)
@@ -47,6 +48,7 @@ func _ready() -> void:
 		var from := Time.get_ticks_msec()
 		await node.setup(world)
 		print("%s: %d ms" % [title, Time.get_ticks_msec() - from])
+	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
 	world.built.emit()
 	hint.text = ""
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))

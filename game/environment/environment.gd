@@ -136,6 +136,58 @@ func setup(world: World) -> void:
 		_dress_site()
 	refresh(0.0)
 	set_graphics(graphics)
+	world.built.connect(warm_up)
+
+
+## The browser compiles a shader when something is drawn with it for the first time, and again for each kind of light on it: the
+## picture stood still for seconds at the first lamp of the evening. So one mesh of each shader is drawn now, with a lamp.
+func warm_up() -> void:
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var lamp := OmniLight3D.new()
+	lamp.shadow_enabled = true
+	lamp.light_energy = 0.0001
+	lamp.omni_range = 30.0
+	lamp.position.y = -500.0                  # its shadow has only the probes in it
+	lamp.light_specular = 1.0
+	add_child(lamp)
+	var plain := lamp.duplicate()             # a flash without a shadow
+	plain.shadow_enabled = false
+	add_child(plain)
+	var seen := {}
+	var probes: Array[Node] = [lamp, plain]
+	for node: GeometryInstance3D in _world.find_children("*", "GeometryInstance3D", true, false):
+		var mesh: Mesh = node.mesh if node is MeshInstance3D else node.multimesh.mesh if node is MultiMeshInstance3D and node.multimesh else null
+		if mesh == null or mesh.get_surface_count() == 0:
+			continue
+		var material: Material = node.material_override if node.material_override else node.get_active_material(0) if node is MeshInstance3D else mesh.surface_get_material(0)
+		var key := [material.shader if material is ShaderMaterial else material, node is MultiMeshInstance3D]
+		if material == null or seen.has(key):
+			continue
+		seen[key] = true
+		var probe: GeometryInstance3D = MeshInstance3D.new() if node is MeshInstance3D else MultiMeshInstance3D.new()
+		if node is MeshInstance3D:
+			probe.mesh = mesh
+		else:
+			var one := MultiMesh.new()
+			one.transform_format = MultiMesh.TRANSFORM_3D
+			one.use_colors = node.multimesh.use_colors
+			one.use_custom_data = node.multimesh.use_custom_data
+			one.mesh = mesh
+			one.instance_count = 1
+			one.custom_aabb = AABB(Vector3.ONE * -1e4, Vector3.ONE * 2e4)
+			probe.multimesh = one
+		probe.material_override = node.material_override
+		probe.extra_cull_margin = 16384.0
+		probe.layers = node.layers
+		probe.position.y = -500.0              # under the ground: no pixel of it
+		add_child(probe)
+		probes.append(probe)
+		if probes.size() % 4 == 0:             # some in each frame: the page has to answer
+			await get_tree().process_frame
+	for i in 3:
+		await get_tree().process_frame
+	for probe in probes:
+		probe.queue_free()
 
 
 # ---------------------------------------------------------------- the clock and the weather
@@ -365,12 +417,13 @@ func _build_view() -> void:
 	view = SubViewport.new()
 	view.name = "View"
 	view.use_hdr_2d = true
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED      # warm_up starts it: nothing is drawn while the game loads
 	view.handle_input_locally = false
 	view.gui_disable_input = true
 	view.positional_shadow_atlas_size = 2048
-	view.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4      # the 3 lamps with shadows
-	view.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
+	view.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1      # a quarter for each of the 3 lamps with shadows
+	view.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1
+	view.positional_shadow_atlas_quad_2 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1
 	view.size = Vector2i(16, 16)
 	add_child(view)
 	var layer := CanvasLayer.new()
