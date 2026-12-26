@@ -157,18 +157,19 @@ func warm_up() -> void:
 	var seen := {}
 	var probes: Array[Node] = [lamp, plain]
 	for node: GeometryInstance3D in _world.find_children("*", "GeometryInstance3D", true, false):
-		var mesh: Mesh = node.mesh if node is MeshInstance3D else node.multimesh.mesh if node is MultiMeshInstance3D and node.multimesh else null
+		var many := node is MultiMeshInstance3D
+		var mesh: Mesh = node.mesh if node is MeshInstance3D else node.multimesh.mesh if many and node.multimesh else null
 		if mesh == null or mesh.get_surface_count() == 0:
 			continue
-		var material: Material = node.material_override if node.material_override else node.get_active_material(0) if node is MeshInstance3D else mesh.surface_get_material(0)
-		var key := [material.shader if material is ShaderMaterial else material, node is MultiMeshInstance3D]
+		var material: Material = mesh.surface_get_material(0) if many else (node as MeshInstance3D).get_active_material(0)
+		if node.material_override:
+			material = node.material_override
+		var key := [material.shader if material is ShaderMaterial else material, many]
 		if material == null or seen.has(key):
 			continue
 		seen[key] = true
-		var probe: GeometryInstance3D = MeshInstance3D.new() if node is MeshInstance3D else MultiMeshInstance3D.new()
-		if node is MeshInstance3D:
-			probe.mesh = mesh
-		else:
+		var probe: GeometryInstance3D
+		if many:
 			var one := MultiMesh.new()
 			one.transform_format = MultiMesh.TRANSFORM_3D
 			one.use_colors = node.multimesh.use_colors
@@ -176,14 +177,20 @@ func warm_up() -> void:
 			one.mesh = mesh
 			one.instance_count = 1
 			one.custom_aabb = AABB(Vector3.ONE * -1e4, Vector3.ONE * 2e4)
+			probe = MultiMeshInstance3D.new()
 			probe.multimesh = one
+		else:
+			probe = MeshInstance3D.new()
+			probe.mesh = mesh
 		probe.material_override = node.material_override
 		probe.extra_cull_margin = 16384.0
 		probe.layers = node.layers
 		probe.position.y = -500.0              # under the ground: no pixel of it
-		add_child(probe)
 		probes.append(probe)
-		if probes.size() % 4 == 0:             # some in each frame: the page has to answer
+	# the list is complete before the first frame: other modules remove their nodes in these frames
+	for i in range(2, probes.size()):
+		add_child(probes[i])
+		if i % 4 == 0:                         # some in each frame: the page has to answer
 			await get_tree().process_frame
 	for i in 3:
 		await get_tree().process_frame
