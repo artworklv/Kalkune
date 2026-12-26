@@ -87,7 +87,7 @@ func _build(s: Shop) -> void:
 		var place := _model.transform(n)
 		if n.has("mesh"):
 			var m := MeshInstance3D.new()
-			m.mesh = _model.mesh(int(n.mesh))
+			m.mesh = QuestThings.lit(_model.mesh(int(n.mesh)))
 			m.transform = place
 			tent.add_child(m)
 		elif n.name == "shop_dealer":

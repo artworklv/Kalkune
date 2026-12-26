@@ -1,7 +1,7 @@
 shader_type spatial;
+render_mode specular_occlusion_disabled;
 // The end of a torn limb: INSTANCE_CUSTOM = the row of the body, the number of the cut, the radius.
-#include "res://world/lamplight.gdshaderinc"
-#include "res://world/weather.gdshaderinc"
+#include "res://zombies/light.gdshaderinc"
 #include "res://zombies/skin.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -24,12 +24,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 color = texture(albedo_map, UV).rgb;
 	vec4 orm = texture(orm_map, UV);
-	float roughness = orm.g;
-	weather(game_at, game_normal, color, roughness);
-	ALBEDO = color;
-	ROUGHNESS = roughness;
-	METALLIC = orm.b;
-	EMISSION = lamplight(game_at, game_normal, color);
+	vec3 color = PAINT(texture(albedo_map, UV).rgb), shine = vec3(0.0);
+	float roughness = orm.g, metallic = orm.b;
+#include "res://zombies/lit.gdshaderinc"
 }

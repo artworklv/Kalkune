@@ -1,8 +1,7 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_occlusion_disabled;
 // A zombie of the MultiMesh of its look: INSTANCE_CUSTOM.x = its row of `state`.
-#include "res://world/lamplight.gdshaderinc"
-#include "res://world/weather.gdshaderinc"
+#include "res://zombies/light.gdshaderinc"
 #include "res://zombies/skin.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -39,6 +38,7 @@ void fragment() {
 	vec4 texel = texture(albedo_map, UV);
 	if (texel.a < cutoff) discard;
 	vec4 orm = texture(orm_map, UV);
+	vec3 color = PAINT(texel.rgb);
 	float roughness = orm.g, metallic = orm.b, wet = 0.0;
 	for (int i = 0; i < 8; i++) {
 		vec4 wound = texelFetch(state, ivec2(4 + i, body_row), 0);
@@ -49,14 +49,11 @@ void fragment() {
 		// the blood runs down
 		r = min(r, max(abs(d.x) * 5.0 / wound.w, max(d.y, -d.y / 4.0) / wound.w));
 		float s = 1.0 - smoothstep(0.55, 1.0, r);
-		texel.rgb = mix(texel.rgb, r < 0.3 ? vec3(0.012, 0.001, 0.001) : vec3(0.09, 0.006, 0.004), s);
+		color = mix(color, r < 0.3 ? vec3(0.012, 0.001, 0.001) : vec3(0.09, 0.006, 0.004), s);
 		wet = max(wet, s);
 	}
 	roughness = mix(roughness, 0.22, wet);
-	weather(game_at, game_normal, texel.rgb, roughness);
-	ALBEDO = texel.rgb;
-	ROUGHNESS = roughness;
-	METALLIC = metallic;
-	EMISSION = lamplight(game_at, game_normal, texel.rgb) + texture(glow_map, UV).rgb * glow;
-	NORMAL_MAP = texture(normal_map, UV).rgb;
+	vec3 shine = PAINT(texture(glow_map, UV).rgb) * glow;
+#define GRAIN texture(normal_map, UV).rgb
+#include "res://zombies/lit.gdshaderinc"
 }

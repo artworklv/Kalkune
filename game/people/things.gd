@@ -23,13 +23,24 @@ func load_models() -> void:
 	_charge = Glb.open(await Files.fetch("models/c4.glb", Files.FLAT))
 
 
+## The mesh of a model file with the light of the module `environment`.
+static func lit(mesh: ArrayMesh) -> ArrayMesh:
+	const LIT := "res://environment/lit.gd"
+	if ResourceLoader.exists(LIT):
+		for s in mesh.get_surface_count():
+			var from := mesh.surface_get_material(s)
+			if from is BaseMaterial3D:
+				mesh.surface_set_material(s, load(LIT).from(from))
+	return mesh
+
+
 func _material(title: String) -> Material:
 	if not _materials.has(title):
 		var c: Array = COLORS[title]
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://people/plain.gdshader")
 		var color := Color.hex((c[0] << 8) | 0xff)
-		m.set_shader_parameter("color", color)
+		m.set_shader_parameter("tone", color)
 		m.set_shader_parameter("rough", c[1])
 		m.set_shader_parameter("metal", c[2])
 		m.set_shader_parameter("glow", 1.0 if title == "red" else 0.0)
@@ -79,7 +90,7 @@ func make(kind: String) -> Node3D:
 func _bomb(g: Node3D) -> void:
 	if _charge:
 		var n := MeshInstance3D.new()
-		n.mesh = _charge.mesh(int(_charge.nodes[0].mesh))
+		n.mesh = lit(_charge.mesh(int(_charge.nodes[0].mesh)))
 		n.scale = Vector3.ONE * 2.2
 		g.add_child(n)
 	else:

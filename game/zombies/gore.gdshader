@@ -1,8 +1,7 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_occlusion_disabled;
 // A torn part that flies or lies.
-#include "res://world/lamplight.gdshaderinc"
-#include "res://world/weather.gdshaderinc"
+#include "res://zombies/light.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -20,12 +19,8 @@ void fragment() {
 	vec4 texel = texture(albedo_map, UV);
 	if (texel.a < 0.5) discard;
 	vec4 orm = texture(orm_map, UV);
-	vec3 color = texel.rgb;
-	float roughness = orm.g;
-	weather(game_at, game_normal, color, roughness);
-	ALBEDO = color;
-	ROUGHNESS = roughness;
-	METALLIC = orm.b;
-	EMISSION = lamplight(game_at, game_normal, color);
-	NORMAL_MAP = texture(normal_map, UV).rgb;
+	vec3 color = PAINT(texel.rgb), shine = vec3(0.0);
+	float roughness = orm.g, metallic = orm.b;
+#define GRAIN texture(normal_map, UV).rgb
+#include "res://zombies/lit.gdshaderinc"
 }
