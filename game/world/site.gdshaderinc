@@ -1,4 +1,8 @@
 // The materials of the buildings. PART: the leaves of the doors and the panes; CUSTOM0 = [door + 1, lid, pane + 1].
+#include "res://world/holes.gdshaderinc"
+#include "res://world/lamplight.gdshaderinc"
+#include "res://world/weather.gdshaderinc"
+
 uniform sampler2D albedo_map : source_color, SAMPLING;
 uniform sampler2D orm_map : SAMPLING;
 uniform sampler2D normal_map : hint_normal, SAMPLING;
@@ -13,6 +17,9 @@ uniform float cutoff = 0.5;
 uniform sampler2D parts : filter_nearest, repeat_disable;
 #endif
 
+varying vec3 game_at;
+varying vec3 game_normal;
+
 void vertex() {
 #ifdef PART
 	int door = int(CUSTOM0.x + 0.5) - 1, pane = int(CUSTOM0.z + 0.5) - 1;
@@ -26,16 +33,24 @@ void vertex() {
 	}
 	if (pane >= 0 && texelFetch(parts, ivec2(pane, 2), 0).x > 0.5) VERTEX = vec3(0.0);
 #endif
+	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	game_normal = mat3(MODEL_MATRIX) * NORMAL;
 }
 
 void fragment() {
+	float soot = 1.0;
+	if (holed(game_at, game_normal, -1.0, soot)) discard;
 	vec4 texel = texture(albedo_map, UV) * albedo;
 #ifdef VERTEX_COLOR
 	texel.rgb *= COLOR.rgb;
 #endif
-	ALBEDO = texel.rgb;
 	vec4 orm = texture(orm_map, UV);
-	ROUGHNESS = orm.g * rough;
+	float roughness = orm.g * rough;
+	texel.rgb *= soot;
+	weather(game_at, game_normal, texel.rgb, roughness);
+	ALBEDO = texel.rgb;
+	EMISSION = lamplight(game_at, game_normal, texel.rgb);
+	ROUGHNESS = roughness;
 	METALLIC = orm.b * metal;
 #ifdef HAS_NORMAL
 	NORMAL_MAP = texture(normal_map, UV).rgb;

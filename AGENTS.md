@@ -12,6 +12,7 @@ This file uses Simplified Technical English (ASD-STE100 style). Make each change
 | --- | --- |
 | Section 5 | The requirements of the owner, word for word from the old game. They apply here. |
 | `docs/original-agents.md` | The `AGENTS.md` of the old game at commit `d2011e0c`: glossary, build decisions, directions, levels, protocol notes. Read the section of a subject before you port it. "Section 2x" in the requirements is a section of that file. |
+| `docs/modules.md` | The modules of the game and what each one gives to the others. |
 | `docs/parity.md` | Each requirement and mechanic with its state and its proof. A line is done only with a proof from the web build. |
 | `kalkune-16` | The old code (`web/src/`), the Blender scripts and the source data. The models are made there. |
 | `kalkune-16-server` | The game server (Rust). It stays; the port speaks its protocol. |
