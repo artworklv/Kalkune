@@ -149,7 +149,7 @@ func setup(game: World) -> void:
 	_load_gear()
 	var page := CanvasLayer.new()
 	page.name = "Pages"
-	page.layer = 5
+	page.layer = 15           # over the HUD, under the map and the menu
 	add_child(page)
 	wheel = WeaponWheel.new(self)
 	inventory = Inventory.new(self)
@@ -413,7 +413,7 @@ func _reset() -> void:
 
 
 ## The connection is gone.
-func _leave() -> void:
+func _leave(_reason := "") -> void:
 	_welcomed = false
 	if local:
 		return
