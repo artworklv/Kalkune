@@ -175,6 +175,16 @@ func test_way_into_the_house() -> bool:
 		return z.position.distance_to(_world.player.position) < 1.5)
 	t.check(z.position.distance_to(_world.player.position) < 1.6, "the runner reaches the player in the house: at %s after %.1f s, mode %d, way %d" % [z.position, s, z.mode, z.way.size() / 5])
 	t.check(beats[0], "it beats on the closed door")
+	for door in _world.site.doors:
+		if door.target == 0.0 and not door.hatch and door.closed.origin.distance_to(_world.player.position) < 8.0:
+			var middle := door.closed * door.box.get_center()
+			var across := (door.closed.basis * (Vector3.BACK if door.box.size.z < door.box.size.x else Vector3.RIGHT)).normalized()
+			var pushed := _add(0, Vector3(middle.x, _world.player.position.y, middle.z) - across * 0.45, {"v": 7.0})
+			pushed.velocity = across * 6.0
+			for i in 10:
+				_zombies.brain._move(pushed, 0.033)
+			t.check((pushed.position - middle).dot(across) < 0.0, "a push does not bring a body through the closed door %d" % door.index)
+			break
 	t.check(_net.parts.any(func(p: Array) -> bool: return p[0] == "door"), "the door gives way for all players: %s" % [_net.parts])
 	t.check(absf(z.position.y - _world.player.position.y) < 0.8, "it stands on the floor of the player: %.2f" % z.position.y)
 	return true

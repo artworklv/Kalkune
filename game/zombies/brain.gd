@@ -333,7 +333,9 @@ func _move(z: Zombie, h: float) -> void:
 		if push.length_squared() < 1e-8:
 			break
 		p += push.limit_length(0.4)
-	z.position = p
+	# the way stops them at a closed door, but the crowd behind can push one through it
+	if not _door_between(z.position, p):
+		z.position = p
 	_fall(z, h)
 
 
