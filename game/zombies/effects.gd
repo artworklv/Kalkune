@@ -84,6 +84,3 @@ func water_over(at: Vector3) -> float:
 	return deep
 
 
-## The text `key` in the language of the player.
-func text(key: String, params := {}) -> String:
-	return Texts.text(world, key, params)

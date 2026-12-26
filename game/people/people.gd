@@ -72,9 +72,6 @@ func _sound(title: String, at: Variant = null) -> void:
 		audio.play(title, at)
 
 
-func _text(key: String, params := {}) -> String:
-	return Texts.text(_world, key, params)
-
 
 func _note(parts: Array) -> void:
 	var hud := _world.module(&"hud")
@@ -150,17 +147,17 @@ func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 	var feet := _world.player.position
 	var u := quests.usable(feet, _me(), _player_at)
 	if u:
-		var text := _text(u.text)
+		var text := I18n.text(u.text)
 		if _hold_for == u.key and _hold > 0.0:
 			text += " %d%%" % roundi(100.0 * _hold / u.hold)
 		return {"dist": 0.0, "parts": [text], "text": text, "use": _press.bind(u)}
 	var person := _near_person()
 	if person:
-		var text := _text("talk.start", {"name": person.name})
+		var text := I18n.text("talk.start", {"name": person.name})
 		return {"dist": 0.0, "parts": [&"person", text], "text": text, "use": start_talk.bind(person.id)}
 	var s := shops.at(feet)
 	if s and Shops.faces(s, _world.player.camera.global_position, _world.player.yaw):
-		return {"dist": 0.0, "parts": [&"shop"], "text": _text("shop.hint", {"name": Texts.named(_world, s.name)}), "use": open_shop.bind(s)}
+		return {"dist": 0.0, "parts": [&"shop"], "text": I18n.text("shop.hint", {"name": I18n.named(s.name)}), "use": open_shop.bind(s)}
 	return {}
 
 
@@ -275,7 +272,7 @@ func _carries(q: Quests.Quest) -> String:
 	if carrier == 0:
 		return ""
 	var players := _world.module(&"players")
-	return _text("quest.you") if carrier == _me() else _text("quest.other", {"name": players.name_of(carrier) if players else str(carrier)})
+	return I18n.text("quest.you") if carrier == _me() else I18n.text("quest.other", {"name": players.name_of(carrier) if players else str(carrier)})
 
 
 func _on_changed(q: Quests.Quest) -> void:
@@ -412,7 +409,7 @@ func _on_event(ev: Dictionary) -> void:
 			var p: Person = persons.get(int(ev.npc)) if ev.get("npc") != null else null
 			var radio: bool = ev.get("radio", false)
 			if radio or p == null or p.position.distance_to(_view.eye) < HEAR:
-				page.show_line(p.name if p else _text("radio"), str(ev.text), radio)
+				page.show_line(p.name if p else I18n.text("radio"), str(ev.text), radio)
 				_sound("light_click" if radio else "cloth", null if radio or p == null else p.position)
 		"news":
 			if ev.get("items"):
@@ -426,12 +423,12 @@ func _on_event(ev: Dictionary) -> void:
 				quests.crates.erase(id)
 				things.take("c%d" % id)
 			if ev.get("by") != null and int(ev.by) == _me():
-				_note([&"vest", &"check", _text("crate.taken")])
+				_note([&"vest", &"check", I18n.text("crate.taken")])
 		"reveal":
 			_reveal = ev.left
-			_note([&"eye", PeopleUi.clock(ev.left), _text("reveal")])
+			_note([&"eye", PeopleUi.clock(ev.left), I18n.text("reveal")])
 		"fury":
-			_note([&"fire", PeopleUi.clock(ev.left), _text("fury")])
+			_note([&"fire", PeopleUi.clock(ev.left), I18n.text("fury")])
 		"purse":
 			_on_purse(ev)
 		"nobuy":

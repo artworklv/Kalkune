@@ -75,9 +75,6 @@ func _dock(n: Control, at: Vector2, from: Vector2, to: Vector2) -> void:
 	_view.add_child(n)
 
 
-func _text(key: String, params := {}) -> String:
-	return Texts.text(world, key, params)
-
 
 # ---------------------------------------------------------------- the talk
 
@@ -102,14 +99,14 @@ func draw_talk(who: String, role: String) -> void:
 	box.add_child(_line)
 	for i: int in talk.choices.size():
 		var row := PeopleUi.row()
-		row.add_child(PeopleUi.keycap(str(i + 1), 24))
+		row.add_child(Glyphs.keycap(str(i + 1), 24))
 		row.add_child(PeopleUi.lines(str(talk.choices[i]), 27, 770.0))
 		box.add_child(row)
 	_input.visible = false
-	_input.placeholder_text = _text("talk.input")
+	_input.placeholder_text = I18n.text("talk.input")
 	_hold_input(box)
 	var n: int = talk.choices.size()
-	var foot := PeopleUi.lines("%s · %s" % [_text("talk.keys", {"a": "1–%d" % n if n else "1", "e": PeopleUi.key_of(world, &"use")}), _text("talk.ai")], SMALL, 836.0)
+	var foot := PeopleUi.lines("%s · %s" % [I18n.text("talk.keys", {"a": "1–%d" % n if n else "1", "e": Binds.action_label(&"use")}), I18n.text("talk.ai")], SMALL, 836.0)
 	foot.modulate.a = 0.75
 	box.add_child(foot)
 	_talk = PeopleUi.panel(PeopleUi.plate(PeopleUi.DARK, PeopleUi.CREAM, SIDE_TOP, 5, Vector4(32, 24, 32, 24)), box)
@@ -177,10 +174,10 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 	var edge := PeopleUi.BRASS if event else PeopleUi.CREAM
 	if q.over > 0.0:
 		edge = PeopleUi.GREEN if q.ok else PeopleUi.RED
-		box.add_child(PeopleUi.lines("%s: %s" % [_text("quest.done" if q.ok else "quest.failed"), q.data.title], 28, 409.0, PeopleUi.TEXT, true))
+		box.add_child(PeopleUi.lines("%s: %s" % [I18n.text("quest.done" if q.ok else "quest.failed"), q.data.title], 28, 409.0, PeopleUi.TEXT, true))
 		box.add_child(PeopleUi.lines(q.end_text, 24, 409.0, PeopleUi.TEXT, true))
 		if q.reward:
-			box.add_child(PeopleUi.lines(_text("quest.reward", {"r": q.reward}), SMALL, 409.0, PeopleUi.TEXT, true))
+			box.add_child(PeopleUi.lines(I18n.text("quest.reward", {"r": q.reward}), SMALL, 409.0, PeopleUi.TEXT, true))
 	else:
 		var s := q.step
 		var head := PeopleUi.row()
@@ -198,7 +195,7 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 		if carries:
 			more.append(carries)
 		if event and not mine:
-			more.append(_text("quest.join", {"key": "J"}))
+			more.append(I18n.text("quest.join", {"key": "J"}))
 		if more:
 			box.add_child(PeopleUi.lines(" · ".join(more), SMALL, 409.0, PeopleUi.TEXT, true))
 	var card := PeopleUi.panel(PeopleUi.plate(Color.TRANSPARENT, edge), box)
@@ -235,11 +232,11 @@ func draw_vote(q: Quests.Quest) -> void:
 	box.add_child(PeopleUi.lines(str(q.step.text), 24, 412.0))
 	for i: int in q.step.options.size():
 		var row := PeopleUi.row()
-		row.add_child(PeopleUi.keycap(str(7 + i), 22))
+		row.add_child(Glyphs.keycap(str(7 + i), 22))
 		row.add_child(PeopleUi.lines(str(q.step.options[i]), 24, 350.0, PeopleUi.BRASS if q.voted == i else PeopleUi.TEXT))
 		box.add_child(row)
 	var s := q.step
-	box.add_child(PeopleUi.label(_text("quest.votes", {"n": "%d / %d" % [int(s.have) if s.get("have") != null else 0, int(s.need) if s.get("need") != null else 1]}), SMALL))
+	box.add_child(PeopleUi.label(I18n.text("quest.votes", {"n": "%d / %d" % [int(s.have) if s.get("have") != null else 0, int(s.need) if s.get("need") != null else 1]}), SMALL))
 	_vote = PeopleUi.panel(PeopleUi.plate(Color(PeopleUi.DARK, 0.85), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(24, 20, 24, 20)), box)
 	_dock(_vote, Vector2(1.0, 0.46), Vector2(-520, 0), Vector2(-60, 0))
 
@@ -311,7 +308,7 @@ func _draw_marks() -> void:
 		_marks.draw_rect(Rect2(-9, -9, 18, 18), PeopleUi.INK)
 		_marks.draw_rect(Rect2(-7, -7, 14, 14), PeopleUi.CREAM if at[1] else m[1])
 		_marks.draw_set_transform(at[0])
-		var text := _text("dist", {"n": m[2]})
+		var text := I18n.text("dist", {"n": m[2]})
 		_marks.draw_string_outline(font, Vector2(-60, 30), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, 5, Color(0, 0, 0, 0.8))
 		_marks.draw_string(font, Vector2(-60, 30), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PeopleUi.TEXT)
 	_marks.draw_set_transform(Vector2.ZERO)

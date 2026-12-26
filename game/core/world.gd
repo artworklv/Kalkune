@@ -9,6 +9,7 @@ var meta: Dictionary          ## k16_meta.json
 var kv: Dictionary            ## kvartal.json
 var site: Site
 var player: Player
+var floors: Floors            ## the finishes of the floors
 var modules: Dictionary[StringName, Node] = {}
 
 

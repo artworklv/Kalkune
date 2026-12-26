@@ -78,9 +78,6 @@ func _cover(on: bool) -> void:
 					_covered.append(l)
 
 
-func _text(key: String, params := {}) -> String:
-	return Texts.text(world, key, params)
-
 
 func open(s: Shops.Shop) -> void:
 	shop = s
@@ -150,7 +147,7 @@ func _tile(id: String) -> Button:
 	top.add_child(PeopleUi.gun(it.w, 84) if it.w >= 0 else PeopleUi.icon(ICONS[id], 70))
 	box.add_child(top)
 	var foot := PeopleUi.row(8)
-	var title := PeopleUi.label(Texts.named(world, it.name), 22)
+	var title := PeopleUi.label(I18n.named(it.name), 22)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(title)
 	if n >= 0:
@@ -181,7 +178,7 @@ func _click() -> void:
 func _grid(ids: Array[String], columns: int, title: String) -> void:
 	if ids.is_empty():
 		return
-	_goods.add_child(PeopleUi.label(_text(title), 21, 600, Color("c3bfa9")))
+	_goods.add_child(PeopleUi.label(I18n.text(title), 21, 600, Color("c3bfa9")))
 	var grid := GridContainer.new()
 	grid.columns = columns
 	grid.add_theme_constant_override("h_separation", 9)
@@ -196,7 +193,7 @@ func draw() -> void:
 		return
 	PeopleUi.empty(_head)
 	_head.add_child(PeopleUi.icon("shop", 54, PeopleUi.BRASS))
-	var title := PeopleUi.label(Texts.named(world, shop.name), 52, 800)
+	var title := PeopleUi.label(I18n.named(shop.name), 52, 800)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_head.add_child(title)
 	_head.add_child(PeopleUi.label(Shops.price(int(purse.money)), 46, 800, PeopleUi.BRASS))
@@ -209,7 +206,7 @@ func draw() -> void:
 	_draw_card()
 	var foot := _root.find_child("Foot", true, false)
 	PeopleUi.empty(foot)
-	var leave := _button(PeopleUi.label(_text("shop.leave"), 24), PeopleUi.plate(Color(GREEN, 0.8), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(26, 10, 26, 10)), Color(62 / 255.0, 88 / 255.0, 68 / 255.0, 0.8), close)
+	var leave := _button(PeopleUi.label(I18n.text("shop.leave"), 24), PeopleUi.plate(Color(GREEN, 0.8), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(26, 10, 26, 10)), Color(62 / 255.0, 88 / 255.0, 68 / 255.0, 0.8), close)
 	leave.custom_minimum_size = Vector2(150, 50)
 	leave.name = "leave"
 	foot.add_child(leave)
@@ -257,7 +254,7 @@ func _draw_card() -> void:
 	pic.alignment = BoxContainer.ALIGNMENT_CENTER
 	pic.add_child(PeopleUi.gun(it.w, 140, ink) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 128, ink))
 	_card.add_child(pic)
-	_card.add_child(PeopleUi.label(Texts.named(world, it.name), 42, 800, ink))
+	_card.add_child(PeopleUi.label(I18n.named(it.name), 42, 800, ink))
 	if it.w >= 0:
 		var other := rival(it.w)
 		var old := bars(other)
@@ -268,15 +265,15 @@ func _draw_card() -> void:
 		grid.add_theme_constant_override("v_separation", 7)
 		var names := ["stat.dmg", "shop.rate", "stat.ads", "shop.range", "stat.mag"]
 		for i in names.size():
-			grid.add_child(PeopleUi.label(_text(names[i]), 21, 600, ink))
+			grid.add_child(PeopleUi.label(I18n.text(names[i]), 21, 600, ink))
 			grid.add_child(_bar(old[i], new[i]))
 		_card.add_child(grid)
-		_card.add_child(PeopleUi.lines(_text("shop.compare", {"name": Texts.named(world, Guns.list[other].name)}), 20, 440.0, Color("55614f")))
+		_card.add_child(PeopleUi.lines(I18n.text("shop.compare", {"name": I18n.named(Guns.list[other].name)}), 20, 440.0, Color("55614f")))
 	else:
-		_card.add_child(PeopleUi.lines(_text("shop." + picked), 20, 440.0, Color("55614f")))
+		_card.add_child(PeopleUi.lines(I18n.text("shop." + picked), 20, 440.0, Color("55614f")))
 	var has: bool = it.w >= 0 and why == "full"
 	var off: bool = it.w in kit if has else why != ""
-	var word := PeopleUi.label(_text("shop.take") if has else _text("shop.buy", {"price": Shops.price(it.price)}), 28, 800, Color("59604f") if off else PeopleUi.TEXT)
+	var word := PeopleUi.label(I18n.text("shop.take") if has else I18n.text("shop.buy", {"price": Shops.price(it.price)}), 28, 800, Color("59604f") if off else PeopleUi.TEXT)
 	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var b := _button(word, PeopleUi.plate(Color("a9ab98") if off else Color("1f4a30"), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(10, 14, 10, 14)), Color("a9ab98") if off else Color("2b6b45"),
 		(func() -> void: takes.emit(it.w)) if has else (func() -> void: buys.emit(picked)))
@@ -286,7 +283,7 @@ func _draw_card() -> void:
 	b.name = "buy"
 	_card.add_child(b)
 	var reason := _why if _why else "" if has else why
-	var note := PeopleUi.label(_text(WHY[reason]) if WHY.has(reason) else "", 20, 600, Color("b53a22"))
+	var note := PeopleUi.label(I18n.text(WHY[reason]) if WHY.has(reason) else "", 20, 600, Color("b53a22"))
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.custom_minimum_size.y = 26
 	_card.add_child(note)

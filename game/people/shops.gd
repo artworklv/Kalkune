@@ -249,4 +249,4 @@ static func bought(before: int, after: int) -> int:
 
 ## A price in the lats of 2011.
 static func price(n: int) -> String:
-	return "%s Ls" % Texts.number(n)
+	return "%s Ls" % I18n.number(n)

@@ -122,7 +122,7 @@ func _quest(step: Dictionary, more := {}) -> Dictionary:
 func test_a_talk() -> bool:
 	await _start()
 	_welcome()
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "talk.start Zinaida Petrovna", "the person before the player")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("talk.start", {"name": "Zinaida Petrovna"}), "the person before the player")
 	_use()
 	t.equal(_net.sent, [{"t": "talk", "npc": 1}] as Array[Dictionary], "key E starts the talk")
 	_tell({"t": "talk", "npc": 1, "text": "", "choices": [], "mood": 0, "wait": true, "end": false})
@@ -157,7 +157,7 @@ func test_a_delivery() -> bool:
 	_tell(_quest({"type": "bring", "text": "Take the parcel", "p": [10, 0, -1], "carrier": 0, "left": 90}))
 	var q: Quests.Quest = _people.quests.list[7]
 	t.check(q.thing() == "bring" and _people.things.count() == 1, "the parcel lies there")
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "quest.take", "key E takes it")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.take"), "key E takes it")
 	_use()
 	t.equal(_net.sent[-1], {"t": "use", "q": 7}, "… and tells the server")
 	_tell(_quest({"type": "bring", "text": "To Valera", "p": [30, 0, 0], "npc": 2, "carrier": 1, "left": 60}, {"at": 1}))
@@ -166,12 +166,12 @@ func test_a_delivery() -> bool:
 	t.equal(_people.quests.mark(q, 1, _people._player_at, _people._person_at), Vector3(30, 1.4, 0), "the mark stands at the goal")
 	await _frames(2)
 	_world.player.position = Vector3(28, 0, 0)
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "quest.give", "he hands it over")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.give"), "he hands it over")
 	_people.quests.step(1.5)
 	t.check(q.left < 58.6, "the time of the step runs")
 	_tell({"t": "qend", "id": 7, "ok": true, "text": "Valera is glad.", "reward": "a vest"})
 	t.check(q.over > 0.0 and q.ok and q.reward == "a vest", "the reward")
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "talk.start Valera", "the quest is over")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("talk.start", {"name": "Valera"}), "the quest is over")
 	_people.quests.step(Quests.END + 0.1)
 	t.check(_people.quests.list.is_empty() and _people.page._card_of.is_empty(), "its card goes")
 	return true
@@ -183,7 +183,7 @@ func test_steps() -> bool:
 	_world.player.position = Vector3(50, 0, 0)
 	# a hidden thing: key E held for a second
 	_tell(_quest({"type": "find", "text": "Search", "p": [50, 0, 5], "r": 15, "thing": [51, 0, 0], "hold": 1, "have": 1, "need": 3}))
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "quest.find", "the hidden thing")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.find"), "the hidden thing")
 	_use()
 	t.equal(_net.sent.size(), 0, "a tap does nothing")
 	_world.player.keys[&"use"] = true
@@ -194,7 +194,7 @@ func test_steps() -> bool:
 	_world.player.keys.clear()
 	# the suitcase in the hands of another
 	_tell(_quest({"type": "tag", "text": "Get the suitcase", "p": [50, 0, 0], "carrier": 0}, {"at": 1}))
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "quest.take", "the suitcase")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.take"), "the suitcase")
 	t.equal(_people.quests.usable(Vector3.ZERO, 1, func(_id: int) -> Vector3: return Vector3.INF), {}, "too far")
 	_tell(_quest({"type": "tag", "text": "Get the suitcase", "p": [50, 0, 0], "carrier": 9}, {"at": 1}))
 	t.equal(_people.quests.usable(Vector3(1, 0, 0), 1, func(_id: int) -> Vector3: return Vector3(2, 0, 0)).get("key"), "q7s", "he takes it from another player")
@@ -209,7 +209,7 @@ func test_steps() -> bool:
 	t.equal(_net.sent[-1], {"t": "qjoin", "id": 8}, "key J takes part")
 	# a crate
 	_tell({"t": "crate", "id": 3, "p": [51, 0, 1]})
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "crate.open", "a crate")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("crate.open"), "a crate")
 	_use()
 	t.equal(_net.sent[-1], {"t": "crateuse", "id": 3}, "key E opens it")
 	_tell({"t": "crateoff", "id": 3, "by": 1})
@@ -251,7 +251,7 @@ func test_shop() -> bool:
 	_world.player.position = s.counter
 	_world.player.yaw = s.yaw + PI
 	await _frames(1)
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "shop.hint Гаражи", "the counter")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("shop.hint", {"name": I18n.named("Гаражи")}), "the counter")
 	_world.player.yaw = s.yaw
 	_world.player.position = s.at * Vector3(0, 0, -2.2)
 	_world.player.camera.global_position = _world.player.position + Vector3(0, 1.6, 0)

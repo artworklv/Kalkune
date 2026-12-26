@@ -8,10 +8,10 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 
 | Module | Old files | Gives |
 | --- | --- | --- |
-| `net` | `net.js`, `remote.js`, `profile.js` | Protocol of the server. Signals `opened`, `closed(reason)`, `mode_changed(mode, problem)` (text keys of the old game or ""), `welcomed`, `event(ev: Dictionary)`, `snapshot(data: PackedByteArray)`, `cars(data)`, `zombies(data)`; the frames of types 3, 4, 5 come as `event`. `send(ev: Dictionary)`, `send_bytes(data)`, `send_car(frame)`, `send_part(kind, index, value)` (tables `sw`, `panel`, `meter`, `curtain`), `my_id: int`, `welcome: Dictionary`, `mode: String` ("menu", "play", "spec"), `alive: bool`, `play(name, look, access)`, `spectate()`, `leave()`, `forget()`, `profile: Profile`, `signed`, `ping: float` (ms, −1 = none), `time: float` = the server time to show in this frame (for `Track`, `PoseTrack`). The others set: `weapon`, `kit`, `device` (`weapons`), `language` (`menu`), `seated`, `lean` (`vehicles`). It sends the own state at 30 Hz. Doors: `set` of table `door` in both directions, `gates`. |
+| `net` | `net.js`, `remote.js`, `profile.js` | Protocol of the server. Signals `opened`, `closed(reason)`, `mode_changed(mode, problem)` (text keys of the old game or ""), `welcomed`, `event(ev: Dictionary)`, `snapshot(data: PackedByteArray)`, `cars(data)`, `zombies(data)`; the frames of types 3, 4, 5 come as `event`. `send(ev: Dictionary)`, `send_bytes(data)`, `send_car(frame)`, `send_part(kind, index, value)` (tables `sw`, `panel`, `meter`, `curtain`), `my_id: int`, `welcome: Dictionary`, `mode: String` ("menu", "play", "spec"), `alive: bool`, `play(name, look, access)`, `spectate()`, `leave()`, `forget()`, `profile: Profile`, `signed`, `ping: float` (ms, −1 = none), `time: float` = the server time to show in this frame (for `Track`, `PoseTrack`). The others set: `weapon`, `kit`, `device` (`weapons`), `language` (`menu`), `seated`, `lean` (`vehicles`). It sends the own state at 30 Hz. Doors: `set` of table `door` in both directions, `gates`. `alone`: he plays without a server and without `welcome`, because this build has not all modules (`is_alone()`). |
 | `environment` | `autumn.js`, `vertexLight.js` | `hour: float`, `night: float` (0..1), `wet: float`, `wind: Vector3`, `sun: DirectionalLight3D`, `set_clock(hour, rate, weather)`. Shader globals `env_*`. File `world/weather.gdshaderinc`. |
 | `lamps` | `lights.js`, `beacon.js`, `curtains.js` | Lamps, switches, panels, meters, curtains. `flash(at, kind, strength)`, `break_lamps(at, radius) -> Array`, `usable(from, to) -> Dictionary`. File `world/lamplight.gdshaderinc`. |
-| `audio` | `audio.js`, `ambience.js` | `play(sound: String, at: Variant = null, volume := 1.0)`, `step(surface, at)`. |
+| `audio` | `audio.js`, `ambience.js` | `play(sound: String, at: Variant = null, volume := 1.0)`, `step(surface, at)`; more below. |
 | `fx` | `fx.js`, `rubble.js`, `pits.js` | `impact(at, normal, surface, w)`, `ricochet(at, normal, way, surface)`, `blood(at, way)`, `blast(at, kind, surface)`, `trail(from, to)`, `muzzle(at, way, w)`. |
 | `territory` | `town.js`, `townWorker.js`, `detail.js`, `city.js`, `siteRoads.js`, `things.js` | The map outside the site. `ready_at(x, z, y := NAN) -> bool` (with `y` the rooms of a house too), `ground(x, z) -> float`, `water_depth(at) -> float`, `address(from, to) -> String`; `built(x, z)`, `room_at(at) -> {house, name}`, `aim_house(from, to) -> int`, `usable(from, to) -> {kind, open, wait, dist, use}`, `use(from, to)`, `ground_grid(x, z)`, `blocks()`, `stream(x, z, r)`; for weapons `shot(from, to, damage)`, `blast(at, radius, own, hole)`, `add_hole(at, radius)`, `glass_between(from, to)`; for `glass` `panes_near(feet, radius)`, `smash(index, way)`; for cars `things.drive(…)`, `velocity`. Signals `tile_loaded(key, rect)`, `tile_unloaded(key)`. Bodies have the metas `surface`, `ground`, `tile`. File `territory/town.gdshaderinc`. |
 | `plants` | `trees.js`, `grass.js`, `reeds.js`, `treeFall.js`, `pond.js` | Trees, grass, reeds, willows, the water of the pond. |
@@ -23,9 +23,9 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 | `garages` | `garages.js` | The gates and the life of the garages. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
 | `people` | `quests.js`, `shops.js`, `shopView.js` | People, talks, quests, dealers; see below. |
-| `hud` | `hud.js`, `glyphs.js`, `siegeHud.js` | `note(parts)`, `feed(parts)`, `hint(text)`. |
-| `map` | `worldMap.js`, `mapWorker.js`, `signs.js`, HUD places of `main.js` | Map, minimap, place names. |
-| `menu` | `menu.js`, `start.js`, `binds.js`, `i18n.js`, `lang/` | Entry, options, keys, languages. `text(key, params) -> String`. |
+| `hud` | `hud.js`, `glyphs.js`, `siegeHud.js` | `note(parts)`, `feed(parts)`, `hint(action, parts, text)`; more below. |
+| `map` | `worldMap.js`, `mapWorker.js`, `signs.js`, HUD places of `main.js` | `place_of(at) -> String`, `address_of(house, seen) -> String`, `indoors(at) -> bool`, `show_map(on)`, `open`, `world_shown`. |
+| `menu` | `menu.js`, `start.js`, `binds.js`, `i18n.js`, `lang/` | Entry, options, keys, languages. `text(key, params) -> String`; more below. |
 
 The own player (`game/player/player.gd`, `world.player`; `main.js`) reads `glass` (windows), `territory` and `plants`
 (`water_depth(at)`) and `weapons` (`sensitivity`, `move_factor`, `aiming`, `view_offset`, `wheel_open`, `page_open`, `sill_gun()`). Its
@@ -56,8 +56,31 @@ Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 de
   belong to the talk. `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server, `stats()`. The rules of the shop are static functions
   of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
-- `Texts` (`game/core/texts.gd`): `text(world, key, params)`, `named(world, russian)`, `number(n)` from the module `menu`; without it the key itself.
 - `kalkune.debug({"call": [module, function, arguments]})` calls a function of a module, only with a server on this computer.
+
+## The menu, the HUD and the sounds for the other modules
+
+- **Texts**: `I18n.text(key, params)`, `I18n.plural(key, n)`, `I18n.named(russian)` (static, the same functions are in `menu`).
+  All texts are in `game/menu/lang/`, the same keys for each language. `menu.language_changed` tells of a new language.
+- **Keys**: a module reads the actions of the InputMap, never a key. `Binds` puts the keys of the player into the InputMap.
+  `menu.key_label(action)` is the text for the screen.
+- **Options**: `Options.opts` (volume, sensitivity, HUD) with `menu.options_changed`, `Options.gfx` (graphics) with
+  `menu.graphics_changed`.
+- **The mouse**: a page of a module calls `menu.take_mouse(self)` and later `menu.give_back(self)`; the menu then keeps the
+  player still and catches the mouse again.
+- **Parts** of a line of the HUD (`note`, `feed`, `hint`): a String is a text, a StringName is a pictogram, `{icon, cls}`,
+  `{gun, cls}`, `{key: action}`, `{text, cls}` or a Control. `cls` has the words `ban`, `bad`, `dim`, `off`.
+- **HUD states**: `body`, `gun`, `nades`, `slots`, `purse`, `acts`, `car`, `crew`, `sight`, `breath`, `air`, `dead`, `title`,
+  `siege.show_state`, `siege.show_bosses`, `siege.show_raid`. The comment above each function in `game/hud/hud.gd` gives
+  its fields. The HUD draws only when a value changes, so a module may call it each frame.
+- **Sounds**: `audio.gd` has a function for each kind of event: `shot`, `foley`, `impact`, `ricochet`, `flyby`, `blast`,
+  `deafen`, `submerge`, `loop` (a sound that stays, give it back with `release`), `walker(own)` (the steps of one body).
+  `audio.play` takes a name of `game/audio/mix.json`. `load_siege()` loads the sounds of the zombies.
+- **`usable(from: Vector3, to: Vector3) -> Dictionary`** of any module: the thing in front of the eye that key E uses, `{}` =
+  nothing. `dist` (m) is necessary; `parts` and `text` are for the hint, `use: Callable` is what the key does. `main.gd` takes the nearest one.
+- The map asks these functions when a module has them: `players.plan_dots()`, `plan_marks(z)`, `map_marks()`.
+- `?debug` in the address starts without the menu, `?debug&menu` with it. A local server also gives the page
+  `k16(code)` (`game/core/probe.gd`) and `kalkune.debug(command)` (`game/net/debug.gd`).
 
 ## Holes, craters, glass
 

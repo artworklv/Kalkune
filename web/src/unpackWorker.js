@@ -11,7 +11,21 @@ const get = async (url) => {
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return res;
 };
-const buffer = async (url) => (await get(url)).arrayBuffer();
+/** The bytes of a file; the page hears how much of a large one is here. */
+async function buffer(url) {
+  const res = await get(url), total = +res.headers.get('content-length');
+  if (!(total > 1e6)) return res.arrayBuffer();
+  const parts = [];
+  let got = 0;
+  for (const reader = res.body.getReader(); ;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    self.postMessage({ url, got: got += value.length, total });
+  }
+  self.postMessage({ url, got: total, total });
+  return new Blob(parts).arrayBuffer();
+}
 let site = null;      // what the destruction needs of the site
 let destruction = null;
 const MAKE = {

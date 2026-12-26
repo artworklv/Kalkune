@@ -150,7 +150,7 @@ func bosses() -> Array[Dictionary]:
 		for id: float in state.get("boss", []):
 			var z: Zombie = all.get(int(id))
 			if z:
-				out.append({"name": _effects.text("z." + z.kind.id), "hp": z.hp, "max": z.most})
+				out.append({"name": I18n.text("z." + z.kind.id), "hp": z.hp, "max": z.most})
 	return out
 
 
@@ -464,7 +464,7 @@ func _on_die(z: Zombie, ev: Dictionary) -> void:
 		_effects.sound(z.kind.get("die", "z_death_f" if body and body.look.rig == "fem" else "z_death"), at, 0.35 if head else 1.0)
 	if z.boss():
 		_effects.quake(at, 0.5)
-		_title(_effects.text("siege.down", {"name": _effects.text("z." + z.kind.id)}), "win")
+		_title(I18n.text("siege.down", {"name": I18n.text("z." + z.kind.id)}), "win")
 	_drop(z)
 
 
@@ -492,13 +492,13 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 		_effects.load_sounds()
 	if first or (was.st == ev.st and was.wave == ev.wave):
 		return
-	var score := _effects.text("siege.score", {"k": kills, "h": heads})
+	var score := I18n.text("siege.score", {"k": kills, "h": heads})
 	match ev.st:
 		"prep":
 			kills = 0
 			heads = 0
 			_after(5.0, _lamp)               # the clock of the siege runs to the night first
-			_title(_effects.text("siege.warn"), "bad", _effects.text("siege.warnSub"))
+			_title(I18n.text("siege.warn"), "bad", I18n.text("siege.warnSub"))
 			_effects.sound("siege_warn")
 			_effects.sound("siege_start", null, 1.0, 3.0)
 		"wave":
@@ -506,18 +506,18 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 			for b in bosses():
 				if not b.name in names:
 					names.append(b.name)
-			_title(_effects.text("siege.wave", {"n": int(ev.wave)}), "bad", (" %s " % _effects.text("siege.and")).join(names))
+			_title(I18n.text("siege.wave", {"n": int(ev.wave)}), "bad", (" %s " % I18n.text("siege.and")).join(names))
 			_howl(was.get("from", []))
 			if names:
 				_effects.sound("siege_boss", null, 1.0, 2.5)
 		"rest":
-			_title(_effects.text("siege.rest"), "", score)
+			_title(I18n.text("siege.rest"), "", score)
 			_effects.sound("siege_wave")
 		"won":
-			_title(_effects.text("siege.won"), "win", score)
+			_title(I18n.text("siege.won"), "win", score)
 			_effects.sound("siege_win")
 		"lost":
-			_title(_effects.text("siege.lost"), "bad", _effects.text("siege.lostSub", {"n": int(ev.wave), "all": int(ev.waves)}))
+			_title(I18n.text("siege.lost"), "bad", I18n.text("siege.lostSub", {"n": int(ev.wave), "all": int(ev.waves)}))
 			_effects.sound("siege_lose")
 
 
@@ -553,7 +553,7 @@ func _on_raid(ev: Dictionary) -> void:
 	var hud := _world.module(&"hud")
 	if float(ev.left) > 0.0:
 		raid = ev.duplicate()
-		_title(_effects.text("siege.raid"), "bad", _effects.text("siege.raidSub"))
+		_title(I18n.text("siege.raid"), "bad", I18n.text("siege.raidSub"))
 		_effects.sound("siege_warn")
 		_lamp()
 		if hud and hud.get("siege"):

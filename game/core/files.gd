@@ -48,7 +48,27 @@ func ask(worker: String, message: Dictionary) -> PackedByteArray:
 	if not OS.has_feature("web"):
 		return PackedByteArray()
 	return await _wait_for(func(done: JavaScriptObject) -> void:
-		JavaScriptBridge.get_interface("kalkune").ask(worker, JSON.stringify(message), done))
+		JavaScriptBridge.get_interface("kalkune").task(worker, JSON.stringify(message), done))
+
+
+## A mono sound of an Ogg file; null after a fault. `loops` = it goes on from its start.
+func sound(path: String, loops: bool) -> AudioStream:
+	if not OS.has_feature("web"):
+		var file := AudioStreamOggVorbis.load_from_buffer(await fetch(path))
+		if file:
+			file.loop = loops
+		return file
+	var samples := await _wait_for(func(done: JavaScriptObject) -> void: JavaScriptBridge.get_interface("kalkune").sound(path, done))
+	if samples.is_empty():
+		return null
+	var out := AudioStreamWAV.new()
+	out.format = AudioStreamWAV.FORMAT_16_BITS
+	out.mix_rate = 44100
+	out.data = samples
+	if loops:
+		out.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		out.loop_end = samples.size() / 2
+	return out
 
 
 func json(path: String) -> Variant:

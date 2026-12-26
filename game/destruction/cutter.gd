@@ -42,7 +42,7 @@ func ask(question: Dictionary) -> Pack:
 			else:
 				bytes = JavaScriptBridge.js_buffer_to_packed_byte_array(args[0])
 			_arrived.emit.call_deferred(id, bytes))
-		JavaScriptBridge.get_interface("kalkune").cut(text, _callbacks[id])
+		JavaScriptBridge.get_interface("kalkune").ask(text, _callbacks[id])
 	else:
 		var raw := text.to_utf8_buffer()
 		if raw.size() > 32768:      # more than a pipe takes at once
