@@ -1,0 +1,24 @@
+class_name World
+extends Node3D
+## What the modules of the game share (docs/modules.md). main.gd makes it, loads the site and starts the modules.
+
+var meta: Dictionary          ## k16_meta.json
+var kv: Dictionary            ## kvartal.json
+var site: Site
+var player: Player
+var modules: Dictionary[StringName, Node] = {}
+
+
+## The module `title`, or null while its script is not in the project.
+func module(title: StringName) -> Node:
+	return modules.get(title)
+
+
+## The first solid thing on the way: {position, normal, collider, surface, door} or {}. `door` = its number or −1.
+func ray(from: Vector3, to: Vector3, mask := Site.LAYER_WORLD | Site.LAYER_DOORS) -> Dictionary:
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, mask))
+	if hit.is_empty():
+		return hit
+	hit.door = hit.collider.get_meta("door", -1)
+	hit.surface = hit.collider.get_meta("surface", "wood" if hit.door >= 0 else "plaster")
+	return hit
