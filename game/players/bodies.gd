@@ -1,0 +1,211 @@
+class_name Bodies
+extends RefCounted
+## The two body files (chars_m.glb, chars_f.glb with their clips) and the 8 looks. web/src/body.js prepares them: a mesh
+## of each look without the skin under the clothes, levels of detail, and the clips as key arrays.
+
+const LOWER := ["Root", "pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r"]
+## The clips that also run under the weapon pose of the upper body: `<name>_lower` has only the legs and the hips.
+const LEGS := ["Idle", "Walk", "Jog", "Sprint", "CrouchIdle", "CrouchWalk", "Jump", "Sit", "Drive", "ProneIdle", "ProneCrawl", "SwimIdle",
+	"Sill0", "Sill1", "Sill2", "Sill3", "Sill4", "Sill5", "StepL", "StepR", "JumpStart", "JumpLand", "TurnL", "TurnR"]
+const HITS := ["HitChest", "HitHead"]
+const OVER_WORLD := "res://weapons/first_person.gdshaderinc"      ## of the module `weapons`
+const SOFT := "hair|eyebrow|eyelash|ponytail|bob0|short0|long0|braid|afro"
+
+class Body:
+	var key: String
+	var library := AnimationLibrary.new()
+	var skeleton: Skeleton3D          ## without meshes
+	var skin: Skin
+	var meshes: Dictionary[String, Mesh] = {}
+	var materials: Dictionary[String, Array] = {}
+	var looks: Dictionary             ## look -> names of its meshes
+	var arms: Dictionary
+	var eye: Vector3
+	var aim: Dictionary               ## gun -> {pos, quat}: the gun in the space of the actor
+	var hits: Dictionary[String, Dictionary] = {}      ## clip -> bone -> Animation track
+	var hands: Dictionary[String, Transform3D] = {}    ## gun -> the gun in the space of the right hand
+	var solid: Dictionary[String, Array] = {}          ## mesh -> [faces, uv of each corner] at rest
+	var seat: Dictionary[String, Vector3] = {}         ## clip -> the pelvis of its first frame
+
+var looks: Array                      ## of chars_meta.json: {body, name, meshes}
+var more: Dictionary                  ## anims_meta.json
+var speeds: Dictionary = {}
+var load_ms := 0                      ## the time on the thread of the game
+var vest_item: Mesh
+var _bodies: Dictionary[String, Body] = {}
+var _shaders: Dictionary[String, Shader] = {}
+var _textures: Dictionary[String, Texture2D] = {}
+
+
+func of(look: int) -> Body:
+	return _bodies[looks[look].body]
+
+
+## Reads all files. The work on the thread of the game is cut into pieces of one frame.
+func load_all(tree: SceneTree) -> void:
+	var meta: Dictionary = await Files.json("models/chars_meta.json")
+	more = await Files.json("models/anims_meta.json")
+	looks = meta.looks
+	for body: String in ["m", "f"]:
+		var pack := Pack.open(await Files.fetch("models/chars_%s.glb" % body, Files.BODY))
+		if pack == null:
+			push_error("bodies: chars_%s.glb did not load" % body)
+			return
+		await _read(tree, body, pack, meta)
+	for title: String in meta.clips:
+		speeds[title] = meta.clips[title]
+	speeds.merge(more.speeds, true)
+
+
+func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
+	var began := Time.get_ticks_msec()
+	var body := Body.new()
+	body.key = key
+	var state := GLTFState.new()
+	var doc := GLTFDocument.new()
+	var err := doc.append_from_buffer(pack.bytes(pack.doc.glb), "", state)
+	if err != OK:
+		push_error("bodies: chars_%s.glb: %s" % [key, error_string(err)])
+		return
+	load_ms += Time.get_ticks_msec() - began
+	await tree.process_frame
+	began = Time.get_ticks_msec()
+	_add_levels(state, pack)
+	var scene := doc.generate_scene(state)
+	_meshes(body, scene, state, pack)
+	body.looks = pack.doc.looks
+	body.arms = pack.doc.arms
+	for title: String in pack.doc.solid:
+		body.solid[title] = [pack.vec3(pack.doc.solid[title][0]), pack.vec2(pack.doc.solid[title][1])]
+	body.eye = Vector3(meta.eye[key][0], meta.eye[key][1], meta.eye[key][2])
+	body.aim = meta.aim[key]
+	scene.free()
+	load_ms += Time.get_ticks_msec() - began
+	await tree.process_frame
+	began = Time.get_ticks_msec()
+	for clip: Dictionary in pack.doc.clips:
+		body.library.add_animation(clip.name, _clip(pack, clip, false))
+		if clip.name in LEGS:
+			body.library.add_animation(clip.name + "_lower", _clip(pack, clip, true))
+		if Time.get_ticks_msec() - began > 12:
+			load_ms += Time.get_ticks_msec() - began
+			await tree.process_frame
+			began = Time.get_ticks_msec()
+	for title: String in HITS:
+		body.hits[title] = _moving(body, title)
+	_bodies[key] = body
+	load_ms += Time.get_ticks_msec() - began
+	await tree.process_frame
+
+
+## GLTF has no levels of detail: they go into the meshes before the scene is made.
+func _add_levels(state: GLTFState, pack: Pack) -> void:
+	for m: GLTFMesh in state.get_meshes():
+		var from := m.mesh
+		var levels: Array = pack.doc.lods.get(state.json.meshes[state.get_meshes().find(m)].name, [])
+		if levels.is_empty() or from.get_surface_count() != 1:
+			continue
+		var lods := {}
+		for l: Array in levels:
+			lods[float(l[0])] = pack.ints(l[1])
+		var to := ImporterMesh.new()
+		to.add_surface(Mesh.PRIMITIVE_TRIANGLES, from.get_surface_arrays(0), [], lods, from.get_surface_material(0), "", from.get_surface_format(0))
+		m.mesh = to
+
+
+func _meshes(body: Body, scene: Node, state: GLTFState, pack: Pack) -> void:
+	var names: Array = pack.doc.materials
+	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var materials := []
+		for s in node.mesh.get_surface_count():
+			var from: BaseMaterial3D = node.mesh.surface_get_material(s)
+			var index := state.get_materials().find(from)
+			var title: String = names[index]
+			materials.append(_material(from, title, state, pack, index, node.name.begins_with("fp_")))
+			node.mesh.surface_set_material(s, materials[-1])
+		if node.name == "vest_item":
+			vest_item = node.mesh
+			continue
+		body.meshes[String(node.name)] = node.mesh
+		body.materials[String(node.name)] = materials
+		if body.skin == null:
+			body.skin = node.skin
+	body.skeleton = scene.find_children("*", "Skeleton3D", true, false)[0]
+	for c in body.skeleton.get_children():
+		c.free()
+	body.skeleton.get_parent().remove_child(body.skeleton)
+	body.skeleton.owner = null
+	body.skeleton.name = "S"
+
+
+## Equal pictures of the two files are one texture.
+func _shared(from: Texture2D, state: GLTFState, pack: Pack) -> Texture2D:
+	var index := state.get_images().find(from)
+	if index < 0:
+		return from
+	var hash_of: String = pack.doc.images[index]
+	if not _textures.has(hash_of):
+		_textures[hash_of] = from
+	return _textures[hash_of]
+
+
+func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack, index: int, arms: bool) -> ShaderMaterial:
+	var hair := RegEx.create_from_string("(?i)" + SOFT).search(title) != null
+	var d: Dictionary = state.json.materials[index]
+	var pbr: Dictionary = d.pbrMetallicRoughness
+	var head := ""
+	for flag: Array in [["HAIR", hair], ["ARMS", arms], ["HAS_NORMAL", from.normal_texture != null], ["HAS_ORM", pbr.has("metallicRoughnessTexture")]]:
+		if flag[1]:
+			head += "#define %s\n" % flag[0]
+	# the arms and the gun in them need the same way to draw over the world
+	if arms and ResourceLoader.exists(OVER_WORLD):
+		head += "#define OVER_WORLD\n#include \"%s\"\n" % OVER_WORLD
+	if not _shaders.has(head):
+		var shader := Shader.new()
+		shader.code = "shader_type spatial;\nrender_mode cull_disabled%s;\n%s#include \"res://players/actor.gdshaderinc\"\n" % [", depth_draw_opaque" if hair else "", head]
+		_shaders[head] = shader
+	var out := ShaderMaterial.new()
+	out.resource_name = title
+	out.shader = _shaders[head]
+	if hair:
+		out.render_priority = 1
+	out.set_shader_parameter("albedo_map", _shared(from.albedo_texture, state, pack))
+	out.set_shader_parameter("rough", pbr.get("roughnessFactor", 1.0))
+	out.set_shader_parameter("metal", pbr.get("metallicFactor", 1.0))
+	if from.normal_texture:
+		out.set_shader_parameter("normal_map", _shared(from.normal_texture, state, pack))
+		out.set_shader_parameter("normal_scale", from.normal_scale)
+	if pbr.has("metallicRoughnessTexture"):
+		out.set_shader_parameter("orm_map", _shared(from.roughness_texture, state, pack))
+	return out
+
+
+func _clip(pack: Pack, clip: Dictionary, legs: bool) -> Animation:
+	var a := Animation.new()
+	a.length = maxf(clip.length, 0.001)
+	a.loop_mode = Animation.LOOP_LINEAR
+	for t: Array in clip.tracks:
+		if legs and not t[0] in LOWER:
+			continue
+		var i := a.add_track(Animation.TYPE_POSITION_3D if t[1] == "position" else Animation.TYPE_ROTATION_3D)
+		a.track_set_path(i, NodePath("S:" + t[0]))
+		a.track_set_interpolation_loop_wrap(i, false)
+		a.set("tracks/%d/keys" % i, pack.floats(t[2]))
+	return a
+
+
+## The bones of the upper body that a hit clip moves against its first frame.
+func _moving(body: Body, title: String) -> Dictionary:
+	var a := body.library.get_animation(title)
+	var out := {}
+	for t in a.get_track_count():
+		var bone := a.track_get_path(t).get_concatenated_subnames()
+		if a.track_get_type(t) != Animation.TYPE_ROTATION_3D or String(bone) in LOWER:
+			continue
+		var rest := a.rotation_track_interpolate(t, 0.0)
+		var most := 0.0
+		for k in a.track_get_key_count(t):
+			most = maxf(most, rest.angle_to(a.track_get_key_value(t, k)))
+		if most > 0.01:
+			out[body.skeleton.find_bone(bone)] = t
+	return out
