@@ -159,7 +159,13 @@ func warm_up() -> void:
 	var grain := QuadMesh.new()
 	grain.size = Vector2.ONE * 0.001
 	var nodes: Array[Node3D] = [lamp]
+	var instanced := {}                       # the layers of the parts: only these are drawn as instances
+	for list: Array in _parts.values():
+		for part: Array in list:
+			instanced[part[0]] = true
 	for material: ShaderMaterial in materials.samples.values() + [_falls.material]:
+		var layer := StringName(material.resource_name.trim_prefix("town_"))
+		var in_room := material.shader.code.contains("#define ROOM_OF_INSTANCE\n")
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = grain
 		var multi := MultiMeshInstance3D.new()
@@ -170,7 +176,16 @@ func warm_up() -> void:
 		multi.multimesh.instance_count = 1
 		multi.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
 		multi.multimesh.set_instance_color(0, Color.WHITE)
-		for node: GeometryInstance3D in [mesh, multi]:
+		var kinds: Array[GeometryInstance3D] = [mesh]
+		if in_room:
+			kinds = [multi]
+			mesh.free()
+		elif layer in instanced or material == _falls.material:
+			kinds.append(multi)
+		else:
+			multi.free()
+		for node in kinds:
+			node.layers = TownMaterials.seen(layer)
 			node.material_override = material
 			node.extra_cull_margin = 100.0
 			add_child(node)
@@ -242,6 +257,7 @@ func _make_far(pack: Pack) -> void:
 			var node := MeshInstance3D.new()
 			node.mesh = TownTile.surface(pack, s)
 			node.material_override = materials.made[StringName(s.layer)]
+			node.layers = TownMaterials.seen(StringName(s.layer))
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visible = not tiles.has(t.key)
 			add_child(node)

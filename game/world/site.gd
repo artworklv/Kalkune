@@ -10,6 +10,7 @@ const TURN := 2.6            ## rad/s: a leaf
 const ROWS := 4              ## of `parts` (site.gdshaderinc)
 const QUARTER := 7           ## the house of the quarter at Jubilejas iela
 const LAYER_WORLD := 1
+const SEEN_OUTSIDE := 1 << 16          ## visual layer: things that a lamp with a shadow leaves out, the shader has all of its light (NO_REAL_LAMPS)
 const LAYER_DOORS := 2
 const LAYER_PANES := 4
 ## The colour (linear) of what a blast throws over the ground of each kind (web/src/destruction/ground.js TONES).

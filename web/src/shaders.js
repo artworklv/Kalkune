@@ -11,6 +11,8 @@
 // call can stay visible.
 const COMPLETED = 0x91B1, DELETED = 1, NOTED = 0, ASKED = 2, RUNNING = 3, READY = 4;
 const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
+// the text of a program for the depth only, without its light (ONLY_DEPTH in game/world/depth.gdshaderinc)
+const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false';
 const UNIFORM = /\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+(\w+)\s*(?:\[\s*(\w+)\s*\])?\s*;/g, BLOCK = /\buniform\s+(\w+)\s*\{/g;
 
 /** The uniforms of a program from its text: more than the driver finds, because the text also has the parts that an #ifdef removes. */
@@ -37,7 +39,7 @@ export function install(P, { atOnce = 8, timer = setTimeout } = {}) {
   }
   const texts = new WeakMap(), states = new WeakMap(), queue = [], running = new Set();
   const counts = { made: 0, asked: 0, ready: 0, late: 0 };
-  let current = null, bound = null, skip = false, parallel, ticking = false;
+  let current = null, bound = null, skip = false, parallel, ticking = false, limit = atOnce, was = 0;
 
   class Place { constructor(p, name) { this.p = p; this.name = name; } }
 
@@ -87,6 +89,11 @@ export function install(P, { atOnce = 8, timer = setTimeout } = {}) {
   function tick(c) {
     ticking = false;
     if (c.isContextLost()) return;
+    // a driver that makes one program after the other holds the page for all of them: then fewer at once
+    const now = performance.now(), held = now - was;
+    if (held > 500) limit = Math.max(1, limit - 1);
+    else if (held < 100) limit = Math.min(atOnce, limit + 0.1);
+    was = now;
     for (const p of running) {
       const s = states.get(p);
       if (s.step === DELETED) running.delete(p);
@@ -96,7 +103,7 @@ export function install(P, { atOnce = 8, timer = setTimeout } = {}) {
         if (!parallel) break;
       }
     }
-    while (queue.length && running.size < (parallel ? atOnce : 1)) {
+    while (queue.length && running.size < (parallel ? Math.floor(limit) : 1)) {
       const p = queue.shift(), s = states.get(p);
       if (s.step !== ASKED) continue;
       running.add(p);
@@ -109,6 +116,7 @@ export function install(P, { atOnce = 8, timer = setTimeout } = {}) {
     if (ticking || !(queue.length || running.size)) return;
     parallel ??= !!c.getExtension('KHR_parallel_shader_compile');
     ticking = true;
+    if (!running.size) was = performance.now();
     timer(() => tick(c), 4);
   }
 
@@ -140,7 +148,8 @@ export function install(P, { atOnce = 8, timer = setTimeout } = {}) {
     let s = states.get(p);
     if (!s) states.set(p, s = { step: NOTED, wait: false, real: [], vertex: '', fragment: '', values: new Map(), binds: new Map(), list: null, blocks: null, feedback: null });
     const { type, text } = texts.get(shader);
-    if (type === this.VERTEX_SHADER) s.vertex = text; else s.fragment = text;
+    if (type === this.VERTEX_SHADER) s.vertex = text;
+    else s.fragment = LIGHTLESS.test(text) ? text.replace(SWITCH, 'm_ONLY_DEPTH=true') : text;
   };
   P.detachShader = function () {};
   P.transformFeedbackVaryings = function (p, ...how) {

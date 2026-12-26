@@ -103,6 +103,7 @@ func draw(materials: Dictionary[StringName, ShaderMaterial], part_mesh: Callable
 		node.mesh = surface(_pack, s)
 		node.set_meta("layer", s.layer)
 		node.material_override = materials[StringName(s.layer)]
+		node.layers = TownMaterials.seen(StringName(s.layer))
 		if StringName(s.layer) in TownMaterials.NO_SHADOW:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
@@ -138,6 +139,7 @@ func draw(materials: Dictionary[StringName, ShaderMaterial], part_mesh: Callable
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = own
 			node.material_override = materials[list[k][0]]
+			node.layers = TownMaterials.seen(list[k][0])
 			if list[k][0] in TownMaterials.NO_SHADOW:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if own.mesh.get_aabb().get_longest_axis_size() < SMALL:
