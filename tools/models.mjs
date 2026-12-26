@@ -78,6 +78,8 @@ async function native() {
     const how = /^zombies_(?!gore)/.test(n) ? 'rig' : SKELETON.test(n) ? 'scene' : 'flat', to = join(ROOT, 'build', how, n);
     if (existsSync(to) && statSync(to).mtimeMs > Math.max(code, statSync(join(DIR, n)).mtimeMs)) continue;
     await Bun.write(to, await make[how](await Bun.file(join(DIR, n)).arrayBuffer()));
+    // game/tests/test_textures.gd compares its images after GLTFDocument
+    if (n === 'zombies_glutton.glb') await Bun.write(join(ROOT, 'build/scene', n), await unpackGlb(await Bun.file(join(DIR, n)).arrayBuffer()));
   }
   const file = (n) => Bun.file(join(DIR, n));
   await Bun.write(join(ROOT, 'build/site/models'), await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json(), await file('site_roads.glb').arrayBuffer()));
