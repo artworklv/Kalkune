@@ -486,7 +486,7 @@ func _living() -> Array:
 	var zombies := world.module(&"zombies")
 	if zombies and zombies.has_method("car_bodies"):
 		for z: Dictionary in zombies.car_bodies():
-			out.append({"key": -1 - int(z.id), "zombie": z.id, "feet": z.feet, "velocity": z.velocity, "crouched": false})
+			out.append({"key": -1 - int(z.id), "zombie": z.id, "feet": z.feet, "velocity": z.velocity, "crouched": z.crouched})
 	return out
 
 

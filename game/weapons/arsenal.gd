@@ -1,0 +1,282 @@
+class_name Arsenal
+## The guns and their modules: arsenal.json, the same table that the server has. The place of a gun is its number on the
+## wire; the value of a module slot is the place in the list of the slot (0 = none, or as built).
+
+const RPG := 3
+const C4 := 4
+const NONE := 255
+enum { SIGHT, MUZZLE, UNDER, SIDE, MAG, AMMO, SKIN }
+## A kit that is stored: the page keeps it (localStorage), as in the old game.
+const KIT_KEY := "k16.kit"
+const KITS_KEY := "k16.kits"
+const FACTORS := {"dmg": false, "range": false, "reload": true, "adsTime": true, "hip": true, "heat": true}
+
+## The numbers of a gun with its modules. One object for each combination: do not change it.
+class Stats:
+	var dmg: int
+	var range: float
+	var reload: float
+	var mag: int
+	var cd: float
+	var modes: Array
+	var auto: bool
+	var hip: float
+	var ads: float
+	var heat: float
+	var ads_time: float
+	var fov: float
+	var move: float
+	var keep: float          ## part of the speed that stays behind a panel of a car
+	var v0: float
+	var k: float
+	var zero: float
+	var quiet: bool
+	var pierce: bool
+	var tracer: bool
+	var bipod: bool
+	var flash: float         ## m: the flame at the muzzle
+	var angle: float         ## rad: the barrel above the line of sight
+	var kick := Vector3.ZERO ## rad: up, ± to the sides, drift to the right
+	var scope: Dictionary    ## the row of a magnifying sight, or {}
+	var flight := Ballistics.MAX_FLIGHT
+
+static var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://weapons/arsenal.json"))
+static var guns: Array = data.guns
+static var slots: Array = data.slots
+static var mods: Dictionary = data.mods
+static var gear: Array = data.gear
+static var _stats: Dictionary[String, Stats] = {}
+
+
+static func number(id: String) -> int:
+	return guns.find_custom(func(g: Dictionary) -> bool: return g.id == id)
+
+
+static func is_bullet(w: int) -> bool:
+	return w >= 0 and w < guns.size() and guns[w].has("v0")
+
+
+## A gun that the arms hold: not C4, not empty hands.
+static func is_held(w: int) -> bool:
+	return w >= 0 and w < guns.size() and w != C4
+
+
+static func is_pistol(w: int) -> bool:
+	return is_held(w) and guns[w].cls == "pistol"
+
+
+## The guns without a price (bit = number): each player has them.
+static func free_guns() -> int:
+	var out := 0
+	for w in guns.size():
+		if not guns[w].has("price"):
+			out |= 1 << w
+	return out
+
+
+static func owns(own: int, w: int) -> bool:
+	return own >> w & 1 == 1
+
+
+## The module values that gun `w` can have in slot `s`.
+static func options(w: int, s: int) -> Array[int]:
+	var out: Array[int] = [0]
+	if w == C4 or w < 0 or w >= guns.size():
+		return out
+	var all: Array = mods[slots[s]]
+	var fit: Array = guns[w].get("fit", {}).get(slots[s], [])
+	for i in range(1, all.size()):
+		var can: bool
+		match s:
+			SKIN: can = true
+			AMMO: can = is_bullet(w)
+			MAG: can = guns[w].has("ext")
+			_: can = all[i].id in fit
+		if can:
+			out.append(i)
+	return out
+
+
+static func default_mods(w: int) -> Array:
+	var out := []
+	for s in slots.size():
+		var id: String = guns[w].get("def", {}).get(slots[s], "")
+		out.append(maxi(0, mods[slots[s]].find_custom(func(m: Dictionary) -> bool: return m.id == id)))
+	return out
+
+
+static func default_kit() -> Dictionary:
+	var m := []
+	for w in guns.size():
+		m.append(default_mods(w))
+	return {"k": [1, 2, 0], "m": m}
+
+
+## The row of the module in slot `s`.
+static func mod(m: Array, s: int) -> Dictionary:
+	return mods[slots[s]][int(m[s])]
+
+
+static func effective(w: int, m: Array) -> Stats:
+	var key := "%d|%s" % [w, m]
+	if _stats.has(key):
+		return _stats[key]
+	var g: Dictionary = guns[w]
+	var e := Stats.new()
+	var f := {"dmg": float(g.dmg), "range": float(g.range), "reload": float(g.reload), "hip": float(g.get("hip", 0)), "heat": float(g.get("heat", 0)), "adsTime": float(g.get("adsTime", 0))}
+	e.mag = int(g.mag)
+	e.cd = g.cd
+	e.modes = g.get("modes", [])
+	e.auto = e.modes.any(func(x: String) -> bool: return x != "semi")
+	e.ads = g.get("ads", 0.0)
+	e.fov = g.get("fov", 0.0)
+	e.move = g.get("move", 1.0)
+	e.keep = g.get("keep", 0.0)
+	e.v0 = g.get("v0", 0.0)
+	e.k = g.get("k", 0.0)
+	e.zero = g.get("zero", 0.0)
+	e.quiet = g.get("quiet", false)
+	e.bipod = g.get("built", {}).get("under", "") == "bipod"
+	var pitch := 1.0
+	var side := 1.0
+	for s in slots.size():
+		var row := mod(m, s)
+		var fx: Dictionary = row.get("fx", {})
+		for x: String in f:
+			f[x] *= fx.get(x, 1.0)
+		pitch *= fx.get("kickP", 1.0)
+		side *= fx.get("kickY", 1.0)
+		e.keep += fx.get("keep", 0.0)
+		if fx.has("ext"):
+			e.mag = int(g.ext)
+		if fx.has("v0max"):
+			e.v0 = minf(e.v0, fx.v0max)
+		e.quiet = e.quiet or fx.has("quiet")
+		e.pierce = e.pierce or fx.has("pierce")
+		e.tracer = e.tracer or fx.has("tracer")
+		e.bipod = e.bipod or fx.has("bipod")
+		if row.has("scope"):
+			e.scope = row
+			e.fov = 55.0
+	e.dmg = roundi(f.dmg)
+	e.range = f.range
+	e.reload = f.reload
+	e.hip = f.hip
+	e.heat = f.heat
+	e.ads_time = f.adsTime
+	e.keep = minf(0.95, e.keep)
+	e.flash = 0.0 if e.quiet else g.get("flashSize", 0.0)
+	if g.has("kick"):
+		e.kick = Vector3(g.kick[0] * pitch, g.kick[1] * side, g.kick[2] * side)
+	if is_bullet(w):
+		e.angle = Ballistics.zero_angle(e.v0, e.k, e.zero)
+	_stats[key] = e
+	return e
+
+
+## A kit with each value checked, as the server does it: a wrong value becomes the one of the start.
+static func sanitize(kit: Variant, own := -1) -> Dictionary:
+	var out := default_kit()
+	if not kit is Dictionary:
+		return out
+	var k: Variant = kit.get("k")
+	if k is Array and k.size() == 3 and k.all(func(w: Variant) -> bool: return (w is int or w is float) and is_held(int(w)) and owns(own, int(w))):
+		var main := func(w: int) -> bool: return is_bullet(w) and not is_pistol(w)
+		if int(k[0]) != int(k[1]) and main.call(int(k[0])) and main.call(int(k[1])) and is_pistol(int(k[2])):
+			out.k = [int(k[0]), int(k[1]), int(k[2])]
+	var m: Variant = kit.get("m")
+	if m is Array:
+		for w in mini(m.size(), guns.size()):
+			if not m[w] is Array:
+				continue
+			for s in mini(m[w].size(), slots.size()):
+				var v: Variant = m[w][s]
+				if (v is int or v is float) and options(w, s).has(int(v)):
+					out.m[w][s] = int(v)
+	return out
+
+
+## The carried weapons: the keys 1 to 5, the sectors of the wheel.
+static func carried(kit: Dictionary) -> Array[int]:
+	var out: Array[int] = []
+	out.assign(kit.k + [RPG, C4])
+	return out
+
+
+static func load_kit() -> Dictionary:
+	return sanitize(_read(KIT_KEY))
+
+
+static func save_kit(kit: Dictionary) -> void:
+	_write(KIT_KEY, kit)
+
+
+## The 3 stored kits: a kit or null.
+static func presets() -> Array:
+	var a: Variant = _read(KITS_KEY)
+	var out := []
+	for i in 3:
+		out.append(sanitize(a[i]) if a is Array and i < a.size() and a[i] is Dictionary else null)
+	return out
+
+
+static func save_preset(i: int, kit: Dictionary) -> void:
+	var a := presets()
+	a[i] = sanitize(kit)
+	_write(KITS_KEY, a)
+
+
+## The effects of value `v` of slot `s` on gun `w`: [key of the text, its number or "", good].
+static func effects(w: int, s: int, v: int) -> Array[Array]:
+	var row: Dictionary = mods[slots[s]][v]
+	var fx: Dictionary = row.get("fx", {})
+	var out: Array[Array] = []
+	if row.has("scope"):
+		out.append(["zoom", "", true])
+		if row.scope.has("night"):
+			out.append_array([["night", "", true], ["glare", "", false]])
+	if fx.has("ext"):
+		out.append(["ext", str(int(guns[w].ext)), true])
+	for x: String in ["quiet", "pierce", "bipod"]:
+		if fx.has(x):
+			out.append([x, "", true])
+	if fx.has("v0max"):
+		out.append(["sub", "", true])
+	if fx.has("kickP") and fx.get("kickY") == fx.kickP:
+		out.append(["kick", _percent(fx.kickP), fx.kickP < 1.0])
+	else:
+		for x: String in ["kickP", "kickY"]:
+			if fx.has(x):
+				out.append([x, _percent(fx[x]), fx[x] < 1.0])
+	for x: String in FACTORS:
+		if fx.has(x):
+			out.append([x, _percent(fx[x]), FACTORS[x] == (fx[x] < 1.0)])
+	if row.id == "laser":
+		out.append(["laserSeen", "", false])
+	if row.id == "light":
+		out.append_array([["light", "", true], ["lightSeen", "", false]])
+	if fx.has("tracer"):
+		out.append(["tracer", "", false])
+	return out
+
+
+static func _percent(f: float) -> String:
+	return "%s%d %%" % ["+" if f > 1.0 else "−", roundi(absf(f - 1.0) * 100.0)]
+
+
+static func _read(key: String) -> Variant:
+	if OS.has_feature("web"):
+		var text: Variant = JavaScriptBridge.eval("(() => { try { return localStorage.getItem('%s') } catch { return null } })()" % key)
+		return JSON.parse_string(text) if text is String and text != "" else null
+	var path := "user://%s.json" % key
+	return JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+
+
+static func _write(key: String, value: Variant) -> void:
+	var text := JSON.stringify(value)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try { localStorage.setItem('%s', %s) } catch {}" % [key, JSON.stringify(text)])
+		return
+	var file := FileAccess.open("user://%s.json" % key, FileAccess.WRITE)
+	if file:
+		file.store_string(text)

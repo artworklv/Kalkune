@@ -9,6 +9,7 @@ const LAMPS := "lamps"    ## the lamps of the site as a Pack
 const CURTAINS := "curtains"
 const PLANTS := "plants"
 const BODY := "body"      ## a character: skeleton and meshes for GLTFDocument, clips as key arrays (web/src/body.js)
+const RIG := "rig"        ## a skeleton of the zombies: skins, clips as a texture of bone matrices (web/src/zombieRig.js)
 const RAW := "raw"
 
 var _callbacks: Dictionary[int, JavaScriptObject] = {}

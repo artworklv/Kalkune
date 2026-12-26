@@ -1,0 +1,86 @@
+class_name ZombieEffects
+extends RefCounted
+## What the zombies need of the modules fx, audio, destruction and hud. Each of them can be missing.
+
+enum Tile { SMOKE = 0, DUST = 1, DROP = 3, CHIP = 4 }                                  ## fx/particles.png
+enum Mark { BLOOD_A = 9, BLOOD_B = 10, SCORCH = 12 }                               ## fx/decals.png
+
+var world: World
+
+
+func _init(game: World) -> void:
+	world = game
+
+
+func ears() -> Vector3:
+	var camera := world.get_viewport().get_camera_3d()
+	return camera.global_position if camera else Vector3.ZERO
+
+
+func floor_under(at: Vector3, most := 6.0) -> float:
+	var hit := world.ray(at, at + Vector3.DOWN * most, Site.LAYER_WORLD)
+	return hit.position.y if hit else -INF
+
+
+func particles(spec: Dictionary) -> void:
+	var fx := world.module(&"fx")
+	if fx and fx.has_method("particles"):
+		fx.particles(spec)
+
+
+func blood(at: Vector3, way: Vector3) -> void:
+	var fx := world.module(&"fx")
+	if fx:
+		fx.blood(at, way)
+
+
+## A stain on the floor.
+func stain(at: Vector3, tile: Mark, size: float) -> void:
+	var fx := world.module(&"fx")
+	if fx and fx.get("marks"):
+		fx.marks.add(at, Vector3.UP, tile, size)
+
+
+func sound(title: String, at: Variant = null, volume := 1.0, delay := 0.0, rate := 1.0) -> void:
+	var audio := world.module(&"audio")
+	if audio == null:
+		return
+	if delay > 0.0 or rate != 1.0:
+		audio.play(title, at, volume, delay, null, rate)
+	else:
+		audio.play(title, at, volume)
+
+
+## A voice of module `audio` that stays, or null.
+func voice(title: String, at: Variant, options: Dictionary) -> Object:
+	var audio := world.module(&"audio")
+	return audio.voice(title, at, options) if audio and audio.has_method("voice") else null
+
+
+func load_sounds() -> void:
+	var audio := world.module(&"audio")
+	if audio and audio.has_method("load_siege"):
+		audio.load_siege()
+
+
+func deafen(by: float) -> void:
+	var audio := world.module(&"audio")
+	if audio and audio.has_method("deafen"):
+		audio.deafen(by)
+
+
+func quake(at: Vector3, power: float) -> void:
+	var destruction := world.module(&"destruction")
+	if destruction and destruction.has_method("quake"):
+		destruction.quake(at, power)
+
+
+func water_over(at: Vector3) -> float:
+	var deep := 0.0
+	for title: StringName in [&"territory", &"plants"]:
+		var module := world.module(title)
+		if module and module.has_method("water_depth"):
+			deep = maxf(deep, module.water_depth(at))
+	return deep
+
+
