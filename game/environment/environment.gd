@@ -137,7 +137,6 @@ func setup(world: World) -> void:
 		_dress_site()
 	refresh(0.0)
 	set_graphics(graphics)
-	world.built.connect(warm_up)
 
 
 ## The browser compiles a shader when something is drawn with it for the first time, and again for each kind of light on it: the
@@ -192,13 +191,9 @@ func warm_up() -> void:
 		add_child(probes[i])
 		if i % 4 == 0:                         # some in each frame: the page has to answer
 			await get_tree().process_frame
-	for i in 3:
-		await get_tree().process_frame
+	await Shaders.settle(get_tree())
 	for probe in probes:
 		probe.queue_free()
-	var destruction := _world.module(&"destruction")
-	if destruction:
-		destruction.warm([destruction._soil_material])
 
 
 # ---------------------------------------------------------------- the clock and the weather

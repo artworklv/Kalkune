@@ -135,7 +135,6 @@ func setup(world: World) -> void:
 		add_child(light)
 		_lamp_lights.append(light)
 	_live = true
-	world.built.connect(_warm)
 	if OS.has_feature("web") and String(JavaScriptBridge.eval("location.search")).contains("debug"):
 		var tour := TownTour.new(self, world)
 		var net := world.module(&"net")
@@ -148,7 +147,7 @@ func setup(world: World) -> void:
 
 ## The browser compiles the shaders now, not in the street when the first lamp with a shadow is near: a grain with each material
 ## before the eye, as a mesh and as an instance (these are two programs).
-func _warm() -> void:
+func warm_up() -> void:
 	var camera := _world.player.camera
 	var at := camera.global_position - camera.global_basis.z
 	var lamp := OmniLight3D.new()
@@ -177,8 +176,7 @@ func _warm() -> void:
 			add_child(node)
 			node.global_position = at
 			nodes.append(node)
-	for i in 3:
-		await get_tree().process_frame
+	await Shaders.settle(get_tree())
 	for node in nodes:
 		node.queue_free()
 
