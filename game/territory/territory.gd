@@ -233,11 +233,6 @@ func _make_site_roads(pack: Pack) -> void:
 	_add_lamps("site", tile, pack)
 
 
-## [[x0, z0, x1, z1], …]: no tree of the site stands there (module `plants`).
-func clear_of_trees() -> Array:
-	return _site_roads.doc.clear if _site_roads else []
-
-
 func _start_city() -> void:
 	var pack := await _files.fetch("city")
 	if pack == null:
