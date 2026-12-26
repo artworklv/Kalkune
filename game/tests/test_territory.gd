@@ -101,6 +101,8 @@ func test_player_walks_from_the_site_into_a_tile() -> bool:
 	await _start()
 	await _go(-60, -236, 1.0)
 	t.check(_land.in_site(-60, -236), "starts on the site")
+	var under := _world.ray(Vector3(-60, 50, -236), Vector3(-60, -50, -236))
+	t.check(absf(_land.ground(-60, -236) - under.position.y) < 0.3, "the site knows the height of its ground: %.2f" % _land.ground(-60, -236))
 	await _go(-60, -262)
 	await _run(1.0)
 	t.check(_player.is_on_floor(), "stands in the tile: %s" % _player.position)

@@ -20,7 +20,7 @@ const HOLE_FAR := 150.0
 const HOLE_MAX := 32
 const SLAB_CUT := 0.35            ## a floor is cut only so far inside the sphere
 const REACH := 14.0               ## m: a real light
-const REAL := 2
+const REAL := 1                   ## with a shadow: without one its light goes through the walls. The other lamps shine in the shader
 const FADE_S := 0.35
 const BOUNCE := 0.35
 const SKY_MIN := 0.16             ## a hall without a window is dark by day, but the player still finds its doors
@@ -175,8 +175,8 @@ func setup(world: World, files: TownFiles, materials: TownMaterials, parts: Dict
 		var light := OmniLight3D.new()
 		light.omni_range = 9.0
 		light.omni_attenuation = 2.0
-		light.shadow_enabled = i == 0
-		light.light_specular = 1.0 if i == 0 else 0.5      # light.gdshaderinc tells by it which light has a shadow
+		light.shadow_enabled = true
+		light.light_specular = 1.0      # light.gdshaderinc tells by it which light has a shadow
 		light.visible = false
 		add_child(light)
 		_lights.append(light)
