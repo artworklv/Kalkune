@@ -1,0 +1,39 @@
+import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { layerOf, OPAQUE } from '../src/territory/materials.js';
+import { address } from '../src/territory/store.js';
+import { surfaces } from '../src/territory/surface.js';
+import { packInstances } from '../src/territory/things.js';
+import { createPack } from '../src/pack.js';
+
+const names = (file) => { const b = readFileSync(new URL(`../../models/${file}`, import.meta.url)); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()).materials.map((m) => m.name); };
+
+test('each material of the parts has a shader, and its number once', () => {
+  expect(new Set(OPAQUE).size).toBe(OPAQUE.length);
+  for (const n of [...names('town_parts.glb'), ...names('detail_parts.glb'), ...names('town_far.glb'), ...names('site_roads.glb')]) expect(layerOf(n)).toMatch(/^[a-z]+$/);
+});
+
+test('a streamed file has the hash of its content in its name', () => {
+  expect(address('https://host/town', 'water/w_11_5.glb')).toMatch(/^https:\/\/host\/town\/files\/w_11_5\.[0-9a-f]{16}\.glb$/);
+  expect(() => address('https://host/town', 'detail/none.glb')).toThrow();
+});
+
+test('a large mesh is parted, and no triangle is lost', () => {
+  const n = 300, pos = [], idx = [];
+  for (let i = 0; i <= n; i++) for (let k = 0; k <= n; k++) pos.push(i, 0, k);
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k; idx.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1); }
+  const parts = surfaces([{ pos: Float32Array.from(pos), nor: null, uv: null, col: null, idx: Uint32Array.from(idx) }], () => {});
+  expect(parts.length).toBe(4);
+  expect(parts.reduce((s, p) => s + p.indices, 0)).toBe(idx.length);
+  for (const p of parts) expect(Math.max(...p.i.slice(0, 999))).toBeLessThan(p.vertices);
+});
+
+test('a gate is two leaves at their hinges, closed; a wicket stands open', () => {
+  const pack = createPack(), { entries } = packInstances(pack, [[{ yg_sheet: [[10, 1, 20, 0, 1]], yw_sheet: [[0, 0, 0, -1.35, 1]] }, null]]);
+  expect(entries.map((e) => e.part)).toEqual(['yg_sheet#0', 'yg_sheet#1', 'yw_sheet#0']);
+  const buf = pack.finish({ entries }), n = new DataView(buf).getUint32(0, true), base = (4 + n + 3) & ~3;
+  const row = (e) => new Float32Array(buf, base + e.rows[0], 12);
+  // both leaves of the closed gate lie in the row of the part: the same frame
+  for (const e of entries.slice(0, 2)) { const m = row(e); expect(m[0]).toBeCloseTo(1); expect([m[3], m[7], m[11]].map((v) => +v.toFixed(4))).toEqual([10, 1, 20]); }
+  expect(Math.atan2(-row(entries[2])[8], row(entries[2])[0])).toBeCloseTo(-1.5);
+});

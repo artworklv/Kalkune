@@ -13,7 +13,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seco
 | `lamps` | `lights.js`, `beacon.js`, `curtains.js` | Lamps, switches, panels, meters, curtains. `flash(at, kind, strength)`, `break_lamps(at, radius) -> Array`, `usable(from, to) -> Dictionary`. File `world/lamplight.gdshaderinc`. |
 | `audio` | `audio.js`, `ambience.js` | `play(sound: String, at: Variant = null, volume := 1.0)`, `step(surface, at)`. |
 | `fx` | `fx.js`, `rubble.js`, `pits.js` | `impact(at, normal, surface, w)`, `ricochet(at, normal, way, surface)`, `blood(at, way)`, `blast(at, kind, surface)`, `trail(from, to)`, `muzzle(at, way, w)`. |
-| `territory` | `town.js`, `townWorker.js`, `detail.js`, `city.js`, `siteRoads.js`, `things.js` | The map outside the site. `ready_at(x, z) -> bool`, `ground(x, z) -> float`, `water_depth(at) -> float`, `address(from, to) -> String`. |
+| `territory` | `town.js`, `townWorker.js`, `detail.js`, `city.js`, `siteRoads.js`, `things.js` | The map outside the site. `ready_at(x, z, y := NAN) -> bool` (with `y` the rooms of a house too), `ground(x, z) -> float`, `water_depth(at) -> float`, `address(from, to) -> String`; `built(x, z)`, `room_at(at) -> {house, name}`, `aim_house(from, to) -> int`, `usable(from, to) -> {kind, open, wait, dist, use}`, `use(from, to)`, `ground_grid(x, z)`, `blocks()`, `stream(x, z, r)`; for weapons `shot(from, to, damage)`, `blast(at, radius, own, hole)`, `add_hole(at, radius)`, `glass_between(from, to)`; for `glass` `panes_near(feet, radius)`, `smash(index, way)`; for cars `things.drive(…)`, `velocity`. Signals `tile_loaded(key, rect)`, `tile_unloaded(key)`. Bodies have the metas `surface`, `ground`, `tile`. File `territory/town.gdshaderinc`. |
 | `plants` | `trees.js`, `grass.js`, `reeds.js`, `treeFall.js`, `pond.js` | Trees, grass, reeds, willows, the water of the pond. |
 | `destruction` | `destruction.js`, `terrain.js`, `plans.js`, `ground.js` | See "Holes, craters, glass" below. File `world/holes.gdshaderinc`. |
 | `glass` | `glass.js`, `windows.js` | See "Holes, craters, glass" below. |
@@ -36,7 +36,7 @@ him, {} = none), `flies` (spectator), `active` (the keys work), `punch` (the vie
 `?debug` in the address gives `kalkune.debug(command)` (`game/net/debug.gd`), `?join=<name>&look=<n>` enters without the menu and
 `?server=<ws url>` or the environment variable `KALKUNE_SERVER` selects a server.
 
-Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets.
+Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets, 1024 the shore where nobody goes on.
 
 ## Holes, craters, glass
 
@@ -61,4 +61,4 @@ process of Bun, `native.js`). `game/destruction/cutter.gd` asks it with JSON and
 - `shot(from, to) -> Array` of {index, position, t, door}, the nearest first; `first_pane(from, to)`; `panes_near(at, radius)` (in sight of a blast); `leaf_open(door, from, to)`: the way goes through the glass opening of a leaf; `is_broken(index)`.
 - `break_pane(index, at, way, power := 1.0, from := null, clear := false)`, `knock_out(index)`, `mend(index)`, `set_broken(list)`. The events `welcome`, `mend` and `smash` call them. Signals `broke(index, at, still)`, `mended(index)`.
 - `window_at(feet, forward) -> Dictionary`, {} = none: `index`, `centre`, `along` (unit, along the sill), `out` (unit, the way through), `width`, `height`, `dist` (m to the glass), `lat` (the place along `along`, beside a bar), `sill` (game height), `rest` (a gun can lie there), `jump` (the way is free), `land` (the feet behind it), `town` (a pane of the territory). `window_point(win, out, lat, up)`, `window_gone(win)`, `smash(win, at, way)`.
-- From `territory`, if it has them: `panes_near(feet, radius) -> Array` of {town: true, index, centre, along, normal, width, height} and `smash(index, way)`.
+- From `territory`: `panes_near(feet, radius) -> Array` of {town: true, index, centre, along, normal, width, height} and `smash(index, way)`.
