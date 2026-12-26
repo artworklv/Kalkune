@@ -3,7 +3,7 @@
 //   models.mjs snapshot <web/public of kalkune-16>   copies its files to models/ and writes models.lock.json
 //   models.mjs push                                  uploads what the release does not have
 //   models.mjs pull                                  downloads what is missing and checks each hash
-//   models.mjs native                                build/{flat,scene,site,body,raw} for the editor and the tests
+//   models.mjs native                                build/{flat,scene,site,body,raw,tile} for the editor and the tests
 // A published file never changes: its name in the release has its hash. The small files are one archive.
 import { $ } from 'bun';
 import { createHash } from 'node:crypto';
@@ -17,6 +17,7 @@ import { buildLamps } from '../web/src/lamps.js';
 import { buildPlants } from '../web/src/plants.js';
 import { buildSite } from '../web/src/site.js';
 import { unpackGlb } from '../web/src/unpackGlb.js';
+import { SET, write } from './tiles.mjs';
 import { weatherNoise } from '../web/src/weatherNoise.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -78,12 +79,13 @@ async function native() {
     await Bun.write(to, await make[how](await Bun.file(join(DIR, n)).arrayBuffer()));
   }
   const file = (n) => Bun.file(join(DIR, n));
-  await Bun.write(join(ROOT, 'build/site/models'), await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json()));
+  await Bun.write(join(ROOT, 'build/site/models'), await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json(), await file('site_roads.glb').arrayBuffer()));
   const meta = await file('k16_meta.json').json();
   await Bun.write(join(ROOT, 'build/noise/models'), weatherNoise());
   await Bun.write(join(ROOT, 'build/lamps/models'), buildLamps(meta, await file('kvartal.json').json()));
   await Bun.write(join(ROOT, 'build/curtains/models'), await buildCurtains(meta, (n) => file(`curtains/${n}`).arrayBuffer()));
   await Bun.write(join(ROOT, 'build/plants/models'), await buildPlants((n) => file(n).arrayBuffer()));
+  await write(SET);      // some tiles of the territory, from the host
   for (const b of ['m', 'f']) await Bun.write(join(ROOT, `build/body/chars_${b}.glb`), await buildBody(await file(`chars_${b}.glb`).arrayBuffer(), await file(`anims_${b}.glb`).arrayBuffer(), await file('chars_meta.json').json(), b));
   cpSync(realpathSync(DIR), join(ROOT, 'build/raw'), { recursive: true, filter: (p) => !/\.(glb|tar\.gz)$/.test(p) });
 }

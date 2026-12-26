@@ -9,7 +9,7 @@ const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", 
 
 var world: World
 var _aimed := -1
-var _usable := {}      # the switch, panel, meter or curtain in front of the eye
+var _usable := {}      # the switch, panel, meter, curtain, or the door or gate of the territory in front of the eye
 
 
 func _ready() -> void:
@@ -59,11 +59,15 @@ func _process(_delta: float) -> void:
 	if world == null or not player.active:
 		return
 	_aimed = player.aimed_door()
-	var lamps := world.module(&"lamps")
 	var eye := player.camera.global_position
 	var to := eye - player.camera.global_basis.z * Player.REACH
-	_usable = lamps.usable(eye, to) if lamps else {}
-	if _aimed >= 0 and not _usable.is_empty():      # the nearer one
+	_usable = {}
+	for title: StringName in [&"lamps", &"territory"]:      # the nearer one
+		var module := world.module(title)
+		var there: Dictionary = module.usable(eye, to) if module else {}
+		if not there.is_empty() and (_usable.is_empty() or there.dist < _usable.dist):
+			_usable = there
+	if _aimed >= 0 and not _usable.is_empty():
 		var hit := world.ray(eye, to)
 		if not hit.is_empty() and eye.distance_to(hit.position) < _usable.dist:
 			_usable = {}
@@ -74,6 +78,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("use") and not _usable.is_empty():
-		_usable.use.call()
+		if not _usable.get("wait", false):      # the rooms behind the door still load
+			_usable.use.call()
 	elif event.is_action_pressed("use") and _aimed >= 0:
 		world.site.use(_aimed, player.camera.global_position)
