@@ -7,7 +7,11 @@
 #define HOUSE
 #include "res://world/holes.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
+#define DRIVE_WEAR
 #include "res://world/weather.gdshaderinc"
+#ifdef MIRROR      // the puddles show what is near (option `ssr`)
+#include "res://world/mirror.gdshaderinc"
+#endif
 
 const int STATIC = 0, PART = 1, PROP = 2, LOOSE = 3, SHARDS = 4, FALLEN = 5;      // Site.Role
 uniform int role = 0;
@@ -21,6 +25,9 @@ uniform float rough = 1.0;
 uniform float metal = 0.0;
 uniform float normal_scale = 1.0;
 uniform float cutoff = 0.5;
+uniform bool packed_rough = false;       // the blue channel of the normal map is the roughness (k16_nr)
+uniform vec3 glow = vec3(0.0);             // a light of its own (linear)
+uniform float bump_on = 1.0;              // the option `bump` of the graphics
 uniform vec3 crater_tone = vec3(0.062, 0.044, 0.031);
 // PART: row 0: the hinge and the angle of each door; row 1: its axis, and 1 = the leaf is gone; row 2: x = 1: the pane is gone;
 // row 3: how far a leaf lies from its hinge (a blast tore it off). SHARDS: row 0: the place of a shard, its size; row 1: its turn.
@@ -76,24 +83,42 @@ vec4 texel_at(vec2 uv) {
 void fragment() {
 	float soot = 1.0, cover = 0.0;
 	if (role != PROP && role != LOOSE && role != SHARDS && holed(hole_at, hole_normal, hole_cell, role == FALLEN, soot, cover)) discard;
-	vec4 texel = texel_at(UV) * albedo * vec4(COLOR.rgb, 1.0);
+	vec4 texel = texel_at(UV);
+	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb), face = normalize(game_normal), bump = vec3(0.0), grain = vec3(0.5);
+	float alpha = texel.a * albedo.a;
 	vec4 orm = texture(orm_map, UV);
-	float roughness = orm.g * rough;
-	texel.rgb = (cover > 0.0 ? mix(texel.rgb, thrown(game_at, crater_tone), cover) : texel.rgb) * soot;
-	weather(game_at, game_normal, texel.rgb, roughness);
-	ALBEDO = texel.rgb;
-	EMISSION = lamplight(game_at, game_normal, texel.rgb);
-	ROUGHNESS = roughness;
-	METALLIC = orm.b * metal;
+	float roughness = orm.g * rough, metallic = orm.b * metal;
 	if (relief_on) {
-		NORMAL_MAP = texture(normal_map, UV).rgb;
-		NORMAL_MAP_DEPTH = normal_scale;
+		grain = texture(normal_map, UV).rgb;
+		if (packed_rough) roughness = clamp(roughness * 2.0 * grain.b, 0.03, 1.0);
 	}
+	float puddle = env_surface(game_at, face, COLOR, true, color, roughness, metallic, bump);
+	if (cover > 0.0) color = mix(color, thrown(game_at, crater_tone), cover);
+	color *= soot;
+	vec3 n = NORMAL;
+	if (relief_on) n = env_relief(NORMAL, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
+	if (bump != vec3(0.0)) n = normalize(n + mat3(VIEW_MATRIX) * bump);
+	NORMAL = n;
+	float sky;
+	mat3 to_game = mat3(INV_VIEW_MATRIX);
+	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * n, to_game * VIEW, color, roughness, metallic, sky) + glow;
+	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
+#ifdef MIRROR
+	if (puddle > 0.02) {
+		vec3 ray = reflect(-VIEW, NORMAL);
+		if ((to_game * ray).y > 0.0) {
+			vec4 seen = mirror(VERTEX + NORMAL * 0.02, ray, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, BOOST, 0.15, 1.3, 16, vec2(20.0, 32.0));
+			RADIANCE = vec4(seen.rgb, max(RADIANCE.a, seen.a * puddle));
+		}
+	}
+#endif
 #ifdef BLEND
-	ALPHA = texel.a;
+	ALPHA = alpha;
 #endif
 #ifdef MASK
-	ALPHA = texel.a;
+	ALPHA = alpha;
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
 #endif
 }
+
+#include "res://world/light.gdshaderinc"

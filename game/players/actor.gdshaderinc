@@ -34,22 +34,24 @@ void fragment() {
 #endif
 #ifndef HAIR
 	vec4 wound = texture(wounds, UV);
-	texel.rgb = mix(texel.rgb, pow(wound.rgb / max(wound.a, 0.004), vec3(2.2)), wound.a);
+	texel.rgb = mix(texel.rgb, wound.rgb / max(wound.a, 0.004), wound.a);
 	roughness = mix(roughness, 0.3, wound.a * 0.8);
 #endif
+	vec3 color = env_linear(texel.rgb), face = normalize(game_normal), bump = vec3(0.0);
 #ifndef ARMS
-	weather(game_at, game_normal, texel.rgb, roughness);
+	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
 #endif
-	ALBEDO = texel.rgb;
-	EMISSION = lamplight(game_at, game_normal, texel.rgb);
-	ROUGHNESS = roughness;
-	METALLIC = metallic;
 #ifdef HAS_NORMAL
-	NORMAL_MAP = texture(normal_map, UV).rgb;
-	NORMAL_MAP_DEPTH = normal_scale;
+	NORMAL = env_relief(NORMAL, VERTEX, UV, texture(normal_map, UV).rg, normal_scale);
 #endif
+	float sky;
+	mat3 to_game = mat3(INV_VIEW_MATRIX);
+	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * NORMAL, to_game * VIEW, color, roughness, metallic, sky);
+	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 #ifdef HAIR
 	if (texel.a < 0.02) discard;
 	ALPHA = texel.a;
 #endif
 }
+
+#include "res://world/light.gdshaderinc"

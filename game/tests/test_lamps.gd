@@ -1,0 +1,124 @@
+extends RefCounted
+## The night of 1756 lamps against the old game, and the hands of the player at switches, panels, meters, curtains.
+
+const Stage := preload("res://tests/stage.gd")
+var t: Object
+var _world: World
+var _l: Node
+var _e: Node
+
+
+func _start() -> void:
+	_world = await Stage.open(t)
+	_l = _world.module(&"lamps")
+	_e = _world.module(&"environment")
+
+
+func _fresh(hour: float) -> void:
+	_e.set_env({"hour": hour, "rate": 0.0, "weather": "clear"}, true)
+	_l._on_welcome({"tables": {}})
+
+
+func test_each_lamp_is_lit_at_the_same_hours_as_in_the_old_game() -> bool:
+	await _start()
+	var old := Stage.old()
+	t.equal(_l.lamps.size(), int(old.count), "lamps")
+	for hour: String in old.lit:
+		_fresh(float(hour))
+		var wrong: Array = []
+		for i: int in _l.lamps.size():
+			if _l.lamps[i].lit != bool((old.lit[hour][i / 4] as String).hex_to_int() >> (i % 4) & 1):
+				wrong.append(i)
+		t.check(wrong.is_empty(), "%s h: %d lamps differ, first %s" % [hour, wrong.size(), wrong.slice(0, 5)])
+	return true
+
+
+## Looks at `at` from 0.6 m before it and uses what is there.
+func _use(at: Vector3, normal: Vector3) -> Dictionary:
+	await (t as SceneTree).physics_frame
+	var eye := at + normal * 0.6
+	var found: Dictionary = _l.usable(eye, eye - normal * Player.REACH)
+	if not found.is_empty():
+		found.use.call()
+	return found
+
+
+func test_a_switch_turns_its_lamps() -> bool:
+	await _start()
+	_fresh(12.0)
+	var s: Object = _l.switches[2]
+	Stage.net.sent.clear()
+	var found := await _use(s.pos, s.normal)
+	t.equal(found.get("kind"), "sw", "the switch is in front of the eye")
+	t.equal(_l.lamps[s.lamps[0]].lit, true, "the lamp is lit at noon")
+	t.equal(Stage.net.sent, [{"t": "set", "k": "sw", "i": 2, "v": 1}] as Array[Dictionary], "the server knows")
+	_l._on_event({"t": "set", "k": "sw", "i": 2, "v": 0, "at": 12.0})
+	t.equal(_l.lamps[s.lamps[0]].lit, false, "another player turned it off")
+	return true
+
+
+func test_a_panel_opens_and_its_meter_takes_the_power_of_a_flat() -> bool:
+	await _start()
+	_fresh(12.0)
+	var with_flat: Object = null
+	for m: Object in _l.meters:
+		if m.lamps.any(func(l: Object) -> bool: return l.h == 0 and not l.dead and not l.stair) and m.panel.h == 0:
+			with_flat = m
+			break
+	var p: Object = with_flat.panel
+	var lamp: Object = with_flat.lamps.filter(func(l: Object) -> bool: return not l.dead)[0]
+	for s: Object in _l.switches:
+		if s.lamps.has(lamp.i):
+			_l.use_switch(s.i)
+	t.equal(lamp.lit, true, "a lamp of the flat")
+	var found := await _use(p.pos, p.normal)
+	t.equal(found.get("kind"), "panel", "the panel is closed: no meter")
+	for i in 90:
+		await (t as SceneTree).process_frame
+	found = await _use(with_flat.pos, p.normal)
+	t.equal([found.get("kind"), found.get("i")], ["meter", with_flat.i], "the meter in the open panel")
+	t.equal(lamp.lit, false, "the flat is dark")
+	_l.use_meter(with_flat.i)
+	t.equal(lamp.lit, true, "and has power again")
+	return true
+
+
+func test_a_bullet_breaks_a_lamp_and_the_server_mends_it() -> bool:
+	await _start()
+	_fresh(12.0)
+	var lamp: Object = _l.lamps[4]
+	await (t as SceneTree).physics_frame
+	var hit: Dictionary = _l.shot(lamp.pos - Vector3(0, 1.2, 0), lamp.pos + Vector3(0, 0.1, 0))
+	t.check(hit.l.has(4), "the bullet hits lamp 4: %s" % [hit])
+	_l.break_list(hit)
+	_l.use_switch(2)
+	t.equal(lamp.lit, false, "a broken lamp gives no light")
+	_l._on_welcome({"tables": {}, "lamps": []})
+	_l.use_switch(2)
+	t.equal(lamp.broken, false, "whole again")
+	return true
+
+
+func test_no_light_goes_through_a_wall() -> bool:
+	await _start()
+	_fresh(12.0)
+	for i in 160:
+		var l: Object = _l.lamps[i]
+		if l.out or l.stair:
+			continue
+		t.check(_l.lamp_at(l.pos - Vector3(0, 0.6, 0)).has(i), "lamp %d shines on the place below it" % i)
+	t.equal(_l.lamp_at(Vector3(24, 0, -9)).size(), 0, "no lamp of a room shines on the yard")
+	return true
+
+
+func test_a_curtain_goes_to_the_side_and_back() -> bool:
+	await _start()
+	var c: Node = _l.curtains
+	var one: Object = c.curtains[0]
+	var was: int = one.target if one.get("target") is int else int(one.a)
+	Stage.net.sent.clear()
+	c.use(0)
+	t.equal(Stage.net.sent.size(), 1, "the server knows")
+	t.equal(Stage.net.sent[0].k, "curtain", "of the curtain")
+	t.check(int(Stage.net.sent[0].v) != was, "it goes to the other side: %d" % int(Stage.net.sent[0].v))
+	return true

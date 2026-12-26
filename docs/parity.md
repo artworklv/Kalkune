@@ -13,7 +13,7 @@ number, as in the source.
 | 3 | The flats: stand on the landing and look at the door straight ahead. The flat on the right has 2 rooms. The … | open | |
 | 4 | The 3-room flat follows the owner's sketch (`THREE_ROOM`). The toilet and the shower are on the left of the … | open | |
 | 5 | The 2-room flat follows owner plan "2А". The 1-room flat follows owner plan "1" (`WEST_FLATS`). The owner … | open | |
-| 6 | The weather is late October in Latvia (`web/src/autumn.js`). | open | |
+| 6 | The weather is late October in Latvia (`web/src/autumn.js`). | done | The 7 weathers of autumn.js, leaves, lawn of October, wet surfaces: changelog/2026-12-26-environment.md |
 | 7 | The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds … | part | 2 pages on one local server see each other (changelog/2026-12-26-players.md). The entry with a name is module `menu`. |
 | 8 | Each player spawns with all weapons (pistol, assault rifle, rifle, bazooka, C4). Armor lies in random flats. … | open | |
 | 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | part | Flight through walls, no doors, no state to the others: test_movement.gd, test_net.gd. The entry is module `menu`. |
@@ -26,45 +26,45 @@ number, as in the source.
 | 16 | House 18, entrances: each of the 5 blocks has 2 doors. From the street, the left door opens to the stairs … | open | |
 | 17 | House 18, flats (`data/k18/AGENT.md`, section 5, "USER_312"): stand on a landing and look into the house. The … | open | |
 | 18 | The shooting is realistic, for all players: recoil moves the aim, the stance and the movement change the … | open | |
-| 19 | The graphics have realistic shaders: ambient occlusion, bloom, a blur outside the sights, light shafts, … | open | |
-| 20 | The game has a time of day and weather. All players see the same clock and the same weather. | open | |
-| 21 | Each flat has light: Soviet lamps with warm light, as near as possible to the owner's photos … | open | |
-| 22 | The lamps and the players cast shadows. | part | The players cast shadows in the sun, the own one too (changelog/2026-12-26-players.md). The shadows of the lamps are module `lamps`. |
-| 23 | The walls have light switches. | open | |
-| 24 | Each stair hall has an electrical panel on each floor (owner's photo `blender/ref/lights/panel.png`), with a … | open | |
-| 25 | At night the light in the windows goes on by itself. | open | |
-| 26 | A shot at a lamp breaks it: its light goes off. | open | |
-| 27 | A shot gives light. The bazooka gives light 3 times: the flash of the launch, the light of the rocket in … | open | |
+| 19 | The graphics have realistic shaders: ambient occlusion, bloom, a blur outside the sights, light shafts, … | part | Ambient occlusion, bloom, sight blur, light shafts, tone curve, wet roads: changelog/2026-12-26-environment.md. The blur waits for the sights of `weapons`. |
+| 20 | The game has a time of day and weather. All players see the same clock and the same weather. | part | Clock, sky, sun, moon, 7 weathers; the messages `env` of the server are read: changelog/2026-12-26-environment.md. A weather of another player came to the page on a local server. The rate of the clock was not compared on two pages. |
+| 21 | Each flat has light: Soviet lamps with warm light, as near as possible to the owner's photos … | done | 1756 lamps, each lit in the same hours as in the old game (test_lamps.gd): changelog/2026-12-26-environment.md |
+| 22 | The lamps and the players cast shadows. | part | The 3 nearest lamps and the sun cast shadows, also of the own player: changelog/2026-12-26-environment.md. Other players: not looked at. |
+| 23 | The walls have light switches. | done | Key E at a switch in the web build: changelog/2026-12-26-environment.md |
+| 24 | Each stair hall has an electrical panel on each floor (owner's photo `blender/ref/lights/panel.png`), with a … | done | Panel, leaves, meters with key E in the web build: changelog/2026-12-26-environment.md |
+| 25 | At night the light in the windows goes on by itself. | done | Test with 12 hours against the old code: test_lamps.gd, changelog/2026-12-26-environment.md |
+| 26 | A shot at a lamp breaks it: its light goes off. | part | A bullet of the test breaks a lamp (test_lamps.gd). The guns call it: module `weapons`. |
+| 27 | A shot gives light. The bazooka gives light 3 times: the flash of the launch, the light of the rocket in … | part | The short lights shine in their rooms only: changelog/2026-12-26-environment.md. The guns call them: module `weapons`. |
 | 28 | House 20 (Kalkūnes iela 20) stands on the site, at the place that the geo data and the satellite image give. … | open | |
 | 29 | The roads of the site go as the geo data and the satellite image show them. | open | |
 | 30 | The ground of the site has its real relief, and each house stands at its real height on it (section 2d). | open | |
 | 31 | Houses 18 and 20 break as house 16: wall holes, craters (section 2e). | done | changelog/2026-12-26-holes.md: both houses in the web build, 6000 points of each house as in the old game. |
-| 32 | Houses 18 and 20 have lamps, wall switches and panels as house 16 (section 2e). | open | |
-| 33 | Each window of a room and of a kitchen has Soviet-style curtains. A player aims at a curtain and presses E to … | open | |
+| 32 | Houses 18 and 20 have lamps, wall switches and panels as house 16 (section 2e). | part | Lamps, switches and panels of houses 18 and 20: test_lamps.gd counts and lights them (changelog/2026-12-26-environment.md). Not looked at in the web build. |
+| 33 | Each window of a room and of a kitchen has Soviet-style curtains. A player aims at a curtain and presses E to … | done | 1090 curtains, key E in the web build: changelog/2026-12-26-environment.md |
 | 34 | House 14 (Kalkūnes iela 14) stands on the site, at the place of the house with this address. The owner's … | open | |
 | 34a | House 14 looks like the street photos (Google Street View, April 2024 and June 2026; owner instruction of … | open | |
 | 35 | The flats of house 14 are exactly the flats of the plans of `Kalkunes14_Plans.pdf` (sheets 03–09; … | open | |
 | 36 | The road next to house 14 goes on as the map shows it. The place where the road meets the house is level, as … | open | |
-| 37 | House 14 has lamps, curtains and destruction in its flats, as the other houses (sections 2e and 2f). | part | Destruction: changelog/2026-12-26-holes.md. Lamps and curtains: module `lamps`. |
+| 37 | House 14 has lamps, curtains and destruction in its flats, as the other houses (sections 2e and 2f). | part | Destruction: changelog/2026-12-26-holes.md. Lamps and curtains: test_lamps.gd; not looked at in the web build. |
 | 38 | The water tower of Randene (the owner's package `data/randene/`, real place 55.847499, 26.481990) stands on … | open | |
 | 39 | The road to the water tower goes from the existing roads as the map shows it. It is a dirt road with a dirt … | open | |
 | 40 | The water tower can be destroyed (holes). It has a vertical ladder inside. | part | Holes in the web build: changelog/2026-12-26-holes.md. The ladder past a hole is proven only by test_destruction.gd, not yet in the web build. |
-| 41 | A mobile mast stands on the top of the water tower, as on the owner's photo (`blender/ref/randene/mast.png`). … | open | |
+| 41 | A mobile mast stands on the top of the water tower, as on the owner's photo (`blender/ref/randene/mast.png`). … | part | The red light of the mast is on from dusk to dawn: changelog/2026-12-26-environment.md. The mast is part of the site model. |
 | 42 | At the foot of the water tower stands a booth as on the owner's photo … | open | |
 | 43 | House 22 (Kalkūnes iela 22, real place 55.847010, 26.484361) is made from the owner's package `data/k22/` … | open | |
 | 44 | The roads to house 22 go from the existing roads as the map shows them. They are dirt roads with a dirt … | open | |
 | 45 | House 22 can be destroyed (holes). Its textures are optimized. | done | changelog/2026-12-26-holes.md: a hole in the web build, 6000 points as in the old game. |
-| 46 | The yard of house 16 has a pond with willows round it, as on the owner's photo … | open | |
+| 46 | The yard of house 16 has a pond with willows round it, as on the owner's photo … | done | Pond, duckweed, the willows with swaying boughs, wading depth: changelog/2026-12-26-environment.md |
 | 47 | In houses 16 and 20 the ladder to the attic hatch stands at the rail of the 5th floor landing, not in the … | part | Ladder and hatch of house 16, section A: test_site.gd. The other houses are not walked yet. |
 | 48 | The territory (owner instruction of 2026-12-21): the game world is the polygon 55.86731714,26.46506969 → … | done | 370 of 370 tiles in the web build, the fence and the wood outside: changelog/2026-12-26-territory.md. |
 | 49 | Inside the fence: the real relief (the laser scan), the roads, railways, level crossings, rivers and ponds of … | part | All tiles with their ground, roads, rails, waters and houses; address by `address()`: changelog/2026-12-26-territory.md. The name on the map needs module `map`. |
 | 50 | The world streams in tiles round the player, in the background, with the smallest possible stall of a frame. … | done | 40 m/s through loading tiles in the web build, median 2.6 ms, longest work 13 ms: changelog/2026-12-26-territory.md. |
 | 51 | The territory does not break: no holes in the placeholder houses, the fence or the rails. (The fence = the … | part | Holes only in detailed houses: test_territory.gd. Not tried with a rocket in the web build. |
-| 52 | The park behind house 16 (owner, 2026-12-22, the point 55.8459075, 26.4837063): in front of house 16 (behind … | open | |
+| 52 | The park behind house 16 (owner, 2026-12-22, the point 55.8459075, 26.4837063): in front of house 16 (behind … | part | The trees, the forest floor and the lawn of the park: changelog/2026-12-26-environment.md. The other wishes of this point were not looked at. |
 | 53 | Key M outside the houses shows the map of the whole territory inside the fence. Key 1: the relief (heights, … | part | Map, both layers with 6 players, way point, address in the web build: changelog/2026-12-26-interface.md. The icons of cars and BTRs come with `vehicles`. |
 | 54 | Signs at all roads tell the player who leaves the detailed world: "Вы покидаете проработанный мир, далее … | part | No road needs a sign with the map of today, as in the old game; the look was seen with a test command: changelog/2026-12-26-interface.md. |
 | 55 | The cars (owner, 2026-12-22). A car that drives into water (pond, river, lake) stalls and stays there. An … | open | |
-| 56 | Shader grass (owner, 2026-12-22): in the park and in the fields, with few polygons, by the most efficient … | open | |
+| 56 | Shader grass (owner, 2026-12-22): in the park and in the fields, with few polygons, by the most efficient … | done | Lawns, park and forest floor, blades as geometry with 3 levels: changelog/2026-12-26-environment.md |
 | 56 | A car that hits a tree, a building or another car at speed bends where it was hit. From 60 km/h its occupants … | open | |
 | 58 | The garages (owner, 2026-12-22): the garages north of house 14 as on the map and on Street View, with the car … | open | |
 | 59 | The life of the garages (owner, 2026-12-22): while the players do not see them, some garages open or close, … | open | |
@@ -86,7 +86,7 @@ number, as in the source.
 | 75 | The menus and the HUD (owner, 2026-12-22): a menu with the entry, the settings and a section of the key … | part | Pages, keys and HUD states beside the old game: changelog/2026-12-26-interface.md. The page of the weapons comes with `weapons`. |
 | 76 | The windows (owner, 2026-12-23): a player at a window sees the key Space with a pictogram and can jump out; … | part | The jump, the sill and the glass that stops, breaks and mends: test_movement.gd, test_destruction.gd (changelog/2026-12-26-holes.md). The gun on the sill: module `weapons`. |
 | 77 | The death (owner, 2026-12-23): as in GTA V, the camera goes up from the body and flies to the place of the … | done | The flight in the web build: changelog/2026-12-26-players.md |
-| 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | part | The page is there: changelog/2026-12-26-interface.md. The time and the weather themselves come with `environment`. |
+| 78 | A chosen time of day or weather (owner, 2026-12-23): the time runs quickly to the chosen hour, and the … | part | The clock runs forward in 3.5 to 7 s with racing clouds: test_environment.gd. Not yet played from the page of the menu in the web build. |
 | 79 | The characters have a full, realistic animation for each action that a player can do (owner, 2026-12-23): … | part | All clips of the old game play for the others: changelog/2026-12-26-players.md, test_players.gd. The first-person clips are module `weapons`. |
 | 80 | The loading (owner, 2026-12-24): it must be short and must not stop the tab. The textures are pixelated near … | part | The bar and the button Start: changelog/2026-12-26-interface.md. The load time of the whole game is not measured yet. |
 | 81 | The city on the other bank (owner, 2026-12-24): where a wood stood beyond the Daugava, Daugavpils is visible … | done | The city by day and at night, with its lights in the river: changelog/2026-12-26-territory.md. |
@@ -99,7 +99,7 @@ number, as in the source.
 | 88 | There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of … | open | |
 | 89 | There are hand grenades with an animation of the throw (owner, 2026-12-26). | open | |
 | 90 | There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA … | open | |
-| 91 | The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in … | open | |
+| 91 | The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in … | part | Trees lean, break, fall, go flat; the same numbers as the old code (test_plants.gd). The vehicles call it: module `vehicles`. |
 | 92 | The zombie siege: waves come out of the fields to the houses of the site, many bodies (thin, fat, torn), … | open | |
 | 93 | Quests, events and talks with the people of the yard that a language model writes, played by the server … | open | |
 | 94 | The languages English, Latvian and Russian, English first. The choice of the language is the first page, … | done | The first page, 716 texts in each language equal to the old game: changelog/2026-12-26-interface.md. |
