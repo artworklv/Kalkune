@@ -1,6 +1,6 @@
 # No black shape before the shader of a thing is ready
 
-Date: 2026-12-27. Pull request: [NN](https://github.com/edgarMeinart/Kalkune/pull/NN)
+Date: 2026-12-27. Pull request: [30](https://github.com/edgarMeinart/Kalkune/pull/30)
 
 ## What changes
 
