@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- Your own shadow costs less in a room and on the stairs: its body has fewer triangles, as in the old game, and it rests when you stand still. [Details](changelog/2026-12-28-own-shadow.md)
 - **The page joins the game server.** Zombies, quests, the people of the yard, calls for help and other players are on the live page now. Players of the three.js page and of this page play together. [Details](changelog/2026-12-28-server.md)
 
 ## 2026-12-27
