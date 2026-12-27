@@ -75,6 +75,19 @@ test('the engine gets its answer after 503, and a 404 at once', async () => {
   expect((await f(h.url('/none'))).status).toBe(404);
 });
 
+test('the engine gets a whole file when the link breaks in the middle', async () => {
+  const bytes = Uint8Array.from({ length: 1000 }, (_, i) => i % 251);
+  let n = 0;
+  const cut = async () => {
+    const end = [300, 150, 1000][n++], parts = [bytes.slice(0, 100), bytes.slice(100, end)];
+    return new Response(new ReadableStream({ pull(c) { const p = parts.shift(); if (p) c.enqueue(p); else if (end < 1000) c.error(new TypeError('network error')); else c.close(); } }), { headers: { 'content-type': 'application/wasm' } });
+  };
+  const res = await patient(cut, { sleep: naps().sleep })('index.wasm');
+  expect(res.headers.get('content-type')).toBe('application/wasm');
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+  expect(n).toBe(3);
+});
+
 test('Retry-After as seconds and as a date', () => {
   expect(wish('7')).toBe(7000);
   expect(wish('Thu, 01 Jan 1970 00:01:00 GMT', 50000)).toBe(10000);

@@ -64,14 +64,55 @@ export function createGet({ fetch = (...a) => globalThis.fetch(...a), sleep = (m
   };
 }
 
-/** For the engine, which reads the answer by itself: the same `fetch`, with the same patience until the answer is good. */
-export function patient(fetch, { sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms); }), random = Math.random, tries = 7 } = {}) {
-  return async (...how) => {
+/**
+ * For the engine, which reads the answer by itself: the same `fetch`, with the same patience. When the link breaks in the middle, the
+ * file is asked for again and the bytes that the engine has already are left out.
+ */
+export function patient(fetch, { sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms); }), random = Math.random, tries = 7, stall = STALL } = {}) {
+  const pause = (n, wait = 0) => sleep(Math.max(wait, Math.min(LONGEST, FIRST * 2 ** (n - 1)) * (0.5 + random())));
+  async function answer(how) {
     for (let n = 1; ; n++) {
       let res = null, fault = null;
       try { res = await fetch(...how); } catch (e) { if (e?.name === 'AbortError') throw e; fault = e; }
-      if (res && (res.ok || !busy(res.status)) || n >= tries) { if (fault) throw fault; return res; }
-      await sleep(Math.max(wish(res?.headers.get('retry-after')), Math.min(LONGEST, FIRST * 2 ** (n - 1)) * (0.5 + random())));
+      if ((res && !busy(res.status)) || n >= tries) { if (fault) throw fault; return res; }
+      await pause(n, wish(res?.headers.get('retry-after')));
     }
+  }
+  // a link that is dead without an end: a new one
+  const read = (reader) => {
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => { no(new Error(`nothing for ${stall / 1000} s`)); reader.cancel().catch(() => {}); }, stall); });
+    return Promise.race([reader.read(), late]).finally(() => clearTimeout(timer));
+  };
+  return async (...how) => {
+    const first = await answer(how);
+    if (!first.ok || !first.body) return first;
+    let reader = first.body.getReader(), got = 0, skip = 0, broken = 0;
+    const body = new ReadableStream({
+      async pull(c) {
+        for (;;) {
+          try {
+            let { done, value } = await read(reader);
+            if (done) { c.close(); return; }
+            const old = Math.min(skip, value.length);
+            skip -= old;
+            value = value.subarray(old);
+            if (!value.length) continue;
+            got += value.length;
+            c.enqueue(value);
+            return;
+          } catch (e) {
+            if (e?.name === 'AbortError' || ++broken >= tries) { c.error(e); return; }
+            await pause(broken);
+            const next = await answer(how).catch(() => null);
+            if (!next?.ok) { c.error(e); return; }
+            reader = next.body.getReader();
+            skip = got;
+          }
+        }
+      },
+      cancel: (why) => reader.cancel(why),
+    });
+    return new Response(body, { status: first.status, headers: first.headers });
   };
 }
