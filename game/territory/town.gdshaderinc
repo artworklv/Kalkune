@@ -121,10 +121,13 @@ void vertex() {
 #endif
 #ifdef LAYER_CABLE
 	int span = int(CUSTOM0.y + 0.5) - 1;
-	if (span >= 0 && span < 256 && (felled[span / 32] >> (span % 32) & 1) == 1) VERTEX = vec3(0.0);
+	if (span >= 0 && span < 256 && (felled[span / 32] >> (span % 32) & 1) == 1) {
+		VERTEX = vec3(0.0);
+		NORMAL = vec3(0.0);
+	}
 #endif
-#ifdef LAYER_WIRE
-	// a ribbon is at least one pixel wide; its normals point from the axis to the edge
+#if defined(LAYER_WIRE) || defined(LAYER_CABLE)
+	// a ribbon or a cable is at least one pixel wide; its normals point from the axis to the edge
 	VERTEX += NORMAL * max(0.0, 0.6 * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y) * distance(CAMERA_POSITION_WORLD, game_at) - 0.008);
 	NORMAL = vec3(0.0, 1.0, 0.0);
 	game_normal = NORMAL;

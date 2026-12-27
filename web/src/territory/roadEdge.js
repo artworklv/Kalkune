@@ -4,7 +4,7 @@
 // covers near the teeth are cut where the field is 1/2.
 
 const CELL = 0.25, BLUR = 3, REACH = 2.5, SIZE = 0.6, SCRAP = 4;      // m; cells of one box blur (three of them); m from a tooth; m: the longest side of a cut triangle; m²
-const UV = { asphalt: 1 / 2.1, grass: 0.4, yard: 1 / 3, dirt: 1 / 3 };               // the textures of the ground lie flat: u = x k, v = 1 + z k
+const UV = { asphalt: 1 / 2.1, grass: 0.4, yard: 1 / 3, dirt: 1 / 3, tar: 0.5 };               // the textures of the ground lie flat: u = x k, v = 1 + z k
 
 const at = (net, x, z) => {
   const fx = Math.min(net.nx - 1.001, Math.max(0, (x - net.x0) / CELL - 0.5)), fz = Math.min(net.nz - 1.001, Math.max(0, (z - net.z0) / CELL - 0.5)), i = Math.floor(fx), k = Math.floor(fz), u = fx - i, v = fz - k, o = k * net.nx + i;
@@ -121,6 +121,9 @@ export function smoothEdge({ asphalt, grass, hard, soft }, [x0, z0, x1, z1]) {
   return out;
 }
 
+/** The corners of the triangles of a mesh, as smoothEdge gives them. */
+export const cornersOf = (mesh) => Array.from({ length: mesh.idx.length / 3 }, (_, t) => [0, 1, 2].map((k) => corner(mesh, mesh.idx[3 * t + k])));
+
 /** The triangles as a mesh of readFlat.js. */
 export function meshOf(list, kind) {
   const n = 3 * list.length, k = UV[kind], out = { pos: new Float32Array(3 * n), nor: new Float32Array(3 * n), uv: new Float32Array(2 * n), col: new Float32Array(4 * n).fill(1), idx: Uint32Array.from({ length: n }, (_, i) => i) };
@@ -158,10 +161,10 @@ export function squares(mesh, size, cut, kind) {
 const spot = (pos, v) => Math.round((pos[3 * v] + 1000) * 100) * 1000000 + Math.round((pos[3 * v + 2] + 1000) * 100);
 
 /**
- * The scraps of a new road surface at its teeth (parts of less than SCRAP m²) belong to the old ground.
+ * The scraps of a new road surface at its teeth (parts of less than `most` m²) belong to the old ground.
  * @returns {[object, object, (t: number) => number]}   the mesh without them, them, and the part of the mesh that the triangle at `t` in `idx` of the scraps is in
  */
-export function scraps(mesh) {
+export function scraps(mesh, most = SCRAP) {
   const { pos, idx } = mesh, root = new Map(), find = (a) => { let r = a; while (root.get(r) !== r) r = root.get(r); while (root.get(a) !== r) { const n = root.get(a); root.set(a, r); a = n; } return r; };
   const keys = Float64Array.from(idx, (v) => spot(pos, v)), area = new Map();
   for (const k of keys) if (!root.has(k)) root.set(k, k);
@@ -169,14 +172,14 @@ export function scraps(mesh) {
   const size = (t) => { const [a, b, c] = [3 * idx[t], 3 * idx[t + 1], 3 * idx[t + 2]]; return Math.abs((pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]) - (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a])) / 2; };
   for (let t = 0; t < idx.length; t += 3) { const r = find(keys[t]); area.set(r, (area.get(r) ?? 0) + size(t)); }
   const parts = [[], []];
-  for (let t = 0; t < idx.length; t += 3) parts[+(area.get(find(keys[t])) < SCRAP)].push(idx[t], idx[t + 1], idx[t + 2]);
+  for (let t = 0; t < idx.length; t += 3) parts[+(area.get(find(keys[t])) < most)].push(idx[t], idx[t + 1], idx[t + 2]);
   const [rest, small] = parts.map((list) => ({ ...mesh, idx: Uint32Array.from(list) }));
   return [rest, small, (t) => find(spot(pos, small.idx[t]))];
 }
 
 /**
  * The scraps by the ground that they touch, as Map(name -> mesh).
- * @param {[string, object][]} ground   the meshes of the old ground   @param {string} other   the name for a scrap that touches none of them
+ * @param {[string, object][]} ground   its meshes   @param {string} other   the name for a scrap that touches none of them
  */
 export function byGround([, small, part], ground, other) {
   const own = new Map(), votes = new Map(), lists = new Map();
