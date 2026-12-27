@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- A diver in the lake sees no upright stripes on the surface over him. [Details](changelog/2026-12-28-lake-from-below.md)
 - **The page joins the game server.** Zombies, quests, the people of the yard, calls for help and other players are on the live page now. Players of the three.js page and of this page play together. [Details](changelog/2026-12-28-server.md)
 
 ## 2026-12-27
