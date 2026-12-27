@@ -7,14 +7,33 @@ export async function recall() {
   try {
     const file = await fetch(new URL('programs.bin', document.baseURI));
     if (!file.ok) return [];
-    const { texts, programs } = await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).json();
-    return programs.map(([v, f]) => [texts[v], texts[f]]);
+    const { lines, texts, programs } = await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).json();
+    const text = texts.map((parts) => {
+      const out = [];
+      for (let i = 0; i < parts.length; i += 2) for (let k = 0; k < parts[i + 1]; k++) out.push(lines[parts[i] + k]);
+      return out.join('\n');
+    });
+    return programs.map(([v, f]) => [text[v], text[f]]);
   } catch { return []; }
 }
 
-/** The file for `programs`: each text once. */
+/** The file for `programs`: 40 MB of text with few different lines. Each line is there once; a text = [first line, how many, …]. */
 export async function pack(programs) {
-  const number = new Map(), id = (t) => { if (!number.has(t)) number.set(t, number.size); return number.get(t); };
+  const lines = [], number = new Map(), known = new Map(), texts = [];
+  const id = (text) => {
+    if (known.has(text)) return known.get(text);
+    const parts = [];
+    for (const line of text.split('\n')) {
+      let n = number.get(line), last = parts.length - 2;
+      // a run goes on when the next line of the list is the same text: most of a shader is as in the one before it
+      if (last >= 0 && lines[parts[last] + parts[last + 1]] === line) { parts[last + 1]++; continue; }
+      if (n === undefined) { number.set(line, n = lines.length); lines.push(line); if (last >= 0 && parts[last] + parts[last + 1] === n) { parts[last + 1]++; continue; } }
+      parts.push(n, 1);
+    }
+    texts.push(parts);
+    known.set(text, texts.length - 1);
+    return texts.length - 1;
+  };
   const list = programs.map(([v, f]) => [id(v), id(f)]);
-  return new Response(new Blob([JSON.stringify({ texts: [...number.keys()], programs: list })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  return new Response(new Blob([JSON.stringify({ lines, texts, programs: list })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 }

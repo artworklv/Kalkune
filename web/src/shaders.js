@@ -72,7 +72,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
     const d = Object.getOwnPropertyDescriptor(P, k);
     if (typeof d.value === 'function') gl[k] = d.value;
   }
-  const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set();
+  const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set(), wanted = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
   const used = [];
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
@@ -139,6 +139,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
     w.vertex = w.fragment = w.parts = null;
     w.step = READY;
     if (w.kept) ahead--;
+    wanted.delete(w);
     counts.ready++;
     if (!w.shared) {
       // one owner: the engine gets the real places, so a call later needs nothing of this file
@@ -209,6 +210,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
           wake(c);
         }
         counts.late++;
+        if (!collect) wanted.add(w);
         return false;
       }
       force(c, w);
@@ -327,6 +329,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
       const w = s.work;
       w.owners.delete(p);
       if (w.shared) {
+        if (!w.owners.size) wanted.delete(w);
         for (const [name, place] of w.now) if (place.state === s) w.now.delete(name);
         if (!w.owners.size) { joined.delete(w.key); gl.deleteProgram.call(this, w.program); if (bound === w.program) bound = null; }
       }
@@ -393,7 +396,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
   return {
     counts,
     /** The programs that a draw call asked for and that are not ready. */
-    waiting: () => queue.length + running.size,
+    waiting: () => wanted.size,
     /** With `collect`: the [vertex, fragment] texts. */
     used,
   };

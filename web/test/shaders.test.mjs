@@ -239,6 +239,7 @@ test('the programs of the build begin before the engine asks, and the engine get
   await Promise.resolve();
   tick();
   const early = calls.find(([k]) => k === 'link')[1];
+  expect(queue.waiting()).toBe(0);               // no picture waits for it yet
   gl.done.add(early);
   tick();
   const p = program(WORLD);
