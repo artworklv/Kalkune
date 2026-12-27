@@ -516,7 +516,7 @@ func _blast_now(p: Vector3, radius: float, first: bool) -> void:
 
 
 ## A bullet with `damage` flies from `from` to `to`: the trunks on its way as [number, the damage that fells it, dm].
-func shot(from: Vector3, to: Vector3, damage: float, most := 3) -> Array:
+func shot(from: Vector3, to: Vector3, damage: float, most := 8) -> Array:
 	var out: Array = []
 	var d := from.direction_to(to)
 	for h in _trees.through(from, to):

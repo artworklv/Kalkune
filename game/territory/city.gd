@@ -2,10 +2,13 @@ class_name TownCity
 extends Node3D
 ## The city on the other bank of the Daugava (city.js of the old game): 6000 houses, the churches, the two bridges, 46,000
 ## trees, the lights. It stands 0.3 to 9 km away and the camera of the game sees 1200 m: what is nearer is a part of the
-## world, the rest is a picture of a second camera behind the world. The water of the river mirrors the picture.
+## world, the rest is a picture of a second camera behind the world. At the river a third one makes the picture for the water:
+## the whole city from the place of the eye under the water, at half the size. Farther away the water takes the second one.
 
 const NEAR := 900.0
 const FAR := 9000.0
+const MIRROR_NEAR := 15.0
+const MIRROR_M := 700.0               ## m from the middle of the river
 const LAYER := 1 << 25                ## not in the mask of a usual camera: only the second one sees what is farther
 const HAZE_CLEAR := 9000.0            ## m to 1/e in the clear weather
 const MIN_VISIBLE := 0.02
@@ -14,6 +17,8 @@ var meta: Dictionary
 var enabled := true
 var _view := SubViewport.new()
 var _eye := Camera3D.new()
+var _mirror := SubViewport.new()
+var _eye_under := Camera3D.new()
 var _materials: Array[ShaderMaterial] = []
 var _quad: MeshInstance3D
 var _water: MeshInstance3D
@@ -64,18 +69,10 @@ func build(pack: Pack, pause: Callable) -> void:
 			_put(node, layers)
 			await pause.call()
 	_view.name = "Picture"
-	_view.transparent_bg = true
 	_view.msaa_3d = Viewport.MSAA_4X
-	_view.positional_shadow_atlas_size = 0
-	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_view.size = Vector2i(16, 16)
-	_eye.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF      # it copies the camera of the game each frame
-	_eye.near = NEAR
-	_eye.far = FAR
-	_eye.cull_mask = LAYER
-	_eye.environment = Environment.new()      # no sky, no tone mapping: the world does it
-	_view.add_child(_eye)
-	add_child(_view)
+	_mirror.name = "Mirror"
+	_open(_view, _eye, NEAR)
+	_open(_mirror, _eye_under, MIRROR_NEAR)
 	_quad = MeshInstance3D.new()
 	_quad.mesh = QuadMesh.new()
 	_quad.material_override = _material("picture", "blend_premul_alpha, depth_draw_never, unshaded, fog_disabled, cull_disabled")
@@ -88,8 +85,20 @@ func build(pack: Pack, pause: Callable) -> void:
 	_water.material_override = _material("water", "blend_mix, depth_draw_never, unshaded, fog_disabled, cull_disabled")
 	_water.material_override.render_priority = 1
 	_put(_water, 1)
-	for node in [_quad, _water]:
-		node.material_override.set_shader_parameter("picture", _view.get_texture())
+
+
+func _open(view: SubViewport, eye: Camera3D, near: float) -> void:
+	view.transparent_bg = true
+	view.positional_shadow_atlas_size = 0
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	view.size = Vector2i(16, 16)
+	eye.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF      # it copies the camera of the game each frame
+	eye.near = near
+	eye.far = FAR
+	eye.cull_mask = LAYER
+	eye.environment = Environment.new()      # no sky, no tone mapping: the world does it
+	view.add_child(eye)
+	add_child(view)
 
 
 func _put(node: GeometryInstance3D, layers: int) -> void:
@@ -138,10 +147,17 @@ func update(camera: Camera3D, hour: float, day: float, night: float, fog: float,
 	var seen := exp(-maxf(200.0, at.distance_to(at.clamp(_box.position, _box.end))) / haze)
 	visible = enabled and seen >= MIN_VISIBLE and _in_view(camera)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible else SubViewport.UPDATE_DISABLED
+	var mirrors := visible and _at_river(at)
+	_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if mirrors else SubViewport.UPDATE_DISABLED
 	if not visible:
 		return
 	if _view.size != size:
 		_view.size = size
+	if mirrors:
+		if _mirror.size != (size + Vector2i.ONE) / 2:
+			_mirror.size = (size + Vector2i.ONE) / 2
+		_eye_under.global_transform = under(camera.global_transform, meta.water)
+		_eye_under.fov = camera.fov
 	_eye.global_transform = camera.global_transform
 	_eye.fov = camera.fov
 	for m in _materials:
@@ -155,8 +171,26 @@ func update(camera: Camera3D, hour: float, day: float, night: float, fog: float,
 	var f := 1.0 / tan(deg_to_rad(camera.fov) / 2.0)
 	var project := Projection(Vector4(f * size.y / size.x, 0, 0, 0), Vector4(0, f, 0, 0), Vector4(0, 0, -1, -1), Vector4(0, 0, -1, 0))
 	for node in [_quad, _water]:
-		node.material_override.set_shader_parameter("picture_view", project * Projection(camera.global_transform.affine_inverse()))
+		var under_water: bool = mirrors and node == _water
+		node.material_override.set_shader_parameter("picture", (_mirror if under_water else _view).get_texture())
+		node.material_override.set_shader_parameter("picture_view", project * Projection((_eye_under if under_water else camera).global_transform.affine_inverse()))
 		node.material_override.set_shader_parameter("picture_on", 1.0)
+
+
+## The eye that sees through the water at height `level` what `eye` sees in the water. Its picture is upside down, not left to right.
+static func under(eye: Transform3D, level: float) -> Transform3D:
+	var flip := Vector3(1, -1, 1)
+	return Transform3D(Basis(eye.basis.x * flip, -eye.basis.y * flip, eye.basis.z * flip), Vector3(eye.origin.x, 2.0 * level - eye.origin.y, eye.origin.z))
+
+
+func _at_river(at: Vector3) -> bool:
+	var p := Vector2(at.x, at.z)
+	for i in meta.river.size() - 1:
+		var a := Vector2(meta.river[i][0], meta.river[i][1])
+		var b := Vector2(meta.river[i + 1][0], meta.river[i + 1][1])
+		if Geometry2D.get_closest_point_to_segment(p, a, b).distance_squared_to(p) < MIRROR_M * MIRROR_M:
+			return true
+	return false
 
 
 ## The box of the city is in the view (farther than the far plane of the game too).

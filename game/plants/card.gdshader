@@ -33,7 +33,7 @@ void vertex() {
 	float hash = INSTANCE_CUSTOM.x, s = INSTANCE_CUSTOM.y, h = kind_h[kind] * s * INSTANCE_CUSTOM.z;
 	mat3 m = mat3(MODEL_MATRIX);
 	vec3 foot = MODEL_MATRIX[3].xyz, eye = CAMERA_POSITION_WORLD;
-	float d = distance(foot + bent(m[1] / max(m[1].y, 1e-3) * 0.5 * h, fall), eye);
+	float d = tree_far(foot + bent(m[1] / max(m[1].y, 1e-3) * 0.5 * h, fall), eye, -INV_VIEW_MATRIX[2].xyz, tree_room(m, kind_r[kind], h));
 	fade = far_part(d);
 	float k = d < THIN ? 1.0 : mix(1.0, PART, clamp((d - THIN) / (FULL_TO - THIN), 0.0, 1.0));
 	float rank = CUSTOM2.w, grow = clamp((1.15 * k - rank) / (0.15 * k), 0.0, 1.0);
