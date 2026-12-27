@@ -8,6 +8,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 - Space makes a lying player only stand up, the hand moves at switches and doors, the HUD stays visible in a pause, and names and titles are bold. [Details](changelog/2026-12-27-gaps-keys.md)
 - A shot lamp and a shot meter give an electric arc, a hit on a vest looks like one, the last body of a horde goes away, and a death while you aim is not zoomed. [Details](changelog/2026-12-27-gaps-effects.md)
 - A visitor without a server finds vests in the flats, starts at different places of the yard, and sees panes and lamps whole again after 5 minutes. The weather changes, and the page Environment has its effect. [Details](changelog/2026-12-27-gaps-lone.md)
+- On a Mac the game needs 600 MB less video memory: leaves, curtains and other textures with alpha stay compressed. The console has no warnings about ASTC any more. [Details](changelog/2026-12-27-mac-textures.md)
 - The hints at persons, switches, panels, meters and curtains show their pictograms, and a talk keeps the words that you type. [Details](changelog/2026-12-27-gaps-hints.md)
 - The page shows the title and the bar of the game while the engine starts, not the picture of the engine. [Details](changelog/2026-12-27-start.md)
 - Smoke has no straight cuts on a Mac and in Chrome on Windows: it read the table of the doors in place of the depth. [Details](changelog/2026-12-27-smoke.md)
