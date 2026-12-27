@@ -31,7 +31,7 @@ static func settle(tree: SceneTree, progress := Callable(), calm := false) -> vo
 	var end := 0
 	var most := 1
 	var seen := 0
-	while quiet < (10 if calm else 3) and (end == 0 or last < end):      # a new pass (a shadow, a light) asks for its programs one frame later
+	while quiet < (10 if calm else 3) and (not calm or end == 0 or last < end):      # a new pass (a shadow, a light) asks for its programs one frame later
 		await tree.process_frame
 		var left := waiting()
 		most = maxi(most, left)
@@ -49,13 +49,20 @@ static func settle(tree: SceneTree, progress := Callable(), calm := false) -> vo
 			progress.call(1.0 - float(left) / most)
 
 
-## A grain with each material before the eye until its programs are ready: `materials` as meshes, `instanced` as a MultiMesh
+## The places of the 2 grains of a material: before the eye, where lamps shine, and 300 m away, where none does: that is another
+## program. The far grain has no margin: with one, each lamp would reach it.
+static func places(camera: Camera3D) -> Array[Vector3]:
+	return [camera.global_position - camera.global_basis.z, camera.global_position - camera.global_basis.z * 300.0]
+
+
+## A grain with each material before the eye, and one that no lamp reaches, until their programs are ready: `materials` as meshes, `instanced` as a MultiMesh
 ## (another program).
 static func grains(owner: Node, camera: Camera3D, materials: Array[Material], instanced: Array[Material]) -> void:
 	var grain := QuadMesh.new()
 	grain.size = Vector2.ONE * 0.001
 	var nodes: Array[GeometryInstance3D] = []
-	for i in materials.size() + instanced.size():
+	for k in 2 * (materials.size() + instanced.size()):
+		var i := k / 2
 		var node: GeometryInstance3D
 		if i < materials.size():
 			node = MeshInstance3D.new()
@@ -70,9 +77,9 @@ static func grains(owner: Node, camera: Camera3D, materials: Array[Material], in
 			multi.multimesh.instance_count = 1
 			node = multi
 			node.material_override = instanced[i - materials.size()]
-		node.extra_cull_margin = 100.0
+		node.extra_cull_margin = 0.0 if k % 2 else 100.0
 		owner.add_child(node)
-		node.global_position = camera.global_position - camera.global_basis.z
+		node.global_position = places(camera)[k % 2]
 		nodes.append(node)
 	await settle(owner.get_tree())
 	for node in nodes:

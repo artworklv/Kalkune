@@ -170,6 +170,15 @@ func warm_up() -> void:
 	var specks := Node3D.new()
 	specks.transform = at
 	add_child(specks)
+	var far := Node3D.new()          # the guns, the rocket and the charge of the world where no lamp shines: another program
+	far.top_level = true
+	far.transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Shaders.places(world.player.camera)[1])
+	specks.add_child(far)
+	far.add_child(models.held("charge", false))
+	for finish in 2:
+		var mods := Arsenal.default_mods(1)
+		mods[Arsenal.SKIN] = finish
+		far.add_child(models.fitted(1, mods, false).node)
 	for own_hands: bool in [true, false]:
 		specks.add_child(models.held("charge", own_hands))
 		for finish in 2:           # as built, painted
@@ -187,11 +196,14 @@ func warm_up() -> void:
 		var speck := GunModels.disc(1.0)
 		speck.material_override = m
 		specks.add_child(speck)
-	fx_call(&"warm", [at.origin])
-	# a short light in reach is another program of each material
+	# a lamp in reach is another program of each material
 	for light: bool in [false, true]:
 		if light:
 			flash("heat", at.origin, 0.001)
+			var lamp := OmniLight3D.new()
+			lamp.light_energy = 0.0001
+			specks.add_child(lamp)
+		fx_call(&"warm", [at.origin])
 		await Shaders.settle(get_tree())
 	specks.queue_free()
 
@@ -1031,7 +1043,8 @@ func set_kit(next: Dictionary, keep := true) -> void:
 		ammo[w] = mini(ammo[w], gun_stats(w).mag)
 	if not _pref in carried:
 		_pref = kit.k[0]
-	if current != Arsenal.NONE and not current in carried:
+	var other_gun := current != Arsenal.NONE and not current in carried
+	if other_gun:
 		_reload = {}
 		current = _pref
 	if current != Arsenal.NONE and _mode_at[current] >= gun_stats().modes.size():
@@ -1042,6 +1055,8 @@ func set_kit(next: Dictionary, keep := true) -> void:
 	wheel.close()
 	_show_hands()
 	_kit_wait = KIT_WAIT
+	if other_gun:           # the pose with the new gun comes after its kit, else the others see empty hands until the next step
+		_flush_kit()
 
 
 ## The changed kit goes to the server now: before a shot, a reload, another gun.

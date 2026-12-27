@@ -9,7 +9,7 @@ const POOL := 3
 const REAL_REACH := 14.0
 const KEEP := 1.5
 const FADE_S := 0.3
-const COLUMNS := 8                        ## of lamp_data (lamplight.gdshaderinc)
+const COLUMNS := 9                        ## of lamp_data (lamplight.gdshaderinc)
 const FX_MAX := 6
 const HALO_MAX := 512
 const HALO_FAR := 80.0
@@ -349,6 +349,7 @@ func _write_row(l: Lamp) -> void:
 	var direct := l.color * (float(l.def.power) * l.level * (1.0 - l.w))
 	var back := l.color * (float(l.def.power) * l.level * l.bounce)
 	_cell(1, l.i, Vector4(direct.x, direct.y, direct.z, 0))
+	_cell(8, l.i, Vector4(l.color.x, l.color.y, l.color.z, 0) * float(l.def.power) * l.level)
 	_cell(2, l.i, Vector4(back.x, back.y, back.z, _data[4 * (l.i * COLUMNS + 2) + 3]))
 	if l.out_index >= 0:
 		var full := l.color * (float(l.def.power) * l.level)
@@ -753,7 +754,7 @@ func _build_real() -> void:
 		light.light_specular = 1.0
 		light.shadow_bias = 0.03
 		light.shadow_normal_bias = 1.0
-		light.light_cull_mask &= ~(LAYER_LEAVES | Site.SEEN_OUTSIDE)
+		light.light_cull_mask &= ~(LAYER_LEAVES | Site.SEEN_OUTSIDE | GunModels.LAYER_OWN)      # the shader lights the own hands
 		add_child(light)
 		_slots.append({"light": light, "lamp": null, "want": null, "w": 0.0})
 
