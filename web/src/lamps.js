@@ -617,6 +617,7 @@ vec2 lamp_ids(ivec2 at) {
 // The 2 lamps (row of lamp_data + 1, 0 = none) that shine on the game point p with the normal n. yard = the open air.
 vec2 lamp_cell(vec3 p, vec3 n, out bool yard) {
 	yard = true;
+	p += n * ${gl(FACE_K)};      // a door or a ceiling lies exactly on the border of 2 cells: without it each pixel took another room
 	if (lamp_places > 0 && p.z < ${gl(zones.max)} && p.z > ${gl(zones.min)}) {
 		for (int i = 0; i < ${Z.length}; i++) {
 			vec2 d = p.xz + n.xz * ZONE_B[i].w - ZONE_A[i].xy, a = ZONE_A[i].zw;
@@ -651,7 +652,7 @@ vec2 lamp_cell(vec3 p, vec3 n, out bool yard) {
 		}
 		return ab;
 	}
-	vec2 w = p.xz + n.xz * ${gl(FACE_K)};${grids.map(cell).join('')}
+	vec2 w = p.xz;${grids.map(cell).join('')}
 	vec3 s = p + n * ${gl(GAR_OUT)};      // the garages: their walls are thinner than a cell
 	g = (s.xz - vec2(${gl(gar.x0)}, ${gl(gar.z0)})) * ${gl(1 / CELL_K)};
 	if (g.x >= 0.0 && g.x < ${gar.nx}.0 && g.y >= 0.0 && g.y < ${gar.nz}.0) {

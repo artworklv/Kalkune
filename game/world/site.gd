@@ -8,6 +8,7 @@ signal used(index: int, angle: float)
 
 const TURN := 2.6            ## rad/s: a leaf
 const ROWS := 4              ## of `parts` (site.gdshaderinc)
+const WAVES: Array[String] = ["k16_gar_slate", "k16_gar_slate_dark", "k16_gar_slate_brown", "k16_gar_zinc", "k16_gar_white", "k16_gar_blue", "k16_gar_maroon"]      ## corrugated roofs
 const QUARTER := 7           ## the house of the quarter at Jubilejas iela
 const LAYER_WORLD := 1
 const SEEN_OUTSIDE := 1 << 16          ## visual layer: things that a lamp with a shadow leaves out, the shader has all of its light (NO_REAL_LAMPS)
@@ -222,6 +223,7 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 		out.set_shader_parameter("normal_map", _textures[int(source.normal.image)])
 		out.set_shader_parameter("normal_scale", source.normal.scale)
 		out.set_shader_parameter("packed_rough", bool(source.get("k16_nr", false)))
+	out.set_shader_parameter("waves", WAVES.has(m.name))
 	out.set_shader_parameter("lamp_places", 1 if house == QUARTER else 0)
 	out.set_shader_parameter("crater_tone", TONES[int(m.ground)] if m.ground != null and int(m.ground) < TONES.size() else TONES[0])
 	if role == Role.PART:
