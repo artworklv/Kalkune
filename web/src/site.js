@@ -152,6 +152,10 @@ function texturesOf(data, wanted) {
   };
 }
 
+// The lintel over the door at the foot of the shelter stairs. The last steps lie 0.16 m over the floor of the door: a standing player
+// (1.75 m) hits the lintel with his head there and cannot go on. So it is drawn, but it stops nobody.
+const inLintel = ([x, y, z]) => x > 38.45 && x < 39.55 && y > -7.25 && y < -6.75 && z > -348.15 && z < -347.75;
+
 /**
  * @param {ArrayBuffer} site k16.glb @param {ArrayBuffer} quarter kvartal.glb @param {object} meta k16_meta.json @param {object} kv kvartal.json
  * @param {ArrayBuffer | null} [roads] site_roads.glb: the measured roads in place of the old ones
@@ -252,6 +256,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
           for (let i = 0; i < p.idx.length; i += 3) {
             const t = [0, 1, 2].map((k) => { const v = 3 * p.idx[i + k]; return place(m, p.pos[v], p.pos[v + 1], p.pos[v + 2]); });
             if (thin(t.flat(), 0, 3, 6)) continue;
+            if (house === 7 && t.every(inLintel)) continue;
             const cell = [0, 1, 2].map((k) => Math.floor((t[0][k] + t[1][k] + t[2][k]) / 3 / size[k]));
             const key = `${house}|${section}|${surface}|${ground}|${yard}|${veil}|${cell}`;
             let to = solids.get(key);
