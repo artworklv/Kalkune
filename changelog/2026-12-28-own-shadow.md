@@ -1,6 +1,6 @@
 # The shadow of the own body
 
-Date: 2026-12-28. Pull request: PRLINK. Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-28. Pull request: [76](https://github.com/edgarMeinart/Kalkune/pull/76). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
