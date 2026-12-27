@@ -48,10 +48,10 @@ void sky() {
 			float star = step(0.9985, hash(floor(sq))) * (1.0 - smoothstep(0.15, 0.15 + w, length(fract(sq) - 0.5))) * min(1.0, 1.0 / max(w, 1e-3));
 			col += vec3(0.75, 0.8, 0.9) * star * dark * clear * deck;
 		}
-		float face = smoothstep(0.99980, 0.99984, dot(d, env_moon));
+		float face = smoothstep(0.99968, 0.99972, dot(d, env_moon));
 		if (face > 0.0) {      // its seas: a disc without them is a hole in the sky
 			vec3 side = normalize(cross(env_moon, vec3(0.0, 1.0, 0.0)));
-			vec2 q = vec2(dot(d, side), dot(d, cross(side, env_moon))) * 150.0;
+			vec2 q = vec2(dot(d, side), dot(d, cross(side, env_moon))) * 115.0;
 			float seas = smoothstep(0.42, 0.62, 0.65 * value(q + 3.7) + 0.35 * value(q * 2.6 + 9.0));
 			col += vec3(0.95, 0.96, 1.0) * mix(1.0, 0.5, seas) * face * night * clear * deck;
 		}

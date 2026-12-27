@@ -99,10 +99,12 @@ void fragment() {
 	vec3 n = NORMAL;
 	if (waves) {
 		// far away a pixel has more than one wave: each took the light of a random side, and the roof had rows of white dashes
-		face = normalize(mix(face, vec3(0.0, sign(face.y), 0.0), step(0.5, abs(face.y)) * smoothstep(0.15, 0.5, length(fwidth(face)))));
+		vec2 across = normalize(face.xz + vec2(1e-5, 0.0));
+		float wide = max(abs(dot(dFdx(game_at).xz, across)), abs(dot(dFdy(game_at).xz, across)));      // m of a pixel across the waves of 0.15 m
+		face = normalize(mix(face, vec3(0.0, sign(face.y), 0.0), step(0.5, abs(face.y)) * smoothstep(0.02, 0.06, wide)));
 		n = mat3(VIEW_MATRIX) * (FRONT_FACING ? face : -face);
 	}
-	if (relief_on) n = env_relief(NORMAL, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
+	if (relief_on) n = env_relief(n, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
 	if (bump != vec3(0.0)) n = normalize(n + mat3(VIEW_MATRIX) * bump);
 	NORMAL = n;
 	float sky;
