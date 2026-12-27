@@ -44,7 +44,7 @@ float lamp_fall(float d2, float range) {
 vec3 lamp_shine(vec3 l, vec3 n, vec3 v, float nl, float a2, vec3 f0) {
 	vec3 h = normalize(l + v);
 	float nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 1e-3), d = nh * nh * (a2 - 1.0) + 1.0;
-	vec3 f = f0 + (1.0 - f0) * pow(1.0 - max(dot(l, h), 0.0), 5.0);
+	vec3 f = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(l, h), 0.0, 1.0), 5.0);
 	return f * (a2 / (3.14159 * d * d) * 0.5 / (nl * sqrt(a2 + (1.0 - a2) * nv * nv) + nv * sqrt(a2 + (1.0 - a2) * nl * nl) + 1e-4));
 }
 
@@ -122,6 +122,9 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 		if (!on) continue;
 		l = normalize(l);
 		float nl = dot(n, l);
+#ifndef LAMP_THIN
+		nl *= smoothstep(0.0, 0.08, dot(face, l));      // the relief of a face that looks away from the lamp takes no light: bright scratches on dark beams
+#endif
 #ifdef LAMP_THIN
 		nl = nl < 0.0 ? -0.75 * nl : nl;      // a thin cloth lets the light through
 #endif

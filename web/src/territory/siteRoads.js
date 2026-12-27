@@ -5,10 +5,10 @@ import { matrixOf, multiply, place } from '../readFlat.js';
 import { trisOf } from './cuts.js';
 import { groundOf, SITE_RECT } from '../destruction/ground.js';
 import { readTile } from './readTile.js';
-import { meshOf, scraps, smoothEdge, squares } from './roadEdge.js';
+import { byGround, meshOf, scraps, smoothEdge, squares } from './roadEdge.js';
 import { thin } from './solid.js';
 
-const NODE = /^solid__K0_-?\d+_-?\d+$/, CURBS = 'solid__K0_curbs', STONES = 'k16_kv_track', ASPHALT = 'k16_asphalt', LAWN = 'k16_town_grass', TAR = 'k16_dt_rd_tar', SITE = { grass: 'k16_grass', asphalt: ASPHALT }, DRAW = 64, CELL = 16;      // m: a body, as the ground of the site
+const NODE = /^solid__K0_-?\d+_-?\d+$/, CURBS = 'solid__K0_curbs', STONES = 'k16_kv_track', ASPHALT = 'k16_asphalt', LAWN = 'k16_town_grass', TAR = 'k16_dt_rd_tar', DIRT = 'k16_dt_rd_dirt', SITE = { grass: 'k16_grass', asphalt: ASPHALT, yard: 'k16_gar_dirt', dirt: 'k16_dirt' }, DRAW = 64, CELL = 16;      // m: a body, as the ground of the site
 
 /**
  * Lays the roads into `file` (k16.glb, readFlat.js): its `primitive` gives the rest of the old ground from now on.
@@ -65,9 +65,12 @@ export async function laySiteRoads(file, roads) {
   // all nodes of the ground stand at the origin: their vertices are in game axes
   const ground = prims.filter((x) => NODE.test(x.name)).map((x) => ({ ...x, mesh: file.primitive(x.p) }));
   const covers = meshes.filter((m) => m.name.startsWith('solid__')).flatMap((m) => {
-    if (m.material !== TAR) return [{ material: m.material, mesh: m }];
-    const [rest, small] = scraps(m);
-    return [{ material: TAR, mesh: rest }, { material: ASPHALT, mesh: { ...small, col: null } }];
+    if (m.material !== TAR && m.material !== DIRT) return [{ material: m.material, mesh: m }];
+    const parts = scraps(m), [rest, small] = parts;
+    if (m.material === TAR) return [{ material: TAR, mesh: rest }, { material: ASPHALT, mesh: { ...small, col: null } }];
+    // pale splinters of a dirt road lay in the yard of the garages: they get the ground round them
+    const soils = ground.filter((x) => x.material === SITE.yard || x.material === SITE.dirt).map((x) => [x.material, x.mesh]);
+    return [{ material: DIRT, mesh: rest }, ...[...byGround(parts, soils, LAWN)].map(([material, mesh]) => ({ material, mesh: { ...mesh, col: null } }))];
   });
   const of = (list, test) => list.filter((x) => test(x.material)).map((x) => x.mesh), hard = (n) => n !== ASPHALT;
   const edge = smoothEdge({ asphalt: [...of(ground, (n) => !hard(n)), ...of(covers, (n) => !hard(n))], grass: of(covers, (n) => n === LAWN), hard: of(covers, (n) => n !== LAWN && hard(n)), soft: of(ground, hard) }, SITE_RECT);
@@ -82,7 +85,7 @@ export async function laySiteRoads(file, roads) {
   };
   const out = [];
   for (const { material, mesh } of covers) {
-    const { pos, idx } = mesh, cut = edge.cut.get(mesh), kind = material === LAWN ? 'grass' : material === ASPHALT ? 'asphalt' : null;
+    const { pos, idx } = mesh, cut = edge.cut.get(mesh), kind = material === LAWN ? 'grass' : Object.keys(SITE).find((k) => SITE[k] === material) ?? null;
     for (let t = 0; t < idx.length; t += 3) if (!cut?.has(t)) add(material, [0, 1, 2].flatMap((k) => { const v = 3 * idx[t + k]; return [pos[v], pos[v + 1], pos[v + 2]]; }));
     if (kind) for (const q of squares(mesh, DRAW, cut, kind)) out.push({ ...q, material: SITE[kind] });
   }

@@ -60,6 +60,9 @@ uniform int felled[8];               // bits: the spans whose post lies
 #ifdef LAYER_FAR
 varying flat vec2 storeys;
 #endif
+#if defined(LAYER_WIRE) || defined(LAYER_CABLE)
+varying float pale;
+#endif
 
 #ifndef WEATHER_INC
 // without the module `environment`
@@ -118,11 +121,16 @@ void vertex() {
 #endif
 #ifdef LAYER_CABLE
 	int span = int(CUSTOM0.y + 0.5) - 1;
-	if (span >= 0 && span < 256 && (felled[span / 32] >> (span % 32) & 1) == 1) VERTEX = vec3(0.0);
+	if (span >= 0 && span < 256 && (felled[span / 32] >> (span % 32) & 1) == 1) {
+		VERTEX = vec3(0.0);
+		NORMAL = vec3(0.0);
+	}
 #endif
-#ifdef LAYER_WIRE
-	// a ribbon is at least one pixel wide; its normals point from the axis to the edge
-	VERTEX += NORMAL * max(0.0, 0.6 * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y) * distance(CAMERA_POSITION_WORLD, game_at) - 0.008);
+#if defined(LAYER_WIRE) || defined(LAYER_CABLE)
+	// a ribbon or a cable is at least one pixel wide; its normals point from the axis to the edge
+	float least = 0.6 * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y) * distance(CAMERA_POSITION_WORLD, game_at);
+	VERTEX += NORMAL * max(0.0, least - 0.008);
+	pale = min(1.0, sqrt(0.008 / max(least, 0.001)));      // what is wider than in reality is paler: a far wire goes away in the air
 	NORMAL = vec3(0.0, 1.0, 0.0);
 	game_normal = NORMAL;
 #endif
@@ -304,6 +312,9 @@ void fragment() {
 	ALPHA = alpha;
 	ALPHA_SCISSOR_THRESHOLD = SCISSOR;
 #elif defined(BLENDS)
+#if defined(LAYER_WIRE) || defined(LAYER_CABLE)
+	alpha *= pale;
+#endif
 	ALPHA = alpha;
 #endif
 }
