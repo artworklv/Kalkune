@@ -123,10 +123,10 @@ func voting() -> Quest:
 
 
 ## The world event in which the own player can take part, or null.
-func open_event() -> Quest:
+func open_event(mine := false) -> Quest:
 	for id in list:
 		var q := list[id]
-		if q.data.get("all", false) and not q.data.get("mine", false) and q.over == 0.0:
+		if q.data.get("all", false) and q.data.get("mine", false) == mine and q.over == 0.0:
 			return q
 	return null
 

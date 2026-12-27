@@ -215,8 +215,8 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 			more.append("%d / %d" % [int(s.have) if s.get("have") != null else 0, int(s.need)])
 		if carries:
 			more.append(carries)
-		if event and not mine:
-			more.append(I18n.text("quest.join", {"key": Binds.action_label(&"take_part")}))
+		if event:
+			more.append(I18n.text("quest.leave" if mine else "quest.join", {"key": Binds.action_label(&"take_part")}))
 		if more:
 			box.add_child(PeopleUi.lines(" · ".join(more), SMALL, 409.0, PeopleUi.TEXT, true))
 	var card := PeopleUi.panel(PeopleUi.plate(Color.TRANSPARENT, edge), box)
