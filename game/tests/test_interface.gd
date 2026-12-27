@@ -180,7 +180,7 @@ func test_all_sounds_are_there() -> bool:
 	var late := RegEx.create_from_string(_audio.LATE)
 	for title: String in _audio._t.takes:
 		if late.search(title) == null:
-			t.check(_audio.has(title) and _audio._takes[title].size() == int(_audio._t.takes[title]), "takes of %s" % title)
+			t.check(_audio.has(title) and _audio._takes[title] == int(_audio._t.takes[title]), "takes of %s" % title)
 	return true
 
 

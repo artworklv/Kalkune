@@ -140,7 +140,7 @@ func _water_sounds(dt: float, far: float) -> void:
 		_wet = v.vehicles.water_depth(v.position) if far < HEARD else 0.0
 		_wet_v = v.velocity.length()
 		if before < 0.3 and _wet >= 0.3 and speed > 2.5:
-			v.vehicles.sound("car_splash", v.position, clampf(speed / 12.0, 0.35, 1.0))
+			v.vehicles.sound("car_splash", v.position, clampf(speed / 12.0, 0.35, 1.0), 0.0, 0.8)
 	var rises := v.flood > _heard_flood
 	_fill_t = 0.8 if rises else _fill_t - dt
 	_air_t = AIR_UP if rises and v.flood > 0.6 else _air_t - dt

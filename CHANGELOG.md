@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- The metal echo is gone: a street, a flat and a stair hall sound as in the three.js game, and you hear where a near sound comes from. Listen to the recordings. [Details](changelog/2026-12-27-sound-place.md)
 - The source code of both games was compared, and what was missing is here: the key J leaves an event, the floor plan shows holes, charges and vests, furniture goes with its wall, tracers are as bright as before, and 25 more. [Details](changelog/2026-12-27-gaps.md)
 - Space makes a lying player only stand up, the hand moves at switches and doors, the HUD stays visible in a pause, and names and titles are bold. [Details](changelog/2026-12-27-gaps-keys.md)
 - A shot lamp and a shot meter give an electric arc, a hit on a vest looks like one, the last body of a horde goes away, and a death while you aim is not zoomed. [Details](changelog/2026-12-27-gaps-effects.md)

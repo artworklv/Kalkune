@@ -1,20 +1,14 @@
 extends Node
-## The sounds. mix.json has the tables: for each sound [volume, distance with the full volume (m), distance where it is not
-## played (m)], its number of takes, the layers of the shots and blasts, the sounds of the hands. The files come from the
-## page after the first choice of the player.
+## The sounds: what sounds, where and when. The page makes it heard (web/src/audio.js: the sound graph of the old game in Web
+## Audio, with its reverb of a room and of the yard); without a page (tests) nothing is heard, but all is counted.
+## mix.json has the tables: for each sound [volume, distance with the full volume (m), distance where it is not played (m)], its
+## number of takes, the layers of the shots and blasts, the sounds of the hands.
 ##
-## The way of a sound with a place to the ears (Voice): it arrives distance / 343 m/s later, the air and the walls muffle it,
-## a part goes into the reverb of the place of the ears (a room or the yard between the houses). A shot is a blend of 3
-## recordings by the distance. Loud sounds of others near the ears dull the hearing for some seconds, a near blast makes
-## the ears ring. Ears under water hear the world dull and low.
-##
-## Buses: World (the hearing) <- Outside (the open air, dull in a house), Reverb; Clear (the ringing, the water, the own
-## breath) beside it; Master has the volume of the player and the limiter.
+## A shot is a blend of 3 recordings by the distance. Loud sounds of others near the ears dull the hearing for some seconds, a
+## near blast makes the ears ring. Ears under water hear the world dull and low.
 
 const SPEED := 343.0
-const HEADROOM := 0.8                   ## of the bus World: many shots at one time must not clip
 const OCC_RANGE := 120.0                ## m: nearer sounds test the line to the ears; farther: indoors or not
-const REVERB := {"room": [0.55, 0.35], "yard": [0.3, 0.18]}      ## sends of a placed and of an own sound
 const NEAR_END: Array[float] = [15, 50]      ## m: the near recording of a shot fades out
 const FAR_START: Array[float] = [90, 250]    ## m: the far one fades in
 const DEAF_TAU := 4.0                   ## s: the dulled hearing comes back
@@ -27,22 +21,22 @@ const WHIZ := 4.0
 const WHIZ_SWEEP := 3.0
 const RICO_SWEEP := 15.0
 const UNDER: Array[float] = [550.0, 0.7]     ## ears under water: cut-off, volume of the world above
-const OUT_INDOORS: Array[float] = [0.3, 650.0]      ## the open air in a house: volume, cut-off
-const CLEAR: Array[String] = ["bubbles", "choke"]   ## own sounds that the water does not dull
+const AIR := 200.0                      ## m, Hz: the air takes the high tones of a sound that stays (the page does it for the others)
+const AIR_MIN := 500.0
+const WALL: Array[float] = [0.45, 700.0]     ## a sound behind a wall: volume, cut-off
 const INSIDE_RPM := 700.0
 const LATE := "^(z|boss|siege|amb|call)_"      ## the sounds of the siege, the ambushes and the calls: they load when the first one starts
 const IMPACTS: Dictionary[String, String] = {"flesh": "hit_flesh", "armor": "hit_armor", "wood": "hit_wood", "glass": "hit_glass", "metal": "hit_metal"}
-const VOICES := 72                      ## players at one time
-const LOADERS := 6                      ## files that download at one time
 
 var world: World
 var volume := 1.0:                      ## of all sounds, 0..1: the option of the player
 	set(value):
 		volume = value
-		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, value)))
-var place := "yard"                     ## the reverb of the place of the ears
-var wet := 0.3                          ## its send
-var outdoor_wet := 1.0
+		if _page:
+			_page.volume(value)
+var place: String:                      ## the reverb of the place of the ears
+	get:
+		return "room" if inside else "yard"
 var deaf := 0.0
 var submerged := false
 var inside := false
@@ -51,29 +45,20 @@ var ambience: Ambience
 
 var _t: Dictionary = (load("res://audio/mix.json") as JSON).data
 var _late := RegEx.create_from_string(LATE)
-var _takes: Dictionary[String, Array] = {}
-var _last_take: Dictionary[String, int] = {}
-var _loading: Array[Array] = []
-var _loaders := 0
+var _page: JavaScriptObject             ## web/src/audio.js; null without a page
+var _came: JavaScriptObject             ## its callback: a sound is there
+var _takes: Dictionary[String, int] = {}      ## the takes that are there
+var _waiting := 0
 var _siege_asked := false
-var _voices: Array[Voice] = []
-var _free_3d: Array[AudioStreamPlayer3D] = []
-var _free_2d: Array[AudioStreamPlayer] = []
 var _pending: Array[Array] = []         ## [s left, Callable]
-var _busy := 0
-var _rain := AudioStreamPlayer.new()
-var _hum := AudioStreamPlayer.new()
-var _rain_mix := 0.0
-var _hear := AudioEffectLowPassFilter.new()
-var _out := AudioEffectLowPassFilter.new()
-var _echo := AudioEffectDelay.new()
-var _room := AudioEffectReverb.new()
-var _hear_cut := 20000.0
+var _heard := Vector2(20000, 1)         ## cut-off and volume of the hearing, as the page has them
+var _rain := 0.0
+var _ear := Transform3D()
 var _angles := PackedFloat32Array()
 var _own_steps: Walker
 var _hisses: Array[Hiss] = []
-var _whistle: AudioStreamWAV
 var _inside_at := 0.0
+var _hiss_at := 0.0
 
 ## A smoke grenade that burns: only a near one has a voice.
 class Hiss:
@@ -89,65 +74,17 @@ class Hiss:
 		voice = null
 
 
-func _init() -> void:
-	for row: Array in [["World", "Master"], ["Clear", "Master"], ["Outside", "World"], ["Reverb", "World"]]:
-		if AudioServer.get_bus_index(row[0]) >= 0:
-			continue
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, row[0])
-		AudioServer.set_bus_send(i, row[1])
-	var limiter := AudioEffectHardLimiter.new()
-	limiter.pre_gain_db = 0.0
-	limiter.ceiling_db = -0.5
-	limiter.release = 0.15
-	_put(&"Master", limiter)
-	_put(&"World", _hear)
-	_put(&"Outside", _out)
-	_echo.dry = 1.0
-	_echo.feedback_active = false
-	_echo.tap1_active = true
-	_echo.tap1_delay_ms = 80.0
-	_echo.tap1_level_db = -4.0
-	_echo.tap1_pan = -0.4
-	_echo.tap2_active = true
-	_echo.tap2_delay_ms = 200.0
-	_echo.tap2_level_db = -7.0
-	_echo.tap2_pan = 0.4
-	_put(&"Reverb", _echo)
-	_room.dry = 0.0
-	_room.wet = 1.0
-	_put(&"Reverb", _room)
-	_set_place("yard")
-
-
-func _put(bus: StringName, effect: AudioEffect) -> void:
-	var i := AudioServer.get_bus_index(bus)
-	AudioServer.add_bus_effect(i, effect)
-
-
-func _exit_tree() -> void:
-	for bus: StringName in [&"Reverb", &"Outside", &"Clear", &"World"]:
-		var i := AudioServer.get_bus_index(bus)
-		if i > 0:
-			AudioServer.remove_bus(i)
-	while AudioServer.get_bus_effect_count(0):
-		AudioServer.remove_bus_effect(0, 0)
-
-
 func setup(at: World) -> void:
 	world = at
 	_own_steps = Walker.new(self, true)
-	for n: AudioStreamPlayer in [_rain, _hum]:
-		add_child(n)
-		n.volume_db = -80.0
-	_rain.bus = &"Outside"
-	_hum.bus = &"Clear"
+	if OS.has_feature("web"):
+		_page = JavaScriptBridge.get_interface("kalkune").audio
+		_came = JavaScriptBridge.create_callback(func(args: Array) -> void: _on_sound.call_deferred(args[0], int(args[1]), str(args[2])))
+		_page.open(JSON.stringify(_t.mix))
 	volume = Options.opts.volume / 100.0
 	for title: String in _t.takes:
 		if not _late.search(title):
-			_queue(title)
-	_load_more()
+			_load(title)
 	ambience = Ambience.new()
 	ambience.name = "Ambience"
 	add_child(ambience)
@@ -156,34 +93,24 @@ func setup(at: World) -> void:
 
 # ---------------------------------------------------------------- the files
 
-func _queue(title: String) -> void:
-	for i in int(_t.takes[title]):
-		_loading.append([title, i])
-
-
 ## The game does not wait for the sounds.
-func _load_more() -> void:
-	while _loaders < LOADERS and _loading:
-		_loaders += 1
-		_load_one(_loading.pop_front())
+func _load(title: String) -> void:
+	var takes := int(_t.takes[title])
+	_waiting += 1
+	if _page:
+		_page.load(title, takes, _came)
+		return
+	var here := range(takes).filter(func(i: int) -> bool:
+		return FileAccess.file_exists("res://../build/raw/sfx/%s%s.ogg" % [title, "_%d" % (i + 1) if takes > 1 else ""]))
+	_on_sound(title, here.size(), "" if here.size() == takes else "%s: no file" % title)
 
 
-func _load_one(row: Array) -> void:
-	var title: String = row[0]
-	var many: bool = _t.takes[title] > 1
-	var stream := await Files.sound("models/sfx/%s%s.ogg" % [title, "_%d" % (row[1] + 1) if many else ""], title.ends_with("_loop") or title in ["car_idle", "car_low", "car_rev", "btr_idle", "btr_low", "btr_high", "car_skid", "car_horn"])
-	_loaders -= 1
-	if stream:
-		if not _takes.has(title):
-			_takes[title] = []
-		_takes[title].append(stream)
-		if title == "rain_loop":
-			_rain.stream = stream
-			_rain.play()
-		elif title == "under_loop":
-			_hum.stream = stream
-			_hum.play()
-	_load_more()
+func _on_sound(title: String, takes: int, fault: String) -> void:
+	_waiting -= 1
+	if fault:
+		push_error("audio: %s" % fault)
+	if takes:
+		_takes[title] = takes
 
 
 ## The sounds of LATE.
@@ -193,8 +120,7 @@ func load_siege() -> void:
 	_siege_asked = true
 	for title: String in _t.takes:
 		if _late.search(title):
-			_queue(title)
-	_load_more()
+			_load(title)
 
 
 ## The sound `title` is loaded.
@@ -202,17 +128,9 @@ func has(title: String) -> bool:
 	return _takes.has(title)
 
 
-## {loaded takes, all takes that are asked for}.
+## `loaded`, `waiting` = sounds that are there and that are asked for.
 func state() -> Dictionary:
-	return {"loaded": _takes.values().reduce(func(n: int, l: Array) -> int: return n + l.size(), 0), "waiting": _loading.size() + _loaders, "voices": _voices.size(), "played": played, "deaf": deaf, "place": place, "peaks": _peaks()}
-
-
-## The peak of each bus in the last mix, dB.
-func _peaks() -> Dictionary:
-	var out := {}
-	for i in AudioServer.bus_count:
-		out[str(AudioServer.get_bus_name(i))] = snappedf(maxf(AudioServer.get_bus_peak_volume_left_db(i, 0), AudioServer.get_bus_peak_volume_right_db(i, 0)), 0.1)
-	return out
+	return {"loaded": _takes.size(), "waiting": _waiting, "played": played, "deaf": deaf, "place": place, "page": JSON.parse_string(_page.state()) if _page else {}}
 
 
 # ---------------------------------------------------------------- one sound
@@ -238,13 +156,8 @@ func indoors(at: Vector3) -> bool:
 	return map != null and map.places != null and map.indoors(at)
 
 
-func _take(title: String) -> AudioStream:
-	var list: Array = _takes[title]
-	var i := randi() % list.size()
-	if i == _last_take.get(title, -1):      # not the same take two times in sequence
-		i = (i + 1) % list.size()
-	_last_take[title] = i
-	return list[i]
+func _count(title: String) -> void:
+	played[title] = played.get(title, 0) + 1
 
 
 ## Plays one take. `at` (Vector3) = the place, null = a sound of the own player. `delay` in s (the way to the ears adds its
@@ -260,143 +173,53 @@ func play(title: String, at: Variant = null, level := 1.0, delay := 0.0, to: Var
 		if _late.search(title):
 			load_siege()
 		return
-	var way := 0.0
+	var from := Vector3.ZERO
+	var wall := false
 	if at is Vector3:
-		way = (at as Vector3).distance_to(ears())
+		from = at
+		var way := from.distance_to(ears())
 		if way > _t.mix[title][2]:
 			return
-	var start := func() -> void: _start(title, at, {"volume": level, "to": to, "rate": rate * randf_range(0.95, 1.05)})
-	var wait := delay + way / SPEED
-	if wait > 0.012:
-		_pending.append([wait, start])
-	else:
-		start.call()
+		wall = behind_wall(from, way)
+	_count(title)
+	if _page:
+		var end: Vector3 = to if to is Vector3 else Vector3.ZERO
+		_page.play(title, at is Vector3, from.x, from.y, from.z, level, delay, to is Vector3, end.x, end.y, end.z, rate, wall)
 
 
 ## An ambient voice, or null before the sound is loaded. `options`: loop, volume, cut (Hz: a door, a window, a wall), fade (s),
-## rate, outdoor (dull when the ears are in a house), to, take.
+## rate, outdoor (dull when the ears are in a house), to.
 func voice(title: String, at: Variant = null, options: Dictionary = {}) -> Voice:
 	if not _takes.has(title):
 		if _late.search(title):
 			load_siege()
 		return null
-	return _start(title, at, options.merged({"ambient": true}))
+	var v := Voice.new(self, _page, title)
+	if _page:
+		var from: Vector3 = at if at is Vector3 else Vector3.ZERO
+		var end: Vector3 = options.to if options.get("to") is Vector3 else Vector3.ZERO
+		v.id = _page.voice(title, at is Vector3, from.x, from.y, from.z, options.get("loop", false), float(options.get("volume", 1.0)), float(options.get("cut", 20000.0)),
+			float(options.get("fade", 0.0)), float(options.get("rate", 1.0)), options.get("outdoor", false), options.has("to"), end.x, end.y, end.z)
+		if v.id == 0:      # the browser waits for the first key
+			return null
+	_count(title)
+	return v
 
 
 ## A loop that moves (a rocket, an engine): with the Doppler shift. {move(at), stop(), rate(r), gain(g)} or null.
 func loop(title: String, at: Vector3) -> Voice:
 	if not _takes.has(title):
 		return null
-	return _start(title, at, {"loop": true})
-
-
-func _start(title: String, at: Variant, o: Dictionary) -> Voice:
-	if _busy >= VOICES:
-		return null
-	var mix: Array = _t.mix[title]
-	var v := Voice.new()
-	v._audio = self
-	v.title = title
-	v.placed = at is Vector3
-	v.loops = o.get("loop", false)
-	v.outdoor = o.get("outdoor", false)
-	v._gain = mix[0]
-	v._ref = maxf(0.1, mix[1])
-	v._far = mix[2] if mix[2] > 0.0 else INF
-	v._rate = o.get("rate", 1.0)
-	v._goal = o.get("volume", 1.0)
-	v._volume = v._goal
-	v._cut = o.get("cut", 20000.0)
-	v._cut_goal = v._cut
-	var fade: float = o.get("fade", 0.0)
-	if fade > 0.0:
-		v._volume = 0.0
-		v._pace = 3.0 / fade
-	var stream: AudioStream = _takes[title][0] if v.loops and not o.get("ambient", false) else _take(title)
-	var bus := &"Outside" if v.outdoor else &"Clear" if title in CLEAR or title == "ear_ring" else &"World"
-	var from := randf() * stream.get_length() if v.loops and o.get("ambient", false) else 0.0
-	if v.placed:
-		v.at = at
-		v._move_to = at
-		if o.get("to") is Vector3:
-			v._from = at
-			v._to = o.to
-			v._sweep = stream.get_length() / v._rate
-		var dry := _player_3d()
-		v._dry = dry
-		dry.stream = stream
-		dry.unit_size = v._ref
-		dry.bus = bus
-		dry.pitch_scale = v._rate
-		v._wet = _player_2d()
-	else:
-		v._dry = _player_2d()
-		v._dry.stream = stream
-		v._dry.bus = bus
-		v._dry.pitch_scale = v._rate
-		if mix[1] > 0.0 and bus == &"World" and not o.get("ambient", false):      # not the sounds of the HUD
-			v._wet = _player_2d()
-			v._wet.volume_db = linear_to_db(v._gain * v._volume * REVERB[place][1])
-	v._apply(0.0, ears())
-	v._dry.play(from)
-	if v._wet:
-		v._wet.stream = stream
-		v._wet.bus = &"Reverb"
-		v._wet.pitch_scale = v._rate
-		v._wet.play(from)
-	_voices.append(v)
-	played[title] = played.get(title, 0) + 1
+	var v := Voice.new(self, _page, title)
+	v.moves = true
+	v.wall = behind_wall(at, at.distance_to(ears()))
+	if _page:
+		v.id = _page.loop(title, at.x, at.y, at.z, v.wall)
+	_count(title)
 	return v
 
 
-func _player_3d() -> AudioStreamPlayer3D:
-	_busy += 1
-	if _free_3d:
-		return _free_3d.pop_back()
-	var n := AudioStreamPlayer3D.new()
-	n.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	n.max_distance = 0.0
-	add_child(n)
-	return n
-
-
-func _player_2d() -> AudioStreamPlayer:
-	_busy += 1
-	if _free_2d:
-		return _free_2d.pop_back()
-	var n := AudioStreamPlayer.new()
-	add_child(n)
-	return n
-
-
-## The voice ended: its players are free. Called by Voice.
-func release(v: Voice) -> void:
-	for n: Node in [v._dry, v._wet]:
-		if n == null:
-			continue
-		_busy -= 1
-		n.stop()
-		if n is AudioStreamPlayer3D:
-			_free_3d.append(n)
-		else:
-			_free_2d.append(n)
-	v._dry = null
-	v._wet = null
-	v.stopped = true
-
-
 # ---------------------------------------------------------------- the hearing
-
-func _set_place(to: String) -> void:
-	place = to
-	wet = REVERB[to][0]
-	# decays of 0.75 s (a room) and 1.7 s (the facades of the yard)
-	_room.room_size = 0.18 if to == "room" else 0.65
-	_room.damping = 0.55 if to == "room" else 0.35
-	_room.predelay_msec = 20.0 if to == "room" else 45.0
-	_room.spread = 0.8 if to == "room" else 1.0
-	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(&"Reverb"), 0, to == "yard")
-
 
 ## The hearing dulls by `by` (0..1) and comes back; a step above RING_AT makes the ears ring.
 func deafen(by: float, delay := 0.0, most := 1.0) -> void:
@@ -407,48 +230,17 @@ func deafen(by: float, delay := 0.0, most := 1.0) -> void:
 		return
 	if deaf < most:
 		deaf = minf(most, deaf + by * (1.0 - deaf))      # each step dulls less of what is left
-	if by < RING_AT:
-		return
-	var strength := minf(1.0, by)
-	var len := 3.0 + 8.0 * strength
-	if _whistle == null:
-		_whistle = _tone()
-	# a high whistle that drifts a little, with the recording of a ringing over it
-	for row: Array in [[randf_range(0.93, 1.07), 1.0], [randf_range(1.9, 2.1), 0.25]]:
-		var n := AudioStreamPlayer.new()
-		n.stream = _whistle
-		n.bus = &"Clear"
-		n.pitch_scale = row[0]
-		n.volume_db = -60.0
-		add_child(n)
-		n.play()
-		var top := linear_to_db(strength * _t.mix.ear_ring[0] * 0.25 * row[1])
-		var tween := create_tween()
-		tween.tween_property(n, "volume_db", top, 0.1)
-		tween.tween_property(n, "volume_db", top - 40.0, len)
-		tween.parallel().tween_property(n, "pitch_scale", row[0] * 0.97, len)
-		tween.tween_callback(n.queue_free)
-	play("ear_ring", null, strength)
-
-
-## A sine of 4200 Hz in a loop without a seam.
-static func _tone() -> AudioStreamWAV:
-	var out := AudioStreamWAV.new()
-	out.format = AudioStreamWAV.FORMAT_16_BITS
-	out.mix_rate = 42000
-	var data := PackedByteArray()
-	data.resize(2000)
-	for i in 1000:
-		data.encode_s16(2 * i, int(26000.0 * sin(TAU * i / 10.0)))
-	out.data = data
-	out.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	out.loop_end = 1000
-	return out
+	if by >= RING_AT and _page:
+		_page.ring(minf(1.0, by))
 
 
 ## The ears are under water, or above it again.
 func submerge(on: bool) -> void:
+	if on == submerged:
+		return
 	submerged = on
+	if _page:
+		_page.under(on)
 
 
 # ---------------------------------------------------------------- shots, bullets, blasts
@@ -534,6 +326,13 @@ func impact(surface: String, at: Variant) -> void:
 	play(IMPACTS.get(surface, "hit_wall"), at, 0.5 if dull else 1.0)
 	if at != null and not dull and not IMPACTS.has(surface) and randf() < 0.3:
 		play("wall_debris", at, 1.0, 0.1)
+
+
+## A pane breaks and its shards fall.
+func glass(at: Vector3) -> void:
+	impact("glass", at)
+	play("glass_break", at)
+	play("glass_shards", at, 1.0, 0.25)
 
 
 ## A bullet flies the straight step from `from` along `way` for `len` m at `speed` m/s; `start` = the start of its leg. A step
@@ -701,52 +500,52 @@ func _process(delta: float) -> void:
 			var act: Callable = _pending[i][1]
 			_pending.remove_at(i)
 			act.call()
-	var ear := ears()
-	_inside_at -= delta
-	if _inside_at <= 0.0:
-		_inside_at = 0.1
-		inside = indoors(ear)
-		submerge(water_over(ear) > 0.0)
-		var where := "room" if inside else "yard"
-		if where != place:
-			_set_place(where)
-	for v: Voice in _voices.duplicate():
-		if v.is_playing():
-			v.step(delta, ear)
-	_voices = _voices.filter(func(v: Voice) -> bool: return v.is_playing())
-	_hear_step(delta)
-	_weather(delta)
+	_place(delta)
+	_hearing(delta)
 	_doors()
-	_hiss()
+	_hiss(delta)
 	var player := world.player
 	if player.active or player.keys:
 		_own_steps.move(player.position, delta, player.crouched, player.on_floor, player.on_ladder)
 
 
-func _hear_step(delta: float) -> void:
-	deaf *= exp(-delta / DEAF_TAU)
-	var bus := AudioServer.get_bus_index(&"World")
-	var cut := minf(UNDER[0] if submerged else 20000.0, 20000.0 * (DEAF_CUT / 20000.0) ** deaf)
-	_hear_cut = lerpf(_hear_cut, cut, 1.0 - exp(-delta / 0.03))
-	_hear.cutoff_hz = _hear_cut
-	AudioServer.set_bus_effect_enabled(bus, 0, _hear_cut < 18000.0)
-	AudioServer.set_bus_volume_db(bus, linear_to_db(HEADROOM * (1.0 - 0.7 * deaf) * (UNDER[1] if submerged else 1.0)))
-	_hum.volume_db = move_toward(_hum.volume_db, linear_to_db(_t.mix.under_loop[0]) if submerged else -80.0, 600.0 * delta)
-
-
-## The rain and the sounds of the open air: dull and low in a house.
-func _weather(delta: float) -> void:
+## Where the ears are, and the rain there.
+func _place(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera and _page and camera.global_transform != _ear:
+		_ear = camera.global_transform
+		var at := _ear.origin
+		var way := -_ear.basis.z
+		var up := _ear.basis.y
+		_page.ears(at.x, at.y, at.z, way.x, way.y, way.z, up.x, up.y, up.z)
+	_inside_at -= delta
+	if _inside_at > 0.0:
+		return
+	_inside_at = 0.1
+	var was := inside
+	inside = indoors(ears())
+	submerge(water_over(ears()) > 0.0 and not _in_dry_cabin())
 	var env := world.module(&"environment")
 	var rain: float = env.rain if env and env.get("rain") != null else 0.0
-	var k := 1.0 - exp(-delta / 0.4)
-	_rain_mix = lerpf(_rain_mix, (0.65 + rain) * _t.mix.rain_loop[0] if rain > 0.0 else 0.0, k)
-	_rain.volume_db = linear_to_db(maxf(0.0001, _rain_mix))
-	_rain.stream_paused = _rain_mix < 0.001
-	outdoor_wet = lerpf(outdoor_wet, 0.15 if inside else 1.0, k)
-	var bus := AudioServer.get_bus_index(&"Outside")
-	_out.cutoff_hz = lerpf(_out.cutoff_hz, OUT_INDOORS[1] if inside else 20000.0, k)
-	AudioServer.set_bus_effect_enabled(bus, 0, _out.cutoff_hz < 18000.0)
-	AudioServer.set_bus_volume_db(bus, lerpf(AudioServer.get_bus_volume_db(bus), linear_to_db(OUT_INDOORS[0]) if inside else 0.0, k))
+	if _page and (was != inside or absf(rain - _rain) > 0.01 or (rain > 0.0) != (_rain > 0.0)):
+		_rain = rain
+		_page.indoors(inside)
+		_page.rain(rain)
+
+
+## The eye in a car can be under the water outside while the head is still dry.
+func _in_dry_cabin() -> bool:
+	var vehicles := world.module(&"vehicles")
+	var seat: Dictionary = vehicles.seat_state() if vehicles else {}
+	return not seat.is_empty() and seat.view == "fp" and not world.player.under
+
+
+func _hearing(delta: float) -> void:
+	deaf *= exp(-delta / DEAF_TAU)
+	var now := Vector2(minf(UNDER[0] if submerged else 20000.0, 20000.0 * (DEAF_CUT / 20000.0) ** deaf), (1.0 - 0.7 * deaf) * (UNDER[1] if submerged else 1.0))
+	if _page and (absf(now.x / _heard.x - 1.0) > 0.002 or absf(now.y - _heard.y) > 0.001):
+		_heard = now
+		_page.hearing(now.x, now.y)
 
 
 ## The latch at the start of the opening and at the end of the closing.
@@ -774,12 +573,22 @@ func _doors() -> void:
 	world.site.moved.clear()
 
 
-func _hiss() -> void:
+## Only a near one has a voice; the ears move, so the air and the walls change.
+func _hiss(delta: float) -> void:
+	_hiss_at -= delta
+	if _hiss_at > 0.0:
+		return
+	_hiss_at = 0.2
 	for h in _hisses:
-		var on: bool = h.at.distance_to(ears()) < _t.mix.smoke_loop[2]
+		var d := h.at.distance_to(ears())
+		var on: bool = d < _t.mix.smoke_loop[2]
 		if on and h.voice == null:
 			h.voice = voice("smoke_loop", h.at, {"loop": true, "fade": 1.5})
 		elif not on and h.voice:
 			h.voice.stop(0.3)
 			h.voice = null
+		if h.voice:
+			var wall := behind_wall(h.at, d)
+			h.voice.set_mix(WALL[0] if wall else 1.0, WALL[1] if wall else maxf(AIR_MIN, 20000.0 * exp(-d / AIR)), 0.6)
+			h.voice.move(h.at, 0.6)
 	_hisses = _hisses.filter(func(h: Hiss) -> bool: return not h.done)
