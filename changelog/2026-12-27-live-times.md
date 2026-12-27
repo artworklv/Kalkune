@@ -31,7 +31,7 @@ Most of this is one call that waits until the driver has made the shaders of thi
 
 ## What changes
 
-- **`Pace.rest()`**: the site, the weapons, the vehicles and the map give the page a frame each 0.12 s, not after a fixed number of things. The longest frame of a first visit: 2.4 and 2.3 s before, 1.5 to 2.0 s now (8 visits, mean 1.7 s). The times of the visits are the same.
+- **`Pace.rest()`**: the building of the site, the start between two modules and the warm-up give the page a frame each 0.12 s, not after a fixed number of things. A version with pauses inside the weapons, the vehicles and the map too had a longest frame of 1.5 to 2.0 s in a first visit, before 2.3 and 2.4 s. These pauses are out again: a module drew and heard the server before its setup had ended. The version without them is not measured.
 - `tools/visits.mjs` waits for a quiet machine and gives no number under load: another program doubled the times once.
 - `tools/programs.mjs` fails with less than 150 programs.
 

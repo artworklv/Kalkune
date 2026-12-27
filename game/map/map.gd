@@ -320,7 +320,6 @@ func setup(at: World) -> void:
 	world_map.shops = (load("res://map/shops.json") as JSON).data
 	for n: PlanView in [_plan, _mini_plan]:
 		n.setup(places, _draw_marks)
-		await Pace.rest(get_tree())
 	var menu := world.module(&"menu")
 	if menu:
 		menu.options_changed.connect(_fit)
@@ -329,12 +328,10 @@ func setup(at: World) -> void:
 			_fill_panels())
 	get_viewport().size_changed.connect(_fit)
 	_fill_panels()
-	await Pace.rest(get_tree())
 	var signs := RoadSigns.new()
 	signs.name = "Signs"
 	add_child(signs)
 	signs.setup(world, (await Files.json("models/detail.json")).tiles, places.town.tiles)
-	await Pace.rest(get_tree())
 	world_map.setup(places)
 
 

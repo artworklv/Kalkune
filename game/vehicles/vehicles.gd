@@ -63,7 +63,6 @@ func setup(game: World) -> void:
 	if not models.open_car(file):
 		push_error("vehicles: car.glb did not load")
 		return
-	await Pace.rest(get_tree())
 	if DisplayServer.get_name() != "headless":
 		Dash.paint(self, models)
 		world.built.connect(func() -> void:
@@ -87,9 +86,7 @@ func setup(game: World) -> void:
 	for kind in 2:
 		for s: Dictionary in spots["btrs" if kind else "cars"]:
 			homes.append({"home": [s.x, s.get("y", NAN), s.z, s.yaw], "kind": kind})
-	await Pace.rest(get_tree())
 	create(homes)
-	await Pace.rest(get_tree())
 	_net = world.module(&"net")
 	if _net:
 		_net.event.connect(_on_event)
