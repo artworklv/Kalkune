@@ -5,6 +5,7 @@ render_mode specular_occlusion_disabled, cull_back;
 #define LIGHT_WRAP 0.2
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#include "res://plants/veil.gdshaderinc"
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform float cutoff = 0.5;
@@ -27,6 +28,7 @@ void fragment() {
 	// more alpha for each mip level: a far crown keeps its leaves
 	ALPHA = texel.a * (1.0 + max(0.0, log2(max(max(texels.x, texels.y), 1e-6))) * 0.22);
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
+	if (!IN_SHADOW_PASS && dither(FRAGCOORD.xy) < veil(VERTEX)) discard;
 	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb), bump = vec3(0.0);
 	float roughness = rough, metal = 0.0, sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);

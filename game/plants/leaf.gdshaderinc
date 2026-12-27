@@ -2,17 +2,15 @@
 // that leans or lies, the wind, and a light() for leaves. Cheap in the fragment: 1 or 2 textures.
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#include "res://plants/veil.gdshaderinc"
 
 varying vec3 soft;                        // the light of the sky and the lamps, linear
 varying vec4 mist;                        // the fog
 varying flat float back;                  // the light of the sun through the leaves, for an eye that looks against it
 
-float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-
 #ifdef TREE
 const vec2 SWAP_CLOSE = vec2(40.0, 48.0);      // m: from the near tree to its picture
 const float SCOPE_ZOOM = 2.0;
-global uniform vec4 plant_view;           // the tangent of half the field of a sight at the eye (0 = none), 1 = no near trees
 uniform float kind_h[16];
 uniform float kind_r[16];
 uniform float kind_trans[16];

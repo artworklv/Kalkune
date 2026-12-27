@@ -236,3 +236,8 @@ func set_vehicles(list: Array) -> void:
 ## Down a magnifying sight: half the angle of its field (rad), 0 = none.
 func set_sight(field: float) -> void:
 	trees.set_sight(field)
+
+
+## The own vehicle that the camera looks at from outside: its height and its distance (m) in the view, zero = none.
+func set_vehicle_seen(middle: Vector2) -> void:
+	trees.set_vehicle(middle)
