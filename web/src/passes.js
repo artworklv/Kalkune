@@ -37,6 +37,17 @@ const single = (text) => { const i = text.indexOf(MANY); return i >= 0 && i < 30
 const headOf = (text) => text.slice(0, text.indexOf(HEAD_END));
 const has = (head, name) => head.includes(`#define ${name}\n`) || head.endsWith(`#define ${name}`);
 
+const DEFINED = '\n#define samplerExternalOES';      // after the last line that the passes do not share
+const DEPTH_ONLY = /^#define MODE_RENDER_DEPTH *$/m, PASS = /^(#define (MODE_RENDER_DEPTH|USE_INSTANCING))? *\n/gm;      // the engine writes some with a space at the end
+/** What the engine draws with a program of the world: 'depth' = only the depth, before the picture; 'colour' = the first pass of the picture; '' = a light or a shadow. */
+export function passOf(fragment) {
+  const head = headOf(fragment);      // the light is before the end of the head, the kind of the pass after it
+  if (DEPTH_ONLY.test(fragment.slice(0, 3000))) return has(head, 'RENDER_SHADOWS') || has(head, 'RENDER_SHADOWS_LINEAR') ? '' : 'depth';
+  return has(head, 'USE_ADDITIVE_LIGHTING') && !has(head, 'BASE_PASS') ? '' : 'colour';
+}
+/** The text of a program without the lines that part the passes: the same for all passes of one shader. */
+export const bodyOf = (text) => { const at = text.indexOf(HEAD_END), to = text.indexOf(DEFINED, at); return text.slice(at, to).replace(PASS, '') + text.slice(to); };
+
 function rewrite(text, head, drop, add, uniforms, edits) {
   let start = head;
   for (const n of drop) start = start.replace(new RegExp(`#define ${n}(\\n|$)`), '');
