@@ -28,6 +28,7 @@ class Leaf:
 
 class Solid:
 	var id: int
+	var at: int                   ## its place in `_solids`
 	var node: CollisionShape3D
 	var shape: Shape3D
 	var box: AABB                 ## in the world
@@ -53,7 +54,7 @@ var _pipe := {}
 var _have := PackedByteArray()
 var _sent := 0
 var _answered := 0
-var _doors: Array = []            ## the leaves that the worker does not know yet
+var _doors: Dictionary[int, Array] = {}      ## the leaves that the worker does not know yet
 var _turned: Array = []           ## … and those that moved
 var _away: Array[int] = []        ## … and those whose tile went away
 
@@ -99,6 +100,7 @@ func _on_added(node: Node) -> void:
 	_next += 1
 	var s := Solid.new()
 	s.id = _next
+	s.at = _solids.size()
 	s.node = node
 	_solids.append(s)
 	_of_node[node.get_instance_id()] = s
@@ -112,12 +114,17 @@ func _on_removed(node: Node) -> void:
 		var id := _leaf_of[node.get_instance_id()]
 		_leaf_of.erase(node.get_instance_id())
 		leaves.erase(id)
-		_away.append(id)
+		if not _doors.erase(id):
+			_away.append(id)
 		return
 	var s: Solid = _of_node.get(node.get_instance_id())
 	if s:
 		_forget(s)
-		s.node = null                  # the scan takes it out of the list
+		# at once: without zombies there is no scan, and the list would grow with each tile
+		var end: Solid = _solids.pop_back()
+		if end != s:
+			_solids[s.at] = end
+			end.at = s.at
 		_of_node.erase(node.get_instance_id())
 
 
@@ -142,7 +149,7 @@ func _add_leaf(body: StaticBody3D, node: CollisionShape3D) -> void:
 	leaves[leaf.id] = leaf
 	_leaf_of[node.get_instance_id()] = leaf.id
 	var b := pose.basis
-	_doors.append([leaf.id, [b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z], _list(pose.origin), _list(box.position), _list(box.end)])
+	_doors[leaf.id] = [leaf.id, [b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z], _list(pose.origin), _list(box.position), _list(box.end)]
 
 
 static func _list(v: Vector3) -> Array:
@@ -202,10 +209,6 @@ func _scan(eye: Vector3) -> void:
 			if _solids.is_empty():
 				return
 		var s := _solids[_at]
-		if s.node == null:
-			_solids[_at] = _solids[-1]
-			_solids.pop_back()
-			continue
 		_at += 1
 		var on: bool = not s.node.disabled and s.node.get_parent().collision_layer & Site.LAYER_WORLD != 0
 		if s.node.shape != s.shape or not s.known:
@@ -226,8 +229,6 @@ func _tell() -> void:
 	var size := 0
 	while _queue and size < PIECE:
 		var s: Solid = _queue.pop_front()
-		if s.node == null:
-			continue
 		var faces := _faces(s)
 		size += faces.size()
 		for i in ceili(faces.size() / float(PIECE)):
@@ -235,7 +236,7 @@ func _tell() -> void:
 			s.pieces = i + 1
 	if add.is_empty() and _dropped.is_empty() and _doors.is_empty() and _turned.is_empty() and _away.is_empty():
 		return
-	var question := {"op": "world", "add": add, "drop": _dropped.duplicate(), "doors": _doors.duplicate(), "turn": _turned.duplicate(), "away": _away.duplicate()}
+	var question := {"op": "world", "add": add, "drop": _dropped.duplicate(), "doors": _doors.values(), "turn": _turned.duplicate(), "away": _away.duplicate()}
 	_dropped.clear()
 	_doors.clear()
 	_turned.clear()
