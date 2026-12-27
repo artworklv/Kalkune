@@ -23,7 +23,7 @@ The functions for the arc and for the vest were in `game/fx/fx.gd`, but no code 
 
 ## Files
 
-`game/lamps/lamps.gd`, `game/territory/houses.gd`, `game/players/players.gd`, `game/zombies/`, `game/weapons/weapons.gd`, `game/fx/surfaces.gd`.
+`game/lamps/lamps.gd`, `game/territory/houses.gd`, `game/players/players.gd`, `game/zombies/`, `game/weapons/weapons.gd`, `game/plants/plants.gd`.
 
 ## Checks
 
