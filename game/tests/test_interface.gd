@@ -274,7 +274,14 @@ func test_the_death_screen_counts_and_knows_the_last_life() -> bool:
 	zombies.set_script(load("res://tests/fake_zombies.gd"))
 	_world.modules[&"zombies"] = zombies
 	await _run(0.1)
-	t.equal(_hud._dead.get_child_count(), 2, "no lives: no time to wait for")
+	t.equal(_hud._dead.get_child_count(), 4, "the last life is gone: first who and the time")
+	_hud._dead_from.until = Time.get_ticks_msec() / 1000.0 - 0.1
+	await _run(0.1)
+	t.equal(_hud._dead.get_child_count(), 2, "then he waits for the rest: no time to wait for")
+	_hud.title("lost")
+	await _run(0.1)
+	t.check(not _hud._dead.visible, "a title has the place of this line")
+	_hud._timers.erase(&"title")
 	_world.modules.erase(&"zombies")
 	zombies.free()
 	_hud._dead_from = {}
