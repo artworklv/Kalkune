@@ -4,6 +4,7 @@
 // A place without its world in the picture gives no number and the tool fails (picture.mjs).
 // The time is between two frames of the page, without a limit of the display rate. It has the work of all programs of the machine in it.
 import { mkdirSync } from 'node:fs';
+import { loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -15,12 +16,13 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, runs: { type: 'string', default: '3' }, only: { type: 'string', multiple: true, default: [] }, shots: { type: 'string' }, 'keep-pictures': { type: 'boolean' } } });
 const rows = {}, bad = [];
 if (o.shots) mkdirSync(o.shots, { recursive: true });
-for (const [name, game, root] of [['new', NEW, join(ROOT, 'build/web')], ...(o.old ? [['old', OLD, o.old]] : [])]) {
-  for (let run = 0; run < +o.runs; run++) {
+// in turn, so that both games meet the same load of the machine
+for (let run = 0; run < +o.runs; run++) {
+  for (const [name, game, root] of [['new', NEW, join(ROOT, 'build/web')], ...(o.old ? [['old', OLD, o.old]] : [])]) {
     const server = serve(root), began = Date.now(), page = await open(game.url(server.port), { profile: o.profile });
     try {
       await page.until(() => game.ready(page), 600000);
-      console.log(name, 'run', run + 1, 'ready after', ((Date.now() - began) / 1000).toFixed(1), 's', page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '');
+      console.log(name, 'run', run + 1, 'ready after', ((Date.now() - began) / 1000).toFixed(1), 's, load', loadavg()[0].toFixed(1), page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '');
       await Bun.sleep(5000);
       for (const [place, how] of Object.entries(PLACES)) {
         if (o.only.length && !o.only.includes(place)) continue;

@@ -4,6 +4,7 @@
 // A visit counts only when the world is in the picture at the moment "ready" and again at the yard (picture.mjs); else the tool fails.
 // The driver keeps no files of its own, or the first visit would be no first one.
 import { mkdirSync, rmSync } from 'node:fs';
+import { loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -22,6 +23,7 @@ for (let round = 1; round <= +o.rounds; round++) {
     rmSync(profile, { recursive: true, force: true });
     for (const visit of ['first', 'return']) {
       const page = await open('about:blank', { profile, env: { __GL_SHADER_DISK_CACHE: '0' } }), began = Date.now(), shot = async (n) => { if (o.shots) await page.shot(join(o.shots, `${name}-${visit}-${round}-${n}.png`)); };
+      const load0 = loadavg()[0].toFixed(1);
       try {
         await page.send('Page.navigate', { url: game.url(server.port) });
         await page.until(() => (game.open ?? game.ready)(page), 600000);
@@ -37,7 +39,7 @@ for (let round = 1; round <= +o.rounds; round++) {
         }
         await shot('yard');
         ((times[name] ??= {})[visit] ??= []).push(time);
-        console.log(name, visit, round, time.toFixed(1), 's', page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '', o.log ? page.log.filter(([, t]) => /: \d+ ms|ready in/.test(t)).map(([, t]) => t.slice(0, 60)).join(' | ') : '');
+        console.log(name, visit, round, time.toFixed(1), 's, load', load0, page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '', o.log ? page.log.filter(([, t]) => /: \d+ ms|ready in/.test(t)).map(([, t]) => t.slice(0, 60)).join(' | ') : '');
       } catch (e) { bad++; console.log(e.message); } finally { await page.quit(); }
     }
     server.stop(true);
