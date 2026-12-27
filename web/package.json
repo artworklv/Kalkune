@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "bun test test/",
-    "build": "bun build src/loader.js src/unpackWorker.js src/mapWorker.js src/tileWorker.js src/waysWorker.js --outdir ../build/web --minify"
+    "build": "bun build src/loader.js src/unpackWorker.js src/mapWorker.js src/tileWorker.js src/waysWorker.js src/linkWorker.js --outdir ../build/web --minify"
   },
   "dependencies": {
     "jpeg-js": "^0.4.4",

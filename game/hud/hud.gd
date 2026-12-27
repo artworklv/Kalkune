@@ -253,6 +253,9 @@ func setup(at: World) -> void:
 		menu.language_changed.connect(func() -> void: _seen.clear())
 	get_viewport().size_changed.connect(_fit)
 	siege.beat.connect(func() -> void: _sound("siege_heart"))
+	var net := world.module(&"net")
+	if net:
+		net.joining_again.connect(func() -> void: note([&"net", I18n.text("net.again")]))
 	var players := world.module(&"players")
 	if players:
 		players.hurt.connect(func(_by: int, dmg: float, way: float) -> void:
@@ -780,6 +783,7 @@ func _process(delta: float) -> void:
 		else:
 			dead([])
 	_show_hint()
+	_show_window()
 	_show_perf()
 
 
@@ -817,6 +821,22 @@ func _show_hint() -> void:
 	hint_text = now[2] if shows else ""
 	if shows:
 		Glyphs.fill(_hint, ([{"key": now[0]}] if now[0] else []) + now[1], 40, 58)
+
+
+## At a window: Space jumps out, V rests the gun on the sill and takes it off.
+func _show_window() -> void:
+	var list := []
+	var player := world.player
+	var weapons := world.module(&"weapons")
+	if player and not player.window.is_empty() and not (weapons and weapons.aiming):
+		var gun: String = weapons.sill_gun() if weapons else ""
+		if player.window.get("jump", false):
+			list.append([&"jump", "window", "", I18n.text("hud.vault")])
+		if player.mounted:
+			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
+		elif player.window.get("rest", false) and gun:
+			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.sillRest")])
+	acts(list)
 
 
 ## The hint of a door: `kind` of the door, `open` = its target is open. Kind `switch` = a lamp, `open` = it is on.
