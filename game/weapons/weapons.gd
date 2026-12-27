@@ -224,6 +224,14 @@ func _play_alone() -> void:
 	if local == null:
 		local = LocalRules.new(world)
 		local.event.connect(_from_rules)
+		var net := world.module(&"net")
+		var alone: bool = net != null and net.is_alone() and not is_debug()
+		if net and net.has_signal("unsent"):         # what the other modules tell the server
+			net.unsent.connect(local.send)
+		local.begin(alone)
+		if alone:
+			var at := local.yard_place()
+			world.player.place(vec(at.p), at.yaw)
 	revive()
 
 
@@ -1574,12 +1582,11 @@ func _respawn_alone() -> void:
 	await get_tree().create_timer(5.0).timeout
 	if alive or local == null:
 		return
-	var at: Dictionary = world.meta.spawn
-	var ev := {"t": "spawn", "id": LocalRules.ME, "p": [at.x, at.y + 0.05, at.z], "yaw": PI}
+	var ev := {"t": "spawn", "id": LocalRules.ME}.merged(local.next)
 	if world.module(&"net"):
 		_from_rules(ev)              # `players` ends the flight of the camera and calls revive()
 	else:
-		world.player.place(vec(ev.p), PI)
+		world.player.place(vec(ev.p), ev.yaw)
 		revive()
 
 
