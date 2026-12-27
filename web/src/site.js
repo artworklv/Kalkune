@@ -87,15 +87,29 @@ export function rimOf({ box: [lo, hi], quat, at }, part, code) {
 const SHEETS = /^k16_gar_(slate|zinc|white|blue|maroon)/, DROP = 0.05;      // m: the step between the sheets of two garages is 4 cm
 const BOARD = 0.12;       // m: the board under the high end of a sheet
 
+/** The height of the mesh over (x, z), or null. */
+function heightOf({ pos, idx }, x, z) {
+  let top = null;
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [3 * idx[t], 3 * idx[t + 1], 3 * idx[t + 2]], [bx, bz, cx, cz] = [pos[b] - pos[a], pos[b + 2] - pos[a + 2], pos[c] - pos[a], pos[c + 2] - pos[a + 2]];
+    const d = bx * cz - cx * bz, u = ((x - pos[a]) * cz - cx * (z - pos[a + 2])) / d, w = (bx * (z - pos[a + 2]) - (x - pos[a]) * bz) / d;
+    if (!(u >= 0 && w >= 0 && u + w <= 1)) continue;      // also an upright triangle: d = 0
+    const y = pos[a + 1] + u * (pos[b + 1] - pos[a + 1]) + w * (pos[c + 1] - pos[a + 1]);
+    if (top === null || y > top) top = y;
+  }
+  return top;
+}
+
 /**
  * The high end of each sheet: [corner, corner, how much its waves rise over the line between them]. `short` = the edges along the
- * waves, `sides` = the straight edges of the sheets.
+ * waves, `sides` = the straight edges of the sheets. Not the end that lies under the next sheet of the same slope: a board there came
+ * out between the waves of that one.
  */
-function highEnds(short, sides, at, key) {
+function highEnds(p, short, sides, at, key) {
   const next = new Map(), out = [], done = new Set();
   for (const [a, b] of short) for (const [v, w] of [[a, b], [b, a]]) { const k = key(v); if (!next.has(k)) next.set(k, []); next.get(k).push(w); }
-  const high = new Map(sides.map(([a, b]) => (at(a)[1] > at(b)[1] ? a : b)).map((v) => [key(v), v]));
-  for (const [first, v] of high) {
+  const high = new Map(sides.map(([a, b]) => (at(a)[1] > at(b)[1] ? [a, b] : [b, a])).map((e) => [key(e[0]), e]));
+  for (const [first, [v, low]] of high) {
     if (done.has(first)) continue;
     const seen = new Set([first]), way = [v];
     for (const w of way) for (const u of next.get(key(w)) ?? []) if (!seen.has(key(u))) { seen.add(key(u)); way.push(u); }
@@ -104,7 +118,10 @@ function highEnds(short, sides, at, key) {
     const other = corners.reduce((best, w) => (away(w) > away(best) ? w : best), v);
     if (away(other) < 0.3) continue;
     for (const w of corners) done.add(key(w));
-    const [a, b] = [at(v), at(other)], wide = (b[0] - a[0]) ** 2 + (b[2] - a[2]) ** 2;
+    const [a, b, c] = [at(v), at(other), at(low)], part = 0.15 / Math.hypot(a[0] - c[0], a[2] - c[2]), [mx, mz, dx, dz] = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[0] - c[0]) * part, (a[2] - c[2]) * part];
+    const after = heightOf(p, mx + dx, mz + dz);
+    if (after !== null && after > heightOf(p, mx - dx, mz - dz)) continue;
+    const wide = (b[0] - a[0]) ** 2 + (b[2] - a[2]) ** 2;
     out.push([v, other, Math.max(...way.map(at).map(([x, y, z]) => y - a[1] - (b[1] - a[1]) * ((x - a[0]) * (b[0] - a[0]) + (z - a[2]) * (b[2] - a[2])) / wide)) + 0.005]);
   }
   return out;
@@ -121,7 +138,7 @@ export function hemmed(p) {
     edges.set(id, edges.has(id) ? null : [a, b]);
   }
   const open = [...edges.values()].filter(Boolean), long = ([a, b]) => { const [p, q] = [at(a), at(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.3; };
-  const ends = open.filter(long), boards = highEnds(open.filter((e) => !long(e)), ends, at, key);
+  const ends = open.filter(long), boards = highEnds(p, open.filter((e) => !long(e)), ends, at, key);
   if (!ends.length) return p;
   const n = p.pos.length / 3, from = [...ends, ...boards].flatMap(([a, b]) => [a, b, a, b]), out = { ...p }, idx = [...p.idx];
   for (const k of ['pos', 'nor', 'uv', 'col']) {

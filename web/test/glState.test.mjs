@@ -71,3 +71,15 @@ test('another context goes past the filter', () => {
   other.bindTexture(1, a);
   expect(calls.length).toBe(3);
 });
+
+test('a card with plain ASTC keeps the textures compressed: the engine hears that HDR is there too', () => {
+  for (const [list, expected] of [
+    [['EXT_a', 'WEBGL_compressed_texture_astc'], ['EXT_a', 'WEBGL_compressed_texture_astc', 'KHR_texture_compression_astc_hdr']],
+    [['EXT_a', 'EXT_texture_compression_bptc'], ['EXT_a', 'EXT_texture_compression_bptc']],
+    [null, null],      // a lost context
+  ]) {
+    class GL { getSupportedExtensions() { return list; } }
+    install(GL.prototype);
+    expect(new GL().getSupportedExtensions()).toEqual(expected);
+  }
+});

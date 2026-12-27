@@ -44,6 +44,18 @@ test('the high end of a sheet has a board from over its waves down to the inside
   expect(board.map((v) => +v.toFixed(3))).toEqual([4, 0.43, 0, 4, 0.43, 0.6, 4, 0.28, 0, 4, 0.28, 0.6]);
 });
 
+test('no board where the next sheet of the slope lies over the high end, one at the end of that sheet', () => {
+  const pos = [], idx = [], rows = 9;
+  for (const from of [0, 3.8]) for (let k = 0; k < rows; k++) {      // two sheets of 4 m with 0.2 m of overlap
+    const v = pos.length / 3;
+    for (const x of [from, from + 4]) pos.push(x, 0.1 * x + 0.025 * Math.sin(k * Math.PI / 2) + (from && 0.01), 0.075 * k);
+    if (k + 1 < rows) idx.push(v, v + 1, v + 3, v, v + 3, v + 2);
+  }
+  const { pos: all } = hemmed({ pos: Float32Array.from(pos), nor: new Float32Array(pos.length), idx: Uint32Array.from(idx) }), boards = [];
+  for (let v = pos.length; v < all.length; v += 12) if (all[v + 1] - all[v + 7] > 0.1) boards.push(+all[v].toFixed(2));
+  expect(boards).toEqual([7.8]);
+});
+
 test('the roofs of the model stay whole: each number is finite and no board is over its roof', async () => {
   const { meshes } = await readTile(await Bun.file(new URL('../../models/k16.glb', import.meta.url)).arrayBuffer());
   const top = (a) => a.reduce((hi, y, i) => (i % 3 === 1 && y > hi ? y : hi), -Infinity);
