@@ -10,6 +10,7 @@ signal crater_made(at: Vector3, radius: float, bowl: float, kind: int)
 ## The house stands again (−1 = all).
 signal restored(house: int)
 
+const HITS := 512                   ## of one query of the physics
 const KINDS := {"earth": 0, "asphalt": 1, "sett": 2, "paver": 3, "concrete": 4, "gravel": 5, "sand": 6}
 const PIT := 7                    ## a blast in a crater: the cover is gone
 const NONE := -1
@@ -607,8 +608,16 @@ func _bodies_in(rect: Rect2, ground: Dictionary) -> void:
 	q.shape = box
 	q.transform.origin = Vector3(rect.get_center().x, 0, rect.get_center().y)
 	q.collision_mask = Site.LAYER_WORLD
-	for hit in get_world_3d().direct_space_state.intersect_shape(q, 512):
-		var body: Node3D = hit.collider
+	# each face that is met counts as a hit: one large body can use up the list, so the next query leaves out what is found
+	var found: Dictionary[Node3D, RID] = {}
+	while true:
+		var hits := get_world_3d().direct_space_state.intersect_shape(q, HITS)
+		for hit in hits:
+			found[hit.collider] = hit.rid
+		if hits.size() < HITS:
+			break
+		q.exclude = found.values()
+	for body in found:
 		if not body.has_meta("ground") or not body.has_meta("tile"):
 			continue
 		var id := "t%d" % body.get_instance_id()
