@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { open, serve } from './page.mjs';
+import { faults, open, serve } from './page.mjs';
 
 const ROOT = join(dirname(dirname(fileURLToPath(import.meta.url))), 'build/web');
 const { values: o } = parseArgs({ options: { profile: { type: 'string' } } });
@@ -19,8 +19,8 @@ try {
   await page.until(() => page.log.some(([, text]) => /site: ready/.test(text)), 600000);
   const n = await page.eval('kalkune.programs.counts.asked');
   const file = Buffer.from(await page.eval('kalkune.collected()'), 'base64');
-  const faults = page.log.filter(([, t]) => /^(SCRIPT |USER )?ERROR: /.test(t));      // a world with a hole has not all programs
-  if (faults.length) throw new Error(`the page has faults: ${faults.slice(0, 3).map(([, t]) => t.slice(0, 200)).join('; ')}`);
+  const bad = [...new Set(faults(page))];      // a world with a hole has not all programs
+  if (bad.length) throw new Error(`the page has ${bad.length} faults: ${bad.slice(0, 5).map((t) => t.slice(0, 200)).join('; ')}`);
   if (n < 150) throw new Error(`only ${n} programs, about 200 are normal: the page ended before the whole world was in its picture`);
   await Bun.write(join(ROOT, 'programs.bin'), file);
   console.log(`programs.bin: ${n} programs, ${(file.length / 1024).toFixed(0)} KB`);

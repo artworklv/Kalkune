@@ -26,6 +26,9 @@ export function serve(root, { tiles, port = 0, headers = {} } = {}) {
   });
 }
 
+/** The errors and warnings of the engine in the log of the page. A warning counts too: "Image format … not supported by hardware" is a texture of 8 times its size. */
+export const faults = (page) => page.log.filter(([, text]) => /^\s*(SCRIPT |USER |SHADER )?(ERROR|WARNING): /.test(text)).map(([, text]) => String(text));
+
 /** `ratio` = the real pixels of a point of the page (a Retina display has 2); `before` = a script that runs before those of the page. */
 export async function open(url, { profile, size = [1280, 720], ratio = 1, before = '', binary = '/usr/sbin/chromium', flags = [], env = {}, network = false }) {
   const child = spawn(binary, [...FLAGS, ...flags, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
