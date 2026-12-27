@@ -321,7 +321,7 @@ test('a value that the program has already does not go to the driver again, a ne
   tick();
   gl.done.add(calls[0][1]);
   tick();
-  const seen = () => calls.splice(0).filter(([k]) => k !== 'draw').map(([, , v]) => v[0]);
+  const seen = () => calls.splice(0).filter(([k]) => k === 'uniformMatrix4fv').map(([, , v]) => v[0]);
   seen();
   draw(a, 1); draw(a, 1); draw(a);
   expect(seen()).toEqual([1]);

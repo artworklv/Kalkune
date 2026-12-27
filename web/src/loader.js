@@ -1,3 +1,4 @@
+// A plain script in the head, before the engine begins: a module would come after its first downloads.
 // The page side of game/core/files.gd: `kalkune.load(url, how, done)` with done(bytes | null, error); `progress()` = the
 // part 0..1 of all bytes asked for that is here; `task(file, message, done)`: a worker file with a state of its own (one
 // worker for each file), `message` = JSON; it answers { id, bytes, error }. `page(lang, title, lost, reload)`: the texts of the
