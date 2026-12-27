@@ -283,6 +283,25 @@ func test_the_death_screen_counts_and_knows_the_last_life() -> bool:
 	return true
 
 
+func test_a_window_shows_its_keys() -> bool:
+	await _start()
+	var player := _world.player
+	player.set_physics_process(false)      # it looks for a window itself
+	var shown := func() -> int: return _hud._acts.get_child_count() if _hud._acts.visible else 0
+	player.window = {"jump": true, "rest": true}
+	_hud._show_window()
+	t.equal(shown.call(), 2, "Space and the picture; no gun, so no sill")
+	player.mounted = true
+	_hud._show_window()
+	t.equal(shown.call(), 5, "and V, which takes the gun off")
+	player.mounted = false
+	player.window = {}
+	_hud._show_window()
+	t.equal(shown.call(), 0, "no window, no keys")
+	player.set_physics_process(true)
+	return true
+
+
 func test_the_crowd_needs_three() -> bool:
 	t.equal(WorldMap.crowd_points(PackedVector2Array([Vector2.ZERO, Vector2(30, 0)])).size(), 0, "two are no crowd")
 	t.equal(WorldMap.crowd_points(PackedVector2Array([Vector2.ZERO, Vector2(50, 0), Vector2(-50, 0), Vector2(400, 0)])).size(), 3, "three round one, and nobody far")

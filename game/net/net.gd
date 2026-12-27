@@ -8,6 +8,7 @@ signal opened
 signal closed(reason: String)                          ## the text key of the old game, or ""
 signal mode_changed(mode: String, problem: String)
 signal welcomed                                        ## after `welcome` of the server
+signal joining_again                                   ## the link broke early: one more try by itself
 signal event(ev: Dictionary)
 signal snapshot(data: PackedByteArray)
 signal cars(data: PackedByteArray)
@@ -18,8 +19,12 @@ const PRODUCTION := "wss://k16.70-34-221-126.sslip.io/ws"
 const PARTS := ["doors", "panes", "lamps", "switches", "panels", "meters", "curtains"]      ## the order of the server
 const SEND := 1.0 / 30.0         ## s: the tick of the server
 const SEND_SPECTATOR := 0.25
-const PING := 2.0                ## s; the server closes a link that is silent for 30 s
 const RETRY := 3.0               ## s: a spectator joins again
+const EARLY := 20.0             ## s in the game: a link that breaks before gets one more try by itself
+const AGAIN := 1.0               ## s before that try
+const EVEN := 0.25               ## s: a frame in time
+const EVEN_FRAMES := 30          ## so many in a row: the page is ready for the server
+const EVEN_WAIT := 30.0          ## s: a slow computer joins all the same
 const CAR_FRAME := 36
 const NONE := 255                ## no weapon
 
@@ -33,7 +38,7 @@ var look := 0
 var signed := false              ## this connection has the profile
 var profile := Profile.new()
 var language := "en": set = _set_language
-var ping := -1.0                 ## ms, the smoothed round trip; −1 = no answer yet
+var ping: float: get = _get_ping             ## ms, the smoothed round trip; −1 = no answer yet
 var weapon := NONE               ## the gun in the hand; `weapons` sets it
 var device := false              ## its laser or light is on
 var kit := {}                    ## {k, m}, sent with `join`
@@ -50,12 +55,17 @@ var modules: Array[StringName] = load("res://main.gd").MODULES
 var _world: World
 var _page := {}                  ## the parameters of the address
 var _url := PRODUCTION
-var _socket: WebSocketPeer
+var _link: NetLink = NetLink.new()
 var _access := {}
 var _was_open := false
-var _ping_in := 0.0
 var _send_in := 0.0
 var _retry := 0.0
+var _tries := 0                  ## new tries by itself that are left
+var _played := 0.0               ## s in the game since `welcome`; a stop of the page counts as one frame
+var _wants_link := false         ## … when the page draws in time
+var _even := 0
+var _even_from := 0              ## ms
+var _frame_at := 0               ## ms: the last frame
 var _seen := 0                   ## ms: the last poll
 var _state := PackedByteArray()
 var _sent := PackedByteArray()
@@ -76,7 +86,7 @@ func setup(world: World) -> void:
 	world.site.used.connect(func(index: int, angle: float) -> void: send_part("door", index, angle))
 	event.connect(_table)
 	if OS.has_feature("web"):
-		# a hidden tab draws no frame: the link lives on a timer of the page then
+		# a hidden tab draws no frame: a timer of the page takes what came
 		_keep = JavaScriptBridge.create_callback(func(_args: Array) -> void:
 			if Time.get_ticks_msec() - _seen > 900:
 				_poll(1.0))
@@ -128,6 +138,7 @@ func forget() -> void:
 
 func _start(to: String, title: String, body: int, access: Dictionary) -> void:
 	_drop()
+	_tries = 1
 	_access = access
 	player_name = title
 	look = body
@@ -143,32 +154,38 @@ func _start(to: String, title: String, body: int, access: Dictionary) -> void:
 	_connect()
 
 
-## The only place that makes a socket.
+## The page draws in time: so many frames in a row. A server closes the link of a page that joins and then stands still.
+func settled() -> void:
+	_start_count()
+	while not _is_even():
+		await get_tree().process_frame
+
+
+func _start_count() -> void:
+	_even = 0
+	_even_from = Time.get_ticks_msec()
+
+
+func _is_even() -> bool:
+	return _even >= EVEN_FRAMES or Time.get_ticks_msec() - _even_from > EVEN_WAIT * 1000.0
+
+
+## The link opens when the page draws in time (`_process`).
 func _connect() -> void:
 	if is_alone():
 		return
 	_drop()
-	_socket = WebSocketPeer.new()
-	# `welcome` of a full game has some 100 KB; a hidden tab gets the frames of a whole second at once
-	_socket.inbound_buffer_size = 4 << 20
-	_socket.outbound_buffer_size = 1 << 20
-	_socket.max_queued_packets = 8192
-	if not OS.has_feature("web"):
-		_socket.handshake_headers = ["Origin: http://127.0.0.1:5173"]
-	var err := _socket.connect_to_url(_url)
-	if err != OK:
-		push_warning("net: %s: %s" % [_url, error_string(err)])
-		_lost.call_deferred()
+	_wants_link = true
+	_start_count()
 
 
 ## Forgets the link without a report.
 func _drop() -> void:
-	if _socket:
-		_socket.close()
-	_socket = null
+	_link.close()
+	_wants_link = false
 	_was_open = false
 	_retry = 0.0
-	ping = -1.0
+	_played = 0.0
 	signed = false
 	alive = false
 	alone = false
@@ -181,21 +198,35 @@ func _drop() -> void:
 
 
 func _is_connected() -> bool:
-	return _socket != null and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN
+	return _link.state == NetLink.OPEN
 
 
-## The link is gone: a player goes back to the menu, a spectator tries again.
+func _get_ping() -> float:
+	return _link.ping
+
+
+## The link is gone: a spectator tries again and again, a player once when he had just come, else he goes back to the menu.
 func _lost() -> void:
 	if mode == "spec":
 		_drop()
 		closed.emit("net.offline")
 		_retry = RETRY
+	elif _tries > 0 and _played < EARLY:
+		_tries -= 1
+		push_warning("net: the link broke after %.1f s in the game: one more try" % _played)
+		_drop()
+		if profile.on:
+			_access = profile.access("")
+		closed.emit("net.again")
+		_retry = AGAIN
+		joining_again.emit()
 	else:
 		_end("net.offline")
 
 
 func _end(reason: String) -> void:
 	_drop()
+	_access = {}
 	mode = "menu"
 	closed.emit(reason)
 	mode_changed.emit(mode, reason)
@@ -203,13 +234,13 @@ func _end(reason: String) -> void:
 
 func send(ev: Dictionary) -> void:
 	if connected:
-		_socket.send_text(JSON.stringify(ev, "", false, true))
+		_link.send_text(JSON.stringify(ev, "", false, true))
 
 
 ## A binary frame that the caller packed.
 func send_bytes(data: PackedByteArray) -> void:
 	if connected:
-		_socket.send(data)
+		_link.send(data)
 
 
 ## A part of a house that all players see in the same state: door, sw, panel, meter, curtain.
@@ -223,7 +254,7 @@ func send_car(frame: PackedByteArray) -> void:
 	if not connected or frame.size() != CAR_FRAME or _car_sent.get(frame[1]) == frame:
 		return
 	_car_sent[frame[1]] = frame.duplicate()
-	_socket.send(frame)
+	_link.send(frame)
 
 
 func _set_language(to: String) -> void:
@@ -236,6 +267,18 @@ func _set_language(to: String) -> void:
 
 
 func _process(delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	_even = _even + 1 if now - _frame_at < EVEN * 1000.0 else 0
+	_frame_at = now
+	if my_id:
+		_played += minf(delta, EVEN)
+		if _played > EARLY:
+			_access = {}             # for the new try only: the code word does not stay in the memory
+	if _wants_link and _is_even():
+		_wants_link = false
+		_link.open(_url)
+		if _link.state == NetLink.CLOSED:
+			_lost()
 	_poll(delta)
 	time = playout.time(Time.get_ticks_usec() / 1e6, delta)
 	if not connected or my_id == 0:
@@ -253,32 +296,25 @@ func _poll(delta: float) -> void:
 	_seen = Time.get_ticks_msec()
 	if _retry > 0.0:
 		_retry -= delta
-		if _retry <= 0.0 and mode == "spec":
+		if _retry <= 0.0 and mode != "menu":
 			_connect()
-	if _socket == null:
+	if _link.state == NetLink.CLOSED:
 		return
-	var socket := _socket
-	socket.poll()
-	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not _was_open:
+	var serial := _link.serial
+	var came := _link.frames()
+	if _link.state == NetLink.OPEN and not _was_open:
 		_was_open = true
-		_ping_in = 0.0
 		opened.emit()
 		_join()
-	while socket.get_available_packet_count() > 0:
-		var data := socket.get_packet()
-		if socket.was_string_packet():
-			_text(JSON.parse_string(data.get_string_from_utf8()))
-		elif data.size() > 0:
-			_binary(data)
-		if socket != _socket:             # an event closed this link
+	for f in came:
+		if f.text:
+			_text(JSON.parse_string(f.data.get_string_from_utf8()))
+		elif f.data.size() > 0:
+			_binary(f.data)
+		if serial != _link.serial:        # an event closed this link
 			return
-	if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+	if _link.state == NetLink.CLOSED:
 		_lost()
-		return
-	_ping_in -= delta
-	if _was_open and _ping_in <= 0.0:
-		_ping_in = PING
-		send({"t": "ping", "c": Time.get_ticks_usec() / 1000.0})
 
 
 ## The server at `url` runs on this computer: a server for tests. All others are servers of players.
@@ -293,7 +329,6 @@ func _join() -> void:
 		ev.k = kit.k
 		ev.m = kit.m
 	ev.merge(_access)
-	_access = {}             # the code word does not stay in the memory
 	send(ev)
 
 
@@ -312,10 +347,6 @@ func _text(ev: Variant) -> void:
 	if not ev is Dictionary or not ev.has("t"):
 		return
 	match ev.t:
-		"pong":
-			var trip := Time.get_ticks_usec() / 1000.0 - float(ev.c)
-			ping = trip if ping < 0.0 else ping + (trip - ping) * 0.3
-			return
 		"full":
 			_end("net.fullSpec" if mode == "spec" else "net.full")
 			return
@@ -421,7 +452,7 @@ func _send_state() -> void:
 	if _state == _sent:
 		return
 	_sent = _state.duplicate()
-	_socket.send(_state)
+	_link.send(_state)
 
 
 static func pack_state(to: PackedByteArray, at: Vector3, yaw: float, pitch: float, flags: int, gun: int) -> void:

@@ -80,6 +80,9 @@ func _warm_up(menu: Node) -> void:
 			menu.progress(0.8 + 0.2 * part, "load.world"))
 	world.built.emit()                  # what begins now has its first long frames behind the loading page too
 	await Shaders.settle(get_tree(), Callable(), true)
+	var net := world.module(&"net")
+	if net:
+		await net.settled()             # the page joins the server when its frames come in time
 
 
 ## The node of the module `title`, null while its script is not in the project.

@@ -4,6 +4,7 @@
 // page itself; `lost` and `reload` stand there when the graphics card restarted, because the engine cannot draw then.
 // Of game/territory/files.gd: `kalkune.tile(name, done)` gives a number for `kalkune.drop(number)`.
 // The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
+import { pageLink } from './link.js';
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
 
@@ -49,6 +50,8 @@ if (window.WebGL2RenderingContext) filter(WebGL2RenderingContext.prototype);
 const programs = window.WebGL2RenderingContext && install(WebGL2RenderingContext.prototype);
 
 window.kalkune = {
+  // of game/net/link.gd: the worker starts now, a page that stands still later cannot start one
+  link: pageLink(new Worker(new URL('linkWorker.js', document.baseURI), { type: 'module' })),
   /** The programs of the graphics card that a picture waits for. */
   shaders: () => programs?.waiting() ?? 0,
   programs,
