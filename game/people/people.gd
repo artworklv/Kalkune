@@ -157,7 +157,7 @@ func _find_use() -> Dictionary:
 	var feet := _world.player.position
 	var u := quests.usable(feet, _me(), _player_at)
 	var folk := _world.module(&"folk")
-	return folk.usable(feet) if u.is_empty() and folk else u
+	return folk.use_at(feet) if u.is_empty() and folk else u
 
 
 ## What the use key does here, before the doors: the quests, the crates, the survivors, the people, the dealers.

@@ -153,7 +153,7 @@ func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
 	t.check(n.actor != null, "he has a body near the player")
 	t.check(absf(n.position.y) < 0.01, "the server had 2.5 m, the ground of this page is at 0: %.2f" % n.position.y)
 	t.equal([_folk.name_of(60001), _folk.prey(60001).folk, _folk.prey(60001).eye], ["Ruta", true, 1.3], "the zombies find him")
-	t.equal(_folk.usable(n.position), {}, "nothing to do while he shoots")
+	t.equal(_folk.use_at(n.position), {}, "nothing to do while he shoots")
 	var z := Zombie.new({"id": 5, "k": 0, "v": 0, "p": [4, 0, -12], "yaw": 0, "hp": 100, "max": 100, "lost": 0, "how": 0, "own": 1})
 	_zombies.all[5] = z
 	z.draw = Vector3(4, 0, -12)
@@ -171,9 +171,9 @@ func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
 	t.check(_audio.played.has("call_pain_f") or _audio.played.has("call_pain_m"), "he screams: %s" % [_audio.played])
 	t.equal(_hud.notes.size(), 1, "the line in the feed")
 	t.equal([_folk.wounded().size(), _folk.prey(60001).eye], [1, 0.3], "the mark over him; the dead see him low")
-	var u: Dictionary = _folk.usable(n.position + Vector3(1, 0, 0))
+	var u: Dictionary = _folk.use_at(n.position + Vector3(1, 0, 0))
 	t.equal([u.get("text"), u.get("hold"), u.get("event")], ["call.lift", 4.0, {"t": "lift", "f": 60001}], "the key holds 4 s")
-	t.equal(_folk.usable(n.position + Vector3(4, 0, 0)), {}, "too far")
+	t.equal(_folk.use_at(n.position + Vector3(4, 0, 0)), {}, "too far")
 	# up again, he walks after a player
 	_tell({"t": "folk", "list": [_one({"st": "follow", "hp": 45, "lead": 1})]})
 	_tell({"t": "fmove", "f": [[60001, 8, 2.5, -3, 0]]})
@@ -198,7 +198,7 @@ func test_a_survivor_rides_in_a_car_and_gets_out() -> bool:
 	_run(0.2)
 	var n: Survivor = _folk.all[60001]
 	t.check(n.position.distance_to(Vector3(20.36, 0.55, 0.1)) < 0.01 and n.actor != null, "he sits beside the driver: %s" % n.position)
-	t.equal([_folk.prey(60001), _folk.usable(n.position)], [null, {}], "the dead lose him, no key does something")
+	t.equal([_folk.prey(60001), _folk.use_at(n.position)], [null, {}], "the dead lose him, no key does something")
 	_tell({"t": "folk", "list": [_one({"st": "follow", "p": [22, 1, 0]})]})
 	_run(0.2)
 	t.check(Vector2(n.position.x - 22.0, n.position.z).length() < 0.01 and absf(n.position.y) < 0.01, "he stands beside the car: %s" % n.position)
@@ -226,7 +226,7 @@ func test_a_helper_and_a_signal_rocket() -> bool:
 	await _start()
 	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one({"st": "stand", "quest": null, "p": [1, 0, 0]})]})
 	_run(0.1)
-	t.equal(_folk.usable(Vector3.ZERO).get("event"), {"t": "greet", "f": 60001}, "a word with one who helps at the house")
+	t.equal(_folk.use_at(Vector3.ZERO).get("event"), {"t": "greet", "f": 60001}, "a word with one who helps at the house")
 	_audio.played.clear()
 	_tell({"t": "flare", "p": [100, 0, 0]})
 	t.equal(_audio.played, ["call_flare"] as Array[String], "the pop")

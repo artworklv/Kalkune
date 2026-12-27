@@ -98,7 +98,7 @@ func name_of(id: int) -> String:
 
 
 ## What the use key does at a survivor for a player at `feet`: as Quests.usable, or {}.
-func usable(feet: Vector3) -> Dictionary:
+func use_at(feet: Vector3) -> Dictionary:
 	var best: Survivor = null
 	var least := SPEAK
 	for id in all:
