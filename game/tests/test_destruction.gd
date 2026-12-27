@@ -307,7 +307,7 @@ func test_the_events_of_the_server() -> bool:
 	for h in 8:
 		net.event.emit({"t": "rebuild", "h": h, "items": [], "by": 1})
 	await _settle()
-	t.check(not _home.in_hole(Vector3(28.0, 0.6, 0.0)) and not _home.dug(24.0, -9.0), "the map is restored")
+	t.check(not _home.in_hole(Vector3(28.0, 0.6, 0.0)) and not _home.dug(24.0, -9.0) and _home._holes.is_empty(), "the map is restored")
 	t.check(not _glass.is_broken(3) and not _glass.is_broken(7) and not _glass.is_broken(11), "with its glass")
 	_world.modules.erase(&"net")
 	net.queue_free()
