@@ -1,6 +1,6 @@
 # Pixels that a lamp does not reach
 
-Date: 2026-12-28. Pull request: PRLINK. Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-28. Pull request: [74](https://github.com/edgarMeinart/Kalkune/pull/74). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
