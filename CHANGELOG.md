@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-28
+
+- **The page joins the game server.** Zombies, quests, the people of the yard, calls for help and other players are on the live page now. Players of the three.js page and of this page play together. [Details](changelog/2026-12-28-server.md)
+
 ## 2026-12-27
 
 - Players of the old page and of the new page can play together on one server. Restored maps have shut doors, no shot is refused, and without a server the player plays alone and reads why. [Details](changelog/2026-12-27-mixed-play.md)

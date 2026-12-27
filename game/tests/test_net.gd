@@ -115,7 +115,12 @@ func test_an_unfinished_page_stays_alone() -> bool:
 	net.accepted = false
 	t.check(net.complete() and net.is_alone(), "all modules, but no acceptance: alone")
 	net.accepted = true
-	t.check(not net.is_alone(), "all modules and the acceptance: he joins the players")
+	t.check(net.is_alone(), "accepted, but a build that is not the published page: a test never joins the players")
+	net.published = true
+	t.check(not net.is_alone(), "the published page with all modules: he joins the players")
+	net.accepted = false
+	t.check(net.is_alone(), "the published page without the acceptance: alone")
+	net.accepted = true
 	net.modules = [&"net", &"not_written_yet"] as Array[StringName]
 	net._url = "ws://localhost:9/ws"
 	t.check(not net.is_alone(), "a server for tests always")

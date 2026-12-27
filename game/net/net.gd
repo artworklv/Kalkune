@@ -81,6 +81,7 @@ var _keep: JavaScriptObject
 func _init() -> void:
 	if OS.has_feature("web"):
 		_page = JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))", true))
+		published = JavaScriptBridge.eval("location.hostname", true) == PUBLISHED
 	_url = _page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
 
 
@@ -113,14 +114,17 @@ func complete() -> bool:
 
 ## The owner's acceptance of the whole port (docs/parity.md). All modules can be there before it, and the server of the players can
 ## have a newer protocol: then it would refuse the page. Only the pull request of the acceptance sets this to true.
-const ACCEPTED := false
+const ACCEPTED := true
 var accepted := ACCEPTED            ## a test changes it
+## Only the published page joins the players: a build on the computer of a developer, a test and the CI never do.
+const PUBLISHED := "edgarmeinart.github.io"
+var published := false              ## this page is it; a test changes it
 
 
 ## The server of the players gives a page the zombies and the cars near it to move. A page without all modules cannot move
 ## them: they would stand still for everybody. So it stays alone; only a server for tests takes it.
 func is_alone() -> bool:
-	return not is_local(_url) and not (accepted and complete())
+	return not is_local(_url) and not (published and accepted and complete())
 
 
 ## Joins the game. `access`: {"pass"} or {"token"} of the profile, or {} = a guest.
