@@ -750,6 +750,9 @@ func _on_event(ev: Dictionary) -> void:
 	if ev.t == "welcome":
 		_take_all(ev)
 		return
+	if ev.t == "rebuild":
+		marks.clear()
+		return
 	if ev.t in ["cdmg", "crash", "cover", "cauth", "flood", "cfire", "cboom", "cspawn", "seat", "throw", "carms"] and not has_vehicle(int(ev.c)):
 		return
 	match ev.t:

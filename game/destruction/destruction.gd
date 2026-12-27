@@ -75,6 +75,7 @@ var _tile_shapes: Dictionary[String, CollisionShape3D] = {}      ## bodies of th
 var _tile_grids: Dictionary[String, bool] = {}
 var _gone: Array[String] = []
 var _eye := Vector2.INF
+var _in_crater := false                ## … when the map was restored
 var _shake := 0.0
 ## Measured: the longest work in one frame and the longest single step (µs, its name), the time from the question to the last change (ms).
 var stats := {"frame": 0, "hole": 0.0, "worker": 0.0, "step": 0, "name": &""}
@@ -184,6 +185,7 @@ func restore(house := -1) -> void:
 	_waiting.clear()
 	if house <= 0:      # the server mends all houses together: one `rebuild` for each, the first is that of house 0
 		_holes.clear()
+		_in_crater = world.player != null and dug(world.player.position.x, world.player.position.z)
 	_run({"op": "restore", "house": house}, false)
 
 
@@ -373,6 +375,7 @@ func _apply_now(pack: Pack) -> void:
 func _announce(question: Dictionary, doc: Dictionary, fresh: bool, began: int) -> void:
 	stats.hole = (Time.get_ticks_usec() - began) / 1000.0
 	if question.op == "restore":
+		_lift_player()
 		restored.emit(int(question.house))
 	if doc.has("reset"):
 		gates.restored()
@@ -383,6 +386,20 @@ func _announce(question: Dictionary, doc: Dictionary, fresh: bool, began: int) -
 		_tell_hole(Vector3(question.hole[0], question.hole[1], question.hole[2]), float(question.hole[3]), true)
 	for c: Dictionary in doc.get("craters", []) if doc.get("crater") == null else [doc.crater]:
 		crater_made.emit(Vector3(c.at[0], c.at[1], c.at[2]), float(c.r), float(c.A), int(c.kind))
+
+
+## The crater round the own player is gone: he stands on the ground that is there again, not in it.
+func _lift_player() -> void:
+	if not _in_crater:
+		return
+	_in_crater = false
+	var player := world.player
+	var at := player.position
+	if player.seat or player.flies or not is_free(at.x, at.z):
+		return
+	var y := surface(at.x, at.z)
+	if at.y < y - 0.04:
+		player.place(Vector3(at.x, y + 0.02, at.z), player.yaw)
 
 
 func _tell_hole(at: Vector3, radius: float, fresh: bool) -> void:

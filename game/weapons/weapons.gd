@@ -742,13 +742,16 @@ func _try_fire() -> void:
 		start_reload(current)
 		return
 	var e := gun_stats()
-	if _now - _last_fire[current] < e.cd:
+	# the clock of the computer, not that of the frames: after a long frame two shots would go out too near each other, and the
+	# server takes no shot before 0.8 × `cd`
+	var clock := Time.get_ticks_usec() / 1e6
+	if clock - _last_fire[current] < e.cd:
 		return
 	_flush_kit()
 	if current == Arsenal.C4:
 		_plant()
 		return
-	_last_fire[current] = _now
+	_last_fire[current] = clock
 	ammo[current] -= 1
 	if _burst > 0:
 		_burst -= 1
@@ -1131,13 +1134,13 @@ func _plant() -> void:
 			return
 		var body: Node3D = car.node
 		var inverse := body.global_transform.affine_inverse()
-		_last_fire[Arsenal.C4] = _now
+		_last_fire[Arsenal.C4] = Time.get_ticks_usec() / 1e6
 		tell({"t": "plant", "p": point(inverse * car.position), "n": unit(inverse.basis * car.normal), "fuse": FUSES[_fuse], "car": car.car})
 	elif hit.is_empty() or hit.door >= 0:
 		note([{"icon": "c4"}, {"icon": "right"}, {"icon": "wall"}])
 		return
 	else:
-		_last_fire[Arsenal.C4] = _now
+		_last_fire[Arsenal.C4] = Time.get_ticks_usec() / 1e6
 		tell({"t": "plant", "p": point(hit.position), "n": unit(hit.normal), "fuse": FUSES[_fuse]})
 	_kick = 0.08
 

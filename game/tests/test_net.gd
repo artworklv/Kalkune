@@ -342,6 +342,25 @@ func test_the_link() -> bool:
 	return true
 
 
+## `restore` of the server: one `rebuild` for each house, then `gates`.
+func test_a_restored_map_has_shut_doors() -> bool:
+	_world.site.doors[1].house = 1
+	_world.site.turn(0, 1.5, true)
+	_world.site.turn(1, 1.5, true)
+	_net.event.emit({"t": "rebuild", "h": 0.0, "items": [], "by": 5.0})
+	t.equal(_world.site.doors.map(func(d: Site.Door) -> Array: return [d.target, d.angle]), [[0.0, 0.0], [1.5, 1.5]], "the doors of this house")
+	_world.site.show_leaf(1, false)       # a blast tore it off: it comes back when the wall is whole again
+	_net.event.emit({"t": "rebuild", "h": 1.0, "items": [], "by": 5.0})
+	t.equal([_world.site.doors[1].target, _world.site.doors[1].angle], [0.0, 0.0], "a torn leaf hangs shut")
+	_net.event.emit({"t": "gates", "d": [[1.0, -1.85]]})
+	_world.site.show_leaf(1, true)
+	await (t as SceneTree).physics_frame
+	await (t as SceneTree).physics_frame
+	t.check(absf(_world.site.doors[1].angle + 1.85) < 0.001 and _world.site.doors[1].body.transform.is_equal_approx(_world.site.doors[1].pose()), "`gates` of the server counts for it too")
+	_world.site.turn(1, 0.0, true)
+	return true
+
+
 func test_a_link_that_breaks_early_comes_back_once() -> bool:
 	_server.joins = 0
 	var said := [0]

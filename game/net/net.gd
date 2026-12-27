@@ -450,7 +450,7 @@ static func _vec(data: PackedByteArray, at: int) -> Array[float]:
 	return [data.decode_float(at), data.decode_float(at + 4), data.decode_float(at + 8)]
 
 
-## The doors of `welcome` and of `set`.
+## The doors of `welcome`, `set`, `gates` and of a restored map.
 func _table(ev: Dictionary) -> void:
 	if ev.t == "welcome":
 		for d in _world.site.doors:
@@ -460,6 +460,10 @@ func _table(ev: Dictionary) -> void:
 			_world.site.turn(int(row[0]), float(row[1]), true)
 	elif ev.t == "set" and ev.k == "door":
 		_world.site.turn(int(ev.i), float(ev.v))
+	elif ev.t == "rebuild":              # the map is new: all its doors are shut, `gates` opens some boxes after it
+		for d in _world.site.doors:
+			if d.house == int(ev.h) and (d.target != 0.0 or d.angle != 0.0):
+				_world.site.turn(d.index, 0.0, true)
 	elif ev.t == "gates":
 		for row: Array in ev.d:
 			_world.site.turn(int(row[0]), float(row[1]), true)
