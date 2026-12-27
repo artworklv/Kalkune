@@ -40,6 +40,7 @@ var places := 0                   ## for the tests: ways that came
 var _world: World
 var _solids: Array[Solid] = []
 var _of_node: Dictionary[int, Solid] = {}
+var _leaf_of: Dictionary[int, int] = {}      ## the shape of a door -> its leaf
 var _dropped: Array[String] = []
 var _queue: Array[Solid] = []
 var _next := 0
@@ -54,6 +55,7 @@ var _sent := 0
 var _answered := 0
 var _doors: Array = []            ## the leaves that the worker does not know yet
 var _turned: Array = []           ## … and those that moved
+var _away: Array[int] = []        ## … and those whose tile went away
 
 signal _native(id: int, bytes: PackedByteArray)
 
@@ -105,6 +107,13 @@ func _on_added(node: Node) -> void:
 func _on_removed(node: Node) -> void:
 	if not node is CollisionShape3D:
 		return
+	# a tile that comes again makes new doors: the old ones would stay shut in the memory of the worker for ever
+	if _leaf_of.has(node.get_instance_id()):
+		var id := _leaf_of[node.get_instance_id()]
+		_leaf_of.erase(node.get_instance_id())
+		leaves.erase(id)
+		_away.append(id)
+		return
 	var s: Solid = _of_node.get(node.get_instance_id())
 	if s:
 		_forget(s)
@@ -131,6 +140,7 @@ func _add_leaf(body: StaticBody3D, node: CollisionShape3D) -> void:
 		pose = Transform3D(Basis(Vector3.UP, leaf.town.yaw), leaf.town.hinge)
 	leaf.middle = pose * box.get_center()
 	leaves[leaf.id] = leaf
+	_leaf_of[node.get_instance_id()] = leaf.id
 	var b := pose.basis
 	_doors.append([leaf.id, [b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z], _list(pose.origin), _list(box.position), _list(box.end)])
 
@@ -223,12 +233,13 @@ func _tell() -> void:
 		for i in ceili(faces.size() / float(PIECE)):
 			add.append(["%d:%d" % [s.id, i], Marshalls.raw_to_base64(faces.slice(i * PIECE, (i + 1) * PIECE).to_byte_array())])
 			s.pieces = i + 1
-	if add.is_empty() and _dropped.is_empty() and _doors.is_empty() and _turned.is_empty():
+	if add.is_empty() and _dropped.is_empty() and _doors.is_empty() and _turned.is_empty() and _away.is_empty():
 		return
-	var question := {"op": "world", "add": add, "drop": _dropped.duplicate(), "doors": _doors.duplicate(), "turn": _turned.duplicate()}
+	var question := {"op": "world", "add": add, "drop": _dropped.duplicate(), "doors": _doors.duplicate(), "turn": _turned.duplicate(), "away": _away.duplicate()}
 	_dropped.clear()
 	_doors.clear()
 	_turned.clear()
+	_away.clear()
 	await _ask(question)
 
 
@@ -239,11 +250,8 @@ func complete() -> bool:
 
 ## The doors that moved.
 func _look_at_doors(eye: Vector3) -> void:
-	for id: int in leaves.keys():
+	for id in leaves:
 		var leaf := leaves[id]
-		if leaf.town and not is_instance_valid(leaf.town):
-			leaves.erase(id)
-			continue
 		if absf(leaf.middle.x - eye.x) > RADIUS or absf(leaf.middle.z - eye.z) > RADIUS:
 			continue
 		var now := leaf.state(_world.site)
