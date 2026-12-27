@@ -10,12 +10,8 @@
 // Programs that do not draw the world (canvas, sky, copies, blend shapes) compile at their first use, because one lost
 // call can stay visible.
 //
-// The engine draws the depth of all things first, and the colours only where the depth is the same. With a colour program that is not ready
-// this made flat black shapes (the lawn, the hands, at dusk the whole world). So a thing gets its depth in the first pass only when its
-// colours were drawn in the last frame, and else with its colours.
-//
 // Several programs of the engine can share one of the driver (passes.js). Each keeps its own values of the uniforms.
-import { bodyOf, join, passOf } from './passes.js';
+import { join } from './passes.js';
 
 const COMPLETED = 0x91B1, MAX_UNITS = 0x8872, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
 const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
@@ -83,9 +79,6 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
   const used = [], kept = [], missed = [];
   let left = firsts, due = 0, over = true;
-  // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
-  const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2;
-  let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false;
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
@@ -220,36 +213,20 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     timer(() => tick(c), 4);
   }
 
-  // may this depth come before the colours? A shader without programs for the colours is the one that the engine takes for the depth of many
-  // simple materials: then no colours at all may be late.
-  function depthFirst(shader) {
-    if (shader.first === NEVER) shader.first = frame;
-    return shader.colours ? shader.drawn && shader.late < frame - 1 : shader.first < frame - 1 && late < frame - 1;
-  }
-
-  function leftOut(s) {
-    if (s.pass === 'colour') s.shader.late = late = frame;
-    else if (s.pass === 'depth') bare = frame;
-  }
-
   // before a draw call: false = the program is not ready
   function mayDraw(c) {
     const s = current && states.get(current);
-    fill = false;
     if (!s) return true;
     const w = s.work;
     w.seen = true;
     if (over) {
       over = false;
-      frame++;
       left = firsts;
       due = 0;
       timer(() => { over = true; }, 0);
     }
-    if (s.pass === 'depth' && w.step === READY && !collect && !depthFirst(s.shader)) { bare = frame; return false; }
     if (w.step !== READY) {
       if (w.wait) {
-        leftOut(s);
         if (w.step === NOTED) {
           w.step = ASKED;
           counts.asked++;
@@ -265,17 +242,9 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       force(c, w);
     }
     if (w.wait && !w.drawn) {
-      if (!left) {
-        due++;
-        leftOut(s);
-        return false;
-      }
+      if (!left) { due++; return false; }
       left--;
       w.drawn = true;
-    }
-    if (s.pass === 'colour') {
-      s.shader.drawn = true;
-      fill = bare === frame && !blend && !writes;      // its depth was left out: the engine thinks that it is there
     }
     if (w.shared) {
       bind(c, w.program);
@@ -316,7 +285,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   };
   P.attachShader = function (p, shader) {
     let s = states.get(p);
-    if (!s) states.set(p, s = { vertex: '', fragment: '', places: new Map(), used: [], changed: [], list: null, blocks: null, feedback: false, work: null, pass: '', shader: null });
+    if (!s) states.set(p, s = { vertex: '', fragment: '', places: new Map(), used: [], changed: [], list: null, blocks: null, feedback: false, work: null });
     const { type, text } = texts.get(shader);
     if (type === this.VERTEX_SHADER) s.vertex = text;
     else s.fragment = LIGHTLESS.test(text) ? text.replace(SWITCH, 'm_ONLY_DEPTH=true') : text;
@@ -330,14 +299,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     const s = states.get(p);
     if (!s) return gl.linkProgram.call(this, p);
     counts.made++;
-    const world = !s.feedback && s.fragment.includes(WORLD);
-    s.pass = world ? passOf(s.fragment) : '';
-    if (s.pass) {
-      const key = `${hash(bodyOf(s.vertex))} ${hash(bodyOf(s.fragment.replace('m_ONLY_DEPTH=true', SWITCH)))}`;
-      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, first: NEVER, late: NEVER, drawn: false }).get(key);
-      if (s.pass === 'colour') s.shader.colours++;
-    }
-    const shared = world && (join(s.vertex, s.fragment) ?? { vertex: s.vertex, fragment: s.fragment, flags: {} });
+    const world = !s.feedback && s.fragment.includes(WORLD), shared = world && (join(s.vertex, s.fragment) ?? { vertex: s.vertex, fragment: s.fragment, flags: {} });
     if (shared) {
       const w = s.work = work(this, shared.vertex, shared.fragment);
       for (const [name, on] of Object.entries(shared.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);
@@ -411,7 +373,6 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       const w = s.work;
       w.owners.delete(p);
       if (w.last === s) w.last = null;
-      if (s.pass === 'colour') s.shader.colours--;
       if (w.shared) {
         if (!w.owners.size) wanted.delete(w);
         for (const [name, place] of w.now) if (place.state === s) w.now.delete(name);
@@ -490,20 +451,12 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       };
     }
   }
-  function draw(c, k, a) {
-    if (fill) gl.depthMask.call(c, true);
-    gl[k].apply(c, a);
-    if (fill) gl.depthMask.call(c, false);
-  }
-  P.depthMask = function (on) { writes = !!on; gl.depthMask.call(this, on); };
-  P.enable = function (what) { if (what === BLEND) blend = true; gl.enable.call(this, what); };
-  P.disable = function (what) { if (what === BLEND) blend = false; gl.disable.call(this, what); };
-  for (const k of ['drawArraysInstanced', 'drawElementsInstanced']) P[k] = function (...a) { if (mayDraw(this)) draw(this, k, a); };
+  for (const k of ['drawArraysInstanced', 'drawElementsInstanced']) P[k] = function (...a) { if (mayDraw(this)) gl[k].apply(this, a); };
   for (const k of ['drawArrays', 'drawElements', 'drawRangeElements']) {
     P[k] = function (...a) {
       if (!mayDraw(this)) return;
       if (!alone) here(this);
-      draw(this, k, a);
+      gl[k].apply(this, a);
     };
   }
   // A joined program reads the place of an instance. A mesh has no list of them, so all its vertices get these values: in the

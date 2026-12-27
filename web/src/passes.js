@@ -37,15 +37,6 @@ const single = (text) => { const i = text.indexOf(MANY); return i >= 0 && i < 30
 const headOf = (text) => text.slice(0, text.indexOf(HEAD_END));
 const has = (head, name) => head.includes(`#define ${name}\n`) || head.endsWith(`#define ${name}`);
 
-/** What the engine draws with a program of the world: 'depth' = only the depth, before the picture; 'colour' = the first pass of the picture; '' = a light or a shadow. */
-export function passOf(fragment) {
-  const head = headOf(fragment);
-  if (has(head, 'MODE_RENDER_DEPTH')) return has(head, 'RENDER_SHADOWS') || has(head, 'RENDER_SHADOWS_LINEAR') ? '' : 'depth';
-  return has(head, 'USE_ADDITIVE_LIGHTING') && !has(head, 'BASE_PASS') ? '' : 'colour';
-}
-/** The text of a program without its head: the same for all passes of one shader. */
-export const bodyOf = (text) => text.slice(text.indexOf(HEAD_END));
-
 function rewrite(text, head, drop, add, uniforms, edits) {
   let start = head;
   for (const n of drop) start = start.replace(new RegExp(`#define ${n}(\\n|$)`), '');
