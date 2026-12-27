@@ -8,6 +8,7 @@ const Grass := preload("res://plants/grass.gd")
 const Reeds := preload("res://plants/reeds.gd")
 const Water := preload("res://plants/water.gd")
 
+var _pieces: Array[StaticBody3D] = []         ## the furniture of plants.json
 var trees := Trees.new()
 var falls := Falls.new()
 var grass := Grass.new()
@@ -145,6 +146,24 @@ func _furnish(pack: Pack) -> void:
 				body.add_child(shape)
 				body.add_child(node)
 				add_child(body)
+				_pieces.append(body)
+	var destruction := _world.module(&"destruction")
+	if destruction:
+		destruction.hole_made.connect(func(_house: int, at: Vector3, radius: float) -> void: _look_at_pieces(at, radius + 1.5))
+		destruction.restored.connect(func(_house: int) -> void: _look_at_pieces(Vector3.ZERO, INF))
+
+
+## A hole takes the furniture that stands in it, a mended house has it again.
+func _look_at_pieces(at: Vector3, radius: float) -> void:
+	await get_tree().physics_frame           # the hole is in the picture of the holes after this signal
+	await get_tree().physics_frame
+	var destruction := _world.module(&"destruction")
+	for body in _pieces:
+		if body.position.distance_to(at) > radius:
+			continue
+		var gone: bool = destruction.in_hole(body.to_global((body.get_child(0) as Node3D).position))
+		body.visible = not gone
+		body.collision_layer = 0 if gone else Site.LAYER_WORLD
 
 
 # ---------------------------------------------------------------- for the other modules

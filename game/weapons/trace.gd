@@ -59,8 +59,20 @@ func _door_surface(door: int) -> String:
 
 
 ## The nearest living player or zombie: {id, part, position, dist, zombie (bool)} or {}.
-func living(from: Vector3, to: Vector3, skip_vehicle := -1) -> Dictionary:
+## `holder` = the player whose laser or lamp it is: his own body does not stop it.
+func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1) -> Dictionary:
 	var best := {}
+	if holder >= 0:
+		var own := living(from, to, skip_vehicle)
+		var start := from
+		for i in 8:                              # out of his body, 15 cm at a time
+			if not own or own.zombie or int(own.id) != holder:
+				break
+			start = own.position + from.direction_to(to) * 0.15
+			own = living(start, to, skip_vehicle) if start.distance_to(from) < to.distance_to(from) else {}
+		if own:
+			own.dist = from.distance_to(own.position)
+		return own
 	for title: StringName in [&"players", &"zombies"]:
 		var module := world.module(title)
 		if module == null or not module.has_method("hit"):

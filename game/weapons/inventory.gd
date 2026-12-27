@@ -247,7 +247,7 @@ func _render_left() -> void:
 			var picture := _icon(w, 84, 35)
 			picture.modulate.a = 1.0 if mine else 0.35
 			cell.add_child(picture)
-			var words := PageLook.label(combat.named(Arsenal.guns[w].name) if mine else "%d Ls" % int(Arsenal.guns[w].price), 14, PageLook.BRASS if w in combat.kit.k else PageLook.CREAM if mine else PageLook.PALE)
+			var words := PageLook.label(combat.named(Arsenal.guns[w].name) if mine else "%s Ls" % I18n.number(Arsenal.guns[w].price), 14, PageLook.BRASS if w in combat.kit.k else PageLook.CREAM if mine else PageLook.PALE)
 			words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			words.clip_text = true
 			words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -259,7 +259,7 @@ func _render_left() -> void:
 	var take := HBoxContainer.new()
 	take.add_theme_constant_override("separation", 6)
 	if not Arsenal.owns(combat.own, shown):
-		take.add_child(PageLook.label(combat.text("kit.sold", {"price": "%d Ls" % int(Arsenal.guns[shown].price)}), 15, PageLook.PALE))
+		take.add_child(PageLook.label(combat.text("kit.sold", {"price": "%s Ls" % I18n.number(Arsenal.guns[shown].price)}), 15, PageLook.PALE))
 	elif Arsenal.is_bullet(shown):
 		for i: int in [2] if Arsenal.is_pistol(shown) else [0, 1]:
 			var words := PageLook.label(combat.text("kit.takePistol") if i == 2 else combat.text("kit.take", {"n": i + 1}))

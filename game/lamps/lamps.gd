@@ -1050,8 +1050,9 @@ func _in_sight(from: Vector3, to: Vector3, slack: float) -> bool:
 
 
 func _in_room(l: Lamp, at: Vector3, hole: float) -> bool:
-	if l.out or hole <= 0.0:
+	if l.out:
 		return false
+	hole = maxf(0.0, hole)
 	if l.kv:
 		for z: Dictionary in l.kv:
 			var dx: float = at.x - z.ox
@@ -1077,7 +1078,7 @@ func _in_room(l: Lamp, at: Vector3, hole: float) -> bool:
 		var w := Vector2(g.q[3][0], g.q[3][1]) - a
 		var p := Vector2(at.x, at.z) - a
 		var out := func(v: Vector2) -> float: return maxf(0.0, maxf(-p.dot(v.normalized()), p.dot(v.normalized()) - v.length()))
-		return at.y > g.y[0] - hole and at.y < maxf(g.y[1], g.y[2]) + hole and Vector2(out.call(u), out.call(w)).length() < hole
+		return at.y > g.y[0] - hole and at.y < maxf(g.y[1], g.y[2]) + hole and Vector2(out.call(u), out.call(w)).length() <= hole
 	return false
 
 
@@ -1424,7 +1425,7 @@ func _look_for_holes() -> void:
 		var o: Object = _near[_hole_at]
 		if o is Lamp and o.out:
 			continue
-		var gone: bool = destruction.in_hole(o.at if o is Lamp else o.pos)
+		var gone: bool = destruction.sdf(o.at if o is Lamp else o.pos) < 0.15       # its edge hangs in the hole
 		if gone == o.gone:
 			continue
 		o.gone = gone

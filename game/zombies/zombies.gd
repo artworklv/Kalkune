@@ -534,8 +534,8 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 			heads = 0
 			light_lamp()
 			_title(I18n.text("siege.warn"), "bad", I18n.text("siege.warnSub"))
-			_effects.sound("siege_warn")
-			_effects.sound("siege_start", null, 1.0, 3.0)
+			_effects.alarm("siege_warn")
+			_effects.alarm("siege_start", 3.0)
 		"wave":
 			var names: Array[String] = []
 			for b in bosses():
@@ -588,7 +588,7 @@ func _on_raid(ev: Dictionary) -> void:
 	_show_raid(ev)
 	if float(ev.left) > 0.0:
 		_title(I18n.text("siege.raid"), "bad", I18n.text("siege.raidSub"))
-		_effects.sound("siege_warn")
+		_effects.alarm("siege_warn")
 		light_lamp()
 	else:
 		_howl([ev.p], true)

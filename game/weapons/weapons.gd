@@ -978,14 +978,14 @@ func _cycle(way: int) -> void:
 	if _now - _wheel_time < 0.15:         # a trackpad sends a burst of these events
 		return
 	_wheel_time = _now
-	if alive and not _crew(seat()):
+	if alive and not seat().get("btr", false):
 		select(carried[posmod(maxi(carried.find(current), 0) + way, carried.size())])
 
 
 func _open_wheel() -> void:
 	if wheel.open:
 		select(wheel.picked())
-	elif alive and not _crew(seat()):
+	elif alive and not seat().get("btr", false):
 		_firing = false
 		wheel.show_for(carried, current)
 		sound(&"play", ["ui_click"])
