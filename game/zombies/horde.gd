@@ -35,7 +35,7 @@ var ready_to_draw := false
 var bodies: Array[ZombieBody] = []
 var corpses: Array[ZombieBody] = []
 var gibs: Array[Gib] = []
-var shadows := false
+var shadows := true                    ## the sun and the lamps know the option of the player: without their shadows this costs nothing
 var zoom := 1.0                        ## of the sight: the levels follow distance / zoom
 
 var _effects: ZombieEffects
