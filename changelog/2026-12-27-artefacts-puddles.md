@@ -1,6 +1,6 @@
 # Puddles without straight edges, the step between the roofs of the garages
 
-Date: 2026-12-27. Pull request: PR_LINK
+Date: 2026-12-27. Pull request: [31](https://github.com/edgarMeinart/Kalkune/pull/31)
 
 ## What changes
 
