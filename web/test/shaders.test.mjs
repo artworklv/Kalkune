@@ -175,6 +175,8 @@ struct DirectionalShadowData { vec4 a; };
 float sample_shadow() { return 1.0; }
 #endif
 void main() {
+	vec3 albedo = vec3(1.0);
+	vec3 backlight = vec3(0.0);
 #ifdef BASE_PASS
 #else // !BASE_PASS
 	frag_color = vec4(0.0, 0.0, 0.0, alpha);
