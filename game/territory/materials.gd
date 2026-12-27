@@ -18,6 +18,7 @@ var panes: ImageTexture
 var room_image: Image
 var pane_image: Image
 var cutting := false
+var compile: Callable                     ## Territory.compile
 ## Materials that others made with `variant`: they follow the clock and the holes too.
 var others: Array[ShaderMaterial] = []
 
@@ -29,6 +30,8 @@ var _site: Dictionary[String, Array]
 var _code := FileAccess.get_file_as_string("res://territory/town.gdshaderinc")
 var _shaders: Dictionary[String, Shader] = {}
 var samples: Dictionary[Shader, ShaderMaterial] = {}      ## a material with each shader, to compile them in advance
+var _preparing := false
+var _cut_ready := false
 var _weather: Script
 var _water: Script
 
@@ -300,17 +303,51 @@ func set_time(hour: float, day: float, night: float) -> void:
 func set_holes(list: Array[Vector4]) -> void:
 	if list.is_empty() and not cutting:
 		return
+	if not cutting and not _cut_ready:
+		_prepare_cut()
+		if not _cut_ready:
+			return      # the houses stay as they are until the programs are there; the next call comes soon
 	if cutting != not list.is_empty():
 		cutting = not cutting
-		for m: ShaderMaterial in made.values() + others:
-			for layer: String in ["LAYER_TOWN", "LAYER_INSIDE", "LAYER_GLASS"]:
-				if m.shader.code.contains("#define %s\n" % layer):
-					m.shader = _cut(m.shader, cutting)
+		for m in _cuttable():
+			m.shader = _cut(m.shader, cutting)
 	var data := PackedVector4Array(list)
 	data.resize(32)
 	for m: ShaderMaterial in made.values() + others:
 		m.set_shader_parameter("cut_holes", data)
 		m.set_shader_parameter("cut_count", mini(32, list.size()))
+
+
+func _cuttable() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	for m: ShaderMaterial in made.values() + others:
+		if ["LAYER_TOWN", "LAYER_INSIDE", "LAYER_GLASS"].any(func(layer: String) -> bool: return m.shader.code.contains("#define %s\n" % layer)):
+			out.append(m)
+	return out
+
+
+## A draw call without its program is left out: with the new shaders at once, all houses of the territory were gone for some
+## seconds after the first hole, then black.
+func _prepare_cut() -> void:
+	if _preparing:
+		return
+	if not OS.has_feature("web") or not compile.is_valid():
+		_cut_ready = true
+		return
+	_preparing = true
+	var seen: Dictionary[Shader, bool] = {}
+	var list: Array[ShaderMaterial] = []
+	for m in _cuttable():
+		var shader := _cut(m.shader, true)
+		if seen.has(shader):
+			continue
+		seen[shader] = true
+		var sample := m.duplicate() as ShaderMaterial
+		sample.shader = shader
+		list.append(sample)
+	await compile.call(list, true)
+	_preparing = false
+	_cut_ready = true
 
 
 func _cut(shader: Shader, on: bool) -> Shader:
