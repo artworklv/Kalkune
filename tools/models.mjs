@@ -18,6 +18,7 @@ import { buildPlants } from '../web/src/plants.js';
 import { buildSite } from '../web/src/site.js';
 import { unpackGlb } from '../web/src/unpackGlb.js';
 import { buildRig } from '../web/src/zombieRig.js';
+import { CAPS, smallModels } from './textures.mjs';
 import { SET, write } from './tiles.mjs';
 import { weatherNoise } from '../web/src/weatherNoise.js';
 
@@ -72,16 +73,18 @@ async function pull() {
 }
 
 async function native() {
+  console.log(smallModels());
+  const from = (n) => join(CAPS[n] ? join(ROOT, 'build/models') : DIR, n);      // the textures as in the web build
   const make = { flat: flattenGlb, scene: unpackGlb, rig: buildRig };
   const code = Math.max(...['unpackGlb.js', 'flattenGlb.js', 'zombieRig.js'].map((n) => statSync(join(ROOT, 'web/src', n)).mtimeMs));
   for (const n of Object.keys(lock().files).filter((f) => f.endsWith('.glb'))) {
     const how = /^zombies_(?!gore)/.test(n) ? 'rig' : SKELETON.test(n) ? 'scene' : 'flat', to = join(ROOT, 'build', how, n);
-    if (existsSync(to) && statSync(to).mtimeMs > Math.max(code, statSync(join(DIR, n)).mtimeMs)) continue;
-    await Bun.write(to, await make[how](await Bun.file(join(DIR, n)).arrayBuffer()));
+    if (existsSync(to) && statSync(to).mtimeMs > Math.max(code, statSync(from(n)).mtimeMs)) continue;
+    await Bun.write(to, await make[how](await Bun.file(from(n)).arrayBuffer()));
     // game/tests/test_textures.gd compares its images after GLTFDocument
     if (n === 'zombies_glutton.glb') await Bun.write(join(ROOT, 'build/scene', n), await unpackGlb(await Bun.file(join(DIR, n)).arrayBuffer()));
   }
-  const file = (n) => Bun.file(join(DIR, n));
+  const file = (n) => Bun.file(from(n));
   await Bun.write(join(ROOT, 'build/site/models'), await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json(), await file('site_roads.glb').arrayBuffer(), null, await file('town_parts.glb').arrayBuffer()));
   const meta = await file('k16_meta.json').json();
   await Bun.write(join(ROOT, 'build/noise/models'), weatherNoise());

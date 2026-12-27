@@ -37,6 +37,8 @@ Date: 2026-12-27. Pull request: [28](https://github.com/edgarMeinart/Kalkune/pul
 
 `tools/flashes.mjs` finds the black world and the late lawn again: it compares each frame after a small change with the settled picture. Tests: `test_environment.gd` (the light is there at each hour in 3 weathers), `test_map.gd` (a tile that is shown stays).
 
+The time of a frame is the same (`tools/speed.mjs`, median of 2 runs each in turn, ms): yard noon 8.3 → 8.0, yard at night 8.9 → 8.6, flat at night 7.3 → 7.3, stair at night 9.0 → 9.2, park 6.0 → 5.7, pond 7.6 → 7.0, street in Grīva 6.0 → 5.3.
+
 ## Pictures
 
 The last light of the day goes: before and after:
