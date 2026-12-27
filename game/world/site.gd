@@ -348,6 +348,8 @@ func show_leaf(index: int, on: bool) -> void:
 	var door := doors[index]
 	door.gone = not on
 	door.body.collision_layer = LAYER_DOORS if on else 0
+	if on:
+		_moving[index] = door
 	_write(door)
 	_changed = true
 
@@ -366,10 +368,13 @@ func place_leaf(index: int, pose: Transform3D) -> void:
 
 ## The leaf goes to `angle` (rad); `now`: at once, as after a join.
 func turn(index: int, angle: float, now := false) -> void:
-	if index < 0 or index >= doors.size() or doors[index].gone:
+	if index < 0 or index >= doors.size():
 		return
 	var door := doors[index]
 	door.target = angle
+	if door.gone:            # it hangs so when it is there again (`show_leaf`)
+		door.angle = angle
+		return
 	if now:
 		door.angle = angle
 	moved[index] = now

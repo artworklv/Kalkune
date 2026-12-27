@@ -115,7 +115,12 @@ func test_an_unfinished_page_stays_alone() -> bool:
 	net.accepted = false
 	t.check(net.complete() and net.is_alone(), "all modules, but no acceptance: alone")
 	net.accepted = true
-	t.check(not net.is_alone(), "all modules and the acceptance: he joins the players")
+	t.check(net.is_alone(), "accepted, but a build that is not the published page: a test never joins the players")
+	net.published = true
+	t.check(not net.is_alone(), "the published page with all modules: he joins the players")
+	net.accepted = false
+	t.check(net.is_alone(), "the published page without the acceptance: alone")
+	net.accepted = true
 	net.modules = [&"net", &"not_written_yet"] as Array[StringName]
 	net._url = "ws://localhost:9/ws"
 	t.check(not net.is_alone(), "a server for tests always")
@@ -342,6 +347,25 @@ func test_the_link() -> bool:
 	return true
 
 
+## `restore` of the server: one `rebuild` for each house, then `gates`.
+func test_a_restored_map_has_shut_doors() -> bool:
+	_world.site.doors[1].house = 1
+	_world.site.turn(0, 1.5, true)
+	_world.site.turn(1, 1.5, true)
+	_net.event.emit({"t": "rebuild", "h": 0.0, "items": [], "by": 5.0})
+	t.equal(_world.site.doors.map(func(d: Site.Door) -> Array: return [d.target, d.angle]), [[0.0, 0.0], [1.5, 1.5]], "the doors of this house")
+	_world.site.show_leaf(1, false)       # a blast tore it off: it comes back when the wall is whole again
+	_net.event.emit({"t": "rebuild", "h": 1.0, "items": [], "by": 5.0})
+	t.equal([_world.site.doors[1].target, _world.site.doors[1].angle], [0.0, 0.0], "a torn leaf hangs shut")
+	_net.event.emit({"t": "gates", "d": [[1.0, -1.85]]})
+	_world.site.show_leaf(1, true)
+	await (t as SceneTree).physics_frame
+	await (t as SceneTree).physics_frame
+	t.check(absf(_world.site.doors[1].angle + 1.85) < 0.001 and _world.site.doors[1].body.transform.is_equal_approx(_world.site.doors[1].pose()), "`gates` of the server counts for it too")
+	_world.site.turn(1, 0.0, true)
+	return true
+
+
 func test_a_link_that_breaks_early_comes_back_once() -> bool:
 	_server.joins = 0
 	var said := [0]
@@ -392,6 +416,31 @@ func test_a_server_that_refuses() -> bool:
 		t.equal([reasons, _net.mode, _net.connected], [[answer[1]], "menu", false], answer[0].t)
 		_net.closed.disconnect(note)
 	t.equal(_net.profile.problem, "taken", "the profile knows why")
+	return true
+
+
+func test_a_player_whom_no_server_answers_plays_alone() -> bool:
+	var url: String = _net._url
+	_world.meta.spawn = {"x": 24.0, "y": -0.95, "z": -9.0}
+	var deaf := TCPServer.new()           # it takes the call and never answers, as a host behind a broken way
+	deaf.listen(0, "127.0.0.1")
+	for case: Array in [["ws://127.0.0.1:9/ws", "nobody listens"], ["ws://127.0.0.1:%d/ws" % deaf.get_local_port(), "no answer"]]:
+		var modes := []
+		var note := func(mode: String, problem: String) -> void: modes.append([mode, problem])
+		_net.mode_changed.connect(note)
+		_net._url = case[0]
+		_net.play("Anna", 0, {"pass": "code"})
+		t.check(await _until(func() -> bool:
+			if _net._calls > 0.0:
+				_net._calls = _net.REACH      # the test does not wait so long
+			return _net.alone), case[1])
+		t.equal([_net.mode, _net.alive, _net.unreached, _net._access, _net._wants_link], ["play", true, true, {}, false], "he plays: " + case[1])
+		t.equal(modes, [["play", ""], ["play", ""]], "not back to the menu: " + case[1])
+		t.check(_world.player.position.distance_to(Vector3(24, -0.9, -9)) < 0.1, "in the yard: " + case[1])
+		_net.mode_changed.disconnect(note)
+		_net.leave()
+		t.check(not _net.alone and not _net.unreached, "the next choice asks the server again: " + case[1])
+	_net._url = url
 	return true
 
 

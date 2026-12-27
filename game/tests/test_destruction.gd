@@ -304,9 +304,12 @@ func test_the_events_of_the_server() -> bool:
 	var pane: Object = _glass.panes[11]
 	_glass.smash({"town": false, "index": 11}, pane.centre(), pane.place().basis.z)
 	t.check(_glass.is_broken(11) and net.sent.any(func(e: Dictionary) -> bool: return e.t == "smash" and e.g == [11]), "the server hears of the own jump")
+	var level: float = _home._sample(24.0, -9.0).w
+	_world.player.place(Vector3(24.0, _home.surface(24.0, -9.0), -9.0), 0.0)
 	for h in 8:
 		net.event.emit({"t": "rebuild", "h": h, "items": [], "by": 1})
 	await _settle()
+	t.check(_world.player.position.y > level - 0.05, "who stood in the crater stands on the ground: %.2f, level %.2f" % [_world.player.position.y, level])
 	t.check(not _home.in_hole(Vector3(28.0, 0.6, 0.0)) and not _home.dug(24.0, -9.0) and _home._holes.is_empty(), "the map is restored")
 	t.check(not _glass.is_broken(3) and not _glass.is_broken(7) and not _glass.is_broken(11), "with its glass")
 	_world.modules.erase(&"net")

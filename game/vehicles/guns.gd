@@ -192,7 +192,7 @@ static func _height_at(g: Gun, a: float, x: float) -> float:
 
 func _fire(v: Vehicle, now: float) -> void:
 	var g := GUNS[gun]
-	_last[gun] = now
+	_last[gun] = Time.get_ticks_usec() / 1e6
 	v.arms[gun] -= 1
 	var muzzle := v.turret_point(v.kind.muzzles[gun], true)
 	var line := v.gun_way()
@@ -266,7 +266,7 @@ func update(dt: float) -> void:
 	var seats: VehicleSeats = vehicles.seats
 	var ready := seats.player.active and not seats.wheel.open and not seats.boarding() and seats._alive()
 	_down = _down and ready
-	if _down and v.arms_end[gun] == 0.0 and now - _last[gun] >= GUNS[gun].cd:
+	if _down and v.arms_end[gun] == 0.0 and Time.get_ticks_usec() / 1e6 - _last[gun] >= GUNS[gun].cd:      # the clock of the computer, as weapons.gd
 		if v.arms[gun] > 0:
 			_fire(v, now)
 		elif not _dry:
