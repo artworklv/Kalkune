@@ -1,6 +1,6 @@
 # The camera behind a car stays out of rooms, and leaves near the eye do not fill the picture
 
-Date: 2026-12-27. Pull request: [NNN](https://github.com/edgarMeinart/Kalkune/pull/NNN)
+Date: 2026-12-27. Pull request: [35](https://github.com/edgarMeinart/Kalkune/pull/35)
 
 ## What changes for the player
 
@@ -47,7 +47,7 @@ The arm costs about 0.01 ms in a frame when the way is free and 0.06 ms when som
 
 Programs of the page after the same ways: 516 before and after.
 
-SPEED
+Time of a frame, median ms, `tools/speed.mjs` in turn (main, after, after, main): yard noon 7.3 and 6.9 → 6.9 and 6.4; yard at night 9.4 and 9.1 → 9.1 and 8.7; park noon 6.5 and 6.4 → 6.5 and 5.8. The view behind a vehicle in a crown, one run each: Moskvich in a spruce 7.4 → 7.1, BTR in a spruce 10.0 → 9.2, Moskvich in a lilac 8.8 → 8.3.
 
 Recorded and looked at, before and after: Moskvich along the street with trees at dusk (30 s, 2500 frames), BTR through the yard and past the houses (25 s, 2300 frames), a run through the spruces at dusk (25 s, 2000 frames).
 
@@ -70,6 +70,10 @@ On foot in the rain: the park behind house 16, the wood by house 22, a lilac:
 At dusk:
 
 ![](img/2026-12-27-camera-crowns/dusk.webp)
+
+At 3200 × 1800 (pixel ratio 2), a part of the picture:
+
+![](img/2026-12-27-camera-crowns/ratio-2.webp)
 
 ## Known limits
 
