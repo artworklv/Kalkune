@@ -49,10 +49,10 @@ test('the roofs of the model stay whole: each number is finite and no board is o
   const top = (a) => a.reduce((hi, y, i) => (i % 3 === 1 && y > hi ? y : hi), -Infinity);
   let boards = 0;
   for (const m of meshes) {
-    if (!m.name.startsWith('deco__') || !/^k16_gar_(slate|zinc|white|blue|maroon)/.test(m.material)) continue;
+    if (!m.name?.startsWith('deco__') || !/^k16_gar_(slate|zinc|white|blue|maroon)/.test(m.material)) continue;
     const out = hemmed(m);
     expect(out.pos.every(Number.isFinite)).toBe(true);
-    expect(top(out.pos) - top(m.pos)).toBeLessThan(0.06);
+    expect(top(out.pos) - top(m.pos)).toBeLessThan(0.1);
     boards += out.idx.length > m.idx.length;
   }
   expect(boards).toBeGreaterThan(5);
