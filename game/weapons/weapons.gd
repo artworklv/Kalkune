@@ -124,6 +124,7 @@ func setup(game: World) -> void:
 		if not models.add_file(file, await Files.fetch("models/%s.glb" % file, Files.FLAT)):
 			push_error("weapons: no %s.glb" % file)
 			return
+		await Pace.rest(get_tree())
 	_meta = await Files.json("models/chars_meta.json")
 	_gun_anims = await Files.json("models/weapon_anims.json")
 	_throw_data = (await Files.json("models/anims_meta.json")).throw
@@ -134,6 +135,7 @@ func setup(game: World) -> void:
 	hands = FirstPerson.new()
 	hands.setup(models, _meta, _gun_anims, await _particle_atlas(), scope)
 	world.player.camera.add_child(hands)
+	await Pace.rest(get_tree())
 	hands.clip_event.connect(_on_clip)
 	throw_view = ThrowView.new(hands, _throw_data)
 	throw_view.released.connect(_launch)
@@ -146,6 +148,7 @@ func setup(game: World) -> void:
 	icons = GunIcons.new(models)
 	for node: Node in [shots, rockets, charges, grenades, devices, icons]:
 		add_child(node)
+		await Pace.rest(get_tree())
 	_make_bag()
 	_make_arc()
 	_load_gear()
@@ -156,7 +159,9 @@ func setup(game: World) -> void:
 	wheel = WeaponWheel.new(self)
 	inventory = Inventory.new(self)
 	page.add_child(wheel)
+	await Pace.rest(get_tree())
 	page.add_child(inventory)
+	await Pace.rest(get_tree())
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(_from_net)
