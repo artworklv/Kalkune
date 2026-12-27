@@ -395,7 +395,7 @@ func _on_event(ev: Dictionary) -> void:
 			var hud := _world.module(&"hud")
 			if int(ev.get("h", 0)) == 0 and hud:
 				hud.feed([name_of(int(ev.get("by", 0))), &"reload", &"house"])
-				hud.note([&"reload", &"house"])
+				hud.note([&"reload", &"house"], I18n.text("hud.restored"))
 		"knock":
 			_world.player.velocity += Vector3(ev.v[0], ev.v[1], ev.v[2])
 		"cboom":

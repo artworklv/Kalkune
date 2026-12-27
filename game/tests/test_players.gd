@@ -31,7 +31,7 @@ class Hud extends Node:
 	func feed(parts: Array) -> void:
 		lines.append(parts)
 
-	func note(_parts: Array) -> void:
+	func note(_parts: Array, _words := "") -> void:
 		pass
 
 	func cause(w: int) -> Dictionary:

@@ -419,9 +419,17 @@ func slots(list: Array, w: int) -> void:
 
 
 ## A note under the crosshair. The parts: Glyphs.controls.
-func note(parts: Array) -> void:
+## `words` = the same for a screen reader, when the parts are only pictures.
+func note(parts: Array, words := "") -> void:
+	say(words if words else " ".join(parts.filter(func(p: Variant) -> bool: return p is String)))
 	Glyphs.fill(_note, parts, 40, 58, 54)
 	_timers[&"note"] = NOTE_S
+
+
+## The page has an element for screen readers: the canvas says nothing to them.
+static func say(words: String) -> void:
+	if words and OS.has_feature("web"):
+		JavaScriptBridge.get_interface("kalkune").say(words)
 
 
 ## A line of the feed, top left.
@@ -701,6 +709,7 @@ func away() -> bool:
 
 ## A big title for some seconds; `mood` = "bad", "win" or "".
 func title(text: String, mood := "", sub := "") -> void:
+	say("%s. %s" % [text, sub])
 	_clear(_title)
 	for row: Array in [[text, 96, 800, Color("e0523c") if mood == "bad" else Color("e8d9ae") if mood == "win" else Glyphs.CREAM], [sub, 38, 600, Glyphs.RED if mood == "bad" else Glyphs.CREAM]]:
 		if row[0]:

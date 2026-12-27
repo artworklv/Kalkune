@@ -273,6 +273,9 @@ func show_line(who: String, text: String, radio: bool) -> void:
 	var words := keyed(text)
 	var wide := Glyphs.font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 8.0
 	_say.add_child(PeopleUi.lines(words, 27, minf(wide, 860.0 - name_.get_combined_minimum_size().x), PeopleUi.TEXT, true))
+	var hud := world.module(&"hud")
+	if hud and hud.has_method("say"):
+		hud.say("%s: %s" % [who, words])
 	_say_for = SAY + text.length() / 30.0
 
 

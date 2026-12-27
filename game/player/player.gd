@@ -194,7 +194,7 @@ func toggle_prone() -> void:
 func _rise() -> void:
 	var hud := world.module(&"hud") if world else null
 	if not get_up() and hud:
-		hud.note([{"icon": "stand", "cls": "ban"}])
+		hud.note([{"icon": "stand", "cls": "ban"}], I18n.text("hud.noRoom"))
 
 
 func get_up() -> bool:

@@ -271,10 +271,10 @@ func flash(kind: String, at: Vector3, strength := 1.0, also: Array = []) -> Obje
 
 
 ## A short text or pictograms under the crosshair. `parts`: strings and {icon, cls} or {gun}.
-func note(parts: Array) -> void:
+func note(parts: Array, words := "") -> void:
 	var hud := world.module(&"hud")
 	if hud:
-		hud.note(parts)
+		hud.note(parts, words)
 
 
 ## The text `key` in the language of the player.
@@ -729,13 +729,13 @@ func _seat_allows(s: Dictionary) -> bool:
 	if _crew(s):
 		return false
 	if s.view == "drone":
-		note([{"icon": "cam"}, {"icon": "fire", "cls": "ban"}])
+		note([{"icon": "cam"}, {"icon": "fire", "cls": "ban"}], text("car.droneFire"))
 		return false
 	if current == Arsenal.RPG and not s.get("lean", false):
-		note([{"gun": Arsenal.RPG}, {"icon": "lean"}])
+		note([{"gun": Arsenal.RPG}, {"icon": "lean"}], text("car.rpg"))
 		return false
 	if current == Arsenal.C4:
-		note([{"icon": "car"}, {"icon": "c4", "cls": "ban"}])
+		note([{"icon": "car"}, {"icon": "c4", "cls": "ban"}], text("car.noC4"))
 		return false
 	return true
 
@@ -1007,7 +1007,7 @@ func next_mode() -> void:
 	_mode_at[current] = (_mode_at[current] + 1) % modes.size()
 	_burst = 0
 	sound(&"play", ["switch"])
-	note([{"icon": {"semi": "semi", "burst": "burst"}.get(fire_mode(), "mode")}])
+	note([{"icon": {"semi": "semi", "burst": "burst"}.get(fire_mode(), "mode")}], text("hud.mode", {"mode": text("mode.%s" % fire_mode())}))
 
 
 ## The laser or the light of the gun; a gun without one: the lamp on the chest.
@@ -1140,14 +1140,14 @@ func _plant() -> void:
 	var car: Dictionary = parts[-1] if parts and parts[-1].kind != "pane" else {}
 	if car:
 		if car.get("burning", false):
-			note([{"icon": "fire2", "cls": "bad"}, {"icon": "c4", "cls": "ban"}])
+			note([{"icon": "fire2", "cls": "bad"}, {"icon": "c4", "cls": "ban"}], text("car.burning"))
 			return
 		var body: Node3D = car.node
 		var inverse := body.global_transform.affine_inverse()
 		_last_fire[Arsenal.C4] = _now
 		tell({"t": "plant", "p": point(inverse * car.position), "n": unit(inverse.basis * car.normal), "fuse": FUSES[_fuse], "car": car.car})
 	elif hit.is_empty() or hit.door >= 0:
-		note([{"icon": "c4"}, {"icon": "right"}, {"icon": "wall"}])
+		note([{"icon": "c4"}, {"icon": "right"}, {"icon": "wall"}], text("c4.near"))
 		return
 	else:
 		_last_fire[Arsenal.C4] = _now
@@ -1163,7 +1163,7 @@ func detonate() -> void:
 	if not alive:
 		return
 	if charges.radio() == 0:
-		note([{"icon": "radio", "cls": "ban"}])
+		note([{"icon": "radio", "cls": "ban"}], text("c4.noRadio"))
 		return
 	_detonator = 0.8
 	sound(&"play", ["dry_fire"])
@@ -1175,7 +1175,7 @@ func cycle_fuse() -> void:
 		return
 	_fuse = (_fuse + 1) % FUSES.size()
 	sound(&"play", ["ui_click"])
-	note([{"icon": "c4"}] + ([{"icon": "timer"}, str(FUSES[_fuse])] if FUSES[_fuse] else [{"icon": "radio"}]))
+	note([{"icon": "c4"}] + ([{"icon": "timer"}, str(FUSES[_fuse])] if FUSES[_fuse] else [{"icon": "radio"}]), text("c4.fuse", {"fuse": text("c4.timer", {"n": FUSES[_fuse]}) if FUSES[_fuse] else text("c4.radio")}))
 
 
 ## The charge in reach, for the hint of the key (docs/modules.md, `usable`).
@@ -1204,7 +1204,7 @@ func grip(down: bool) -> void:
 	if grenade_count[_nade] == 0:
 		var other := grenade_count.find_custom(func(n: int) -> bool: return n > 0)
 		if other < 0:
-			note([{"icon": "gr%d" % _nade, "cls": "ban"}, {"icon": "shop"}])
+			note([{"icon": "gr%d" % _nade, "cls": "ban"}, {"icon": "shop"}], text("hud.noNades"))
 			return
 		_nade = other
 	if _reload:
@@ -1233,7 +1233,7 @@ func next_grenade() -> void:
 				sound(&"play", ["ui_click"])
 			_nade = k
 			break
-	note([{"icon": "gr%d" % _nade}, str(grenade_count[_nade])])
+	note([{"icon": "gr%d" % _nade}, str(grenade_count[_nade])], "%s %d" % [text("name.%s" % Grenades.KINDS[_nade].id), grenade_count[_nade]])
 
 
 ## The start and the velocity of a throw from the hand at `p`: higher than the view, and not through a wall before the hand.
@@ -1549,10 +1549,10 @@ func _on_event(ev: Dictionary) -> void:
 			var c: Charges.Charge = charges.all.get(int(ev.id))
 			if c:
 				if int(ev.by) == my_id():
-					note([{"icon": "c4", "cls": "ban"}, {"icon": "check"}])
+					note([{"icon": "c4", "cls": "ban"}, {"icon": "check"}], text("c4.defused"))
 				elif c.own and int(ev.by):
 					var players := world.module(&"players")
-					note([players.name_of(int(ev.by)) if players else "", {"icon": "c4", "cls": "ban"}])
+					note([players.name_of(int(ev.by)) if players else "", {"icon": "c4", "cls": "ban"}], text("c4.defusedYours"))
 				sound(&"play", ["weapon_switch", null if int(ev.by) == my_id() else c.node.global_position])
 			charges.remove(int(ev.id))
 		"rebuild":
@@ -1569,7 +1569,7 @@ func _on_event(ev: Dictionary) -> void:
 			if _items.has(int(ev.id)):
 				var mine := int(ev.by) == my_id()
 				if mine:
-					note([{"icon": "vest"}, {"icon": "check"}])
+					note([{"icon": "vest"}, {"icon": "check"}], text("hud.vest"))
 				sound(&"play", ["armor_pickup", null if mine else _items[int(ev.id)].p])
 				_remove_item(int(ev.id))
 		"gren":
@@ -1582,7 +1582,7 @@ func _on_event(ev: Dictionary) -> void:
 
 func _on_inv(ev: Dictionary) -> void:
 	if current == Arsenal.C4 and int(ev.ammo[Arsenal.C4]) < ammo[Arsenal.C4]:
-		note([{"icon": "c4"}, {"icon": "check"}])
+		note([{"icon": "c4"}, {"icon": "check"}], text("c4.planted"))
 	hp = int(ev.hp)
 	armor = int(ev.armor)
 	var spawned := ammo[0] < 0 and int(ev.ammo[0]) >= 0
