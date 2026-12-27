@@ -4,7 +4,7 @@ extends Node3D
 ## trees, the lights. It stands 0.3 to 9 km away and the camera of the game sees 1200 m: what is nearer is a part of the
 ## world, the rest is a picture of a second camera behind the world. The water of the river mirrors the picture.
 
-const NEAR := 900.0
+const NEAR := 40.0                    ## not 900: the water mirrors the picture, and the bridges and the chimney on the bank are nearer
 const FAR := 9000.0
 const LAYER := 1 << 25                ## not in the mask of a usual camera: only the second one sees what is farther
 const HAZE_CLEAR := 9000.0            ## m to 1/e in the clear weather
