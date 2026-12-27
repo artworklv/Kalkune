@@ -18,7 +18,7 @@ export function serve(root, { tiles, port = 0, headers = {} } = {}) {
   });
 }
 
-export async function open(url, { profile, size = [1280, 720], binary = '/usr/sbin/chromium', flags = [], env = {} }) {
+export async function open(url, { profile, size = [1280, 720], binary = '/usr/sbin/chromium', flags = [], env = {}, network = false }) {
   const child = spawn(binary, [...FLAGS, ...flags, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
   const at = await new Promise((ok, fail) => {
     let text = '';
@@ -26,17 +26,30 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
     child.on('exit', () => fail(new Error(text)));
   });
   const base = at.replace(/^ws/, 'http').replace(/\/devtools.*/, ''), tab = (await (await fetch(`${base}/json`)).json()).find((t) => t.type === 'page');
-  const ws = new WebSocket(tab.webSocketDebuggerUrl), waiting = new Map(), log = [];
+  const ws = new WebSocket(tab.webSocketDebuggerUrl), waiting = new Map(), log = [], net = new Map();
   await new Promise((ok) => { ws.onopen = ok; });
   let last = 0;
   ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
+    const m = JSON.parse(data), from = m.params, id = `${m.sessionId} ${from?.requestId}`;
+    if (m.method === 'Target.attachedToTarget') watch(from.sessionId);
+    if (m.method === 'Network.requestWillBeSent' && from.request.url.startsWith('http')) net.set(id, { url: from.request.url, begin: from.timestamp, end: null, status: 0, bytes: 0, cached: false });
+    const one = net.get(id);
+    if (one && m.method === 'Network.responseReceived') { one.status = from.response.status; one.cached ||= from.response.fromDiskCache; }
+    if (one && m.method === 'Network.requestServedFromCache') one.cached = true;
+    if (one && /^Network.loading(Finished|Failed)$/.test(m.method)) { one.end = from.timestamp; one.bytes = from.encodedDataLength ?? 0; }
     if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); }
     if (m.method === 'Runtime.consoleAPICalled') log.push([m.params.type, m.params.args.map((a) => a.value ?? a.description).join(' ')]);
     if (m.method === 'Runtime.exceptionThrown') log.push(['exception', m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text]);
     if (m.method === 'Log.entryAdded') log.push([m.params.entry.level, `${m.params.entry.text} ${m.params.entry.url ?? ''}`]);
   };
   const send = (method, params = {}) => new Promise((ok, fail) => { const id = ++last; waiting.set(id, (m) => (m.error ? fail(new Error(`${method}: ${m.error.message}`)) : ok(m.result))); ws.send(JSON.stringify({ id, method, params })); });
+  // the requests of the page and of its workers: a worker waits until we listen
+  async function watch(sessionId) {
+    const to = (method, params = {}) => ws.send(JSON.stringify({ id: ++last, method, params, sessionId }));
+    to('Network.enable');
+    to('Runtime.runIfWaitingForDebugger');
+  }
+  if (network) { await send('Network.enable'); await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }); }
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Page.enable');
@@ -44,6 +57,8 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
   await send('Page.navigate', { url });
   const page = {
     log, send,
+    /** With `network`: { url, begin, end (s), status, bytes (on the way), cached } of each request. */
+    net: () => [...net.values()],
     async eval(code) {
       const r = await send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);

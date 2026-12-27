@@ -13,7 +13,7 @@ static var language := "en":
 		language = value if _known(value) else "en"
 		TranslationServer.set_locale(language)
 		if OS.has_feature("web") and _texts:
-			JavaScriptBridge.get_interface("kalkune").page(language, text("page.title"), text("load.gpuLost"), text("menu.reload"))
+			JavaScriptBridge.get_interface("kalkune").page(language, text("page.title"), text("load.gpuLost"), text("menu.reload"), text("load.failedReload"))
 static var _texts: Dictionary[String, Dictionary] = {}
 static var _names: Dictionary[String, String] = {}      ## the Russian name in lower case -> its key
 static var _number := RegEx.create_from_string(" \\d[\\d/]*$")
