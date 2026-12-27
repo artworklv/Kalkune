@@ -92,6 +92,12 @@ Each line was done by both kinds of page, and the numbers were the same on both:
 - a page that comes later gets the world of the other one, in both directions
 - "Restore the map" by both: 42 door states, holes, craters, panes, trees and lamps are the same. A player in a crater came up 0.24 m.
 
+## Again on the newest main
+
+`main` moved during this work. A short run with the merge of `308a070` gave the same result. 22 zombies changed the owner twice with a step of at most 0.55 m. The link of the old page was cut, and 28 zombies went on after at most 0.8 s with a step of at most 0.64 m. The 40 door states, 16 vehicles, things, weather and clock were the same.
+
+Other work loaded the computer in this run, and the pages had 10 to 20 frames per second. There, a car with a driver on the new page was up to 5 m behind on the old page.
+
 ## Messages to the server
 
 The server log has no message that it could not read, and none over its rate limit. The largest message of the new page had 512 bytes. The server takes up to 1024.
@@ -122,7 +128,7 @@ A private build with `ACCEPTED := true` took the way of the live page to a serve
 | Full server | "The server is full: 100 players. You can still spectate." |
 | Server with another protocol | "Your version of the game is old. Reload the page (Ctrl+Shift+R)." |
 | Server stops in the game | The menu, "No connection to the server. Check your internet and try again." After the start of the server, Play brings him in with his saved sign-in. |
-| No server | He plays alone, with the line "The server does not answer. You play alone. Reload the page (F5) to try again." He can walk and shoot. |
+| No server | He plays alone in the yard with the rules for a lone player, with the line "The server does not answer. You play alone. Reload the page (F5) to try again." He can walk and shoot. |
 
 ## Causes and repairs
 
