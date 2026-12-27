@@ -1,6 +1,6 @@
 # Acceptance of the play, part 4: a long game of two, the clock, sounds, fences, corners
 
-Date: 2026-12-27. Pull request: PRNUM
+Date: 2026-12-27. Pull request: [#24](https://github.com/edgarMeinart/Kalkune/pull/24)
 
 ## How it was played
 

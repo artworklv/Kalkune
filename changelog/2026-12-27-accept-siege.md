@@ -1,6 +1,6 @@
 # Acceptance of the play, part 2: the siege and the horde
 
-Date: 2026-12-27. Pull request: PRNUM
+Date: 2026-12-27. Pull request: [#24](https://github.com/edgarMeinart/Kalkune/pull/24)
 
 ## What changes for the player
 
