@@ -18,8 +18,8 @@ export function serve(root, { tiles } = {}) {
   });
 }
 
-export async function open(url, { profile, size = [1280, 720], binary = '/usr/sbin/chromium' }) {
-  const child = spawn(binary, [...FLAGS, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+export async function open(url, { profile, size = [1280, 720], binary = '/usr/sbin/chromium', flags = [] }) {
+  const child = spawn(binary, [...FLAGS, ...flags, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const at = await new Promise((ok, fail) => {
     let text = '';
     child.stderr.on('data', (d) => { text += d; const m = /DevTools listening on (ws:\S+)/.exec(text); if (m) ok(m[1]); });

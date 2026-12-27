@@ -7,7 +7,7 @@
 import { pageLink } from './link.js';
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
-import { keep, recall } from './shaderStore.js';
+import { pack, recall } from './shaderStore.js';
 
 const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2, SOUND_HZ = 44100;
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
@@ -50,15 +50,16 @@ Element.prototype.requestPointerLock = function (...how) { return lock.apply(thi
 // ?plainshaders = the page without both, to look for the cause of a fault in another browser
 const plain = new URLSearchParams(location.search).has('plainshaders') || !window.WebGL2RenderingContext;
 if (!plain) filter(WebGL2RenderingContext.prototype);
-const programs = plain ? null : install(WebGL2RenderingContext.prototype, { early: recall() });
+const collect = new URLSearchParams(location.search).has('collect');
+const programs = plain ? null : install(WebGL2RenderingContext.prototype, collect ? { collect } : { early: recall() });
 
 window.kalkune = {
   // of game/net/link.gd: the worker starts now, a page that stands still later cannot start one
   link: pageLink(new Worker(new URL('linkWorker.js', document.baseURI), { type: 'module' })),
   /** The programs of the graphics card that a picture waits for. */
   shaders: () => programs?.waiting() ?? 0,
-  /** The loading is over: the next visit begins with these programs. */
-  loaded() { if (programs) keep(programs.used()); },
+  /** With ?collect: the file programs.bin as base64. */
+  async collected() { let s = ''; for (const b of new Uint8Array(await pack(programs.used))) s += String.fromCharCode(b); return btoa(s); },
   programs,
   ask(json, done) {
     waiting.set(++last, done);

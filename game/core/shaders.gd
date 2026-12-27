@@ -17,12 +17,6 @@ static func waiting() -> int:
 	return int(_page.shaders())
 
 
-## The page keeps the texts of the programs for the next visit.
-static func loaded() -> void:
-	if OS.has_feature("web"):
-		JavaScriptBridge.get_interface("kalkune").loaded()
-
-
 ## Draws the shadows of the lamps again: a thing whose program was not ready is missing in them.
 static func renew_shadows(tree: SceneTree) -> void:
 	for light: OmniLight3D in tree.get_nodes_in_group(SHADOWS):

@@ -64,8 +64,9 @@ class Place {
 /**
  * Puts the queue into the WebGL functions of `P` (WebGL2RenderingContext.prototype). `atOnce` = the programs that the driver makes side by
  * side. `early` = a promise of the [vertex, fragment] texts that will be needed: they begin as soon as there is a context.
+ * `collect` = only note the programs that a draw call asks for (tools/programs.mjs).
  */
-export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}) {
+export function install(P, { atOnce = 4, timer = setTimeout, early = null, collect = false } = {}) {
   const gl = {};      // the functions of the browser
   for (const k of Object.getOwnPropertyNames(P)) {
     const d = Object.getOwnPropertyDescriptor(P, k);
@@ -73,7 +74,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
   }
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
-  let used = [];      // the texts of the programs of the world, for the next visit
+  const used = [];
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
@@ -111,7 +112,6 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
 
   function start(c, w) {
     w.step = RUNNING;
-    if (w.wait) used?.push([w.vertex, w.fragment]);
     w.parts = [[c.VERTEX_SHADER, w.vertex], [c.FRAGMENT_SHADER, w.fragment]].map(([kind, text]) => {
       const part = gl.createShader.call(c, kind);
       gl.shaderSource.call(c, part, text);
@@ -204,7 +204,8 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
         if (w.step === NOTED) {
           w.step = ASKED;
           counts.asked++;
-          queue.push(w);
+          if (collect) used.push([w.vertex, w.fragment]);
+          else queue.push(w);
           wake(c);
         }
         counts.late++;
@@ -393,7 +394,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
     counts,
     /** The programs that a draw call asked for and that are not ready. */
     waiting: () => queue.length + running.size,
-    /** The texts of all programs of the world until now; only once. */
-    used() { const list = used ?? []; used = null; return list; },
+    /** With `collect`: the [vertex, fragment] texts. */
+    used,
   };
 }

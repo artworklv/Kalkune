@@ -233,7 +233,7 @@ test('the light passes of a shader share one program and each keeps its values',
   expect(gl.now).toBe(program);
 });
 
-test('the programs of the last visit begin before the engine asks, and the engine gets them', async () => {
+test('the programs of the build begin before the engine asks, and the engine gets them', async () => {
   const { gl, calls, program, queue, tick } = card({ early: Promise.resolve([['void main() {}', WORLD]]) });
   program('void main() {}');                      // the first program of the engine: there is a context
   await Promise.resolve();
@@ -246,5 +246,15 @@ test('the programs of the last visit begin before the engine asks, and the engin
   gl.drawArrays();
   expect(calls.at(-1)).toEqual(['draw', early]);
   expect(calls.filter(([k]) => k === 'link').length).toBe(1);
-  expect(queue.used()).toEqual([['void main() {}', WORLD]]);
+  expect(queue.counts.early).toBe(1);
+});
+
+test('with `collect` the page notes the programs and compiles none', () => {
+  const { gl, calls, program, queue } = card({ collect: true });
+  gl.useProgram(program(WORLD));
+  gl.drawArrays();
+  gl.drawArrays();
+  expect(calls).toEqual([]);
+  expect(queue.waiting()).toBe(0);
+  expect(queue.used).toEqual([['void main() {}', WORLD]]);
 });

@@ -81,7 +81,6 @@ func _warm_up(menu: Node) -> void:
 	world.built.emit()                  # what begins now has its first long frames behind the loading page too
 	await Shaders.settle(get_tree(), Callable(), true)
 	Shaders.view = null                 # in the game the picture never rests
-	Shaders.loaded()
 	var net := world.module(&"net")
 	if net:
 		await net.settled()             # the page joins the server when its frames come in time
