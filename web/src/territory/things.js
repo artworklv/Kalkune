@@ -123,6 +123,28 @@ export function packThings(pack, things, lists, numbers, spans, tile) {
   };
 }
 
+/**
+ * The normals of the wires (prisms of 1 cm) from their axis to each corner: the shader makes a wire at least a pixel wide along
+ * them. Without it a far wire is a row of dots that jump with each step.
+ */
+export function fromAxis({ pos }) {
+  const NEAR = 0.03, cells = new Map(), out = new Float32Array(pos.length), key = (x, y, z) => `${x},${y},${z}`;      // m: the corners of one end lie within it
+  for (let v = 0; v < pos.length; v += 3) {
+    const k = key(...[0, 1, 2].map((c) => Math.floor(pos[v + c] / NEAR)));
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(v);
+  }
+  for (let v = 0; v < pos.length; v += 3) {
+    const [i, j, k] = [0, 1, 2].map((c) => Math.floor(pos[v + c] / NEAR)), corners = new Map();
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (let c = k - 1; c <= k + 1; c++) for (const w of cells.get(key(a, b, c)) ?? []) {
+      if (Math.hypot(pos[w] - pos[v], pos[w + 1] - pos[v + 1], pos[w + 2] - pos[v + 2]) < NEAR) corners.set(key(...[0, 1, 2].map((q) => Math.round(pos[w + q] * 1000))), w);
+    }
+    const way = [0, 1, 2].map((c) => pos[v + c] - [...corners.values()].reduce((sum, w) => sum + pos[w + c], 0) / corners.size), l = Math.hypot(...way) || 1;
+    for (let c = 0; c < 3; c++) out[v + c] = way[c] / l;
+  }
+  return out;
+}
+
 /** The number + 1 of the span of each vertex of the wires (0 = none): the wires go with the first of its 2 posts that falls. */
 export function spanOf(m, spans) {
   const { pos, idx } = m, out = new Float32Array(pos.length / 3);

@@ -1,0 +1,23 @@
+// The rim round the leaf of a door: no ray of a lamp goes through the gap between the leaf and the wall.
+import { test, expect } from 'bun:test';
+import { rimOf } from '../src/site.js';
+
+test('the rim of a door covers the gap on each side and not the middle', () => {
+  const { pos, idx } = rimOf({ box: [[0, 0, -0.02], [0.8, 2, 0.02]], quat: [0, Math.SQRT1_2, 0, Math.SQRT1_2], at: [10, 1, 5] }, [1, 0, 0], 0);      // the leaf goes from z 5 to 4.2 in the plane x = 10
+  const covered = (y, z) => {
+    for (let t = 0; t < idx.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [pos[3 * idx[t + k] + 1], pos[3 * idx[t + k] + 2]]);
+      const side = (p, q) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (y - p[0]), s = [side(a, b), side(b, c), side(c, a)];
+      if (s.every((v) => v >= 0) || s.every((v) => v <= 0)) return true;
+    }
+    return false;
+  };
+  for (let k = 0; k <= 20; k++) for (const gap of [0.002, 0.012, 0.03]) {
+    expect(covered(1 - gap, 5 - 0.04 * k)).toBe(true);
+    expect(covered(3 + gap, 5 - 0.04 * k)).toBe(true);
+    expect(covered(1 + 0.1 * k, 5 + gap)).toBe(true);
+    expect(covered(1 + 0.1 * k, 4.2 - gap)).toBe(true);
+  }
+  expect(covered(2, 4.6)).toBe(false);
+  for (let v = 0; v < pos.length; v += 3) expect(pos[v]).toBeCloseTo(10, 5);
+});

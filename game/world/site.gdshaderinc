@@ -29,6 +29,7 @@ uniform float normal_scale = 1.0;
 uniform float cutoff = 0.5;
 uniform bool packed_rough = false;       // the blue channel of the normal map is the roughness (k16_nr)
 uniform vec3 glow = vec3(0.0);             // a light of its own (linear)
+uniform bool waves = false;          // corrugated sheets: the mesh has each wave
 uniform float bump_on = 1.0;              // the option `bump` of the graphics
 uniform vec3 crater_tone = vec3(0.062, 0.044, 0.031);
 // PART: row 0: the hinge and the angle of each door; row 1: its axis, and 1 = the leaf is gone; row 2: x = 1: the pane is gone;
@@ -97,12 +98,19 @@ void fragment() {
 	if (cover > 0.0) color = mix(color, thrown(game_at, crater_tone), cover);
 	color *= soot;
 	vec3 n = NORMAL;
-	if (relief_on) n = env_relief(NORMAL, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
+	if (waves) {
+		// far away a pixel has more than one wave: each took the light of a random side, and the roof had rows of white dashes
+		vec2 across = normalize(face.xz + vec2(1e-5, 0.0));
+		float wide = max(abs(dot(dFdx(game_at).xz, across)), abs(dot(dFdy(game_at).xz, across)));      // m of a pixel across the waves of 0.15 m
+		face = normalize(mix(face, vec3(0.0, sign(face.y), 0.0), step(0.5, abs(face.y)) * smoothstep(0.02, 0.06, wide)));
+		n = mat3(VIEW_MATRIX) * face;      // also from below: in the step of 4 cm between two roofs the dark side of a sheet was a row of black dashes
+	}
+	if (relief_on) n = env_relief(n, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
 	if (bump != vec3(0.0)) n = normalize(n + mat3(VIEW_MATRIX) * bump);
 	NORMAL = n;
 	float sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
-	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * n, to_game * VIEW, color, roughness, metallic, sky) + glow;
+	vec3 lamp = lamp_surface(game_at, FRONT_FACING || waves ? face : -face, to_game * n, to_game * VIEW, color, roughness, metallic, sky) + glow;
 	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 #ifdef MIRROR
 	if (!ONLY_DEPTH && puddle > 0.02) {

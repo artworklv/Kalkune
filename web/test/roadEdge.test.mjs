@@ -1,6 +1,6 @@
 // The edge of the old asphalt at the measured roads: teeth become a line, and nothing of the ground is missing or double.
 import { expect, test } from 'bun:test';
-import { smoothEdge } from '../src/territory/roadEdge.js';
+import { byGround, scraps, smoothEdge } from '../src/territory/roadEdge.js';
 
 const mesh = (tris) => ({ pos: Float32Array.from(tris.flat(2)), nor: null, col: null, idx: Uint32Array.from({ length: 3 * tris.length }, (_, i) => i) });
 const area = (list) => list.reduce((n, [a, b, c]) => n + Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) / 2, 0);
@@ -22,4 +22,13 @@ test('teeth of 1 m become a smooth line and the ground stays whole', () => {
   expect(far - near).toBeLessThan(0.2);
   expect(far).toBeGreaterThan(10);
   expect(near).toBeLessThan(11);
+});
+
+test('a splinter of a new road gets the ground that it touches, the road itself stays', () => {
+  const road = [[p(0, 0), p(50, 0), p(50, 3)], [p(0, 0), p(50, 3), p(0, 3)]];
+  const splinter = [[p(60, 0), p(62, 0), p(61, 1)], [p(62, 0), p(63, 1), p(61, 1)]], alone = [[p(80, 0), p(81, 0), p(80, 1)]];
+  const yard = mesh([[p(60, 0), p(62, 0), p(61, -5)], [p(62, 0), p(63, 1), p(66, 0)]]), lawn = mesh([[p(61, 1), p(63, 1), p(62, 5)]]);
+  const parts = scraps(mesh([...road, ...splinter, ...alone])), by = byGround(parts, [['yard', yard], ['lawn', lawn]], 'other');
+  expect(parts[0].idx.length).toBe(6);
+  expect([...by].map(([name, m]) => [name, m.idx.length / 3])).toEqual([['yard', 2], ['other', 1]]);
 });
