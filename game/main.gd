@@ -54,7 +54,11 @@ func _ready() -> void:
 	player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
 	player.site = world.site
 	player.active = menu == null
+	var last := Time.get_ticks_msec()
 	for i in MODULES.size():
+		if Time.get_ticks_msec() - last > 300:      # the page moves between the long steps
+			await get_tree().process_frame
+			last = Time.get_ticks_msec()
 		if MODULES[i] == &"menu":      # the last one: it opens the game (the page may be without it)
 			await _warm_up(menu)
 		var node := _make(MODULES[i])

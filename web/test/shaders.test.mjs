@@ -299,3 +299,17 @@ test('a text of the file that the driver refuses is gone, and nothing uses its p
   gl.drawArrays();
   expect(queue.waiting()).toBe(1);
 });
+
+test('one frame has the first use of some programs only, the others come in the next frames', () => {
+  const { gl, calls, program, queue, tick } = card({ atOnce: 9, firsts: 2 }), list = ['a', 'b', 'c'].map((x) => program(`// ${x}\n${WORLD}`));
+  const picture = () => { calls.length = 0; for (const p of list) { gl.useProgram(p); gl.drawArrays(); } return calls.filter(([k]) => k === 'draw').length; };
+  picture();
+  tick();
+  for (const [k, p] of calls) if (k === 'link') gl.done.add(p);
+  tick();
+  expect(picture()).toBe(2);
+  expect(queue.waiting()).toBe(1);               // the picture is not complete
+  tick();                                         // the frame is over
+  expect(picture()).toBe(3);
+  expect(queue.waiting()).toBe(0);
+});

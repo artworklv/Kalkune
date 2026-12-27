@@ -64,9 +64,11 @@ class Place {
 /**
  * Puts the queue into the WebGL functions of `P` (WebGL2RenderingContext.prototype). `atOnce` = the programs that the driver makes side by
  * side. `early` = a promise of the [vertex, fragment] texts that will be needed: they begin as soon as there is a context.
+ * `firsts` = how many programs draw for the first time in one frame: the driver works again at the first use, and 150 programs that were ready
+ * before the first picture made one frame of 3 s.
  * `collect` = only note the programs that a draw call asks for (tools/programs.mjs).
  */
-export function install(P, { atOnce = 4, timer = setTimeout, early = null, collect = false } = {}) {
+export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early = null, collect = false } = {}) {
   const gl = {};      // the functions of the browser
   for (const k of Object.getOwnPropertyNames(P)) {
     const d = Object.getOwnPropertyDescriptor(P, k);
@@ -75,6 +77,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set(), wanted = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
   const used = [], kept = [], missed = [];
+  let left = firsts, due = 0, over = true;
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
@@ -215,6 +218,12 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
     if (!s) return true;
     const w = s.work;
     w.seen = true;
+    if (over) {
+      over = false;
+      left = firsts;
+      due = 0;
+      timer(() => { over = true; }, 0);
+    }
     if (w.step !== READY) {
       if (w.wait) {
         if (w.step === NOTED) {
@@ -230,6 +239,11 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
         return false;
       }
       force(c, w);
+    }
+    if (w.wait && !w.drawn) {
+      if (!left) { due++; return false; }
+      left--;
+      w.drawn = true;
     }
     if (w.shared) {
       bind(c, w.program);
@@ -419,8 +433,8 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
   }
   return {
     counts,
-    /** The programs that a draw call asked for and that are not ready. */
-    waiting: () => wanted.size,
+    /** The programs that a draw call asked for and that are not ready, and the draw calls that the last frame left for the next one. */
+    waiting: () => wanted.size + due,
     /** How good programs.bin is: its programs, those that no draw call used until now, and the programs that it does not have. */
     file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: missed.length,
       names: missed.slice(0, 12).map((w) => w.list.filter((u) => u.name.startsWith('m_')).slice(0, 4).map((u) => u.name.slice(2)).join(' ')) }),
