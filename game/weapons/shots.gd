@@ -46,12 +46,8 @@ func _init(weapons: Combat) -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	custom_aabb = AABB(Vector3.ONE * -16384.0, Vector3.ONE * 32768.0)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_PREMULT_ALPHA
-	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://weapons/streak.gdshader")
 	material_override = m
 
 
@@ -109,6 +105,11 @@ func drop(b: Bullet, show := false) -> void:
 		_ends.append({"a": _tail(b), "b": b.p, "bright": b.e.tracer, "until": _now + LAST_LOOK})
 
 
+## A line of a round that this file does not move (guns of a BTR): for one picture, or for `seconds`.
+func streak(a: Vector3, b: Vector3, bright: bool, seconds := 0.0) -> void:
+	_ends.append({"a": a, "b": b, "bright": bright, "until": _now + seconds, "new": true})
+
+
 func clear() -> void:
 	flying.clear()
 	_ends.clear()
@@ -125,8 +126,10 @@ func _tail(b: Bullet) -> Vector3:
 func _draw() -> void:
 	_mesh.clear_surfaces()
 	visible = true
-	_ends = _ends.filter(func(e: Dictionary) -> bool: return e.until > _now)
+	_ends = _ends.filter(func(e: Dictionary) -> bool: return e.until > _now or e.get("new", false))
 	var lines := _ends.duplicate()
+	for e in _ends:
+		e.erase("new")
 	for b in flying:
 		if not b.stopped:
 			lines.append({"a": _tail(b), "b": b.p, "bright": b.e.tracer})
@@ -134,7 +137,7 @@ func _draw() -> void:
 		return
 	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	for line: Dictionary in lines:
-		_mesh.surface_set_color(Color(1.0, 0.75, 0.45, 0.0) if line.bright else Color(0.6, 0.55, 0.4, 0.6))
+		_mesh.surface_set_color(Color.TRANSPARENT if line.bright else Color.WHITE)
 		_mesh.surface_add_vertex(line.a)
 		_mesh.surface_add_vertex(line.b)
 	_mesh.surface_end()
@@ -208,6 +211,7 @@ func _through_car(b: Bullet, part: Dictionary, from: Vector3, way: Vector3) -> D
 		if glance(b, way, {"position": part.position, "normal": part.normal, "surface": "metal", "node": part.get("node")}):
 			b.from = from
 			return {}
+		combat.fx_call(&"sparks", [part.position, way.bounce(part.normal), 8, [4.0, 12.0], 0.022])
 	combat.fx_call(&"impact", [part.position, part.normal, "metal", b.w, way, part.get("node")])
 	if not part.get("armour", false):
 		combat.sound(&"impact", ["metal", part.position])

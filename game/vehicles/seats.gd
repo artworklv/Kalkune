@@ -93,6 +93,11 @@ func boarding() -> bool:
 	return not _board.is_empty()
 
 
+## The eye goes into a seat or comes out of one: no gun in the picture, no shot.
+func eye_moves() -> bool:
+	return not _board.is_empty() or not _alight.is_empty()
+
+
 ## Where the guns must point: what the turret of his BTR follows.
 func gun_way() -> Vector2:
 	return _way
@@ -152,7 +157,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if v == null:
 		if event.is_action_pressed("use") and thrown.is_empty() and not player.flies and _alive():
 			var c := in_reach()
-			if c >= 0:
+			if c >= 0 and not _asked_elsewhere():
 				open_wheel(c)
 				_take()
 		return
@@ -177,9 +182,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_released("fire"):
 			vehicles.guns.trigger(false)
 		elif event.is_action_pressed("aim"):
-			aim_held = true
+			aim_held = not (Options.opts.aimToggle and aim_held)
 		elif event.is_action_released("aim"):
-			aim_held = false
+			aim_held = aim_held and Options.opts.aimToggle
 		elif event.is_action_pressed("wheel"):
 			open_wheel(v.c)
 		elif event is InputEventKey and event.pressed and event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_5:
@@ -208,6 +213,16 @@ func in_reach() -> int:
 	var eye := player.camera.global_position
 	var c: int = vehicles.aimed(eye, -player.camera.global_basis.z, REACH)
 	return c if c >= 0 else vehicles.near(player.position, BESIDE)
+
+
+## Somebody to talk to, a dealer or a charge has the use key before a vehicle.
+func _asked_elsewhere() -> bool:
+	var eye := player.camera.global_position
+	for title: StringName in [&"people", &"weapons"]:
+		var module: Node = vehicles.world.module(title)
+		if module and module.has_method("usable") and module.usable(eye, eye - player.camera.global_basis.z * Player.REACH):
+			return true
+	return false
 
 
 ## The wheel of the seats of vehicle `c`, on its first free seat.
@@ -323,9 +338,11 @@ func toggle_lean() -> void:
 
 ## The mouse (and the recoil of a gun) turns the view; `Player.look` calls it.
 func look(d_yaw: float, d_pitch: float) -> void:
-	if wheel.open or not thrown.is_empty():
+	if wheel.open:
 		return
-	if v == null:
+	if v == null:                             # he flies out of a car or lies: he looks round
+		player.yaw = wrapf(player.yaw + d_yaw, -PI, PI)
+		player.pitch = clampf(player.pitch + d_pitch, -1.5, 1.5)
 		return
 	if view == "drone":
 		_drone += d_yaw
@@ -778,7 +795,7 @@ func _show_body(dt: float) -> void:
 	RemotePlayer.seat_state(vehicles, st, v.c, s, lean, player.yaw, false)
 	var weapons: Node = vehicles.world.module(&"weapons")
 	var w: int = net.weapon if net and s != 0 and not crew() else 255
-	(_own_body as Actor).set_weapon(w, players.mods(-1, w) if w != 255 else [])
+	(_own_body as Actor).set_weapon(w, players._own_mods(w) if w != 255 else [])
 	(_own_body as Actor).set_armor(weapons != null and float(weapons.armor) > 0.0)
 	var eye := Actor.View.new()
 	eye.eye = player.camera.global_position

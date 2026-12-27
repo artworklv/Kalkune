@@ -71,6 +71,15 @@ func _track(side: Vector2, color: Color) -> Control:
 	return n
 
 
+## A bar goes to its new length in a quarter of a second.
+static func _slide(bar: CanvasItem, delta: float) -> void:
+	var part: float = bar.get_meta("part")
+	var want: float = bar.get_meta("want", part)
+	if part != want:
+		bar.set_meta("part", want if absf(want - part) < 0.002 else lerpf(part, want, 1.0 - exp(-14.0 * delta)))
+		bar.queue_redraw()
+
+
 func waits() -> bool:
 	return state.st in ["prep", "rest"]
 
@@ -112,6 +121,9 @@ func tick(delta: float, feet: Vector3, yaw: float, near := true) -> void:
 	for p: Array in (state.get("from", []) if waits() else raids.map(func(r: Dictionary) -> Array: return r.p)):
 		_angles.append(yaw - atan2(-(p[0] - feet.x), -(p[2] - feet.z)))      # 0 = straight ahead, clockwise
 	_ways.queue_redraw()
+	_slide(_bar, delta)
+	for row in _rows.get_children():
+		_slide(row.get_child(1), delta)
 	_beat_at = maxf(0.0, _beat_at - delta)
 	var k := 1.0 + 0.16 * maxf(0.0, sin(clampf((1.0 - _beat_at) / 0.28, 0, 1) * PI)) if _last <= LAST and _last > 0 else 1.0
 	_digits.pivot_offset = _digits.size / 2.0
@@ -142,7 +154,7 @@ func _line() -> void:
 	_info.visible = waiting or wave
 	if wave:
 		_wave.text = I18n.text("siege.waveOf", {"n": state.wave, "all": state.waves})
-		_bar.set_meta("part", float(state.left) / state.total if state.get("total") else 0.0)
+		_bar.set_meta("want", float(state.left) / state.total if state.get("total") else 0.0)
 		_bar.queue_redraw()
 	var words: Array[String] = []
 	if wave:
@@ -166,7 +178,7 @@ func _line() -> void:
 		row.visible = i < bosses.size()
 		if row.visible:
 			(row.get_child(0) as Label).text = bosses[i].name
-			row.get_child(1).set_meta("part", float(bosses[i].hp) / bosses[i].max)
+			row.get_child(1).set_meta("want", float(bosses[i].hp) / bosses[i].max)
 			row.get_child(1).queue_redraw()
 
 
