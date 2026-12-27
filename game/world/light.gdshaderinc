@@ -18,6 +18,9 @@ void light() {
 	nl = dot(NORMAL, LIGHT);
 	nl = nl < 0.0 ? -0.75 * nl : nl;
 #endif
+#ifdef LIT_FACE
+	nl *= smoothstep(0.0, 0.08, dot(LIT_FACE, LIGHT));      // the relief of a face that looks away from the light takes none (as in lamp_surface)
+#endif
 	vec3 e = LIGHT_COLOR * ATTENUATION;
 	vec3 sum = paint * (1.0 - METALLIC) * e * nl * 0.318310;
 	if (nl > 0.0) {

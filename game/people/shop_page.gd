@@ -63,22 +63,6 @@ func _init(game: World) -> void:
 	all.add_child(foot)
 
 
-## The page is not opaque: the HUD, the minimap and the list of the quests are away while it is open.
-func _cover(on: bool) -> void:
-	if not on:
-		for l in _covered:
-			l.visible = true
-		_covered.clear()
-	elif _covered.is_empty():
-		for title: StringName in [&"hud", &"map", &"people"]:
-			var module := world.module(title)
-			for l: Node in module.get_children() if module else []:
-				if l is CanvasLayer and l != self and l.visible:
-					l.visible = false
-					_covered.append(l)
-
-
-
 func open(s: Shops.Shop) -> void:
 	shop = s
 	_why = ""
@@ -89,7 +73,7 @@ func open(s: Shops.Shop) -> void:
 				if picked == "f1" and int(purse.get("own", 0)) >> Guns.number(id) & 1 == 0:
 					picked = id
 	visible = true
-	_cover(true)
+	Stage.cover(world, self, _covered, true)
 	draw()
 
 
@@ -97,7 +81,7 @@ func close() -> void:
 	if shop:
 		shop = null
 		visible = false
-		_cover(false)
+		Stage.cover(world, self, _covered, false)
 		closes.emit()
 
 
