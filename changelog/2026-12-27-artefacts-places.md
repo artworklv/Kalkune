@@ -23,7 +23,7 @@ In the pictures the left side is before, the right side after.
 - **Doors.** The leaf is smaller than the hole in the wall. Each door now has a rim that is only in the shadow of the lamps (16 triangles for each door, not drawn on the screen).
 - **Torch.** The light of a torch stays in its room, and the shader reads the room from a map with cells of 5 cm. The face of a door lies exactly on the border of two cells, so each pixel took one or the other. The shader now reads the cell 5 mm in front of the face.
 - **Splinters.** The measured roads leave small rests of their ground beside the old yard; `scraps` gives them now the ground on which they lie.
-- **Roofs.** A wave of 15 cm is smaller than a pixel far away, so each pixel took the normal of a random side. The normal now becomes flat there.
+- **Roofs.** A wave of 15 cm is smaller than a pixel far away, so each pixel took the normal of a random side. The normal now becomes flat there. The sheets of two garages have a step of 4 cm, and the black inside under the higher one was a row of dashes: a hem closes it (560 triangles).
 - **Sky.** The stars and the moon were added over the clouds without the cover of the clouds.
 
 ## Files
