@@ -26,7 +26,8 @@ export function serve(root, { tiles, port = 0, headers = {} } = {}) {
   });
 }
 
-export async function open(url, { profile, size = [1280, 720], binary = '/usr/sbin/chromium', flags = [], env = {}, network = false }) {
+/** `ratio` = the real pixels of a point of the page (a Retina display has 2); `before` = a script that runs before those of the page. */
+export async function open(url, { profile, size = [1280, 720], ratio = 1, before = '', binary = '/usr/sbin/chromium', flags = [], env = {}, network = false }) {
   const child = spawn(binary, [...FLAGS, ...flags, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
   const at = await new Promise((ok, fail) => {
     let text = '';
@@ -64,7 +65,8 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Page.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: ratio, mobile: false });
+  if (before) await send('Page.addScriptToEvaluateOnNewDocument', { source: before });
   await send('Page.navigate', { url });
   Object.assign(page, {
     log, send,
@@ -83,6 +85,8 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
       for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(200)) if (await test()) return true;
       throw new Error(`waited ${ms / 1000} s; the last lines of the log: ${JSON.stringify(log.slice(-5))}`);
     },
+    /** The user changes the window or moves it to another display. */
+    async resize([w, h], k = ratio) { size = [w, h]; ratio = k; await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: k, mobile: false }); },
     async ready() { await page.until(() => page.eval('!!window.kalkune?.town')); },
     async key(code, down) { await send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', code, ...keyOf(code) }); },
     async click(x = size[0] / 2, y = size[1] / 2) { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); },
