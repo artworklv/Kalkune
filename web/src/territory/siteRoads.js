@@ -1,18 +1,19 @@
 // The measured public roads on the ground of the site (site_roads.glb): the triangles of k16.glb that the new surface replaces
 // go, and so do the loose stones that lay on them. The new surface collides here, with the site: a player never stands on a
-// hole. The module `territory` draws it.
+// hole. The module `territory` draws the roads; the new lawn and the edge of the old asphalt are drawn here with the materials of the site.
 import { matrixOf, multiply, place } from '../readFlat.js';
 import { trisOf } from './cuts.js';
-import { groundOf } from '../destruction/ground.js';
+import { groundOf, SITE_RECT } from '../destruction/ground.js';
 import { readTile } from './readTile.js';
+import { meshOf, scraps, smoothEdge, squares } from './roadEdge.js';
 import { thin } from './solid.js';
 
-const CURBS = 'solid__K0_curbs', STONES = 'k16_kv_track', CELL = 16;      // m: a body, as the ground of the site
+const NODE = /^solid__K0_-?\d+_-?\d+$/, CURBS = 'solid__K0_curbs', STONES = 'k16_kv_track', ASPHALT = 'k16_asphalt', LAWN = 'k16_town_grass', TAR = 'k16_dt_rd_tar', SITE = { grass: 'k16_grass', asphalt: ASPHALT }, DRAW = 64, CELL = 16;      // m: a body, as the ground of the site
 
 /**
  * Lays the roads into `file` (k16.glb, readFlat.js): its `primitive` gives the rest of the old ground from now on.
  * @param {ArrayBuffer} roads   site_roads.glb
- * @returns {Promise<object[]>} the faces of the new surface by square and material: { section, material, ground, list }
+ * @returns {Promise<{ solids: object[], meshes: object[] }>} the faces of the new surface by square and material: { section, material, ground, list }; what the site draws: { section, material, mesh }
  */
 export async function laySiteRoads(file, roads) {
   const { doc } = file, read = file.primitive, prims = [];
@@ -25,11 +26,12 @@ export async function laySiteRoads(file, roads) {
 
   const left = new Map(), cell = 4, grid = new Map(), solids = new Map();
   const keep = (p, gone) => {
-    const own = read(p), idx = [];
+    const own = file.primitive(p), idx = [];
     for (let t = 0; t < own.idx.length; t += 3) if (!gone(t, own)) idx.push(own.idx[t], own.idx[t + 1], own.idx[t + 2]);
     left.set(p, { ...own, idx: Uint32Array.from(idx) });
   };
   const { meshes, detail: extras } = await readTile(roads);
+  for (const { idx } of meshes) for (let t = 0; t < idx.length; t += 3) [idx[t + 1], idx[t + 2]] = [idx[t + 2], idx[t + 1]];      // the front faces of k16.glb are turned already (flattenGlb.js)
   for (const [key, cut] of [...Object.entries(extras.gcut), ...(extras.ccut ? [[CURBS, extras.ccut]] : [])]) {
     const [name, material] = key.split('|'), of = prims.find((x) => x.name === name && (!material || x.material === material)), own = of && read(of.p), gone = trisOf(cut);
     // all or nothing: the file fits only the k16.glb that it was made for
@@ -60,16 +62,39 @@ export async function laySiteRoads(file, roads) {
   }
   file.primitive = (p) => left.get(p) ?? read(p);
   for (const mesh of doc.meshes) mesh.primitives = mesh.primitives.filter((p) => left.get(p)?.idx.length !== 0);
-  for (const m of meshes) {
-    if (!m.name.startsWith('solid__')) continue;
-    for (let t = 0; t < m.idx.length; t += 3) {
-      const v = [m.idx[t], m.idx[t + 1], m.idx[t + 2]];
-      if (thin(m.pos, 3 * v[0], 3 * v[1], 3 * v[2])) continue;
-      const at = (k) => Math.floor((m.pos[3 * v[0] + k] + m.pos[3 * v[1] + k] + m.pos[3 * v[2] + k]) / 3 / CELL);
-      const section = `R${at(0)}_${at(2)}`, key = `${section}|${m.material}`;
-      if (!solids.has(key)) solids.set(key, { section, material: m.material, ground: groundOf(m.material) ?? null, list: [] });
-      for (const k of v) solids.get(key).list.push(m.pos[3 * k], m.pos[3 * k + 1], m.pos[3 * k + 2]);
-    }
+  // all nodes of the ground stand at the origin: their vertices are in game axes
+  const ground = prims.filter((x) => NODE.test(x.name)).map((x) => ({ ...x, mesh: file.primitive(x.p) }));
+  const covers = meshes.filter((m) => m.name.startsWith('solid__')).flatMap((m) => {
+    if (m.material !== TAR) return [{ material: m.material, mesh: m }];
+    const [rest, small] = scraps(m);
+    return [{ material: TAR, mesh: rest }, { material: ASPHALT, mesh: { ...small, col: null } }];
+  });
+  const of = (list, test) => list.filter((x) => test(x.material)).map((x) => x.mesh), hard = (n) => n !== ASPHALT;
+  const edge = smoothEdge({ asphalt: [...of(ground, (n) => !hard(n)), ...of(covers, (n) => !hard(n))], grass: of(covers, (n) => n === LAWN), hard: of(covers, (n) => n !== LAWN && hard(n)), soft: of(ground, hard) }, SITE_RECT);
+  for (const { p, mesh } of ground) { const cut = edge.cut.get(mesh); if (cut) keep(p, (t) => cut.has(t)); }
+  for (const mesh of doc.meshes) mesh.primitives = mesh.primitives.filter((p) => left.get(p)?.idx.length !== 0);
+
+  const add = (material, x) => {
+    if (thin(x, 0, 3, 6)) return;
+    const at = (k) => Math.floor((x[k] + x[k + 3] + x[k + 6]) / 3 / CELL), section = `R${at(0)}_${at(2)}`, key = `${section}|${material}`;
+    if (!solids.has(key)) solids.set(key, { section, material, ground: groundOf(material) ?? null, list: [] });
+    solids.get(key).list.push(...x);
+  };
+  const out = [];
+  for (const { material, mesh } of covers) {
+    const { pos, idx } = mesh, cut = edge.cut.get(mesh), kind = material === LAWN ? 'grass' : material === ASPHALT ? 'asphalt' : null;
+    for (let t = 0; t < idx.length; t += 3) if (!cut?.has(t)) add(material, [0, 1, 2].flatMap((k) => { const v = 3 * idx[t + k]; return [pos[v], pos[v + 1], pos[v + 2]]; }));
+    if (kind) for (const q of squares(mesh, DRAW, cut, kind)) out.push({ ...q, material: SITE[kind] });
   }
-  return [...solids.values()];
+  for (const kind of ['grass', 'asphalt']) {
+    const by = new Map();
+    for (const t of edge[kind]) {
+      add(SITE[kind], t.flatMap((p) => p.slice(0, 3)));
+      const section = `R${Math.floor(t[0][0] / DRAW)}_${Math.floor(t[0][2] / DRAW)}`;
+      if (!by.has(section)) by.set(section, []);
+      by.get(section).push(t);
+    }
+    for (const [section, list] of by) out.push({ section, material: SITE[kind], mesh: meshOf(list, kind) });
+  }
+  return { solids: [...solids.values()], meshes: out };
 }

@@ -82,7 +82,7 @@ async function native() {
     if (n === 'zombies_glutton.glb') await Bun.write(join(ROOT, 'build/scene', n), await unpackGlb(await Bun.file(join(DIR, n)).arrayBuffer()));
   }
   const file = (n) => Bun.file(join(DIR, n));
-  await Bun.write(join(ROOT, 'build/site/models'), await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json(), await file('site_roads.glb').arrayBuffer()));
+  await Bun.write(join(ROOT, 'build/site/models'), await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json(), await file('site_roads.glb').arrayBuffer(), null, await file('town_parts.glb').arrayBuffer()));
   const meta = await file('k16_meta.json').json();
   await Bun.write(join(ROOT, 'build/noise/models'), weatherNoise());
   await Bun.write(join(ROOT, 'build/lamps/models'), buildLamps(meta, await file('kvartal.json').json()));

@@ -48,9 +48,9 @@ const MAKE = {
   },
   // `url` = the directory of the models
   site: async (url) => {
-    const [k16, kvartal, meta, kv, roads] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), get(`${url}/k16_meta.json`), get(`${url}/kvartal.json`), buffer(`${url}/site_roads.glb`)]);
+    const [k16, kvartal, meta, kv, roads, town] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), get(`${url}/k16_meta.json`), get(`${url}/kvartal.json`), buffer(`${url}/site_roads.glb`), buffer(`${url}/town_parts.glb`)]);
     const [m, q] = [await meta.json(), await kv.json()];
-    return buildSite(k16, kvartal, m, q, roads, (bodies) => { site = [m, q, bodies]; });
+    return buildSite(k16, kvartal, m, q, roads, (bodies) => { site = [m, q, bodies]; }, town);
   },
 };
 

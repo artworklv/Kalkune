@@ -58,6 +58,28 @@ func _do(ask: Dictionary) -> Variant:
 					player.set_process(true)
 					player.place(middle + way * 1.4 + Vector3.UP * 0.4, atan2(way.x, way.z))
 					player.pitch = 0.0
+		"gate":      # in front of the nearest gate or wicket that stands
+			var kind := TownThings.WICKET if ask.get("wicket", false) else TownThings.GATE
+			var best := INF
+			var leaf: TownThings.Leaf = null
+			for l: TownThings.Layer in _land.things.layers.values():
+				for n in l.ids.size():
+					if int(l.rows[n * 14 + 1]) != kind or _land.things.fell.has(int(l.ids[n])):
+						continue
+					for x: TownThings.Leaf in _land.things._leaves(l, n):
+						var d := x.hinge.distance_to(player.position)
+						if d < best:
+							best = d
+							leaf = x
+			if leaf == null:
+				return "none"
+			var centre := leaf.pose() * leaf.box.get_center()
+			var off := leaf.pose().basis.z * 1.5
+			player.set_physics_process(true)
+			player.set_process(true)
+			player.place(Vector3(centre.x + off.x, _land.ground(centre.x + off.x, centre.z + off.z) + 0.3, centre.z + off.z), atan2(off.x, off.z))
+			player.pitch = -0.35
+			return str([leaf.id, leaf.wicket, _land.things.is_open(leaf), centre])
 		"blast":      # where the eye looks
 			var from := player.camera.global_position
 			var hit := _world.ray(from, from - player.camera.global_basis.z * 60.0, 0xffffffff)
