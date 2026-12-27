@@ -135,7 +135,6 @@ func setup(world: World) -> void:
 		add_child(light)
 		_lamp_lights.append(light)
 	_live = true
-	world.built.connect(_warm)
 	if OS.has_feature("web") and String(JavaScriptBridge.eval("location.search")).contains("debug"):
 		var tour := TownTour.new(self, world)
 		var net := world.module(&"net")
@@ -148,7 +147,7 @@ func setup(world: World) -> void:
 
 ## The browser compiles the shaders now, not in the street when the first lamp with a shadow is near: a grain with each material
 ## before the eye, as a mesh and as an instance (these are two programs).
-func _warm() -> void:
+func warm_up() -> void:
 	var camera := _world.player.camera
 	var at := camera.global_position - camera.global_basis.z
 	var lamp := OmniLight3D.new()
@@ -160,7 +159,13 @@ func _warm() -> void:
 	var grain := QuadMesh.new()
 	grain.size = Vector2.ONE * 0.001
 	var nodes: Array[Node3D] = [lamp]
+	var instanced := {}                       # the layers of the parts: only these are drawn as instances
+	for list: Array in _parts.values():
+		for part: Array in list:
+			instanced[part[0]] = true
 	for material: ShaderMaterial in materials.samples.values() + [_falls.material]:
+		var layer := StringName(material.resource_name.trim_prefix("town_"))
+		var in_room := material.shader.code.contains("#define ROOM_OF_INSTANCE\n")
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = grain
 		var multi := MultiMeshInstance3D.new()
@@ -171,14 +176,22 @@ func _warm() -> void:
 		multi.multimesh.instance_count = 1
 		multi.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
 		multi.multimesh.set_instance_color(0, Color.WHITE)
-		for node: GeometryInstance3D in [mesh, multi]:
+		var kinds: Array[GeometryInstance3D] = [mesh]
+		if in_room:
+			kinds = [multi]
+			mesh.free()
+		elif layer in instanced or material == _falls.material:
+			kinds.append(multi)
+		else:
+			multi.free()
+		for node in kinds:
+			node.layers = TownMaterials.seen(layer)
 			node.material_override = material
 			node.extra_cull_margin = 100.0
 			add_child(node)
 			node.global_position = at
 			nodes.append(node)
-	for i in 3:
-		await get_tree().process_frame
+	await Shaders.settle(get_tree())
 	for node in nodes:
 		node.queue_free()
 
@@ -244,6 +257,7 @@ func _make_far(pack: Pack) -> void:
 			var node := MeshInstance3D.new()
 			node.mesh = TownTile.surface(pack, s)
 			node.material_override = materials.made[StringName(s.layer)]
+			node.layers = TownMaterials.seen(StringName(s.layer))
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visible = not tiles.has(t.key)
 			add_child(node)

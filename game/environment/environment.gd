@@ -137,12 +137,12 @@ func setup(world: World) -> void:
 		_dress_site()
 	refresh(0.0)
 	set_graphics(graphics)
-	world.built.connect(warm_up)
 
 
 ## The browser compiles a shader when something is drawn with it for the first time, and again for each kind of light on it: the
 ## picture stood still for seconds at the first lamp of the evening. So one mesh of each shader is drawn now, with a lamp.
 func warm_up() -> void:
+	Shaders.view = view
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var lamp := OmniLight3D.new()
 	lamp.shadow_enabled = true
@@ -192,13 +192,9 @@ func warm_up() -> void:
 		add_child(probes[i])
 		if i % 4 == 0:                         # some in each frame: the page has to answer
 			await get_tree().process_frame
-	for i in 3:
-		await get_tree().process_frame
+	await Shaders.settle(get_tree())
 	for probe in probes:
 		probe.queue_free()
-	var destruction := _world.module(&"destruction")
-	if destruction:
-		destruction.warm([destruction._soil_material])
 
 
 # ---------------------------------------------------------------- the clock and the weather

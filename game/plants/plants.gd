@@ -31,9 +31,12 @@ func setup(world: World) -> void:
 		add_child(part)
 	await trees.setup(world, pack)
 	falls.setup(world, trees)
+	await get_tree().process_frame      # the loading page moves between the long steps
 	grass.setup(world, pack)
+	await get_tree().process_frame
 	reeds.setup(pack)
 	_dress_pond()
+	await get_tree().process_frame
 	_furnish(pack)
 	if world.player:
 		world.player.collision_mask |= Trees.LAYER_TRUNKS
