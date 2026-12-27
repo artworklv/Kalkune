@@ -93,6 +93,7 @@ var _eye := Vector3.INF
 var _way := Vector3.ZERO
 var _field := 0.0
 var _sight := 0.0
+var _vehicle := Vector2.ZERO              # the height and the distance in the view of the vehicle that the camera looks at, 0 = none
 var _wait := 0.0
 var _dug := true
 var _bodies: Dictionary[Plant, StaticBody3D] = {}
@@ -142,6 +143,7 @@ func setup(world: World, pack: Pack) -> void:
 		wood.set_shader_parameter("bark", maps.k16_tree_bark)
 		wood.set_shader_parameter("bark_n", maps.k16_tree_bark_n)
 		wood.set_shader_parameter("kind", i)
+		wood.set_shader_parameter("trunk", k.trunk)
 		wood.set_shader_parameter("tint", Vector3(k.tint[0], k.tint[1], k.tint[2]))
 		_materials.append_array([leaves, wood])
 		var levels: Array[MultiMesh] = []
@@ -386,6 +388,17 @@ func set_sight(field: float) -> void:
 	_sight = tan(1.1 * field) if field > 0.0 else 0.0
 
 
+## The camera looks at the own vehicle from outside: the crowns before it open. `middle` = its height and its distance in the view.
+func set_vehicle(middle: Vector2) -> void:
+	if middle.distance_squared_to(_vehicle) > 1e-4 or (middle.y > 0.0) != (_vehicle.y > 0.0):
+		_vehicle = middle
+		_tell_view()
+
+
+func _tell_view() -> void:
+	RenderingServer.global_shader_parameter_set("plant_view", Vector4(_sight, 0.0 if volume else 1.0, _vehicle.x, _vehicle.y))
+
+
 func set_ao(on: bool) -> void:
 	_far.set_shader_parameter("lift", LIFT.y if on else 1.0)
 	for m in _materials:
@@ -417,7 +430,7 @@ func _process(delta: float) -> void:
 	_eye = eye
 	_way = way
 	_field = camera.fov + _sight
-	RenderingServer.global_shader_parameter_set("plant_view", Vector4(_sight, 0.0 if volume else 1.0, 0, 0))
+	_tell_view()
 	_place(eye, way, camera)
 
 

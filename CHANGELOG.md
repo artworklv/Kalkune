@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- The camera behind a car does not go through a window into a room any more; leaves and needles right before the eye fade, a crown before your car opens, and the inside of a spruce is not black in rain and at dusk. [Details](changelog/2026-12-27-camera-crowns.md)
 - A thing whose shader is not ready is missing for some frames, and is never a flat black shape. [Details](changelog/2026-12-27-late-programs.md)
 - Faults of the picture are gone: wires as rows of dots, dark triangles at level crossings, bright lines on the walls behind shut doors, black noise on doors in the light of the torch, stars through rain clouds, a flat moon. [Details](changelog/2026-12-27-artefacts-places.md)
 - The world does not turn black at dusk any more, first of all the grass and the hands; the minimap has no white squares; the lawn does not jump while you drive, and no grass stands in the air under a spectator. [Details](changelog/2026-12-27-artefacts-motion.md)
