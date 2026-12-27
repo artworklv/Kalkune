@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- The stairs of house 14 lead into its 3 basements: before, the way ended behind the rail. The houses, yards and roads of the site were looked at beside the old game by day and at night. [Details](changelog/2026-12-27-places.md)
 - The road is not safe and you are not alone: ambushes in the fog, people who call for help on the radio and shoot beside you, a horde that comes to any place, journeys to find somebody's relatives, four old people to play. New keys: F uses, Q and E look round a corner, X fires the radio charges; your own changed keys stay. [Details](changelog/2026-12-27-protocol-17.md)
 - The guns and the arms are no longer almost black in a lit room; no thumb stands in the sight of the SVD; the night sight works by day. Bullets fell fences, wickets and trees also when you play alone, and the others see your new gun at once. The first scorch mark and the first crater no longer stop the game. [Details](changelog/2026-12-27-guns-on-main.md)
 - The page joins the server only when it draws in time, a worker keeps the link alive while the page stands still, and a link that breaks in the first 20 s comes back by itself: a first visit does not end in the menu any more. [Details](changelog/2026-12-27-link.md)

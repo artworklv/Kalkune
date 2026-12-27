@@ -8,8 +8,8 @@ number, as in the source.
 | --- | --- | --- | --- |
 | 1 | The house plan and the textures must agree with `Kalkuni16_plans.pdf`. Where the owner gives a different fact … | open | |
 | 2 | The street doors: each entrance has 2 doors under the canopy. Walk to the house from the street. The left … | part | The right door leads up: changelog/2026-12-26-site.md. The left door is not walked yet. |
-| 2a | The entrance looks like the owner's photo. Use photo-like textures. The photo shows these parts: | open | |
-| 2b | The windows and the balconies look like the owner's photos (`window_unit`, `build_balcony`, `flower_box`): | open | |
+| 2a | The entrance looks like the owner's photo. Use photo-like textures. The photo shows these parts: | done | The entrance from 5 places by day and at night, beside the old game: changelog/2026-12-27-places.md |
+| 2b | The windows and the balconies look like the owner's photos (`window_unit`, `build_balcony`, `flower_box`): | done | Front, rear, the two kinds of balcony and window beside the old game: changelog/2026-12-27-places.md |
 | 3 | The flats: stand on the landing and look at the door straight ahead. The flat on the right has 2 rooms. The … | open | |
 | 4 | The 3-room flat follows the owner's sketch (`THREE_ROOM`). The toilet and the shower are on the left of the … | open | |
 | 5 | The 2-room flat follows owner plan "2А". The 1-room flat follows owner plan "1" (`WEST_FLATS`). The owner … | open | |
@@ -22,7 +22,7 @@ number, as in the source.
 | 12 | C4 has a timer and a radio detonator. The C4 and the detonator use a real model or a realistic generated … | done | Radio, timers of 5 to 30 s, defusing, the model of the old game: changelog/2026-12-26-weapons.md. |
 | 13 | There are no cheats (owner instruction of 2026-12-21). The reserve ammo has no end, but a magazine has a … | done | Magazines with a limit, reload, keys 1 to 5, the wheel; the debug commands work on a local server only: changelog/2026-12-26-weapons.md. |
 | 14 | A player starts in the yard round the house, not in the house. | open | |
-| 15 | House 18 stands next to house 16, at the place that the geo data give. The owner's package `data/k18/` (start … | open | |
+| 15 | House 18 stands next to house 16, at the place that the geo data give. The owner's package `data/k18/` (start … | done | Street side, loggia side, wing B5 and the place beside house 16, beside the old game: changelog/2026-12-27-places.md |
 | 16 | House 18, entrances: each of the 5 blocks has 2 doors. From the street, the left door opens to the stairs … | open | |
 | 17 | House 18, flats (`data/k18/AGENT.md`, section 5, "USER_312"): stand on a landing and look into the house. The … | open | |
 | 18 | The shooting is realistic, for all players: recoil moves the aim, the stance and the movement change the … | done | Recoil, spread by stance and movement, sway, breath, bullets with gravity and drag, the PSO-1 as a picture in the picture; the numbers against the old code: test_weapons.gd, changelog/2026-12-26-weapons.md. |
@@ -35,24 +35,24 @@ number, as in the source.
 | 25 | At night the light in the windows goes on by itself. | done | Test with 12 hours against the old code: test_lamps.gd, changelog/2026-12-26-environment.md |
 | 26 | A shot at a lamp breaks it: its light goes off. | done | A bullet breaks the lamp of a flat and the chandelier of a detailed house, the room gets dark: changelog/2026-12-27-guns-on-main.md. test_lamps.gd. |
 | 27 | A shot gives light. The bazooka gives light 3 times: the flash of the launch, the light of the rocket in … | done | The light of a shot in a flat, the 3 lights of the rocket and the shaped charge: changelog/2026-12-26-weapons.md; the lamps on the own arms and guns beside the old game: changelog/2026-12-27-guns-on-main.md. |
-| 28 | House 20 (Kalkūnes iela 20) stands on the site, at the place that the geo data and the satellite image give. … | open | |
-| 29 | The roads of the site go as the geo data and the satellite image show them. | open | |
-| 30 | The ground of the site has its real relief, and each house stands at its real height on it (section 2d). | open | |
+| 28 | House 20 (Kalkūnes iela 20) stands on the site, at the place that the geo data and the satellite image give. … | done | Front, entrance, from above, at night, and a lit flat beside the old game: changelog/2026-12-27-places.md |
+| 29 | The roads of the site go as the geo data and the satellite image show them. | done | The roads from above, 4 views beside the old game: changelog/2026-12-27-places.md |
+| 30 | The ground of the site has its real relief, and each house stands at its real height on it (section 2d). | done | 4 long views over the relief beside the old game: changelog/2026-12-27-places.md |
 | 31 | Houses 18 and 20 break as house 16: wall holes, craters (section 2e). | done | changelog/2026-12-26-holes.md: both houses in the web build, 6000 points of each house as in the old game. |
-| 32 | Houses 18 and 20 have lamps, wall switches and panels as house 16 (section 2e). | part | Lamps, switches and panels of houses 18 and 20: test_lamps.gd counts and lights them (changelog/2026-12-26-environment.md). Not looked at in the web build. |
+| 32 | Houses 18 and 20 have lamps, wall switches and panels as house 16 (section 2e). | done | Lamps on in the flats of houses 20 and 18, panel and bulb on the landings, beside the old game: changelog/2026-12-27-places.md |
 | 33 | Each window of a room and of a kitchen has Soviet-style curtains. A player aims at a curtain and presses E to … | done | 1090 curtains, key E in the web build: changelog/2026-12-26-environment.md |
 | 34 | House 14 (Kalkūnes iela 14) stands on the site, at the place of the house with this address. The owner's … | open | |
-| 34a | House 14 looks like the street photos (Google Street View, April 2024 and June 2026; owner instruction of … | open | |
+| 34a | House 14 looks like the street photos (Google Street View, April 2024 and June 2026; owner instruction of … | done | Tower with 2 doors, yard side, both brick ends, beside the old game: changelog/2026-12-27-places.md |
 | 35 | The flats of house 14 are exactly the flats of the plans of `Kalkunes14_Plans.pdf` (sheets 03–09; … | open | |
-| 36 | The road next to house 14 goes on as the map shows it. The place where the road meets the house is level, as … | open | |
+| 36 | The road next to house 14 goes on as the map shows it. The place where the road meets the house is level, as … | done | The road beside the house and the junction behind it, beside the old game: changelog/2026-12-27-places.md |
 | 37 | House 14 has lamps, curtains and destruction in its flats, as the other houses (sections 2e and 2f). | part | Destruction: changelog/2026-12-26-holes.md. Lamps and curtains: test_lamps.gd; not looked at in the web build. |
-| 38 | The water tower of Randene (the owner's package `data/randene/`, real place 55.847499, 26.481990) stands on … | open | |
-| 39 | The road to the water tower goes from the existing roads as the map shows it. It is a dirt road with a dirt … | open | |
+| 38 | The water tower of Randene (the owner's package `data/randene/`, real place 55.847499, 26.481990) stands on … | done | The tower from the track and from above, beside the old game: changelog/2026-12-27-places.md |
+| 39 | The road to the water tower goes from the existing roads as the map shows it. It is a dirt road with a dirt … | done | The dirt track to the gate beside the old game: changelog/2026-12-27-places.md |
 | 40 | The water tower can be destroyed (holes). It has a vertical ladder inside. | part | Holes in the web build: changelog/2026-12-26-holes.md. The ladder past a hole is proven only by test_destruction.gd, not yet in the web build. |
-| 41 | A mobile mast stands on the top of the water tower, as on the owner's photo (`blender/ref/randene/mast.png`). … | part | The red light of the mast is on from dusk to dawn: changelog/2026-12-26-environment.md. The mast is part of the site model. |
+| 41 | A mobile mast stands on the top of the water tower, as on the owner's photo (`blender/ref/randene/mast.png`). … | done | The mast by day, its red light at night beside the old game: changelog/2026-12-27-places.md |
 | 42 | At the foot of the water tower stands a booth as on the owner's photo … | open | |
-| 43 | House 22 (Kalkūnes iela 22, real place 55.847010, 26.484361) is made from the owner's package `data/k22/` … | open | |
-| 44 | The roads to house 22 go from the existing roads as the map shows them. They are dirt roads with a dirt … | open | |
+| 43 | House 22 (Kalkūnes iela 22, real place 55.847010, 26.484361) is made from the owner's package `data/k22/` … | done | Both wings, the court and the passage beside the old game: changelog/2026-12-27-places.md |
+| 44 | The roads to house 22 go from the existing roads as the map shows them. They are dirt roads with a dirt … | done | The dirt roads beside the old game: changelog/2026-12-27-places.md |
 | 45 | House 22 can be destroyed (holes). Its textures are optimized. | done | changelog/2026-12-26-holes.md: a hole in the web build, 6000 points as in the old game. |
 | 46 | The yard of house 16 has a pond with willows round it, as on the owner's photo … | done | Pond, duckweed, the willows with swaying boughs, wading depth: changelog/2026-12-26-environment.md |
 | 47 | In houses 16 and 20 the ladder to the attic hatch stands at the rail of the 5th floor landing, not in the … | part | Ladder and hatch of house 16, section A: test_site.gd. The other houses are not walked yet. |

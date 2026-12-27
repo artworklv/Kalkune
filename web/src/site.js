@@ -3,6 +3,7 @@
 // meshes too: each vertex has the number of its door and of its pane, and the shader turns or hides it
 // (game/world/site.gdshader). The numbers are those of the server: the order of the houses, then `n` of the build.
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { openBasements } from './basement14.js';
 import { createPack } from './pack.js';
 import { IDENTITY, matrixOf, multiply, place, readFlat, turn } from './readFlat.js';
 import { CLASSES, surfaceOf } from './surfaces.js';
@@ -159,6 +160,7 @@ function texturesOf(data, wanted) {
  */
 export async function buildSite(site, quarter, meta, kv, roads = null, keep = null, town = null) {
   const houses = createHouses(meta, kv), pack = createPack(), files = [await readFlat(site), await readFlat(quarter)];
+  openBasements(files[0], meta.k14);
   const laid = roads ? await laySiteRoads(files[0], roads) : { solids: [], meshes: [] };
   // the materials: one of kvartal.glb with a known name is that one
   const materials = [], images = [], byName = new Map(), indexOf = [];
