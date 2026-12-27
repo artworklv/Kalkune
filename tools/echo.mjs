@@ -83,5 +83,5 @@ export function lines(x, rate) {
 export function level(x) {
   let sum = 0;
   for (const v of x) sum += v * v;
-  return 10 * Math.log10(sum / x.length + 1e-12);
+  return 10 * Math.log10(sum / Math.max(1, x.length) + 1e-12);
 }

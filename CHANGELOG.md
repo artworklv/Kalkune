@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- The metal echo is gone: a street, a flat and a stair hall sound as in the three.js game, and you hear where a near sound comes from. Listen to the recordings. [Details](changelog/2026-12-27-sound-place.md)
 - The camera behind a car does not go through a window into a room any more; leaves and needles right before the eye fade, a crown before your car opens, and the inside of a spruce is not black in rain and at dusk. [Details](changelog/2026-12-27-camera-crowns.md)
 - The live page is measured: a first visit takes about 38 s, a return visit 29 s. The loading gives the page a frame more often. [Details](changelog/2026-12-27-live-times.md)
 - A puddle in the yard of the garages has no straight edges in rain and snow, and the step between two roofs is not a row of black dashes. [Details](changelog/2026-12-27-artefacts-puddles.md)

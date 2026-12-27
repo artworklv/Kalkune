@@ -1,19 +1,20 @@
 #!/usr/bin/env bun
 // Records what a player hears at the same places in this game and in the old one, and measures it: nobody has to trust an ear.
 //   hear.mjs --profile <dir of agent_queue.py> --out <dir> [--old <web/dist of the old game>] [--was <another web build>] [--now <web build>] [--only yard]
-// One game takes about 6 minutes; a run adds its games to heard.json in <dir>.
+// One game takes about 6 minutes; a run adds its games to heard.json in <dir>. --binary: another browser; --port: of the page.
 // A click is served in place of two sounds: its answer is the sound of the place. The sounds of the ambience are silent then.
 // For each place: the seconds for 60 dB by octaves, the level of the echo against the direct sound, the lines in the tail (echo.mjs), the
 // levels of real sounds. It also asks both games at the same points whether they are indoors.
+// --ambience: with all sounds, 20 s of each place without an event: the levels by octaves.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { bandDecay, level, lines } from './echo.mjs';
+import { bandDecay, level, lines, octave } from './echo.mjs';
 import { open, serve } from './page.mjs';
 import { NEW, OLD } from './places.mjs';
 
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string' }, old: { type: 'string' }, was: { type: 'string' }, now: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, points: { type: 'string', default: '3000' } } });
-const SILENT = /^(wind|shore|stream|traffic|car_pass|bird_|owl|dog_far|flat_|rain_loop|z_horde)/, CLICKS = /^(body_fall|rocket_glance)/;
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string' }, old: { type: 'string' }, was: { type: 'string' }, now: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, points: { type: 'string', default: '3000' }, binary: { type: 'string' }, port: { type: 'string', default: '0' }, ambience: { type: 'boolean' } } });
+const SILENT = /^(wind|shore|stream|traffic|car_pass|bird_|owl|dog_far|flat_|rain_loop|under_loop|z_horde)/, CLICKS = /^(body_fall|rocket_glance)/;
 const CLICK = 0.25, SECONDS = 3.4, BANDS = [250, 500, 1000, 2000, 4000];
 // the feet, yaw; `car` = in the seat of the driver; `dives` = the game takes the ears as under water; `late` = s after the first sound: the last single reflection is over
 const PLACES = {
@@ -21,7 +22,11 @@ const PLACES = {
   hall: { at: [8, 2.88, 4.2], yaw: 0, late: 0.05 }, flat: { at: [0.7, 0.03, 5], yaw: 3.6, late: 0.05 }, basement: { at: [8, -2.5, 4.2], yaw: 0, late: 0.05 },
   car: { at: [24, -0.93, -9], yaw: 0, late: 0.45, car: true }, water: { at: [24, -0.93, -9], yaw: Math.PI, late: 0.45, dives: true },
 };
-// [name, sound, [right, up, back] m from the ears or null = an own sound, volume]
+const AMBIENCE = {
+  'yard noon': [12, [24, -0.93, -9], Math.PI, 0], 'yard night': [23, [24, -0.93, -9], Math.PI, 0], 'park noon': [12, [44, -0.67, 36], 3.9, 0], 'hall evening': [20, [8, 2.88, 4.2], 0, 0],
+  'pond noon': [12, [29.5, -1.37, -17], 0, 0], 'street noon': [12, [-1993.5, -20, -1019], 0.785, 0],
+};
+// [name, sound, [right, up, back] m from the ears or null = an own sound]
 const EVENTS = [['click own', 'body_fall', null], ['click 5 m', 'rocket_glance', [0, 0, -5]], ['click 30 m', 'rocket_glance', [0, 3, -30]], ['click 100 m', 'rocket_glance', [0, 30, -95]],
   ['shot', 'ak', null], ['shot 40 m', 'ak_mid', [28, 4, -28]], ['step', 'step_concrete', null], ['door', 'door_open', [2, 0, -3]], ['voice', 'call_shout_m', [-6, 0, -8]], ['car', 'car_idle', [3, -1, -5]]];
 
@@ -69,6 +74,7 @@ const other = (name) => SILENT.test(name) ? silence : CLICKS.test(name) ? click 
 
 /** The page with other sounds: files of the old game, a pack more in the new one. Each take is the first one. */
 async function withClicks(root) {
+  if (o.ambience) return serve(root, { port: +o.port });
   const inner = serve(root), at = `http://127.0.0.1:${inner.port}`, get = async (p) => fetch(at + p), packs = await get('/models/sfx/packs.json');
   const list = packs.ok ? await packs.json() : null, first = (name) => name.replace(/_\d+\.ogg$/, '_1.ogg');
   if (list) {
@@ -79,7 +85,7 @@ async function withClicks(root) {
     list.files = files;
   }
   const server = Bun.serve({
-    port: 0, hostname: '127.0.0.1', idleTimeout: 120,
+    port: +o.port, hostname: '127.0.0.1', idleTimeout: 120,
     fetch(req) {
       const path = decodeURIComponent(new URL(req.url).pathname), name = path.split('/').pop();
       if (list && name === 'packs.json') return Response.json(list);
@@ -103,9 +109,10 @@ const port = {
   },
   async leave(p) { await gd(p, 'module("vehicles").seats.leave()'); },
   ears: async (p) => JSON.parse((await gd(p, 'module("audio").ears()')).replace('(', '[').replace(')', ']')),
-  place: (p) => gd(p, 'module("audio").place + (" water" if module("audio").submerged else "")'),
+  place: async (p) => await gd(p, 'module("audio").place') + (await gd(p, 'module("audio").submerged') === 'true' ? ' water' : ''),
   play: (p, title, at) => gd(p, title === 'car_idle' ? `module("audio").loop("${title}", Vector3(${at}))` : `module("audio").play("${title}", ${at ? `Vector3(${at})` : 'null'})`),
-  hush: (p) => p.eval(`kalkune.audio ? kalkune.audio.hush?.() : k16('module("audio")._voices[-1].stop()')`),
+  // a build before kalkune.audio had the voices in the game
+  hush: (p) => p.eval(`if (kalkune.audio) kalkune.audio.hush(); else for (let i = +k16('module("audio")._voices.size()') - 1; i >= 0; i--) if (k16('module("audio")._voices[' + i + '].title') === 'car_idle') k16('module("audio")._voices[' + i + '].stop()'); 0`),
   indoors: (p, points) => p.eval(`${JSON.stringify(points)}.map((q) => k16('module("audio").indoors(Vector3(' + q + '))') === 'true')`),
 };
 const before = {
@@ -140,7 +147,7 @@ const random = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) /
 const near = (x, z, y0, y1, n) => Array.from({ length: n }, () => [x + 200 * (random() - 0.5), y0 + (y1 - y0) * random(), z + 200 * (random() - 0.5)].map((v) => +v.toFixed(2)));
 const points = { site: near(40, 0, -3, 17, +o.points), street: near(-1993, -1019, -21, -10, +o.points) }, file = Bun.file(join(o.out, 'heard.json')), { all, answers } = await file.exists() ? await file.json() : { all: {}, answers: {} };
 for (const [name, game, root] of [...(o.old ? [['old', before, o.old]] : []), ...(o.was ? [['was', port, o.was]] : []), ...(o.now ? [['now', port, o.now]] : [])]) {
-  const server = await withClicks(root), page = await open('about:blank', { profile: o.profile });
+  const server = await withClicks(root), page = await open('about:blank', { profile: o.profile, ...(o.binary && { binary: o.binary }) });
   try {
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: TAP });
     await page.send('Page.navigate', { url: game.url(server.port) });
@@ -148,7 +155,21 @@ for (const [name, game, root] of [...(o.old ? [['old', before, o.old]] : []), ..
     await page.key('KeyT', true);
     await page.key('KeyT', false);
     await game.late(page);
-    for (const [where, w] of Object.entries(PLACES)) {
+    /** Both sides of what the page played since TAP.start(): the loudest of its outputs. */
+    const heard = async () => (await page.eval('TAP.stop()')).map(([rate, text]) => {
+      const b = Buffer.from(text, 'base64'), f = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+      return [rate, [0, 1].map((k) => Float32Array.from({ length: f.length / 2 }, (_, i) => f[2 * i + k]))];
+    }).sort((a, b) => level(b[1][0]) - level(a[1][0]))[0];
+    if (o.ambience) for (const [where, how] of Object.entries(AMBIENCE)) {
+      await (game === port ? NEW : OLD).go(page, how);
+      await Bun.sleep(where === 'yard noon' ? 40000 : 15000);      // the voices glide, the wind changes slowly
+      await page.eval('TAP.start()');
+      await Bun.sleep(20000);
+      const [rate, sides] = await heard();
+      (all[where] ??= {})[name] = { ambience: [level(sides[0]), level(sides[1]), ...[125, ...BANDS].map((hz) => level(octave(sides[0], rate, hz)))] };
+      await Bun.write(join(o.out, `${where.replaceAll(' ', '-')}-${name}.wav`), wav(rate, sides));
+    }
+    else for (const [where, w] of Object.entries(PLACES)) {
       if (o.only.length && !o.only.includes(where)) continue;
       await game.go(page, w);
       await Bun.sleep(w.at[0] < -500 ? 12000 : 3000);
@@ -161,24 +182,23 @@ for (const [name, game, root] of [...(o.old ? [['old', before, o.old]] : []), ..
         await game.play(page, title, at);
         await Bun.sleep(event === 'car' ? 1500 : SECONDS * 1000);
         if (event === 'car') { await game.hush(page); await Bun.sleep(SECONDS * 1000 - 1500); }
-        const heard = (await page.eval('TAP.stop()')).map(([rate, text]) => {
-          const b = Buffer.from(text, 'base64'), f = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
-          return [rate, [0, 1].map((k) => Float32Array.from({ length: f.length / 2 }, (_, i) => f[2 * i + k]))];
-        }).sort((a, b) => level(b[1][0]) - level(a[1][0]))[0];
-        row[event] = measure(heard[0], heard[1], w.late, event.startsWith('click'));
-        await Bun.write(join(o.out, `${where}-${event.replaceAll(' ', '-')}-${name}.wav`), wav(heard[0], heard[1]));
+        const [rate, sides] = await heard();
+        row[event] = measure(rate, sides, w.late, event.startsWith('click'));
+        await Bun.write(join(o.out, `${where}-${event.replaceAll(' ', '-')}-${name}.wav`), wav(rate, sides));
       }
       if (w.car) await game.leave(page);
       console.log(name, where, place, ears.map((v) => +v.toFixed(2)).join(' '));
     }
-    for (const [kind, text] of page.log) if (['error', 'exception'].includes(kind)) console.log(name, kind, text.slice(0, 300));
+    for (const [kind, text] of page.log) if (['error', 'exception'].includes(kind) && !/ASTC|_get_gl_image/.test(text)) console.log(name, kind, text.slice(0, 300));
   } finally { page.close(); server.stop(); await Bun.sleep(1500); }
 }
 await Bun.write(file, JSON.stringify({ all, answers }));
 const f = (v) => v === undefined || v === null || Number.isNaN(v) ? '-' : v.toFixed(v < 10 && v > -10 ? 2 : 1);
 for (const [where, games] of Object.entries(all)) {
+  for (const [name, row] of Object.entries(games)) if (row.ambience) console.log(where.padEnd(13), name.padEnd(4), 'left, right, octaves from 125 Hz:', row.ambience.map(f).join(' '));
   for (const [event] of EVENTS) for (const [name, row] of Object.entries(games)) {
     const m = row[event];
+    if (!m) continue;
     console.log(where.padEnd(9), event.padEnd(11), name, m.silent ? 'silent' : `level ${f(m.level)} peak ${f(m.peak)}${m.rt60 ? `  wet ${f(m.wet)}  rt60 ${m.rt60.map(f).join(' ')}  lines ${f(m.lines)}` : ''}`);
   }
 }
