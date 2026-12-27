@@ -18,6 +18,7 @@ const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: {
 const games = [...(o.live || !(o['live-old'] || o['only-old']) ? [['new', NEW, o.live ?? o.root]] : []), ...(o['live-old'] || o.old ? [['old', OLD, o['live-old'] ?? o.old]] : [])], times = {};
 if (o.shots) mkdirSync(o.shots, { recursive: true });
 let bad = 0;
+const BUSY = 6;      // load average: the browser alone makes 3 to 5
 const NO_SOCKET = `window.HELD = []; window.WebSocket = class {
   static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
   readyState = 0;
@@ -32,23 +33,35 @@ function network(list) {
   const faults = list.filter((r) => r.status >= 400).length, big = own.toSorted((a, b) => b.end - b.begin - a.end + a.begin).slice(0, 3).map((r) => `${r.url.split('/').pop()} ${(r.end - r.begin).toFixed(1)} s`);
   return `[${own.length} requests, ${most} at once, ${(own.reduce((n, r) => n + r.bytes, 0) / 1e6).toFixed(0)} MB, ${busy.toFixed(1)} s busy, ${list.length - own.length} cached or open, ${faults} faults; ${big.join(', ')}]`;
 }
+// the frames of the loading, and when the game said that a module is ready
+const FRAMES = `window.LONG = []; window.SAID = []; { let was = performance.now(); const f = () => { const now = performance.now(); if (now - was > 500) LONG.push([was, now - was]); was = now; requestAnimationFrame(f); }; requestAnimationFrame(f);
+  const log = console.log; console.log = (...a) => { SAID.push([performance.now(), String(a[0])]); log(...a); }; }`;
+/** Each frame over 0.5 s with the module that worked in it: the first one that is ready after the frame began. */
+const longest = async (page) => {
+  const { long, said } = await page.eval('({ long: LONG, said: SAID })'), ready = said.filter(([, t]) => /^\w+: \d+ ms$/.test(t));
+  return long.map(([at, ms]) => { const next = ready.find(([t]) => t > at)?.[1].split(':')[0]; return `${(at / 1000).toFixed(1)} s ${next === 'menu' ? 'first picture' : next ?? 'game'} ${(ms / 1000).toFixed(2)}`; });
+};
 for (let round = 1; round <= +o.rounds; round++) {
   for (const [name, game, root] of games) {
     const profile = join(o.profile, `visit-${name}`), far = root.startsWith('http'), server = far ? null : serve(root, { headers: { 'cache-control': 'max-age=3600' } });
     rmSync(profile, { recursive: true, force: true });
     for (const visit of ['first', 'return']) {
+      // another program on all cores doubled the times once: wait for a quiet machine, and a visit under load gives no number
+      for (let i = 0; i < 40 && loadavg()[0] > BUSY; i++) await Bun.sleep(5000);
       const page = await open('about:blank', { profile, env: { __GL_SHADER_DISK_CACHE: '0' }, network: true }), began = Date.now(), shot = async (n) => { if (o.shots) await page.shot(join(o.shots, `${name}-${visit}-${round}-${n}.png`)); };
       const load0 = loadavg()[0].toFixed(1);
       try {
         // the old game opens its socket in the page. Before its first script the page gets one that never leaves the computer.
         if (name === 'old') await page.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_SOCKET });
+        await page.send('Page.addScriptToEvaluateOnNewDocument', { source: FRAMES });
         await page.send('Page.navigate', { url: far ? root + new URL(game.url(0)).search : game.url(server.port) });
         await page.until(() => (game.open ?? game.ready)(page), 600000);
         const time = (Date.now() - began) / 1000, traffic = network(page.net()), at = await fields(page);
         await shot('ready');
         await Bun.sleep(3000);
-        const d = apart(at, await fields(page));
+        const d = apart(at, await fields(page)), frames = await longest(page);
         if (d > 12) throw new Error(`${name} ${visit}: NO NUMBER, 3 s after "ready" the picture is another one (${d.toFixed(1)} apart)`);
+        if (loadavg()[0] > 1.6 * BUSY) throw new Error(`${name} ${visit}: NO NUMBER, the load of the machine is ${loadavg()[0].toFixed(1)}`);
         await game.go(page, PLACES['yard noon']);
         for (let tries = 5; ; tries--) {
           await Bun.sleep(3500);
@@ -58,7 +71,7 @@ for (let round = 1; round <= +o.rounds; round++) {
         const asked = page.sockets(), wrong = asked.filter((u) => name === 'old' || new URL(u).hostname !== '127.0.0.1');
         if (wrong.length) { console.log(`STOP: ${name} asked for a socket: ${wrong}`); process.exit(2); }
         ((times[name] ??= {})[visit] ??= []).push(time);
-        console.log(name, visit, round, time.toFixed(1), 's, load', load0, traffic, `sockets ${asked.length}${name === 'old' ? `, held back ${await page.eval('JSON.stringify(window.HELD ?? "no stub")')}` : ''}`, page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '', o.log ? page.log.filter(([, t]) => /: \d+ ms|ready in/.test(t)).map(([, t]) => t.slice(0, 60)).join(' | ') : '');
+        console.log(name, visit, round, time.toFixed(1), 's, load', load0, traffic, `sockets ${asked.length}${name === 'old' ? `, held back ${await page.eval('JSON.stringify(window.HELD ?? "no stub")')}` : ''}`, page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '', o.log ? `frames over 0.5 s: ${frames.join(', ')}` : '', o.log ? page.log.filter(([, t]) => /: \d+ ms|ready in/.test(t)).map(([, t]) => t.slice(0, 60)).join(' | ') : '');
       } catch (e) { bad++; console.log(e.message); } finally { await page.quit(); }
     }
     server?.stop(true);
