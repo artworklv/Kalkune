@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-28
+
+- Old asphalt shows its patches, cracks and tar seams, gravel and earth roads their loose stones, as in the old game. It rains in the court of the kindergarten. [Details](changelog/2026-12-28-old-asphalt.md)
+
 ## 2026-12-27
 
 - For the makers of the models: `tools/walk.mjs` plays a block of houses or a junction without a window and tells what stops a player: a closed yard, a hole in the ground, a door that does not open, a room that nobody can enter. [Details](changelog/2026-12-27-walk.md)

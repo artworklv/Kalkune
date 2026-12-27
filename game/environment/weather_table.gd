@@ -5,7 +5,8 @@ extends RefCounted
 
 const INSIDE := 0.35
 
-## name: [macro tone, wet, puddles, leaves, lawn, small puddles, vertex colour is paint, dust]
+## name: [macro tone, wet, puddles, leaves, lawn, small puddles, vertex colour is paint, dust], and for a ground of the territory
+## also [old asphalt (blue of the vertex colour below red = its wear), loose stones] (paving.gdshaderinc)
 const ROWS: Dictionary[String, Array] = {
 	"stone": [0.16, 1, 0, 0, 0, 0, 0, 0],
 	"plinth": [0.16, 1, 0, 0, 0, 0, 0, 0],
@@ -100,6 +101,8 @@ const ROWS: Dictionary[String, Array] = {
 	"kv_plaster_green": [0.16, 0.7, 0, 0, 0, 0, 0, 0],
 	"kv_plaster_hut": [0.16, 0.7, 0, 0, 0, 0, 0, 0],
 	"kv_brick_white": [0.16, 0, 0, 0, 0, 0, 0, 0],
+	"kv_brick_rose": [0.16, 0, 0, 0, 0, 0, 0, 0],
+	"kv_brick_redpaint": [0.12, 0, 0, 0, 0, 0, 0, 0],
 	"kv_brick_red": [0.16, 0, 0, 0, 0, 0, 0, 0],
 	"kv_brick_chimney": [0.16, 0.7, 0, 0, 0, 0, 0, 0],
 	"kv_boulder": [0.16, 0.8, 0, 0.15, 0, 0, 0, 0],
@@ -194,15 +197,15 @@ const ROWS: Dictionary[String, Array] = {
 	"dt_rd_asphalt_old": [0.2, 1, 1, 0.3, 0, 1, 1, 0],
 	"dt_rd_concrete_slab": [0.2, 1, 1, 0.3, 0, 1, 1, 1],
 	"dt_rd_sett": [0.2, 1, 0.35, 0.3, 0, 1, 1, 1],
-	"dt_rd_gravel": [0.2, 0.7, 0.55, 0.4, 0, 1, 1, 0],
-	"dt_rd_dirt": [0.2, 0.55, 0.65, 0.4, 0, 1, 1, 0],
+	"dt_rd_gravel": [0.2, 0.7, 0.55, 0.4, 0, 1, 1, 0, 0, 1],
+	"dt_rd_dirt": [0.2, 0.55, 0.65, 0.4, 0, 1, 1, 0, 0, 0.55],
 	"dt_rd_mud": [0.2, 1, 1, 0.4, 0, 1, 1, 0],
 	"dt_rd_stubble": [0.2, 0.8, 0, 0.1, 0, 0, 1, 0],
 	"dt_rd_ploughed": [0.2, 0.8, 0, 0.1, 0, 0, 1, 0],
 	"dt_rd_winter": [0.2, 0.8, 0, 0.1, 0, 0, 1, 0],
 	"dt_st_shrub": [0, 0.6, 0, 0, 0, 0, 1, 0],
 	"dt_ex_props": [0, 0.7, 0, 0, 0, 0, 1, 0],
-	"dt_rd_tar": [0.24, 0.8, 0.9, 0.25, 0, 1, 1, 1],
+	"dt_rd_tar": [0.24, 0.8, 0.9, 0.25, 0, 1, 1, 1, 1, 0],
 	"dt_rd_paver": [0.16, 1, 0.35, 0.4, 0, 1, 1, 1],
 	"dt_rd_curb": [0.12, 1, 0, 0.2, 0, 0, 1, 0],
 	"dt_st_sign": [0, 0.5, 0, 0, 0, 0, 1, 0],
@@ -215,12 +218,12 @@ const ROWS: Dictionary[String, Array] = {
 const BUMP: Array[String] = ["plaster", "ceiling", "whitewash", "wallpaper", "wallpaper_hall", "kitchen_paint", "stairpaint", "tile_wall", "tile_floor", "kitchen_floor", "terrazzo", "linoleum", "parquet", "boards", "roof", "insulation"]
 
 
-## [wx_a, wx_b, wx_part] of the material `name`, with or without its `k16_`.
+## [wx_a, wx_b, wx_part, wx_pave] of the material `name`, with or without its `k16_`.
 static func row(name: String) -> Array:
 	var r: Array = ROWS.get(name.trim_prefix("k16_"), [])
 	if r.is_empty():
-		return [Vector4.ZERO, Vector4(0.0, 0.0, 1.0, 0.0), 1.0 if name.contains("glass") else INSIDE]      # the colour of a vertex is its paint
-	return [Vector4(r[0], r[1], r[2], r[3]), Vector4(r[4], r[5], r[6], r[7]), 1.0]
+		return [Vector4.ZERO, Vector4(0.0, 0.0, 1.0, 0.0), 1.0 if name.contains("glass") else INSIDE, Vector2.ZERO]      # the colour of a vertex is its paint
+	return [Vector4(r[0], r[1], r[2], r[3]), Vector4(r[4], r[5], r[6], r[7]), 1.0, Vector2(r[8], r[9]) if r.size() > 8 else Vector2.ZERO]
 
 
 static func dress(material: ShaderMaterial, name: String) -> void:

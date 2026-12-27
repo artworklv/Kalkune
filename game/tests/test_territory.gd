@@ -145,6 +145,24 @@ func test_house_with_rooms_opens() -> bool:
 	return true
 
 
+func test_court_of_a_house_is_outside() -> bool:
+	# the kindergarten 7398: three wings with two floors and three low links round a court
+	var house := TownHouses.House.new()
+	house.rect = [524.832, -271.557, 1.3333, 36.85, 43.4]
+	house.roofs = [[538.234, -258.384, 1.3333, 17.55, 11.15, -3.527], [525.354, -281.257, 1.3333, 17.75, 11.25, -3.527], [506.896, -265.996, 1.3333, 17.6, 11.15, -3.527],
+		[536.939, -270.641, 1.3333, 5.635, 16.235, -6.357], [523.011, -271.579, 1.3333, 2.135, 11.25, -6.357], [512.559, -276.568, 1.3333, 5.585, 11.385, -6.357]]
+	for r: Array in house.roofs:
+		t.check(house.holds(r[0], r[1]), "the middle of a part is in the house: %s" % [r])
+	t.check(not house.holds(530.0, -268.0), "the court is not in the house")
+	var plain := TownHouses.House.new()
+	plain.roofs = [[600.0, -270.0, 0.0, 10.0, 6.0, 1.0]]
+	t.check(plain.holds(604.0, -268.0) and not plain.holds(604.0, -266.0), "a house with one roof is its rectangle")
+	var near := TownHouses.roofs_of([plain, house], Vector3(523, 0, -271))
+	t.check(near.size() == 7 and near[0] == house.roofs[4] and near[6] == plain.roofs[0], "the environment gets the nearest roofs first")
+	t.equal(TownHouses.roofs_of([plain], Vector3.ZERO), plain.roofs, "one roof for one house")
+	return true
+
+
 func test_switch_pane_and_lamp() -> bool:
 	await _start()
 	await _go(-2, -298)
