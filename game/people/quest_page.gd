@@ -165,6 +165,20 @@ func _on_text(text: String) -> void:
 
 # ---------------------------------------------------------------- the quests
 
+## The server writes `{use}` for the key that uses things: each player has his own.
+static func keyed(text: String) -> String:
+	return text.replace("{use}", Binds.action_label(&"use"))
+
+
+## The story of a journey: cream and slanted.
+static func _story(text: String) -> Label:
+	var n := PeopleUi.lines(text, 24, 409.0, Color("f0e4bd"), true)
+	var font := FontVariation.new()
+	font.base_font = Glyphs.font()
+	font.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.2, 1), Vector2.ZERO)
+	n.add_theme_font_override("font", font)
+	return n
+
 ## The card of a quest. `carries`: who has the load ("" = nobody).
 func draw_card(q: Quests.Quest, carries: String) -> void:
 	drop_card(q.id, false)
@@ -188,14 +202,18 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 		_clock_of[q.id] = time
 		head.add_child(time)
 		box.add_child(head)
-		box.add_child(PeopleUi.lines(str(s.get("text", "") if mine or not event else q.data.text), 24, 409.0, PeopleUi.TEXT, true))
+		if q.story > 0.0:
+			box.add_child(_story(keyed(str(q.data.text))))
+		box.add_child(PeopleUi.lines(keyed(str(s.get("text", "") if mine or not event else q.data.text)), 24, 409.0, PeopleUi.TEXT, true))
 		var more: Array[String] = []
+		if s.get("quiet", false):
+			more.append(I18n.text("quest.quiet"))
 		if int(s.get("need") if s.get("need") != null else 0) > 1:
 			more.append("%d / %d" % [int(s.have) if s.get("have") != null else 0, int(s.need)])
 		if carries:
 			more.append(carries)
 		if event and not mine:
-			more.append(I18n.text("quest.join", {"key": "J"}))
+			more.append(I18n.text("quest.join", {"key": Binds.action_label(&"take_part")}))
 		if more:
 			box.add_child(PeopleUi.lines(" · ".join(more), SMALL, 409.0, PeopleUi.TEXT, true))
 	var card := PeopleUi.panel(PeopleUi.plate(Color.TRANSPARENT, edge), box)
@@ -247,7 +265,7 @@ func show_line(who: String, text: String, radio: bool) -> void:
 	PeopleUi.empty(_say)
 	if radio:
 		_say.add_child(PeopleUi.icon("radio", 34, PeopleUi.CREAM))
-	var line := PeopleUi.lines("%s: %s" % [who, text], 27, 900.0, PeopleUi.TEXT, true)
+	var line := PeopleUi.lines("%s: %s" % [who, keyed(text)], 27, 900.0, PeopleUi.TEXT, true)
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_say.add_child(line)
 	_say_for = SAY + text.length() / 30.0

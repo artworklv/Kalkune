@@ -1,6 +1,6 @@
 class_name Bodies
 extends RefCounted
-## The two body files (chars_m.glb, chars_f.glb with their clips) and the 8 looks. web/src/body.js prepares them: a mesh
+## The two body files (chars_m.glb, chars_f.glb with their clips) and the 12 looks. web/src/body.js prepares them: a mesh
 ## of each look without the skin under the clothes, levels of detail, and the clips as key arrays.
 
 const LOWER := ["Root", "pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r"]
@@ -170,6 +170,8 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 	if hair:
 		out.render_priority = 1
 	out.set_shader_parameter("albedo_map", _shared(from.albedo_texture, state, pack))
+	var tint: Array = pbr.get("baseColorFactor", [1.0, 1.0, 1.0, 1.0])      # linear, as glTF has it: the grey hair of the old people
+	out.set_shader_parameter("tint", Vector3(tint[0], tint[1], tint[2]))
 	out.set_shader_parameter("rough", pbr.get("roughnessFactor", 1.0))
 	out.set_shader_parameter("metal", pbr.get("metallicFactor", 1.0))
 	if from.normal_texture:

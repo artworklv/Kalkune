@@ -292,6 +292,6 @@ func _draw_card() -> void:
 func _input(event: InputEvent) -> void:
 	if shop == null or not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event.physical_keycode == KEY_ESCAPE or event.is_action("use"):
+	if event.physical_keycode == KEY_ESCAPE or event.is_action(&"use"):
 		get_viewport().set_input_as_handled()
 		close()

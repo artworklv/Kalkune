@@ -17,6 +17,7 @@ global uniform vec4 env_state;            // seconds, rain 0..1, wet 0..1, night
 global uniform vec4 env_wind;             // direction x, z, strength
 global uniform sampler2D env_noise : repeat_enable, filter_linear_mipmap;     // the lawn, the leaves, the puddles (weatherNoise.js)
 
+#include "res://world/bank.gdshaderinc"
 #ifndef WX_FROM_VERTEX                    // else the shader has these numbers as varyings: many materials in one mesh
 uniform vec4 wx_a = vec4(0.0);            // macro tone, wet, puddles, leaves
 uniform vec4 wx_b = vec4(0.0);            // lawn, a road with small puddles, the vertex colour is paint, dust
@@ -66,12 +67,14 @@ vec3 env_ambient(vec3 n, float part) {
 	return sky * part + mix(env_hemi_down, env_hemi_up, 0.5 + 0.5 * n.y);
 }
 
-// The height fog at the game point `at`; a = the part of the fog.
+// The height fog at the game point `at`, and the bank of an ambush over it; a = the part of the fog.
 vec4 env_fog_at(vec3 at, vec3 eye, float depth) {
 	float hc = eye.y - env_fog.w, hp = at.y - env_fog.w, dh = hp - hc, ec = exp(-hc * env_fog.y);
 	float k = env_fog.x * (abs(dh) > 0.01 ? (ec - exp(-hp * env_fog.y)) / (dh * env_fog.y) : ec);
 	vec3 c = env_horizon + env_sun_color * 0.5 * env_fog.z * pow(max(dot(normalize(at - eye), env_sun), 0.0), 8.0);
-	return vec4(c, 1.0 - exp(-k * k * depth * depth));
+	float far = 1.0 - exp(-k * k * depth * depth), bank = env_bank_at(at, eye), both = 1.0 - (1.0 - far) * (1.0 - bank);
+	if (bank > 0.0) c = (c * far * (1.0 - bank) + env_bank_color.rgb * bank) / both;
+	return vec4(c, both);
 }
 
 // one leaf per cell: an ellipse with a random angle and a random autumn colour; the wind leaves them in drifts

@@ -312,6 +312,25 @@ func test_crashes_into_a_wall_and_a_car() -> bool:
 	return true
 
 
+## web/test/btr.test.mjs: a tree that falls is gone between two steps; the crash still counts.
+func test_a_crash_with_something_that_is_gone() -> bool:
+	_road()
+	_ground.wall(AABB(Vector3(-0.35, -0.5, -9.35), Vector3(0.7, 4, 0.7)))
+	var post: Node = _ground.get_child(-1)
+	var c := await _car(Ground.car_kind())
+	var list: Array[Dictionary] = []
+	c.crashed.connect(func(r: Dictionary) -> void: list.append(r))
+	c.put(Transform3D(Basis.IDENTITY, Vector3(0, 0.02, 0)), Vector3(0, 0, -9))
+	for i in 180:
+		await (t as SceneTree).physics_frame
+		if post and c.linear_velocity.z > -5.0:
+			post.free()
+			post = null
+	t.check(post == null, "it met the post")
+	t.equal(list.size(), 1, "one crash")
+	return true
+
+
 func test_the_btr_pushes_a_car_away() -> bool:
 	_road()
 	_ground.wall(AABB(Vector3(-10, -1, -61), Vector3(20, 6, 1)))
@@ -424,7 +443,7 @@ func _press(action: StringName) -> void:
 func test_key_e_the_wheel_of_the_seats_and_the_views() -> bool:
 	await _join()
 	_press(&"use")
-	t.check(_v.seats.wheel.open and _v.seats.wheel.hover == 0, "key E beside the car opens the wheel on the free driver seat")
+	t.check(_v.seats.wheel.open and _v.seats.wheel.hover == 0, "the use key beside the car opens the wheel on the free driver seat")
 	_v.seats.wheel.move(Vector2(60, -5))
 	t.equal(_v.seats.wheel.hover, 1, "the mouse to the right points to the seat front right")
 	_press(&"fire")
@@ -454,6 +473,30 @@ func test_key_e_the_wheel_of_the_seats_and_the_views() -> bool:
 	await _pass(0.8)
 	t.check(_v.seat_state().is_empty() and not _net.seated, "he is out")
 	t.check(_world.player.position.x > 1.0 and _world.player.position.x < 2.0 and absf(_world.player.position.y) < 0.1, "beside the right door: %s" % _world.player.position)
+	return true
+
+
+class Fog extends Node:
+	var chokes := true
+
+
+func test_in_the_fog_of_an_ambush_the_engine_misses() -> bool:
+	await _join()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(1.0)
+	var fog := Fog.new()
+	_world.modules[&"ambush"] = fog
+	_v.seats.keys[&"forward"] = true
+	await _pass(0.1)
+	var car: Vehicle = _v.list[0]
+	t.equal(car.body.throttle, 0.0, "no throttle now")
+	fog.chokes = false
+	await _pass(0.1)
+	t.equal(car.body.throttle, 1.0, "then it goes on")
+	_v.seats.keys.clear()
+	_world.modules.erase(&"ambush")
+	fog.free()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 0})
 	return true
 
 

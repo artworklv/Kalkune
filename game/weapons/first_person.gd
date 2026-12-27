@@ -84,7 +84,7 @@ func setup(gun_models: GunModels, meta: Dictionary, anims: Dictionary, atlas: Te
 	aims = meta
 
 
-## The arms of `look` (0..7), or null; `looks` 0..2 are women.
+## The arms of a look, or null; `body_id` = its body, "m" or "f".
 func set_arms(node: Node3D, body_id: String) -> void:
 	if arms:
 		arms.queue_free()

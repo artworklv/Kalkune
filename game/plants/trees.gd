@@ -486,11 +486,15 @@ func _look_for_craters() -> void:
 ## `wanted`: tree -> its layers. The bodies of all others go.
 func set_bodies(wanted: Dictionary) -> void:
 	for t: Plant in _bodies.keys():
-		if not wanted.has(t) or _bodies[t].collision_layer != wanted[t] or _bodies[t].get_meta("fall") != t.fall:
+		if not wanted.has(t):
 			_drop_body(t)
 	for t: Plant in wanted:
 		if not _bodies.has(t):
 			_add_body(t, wanted[t])
+			continue
+		_bodies[t].collision_layer = wanted[t]
+		if _bodies[t].get_meta("fall") != t.fall and not _place_body(t):
+			_drop_body(t)
 
 
 func _drop_body(t: Plant) -> void:
@@ -500,28 +504,39 @@ func _drop_body(t: Plant) -> void:
 
 
 func _add_body(t: Plant, layers: int) -> void:
+	var node := CollisionShape3D.new()
+	node.shape = CylinderShape3D.new()
+	var body := StaticBody3D.new()
+	body.collision_layer = layers
+	body.collision_mask = 0
+	body.set_meta("surface", "wood")
+	body.add_child(node)
+	_bodies[t] = body
+	if not _place_body(t):
+		_bodies.erase(t)
+		body.free()
+		return
+	add_child(body)
+
+
+## The body follows its trunk; false = nothing of it stands out. A tree that sways keeps its body: a new one for each move would
+## let the vehicle at it sink into the trunk.
+func _place_body(t: Plant) -> bool:
 	var from := t.over(0.0)
 	var to := t.over(TRUNK_H)
 	if t.down:                            # a log: only its top stands out of the ground
 		var line: Array = _log(t)
 		if line.is_empty():
-			return
+			return false
 		from = line[0]
 		to = line[1]
-	var shape := CylinderShape3D.new()
+	var body: StaticBody3D = _bodies[t]
+	var shape: CylinderShape3D = (body.get_child(0) as CollisionShape3D).shape
 	shape.radius = t.r
 	shape.height = from.distance_to(to) + (0.0 if t.down else 0.2)
-	var node := CollisionShape3D.new()
-	node.shape = shape
-	var body := StaticBody3D.new()
-	body.collision_layer = layers
-	body.collision_mask = 0
-	body.set_meta("surface", "wood")
+	body.transform = Transform3D(Basis(Quaternion(Vector3.UP, from.direction_to(to))), (from + to) / 2.0)
 	body.set_meta("fall", t.fall)
-	body.add_child(node)
-	add_child(body)
-	body.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, from.direction_to(to))), (from + to) / 2.0)
-	_bodies[t] = body
+	return true
 
 
 func _log(t: Plant) -> Array:

@@ -797,7 +797,7 @@ func room_at(at: Vector3) -> Dictionary:
 	return {"house": house.id, "name": room.title if room else ""}
 
 
-## What key E does on the way: {} or {kind, open, wait (the rooms still load), dist, use: Callable}.
+## What the use key does on the way: {} or {kind, open, wait (the rooms still load), dist, use: Callable}.
 func usable(from: Vector3, to: Vector3) -> Dictionary:
 	var hit := _world.ray(from, to, Site.LAYER_WORLD | Site.LAYER_DOORS | TownTile.LAYER_THINGS)
 	var wall := from.distance_to(hit.position) if hit else INF

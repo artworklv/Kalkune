@@ -11,7 +11,7 @@ This file uses Simplified Technical English (ASD-STE100 style). Make each change
 | Path | Contents |
 | --- | --- |
 | Section 5 | The requirements of the owner, word for word from the old game. They apply here. |
-| `docs/original-agents.md` | The `AGENTS.md` of the old game at commit `d2011e0c`: glossary, build decisions, directions, levels, protocol notes. Read the section of a subject before you port it. "Section 2x" in the requirements is a section of that file. |
+| `docs/original-agents.md` | The `AGENTS.md` of the old game at commit `b6270311`: glossary, build decisions, directions, levels, protocol notes. Read the section of a subject before you port it. "Section 2x" in the requirements is a section of that file. |
 | `docs/modules.md` | The modules of the game and what each one gives to the others. |
 | `docs/parity.md` | Each requirement and mechanic with its state and its proof. A line is done only with a proof from the web build. |
 | `kalkune-16` | The old code (`web/src/`), the Blender scripts and the source data. The models are made there. |
@@ -188,4 +188,9 @@ These requirements come from the owner. Do not change them without an instructio
 93. Quests, events and talks with the people of the yard that a language model writes, played by the server (section 2ac). The key is a secret of the server repository and never in the client.
 94. The languages English, Latvian and Russian, English first. The choice of the language is the first page, without flags (section 2ad).
 95. A player has a name and a code word; the browser remembers the sign-in (section 2ad).
+96. The dead attack without a warning on the way: a local fog, a howl, silence, figures; the player has a chance to turn back (section 2ae; owner, 2026-12-26).
+97. In different parts of the map people call for help and shoot at the dead; a mark on the map, a signal rocket; the players save them (section 2ae; owner, 2026-12-26).
+98. There are old people among the characters (owner, 2026-12-26).
+99. A horde is unexpected: it does not change the time of day and can come anywhere, also because of a place (section 2ab; owner, 2026-12-26).
+100. Journeys: somebody asks to look after a relative far away, to fetch, to save; what is there is found on the spot (section 2ac; owner, 2026-12-26).
 

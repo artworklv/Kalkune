@@ -304,7 +304,7 @@ func test_the_link() -> bool:
 	_net.play("Anna", 5, {"pass": "code"})
 	t.check(await _until(func() -> bool: return _server.joins == 1), "the page joins")
 	var join := _server.texts[0]
-	t.equal([join.name, join.look, join.spec, join.v, join.pass, join.lang, join.k, join.n], ["Anna", 5.0, false, 16.0, "code", "en", [1.0, 2.0, 0.0], [2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]], "its message")
+	t.equal([join.name, join.look, join.spec, join.v, join.pass, join.lang, join.k, join.n], ["Anna", 5.0, false, 17.0, "code", "en", [1.0, 2.0, 0.0], [2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]], "its message")
 	_server.tell(WELCOME)
 	await _until(func() -> bool: return _net.my_id == 5)
 	t.check(absf(_world.site.doors[1].angle + 0.7) < 0.001, "a door that somebody opened stands open")
@@ -380,7 +380,7 @@ func test_a_page_that_stands_still_does_not_join() -> bool:
 
 
 func test_a_server_that_refuses() -> bool:
-	for answer: Array in [[{"t": "stale", "v": 17}, "net.stale"], [{"t": "full"}, "net.full"], [{"t": "auth", "ok": false, "why": "taken"}, ""]]:
+	for answer: Array in [[{"t": "stale", "v": 18}, "net.stale"], [{"t": "full"}, "net.full"], [{"t": "auth", "ok": false, "why": "taken"}, ""]]:
 		_server.joins = 0
 		var reasons := []
 		var note := func(reason: String) -> void: reasons.append(reason)

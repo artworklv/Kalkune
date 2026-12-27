@@ -2,6 +2,7 @@
 // has a closed form. ADD: they shine. CLOUD: the fire, smoke and dust of a blast; FIRE: its flames.
 #include "res://fx/books.gdshaderinc"
 #include "res://fx/colors.gdshaderinc"
+#include "res://world/bank.gdshaderinc"
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
@@ -15,6 +16,7 @@ varying vec2 at;
 varying vec4 frames;
 varying flat float mixed;
 varying float depth;
+varying float bank;                // the part of the fog of an ambush before it
 
 // 7 bits for the root of each channel, 3 bits for a power of 2 (FxParticles.pack)
 vec3 unpack(float x) {
@@ -71,6 +73,7 @@ void vertex() {
 		alpha = INSTANCE_CUSTOM.w * (hold ? min(1.0, (1.0 - t) / 0.1) : book >= 0.0 ? 1.0 - t * t : 1.0 - t);
 		turn = INSTANCE_CUSTOM.x + INSTANCE_CUSTOM.y * moved;
 #endif
+		bank = env_bank_at(p, CAMERA_POSITION_WORLD);
 		vec3 view = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 		float len = fixed_axis ? stretch : stretch > 0.0 && moved >= age ? 1.002 + stretch * length(v) : 1.0;
 		vec2 off;
@@ -128,7 +131,7 @@ void fragment() {
 #else
 	float soft = clamp(room / max(0.4, 0.2 * softness), 0.0, 1.0);
 #endif
-	ALBEDO = light * soft;
+	ALBEDO = (light * (1.0 - bank) + to_srgb(env_bank_color.rgb) * a * bank) * soft;
 	ALPHA = a * soft;
 #else
 	vec4 texel;
@@ -145,10 +148,10 @@ void fragment() {
 	}
 #ifdef ADD
 	float a = texel.a * color.a * clamp(room / 0.05, 0.0, 1.0);
-	ALBEDO = to_srgb(texel.rgb * color.rgb * a);
+	ALBEDO = to_srgb(texel.rgb * color.rgb * a) * (1.0 - bank);
 	ALPHA = 1.0;
 #else
-	ALBEDO = to_srgb(texel.rgb * color.rgb * 0.6 * ambient);
+	ALBEDO = to_srgb(mix(texel.rgb * color.rgb * 0.6 * ambient, env_bank_color.rgb, bank));
 	ALPHA = min(1.0, texel.a * color.a) * clamp(room / 0.15, 0.0, 1.0);
 #endif
 #endif

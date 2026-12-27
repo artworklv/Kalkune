@@ -100,7 +100,7 @@ func surface(bone: int, at: Vector3, way: Vector3) -> Dictionary:
 	var flat := absf((uvs[i + 1] - uvs[i]).cross(uvs[i + 2] - uvs[i]))
 	return {
 		"mesh": best.mesh, "uv": uvs[i] * w.x + uvs[i + 1] * w.y + uvs[i + 2] * w.z, "position": into.affine_inverse() * best.rest,
-		"kind": "vest" if best.mesh.begins_with("vest") else "skin" if best.mesh.begins_with("body") else "cloth",
+		"kind": "vest" if best.mesh.begins_with("vest") else "skin" if best.mesh.begins_with("body") or best.mesh.begins_with("skin_") else "cloth",
 		"scale": sqrt(area / flat) if flat > 1e-12 else 1.0,      # m for the whole width of the picture
 	}
 

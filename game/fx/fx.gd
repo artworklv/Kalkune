@@ -19,6 +19,7 @@ const SKY := Vector3.UP
 
 var world: World
 var marks: FxMarks
+var soot: FxSoot
 var rubble: FxRubble
 var _mix: FxParticles
 var _add: FxParticles
@@ -41,8 +42,9 @@ func setup(game: World) -> void:
 	_smoke = FxParticles.new(3200, FxParticles.Look.SMOKE, images["particles.png"], images["volumes.png"])
 	_fire = FxParticles.new(500, FxParticles.Look.FIRE, images["particles.png"], images["volumes.png"])
 	marks = FxMarks.new(world, images["decals.png"], images["decals_n.png"], images["pits.webp"], images["pits_n.webp"])
+	soot = FxSoot.new(world, marks.flat_material(), Rect2(Mark.SCORCH % 4 * 0.25, Mark.SCORCH / 4 * 0.25, 0.25, 0.25))
 	rubble = FxRubble.new(world)
-	for node: Node in [marks, rubble, _smoke, _mix, _add, _fire]:
+	for node: Node in [marks, soot, rubble, _smoke, _mix, _add, _fire]:
 		add_child(node)
 	# `destruction` starts after this module
 	_listen.call_deferred()
@@ -51,12 +53,17 @@ func setup(game: World) -> void:
 func _listen() -> void:
 	if world.has_signal(&"built"):
 		await Signal(world, &"built")
+	var territory := world.module(&"territory")
+	if territory:
+		territory.things.changed.connect(soot.changed)
+		territory.houses.cut_done.connect(soot.changed)
 	var destruction := world.module(&"destruction")
 	if destruction == null:
 		return
 	for title: String in ["hole_made", "crater_made", "restored"]:
 		if destruction.has_signal(title):
 			destruction.connect(title, marks.recheck)
+			destruction.connect(title, soot.changed)
 			destruction.connect(title, rubble.changed)
 
 
@@ -89,6 +96,7 @@ func _process(delta: float) -> void:
 	for set_: FxParticles in [_mix, _add, _fire, _smoke]:
 		set_.step(delta, light)
 	marks.step()
+	soot.step()
 	rubble.step(world.player.camera.global_position)
 	_zap(delta)
 	for i in range(_stains.size() - 1, -1, -1):
@@ -291,7 +299,7 @@ func ricochet(at: Vector3, normal: Vector3, way: Vector3, surface: String, thing
 func glance(at: Vector3, normal: Vector3, way: Vector3, surface: String) -> void:
 	if marks == null:
 		return
-	marks.add(at, normal, Mark.SCORCH, 0.35, way, 4.0)
+	soot.add(at, normal, 1.4, 0.35, way)
 	var p := at + normal * 0.03
 	particles({"n": 50, "p": p, "dir": way, "cone": 0.45, "speed": [6.0, 18.0], "tile": SPARK, "color": 0xffd27a, "alpha": 2.0, "size": 0.03, "life": [0.25, 0.6], "gravity": 1.0, "drag": 1.5, "stretch": 0.03, "additive": true})
 	_chips(p, way, CHIPS.get(surface, CHIPS.plaster), 14, 0.02)
@@ -374,7 +382,7 @@ func ignite(at: Vector3, way: Vector3) -> void:
 ## A blast at `at`. `kind`: "heat" (a shaped charge that flew along `jet`: a white flash, a flat ring of smoke, no ball of
 ## fire), "c4", "car", "frag" (a hand grenade), "collapse" (only the dust of a balcony that hits the ground). `surface`
 ## and `normal` = what it hit; `ground` = the kind of the ground that it dug (−1 = none), `hole` = the radius of the hole
-## that it made in a wall. A wall that still stands gets scorch and a pit.
+## that it made in a wall. A wall that still stands gets a pit; round a hole there is soot on what is left.
 func blast(at: Vector3, kind: StringName, surface := "", normal := Vector3.ZERO, jet := Vector3.ZERO, ground := -1, hole := 0.0) -> void:
 	if marks == null:
 		return
@@ -422,7 +430,7 @@ func blast(at: Vector3, kind: StringName, surface := "", normal := Vector3.ZERO,
 	if hole <= 0.0 and PITS.has(surface):
 		marks.pit(at, normal, PITS[surface], 0.62 if heat else 1.35)
 	else:
-		marks.scorch(at, normal, Mark.SCORCH, 2.2)
+		soot.add(at, normal, 2.2)
 	_debris(at, normal, surface)
 	if heat:
 		_jet(at + normal * 0.05, normal, jet)
@@ -509,7 +517,7 @@ func _jet(at: Vector3, back: Vector3, jet: Vector3) -> void:
 # a hand grenade: a flash that is over before the eye knows it, the black breath of the TNT, a ring of dust, a fountain of earth
 func _frag(at: Vector3, surface: String, normal: Vector3) -> void:
 	if surface:
-		marks.scorch(at, normal, Mark.SCORCH, 2.2)
+		soot.add(at, normal, 2.2)
 		_debris(at, normal, surface)
 	var soft := surface in Ballistics.NADE_SOFT
 	var mud := 0x3f352a if soft else 0x77726a
@@ -593,6 +601,7 @@ func clear() -> void:
 	if marks == null:
 		return
 	marks.clear()
+	soot.clear()
 	for set_: FxParticles in [_mix, _add, _fire, _smoke]:
 		set_.clear()
 	_zaps.clear()

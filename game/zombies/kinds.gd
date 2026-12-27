@@ -18,13 +18,14 @@ const KINDS: Array[Dictionary] = [
 	{"id": "glutton", "boss": true, "speed": 1.1, "reach": 2.4, "cd": 2.8, "attacks": ["AttackBoth", "AttackR"], "walk": ["BellyWalk"], "r": 0.55, "h": 2.1, "voice": "boss_glutton_idle", "cry": "boss_glutton_idle", "spit": 5.0, "hurt": "boss_glutton_hurt", "die": "boss_glutton_death"},
 ]
 const FAT := 2
+const SCREAMER := 6
 const BRUTE := 7
 const SIREN := 8
 const GLUTTON := 9
 const KILL_ZOMBIE := 230          ## `kill.w`: 230 + the kind
 const KILL_ACID := 240
 
-enum How { FIELD, DIG, DEAD, HIDE }
+enum How { FIELD, DIG, DEAD, HIDE, STAND }
 enum Mode { IDLE, WALK, RUN, CRAWL, BASH, HIDDEN, DEAD, RISE, AIR, CHARGE, EAT, STAGGER }
 enum Attack { RIGHT, LEFT, BOTH, BITE, SLAM, SPIT, SCREAM, LEAP, ROAR }
 const ATTACKS := {"AttackR": Attack.RIGHT, "AttackL": Attack.LEFT, "AttackBoth": Attack.BOTH, "Bite": Attack.BITE, "CrawlAttack": Attack.BITE, "Slam": Attack.SLAM,

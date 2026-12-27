@@ -30,7 +30,7 @@ const UNDER: Array[float] = [550.0, 0.7]     ## ears under water: cut-off, volum
 const OUT_INDOORS: Array[float] = [0.3, 650.0]      ## the open air in a house: volume, cut-off
 const CLEAR: Array[String] = ["bubbles", "choke"]   ## own sounds that the water does not dull
 const INSIDE_RPM := 700.0
-const LATE := "^(z|boss|siege)_"        ## the sounds of the siege: 47 MB, they load when the first one starts
+const LATE := "^(z|boss|siege|amb|call)_"      ## the sounds of the siege, the ambushes and the calls: they load when the first one starts
 const IMPACTS: Dictionary[String, String] = {"flesh": "hit_flesh", "armor": "hit_armor", "wood": "hit_wood", "glass": "hit_glass", "metal": "hit_metal"}
 const VOICES := 72                      ## players at one time
 const LOADERS := 6                      ## files that download at one time
@@ -186,7 +186,7 @@ func _load_one(row: Array) -> void:
 	_load_more()
 
 
-## The sounds of the siege.
+## The sounds of LATE.
 func load_siege() -> void:
 	if _siege_asked:
 		return

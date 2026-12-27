@@ -10,6 +10,9 @@ class Fallen extends Node:
 	func in_hole(_at: Vector3) -> bool:
 		return true
 
+	func sdf(_at: Vector3) -> float:
+		return -1.0
+
 
 func test_rubble_lies_as_in_the_old_game() -> bool:
 	for c: Dictionary in _cases.hashes:
@@ -32,6 +35,72 @@ func test_a_large_mark_ends_at_the_edge() -> bool:
 	if out:
 		var box := out.get_aabb()
 		t.check(box.size.x < 1.05 and box.size.y < 1.05 and box.size.x > 0.95, "as large as the wall: %s" % box)
+	return true
+
+
+static func _area(mesh: ArrayMesh) -> float:
+	var uv: PackedVector2Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var sum := 0.0
+	for i in range(0, uv.size(), 3):
+		sum += absf((uv[i + 1] - uv[i]).cross(uv[i + 2] - uv[i])) / 2.0
+	return sum
+
+
+## web/test/soot.test.mjs: a whole wall has the whole mark, a hole takes its part of it.
+func test_soot_lies_only_where_a_surface_is() -> bool:
+	var wall := func(hole: float) -> Callable:
+		return func(u: float, v: float) -> Dictionary: return {} if Vector2(u, v).length() < hole else {"position": Vector3(u, v, 0), "normal": Vector3.BACK}
+	var one := Rect2(0, 0, 1, 1)
+	t.check(absf(_area(FxSoot.build(wall.call(0.0), Vector3.RIGHT, one)) - 1.0) < 1e-5, "the whole mark")
+	var ring := FxSoot.build(wall.call(0.3), Vector3.RIGHT, one)
+	t.check(_area(ring) > 0.6 and _area(ring) < 1.0 - PI * 0.09 + 1e-5, "a ring: %.3f" % _area(ring))
+	var at: PackedVector3Array = ring.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var least := INF
+	for p in at:
+		least = minf(least, Vector2(p.x, p.y).length())
+	t.check(least > 0.299, "nothing in the hole: %.3f" % least)
+	t.check((at[1] - at[0]).cross(at[2] - at[0]).z < 0.0, "its front looks out of the wall")
+	t.equal(FxSoot.build(func(_u: float, _v: float) -> Dictionary: return {}, Vector3.RIGHT, one), null, "no surface, no mark")
+	return true
+
+
+func test_soot_goes_with_its_wall() -> bool:
+	var tree: SceneTree = t
+	var world := World.new()
+	tree.root.add_child(world)
+	var wall := StaticBody3D.new()
+	wall.collision_layer = Site.LAYER_WORLD
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(0.2, 4, 4)
+	wall.add_child(shape)
+	const LOW := 500.0                        # far over what the other suites left
+	wall.position = Vector3(-0.1, LOW + 2, 0)      # its face at x = 0, from LOW up
+	world.add_child(wall)
+	var soot := FxSoot.new(world, StandardMaterial3D.new(), Rect2(0, 0, 1, 1))
+	world.add_child(soot)
+	await tree.physics_frame
+	await tree.physics_frame
+	soot.add(Vector3(0, LOW + 0.5, 0), Vector3.RIGHT, 2.2)
+	soot.step()
+	var box := soot.marks[0].node.mesh.get_aabb()
+	t.check(box.position.y > LOW - 0.001 and box.end.y > LOW + 1.2, "it ends at the lower edge of the wall: %s" % box)
+	wall.position.z = 2.5
+	await tree.physics_frame
+	await tree.physics_frame
+	soot.changed()
+	soot.step()
+	t.check(soot.marks[0].node.mesh.get_aabb().position.z > 0.49, "half of the wall went, half of the soot too")
+	wall.queue_free()
+	await tree.physics_frame
+	await tree.physics_frame
+	soot.changed()
+	soot.step()
+	t.equal(soot.marks.size(), 0, "no wall, no soot")
+	for i in FxSoot.CAP + 3:
+		soot.add(Vector3.ZERO, Vector3.UP, 1.0)
+	t.equal(soot.marks.size(), FxSoot.CAP, "the oldest go")
+	world.queue_free()
 	return true
 
 

@@ -34,7 +34,7 @@ const ROWS: Array[Array] = [
 ]
 const KEY := 86.0
 const GAP := 8.0
-## The steps of the combinations: `K:slot` a key, `H:slot` a held key, m0 m1 m2 the mouse (h = held), + and > between them, else a pictogram.
+## The steps of the combinations: `K:slot` the key of a slot, `H:slot` a held key, m0 m1 m2 the mouse (h = held), + and > between them, else a pictogram.
 const COMBOS := {
 	"foot": [["hm2 + H:ShiftLeft", "breath"], ["hm1 > right > m1", "wheel"], ["K:KeyZ > bipod", "bipod"], ["eye + K:KeyV > m0", "sill"], ["eye + K:Space", "vault"],
 		["H:ShiftLeft + H:KeyW", "run"], ["ladder + H:KeyW", "ladder"], ["H:KeyQ + hm2 + m0", "corner"], ["H:KeyG + hm2", "lob"], ["shop + K:KeyE", "buy"], ["K:KeyM > K:Digit1 K:Digit2", "layers"]],

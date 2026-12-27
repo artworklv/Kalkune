@@ -1,0 +1,356 @@
+extends Node3D
+## The survivors (folk.js): people in different parts of the map who are under attack, shoot back and call for help; the saved
+## ones stand at house 16 and shoot in the next siege. The server owns their health, their shots and their ways (they follow
+## the trail of a player); this page draws them, their shots, their wounds and the signal rockets.
+
+const LIFT := 4.0                  ## s of the held key
+const REACH := 2.0                 ## m to a wounded one
+const SPEAK := 2.6
+const TRACER := 0.09               ## s
+const FALLEN := 25.0               ## s that a dead one lies
+const FLARE_UP := 2.7              ## s
+const FLARE_FOR := 13.0
+const FLARE_HIGH := 70.0           ## m
+const SOUND := 340.0               ## m/s: the pop of a rocket comes later
+const HEARD := 1300.0              ## m: their fight is heard before anybody sees it
+
+class Flare:
+	var node: MeshInstance3D
+	var light: StandardMaterial3D
+	var from: Vector3
+	var t := 0.0
+	var smoke := 0.0
+	var lean := randf() * TAU
+
+var all: Dictionary[int, Survivor] = {}
+
+var _world: World
+var _net: Node
+var _effects: ZombieEffects
+var _view := Actor.View.new()
+var _flares: Array[Flare] = []
+var _tracers: Array[Array] = []    ## [from, to, s left]
+var _lines := ImmediateMesh.new()
+var _light: StandardMaterial3D     ## of a signal rocket
+var _trace := _shine()             ## of a bullet on its way
+var _far_in := 3.0
+
+
+func setup(world: World) -> void:
+	_world = world
+	_effects = ZombieEffects.new(world)
+	_net = world.module(&"net")
+	var node := MeshInstance3D.new()
+	node.mesh = _lines
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	node.custom_aabb = AABB(Vector3.ONE * -16384.0, Vector3.ONE * 32768.0)
+	_trace.vertex_color_use_as_albedo = true
+	_trace.vertex_color_is_srgb = true
+	node.material_override = _trace
+	add_child(node)
+	_light = _shine()
+	_light.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_light.billboard_keep_scale = true
+	_light.albedo_texture = _spot()
+	if _net:
+		_net.event.connect(_on_event)
+		_net.closed.connect(func(_reason: String) -> void: clear())
+
+
+func warm_up() -> void:
+	await Shaders.grains(self, _world.player.camera, [_trace, _light], [])
+
+
+static func _shine() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.disable_fog = true
+	return m
+
+
+## The light of a signal rocket: white, then red.
+static func _spot() -> GradientTexture2D:
+	var fall := Gradient.new()
+	fall.offsets = PackedFloat32Array([0.0, 0.12, 0.4, 1.0])
+	fall.colors = PackedColorArray([Color8(255, 240, 225), Color8(255, 90, 60), Color8(255, 40, 20, 64), Color8(255, 20, 10, 0)])
+	var out := GradientTexture2D.new()
+	out.gradient = fall
+	out.fill = GradientTexture2D.FILL_RADIAL
+	out.fill_from = Vector2(0.5, 0.5)
+	out.fill_to = Vector2(1.0, 0.5)
+	return out
+
+
+# ---------------------------------------------------------------- for the other modules
+
+## Survivor `id` for the zombies, null = he is dead, gone or rides.
+func prey(id: int) -> ZombieBrain.Prey:
+	var n: Survivor = all.get(id)
+	return n.prey if n and n.state != "dead" and n.state != "ride" else null
+
+
+func name_of(id: int) -> String:
+	return all[id].name if all.has(id) else ""
+
+
+## What the use key does at a survivor for a player at `feet`: as Quests.usable, or {}.
+func usable(feet: Vector3) -> Dictionary:
+	var best: Survivor = null
+	var least := SPEAK
+	for id in all:
+		var n := all[id]
+		if n.state == "dead" or n.state == "ride" or absf(n.position.y - feet.y) > 1.8:
+			continue
+		var down := n.state == "down"
+		var d := Vector2(n.position.x - feet.x, n.position.z - feet.z).length() - (1.0 if down else 0.0)
+		if d < least and (not down or d < REACH):
+			best = n
+			least = d
+	if best == null:
+		return {}
+	var people := _world.module(&"people")
+	var quests: Quests = people.quests if people else null
+	var who := {"name": best.name}
+	if best.state == "down":
+		if quests and quests.needs_bag(best.quest):
+			return {}
+		return {"key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
+	if best.quest and best.state != "follow" and quests and quests.leads(best.quest):
+		return {"key": "f%dl" % best.id, "text": "call.lead", "with": who, "hold": 0.0, "event": {"t": "lead", "f": best.id}}
+	if best.quest == 0:
+		return {"key": "f%dg" % best.id, "text": "call.greet", "with": who, "hold": 0.0, "event": {"t": "greet", "f": best.id}}
+	return {}
+
+
+## Those who lie wounded near the player: marks on the screen.
+func wounded() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for id in all:
+		if all[id].state == "down" and _away(all[id]) < 90.0:
+			out.append(all[id].position)
+	return out
+
+
+func stats() -> Dictionary:
+	return {"folk": all.values().map(func(n: Survivor) -> Array: return [n.id, n.name, n.state, ZombieBrain.rounded(n.position), n.hp, n.quest, n.actor != null]), "flares": _flares.size()}
+
+
+# ---------------------------------------------------------------- the server
+
+func _away(n: Survivor) -> float:
+	return n.position.distance_to(_effects.ears())
+
+
+func _female(n: Survivor) -> bool:
+	var players := _world.module(&"players")
+	return players != null and n.look < players.looks.size() and players.looks[n.look].body == "f"
+
+
+func _voice(n: Survivor, title: String, up := 0.0) -> void:
+	_effects.sound("%s_%s" % [title, "f" if _female(n) else "m"], n.position + Vector3(0, up, 0))
+
+
+func _put(e: Dictionary, first := false) -> void:
+	var n: Survivor = all.get(int(e.id))
+	if n == null:
+		_effects.load_sounds()
+		n = Survivor.new(e)
+		all[n.id] = n
+	var was := n.state
+	n.take(e, first)
+	if first or was == "":
+		return
+	if n.state == "down" and was != "down":
+		_voice(n, "call_pain")
+		var hud := _world.module(&"hud")
+		if hud and _away(n) < 60.0:
+			hud.note([&"skull", I18n.text("call.down", {"name": n.name})])
+	elif was == "down" and n.state != "dead":
+		_voice(n, "call_relief")
+
+
+func _drop(n: Survivor) -> void:
+	n.leave()
+	all.erase(n.id)
+
+
+func clear() -> void:
+	for id: int in all.keys():
+		_drop(all[id])
+	for f in _flares:
+		f.node.queue_free()
+	_flares.clear()
+	_tracers.clear()
+	_lines.clear_surfaces()
+
+
+func _on_event(ev: Dictionary) -> void:
+	var n: Survivor = all.get(int(ev.f)) if ev.get("f") is float or ev.get("f") is int else null
+	match ev.t:
+		"welcome":
+			clear()
+			for e: Dictionary in ev.get("folk", []):
+				_put(e, true)
+		"folk":
+			for e: Dictionary in ev.list:
+				_put(e)
+		"fmove":
+			for row: Array in ev.f:
+				if all.has(int(row[0])):
+					all[int(row[0])].goal = Vector3(row[1], row[2], row[3])
+					all[int(row[0])].goal_yaw = row[4]
+		"fshot":
+			if n:
+				_shot(n, int(ev.z), int(ev.hit))
+		"fhurt":
+			if n:
+				if ev.hp < n.hp:
+					if n.actor:
+						n.actor.hit_react("chest", Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized(), 0)
+					_effects.sound("z_claw", n.position, 0.8)
+				n.hp = ev.hp
+		"fgone":
+			if n and ev.why == "dead" and n.actor:
+				n.state = "dead"
+				n.gone_in = FALLEN
+				n.actor.die()
+			elif n:
+				_drop(n)
+		"flare":
+			_fire_flare(Vector3(ev.p[0], ev.p[1], ev.p[2]))
+
+
+## One round at zombie `id`: `hit` = 0 a miss, 1 the body, 2 the head.
+func _shot(n: Survivor, id: int, hit: int) -> void:
+	var zombies := _world.module(&"zombies")
+	var z: Zombie = zombies.all.get(id) if zombies else null
+	if z == null:
+		return
+	var to := z.draw + Vector3(0, z.height() * (0.93 if hit == 2 else 0.3 if z.kind.has("low") else 0.62), 0)
+	if hit == 0:
+		to += Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8))
+	n.aim = z
+	n.aim_for = 1.6
+	var from := n.position + Vector3(0, 1.4, 0)
+	if n.actor and n.actor.has_model():
+		n.actor.fire()
+		from = n.actor.muzzle_world()
+	var way := from.direction_to(to)
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.shot(n.weapon, from)
+	if _away(n) > 220.0:
+		return
+	var fx := _world.module(&"fx")
+	if n.actor and fx:
+		fx.flash(from + way * 0.25, Guns.id(n.weapon), 1.0, [from])
+	_tracers.append([from, to, TRACER])
+	if hit:
+		_effects.blood(to, way)
+		if audio:
+			audio.impact("flesh", to)
+
+
+# ---------------------------------------------------------------- the signal rockets
+
+func _fire_flare(at: Vector3) -> void:
+	var f := Flare.new()
+	f.from = at
+	f.node = MeshInstance3D.new()
+	f.light = _light.duplicate()
+	f.node.mesh = QuadMesh.new()
+	f.node.material_override = f.light
+	f.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	f.node.position = at
+	add_child(f.node)
+	_flares.append(f)
+	_effects.sound("call_flare", at, 1.0, at.distance_to(_effects.ears()) / SOUND)
+
+
+func _burn(delta: float) -> void:
+	var eye := _effects.ears()
+	for i in range(_flares.size() - 1, -1, -1):
+		var f := _flares[i]
+		f.t += delta
+		if f.t > FLARE_FOR:
+			f.node.queue_free()
+			_flares.remove_at(i)
+			continue
+		var up := minf(1.0, f.t / FLARE_UP)
+		var fall := maxf(0.0, f.t - FLARE_UP)
+		var side := up * 6.0 + fall * 0.9
+		f.node.position = f.from + Vector3(cos(f.lean) * side, FLARE_HIGH * (1.0 - (1.0 - up) ** 2) - fall * 3.6, sin(f.lean) * side)
+		# it stays visible from a kilometre: never smaller than some pixels
+		var d := f.node.position.distance_to(eye)
+		f.node.scale = Vector3.ONE * maxf(3.0, d * 0.035) * randf_range(0.85, 1.15) * (0.5 if up < 1.0 else 1.0)
+		f.light.albedo_color.a = minf(1.0, (FLARE_FOR - f.t) / 2.0)
+		f.smoke -= delta
+		if f.smoke < 0.0 and d < 500.0:
+			f.smoke = 0.09
+			var fx := _world.module(&"fx")
+			if fx:
+				fx.particles({"n": 1, "p": f.node.position, "spread": 0.2, "tile": fx.SMOKE_BOOK, "color": 0x8a5a55, "alpha": 0.35, "size": [0.4, 2.4], "life": 4.0, "drag": 0.5})
+
+
+# the light of the bullets on their way
+func _draw_tracers(delta: float) -> void:
+	if _tracers.is_empty():
+		return
+	_lines.clear_surfaces()
+	for i in range(_tracers.size() - 1, -1, -1):
+		_tracers[i][2] -= delta
+		if _tracers[i][2] <= 0.0:
+			_tracers.remove_at(i)
+	if _tracers.is_empty():
+		return
+	_lines.surface_begin(Mesh.PRIMITIVE_LINES)
+	for row in _tracers:
+		_lines.surface_set_color(Color(1.0, 0.776, 0.416, 0.6 * row[2] / TRACER))
+		_lines.surface_add_vertex(row[0])
+		_lines.surface_add_vertex(row[1])
+	_lines.surface_end()
+
+
+# ---------------------------------------------------------------- the frame
+
+func _process(delta: float) -> void:
+	_burn(delta)
+	_draw_tracers(delta)
+	if all.is_empty():
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	_view.eye = camera.global_position
+	_view.planes = camera.get_frustum()
+	_far_in -= delta
+	if _far_in < 0.0:
+		_far_in = randf_range(5.0, 11.0)
+		_hear_far()
+	for id: int in all.keys():
+		var n := all[id]
+		if n.gone_in > 0.0:
+			n.gone_in -= delta
+			if n.gone_in <= 0.0:
+				_drop(n)
+				continue
+		if n.step(delta, _world, _view, self) and n.state == "shoot" and _away(n) < 90.0:
+			n.voice_in -= delta
+			if n.voice_in < 0.0:
+				n.voice_in = randf_range(6.0, 14.0)
+				_voice(n, "call_shout", 1.6)
+
+
+func _hear_far() -> void:
+	for id in all:
+		var n := all[id]
+		if n.quest and not n.state in ["dead", "follow", "ride"]:
+			var d := _away(n)
+			if d >= 150.0 and d < HEARD:
+				_effects.sound("call_fight_far", n.position)
+			return

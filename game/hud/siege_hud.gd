@@ -1,16 +1,17 @@
 class_name SiegeHud
 extends Lines
 ## The siege: the countdown to a horde with the way it comes from, the wave, what is left of it, the shared lives, the
-## bosses. A raid has the same countdown.
+## bosses. A raid has the same countdown; two at once come from two sides.
 
 const LAST := 10            ## s: the number beats
 
 signal beat                 ## one heartbeat of the last seconds
 
 var state := {"st": "idle"}
-var raid := {}              ## {p: [x, y, z], left}
+var raids: Array[Dictionary] = []      ## {id, p: [x, y, z], left}
 var bosses: Array = []      ## [{name, hp, max}]
 
+var _here := true           ## the horde is at this player, not at others
 var _left := 0.0
 var _last := -1
 var _what: Label
@@ -88,23 +89,27 @@ func show_bosses(list: Array) -> void:
 	bosses = list
 
 
+## `left` = 0: it is here.
 func show_raid(event: Dictionary) -> void:
-	raid = event.duplicate()
+	raids = raids.filter(func(r: Dictionary) -> bool: return r.get("id") != event.get("id"))
+	if event.left > 0.0:
+		raids.append(event.duplicate())
 	_line()
 
 
-func tick(delta: float, feet: Vector3, yaw: float) -> void:
+## `near` = the horde is at this player; `feet`, `yaw`: the arrows show where it comes from.
+func tick(delta: float, feet: Vector3, yaw: float, near := true) -> void:
+	_here = near
 	if waits():
 		_left -= delta
-	if raid:
-		raid.left -= delta
-		if raid.left < -2.0:
-			raid = {}
+	for r in raids:
+		r.left -= delta
+	raids = raids.filter(func(r: Dictionary) -> bool: return r.left >= -2.0)
 	_line()
 	if not visible:
 		return
 	_angles.clear()
-	for p: Array in (state.get("from", []) if waits() else [raid.p] if raid else []):
+	for p: Array in (state.get("from", []) if waits() else raids.map(func(r: Dictionary) -> Array: return r.p)):
 		_angles.append(yaw - atan2(-(p[0] - feet.x), -(p[2] - feet.z)))      # 0 = straight ahead, clockwise
 	_ways.queue_redraw()
 	_beat_at = maxf(0.0, _beat_at - delta)
@@ -115,8 +120,8 @@ func tick(delta: float, feet: Vector3, yaw: float) -> void:
 
 func _line() -> void:
 	var waiting := waits()
-	var down: float = _left if waiting else raid.left if raid else NAN
-	visible = waiting or state.st == "wave" or not raid.is_empty()
+	var down: float = _left if waiting else raids[0].left if raids else NAN
+	visible = (_here and (waiting or state.st == "wave")) or not raids.is_empty()
 	if not visible:
 		return
 	var counts := not is_nan(down)
