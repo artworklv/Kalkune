@@ -55,6 +55,49 @@ class Players extends Node:
 	func struck(_id: int, _part: String, _at: Vector3, _way: Vector3, _w: int) -> void:
 		pass
 
+## What is seen and heard: the calls of the vehicles to `fx` and `audio`.
+class Senses extends Node:
+	var calls: Array[Array] = []
+
+	func particles(spec: Dictionary) -> void:
+		calls.append(["particles", spec.get("tile", 0), spec])
+
+	func sparks(at: Vector3, _way: Vector3, _count: int, _speed: Variant = null, _size := 0.0) -> void:
+		calls.append(["sparks", at])
+
+	func impact(a: Variant, b: Variant, _c: Variant = null, _d: Variant = null, _e: Variant = null, _f: Variant = null) -> void:
+		calls.append(["impact", a, b])
+
+	func ricochet(_a: Variant, _b: Variant, _c: Variant, _d: Variant = null) -> bool:
+		return false
+
+	func play(title: String, at: Variant = null, _level := 1.0, _delay := 0.0, _to: Variant = null, _rate := 1.0) -> void:
+		calls.append(["play", title, at])
+
+	func blast(_a: Variant, _b: Variant = null, _c: Variant = null) -> void:
+		pass
+
+	func armor_hit(at: Vector3) -> void:
+		calls.append(["armor_hit", at])
+
+	func count(what: String, first: Variant = null) -> int:
+		return calls.filter(func(c: Array) -> bool: return c[0] == what and (first == null or c[1] == first)).size()
+
+## The module `weapons`: the streaks of the bullets.
+class Weapons extends Node:
+	class Streaks extends RefCounted:
+		var bright := 0
+		var all := 0
+
+		func streak(_a: Vector3, _b: Vector3, is_bright: bool, _seconds := 0.0) -> void:
+			all += 1
+			bright += int(is_bright)
+
+	var shots := Streaks.new()
+	var view_offset := Vector2.ZERO
+	var page_open := false
+	var armor := 0.0
+
 ## Water with its surface at the height `level`, east of x = `shore`.
 class Water extends Node:
 	var level := -100.0
@@ -72,6 +115,9 @@ var _v: Node
 var _net: Net
 var _players: Players
 var _water: Water
+var _fx := Senses.new()
+var _audio := Senses.new()
+var _weapons := Weapons.new()
 
 
 # ---------------------------------------------------------------- the rules against the old code
@@ -400,7 +446,7 @@ func _start() -> void:
 	_net = Net.new()
 	_players = Players.new()
 	_water = Water.new()
-	for m: Array in [[&"net", _net], [&"players", _players], [&"plants", _water]]:
+	for m: Array in [[&"net", _net], [&"players", _players], [&"plants", _water], [&"fx", _fx], [&"audio", _audio], [&"weapons", _weapons]]:
 		_world.modules[m[0]] = m[1]
 		_world.add_child(m[1])
 	_v = load("res://vehicles/vehicles.gd").new()
@@ -721,6 +767,60 @@ func test_bullets_meet_panes_panels_wheels_and_armour() -> bool:
 	return true
 
 
+func test_a_passenger_shoots_through_his_own_panes() -> bool:
+	await _join()
+	var car: Vehicle = _v.list[0]
+	var out: Array = _v.ray(car.eye(1, false), Vector3(0, 0, -1), 20.0)
+	t.check(out and out[0].kind == "pane" and out[0].pane == 0 and out[0].car == 0, "ahead: his own windshield: %s" % [out])
+	out = _v.ray(car.eye(1, false), Vector3(1, 0, 0), 20.0)
+	t.check(out and out[0].kind == "pane" and out[0].pane == 3, "to the side: the window of his door: %s" % [out])
+	return true
+
+
+func test_a_wreck_smokes_for_a_page_that_comes_later() -> bool:
+	await _join()
+	var rows := []
+	for c in 3:
+		rows.append({"c": c, "kind": 1 if c == 2 else 0, "home": [20.0 * c, 0.0, 0.0, 0.0], "p": [20.0 * c, 0.02, 0.0], "q": [0, 0, 0, 1], "seats": [0, 0, 0, 0, 0, 0, 0, 0].slice(0, 8 if c == 2 else 5),
+			"auth": 0, "hp": 0 if c < 2 else 1500, "flat": 0, "glass": 0, "st": 2 if c == 0 else 1 if c == 1 else 0, "left": 8.0, "lost": 0, "dents": [], "over": -1, "flood": 0, "deep": false, "arms": [50, 250]})
+	_v._on_event({"t": "welcome", "id": 7, "cars": rows})
+	_fx.calls.clear()
+	await _pass(1.0)
+	var smoke := func(c: int) -> int: return _fx.calls.filter(func(e: Array) -> bool: return e[1] == VehicleEffects.SMOKE_BOOK and e[2].p.distance_to(Vector3(20.0 * c, 1, 0)) < 4.0).size()
+	t.check(smoke.call(0) >= 4, "the wreck: %d puffs in a second" % smoke.call(0))
+	t.check(smoke.call(1) >= 8 and _fx.count("particles", VehicleEffects.FIRE_BOOK) >= 8, "the car that burns: smoke and flames")
+	t.equal(smoke.call(2), 0, "the BTR is whole")
+	_net.event.emit({"t": "cdmg", "c": 2, "hp": 500})
+	_v.list[2].asleep = true
+	await _pass(2.5)
+	_fx.calls.clear()
+	await _pass(1.0)
+	t.check(smoke.call(2) >= 4, "a parked one with a third of its hp smokes without gaps: %d" % smoke.call(2))
+	return true
+
+
+func test_a_mark_on_a_btr_lies_on_its_plates() -> bool:
+	await _join()
+	var btr: Vehicle = _v.list[2]
+	while _v.models.btr_parts.is_empty():
+		await _pass(0.1)
+	_world.player.place(Vector3(36, 0, 6), 0.0)
+	await _pass(0.2)
+	var far := 0.0
+	var moved := 0
+	for i in 40:
+		var from := btr.position + Vector3(-8, 0.9 + 0.03 * i, -3.0 + 0.15 * i)
+		var hit: Array = _v.ray(from, Vector3(1, 0, 0), 20.0)
+		if hit.is_empty() or hit[-1].kind != "body":
+			continue
+		var hull := btr.shell().intersect_ray(btr.transform.affine_inverse() * from, Vector3(1, 0, 0))
+		var off: float = hit[-1].position.distance_to(btr.transform * (hull.position as Vector3))
+		moved += int(off > 0.002)
+		far = maxf(far, off)
+	t.check(moved > 5 and far < 0.41, "%d of 40 marks moved from the hull to a plate, at most %.3f m" % [moved, far])
+	return true
+
+
 func test_a_charge_and_a_blast_move_a_car() -> bool:
 	await _join()
 	var car: Vehicle = _v.list[0]
@@ -780,6 +880,9 @@ func test_a_thrown_player_flies_lies_and_gets_up() -> bool:
 	await _pass(0.2)
 	t.check(player.position.z < -3.5 and player.position.y > 0.4, "he flies: %s" % player.position)
 	player.keys[&"forward"] = true
+	var yaw := player.yaw
+	player.look(0.5, 0.0)
+	t.check(absf(wrapf(player.yaw - yaw - 0.5, -PI, PI)) < 1e-4, "he looks round in the flight")
 	await _pass(0.6)
 	t.check(not _v.seats.thrown.is_empty(), "he lies and has no control")
 	await _pass(2.0)
@@ -828,7 +931,17 @@ func test_the_turret_and_the_guns_of_the_btr() -> bool:
 	await _pass(0.3)
 	t.check(_v.seat_state().s == 2 and _v.seats.mode == "sight", "he moves inside and looks through the sight")
 	t.check(btr.doors.values().all(func(d: Vehicle.Door) -> bool: return d.a == 0.0), "no hatch opens for it")
+	Options.opts.aimToggle = true
+	_press(&"aim")
+	t.check(_v.seats.aim_held, "with the option aimToggle a press opens the near picture of the sight, and it stays")
+	_press(&"aim")
+	t.check(not _v.seats.aim_held, "the next press closes it")
+	Options.opts.aimToggle = false
+	_press(&"aim")
+	t.check(not _v.seats.aim_held, "without it the button must be held")
 	_players.who.feet = Vector3(40, 0, -60)
+	_weapons.shots.all = 0
+	_weapons.shots.bright = 0
 	var to: Vector3 = _players.who.feet + Vector3(0, 1.2, 0) - btr.turret_point(btr.kind.sight_at, true)
 	_v.seats._crew = Vector2(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
 	await _pass(0.6)
@@ -839,8 +952,23 @@ func test_the_turret_and_the_guns_of_the_btr() -> bool:
 	var fired := _net.got("fire")
 	t.check(fired.size() >= 4 and fired.size() <= 6 and fired[0].w == 100, "14.5 mm: %d shots in half a second" % fired.size())
 	t.equal(btr.arms[0], 50 - fired.size(), "each takes a round of the belt")
+	t.check(_weapons.shots.all >= fired.size() and _weapons.shots.bright < _weapons.shots.all, "each round has a streak, not only the tracers: %d lines for %d rounds" % [_weapons.shots.all, fired.size()])
 	var ends := _net.got("land")
 	t.check(ends.size() == fired.size() and ends.any(func(e: Dictionary) -> bool: return e.hit == 9), "they hit the man at 60 m: %s" % [ends.map(func(e: Dictionary) -> Variant: return e.hit)])
+	_players.who.feet = Vector3(0, -50, 0)
+	_water.shore = -INF
+	_water.level = 0.5
+	_audio.calls.clear()
+	var btr_at := btr.turret_point(btr.kind.guns_at, false)
+	_v.guns._add(true, 1, 7, 1, Vector3(60, 3, -40), Vector3(0, -1, -0.2), 2)
+	await _pass(0.2)
+	t.check(_audio.count("play", "bullet_water") == 1 and _audio.calls[-1][2].y == 0.5, "a round into the water: the splash on its surface, no sound of the bottom: %s" % [_audio.calls])
+	_water.shore = INF
+	_audio.calls.clear()
+	_fx.calls.clear()
+	_v.guns._add(true, 2, 7, 1, btr_at + Vector3(-9, -0.9, 0), Vector3(1, 0, 0), -1)
+	await _pass(0.2)
+	t.check(_audio.count("armor_hit") == 1 and _audio.count("impact") == 0 and _fx.count("sparks") == 1, "a round on the armour rings: %s" % [_audio.calls])
 	_v.guns.next()
 	_v.guns.trigger(true)
 	await _pass(0.4)

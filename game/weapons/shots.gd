@@ -109,6 +109,11 @@ func drop(b: Bullet, show := false) -> void:
 		_ends.append({"a": _tail(b), "b": b.p, "bright": b.e.tracer, "until": _now + LAST_LOOK})
 
 
+## A line of a round that this file does not move (guns of a BTR): for one picture, or for `seconds`.
+func streak(a: Vector3, b: Vector3, bright: bool, seconds := 0.0) -> void:
+	_ends.append({"a": a, "b": b, "bright": bright, "until": _now + seconds, "new": true})
+
+
 func clear() -> void:
 	flying.clear()
 	_ends.clear()
@@ -125,8 +130,10 @@ func _tail(b: Bullet) -> Vector3:
 func _draw() -> void:
 	_mesh.clear_surfaces()
 	visible = true
-	_ends = _ends.filter(func(e: Dictionary) -> bool: return e.until > _now)
+	_ends = _ends.filter(func(e: Dictionary) -> bool: return e.until > _now or e.get("new", false))
 	var lines := _ends.duplicate()
+	for e in _ends:
+		e.erase("new")
 	for b in flying:
 		if not b.stopped:
 			lines.append({"a": _tail(b), "b": b.p, "bright": b.e.tracer})

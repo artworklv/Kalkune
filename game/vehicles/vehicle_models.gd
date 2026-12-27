@@ -34,6 +34,7 @@ var pane_middle: Array[Vector3] = []
 var door_boxes: Array[AABB] = []
 var dash_extras: Dictionary
 var btr_shell: TriangleMesh
+var btr_skins: Dictionary[String, TriangleMesh] = {}      ## the plates and what is on them: each part in its own frame
 var load_ms := 0
 
 var _car: Glb
@@ -102,10 +103,26 @@ func open_btr(data: PackedByteArray) -> bool:
 			p.hinge = at.origin
 			p.basis = at.basis
 			btr_parts[n.name] = p
+			if is_btr_shell(n.name) or n.name in ["btr_turret", "btr_guns"]:
+				btr_skins[n.name] = _skin(p)
 	btr_parts[BTR_WHOLE] = _part(_btr.nodes.filter(func(n: Dictionary) -> bool: return n.has("mesh") and is_btr_shell(n.name)).map(
 			func(n: Dictionary) -> Array: return [_btr, n, _btr.transform(n)]))
 	load_ms += Time.get_ticks_msec() - began
 	return true
+
+
+func _skin(p: Part) -> TriangleMesh:
+	var faces := PackedVector3Array()
+	for i in p.materials.size():
+		var title := btr_material_name(p.materials[i])
+		if title.ends_with("_paint") or title.ends_with("_parts"):
+			var arrays := p.mesh.surface_get_arrays(i)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for k: int in arrays[Mesh.ARRAY_INDEX]:
+				faces.append(points[k])
+	var out := TriangleMesh.new()
+	out.create_from_faces(faces)
+	return out
 
 
 ## The hull, the side doors and the hatches of a BTR.
