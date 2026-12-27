@@ -78,6 +78,16 @@ func setup(world: World) -> void:
 		world.built.connect(func() -> void: horde.load_models())
 
 
+## Their models come later, but their programs compile behind the loading page.
+func warm_up() -> void:
+	var made := func(shader: Shader) -> Material:
+		var m := ShaderMaterial.new()
+		m.shader = shader
+		return m
+	await Shaders.grains(self, _world.player.camera, [made.call(preload("res://zombies/gore.gdshader")), made.call(preload("res://people/plain.gdshader"))],
+		[made.call(preload("res://zombies/body.gdshader")), made.call(preload("res://zombies/stump.gdshader"))])
+
+
 func _near_own() -> bool:
 	return all.values().any(func(z: Zombie) -> bool: return z.position.distance_to(_world.player.position) < 4.0)
 

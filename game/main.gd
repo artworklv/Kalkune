@@ -55,17 +55,31 @@ func _ready() -> void:
 	player.site = world.site
 	player.active = menu == null
 	for i in MODULES.size():
+		if MODULES[i] == &"menu":      # the last one: it opens the game (the page may be without it)
+			await _warm_up(menu)
 		var node := _make(MODULES[i])
 		if node:
 			if menu:
-				menu.progress(0.7 + 0.3 * i / MODULES.size(), "load.world")
+				menu.progress(0.6 + 0.2 * i / MODULES.size(), "load.world")
 			var from := Time.get_ticks_msec()
 			await node.setup(world)
 			print("%s: %d ms" % [MODULES[i], Time.get_ticks_msec() - from])
-	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
-	world.built.emit()
 	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
+
+
+## The first picture needs some hundred programs of the graphics card: they compile behind the loading page. A module with
+## `warm_up()` shows a grain of each of its materials until `Shaders.settle`.
+func _warm_up(menu: Node) -> void:
+	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
+	for node: Node in world.modules.values():
+		if node.has_method("warm_up"):
+			node.warm_up()
+	await Shaders.settle(get_tree(), func(part: float) -> void:
+		if menu:
+			menu.progress(0.8 + 0.2 * part, "load.world"))
+	world.built.emit()                  # what begins now has its first long frames behind the loading page too
+	await Shaders.settle(get_tree(), Callable(), true)
 
 
 ## The node of the module `title`, null while its script is not in the project.

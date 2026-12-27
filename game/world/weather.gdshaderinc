@@ -2,6 +2,7 @@
 // old game). The globals `env_*` come from environment.gd. All colours of the functions `env_*` are linear.
 #ifndef WEATHER_INC
 #define WEATHER_INC
+#include "res://world/depth.gdshaderinc"
 
 global uniform vec3 env_sun;              // the direction to the sun, at night to the moon
 global uniform vec3 env_sun_color;        // its irradiance
@@ -134,6 +135,7 @@ void env_drive(vec3 at, float edge, inout vec3 color, inout float rough, inout f
 // red = the distance to the border, green above red = dust or sand, blue = its kind), leaves, water. `at`, `normal` in the
 // game axes; `bump` = a tilt for the normal. Returns the part of standing water: there the normal map does not show.
 float env_surface(vec3 at, vec3 normal, vec4 vertex_color, bool has_color, inout vec3 color, inout float rough, inout float metal, inout vec3 bump) {
+	if (ONLY_DEPTH) return 0.0;
 	bool paint = wx_b.z > 0.5, dusty = has_color && wx_b.w > 0.5, edge = has_color && !paint;
 	if (dusty) color *= vec3(vertex_color.r, min(vertex_color.gb, vertex_color.rr));
 	else if (has_color && !edge) color *= vertex_color.rgb;
@@ -237,6 +239,7 @@ void weather(vec3 at, vec3 normal, inout vec3 color, inout float roughness) {
 
 // The normal with the relief of a normal map (its red and green), for a mesh without tangents. `vertex`, `n` in the view axes.
 vec3 env_relief(vec3 n, vec3 vertex, vec2 uv, vec2 grain, float depth) {
+	if (ONLY_DEPTH) return n;
 	vec3 p0 = dFdx(vertex), p1 = dFdy(vertex);
 	vec2 t0 = dFdx(uv), t1 = dFdy(uv), g = grain * 2.0 - 1.0;
 	float side = dot(cross(p0, p1), n) < 0.0 ? -1.0 : 1.0;
@@ -250,7 +253,7 @@ vec3 env_relief(vec3 n, vec3 vertex, vec2 uv, vec2 grain, float depth) {
 
 // The outputs of a lit surface. Before it: NORMAL (view axes). `sky` = the part of the sky that the room sees, `lamp` = the
 // light of the lamps from the surface (linear). RADIANCE with a black colour takes a part of the mirror of the sky away.
-#define ENV_OUTPUT(at, color, rough, metal, sky, lamp) { \
+#define ENV_OUTPUT(at, color, rough, metal, sky, lamp) if (!ONLY_DEPTH) { \
 	vec3 out_color = color, out_lamp = lamp; float out_sky = sky; \
 	vec3 out_normal = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz; \
 	vec3 out_ambient = env_ambient(out_normal, wx_part) * out_sky; \

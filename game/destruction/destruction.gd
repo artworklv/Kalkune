@@ -98,7 +98,6 @@ func setup(given: World) -> void:
 	_map.update_layer(Image.create_from_data(PAGE, PAGE, false, Image.FORMAT_RGBAH, pack.bytes(pack.doc.noise)), LAYERS - 1)
 	for i in HOUSES:
 		_make_house(pack, i, pack.doc.houses[i])
-	await warm([_soil_material])
 	ready_now = true
 	var net := world.module(&"net")
 	if net:
@@ -723,6 +722,10 @@ func give_rules(m: ShaderMaterial, index: int) -> void:
 
 
 ## Draws a grain with each material before the eye for a moment: the browser compiles their shaders now and not at the first blast.
+func warm_up() -> void:
+	await warm([_soil_material])
+
+
 func warm(materials: Array) -> void:
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
@@ -745,8 +748,7 @@ func warm(materials: Array) -> void:
 		add_child(node)
 		node.global_position = world.player.camera.global_position - world.player.camera.global_basis.z
 		nodes.append(node)
-	for i in 3:
-		await get_tree().process_frame
+	await Shaders.settle(get_tree())
 	for node in nodes:
 		node.queue_free()
 

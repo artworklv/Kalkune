@@ -178,6 +178,7 @@ func setup(world: World, files: TownFiles, materials: TownMaterials, parts: Dict
 		light.omni_attenuation = 2.0
 		light.shadow_enabled = true
 		light.light_specular = 1.0      # light.gdshaderinc tells by it which light has a shadow
+		light.light_cull_mask &= ~Site.SEEN_OUTSIDE
 		light.visible = false
 		add_child(light)
 		_lights.append(light)
