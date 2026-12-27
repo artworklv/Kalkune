@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-27
+
+- The asphalt beside house 16 ends in a smooth line, not in teeth. The houses and sheds of the quarter have their plaster, brick, slate and sheet metal again: some roofs were white. The grass stays on the ground after a flight or a fall. [Details](changelog/2026-12-27-road-edge.md)
+
 ## 2026-12-26
 
 - You can fight: 14 guns with their modules, the inventory (I) and the weapon wheel, bullets that drop and ricochet, the RPG-7, C4, hand grenades and smoke, with holes, dust, fire and light. [Details](changelog/2026-12-26-weapons.md)
