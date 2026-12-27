@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { wireNormals } from '../src/territory/things.js';
 import { AJAR, frameOf, GATE, ownWalls, partOf, PANEL, thingId, thingsOf } from '../src/territory/thingKinds.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
@@ -52,4 +53,21 @@ test('a generator can bring a new part, and a part without a class stands for ev
   assert.equal(partOf('lamp_sv', brk).c, 'lamp_steel');
   assert.equal(partOf('odd', brk), null);
   assert.equal(partOf('hunting_tower'), null);
+});
+
+test('the normals of a wire point from its axis to its corners', () => {
+  // two segments as in the files of the tiles: 3 corners, each face with its own vertices and turned inwards
+  const r = 0.006, ring = [[0, r], [0.866 * r, -r / 2], [-0.866 * r, -r / 2]], axis = [[0, 8, 0], [4, 7.9, 0], [8, 8, 0]], pos = [], idx = [];
+  const f = (c, [x, h]) => [c[0], c[1] + h, c[2] + x];
+  for (const [u, v] of [[axis[0], axis[1]], [axis[1], axis[2]]]) for (let k = 0; k < 3; k++) {
+    const a = ring[k], b = ring[(k + 1) % 3], n = pos.length / 3;
+    pos.push(...f(u, b), ...f(u, a), ...f(v, a), ...f(v, b));
+    idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const nor = wireNormals({ pos, idx });
+  for (let v = 0; v < pos.length; v += 3) {
+    const c = axis.find((q) => q[0] === pos[v]), out = [0, pos[v + 1] - c[1], pos[v + 2] - c[2]];
+    const along = (nor[v] * out[0] + nor[v + 1] * out[1] + nor[v + 2] * out[2]) / Math.hypot(...out);
+    assert.ok(along > 0.95, `corner ${v / 3}: ${along}`);
+  }
 });

@@ -193,8 +193,11 @@ func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	var own := ""
 	var color := Color.WHITE
 	match layer:
-		&"ground", &"town", &"cable", &"far":
+		&"ground", &"town", &"far":
 			heads.append("USES_MAPS")
+		&"cable":
+			heads.append_array(["USES_MAPS", "BLENDS"])
+			modes.append("depth_draw_never")
 		&"inside":
 			heads.append_array(["USES_MAPS", "USES_ROOMS"])
 		&"decal":

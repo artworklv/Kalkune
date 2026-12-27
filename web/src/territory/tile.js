@@ -14,7 +14,7 @@ import { scraps } from './roadEdge.js';
 import { solids } from './solid.js';
 import { packed, surfaces } from './surface.js';
 import { ownWalls, thingsOf } from './thingKinds.js';
-import { packInstances, packThings, spanOf } from './things.js';
+import { packInstances, packThings, spanOf, wireNormals } from './things.js';
 
 const COLS = 32;                 // columns of the search across a tile
 const HF_N = 129;                // height field nodes across a tile (2 m)
@@ -391,7 +391,7 @@ export async function buildTile(msg, get) {
   }
   if (extras.trees) extras.trees = extras.trees.filter((r) => !onBorder(r[1], r[3], 0.8));
   const spans = [...spansOf(extras.inst?.pole ?? []), ...(detail?.spans ?? [])];
-  for (const m of meshes) if (isWire(m)) m.span = spanOf(m, spans);
+  for (const m of meshes) if (isWire(m)) Object.assign(m, { span: spanOf(m, spans), nor: wireNormals(m) });
   // [kind, x, y, z, yaw, scale, lean x, lean z, width, height]: the last four only for the measured trees of the yards
   const trees = Float32Array.from((extras.trees ?? []).flatMap((r) => (r.length > 6 ? r : [...r, 0, 0, 1, 1])));
   const draw = [[{ ...rows, ...extras.inst }, null], [detail?.inst, detail?.brk]];
@@ -417,7 +417,7 @@ export async function buildSiteRoads(msg, get) {
   const lists = [[undefined, undefined], [detail.inst, detail.brk]], things = thingsOf(lists), own = ownWalls(lists), spans = detail.spans ?? [];
   for (const m of meshes) {
     if (m.name.startsWith('col__')) dropTriangles(m, (t) => own(m.pos, m.idx[t], m.idx[t + 1], m.idx[t + 2]));
-    if (isWire(m)) m.span = spanOf(m, spans);
+    if (isWire(m)) Object.assign(m, { span: spanOf(m, spans), nor: wireNormals(m) });
   }
   const pack = createPack(), { entries, numbers } = packInstances(pack, lists);
   return pack.finish({
