@@ -14,7 +14,7 @@ number, as in the source.
 | 4 | The 3-room flat follows the owner's sketch (`THREE_ROOM`). The toilet and the shower are on the left of the … | open | |
 | 5 | The 2-room flat follows owner plan "2А". The 1-room flat follows owner plan "1" (`WEST_FLATS`). The owner … | open | |
 | 6 | The weather is late October in Latvia (`web/src/autumn.js`). | done | The 7 weathers of autumn.js, leaves, lawn of October, wet surfaces: changelog/2026-12-26-environment.md |
-| 7 | The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds … | part | 2 pages on one local server see each other (changelog/2026-12-26-players.md). The entry with a name is module `menu`. A first visit keeps its link: 12 of 12 starts (changelog/2026-12-27-link.md). |
+| 7 | The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds … | part | 2 pages on one local server see each other (changelog/2026-12-26-players.md). The entry with a name is module `menu`. A first visit keeps its link: 13 of 13 starts (changelog/2026-12-27-link.md). |
 | 8 | Each player spawns with all weapons (pistol, assault rifle, rifle, bazooka, C4). Armor lies in random flats. … | open | |
 | 9 | A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or … | part | Flight through walls, no doors, no state to the others: test_movement.gd, test_net.gd. The entry is module `menu`. |
 | 10 | The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data … | done | The site downloads behind the first page, with the data saver only after Play, both in the web build: changelog/2026-12-26-interface.md. |
