@@ -28,6 +28,9 @@ static func has(name: String) -> bool:
 
 ## The pictogram `name`, white: `modulate` or `tint` gives its colour.
 static func texture(name: String) -> Texture2D:
+	if not _shapes.has(name):        # the build of the page has no script errors: say it
+		push_error("glyphs: no pictogram %s" % name)
+		return null
 	return svg(_shapes[name], Vector2(GRID, GRID), RASTER)
 
 

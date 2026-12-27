@@ -176,7 +176,7 @@ func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 	var person := _near_person()
 	if person:
 		var text := I18n.text("talk.start", {"name": person.name})
-		return {"dist": 0.0, "parts": [&"person", text], "text": text, "use": start_talk.bind(person.id)}
+		return {"dist": 0.0, "parts": [text], "text": text, "use": start_talk.bind(person.id)}
 	var s := shops.at(feet)
 	if s and Shops.faces(s, _world.player.camera.global_position, _world.player.yaw):
 		return {"dist": 0.0, "parts": [&"shop"], "text": I18n.text("shop.hint", {"name": I18n.named(s.name)}), "use": open_shop.bind(s)}
