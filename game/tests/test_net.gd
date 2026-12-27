@@ -112,7 +112,10 @@ func test_an_unfinished_page_stays_alone() -> bool:
 	net._url = net.PRODUCTION
 	t.check(net.is_alone(), "the players, not all modules: alone")
 	net.modules = [&"net"] as Array[StringName]
-	t.check(net.complete() and not net.is_alone(), "all modules: he joins the players")
+	net.accepted = false
+	t.check(net.complete() and net.is_alone(), "all modules, but no acceptance: alone")
+	net.accepted = true
+	t.check(not net.is_alone(), "all modules and the acceptance: he joins the players")
 	net.modules = [&"net", &"not_written_yet"] as Array[StringName]
 	net._url = "ws://localhost:9/ws"
 	t.check(not net.is_alone(), "a server for tests always")
