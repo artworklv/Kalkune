@@ -30,7 +30,10 @@ function card(options = {}) {
     useProgram(p) { this.now = p; }
     uniform1i(at, v) { calls.push(['uniform1i', at?.name, v, this.now === at?.p]); }
     uniformMatrix4fv(at, turned, heap, from, n) { calls.push(['uniformMatrix4fv', at?.name, [...heap].slice(from, n && from + n)]); }
-    drawArrays() { calls.push(['draw', this.now]); }
+    enable() {}
+    disable() {}
+    depthMask(on) { this.writes = on; }
+    drawArrays() { calls.push(['draw', this.now, ...(this.writes === undefined ? [] : [this.writes])]); }
     drawElements() { calls.push(['draw', this.now]); }
   }
   const timers = [], queue = install(GL.prototype, { atOnce: 2, timer: (f) => timers.push(f), ...options }), gl = new GL();
@@ -137,7 +140,8 @@ test('the programs of the depth have no light', () => {
 });
 
 // the lines of the shader of Godot 4.7 where passes.js cuts
-const HEAD = (names) => `#version 300 es\n${names.map((n) => `#define ${n}\n`).join('')}\n#define MAX_GLOBAL_SHADER_UNIFORMS 256\nprecision highp int;\n`;
+const defines = (names) => names.map((n) => `#define ${n}\n`).join(''), MODE = /^MODE_|^USE_INSTANCING/;
+const HEAD = (names) => `#version 300 es\n${defines(names.filter((n) => !MODE.test(n)))}\n#define MAX_GLOBAL_SHADER_UNIFORMS 256\n${defines(names.filter((n) => MODE.test(n)))}\n#define samplerExternalOES sampler2D\nprecision highp int;\n`;
 const vertexOf = (names) => `${HEAD(names)}uniform SceneDataBlock { vec4 a; } b;
 #if defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)
 uniform lowp uint positional_shadow_index;
@@ -331,4 +335,32 @@ test('a value that the program has already does not go to the driver again, a ne
   expect(seen()).toEqual([5]);                   // a and b use one program: it has the 5
   draw(a, 6); draw(b);
   expect(seen()).toEqual([6, 5]);
+});
+
+test('a thing whose colours are not ready leaves no black shape: its depth comes with its colours', () => {
+  const { gl, calls, program, tick } = card(), of = (names) => program(`${HEAD(names)}${WORLD}`);
+  const depth = of(['MODE_RENDER_DEPTH ', 'USE_INSTANCING ']), colour = of(['BASE_PASS', 'USE_ADDITIVE_LIGHTING']);
+  // a frame of the engine: the depth first, then the colours without a new depth
+  const frame = () => {
+    calls.length = 0;
+    gl.depthMask(true);
+    gl.useProgram(depth);
+    gl.drawArrays();
+    gl.depthMask(false);
+    gl.useProgram(colour);
+    gl.drawArrays();
+    tick();
+    return calls.filter(([k]) => k === 'draw').map(([, p, writes]) => [p[2].includes('MODE_RENDER_DEPTH') ? 'depth' : 'colour', writes]);
+  };
+  frame();
+  const [slow, fast] = [colour, depth].map((p) => calls.find(([k, made]) => k === 'link' && made[2].includes('MODE_RENDER_DEPTH') === (p === depth))[1]);
+  gl.done.add(fast);
+  frame();
+  for (let i = 0; i < 4; i++) expect(frame()).toEqual([]);
+  gl.done.add(slow);
+  frame();
+  expect(frame()).toEqual([['colour', true]]);      // it brings its depth itself
+  expect(gl.writes).toBe(false);
+  frame();
+  expect(frame()).toEqual([['depth', true], ['colour', false]]);
 });
