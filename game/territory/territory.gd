@@ -303,6 +303,9 @@ func _start_city() -> void:
 	var made := TownCity.new()
 	add_child(made)
 	await made.build(pack, breathe)
+	var environment := _world.module(&"environment")
+	if environment:
+		environment.feed(made.get_node("Picture"))
 	city = made
 
 
