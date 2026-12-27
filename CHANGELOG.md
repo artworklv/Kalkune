@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- Smoke has no straight cuts on a Mac and in Chrome on Windows: it read the table of the doors in place of the depth. [Details](changelog/2026-12-27-smoke.md)
 - A puddle in the yard of the garages has no straight edges in rain and snow, and the step between two roofs is not a row of black dashes. [Details](changelog/2026-12-27-artefacts-puddles.md)
 - The page does not grow any more while you play for a long time: three leaks are closed. The first rocket at a house does not make all houses vanish for some seconds. The last open rows were played: journeys with passengers, empty magazines, blasts at fence and rails. [Details](changelog/2026-12-27-accept-last.md)
 - A thing whose shader is not ready is missing for some frames, and is never a flat black shape. [Details](changelog/2026-12-27-late-programs.md)
