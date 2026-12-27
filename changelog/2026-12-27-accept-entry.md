@@ -73,6 +73,6 @@ interface 221, destruction 103, players 110: all pass. The suites lamps, weapons
 
 - The door of the spectator was seen as a fault in the web build; the repair is proven only by a test so far.
 - `reload_empty` of the Desert Eagle, the AS Val, the M16A4, the RPK-74M, the PKP and the M249 was not seen.
-- At the hatch of the attic the own gun is bright blue in the dark (house 16, section A, 9.1, 12.2, 4.1). Not compared with the old game yet.
+- At the hatch of the attic the own gun is bright blue in the dark (house 16, section A, 9.1, 12.2, 4.1): no lamp belongs to that place, so the gun gets the whole light of the sky. The shader of the old game has the same rule (`k16SkyF` in `lights.js`); the two pictures were not compared.
 - The world was ready 76 s after the click at a first visit and at a second one (other programs used the computer). This is requirement 80, not part of this page.
 - The page still does not join the server of the players (`ACCEPTED` in `net.gd`).
