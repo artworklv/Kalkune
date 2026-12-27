@@ -1,12 +1,14 @@
 // Module `lamps`: the light of the lamps and of the short lights that does not come from a Light3D (lights.js of the old
 // game). A grid (lamp_grid) tells which 2 lamps shine on a point: no light goes through a wall, and no shader has a count
-// of lights. Define LAMP_FIXTURE for a part of a lamp. All colours of the functions `lamp_*` are linear.
+// of lights. Define LAMP_FIXTURE for a part of a lamp, OWN_HANDS for what the own player holds: all its lamp light comes
+// from here, because in the shadow map of a real lamp the own body stands in the middle of the gun. All colours of the functions `lamp_*` are linear.
 #ifndef LAMPLIGHT_INC
 #define LAMPLIGHT_INC
 
 global uniform highp sampler2D lamp_grid : filter_nearest, repeat_disable;
 // a row for each lamp: 0 place and range, 1 light, 2 reflected light and the sky of the room. From column 3 on other lists: 3 and 4
-// the lamps of the yard (place and range, light), 5 to 7 the short lights (place and range, light and where it is, its rooms)
+// the lamps of the yard (place and range, light), 5 to 7 the short lights (place and range, light and where it is, its rooms).
+// Column 8 of a lamp: its light with the part that a real light gives
 global uniform highp sampler2D lamp_data : filter_nearest, repeat_disable;
 global uniform vec4 lamp_count;           // lamps of the yard, short lights, 1 = the lamps are there
 
@@ -21,6 +23,17 @@ const float LAMP_CAP = 1.0;
 const float LAMP_CAP = 1.2;
 #endif
 const float FLASH_CAP = 24.0;             // a surface at a flash does not burn out
+
+#ifdef OWN_HANDS
+varying vec3 own_eye;                     // the eye of the player: his body is a column below it
+
+// What the own body leaves of the light that comes to `at` along `l` (to the lamp).
+float own_shade(vec3 at, vec3 l) {
+	vec2 from = at.xz - own_eye.xz;
+	float t = clamp(-dot(from, l.xz) / max(dot(l.xz, l.xz), 1e-4), 0.0, 1.0);
+	return max(smoothstep(0.1, 0.26, length(from + l.xz * t)), smoothstep(0.0, 0.2, at.y + l.y * t - own_eye.y));
+}
+#endif
 
 float lamp_fall(float d2, float range) {
 	float q = clamp(1.0 - d2 * d2 / (range * range * range * range), 0.0, 1.0);
@@ -69,7 +82,11 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 			soft += back.rgb;
 			room_sky = max(room_sky, back.a);
 			s = texelFetch(lamp_data, ivec2(0, row), 0);
+#ifdef OWN_HANDS
+			c = texelFetch(lamp_data, ivec2(8, row), 0).rgb * own_shade(at, s.xyz - at);
+#else
 			c = texelFetch(lamp_data, ivec2(1, row), 0).rgb;
+#endif
 			on = c.r + c.g + c.b > 0.0;
 		} else {
 			int j = flash ? i - cap - 1 : i - 2;
@@ -90,7 +107,9 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 		} else {
 			if (i >= 2) {
 				vec4 out_light = texelFetch(lamp_data, ivec2(4, i - 2), 0);
-#ifdef NO_REAL_LAMPS
+#ifdef OWN_HANDS
+				c = out_light.rgb * own_shade(at, l);
+#elif defined(NO_REAL_LAMPS)
 				c = out_light.rgb;      // the lights with a shadow leave this surface out (Site.LAYER_FAR)
 #else
 				c = out_light.rgb * (1.0 - out_light.a);

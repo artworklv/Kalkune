@@ -92,6 +92,8 @@ func set_arms(node: Node3D, body_id: String) -> void:
 	body = body_id
 	if arms:
 		add_child(arms)
+		for mesh: VisualInstance3D in arms.find_children("*", "VisualInstance3D", true, false):
+			mesh.layers = GunModels.LAYER_OWN      # else the thumb is large in the picture of a scope
 		_hand = skeleton().find_bone("hand_r")
 	var was := w
 	var mods: Array = str_to_var(_key.get_slice("|", 1)) if _key else []

@@ -1,4 +1,7 @@
 // The guns, their modules, the charge and the grenades. FIRST_PERSON: in the own hands. PAINT: a skin of arsenal.json.
+#ifdef FIRST_PERSON
+#define OWN_HANDS
+#endif
 #include "res://world/weather.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #include "res://fx/colors.gdshaderinc"
@@ -23,6 +26,7 @@ void vertex() {
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 #ifdef FIRST_PERSON
+	own_eye = CAMERA_POSITION_WORLD;
 	POSITION = first_person((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX);
 #endif
 }

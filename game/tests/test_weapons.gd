@@ -367,6 +367,22 @@ func test_a_module_changes_the_gun_and_no_magazine_is_filled() -> bool:
 	return true
 
 
+func test_bullets_wear_a_fence_and_a_tree_without_a_server() -> bool:
+	await _start()
+	_take(1)
+	var rules := LocalRules.new(_world)
+	rules.spawn(Arsenal.default_kit())
+	var seen: Array[Dictionary] = []
+	rules.event.connect(func(ev: Dictionary) -> void: if ev.t in ["tfell", "trees"]: seen.append(ev))
+	for i in 6:                    # 17 a shot, toward +z: 16 of 64 parts of the circle
+		rules.now += 1.0
+		rules.send({"t": "fire", "w": 1, "s": i, "o": [0, 1, 0], "d": [0.0, 0.0, 1.0]})
+		rules.send({"t": "land", "s": i, "p": [0, 1, 5], "hit": null, "th": [[77, 80.0]], "tr": [[99, 100.0, 12]]})
+	t.equal(seen.filter(func(ev: Dictionary) -> bool: return ev.t == "tfell").map(func(ev: Dictionary) -> Array: return ev.f), [[77, 16]], "the fence falls at the 5th bullet, once")
+	t.equal(seen.filter(func(ev: Dictionary) -> bool: return ev.t == "trees").map(func(ev: Dictionary) -> int: return ev.f[1]), [3, 6, 9, 12, 15, 58], "the tree leans more and falls")
+	return true
+
+
 ## A connection that keeps what the page sends.
 class Wire extends Node:
 	signal event(ev: Dictionary)

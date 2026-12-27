@@ -182,19 +182,20 @@ func pit(p: Vector3, n: Vector3, tile: int, size: float) -> void:
 func warm(at: Vector3) -> void:
 	add(at, Vector3.UP, 0, 0.001)
 	var i := posmod(_next - 1, HOLES)
-	var node := MeshInstance3D.new()
-	node.mesh = QuadMesh.new()
-	node.material_override = _pit_material
-	node.scale = Vector3.ONE * 0.001
-	node.position = at
-	add_child(node)
-	var flat := node.duplicate() as MeshInstance3D
-	flat.material_override = _flat()
-	add_child(flat)
-	await get_tree().create_timer(0.3).timeout
+	var nodes: Array[Node] = []
+	for place in Shaders.places(world.player.camera):
+		for material: ShaderMaterial in [_pit_material, _flat()]:
+			var node := MeshInstance3D.new()
+			node.mesh = QuadMesh.new()
+			node.material_override = material
+			node.scale = Vector3.ONE * 0.001
+			node.position = place
+			add_child(node)
+			nodes.append(node)
+	await Shaders.settle(get_tree())      # not a time: while the driver works, the view draws nothing
 	_kill(i)
-	node.queue_free()
-	flat.queue_free()
+	for node in nodes:
+		node.queue_free()
 
 
 ## Scorch: a tile of the atlas of the holes; `along`, `stretch` as in `add`.
