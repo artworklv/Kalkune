@@ -860,6 +860,6 @@ func _show_perf() -> void:
 	var net := world.module(&"net")
 	var ping: float = net.ping if net else -1.0
 	var env := world.module(&"environment")
-	var scale: float = env.view.scaling_3d_scale if env and env.get("view") else get_viewport().scaling_3d_scale
+	var scale: float = env.picture_scale() if env else 1.0
 	if _fresh(&"perf", [menu.fps, roundi(ping), scale]):
 		_perf.text = "FPS %d · PING %s · 3D %d%%" % [menu.fps, "—" if ping < 0.0 else I18n.text("perf.ms", {"n": roundi(ping)}), roundi(scale * 100.0)]
