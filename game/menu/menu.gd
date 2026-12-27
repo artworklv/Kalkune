@@ -582,7 +582,7 @@ func _sync_env() -> void:
 ## A living player sets the clock and the weather for all; without a server the page changes only itself.
 func _choose_env(change: Dictionary) -> void:
 	var net := _net()
-	if net and net.mode != "menu":
+	if net and net.mode != "menu" and not net.alone:
 		if _can_set_env():
 			net.send({"t": "env"}.merged(change))
 		return

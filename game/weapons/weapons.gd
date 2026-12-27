@@ -162,7 +162,7 @@ func setup(game: World) -> void:
 		net.event.connect(_from_net)
 		net.closed.connect(_leave)
 		net.mode_changed.connect(_on_mode)
-	if net == null or is_debug() or net.mode == "play" and net.is_alone():
+	if net == null or is_debug() or net.mode == "play" and net.alone:
 		_play_alone()
 
 
@@ -211,7 +211,7 @@ func warm_up() -> void:
 
 
 func _on_mode(mode: String, _problem: String) -> void:
-	if mode == "play" and world.module(&"net").is_alone():
+	if mode == "play" and world.module(&"net").alone:
 		_play_alone()
 	elif mode != "play" and local and not is_debug():
 		local = null

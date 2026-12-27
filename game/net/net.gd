@@ -22,6 +22,7 @@ const SEND_SPECTATOR := 0.25
 const RETRY := 3.0               ## s: a spectator joins again
 const EARLY := 20.0             ## s in the game: a link that breaks before gets one more try by itself
 const AGAIN := 1.0               ## s before that try
+const REACH := 10.0              ## s: a server that does not answer the call of the page in this time is not there
 const EVEN := 0.25               ## s: a frame in time
 const EVEN_FRAMES := 30          ## so many in a row: the page is ready for the server
 const EVEN_WAIT := 30.0          ## s: a slow computer joins all the same
@@ -32,7 +33,8 @@ var my_id := 0
 var welcome := {}
 var mode := "menu"               ## menu, play, spec
 var alive := false               ## the own player; module `players` sets it
-var alone := false               ## he plays or watches without a server (`is_alone`): no `welcome`, no other players
+var alone := false               ## he plays or watches without a server (`is_alone`, or nobody answers): no `welcome`, no other players
+var unreached := false           ## … because no server answers, not because this page may not join
 var player_name := ""
 var look := 0
 var signed := false              ## this connection has the profile
@@ -58,6 +60,8 @@ var _url := PRODUCTION
 var _link: NetLink = NetLink.new()
 var _access := {}
 var _was_open := false
+var _met := false                ## the server answered since the player chose to play
+var _calls := 0.0                ## s that the link waits for the server
 var _send_in := 0.0
 var _retry := 0.0
 var _tries := 0                  ## new tries by itself that are left
@@ -143,15 +147,21 @@ func _start(to: String, title: String, body: int, access: Dictionary) -> void:
 	player_name = title
 	look = body
 	mode = to
-	alone = is_alone()
-	if alone:
-		_access = {}
-		alive = mode == "play"
-		if alive and _world:
-			var spawn: Dictionary = _world.meta.spawn
-			_world.player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
+	_met = false
+	if is_alone():
+		_stay_alone()
 	mode_changed.emit(mode, "")
 	_connect()
+
+
+## He goes on without a server.
+func _stay_alone() -> void:
+	alone = true
+	_access = {}
+	alive = mode == "play"
+	if alive and _world:
+		var spawn: Dictionary = _world.meta.spawn
+		_world.player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
 
 
 ## The page draws in time: so many frames in a row. A server closes the link of a page that joins and then stands still.
@@ -186,9 +196,11 @@ func _drop() -> void:
 	_was_open = false
 	_retry = 0.0
 	_played = 0.0
+	_calls = 0.0
 	signed = false
 	alive = false
 	alone = false
+	unreached = false
 	my_id = 0
 	welcome = {}
 	time = INF
@@ -205,7 +217,8 @@ func _get_ping() -> float:
 	return _link.ping
 
 
-## The link is gone: a spectator tries again and again, a player once when he had just come, else he goes back to the menu.
+## The link is gone: a spectator tries again and again, a player once when he had just come, else he goes back to the menu. A player
+## whom no server answered at all plays alone.
 func _lost() -> void:
 	if mode == "spec":
 		_drop()
@@ -219,7 +232,14 @@ func _lost() -> void:
 			_access = profile.access("")
 		closed.emit("net.again")
 		_retry = AGAIN
-		joining_again.emit()
+		if _met:
+			joining_again.emit()
+	elif not _met:
+		push_warning("net: no server at %s: he plays alone" % _url)
+		_drop()
+		_stay_alone()
+		unreached = true
+		mode_changed.emit(mode, "")
 	else:
 		_end("net.offline")
 
@@ -234,7 +254,7 @@ func _end(reason: String) -> void:
 
 func send(ev: Dictionary) -> void:
 	if connected:
-		_link.send_text(JSON.stringify(ev, "", false, true))
+		_link.send_text(JSON.stringify(ev, "", false))      # 14 digits: the full precision makes 2.8000000000000003 of 2.8
 
 
 ## A binary frame that the caller packed.
@@ -302,8 +322,14 @@ func _poll(delta: float) -> void:
 		return
 	var serial := _link.serial
 	var came := _link.frames()
+	if _link.state == NetLink.CONNECTING:
+		_calls += minf(delta, 1.0)
+		if _calls > REACH:
+			_lost()
+			return
 	if _link.state == NetLink.OPEN and not _was_open:
 		_was_open = true
+		_met = true
 		opened.emit()
 		_join()
 	for f in came:

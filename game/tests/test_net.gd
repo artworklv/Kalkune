@@ -395,6 +395,31 @@ func test_a_server_that_refuses() -> bool:
 	return true
 
 
+func test_a_player_whom_no_server_answers_plays_alone() -> bool:
+	var url: String = _net._url
+	_world.meta.spawn = {"x": 24.0, "y": -0.95, "z": -9.0}
+	var deaf := TCPServer.new()           # it takes the call and never answers, as a host behind a broken way
+	deaf.listen(0, "127.0.0.1")
+	for case: Array in [["ws://127.0.0.1:9/ws", "nobody listens"], ["ws://127.0.0.1:%d/ws" % deaf.get_local_port(), "no answer"]]:
+		var modes := []
+		var note := func(mode: String, problem: String) -> void: modes.append([mode, problem])
+		_net.mode_changed.connect(note)
+		_net._url = case[0]
+		_net.play("Anna", 0, {"pass": "code"})
+		t.check(await _until(func() -> bool:
+			if _net._calls > 0.0:
+				_net._calls = _net.REACH      # the test does not wait so long
+			return _net.alone), case[1])
+		t.equal([_net.mode, _net.alive, _net.unreached, _net._access, _net._wants_link], ["play", true, true, {}, false], "he plays: " + case[1])
+		t.equal(modes, [["play", ""], ["play", ""]], "not back to the menu: " + case[1])
+		t.check(_world.player.position.distance_to(Vector3(24, -0.9, -9)) < 0.1, "in the yard: " + case[1])
+		_net.mode_changed.disconnect(note)
+		_net.leave()
+		t.check(not _net.alone and not _net.unreached, "the next choice asks the server again: " + case[1])
+	_net._url = url
+	return true
+
+
 func test_a_spectator_comes_back() -> bool:
 	_server.joins = 0
 	_net.spectate()

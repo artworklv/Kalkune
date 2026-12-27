@@ -70,7 +70,7 @@ var _flash := ColorRect.new()
 var _grade := ColorRect.new()
 var _title := Lines.new()
 var _perf: Label
-var _alone: Label              ## this version is not finished: no other players
+var _alone: Label              ## no other players: this version is not finished, or no server answers
 var _aimed := 0.0
 var _hit := 0.0
 var _want: Array = []                ## the hint of this frame: [action, parts, text]
@@ -768,6 +768,8 @@ func _process(delta: float) -> void:
 			row.queue_free()
 	var net := world.module(&"net")
 	_alone.visible = net != null and net.alone
+	if _alone.visible:
+		_alone.text = "net.noServer" if net.unreached else "net.alone"
 	_read_weapons()
 	var zombies := world.module(&"zombies")
 	var here: bool = zombies == null or not zombies.has_method("here") or zombies.here()
