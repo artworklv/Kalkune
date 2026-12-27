@@ -19,6 +19,7 @@ vec2 lamp_ids(ivec2 at) {
 // The 2 lamps (row of lamp_data + 1, 0 = none) that shine on the game point p with the normal n. yard = the open air.
 vec2 lamp_cell(vec3 p, vec3 n, out bool yard) {
 	yard = true;
+	p += n * 0.005;      // a door or a ceiling lies exactly on the border of 2 cells: without it each pixel took another room
 	if (lamp_places > 0 && p.z < 80.0 && p.z > -483.1) {
 		for (int i = 0; i < 30; i++) {
 			vec2 d = p.xz + n.xz * ZONE_B[i].w - ZONE_A[i].xy, a = ZONE_A[i].zw;
@@ -53,7 +54,7 @@ vec2 lamp_cell(vec3 p, vec3 n, out bool yard) {
 		}
 		return ab;
 	}
-	vec2 w = p.xz + n.xz * 0.005;
+	vec2 w = p.xz;
 	g = (w - vec2(81.6, -2.4)) * 10.0;
 	if (g.x >= 0.0 && g.x < 295.0 && g.y >= 0.0 && g.y < 779.0) {      // house 18
 		bool stair = false;

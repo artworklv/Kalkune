@@ -121,6 +121,14 @@ export function smoothEdge({ asphalt, grass, hard, soft }, [x0, z0, x1, z1]) {
   return out;
 }
 
+/** The mean colour of the corners of `mesh` that the meshes `others` have too. */
+export function colorBeside(mesh, others) {
+  const own = new Set(Array.from(mesh.idx, (v) => spot(mesh.pos, v))), sum = [0, 0, 0];
+  let n = 0;
+  for (const { pos, col, idx } of others) for (const v of new Set(idx)) if (own.has(spot(pos, v))) { n++; for (let c = 0; c < 3; c++) sum[c] += col[col.length / (pos.length / 3) * v + c]; }
+  return sum.map((c) => c / n);
+}
+
 /** The corners of the triangles of a mesh, as smoothEdge gives them. */
 export const cornersOf = (mesh) => Array.from({ length: mesh.idx.length / 3 }, (_, t) => [0, 1, 2].map((k) => corner(mesh, mesh.idx[3 * t + k])));
 

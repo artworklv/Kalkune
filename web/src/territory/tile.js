@@ -10,7 +10,7 @@ import { layerOf, numberOf } from './materials.js';
 import { openHedges } from './hedges.js';
 import { packHouses } from './houses.js';
 import { readTile } from './readTile.js';
-import { byGround, cornersOf, meshOf, scraps, smoothEdge } from './roadEdge.js';
+import { byGround, colorBeside, cornersOf, meshOf, scraps, smoothEdge } from './roadEdge.js';
 import { solids } from './solid.js';
 import { packed, surfaces } from './surface.js';
 import { ownWalls, thingsOf } from './thingKinds.js';
@@ -286,7 +286,8 @@ function smoothAsphalt(meshes, cuts) {
   if (tar.length) for (const m of old) {
     const by = byGround(scraps(m, Infinity), fresh, material), patch = by.get('k16_dt_rd_tar');
     if (!patch) continue;
-    meshes.push({ ...meshOf(cornersOf(patch), 'tar'), name: tar[0].name, material: 'k16_dt_rd_tar' });
+    const color = colorBeside(patch, tar);      // that of the asphalt is its distance to the border
+    meshes.push({ ...meshOf(cornersOf(patch).map((t) => t.map((p) => [...p.slice(0, 6), ...color])), 'tar'), name: tar[0].name, material: 'k16_dt_rd_tar' });
     m.idx = Uint32Array.from([...by].flatMap(([name, x]) => (name === 'k16_dt_rd_tar' ? [] : [...x.idx])));
   }
   const rect = leftOver(old);
