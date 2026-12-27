@@ -14,10 +14,16 @@ import { apart, check, fields } from './picture.mjs';
 import { NEW, OLD, PLACES } from './places.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, rounds: { type: 'string', default: '3' }, shots: { type: 'string' }, log: { type: 'boolean' }, live: { type: 'string' }, 'live-old': { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') } } });
-const games = [...(o.live || !o['live-old'] ? [['new', NEW, o.live ?? o.root]] : []), ...(o['live-old'] || o.old ? [['old', OLD, o['live-old'] ?? o.old]] : [])], times = {};
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, rounds: { type: 'string', default: '3' }, shots: { type: 'string' }, log: { type: 'boolean' }, 'only-old': { type: 'boolean' }, live: { type: 'string' }, 'live-old': { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') } } });
+const games = [...(o.live || !(o['live-old'] || o['only-old']) ? [['new', NEW, o.live ?? o.root]] : []), ...(o['live-old'] || o.old ? [['old', OLD, o['live-old'] ?? o.old]] : [])], times = {};
 if (o.shots) mkdirSync(o.shots, { recursive: true });
 let bad = 0;
+const NO_SOCKET = `window.HELD = []; window.WebSocket = class {
+  static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+  readyState = 0;
+  constructor(url) { HELD.push(String(url)); setTimeout(() => { this.readyState = 3; this.onerror?.({}); this.onclose?.({ code: 1006, reason: '', wasClean: false }); }, 50); }
+  addEventListener(kind, f) { this['on' + kind] = f; } removeEventListener() {} send() {} close() {}
+};`;
 /** What came over the network until now: requests, the most at one time, MB, how long something was on its way, faults. */
 function network(list) {
   const own = list.filter((r) => r.end && !r.cached), marks = own.flatMap((r) => [[r.begin, 1], [r.end, -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -34,8 +40,8 @@ for (let round = 1; round <= +o.rounds; round++) {
       const page = await open('about:blank', { profile, env: { __GL_SHADER_DISK_CACHE: '0' }, network: true }), began = Date.now(), shot = async (n) => { if (o.shots) await page.shot(join(o.shots, `${name}-${visit}-${round}-${n}.png`)); };
       const load0 = loadavg()[0].toFixed(1);
       try {
-        // the old game opens its socket in the page: here it cannot, whatever the address says
-        if (far) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "window.WebSocket = class { constructor() { throw new Error('no socket in a measurement'); } };" });
+        // the old game opens its socket in the page. Before its first script the page gets one that never leaves the computer.
+        if (name === 'old') await page.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_SOCKET });
         await page.send('Page.navigate', { url: far ? root + new URL(game.url(0)).search : game.url(server.port) });
         await page.until(() => (game.open ?? game.ready)(page), 600000);
         const time = (Date.now() - began) / 1000, traffic = network(page.net()), at = await fields(page);
@@ -49,8 +55,10 @@ for (let round = 1; round <= +o.rounds; round++) {
           try { await check(page, name, 'yard noon', { load: await game.load?.(page) }); break; } catch (e) { if (!tries) throw e; }
         }
         await shot('yard');
+        const asked = page.sockets(), wrong = asked.filter((u) => name === 'old' || new URL(u).hostname !== '127.0.0.1');
+        if (wrong.length) { console.log(`STOP: ${name} asked for a socket: ${wrong}`); process.exit(2); }
         ((times[name] ??= {})[visit] ??= []).push(time);
-        console.log(name, visit, round, time.toFixed(1), 's, load', load0, traffic, page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '', o.log ? page.log.filter(([, t]) => /: \d+ ms|ready in/.test(t)).map(([, t]) => t.slice(0, 60)).join(' | ') : '');
+        console.log(name, visit, round, time.toFixed(1), 's, load', load0, traffic, `sockets ${asked.length}${name === 'old' ? `, held back ${await page.eval('JSON.stringify(window.HELD ?? "no stub")')}` : ''}`, page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '', o.log ? page.log.filter(([, t]) => /: \d+ ms|ready in/.test(t)).map(([, t]) => t.slice(0, 60)).join(' | ') : '');
       } catch (e) { bad++; console.log(e.message); } finally { await page.quit(); }
     }
     server?.stop(true);

@@ -4,6 +4,7 @@
 #endif
 #include "res://world/weather.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 #include "res://fx/colors.gdshaderinc"
 #include "res://weapons/first_person.gdshaderinc"
 
@@ -16,6 +17,7 @@ uniform sampler2D glow_map : source_color, filter_linear_mipmap, hint_default_wh
 uniform float rough = 1.0;
 uniform float metal = 1.0;
 uniform float normal_scale = 1.0;
+uniform bool texels = false;          // they show near the eye: all but the things of gear.glb
 uniform vec4 finish = vec4(0.0);      // linear colour, and how much it covers
 uniform bool gold = false;
 
@@ -32,8 +34,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 color = env_linear(texture(albedo_map, UV).rgb) * env_linear(albedo.rgb);
-	vec4 orm = texture(orm_map, UV);
+	vec3 color = env_linear((texels ? NEAR_TEXELS(albedo_map, UV) : texture(albedo_map, UV)).rgb) * env_linear(albedo.rgb);
+	vec4 orm = (texels ? NEAR_TEXELS(orm_map, UV) : texture(orm_map, UV));
 	float roughness = orm.g * rough, metallic = orm.b * metal;
 #ifdef PAINT
 	// the light and dark places of the map stay: a factor alone shows nothing on a black gun
@@ -46,11 +48,11 @@ void fragment() {
 #ifndef FIRST_PERSON
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
 #endif
-	NORMAL = env_relief(NORMAL, VERTEX, UV, texture(normal_map, UV).rg, normal_scale);
+	NORMAL = env_relief(NORMAL, VERTEX, UV, (texels ? NEAR_TEXELS(normal_map, UV) : texture(normal_map, UV)).rg, normal_scale);
 	float sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
 	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * NORMAL, to_game * VIEW, color, roughness, metallic, sky);
-	lamp += env_linear(texture(glow_map, UV).rgb) * glow;
+	lamp += env_linear((texels ? NEAR_TEXELS(glow_map, UV) : texture(glow_map, UV)).rgb) * glow;
 	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 }
 
