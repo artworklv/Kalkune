@@ -682,8 +682,9 @@ func _crew_camera(dt: float) -> void:
 	var start := v.position
 	if mode == "drone":
 		_drone += 0.2 * dt
-		camera.global_position = v.position + Vector3(22.0 * sin(_drone), 6.0 + _drone_h, 22.0 * cos(_drone))
-		camera.look_at(v.position + Vector3(0, 1.2, 0))
+		var middle := v.position + Vector3(0, 1.2, 0)
+		camera.global_position = _before_walls(middle, Vector3(22.0 * sin(_drone), 4.8 + _drone_h, 22.0 * cos(_drone)))
+		camera.look_at(middle)
 	elif mode == "cabin":
 		camera.global_transform = Transform3D(v.basis.orthonormalized() * Basis.from_euler(Vector3(_pitch, _yaw, 0)), v.eye(s, false))
 		if _board:

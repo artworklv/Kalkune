@@ -99,9 +99,11 @@ function highEnds(short, sides, at, key) {
     if (done.has(first)) continue;
     const seen = new Set([first]), way = [v];
     for (const w of way) for (const u of next.get(key(w)) ?? []) if (!seen.has(key(u))) { seen.add(key(u)); way.push(u); }
-    const other = way.find((w) => w !== v && high.has(key(w)));
-    if (other === undefined) continue;
-    done.add(first).add(key(other));
+    // a sheet has an upper and a lower skin: the corner over the first one is not the other end
+    const corners = way.filter((w) => high.has(key(w))), away = (w) => Math.hypot(at(w)[0] - at(v)[0], at(w)[2] - at(v)[2]);
+    const other = corners.reduce((best, w) => (away(w) > away(best) ? w : best), v);
+    if (away(other) < 0.3) continue;
+    for (const w of corners) done.add(key(w));
     const [a, b] = [at(v), at(other)], wide = (b[0] - a[0]) ** 2 + (b[2] - a[2]) ** 2;
     out.push([v, other, Math.max(...way.map(at).map(([x, y, z]) => y - a[1] - (b[1] - a[1]) * ((x - a[0]) * (b[0] - a[0]) + (z - a[2]) * (b[2] - a[2])) / wide)) + 0.005]);
   }

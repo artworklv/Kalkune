@@ -1,6 +1,7 @@
 // The rim round the leaf of a door: no ray of a lamp goes through the gap between the leaf and the wall.
 import { test, expect } from 'bun:test';
 import { hemmed, rimOf } from '../src/site.js';
+import { readTile } from '../src/territory/readTile.js';
 
 test('the rim of a door covers the gap on each side and not the middle', () => {
   const { pos, idx } = rimOf({ box: [[0, 0, -0.02], [0.8, 2, 0.02]], quat: [0, Math.SQRT1_2, 0, Math.SQRT1_2], at: [10, 1, 5] }, [1, 0, 0], 0);      // the leaf goes from z 5 to 4.2 in the plane x = 10
@@ -41,4 +42,18 @@ test('the high end of a sheet has a board from over its waves down to the inside
   const out = hemmed({ pos: Float32Array.from(pos), nor: new Float32Array(pos.length), idx: Uint32Array.from(idx) }), board = [...out.pos].slice(-12);
   expect(out.idx.length - idx.length).toBe(3 * 12);      // a hem at each side, one board
   expect(board.map((v) => +v.toFixed(3))).toEqual([4, 0.43, 0, 4, 0.43, 0.6, 4, 0.28, 0, 4, 0.28, 0.6]);
+});
+
+test('the roofs of the model stay whole: each number is finite and no board is over its roof', async () => {
+  const { meshes } = await readTile(await Bun.file(new URL('../../models/k16.glb', import.meta.url)).arrayBuffer());
+  const top = (a) => a.reduce((hi, y, i) => (i % 3 === 1 && y > hi ? y : hi), -Infinity);
+  let boards = 0;
+  for (const m of meshes) {
+    if (!m.name.startsWith('deco__') || !/^k16_gar_(slate|zinc|white|blue|maroon)/.test(m.material)) continue;
+    const out = hemmed(m);
+    expect(out.pos.every(Number.isFinite)).toBe(true);
+    expect(top(out.pos) - top(m.pos)).toBeLessThan(0.06);
+    boards += out.idx.length > m.idx.length;
+  }
+  expect(boards).toBeGreaterThan(5);
 });

@@ -23,7 +23,7 @@ const float LAMP_CAP = 1.0;
 const float LAMP_CAP = 1.2;
 #endif
 #ifdef OWN_HANDS
-const float FLASH_CAP = 2.0;              // the flame is 0.4 m from the hands: with the cap of the world their edges were white lines at each shot
+const float FLASH_CAP = 0.6;              // the flame is 0.4 m from the hands: with the cap of the world their edges were white lines at each shot
 #else
 const float FLASH_CAP = 24.0;             // a surface at a flash does not burn out
 #endif
