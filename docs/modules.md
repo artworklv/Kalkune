@@ -70,6 +70,8 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
 
 - Leaves near the eye fade by a dither, and the crowns before the vehicle that the camera looks at from outside open:
   `plants/veil.gdshaderinc`. A new shader of leaves calls `veil(place in the view)` in the pictures and never in a shadow map.
+- A near tree and its picture change places by one rule, `tree_far` in `plants/leaf.gdshaderinc`, also down a magnifying sight.
+  `_place` of `plants/trees.gd` has the same rule with a margin: a tree that the shader draws near must be in the near list.
 - The camera behind a vehicle goes along `CameraBoom` (`game/vehicles/boom.gd`): walls, doors, panes, the ground and vehicles stop it;
   posts, wires, rails, trunks and the things of the streets do not.
 

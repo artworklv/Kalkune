@@ -34,11 +34,8 @@ void vertex() {
 		fade = 1.0;
 		to_eye = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : normalize(eye - mid);
 	} else {
-		float d = distance(mid, eye), along = d * dot(normalize(mid - eye), -INV_VIEW_MATRIX[2].xyz);
-		to_eye = (eye - mid) / max(d, 1e-3);
-		float room = along * plant_view.x + kind_r[kind] * s * wide;
-		if (plant_view.x > 0.0 && along > 0.0 && d * d - along * along < room * room) d /= SCOPE_ZOOM;
-		fade = far_part(d);
+		to_eye = (eye - mid) / max(distance(mid, eye), 1e-3);
+		fade = far_part(tree_far(mid, eye, -INV_VIEW_MATRIX[2].xyz, tree_room(m, kind_r[kind], h)));
 	}
 	soft = lamp_g = tone = right_g = up_g = eye_g = tile = seen = vec3(0.0);
 	mist = vec4(0.0);

@@ -43,6 +43,7 @@ const V_BLAST := 9.0
 const CAR_MIN := 0.4              ## m/s: a slower car fells nothing
 const WITNESS := [0.4, 1.4]       ## s: a page near a blast of another player tells the server what still stands
 const LAYER_DEBRIS := 32
+const DUST: Dictionary[String, int] = {"wood": 0x7a5c3f, "metal": 0x8a8f90, "brick": 0x8c4a33, "concrete": 0xa9a69d}
 
 ## One loaded tile (or the roads of the site) with its things as runs of things.js.
 class Layer:
@@ -528,6 +529,7 @@ func _knock(l: Layer, n: int, way: Vector3, speed: float) -> void:
 	_set_solid(l, n, false)
 	var list := _pieces(l, n)
 	var middle: Vector3 = list[0][3][0].origin if list else _at(l, n)
+	_wipe(l, n)
 	var seen := middle.distance_to(_world.player.camera.global_position) < 150.0
 	for k in list.size():
 		_light(l, list[k][0], list[k][1], false)
@@ -542,12 +544,37 @@ func _knock(l: Layer, n: int, way: Vector3, speed: float) -> void:
 	if c.e > 2.0:
 		_sound("car_crash", middle, loud * (0.6 if c.e > 50.0 else 0.3))
 	var fx := _world.module(&"fx")
-	if fx and fx.has_method("impact") and not c.thru:
-		fx.impact(middle, way, "plaster" if c.surface == "concrete" else c.surface, 1.0)
+	if fx and fx.get("marks"):
+		var push := Vector3(way.x, 0.35, way.z) * minf(8.0, 1.5 + speed * 0.5)
+		var color: int = DUST[c.surface]
+		if not c.thru:
+			fx.particles({"n": 6 if c.surface == "metal" else 18, "p": middle, "v": push, "spread": 2.5, "jitter": 0.4, "tile": 4, "color": color, "size": [0.06, 0.05], "life": [0.8, 1.6], "gravity": 1.0, "drag": 0.4, "spin": 10.0, "hold": true})
+		if c.surface in ["brick", "concrete"]:
+			fx.particles({"n": 10, "p": middle, "v": push, "spread": 1.5, "jitter": 0.6, "tile": 1, "color": color, "size": [0.5, 1.8], "alpha": 0.35, "life": [1.2, 2.4], "drag": 1.6})
 	if String(c.title).begins_with("lamp"):
 		var top := _at(l, n) + Vector3.UP * l.rows[n * 14 + 6] * 0.95
+		if fx and fx.get("marks"):
+			fx.electric(top, Vector3.UP, 1.0, 0.8, 1.2)
 		_sound("spark", top, 0.9)
 		_sound("glass_break", top, 0.6)
+
+
+## The bullet holes in a thing that falls would stay in the air.
+func _wipe(l: Layer, n: int) -> void:
+	for leaf: Leaf in _leaves(l, n):
+		var holes := leaf.body.get_node_or_null(^"Holes") if leaf.body else null
+		if holes:
+			holes.free()
+	var fx := _world.module(&"fx")
+	if fx == null or fx.get("marks") == null:
+		return
+	var solids := boxes(l, n)
+	fx.marks.wipe(func(p: Vector3) -> bool:
+		for box in solids:
+			var q: Vector3 = ((box[0] as Transform3D).affine_inverse() * p).abs() - (box[1] as Vector3)
+			if maxf(q.x, maxf(q.y, q.z)) < 0.1:
+				return true
+		return false)
 
 
 ## A piece flies: a body with its box, drawn by one instance of its own.

@@ -48,6 +48,7 @@ var _world: World
 var _files := TownFiles.new()
 var _falls := TownFalls.new()
 var _built: Dictionary[String, bool] = {}
+var _old: Dictionary[String, TownTile] = {}      ## the simple tile while its better load is made
 var _far: Dictionary[String, Array] = {}
 var _parts: Dictionary[String, Array] = {}
 var _wanted: Dictionary[String, float] = {}
@@ -424,8 +425,7 @@ func _make(key: String, pack: Pack) -> void:
 		if tiles.has(key):
 			return
 	elif _back.erase(key):
-		for other: String in _back:      # the host is there again: the others need not wait
-			_back[other][1] = 0
+		_ask_again()
 	var tile := TownTile.new()
 	tile.working = true
 	await _fill(tile, key, pack)
@@ -433,6 +433,23 @@ func _make(key: String, pack: Pack) -> void:
 		tile.reveal()
 		for node: Node3D in _far.get(key, []):
 			node.visible = false
+		if _old.has(key):
+			_old[key].visible = false
+			if tile.solid:
+				_drop_old(key)
+
+
+func _drop_old(key: String) -> void:
+	if _old.has(key):
+		_old[key].discard()
+		_old.erase(key)
+
+
+## The host is there again: no file waits longer.
+func _ask_again() -> void:
+	for key: String in _back:
+		_back[key][1] = 0
+	houses.ask_again()
 
 
 func _fill(tile: TownTile, key: String, pack: Pack) -> void:
@@ -445,8 +462,9 @@ func _fill(tile: TownTile, key: String, pack: Pack) -> void:
 		tile.discard()
 		return
 	var old: TownTile = tiles.get(key)
-	if old:
-		_unload(old)
+	if old:                                   # it stays in the picture and under the feet until the new one is there
+		_unload(old, true)
+		_old[key] = old
 	tiles[key] = tile
 	await houses.add(key, tile.doc, pack)
 	if tile.dead:
@@ -500,7 +518,8 @@ func _plant(tile: TownTile) -> void:
 		await breathe("reeds")
 
 
-func _unload(tile: TownTile) -> void:
+## `follows` = another load of this tile comes at once: this one stays until then.
+func _unload(tile: TownTile, follows := false) -> void:
 	_mark("unload")
 	things.remove(tile.key)
 	_mark("unload things")
@@ -515,9 +534,11 @@ func _unload(tile: TownTile) -> void:
 		_mark("unload plants")
 	_grass_of.erase(tile.key)
 	tiles.erase(tile.key)
-	for node: Node3D in _far.get(tile.key, []):
-		node.visible = true
-	tile.discard()
+	if not follows:
+		for node: Node3D in _far.get(tile.key, []):
+			node.visible = true
+		tile.discard()
+		_drop_old(tile.key)
 	tile_unloaded.emit(tile.key)
 
 
@@ -540,6 +561,8 @@ func _build_solids(eye: Vector3) -> void:
 			continue
 		tile.build(job[1])
 		if tile.solid:
+			if tile.shown:
+				_drop_old(tile.key)
 			if houses.holes:
 				houses.cut_tile(tile)
 			tile_loaded.emit(tile.key, tile.rect)
@@ -710,7 +733,7 @@ func ready_at(x: float, z: float, y := NAN) -> bool:
 	var key := key_at(x, z)
 	if not _built.has(key):
 		return true
-	return tiles.has(key) and tiles[key].solid_at(x, z)
+	return tiles.has(key) and tiles[key].solid_at(x, z) or _old.has(key) and _old[key].solid_at(x, z)
 
 
 ## The height of the ground; NAN where no tile is loaded.
@@ -893,6 +916,7 @@ func thing_strength(id: int) -> float:
 
 func _connect_net() -> void:
 	things.changed.connect(func() -> void: _things_lie = true)
+	houses.host_is_back.connect(_ask_again)
 	var net := _world.module(&"net")
 	if net == null:
 		return

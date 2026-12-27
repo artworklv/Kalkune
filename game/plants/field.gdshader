@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
-// The map of the lawn seen from above (grass.gd): r = the height, from 10 m over the eye (0) to 54 m under it (1), g = the density of the blades, b = how tall they are.
+// The map of the lawn seen from above (grass.gd): r = the height, from 22 m over the eye (0) to 50 m under it (1), g = the density of the blades, b = how tall they are.
 // `kind` 0 = the ground, 1 = water: no blades where it is above the ground. The vertex colour is the distance to the border of
 // two ground materials (red), its blue below red = a garden lot.
 uniform float density = 1.0;
@@ -19,5 +19,5 @@ void fragment() {
 		q = vec2(q.x * mown_at[i].z - q.y * mown_at[i].w, q.x * mown_at[i].w + q.y * mown_at[i].z);
 		d = min(d, length(max(max(mown[i].xy - q, q - mown[i].zw), vec2(0.0))));
 	}
-	ALBEDO = vec3(clamp((base_y + 10.0 - p.y) / 64.0, 0.0, 1.0), kind == 1 ? 0.0 : density * smoothstep(0.1, 0.5, COLOR.r), smoothstep(14.0, 24.0, d) * (1.0 - 0.8 * clamp(lot, 0.0, 1.0)));
+	ALBEDO = vec3(clamp((base_y + 22.0 - p.y) / 72.0, 0.0, 1.0), kind == 1 ? 0.0 : density * smoothstep(0.1, 0.5, COLOR.r), smoothstep(14.0, 24.0, d) * (1.0 - 0.8 * clamp(lot, 0.0, 1.0)));
 }

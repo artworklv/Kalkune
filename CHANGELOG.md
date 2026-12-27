@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- Trees at 48 to 96 m are visible through a magnifying sight, a fence takes its bullet marks with it, a lamp post makes an arc when it falls, and the river mirrors the near part of the city. [Details](changelog/2026-12-27-gaps-world.md)
 - The hints at persons, switches, panels, meters and curtains show their pictograms, and a talk keeps the words that you type. [Details](changelog/2026-12-27-gaps-hints.md)
 - Smoke has no straight cuts on a Mac and in Chrome on Windows: it read the table of the doors in place of the depth. [Details](changelog/2026-12-27-smoke.md)
 - The camera behind a car does not go through a window into a room any more; leaves and needles right before the eye fade, a crown before your car opens, and the inside of a spruce is not black in rain and at dusk. [Details](changelog/2026-12-27-camera-crowns.md)
