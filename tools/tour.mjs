@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Visits all built tiles in the web build (docs/tiles.md): tour.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only 16,7 …]
+// Visits all built tiles in the web build (docs/tiles.md): tour.mjs [--profile <dir of agent_queue.py>] [--tiles <dir>] [--only 16,7 …]
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, only: { type: 'string', multiple: true, default: [] } } });
+const { values: o } = parseArgs({ options: { profile: { type: 'string', default: process.env.AQ_PROFILE }, tiles: { type: 'string' }, only: { type: 'string', multiple: true, default: [] } } });
 const server = serve(join(ROOT, 'build/web'), o), url = `http://127.0.0.1:${server.port}/?debug&server=ws://127.0.0.1:9${o.tiles ? `&tiles=http://127.0.0.1:${server.port}/town` : ''}`;
 const page = await open(url, { profile: o.profile });
 try {
