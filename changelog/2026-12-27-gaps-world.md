@@ -12,7 +12,7 @@ Date: 2026-12-27. Pull request: [67](https://github.com/edgarMeinart/Kalkune/pul
 - When the detailed houses of a tile come late, they take the place of the simple ones in one frame. The ground stays under the player.
 - The river mirrors the near houses, bridges and lights of the city, and not only those farther than 900 m.
 - The far concrete fence has the relief of its panels.
-- The blades of grass stand on the ground. Before, they stood up to 13 cm over it, or 10 cm in it.
+- The blades of grass stand on the ground. Before, they stood up to 13 cm over it, or 8 cm in it.
 - Grass grows on a slope up to 22 m above the eye. Before, the limit was 10 m.
 - A bullet marks up to 8 trunks on its way. Before, the limit was 3. The tracks of the nearest 4 vehicles press the grass down.
 
