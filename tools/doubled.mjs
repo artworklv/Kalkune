@@ -166,6 +166,15 @@ function copyOf(cam, all, first) {
   const [p, t] = wall, corner = (k) => { const o = 3 * p.idx[t + k]; return [p.pos[o], p.pos[o + 1], p.pos[o + 2]]; }, [a, b, c] = [0, 1, 2].map(corner);
   const sub = (u, v) => u.map((x, k) => x - v[k]), cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const n = unit(cross(sub(b, a), sub(c, a))), along = unit(sub(b, a)), up = cross(n, along), at = place(cam, first, i);
+  // a frame or a rail is narrower than the square: it must lie on the wall with its corners too
+  const seen = ([u, v]) => {
+    const d = at.map((x, k) => x + 0.18 * (u * along[k] + v * up[k]) - cam.at[k]), dot = (q) => d[0] * q[0] + d[1] * q[1] + d[2] * q[2], z = dot(cam.f);
+    const x = Math.floor((dot(cam.r) / z / (cam.tan * W / H) + 1) * W / 2), y = Math.floor((1 - dot(cam.u) / z / cam.tan) * H / 2);
+    if (z <= 0 || x < 0 || x >= W || y < 0 || y >= H) return false;
+    const there = place(cam, first, y * W + x);
+    return Math.abs(n[0] * (there[0] - at[0]) + n[1] * (there[1] - at[1]) + n[2] * (there[2] - at[2])) < 0.002;
+  };
+  if (![[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]].every(seen)) return null;
   const pos = Float32Array.from([[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([u, v]) => at.map((x, k) => x + 0.2 * (u * along[k] + v * up[k]))));
   return { pos, idx: [0, 1, 2, 0, 2, 3], box: [...at.map((v) => v - 0.3), ...at.map((v) => v + 0.3)], skip: null, name: () => 'copy' };
 }
