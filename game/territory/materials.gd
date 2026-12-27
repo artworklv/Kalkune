@@ -193,11 +193,8 @@ func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	var own := ""
 	var color := Color.WHITE
 	match layer:
-		&"ground", &"town", &"far":
+		&"ground", &"town", &"cable", &"far":
 			heads.append("USES_MAPS")
-		&"cable":
-			heads.append_array(["USES_MAPS", "BLENDS"])
-			modes = ["cull_back", "depth_draw_never"]      # one side only: two sides, one over the other, would make it a row of dots again
 		&"inside":
 			heads.append_array(["USES_MAPS", "USES_ROOMS"])
 		&"decal":

@@ -59,8 +59,6 @@ uniform int cut_count = 0;
 #endif
 #ifdef LAYER_CABLE
 uniform int felled[8];               // bits: the spans whose post lies
-varying float thin;                  // how much of its pixels a wire covers
-const float CABLE_R = 0.006;         // m
 #endif
 #ifdef LAYER_FAR
 varying flat vec2 storeys;
@@ -124,12 +122,6 @@ void vertex() {
 #ifdef LAYER_CABLE
 	int span = int(CUSTOM0.y + 0.5) - 1;
 	if (span >= 0 && span < 256 && (felled[span / 32] >> (span % 32) & 1) == 1) VERTEX = vec3(0.0);
-	else {
-		// a wire of 6 mm is much less than a pixel: from 6 m on it was a row of dots that ran along it. It is drawn one pixel wide and fades.
-		float wide = max(CABLE_R, 0.75 * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y) * distance(CAMERA_POSITION_WORLD, game_at));
-		VERTEX += NORMAL * (wide - CABLE_R);
-		thin = sqrt(CABLE_R / wide);
-	}
 #endif
 #ifdef LAYER_WIRE
 	// a ribbon is at least one pixel wide; its normals point from the axis to the edge
@@ -174,9 +166,6 @@ void fragment() {
 	}
 #endif
 	float alpha = 1.0;
-#ifdef LAYER_CABLE
-	alpha = thin;
-#endif
 #ifdef HAS_MAP
 	texel = texture(map, UV);
 #ifdef COVERAGE

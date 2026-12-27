@@ -123,27 +123,6 @@ export function packThings(pack, things, lists, numbers, spans, tile) {
   };
 }
 
-/** The normals of thin wires, from their axis to each corner of the cross-section: town.gdshaderinc makes a wire wider along them.
- *  The faces in the files (detail_things.py `_wires`) look inwards. */
-export function wireNormals({ pos, idx }) {
-  const at = new Map(), out = new Float32Array(pos.length), key = (v) => `${Math.round(pos[3 * v] * 1000)},${Math.round(pos[3 * v + 1] * 1000)},${Math.round(pos[3 * v + 2] * 1000)}`;
-  for (let t = 0; t < idx.length; t += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => 3 * idx[t + k]), u = [0, 1, 2].map((k) => pos[b + k] - pos[a + k]), w = [0, 1, 2].map((k) => pos[c + k] - pos[a + k]);
-    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-    const l = Math.hypot(...n) || 1;
-    for (let i = 0; i < 3; i++) n[i] /= l;
-    for (let k = 0; k < 3; k++) {      // each face round a corner once: some have one triangle there, some two
-      const q = key(idx[t + k]), faces = at.get(q) ?? at.set(q, []).get(q);
-      if (!faces.some((m) => m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > 0.95)) faces.push(n);
-    }
-  }
-  for (let v = 0; v < pos.length / 3; v++) {
-    const n = (at.get(key(v)) ?? []).reduce((s, m) => s.map((x, i) => x + m[i]), [0, 0, 0]), l = Math.hypot(...n) || 1;
-    for (let i = 0; i < 3; i++) out[3 * v + i] = -n[i] / l;
-  }
-  return out;
-}
-
 /** The number + 1 of the span of each vertex of the wires (0 = none): the wires go with the first of its 2 posts that falls. */
 export function spanOf(m, spans) {
   const { pos, idx } = m, out = new Float32Array(pos.length / 3);
