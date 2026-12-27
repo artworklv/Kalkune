@@ -224,7 +224,7 @@ func _height(cell: Vector2i, eye: Vector3) -> float:
 
 
 func _process(_delta: float) -> void:
-	if _bake_frames > 0:
+	if _bake_frames > 0 and Shaders.waiting() == 0:      # without its program the picture is empty
 		_bake_frames -= 1
 		if _bake_frames == 0:
 			_map.render_target_update_mode = SubViewport.UPDATE_DISABLED

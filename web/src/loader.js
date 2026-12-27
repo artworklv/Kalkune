@@ -6,6 +6,7 @@
 // The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
+import { keep, recall } from './shaderStore.js';
 
 const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2, SOUND_HZ = 44100;
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
@@ -45,12 +46,16 @@ const lock = Element.prototype.requestPointerLock;
 Element.prototype.requestPointerLock = function (...how) { return lock.apply(this, how)?.catch(() => {}); };
 
 // before the queue: it uses the functions that it finds
-if (window.WebGL2RenderingContext) filter(WebGL2RenderingContext.prototype);
-const programs = window.WebGL2RenderingContext && install(WebGL2RenderingContext.prototype);
+// ?plainshaders = the page without both, to look for the cause of a fault in another browser
+const plain = new URLSearchParams(location.search).has('plainshaders') || !window.WebGL2RenderingContext;
+if (!plain) filter(WebGL2RenderingContext.prototype);
+const programs = plain ? null : install(WebGL2RenderingContext.prototype, { early: recall() });
 
 window.kalkune = {
   /** The programs of the graphics card that a picture waits for. */
   shaders: () => programs?.waiting() ?? 0,
+  /** The loading is over: the next visit begins with these programs. */
+  loaded() { if (programs) keep(programs.used()); },
   programs,
   ask(json, done) {
     waiting.set(++last, done);

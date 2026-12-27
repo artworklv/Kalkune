@@ -1,7 +1,7 @@
 // The programs of the graphics card compile beside the game, not in it.
 //
 // The engine compiles a program where it draws it for the first time and waits for the driver: 0.4 s for a material of the
-// world. The first picture has 380 of them, and the engine also makes 4 variants of each shader that nobody draws.
+// world. The first picture has some hundred of them, and the engine also makes 4 variants of each shader that nobody draws.
 // This file stands between the engine and WebGL. A new program is only noted: the engine gets the answers "compiled" and
 // "linked", and the names of the uniforms come from the text. The first draw call asks for the program, the driver compiles
 // some of them side by side (KHR_parallel_shader_compile), and until one is ready its draw calls are left out. The loading page
@@ -9,7 +9,11 @@
 //
 // Programs that do not draw the world (canvas, sky, copies, blend shapes) compile at their first use, because one lost
 // call can stay visible.
-const COMPLETED = 0x91B1, DELETED = 1, NOTED = 0, ASKED = 2, RUNNING = 3, READY = 4;
+//
+// Several programs of the engine can share one of the driver (passes.js). Each keeps its own values of the uniforms.
+import { join } from './passes.js';
+
+const COMPLETED = 0x91B1, MAX_UNITS = 0x8872, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
 const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
 // the text of a program for the depth only, without its light (ONLY_DEPTH in game/world/depth.gdshaderinc)
 const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false';
@@ -30,60 +34,127 @@ export function uniformsOf(...texts) {
   return { list: [...list.values()], blocks };
 }
 
-/** Puts the queue into the WebGL functions of `P` (WebGL2RenderingContext.prototype). `atOnce` = the programs that the driver makes side by side. */
-export function install(P, { atOnce = 4, timer = setTimeout } = {}) {
+// 53 bits and the length: the texts themselves are 40 MB
+function hash(text) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return `${text.length}.${((b ^ (b >>> 16)) >>> 11) * 4294967296 + ((a ^ (a >>> 13)) >>> 0)}`;
+}
+
+/** A program of the driver. `owners` = the programs of the engine that use it; more than one: `shared`. */
+class Work {
+  constructor(vertex, fragment, wait, shared) {
+    this.vertex = vertex; this.fragment = fragment; this.wait = wait; this.shared = shared;
+    this.step = NOTED; this.program = null; this.parts = null; this.owners = new Set();
+    this.fixed = new Map();      // values that are the same for all owners: the units of the textures
+    this.binds = new Map();      // name of a block -> its place
+    this.now = new Map();        // name -> the value that the driver has
+  }
+}
+
+/** The place of a uniform in a program of the engine. */
+class Place {
+  constructor(state, name) { this.state = state; this.name = name; this.set = null; this.v = null; this.fresh = false; this.real = undefined; }
+}
+
+/**
+ * Puts the queue into the WebGL functions of `P` (WebGL2RenderingContext.prototype). `atOnce` = the programs that the driver makes side by
+ * side. `early` = a promise of the [vertex, fragment] texts that will be needed: they begin as soon as there is a context.
+ */
+export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}) {
   const gl = {};      // the functions of the browser
   for (const k of Object.getOwnPropertyNames(P)) {
     const d = Object.getOwnPropertyDescriptor(P, k);
     if (typeof d.value === 'function') gl[k] = d.value;
   }
-  const texts = new WeakMap(), states = new WeakMap(), queue = [], running = new Set();
-  const counts = { made: 0, asked: 0, ready: 0, late: 0 };
-  let current = null, bound = null, skip = false, parallel, ticking = false, limit = atOnce, was = 0;
+  const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set();
+  const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
+  let used = [];      // the texts of the programs of the world, for the next visit
+  let current = null, bound = null, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
 
-  class Place { constructor(p, name) { this.p = p; this.name = name; } }
+  const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
 
-  function start(c, p, s) {
-    s.step = RUNNING;
-    s.parts = [[c.VERTEX_SHADER, s.vertex], [c.FRAGMENT_SHADER, s.fragment]].map(([kind, text]) => {
+  // a program for the world, by its text; more owners can come
+  function work(c, vertex, fragment) {
+    const key = `${hash(vertex)} ${hash(fragment)}`;
+    let w = joined.get(key);
+    if (!w) {
+      joined.set(key, w = new Work(vertex, fragment, true, true));
+      w.program = gl.createProgram.call(c);
+      w.key = key;
+      Object.assign(w, uniformsOf(vertex, fragment));
+      counts.works++;
+    }
+    return w;
+  }
+
+  function begin(c) {
+    const list = early;
+    early = null;
+    list.then((texts) => {
+      for (const [vertex, fragment] of texts) {
+        const w = work(c, vertex, fragment);
+        if (w.step !== NOTED) continue;
+        w.step = ASKED;
+        w.kept = true;
+        counts.early++;
+        queue.push(w);
+      }
+      wake(c);
+    });
+  }
+
+  function start(c, w) {
+    w.step = RUNNING;
+    if (w.wait) used?.push([w.vertex, w.fragment]);
+    w.parts = [[c.VERTEX_SHADER, w.vertex], [c.FRAGMENT_SHADER, w.fragment]].map(([kind, text]) => {
       const part = gl.createShader.call(c, kind);
       gl.shaderSource.call(c, part, text);
       gl.compileShader.call(c, part);
-      gl.attachShader.call(c, p, part);
+      gl.attachShader.call(c, w.program, part);
       return part;
     });
-    gl.linkProgram.call(c, p);
+    gl.linkProgram.call(c, w.program);
   }
 
-  function finish(c, p, s) {
-    if (!gl.getProgramParameter.call(c, p, c.LINK_STATUS)) {
-      console.error('shader:', gl.getProgramInfoLog.call(c, p), ...s.parts.map((x) => gl.getShaderInfoLog.call(c, x)));
+  const placeOf = (c, w, name) => gl.getUniformLocation.call(c, w.program, name);
+
+  function finish(c, w) {
+    if (!gl.getProgramParameter.call(c, w.program, c.LINK_STATUS)) {
+      console.error('shader:', gl.getProgramInfoLog.call(c, w.program), ...w.parts.map((x) => gl.getShaderInfoLog.call(c, x)));
     }
-    for (const part of s.parts) gl.deleteShader.call(c, part);
-    for (const [index, unit] of s.binds) {
-      const i = gl.getUniformBlockIndex.call(c, p, s.blocks[index]);
-      if (i !== ABSENT) gl.uniformBlockBinding.call(c, p, i, unit);
+    for (const part of w.parts) gl.deleteShader.call(c, part);
+    for (const [name, unit] of w.binds) {
+      const i = gl.getUniformBlockIndex.call(c, w.program, name);
+      if (i !== ABSENT) gl.uniformBlockBinding.call(c, w.program, i, unit);
     }
-    gl.useProgram.call(c, p);
-    // the engine keeps the places by number: it gets the real ones, so a call later needs no search
-    const known = p.uniformLocsById;
-    for (const id in known) if (known[id] instanceof Place) known[id] = place(c, p, known[id]);
-    for (const [name, [set, ...rest]] of s.values) gl[set].call(c, gl.getUniformLocation.call(c, p, name), ...rest);
-    s.values = s.vertex = s.fragment = s.parts = null;
-    s.step = READY;
+    const before = bound;
+    bind(c, w.program);
+    for (const [name, [set, ...v]] of w.fixed) gl[set].call(c, placeOf(c, w, name), ...v);
+    w.vertex = w.fragment = w.parts = null;
+    w.step = READY;
     counts.ready++;
-    if (current === p) { bound = p; skip = false; } else gl.useProgram.call(c, bound);
+    if (!w.shared) {
+      // one owner: the engine gets the real places, so a call later needs nothing of this file
+      const [p] = w.owners, s = states.get(p), known = p.uniformLocsById;
+      for (const place of s.places.values()) if (place.set) { place.real = placeOf(c, w, place.name); gl[place.set].call(c, place.real, ...place.v); }
+      for (const id in known) if (known[id] instanceof Place) known[id] = known[id].real === undefined ? (known[id].real = placeOf(c, w, known[id].name)) : known[id].real;
+      s.places = null;
+    }
+    if (!current || states.get(current)?.work !== w) bind(c, before);
   }
 
-  const place = (c, p, at) => (at.real === undefined ? (at.real = gl.getUniformLocation.call(c, p, at.name)) : at.real);
-
-  function force(c, p, s) {
-    if (s.step === READY) return;
-    if (s.step !== RUNNING) start(c, p, s);
-    running.delete(p);
-    const i = queue.indexOf(p);
+  function force(c, w) {
+    if (w.step === READY) return;
+    if (w.step !== RUNNING) start(c, w);
+    running.delete(w);
+    const i = queue.indexOf(w);
     if (i >= 0) queue.splice(i, 1);
-    finish(c, p, s);
+    finish(c, w);
   }
 
   function tick(c) {
@@ -94,20 +165,19 @@ export function install(P, { atOnce = 4, timer = setTimeout } = {}) {
     if (held > 500) limit = Math.max(1, limit - 1);
     else if (held < 100) limit = Math.min(atOnce, limit + 0.1);
     was = now;
-    for (const p of running) {
-      const s = states.get(p);
-      if (s.step === DELETED) running.delete(p);
-      else if (!parallel || gl.getProgramParameter.call(c, p, COMPLETED)) {
-        running.delete(p);
-        finish(c, p, s);
+    for (const w of running) {
+      if (!w.owners.size && !w.kept) running.delete(w);
+      else if (!parallel || gl.getProgramParameter.call(c, w.program, COMPLETED)) {
+        running.delete(w);
+        finish(c, w);
         if (!parallel) break;
       }
     }
     while (queue.length && running.size < (parallel ? Math.floor(limit) : 1)) {
-      const p = queue.shift(), s = states.get(p);
-      if (s.step !== ASKED) continue;
-      running.add(p);
-      start(c, p, s);
+      const w = queue.shift();
+      if (w.step !== ASKED || !(w.owners.size || w.kept)) continue;
+      running.add(w);
+      start(c, w);
     }
     wake(c);
   }
@@ -122,19 +192,40 @@ export function install(P, { atOnce = 4, timer = setTimeout } = {}) {
 
   // before a draw call: false = the program is not ready
   function mayDraw(c) {
-    if (!skip) return true;
-    const s = states.get(current);
-    if (s.step === NOTED) {
-      s.step = ASKED;
-      counts.asked++;
-      queue.push(current);
-      wake(c);
+    const s = current && states.get(current);
+    if (!s) return true;
+    const w = s.work;
+    if (w.step !== READY) {
+      if (w.wait) {
+        if (w.step === NOTED) {
+          w.step = ASKED;
+          counts.asked++;
+          queue.push(w);
+          wake(c);
+        }
+        counts.late++;
+        return false;
+      }
+      force(c, w);
     }
-    counts.late++;
-    return false;
+    if (w.shared) {
+      bind(c, w.program);
+      for (const place of s.used) {
+        const has = w.now.get(place.name);
+        if (has === place && !place.fresh) continue;
+        w.now.set(place.name, place);
+        if (has && has !== place && !place.fresh && !has.fresh && same(has, place)) continue;
+        place.fresh = false;
+        const real = place.real === undefined ? (place.real = placeOf(c, w, place.name)) : place.real;
+        if (real) gl[place.set].call(c, real, ...place.v);
+      }
+    }
+    return true;
   }
+  const same = (a, b) => a.set === b.set && a.v.length === b.v.length && a.v.every((x, i) => typeof x !== 'object' && x === b.v[i]);
 
   P.createShader = function (type) {
+    if (early) begin(this);
     const shader = gl.createShader.call(this, type);
     if (shader) texts.set(shader, { type, text: '' });
     return shader;
@@ -146,7 +237,7 @@ export function install(P, { atOnce = 4, timer = setTimeout } = {}) {
   };
   P.attachShader = function (p, shader) {
     let s = states.get(p);
-    if (!s) states.set(p, s = { step: NOTED, wait: false, real: [], vertex: '', fragment: '', values: new Map(), binds: new Map(), list: null, blocks: null, feedback: null });
+    if (!s) states.set(p, s = { vertex: '', fragment: '', places: new Map(), used: [], list: null, blocks: null, feedback: false, work: null });
     const { type, text } = texts.get(shader);
     if (type === this.VERTEX_SHADER) s.vertex = text;
     else s.fragment = LIGHTLESS.test(text) ? text.replace(SWITCH, 'm_ONLY_DEPTH=true') : text;
@@ -160,84 +251,129 @@ export function install(P, { atOnce = 4, timer = setTimeout } = {}) {
     const s = states.get(p);
     if (!s) return gl.linkProgram.call(this, p);
     counts.made++;
-    s.wait = !s.feedback && s.fragment.includes(WORLD);
-    Object.assign(s, uniformsOf(s.vertex, s.fragment));
+    const world = !s.feedback && s.fragment.includes(WORLD), shared = world && (join(s.vertex, s.fragment) ?? { vertex: s.vertex, fragment: s.fragment, flags: {} });
+    if (shared) {
+      const w = s.work = work(this, shared.vertex, shared.fragment);
+      for (const [name, on] of Object.entries(shared.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);
+      s.list = w.list;
+      s.blocks = w.blocks;
+    } else {
+      s.work = new Work(s.vertex, s.fragment, world, false);
+      s.work.program = p;
+      Object.assign(s, uniformsOf(s.vertex, s.fragment));
+      counts.works++;
+    }
+    s.vertex = s.fragment = null;
+    s.work.owners.add(p);
   };
+
+  function note(s, name, set, v) {
+    let place = s.places.get(name);
+    if (!place) s.places.set(name, place = new Place(s, name));
+    if (!place.set) s.used.push(place);
+    place.set = set; place.v = v; place.fresh = true;
+    return place;
+  }
+
+  const open = (s) => s && (s.work.shared || s.work.step !== READY);      // this file answers for the program
   P.getProgramParameter = function (p, what) {
     const s = states.get(p);
-    if (s && s.step !== READY) {
+    if (open(s)) {
       if (what === this.LINK_STATUS) return true;
       if (what === this.ACTIVE_UNIFORMS) return s.list.length;
-      force(this, p, s);
+      force(this, s.work);
+      p = s.work.program;
     }
     return gl.getProgramParameter.call(this, p, what);
   };
   P.getActiveUniform = function (p, i) {
     const s = states.get(p);
-    return s && s.step !== READY ? s.list[i] : gl.getActiveUniform.call(this, p, i);
+    return open(s) ? s.list[i] : gl.getActiveUniform.call(this, p, i);
   };
   P.getUniformLocation = function (p, name) {
     const s = states.get(p);
-    if (!s || s.step === READY) return gl.getUniformLocation.call(this, p, name);
-    return new Place(p, name);
+    if (!open(s)) return gl.getUniformLocation.call(this, p, name);
+    let place = s.places.get(name);
+    if (!place) s.places.set(name, place = new Place(s, name));
+    return place;
   };
   P.getUniformBlockIndex = function (p, name) {
     const s = states.get(p);
-    if (!s || s.step === READY) return gl.getUniformBlockIndex.call(this, p, name);
+    if (!open(s)) return gl.getUniformBlockIndex.call(this, p, name);
     const i = s.blocks.indexOf(name);
     return i < 0 ? ABSENT : i;
   };
   P.uniformBlockBinding = function (p, index, unit) {
     const s = states.get(p);
-    if (!s || s.step === READY) gl.uniformBlockBinding.call(this, p, index, unit);
-    else s.binds.set(index, unit);
+    if (!open(s)) return gl.uniformBlockBinding.call(this, p, index, unit);
+    const w = s.work, name = s.blocks[index];
+    if (w.step !== READY) w.binds.set(name, unit);
   };
   for (const k of ['getAttribLocation', 'getActiveAttrib', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getProgramInfoLog', 'getUniform']) {
     P[k] = function (p, ...rest) {
       const s = states.get(p);
-      if (s && k !== 'getProgramInfoLog') force(this, p, s);
-      return gl[k].call(this, p, ...rest);
+      if (s && k !== 'getProgramInfoLog') force(this, s.work);
+      return gl[k].call(this, s ? s.work.program : p, ...rest);
     };
   }
   P.deleteProgram = function (p) {
     const s = p && states.get(p);
-    if (s && s.step !== READY) s.step = DELETED;
+    if (s?.work) {
+      const w = s.work;
+      w.owners.delete(p);
+      if (w.shared) {
+        for (const [name, place] of w.now) if (place.state === s) w.now.delete(name);
+        if (!w.owners.size) { joined.delete(w.key); gl.deleteProgram.call(this, w.program); if (bound === w.program) bound = null; }
+      }
+      states.delete(p);
+      if (current === p) current = null;
+    }
+    if (bound === p) bound = null;
     gl.deleteProgram.call(this, p);
   };
   P.useProgram = function (p) {
     const s = p && states.get(p);
     current = p;
-    if (s?.feedback) force(this, p, s);      // beginTransformFeedback needs it before the draw call
-    skip = !!s && s.step !== READY;
-    if (skip) return;
-    bound = p;
-    gl.useProgram.call(this, p);
+    if (s?.feedback) force(this, s.work);      // beginTransformFeedback needs it before the draw call
+    if (s && (s.work.shared || s.work.step !== READY)) return;      // at the draw call
+    bind(this, p);
   };
-  // the values that the engine sets before the program is ready are kept: each name with its last call
   for (const k of Object.keys(gl)) {
     if (!/^uniform(Matrix)?\d/.test(k)) continue;
-    P[k] = function (at, ...v) {
-      if (!(at instanceof Place)) return gl[k].call(this, at, ...v);
-      const s = states.get(at.p);
-      if (s.step === READY) return gl[k].call(this, place(this, at.p, at), ...v);
+    P[k] = function (place, ...v) {
+      if (!(place instanceof Place)) return gl[k].call(this, place, ...v);
+      const { state: s, name } = place, w = s.work;
+      if (!w.shared && w.step === READY) return place.real && gl[k].call(this, place.real, ...v);
+      // the memory of the engine changes later: a copy, into the same array when it has the size
       const heap = v.findIndex((x) => ArrayBuffer.isView(x));
-      if (heap >= 0) v.splice(heap, 3, v[heap].slice(v[heap + 1] ?? 0, v[heap + 2] ? (v[heap + 1] ?? 0) + v[heap + 2] : undefined));
-      s.values.set(at.name, [k, ...v]);
+      if (heap >= 0) {
+        const from = v[heap + 1] ?? 0, n = v[heap + 2] || v[heap].length - from, old = place.v?.[heap];
+        const copy = old?.length === n ? old : new v[heap].constructor(n);
+        for (let i = 0; i < n; i++) copy[i] = v[heap][from + i];
+        v.splice(heap, 3, copy);
+      }
+      if (w.shared) {
+        const type = w.types ??= new Map(w.list.map((u) => [u.name.replace('[0]', ''), u.type]));
+        if (type.get(name.replace(/\[\d+\]$/, ''))?.includes('sampler')) {
+          if (w.step === READY) return;
+          // the shadows of the sun and of a lamp have one unit in the engine: here the cube has the next one (glState.js)
+          if (name === 'omni_shadow_texture') v = [(units ||= gl.getParameter.call(this, MAX_UNITS)) - 4];
+          w.fixed.set(name, [k, ...v]);
+          return;
+        }
+      }
+      if (!place.set) s.used.push(place);
+      place.set = k; place.v = v; place.fresh = true;
     };
   }
   for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
-    P[k] = function (...a) {
-      if (skip) {
-        const s = states.get(current);
-        if (s && !s.wait) force(this, current, s);
-        else if (!mayDraw(this)) return;
-      }
-      gl[k].apply(this, a);
-    };
+    P[k] = function (...a) { if (mayDraw(this)) gl[k].apply(this, a); };
   }
   return {
     counts,
     /** The programs that a draw call asked for and that are not ready. */
     waiting: () => queue.length + running.size,
+    /** The texts of all programs of the world until now; only once. */
+    used() { const list = used ?? []; used = null; return list; },
   };
 }

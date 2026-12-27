@@ -2,6 +2,8 @@ class_name Shaders
 ## The programs of the graphics card that compile beside the game (web/src/shaders.js). A draw call of a program that is not
 ## ready is left out.
 
+const SHADOWS := &"kept_shadows"      ## lamps whose shadow stays as it was drawn until something moves in it
+
 static var view: SubViewport                ## the picture of the world (module `environment`): it rests while the driver works
 static var _page: JavaScriptObject
 
@@ -13,6 +15,18 @@ static func waiting() -> int:
 	if _page == null:
 		_page = JavaScriptBridge.get_interface("kalkune")
 	return int(_page.shaders())
+
+
+## The page keeps the texts of the programs for the next visit.
+static func loaded() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("kalkune").loaded()
+
+
+## Draws the shadows of the lamps again: a thing whose program was not ready is missing in them.
+static func renew_shadows(tree: SceneTree) -> void:
+	for light: OmniLight3D in tree.get_nodes_in_group(SHADOWS):
+		light.shadow_enabled = true      # the engine takes this for a change
 
 
 ## Waits until everything in the view was drawn with its program. `progress` gets the part 0..1 that is ready. `calm` = also

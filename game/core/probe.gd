@@ -15,8 +15,8 @@ static func open(world: World) -> void:
 		return
 	_run = JavaScriptBridge.create_callback(func(args: Array) -> void:
 		var e := Expression.new()
-		var answer := e.parse(str(args[0]), ["world"])
-		var value: Variant = e.execute([world], world) if answer == OK else null
+		var answer := e.parse(str(args[0]), ["world", "Engine", "RenderingServer", "Performance"])
+		var value: Variant = e.execute([world, Engine, RenderingServer, Performance], world) if answer == OK else null
 		JavaScriptBridge.get_interface("window").k16text = e.get_error_text() if answer != OK or e.has_execute_failed() else str(value))
 	JavaScriptBridge.get_interface("window").k16run = _run
 	JavaScriptBridge.eval("window.k16 = (code) => { k16run(code); return k16text; };")

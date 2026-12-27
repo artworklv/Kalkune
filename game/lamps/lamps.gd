@@ -181,6 +181,7 @@ var _flashes: Array[Flash] = []
 var _hour := 0.0
 var _slow := 0.0
 var _fast := 0.0
+var _programs_waited := false
 var _hole_at := 0
 var _near: Array = []
 var _halos: MultiMesh
@@ -745,6 +746,7 @@ func _build_real() -> void:
 		light.light_energy = 0.0
 		light.visible = false
 		light.shadow_enabled = true
+		light.add_to_group(Shaders.SHADOWS)
 		light.omni_attenuation = 2.0
 		light.light_specular = 1.0
 		light.shadow_bias = 0.03
@@ -1352,6 +1354,10 @@ func _process(delta: float) -> void:
 	if _fast <= 0.0:
 		_fast = 0.25
 		_assign(eye)
+		var waits := Shaders.waiting() > 0
+		if _programs_waited and not waits:
+			Shaders.renew_shadows(get_tree())
+		_programs_waited = waits
 	_move_slots(delta)
 	var glow := _short_lights(delta, eye)
 	_send()

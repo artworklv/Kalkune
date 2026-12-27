@@ -1,12 +1,12 @@
 // The engine binds each texture of a material again for each draw call: 12 700 calls in a frame of the yard, and the browser
 // checks each of them. Here only a call that changes something goes on. The engine also asks for 2 states in each frame, and
 // such a question waits until the graphics process has done all calls before it: the answer is known here.
-const TEXTURE = 0x84C0, SCISSOR = 0x0C11, FRAMEBUFFER = 0x8D40, DRAW = 0x8CA9, BOUND = 0x8CA6;
+const TEXTURE = 0x84C0, SCISSOR = 0x0C11, FRAMEBUFFER = 0x8D40, DRAW = 0x8CA9, BOUND = 0x8CA6, CUBE = 0x8513, MAX_UNITS = 0x8872;
 
 /** Puts the filter into the WebGL functions of `P` (WebGL2RenderingContext.prototype) for the first context that uses them. */
 export function install(P) {
   const gl = {}, units = [];
-  let unit = 0, real = 0, scissor = false, target = null, home = null;
+  let unit = 0, real = 0, shadows = 0, scissor = false, target = null, home = null;
   // the page has one context for the game; another one (a small canvas of a tool) goes past this filter
   const mine = (c) => (home ??= c) === c;
   const wrap = (name, make) => { gl[name] = P[name]; if (gl[name]) P[name] = make(gl[name]); };
@@ -21,6 +21,12 @@ export function install(P) {
     reach(this);
     f.call(this, kind, texture);
     now.set(kind, texture);
+    // the engine has the shadow of a lamp and of the sun in one unit; a program for both (passes.js) reads the lamp from the next one
+    if (kind === CUBE && unit === (shadows ||= gl.getParameter.call(this, MAX_UNITS) - 3)) {
+      unit--;
+      this.bindTexture(kind, texture);
+      unit++;
+    }
   });
   for (const name of Object.getOwnPropertyNames(P)) {
     if (!/^(tex(Image|SubImage|Storage|Parameter)|compressedTex|copyTex|generateMipmap|getTexParameter)/.test(name)) continue;
