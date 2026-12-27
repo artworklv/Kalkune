@@ -6,6 +6,7 @@
 // Of game/territory/files.gd: `kalkune.tile(name, done)` gives a number for `kalkune.drop(number)`.
 // The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
 import { createGet, patient } from './again.js';
+import { createAudio } from './audio.js';
 import { createEarly, steady } from './crew.js';
 import { pageLink } from './link.js';
 import { install as filter } from './glState.js';
@@ -13,11 +14,11 @@ import { install } from './shaders.js';
 import { pack, recall } from './shaderStore.js';
 import { createSounds } from './sounds.js';
 
-const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2, SOUND_HZ = 44100;
+const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2;
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
 // ?tiles=<address> takes the streamed files of another host
 const host = new URLSearchParams(location.search).get('tiles') ?? undefined;
-let last = 0, home = null, decoder = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload', failed: 'Loading failed: {why}. Reload the page (F5).' };
+let last = 0, home = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload', failed: 'Loading failed: {why}. Reload the page (F5).' };
 
 const get = createGet({ fetch: window.fetch.bind(window) }), soundOf = createSounds({ dir: new URL('models/sfx', document.baseURI).href, get });
 const make = (file) => steady(new URL(file, document.baseURI), (url) => new Worker(url, { type: 'module' }), { lost: (url) => stop(words.failed.replace('{why}', url.pathname.split('/').pop())) });
@@ -89,6 +90,8 @@ const collect = new URLSearchParams(location.search).has('collect');
 const programs = plain ? null : install(WebGL2RenderingContext.prototype, collect ? { collect } : { early: recall() });
 
 window.kalkune = {
+  // of game/audio/audio.gd
+  audio: createAudio({ read: soundOf }),
   // of game/net/link.gd: the worker starts now, a page that stands still later cannot start one
   link: pageLink(make('linkWorker.js')),
   /** The programs of the graphics card that a picture waits for. */
@@ -130,16 +133,6 @@ window.kalkune = {
     if (!own.has(file)) own.set(file, worker(file));
     waiting.set(++last, done);
     own.get(file).postMessage({ ...JSON.parse(message), id: last, base: document.baseURI });
-  },
-  // a sound file as 16-bit samples with SOUND_HZ in a second: Godot mixes these without a decoder
-  sound(url, done) {
-    soundOf(url.split('/').pop())
-      .then((file) => (decoder ??= new OfflineAudioContext(1, 1, SOUND_HZ)).decodeAudioData(file))
-      .then((sound) => {
-        const from = sound.getChannelData(0), to = new Int16Array(from.length);
-        for (let i = 0; i < from.length; i++) to[i] = Math.max(-1, Math.min(1, from[i])) * 32767;
-        done(to.buffer, '');
-      }).catch((e) => done(null, String(e?.message ?? e)));
   },
   page(lang, title, lost, reload, failed) {
     document.documentElement.lang = lang;

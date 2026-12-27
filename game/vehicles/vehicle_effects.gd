@@ -50,13 +50,14 @@ func _particles(spec: Dictionary) -> void:
 		fx.particles(spec)
 
 
-func update(dt: float, now: float, far: float) -> void:
+func update(dt: float, far: float) -> void:
 	_sounds(dt, far)
 	_water_sounds(dt, far)
 	_lights()
 	if dt <= 0.0:
 		return
-	_burning(dt, now)
+	if v.smokes():
+		_burning(dt)
 	_marks(dt, far)
 	if v.kind.armour and far < 160.0 and v.st != 2:
 		_diesel(dt)
@@ -140,7 +141,7 @@ func _water_sounds(dt: float, far: float) -> void:
 		_wet = v.vehicles.water_depth(v.position) if far < HEARD else 0.0
 		_wet_v = v.velocity.length()
 		if before < 0.3 and _wet >= 0.3 and speed > 2.5:
-			v.vehicles.sound("car_splash", v.position, clampf(speed / 12.0, 0.35, 1.0))
+			v.vehicles.sound("car_splash", v.position, clampf(speed / 12.0, 0.35, 1.0), 0.0, 0.8)
 	var rises := v.flood > _heard_flood
 	_fill_t = 0.8 if rises else _fill_t - dt
 	_air_t = AIR_UP if rises and v.flood > 0.6 else _air_t - dt
@@ -172,11 +173,7 @@ func _lights() -> void:
 	_fire_light = _light(_fire_light, "carfire", v.transform * v.kind.engine_at + Vector3(0, 0.4, 0), v.st == 1)
 
 
-func _burning(dt: float, now: float) -> void:
-	if not (v.st == 1 or v.hp < 0.4 * v.kind.hp or v.over > 0.0) and not (v.st == 2 and now < v.smoke_until):
-		return
-	if v.st == 2 and now >= v.smoke_until:
-		return
+func _burning(dt: float) -> void:
 	_smoke_t -= dt
 	if _smoke_t > 0.0:
 		return
@@ -192,15 +189,15 @@ func _burning(dt: float, now: float) -> void:
 
 
 func shards(at: Vector3, way: Vector3) -> void:
-	_particles({"n": 26, "p": at, "v": way.normalized() * 1.5 if way else Vector3.ZERO, "spread": 2.2, "tile": GLITTER, "color": 0xdde8e4, "size": [0.02, 0.03], "life": [1.5, 3.0], "gravity": 1.0,
+	_particles({"n": 26, "p": at, "v": way * 1.5, "spread": 2.2, "tile": GLITTER, "color": 0xdde8e4, "size": [0.02, 0.03], "life": [1.5, 3.0], "gravity": 1.0,
 		"drag": 0.4, "spin": 10.0, "floor": at.y - 1.2, "hold": true})
 
 
-## The mark of a bullet in the windshield.
-func crack(at: Vector3, normal: Vector3) -> void:
+## The mark of a bullet in the windshield: the first one cracks the pane.
+func crack(at: Vector3, normal: Vector3, first: bool) -> void:
 	var fx := _fx()
 	if fx and fx.get("marks"):
-		fx.marks.add(at, normal, 6, 0.35, Vector3.ZERO, 1.0, v)
+		fx.marks.add(at, normal, 6, 0.35 if first else 0.25, Vector3.ZERO, 1.0, v)
 
 
 ## The bullet holes would hang in the air over the bent body (`Holes`: FxMarks puts them under the vehicle).

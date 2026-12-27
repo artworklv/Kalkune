@@ -92,6 +92,10 @@ func setup(game: World) -> void:
 		_net.event.connect(_on_event)
 		_net.cars.connect(_on_cars)
 		_net.closed.connect(func(_reason: String) -> void: _go_offline())
+	var destruction := world.module(&"destruction")
+	if destruction:
+		destruction.crater_made.connect(func(at: Vector3, radius: float, _bowl: float, _kind: int) -> void: marks.cut(at, radius))
+		destruction.restored.connect(func(_house: int) -> void: marks.clear())
 	ready_ms = Time.get_ticks_msec() - began
 	print("vehicles: ready in %d ms, %d ms of them the car" % [ready_ms, models.load_ms])
 	_dress_btrs()
@@ -301,10 +305,10 @@ func clock() -> float:
 	return _clock
 
 
-func sound(title: String, at: Variant = null, level := 1.0) -> void:
+func sound(title: String, at: Variant = null, level := 1.0, delay := 0.0, rate := 1.0) -> void:
 	var audio := world.module(&"audio") if world else null
 	if audio:
-		audio.play(title, at, level)
+		audio.play(title, at, level, delay, null, rate)
 
 
 func flash(at: Vector3, kind_: String, also: Array = []) -> Object:
@@ -807,6 +811,7 @@ func _feed(ev: Dictionary) -> void:
 func _take_all(ev: Dictionary) -> void:
 	offline = false
 	me = int(ev.id)
+	guns.on_rules(ev.get("vguns", []))
 	var rows: Array = ev.get("cars", [])
 	if rows.size() != list.size() or rows.any(func(e: Dictionary) -> bool: return int(e.get("kind", 0)) != list[int(e.c)].kind.id):
 		var homes: Array[Dictionary] = []

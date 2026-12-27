@@ -336,6 +336,14 @@ func seat() -> Dictionary:
 	return vehicles.seat_state() if vehicles and vehicles.has_method("seat_state") else {}
 
 
+## `eye` = he gets into a seat or out of it; `thrown` = he flies out of a crashing car, or lies after it.
+func _on_the_way() -> Dictionary:
+	var vehicles := world.module(&"vehicles")
+	if vehicles == null or vehicles.get("seats") == null:
+		return {"eye": false, "thrown": false}
+	return {"eye": vehicles.seats.eye_moves(), "thrown": not vehicles.seats.thrown.is_empty()}
+
+
 ## The own player has a gun of a BTR or the wheel of a car: the hands are away.
 func _crew(s: Dictionary) -> bool:
 	return not s.is_empty() and (int(s.s) == 0 or bool(s.get("btr", false)))
@@ -588,8 +596,9 @@ func _process(delta: float) -> void:
 			wheel.close()
 	_refresh_arms()
 	var s := seat()
+	s = s.merged({"eye": _on_the_way().eye})
 	if s != _seat_seen:           # in, out, another seat or view: the hands show or hide
-		_seat_seen = s.duplicate()
+		_seat_seen = s
 		_show_hands()
 	var move := _motion()
 	_move_bipod(dt, move)
@@ -760,6 +769,9 @@ func _try_fire() -> void:
 		_burst = 0
 		return
 	var s := seat()
+	if true in _on_the_way().values():
+		_burst = 0
+		return
 	if not _seat_allows(s):
 		_firing = false
 		_burst = 0
@@ -785,19 +797,22 @@ func _try_fire() -> void:
 	var from := view.origin
 	var way := aim_way(current)
 	if s and s.view == "tp":
-		# the view from behind the car: the shot goes from the seat to the point under the crosshair
-		var hit := trace.reach(view.origin, way, 300.0)
-		var vehicles := world.module(&"vehicles")
-		from = vehicles.eye_of(s)
-		way = (view.origin + way * (hit.dist if hit else 300.0) - from).normalized()
+		# the view from behind the car: the shot goes from the seat to the point under the crosshair, through the own car
+		var hit := trace.reach(view.origin, way, 300.0, false)
+		var far: float = hit.dist if hit else 300.0
+		var parts := trace.car_parts(view.origin, way, far, int(s.c))
+		if parts and parts[-1].kind != "pane":
+			far = parts[-1].dist
+		from = world.module(&"vehicles").eye_of(s)
+		way = (view.origin + way * far - from).normalized()
 	sound(&"shot", [current, null, e.quiet])
 	hands.fire()
 	if current == Arsenal.RPG:
 		tell({"t": "fire", "w": current, "o": point(from), "d": unit(way)})
 	else:
-		var muzzle := hands.muzzle_at(view)
+		var muzzle := hands.muzzle_at(view) if s.is_empty() or s.view == "fp" else from
 		_seq += 1
-		shots.add(true, _seq, my_id(), current, from, way, muzzle, e, int(s.c) if s else -1)
+		shots.add(true, _seq, my_id(), current, from, way, muzzle, e)      # a passenger breaks the panes of his own car too
 		tell({"t": "fire", "w": current, "o": point(from), "d": unit(way), "s": _seq})
 		if not e.quiet:
 			flash(Arsenal.guns[current].id, muzzle + way * 0.25, 1.0, [from])
@@ -847,7 +862,7 @@ func break_on_way(b: Shots.Bullet, from: Vector3, to: Vector3, way: Vector3) -> 
 func _glass_sound(at: Vector3) -> void:
 	sound(&"impact", ["glass", at])
 	sound(&"play", ["glass_break", at])
-	sound(&"play", ["glass_shards", at])
+	sound(&"play", ["glass_shards", at, 1.0, 0.25])
 
 
 ## The end of an own bullet: the server, then the mark.
@@ -946,7 +961,7 @@ func break_glass(from: Vector3, to: Vector3, way: Vector3) -> bool:
 # ---------------------------------------------------------------- magazines
 
 func start_reload(w: int) -> void:
-	if not alive or w == Arsenal.NONE or _reload or throw_view.active or _crew(seat()) or ammo[w] < 0 or ammo[w] >= gun_stats(w).mag:
+	if not alive or w == Arsenal.NONE or _reload or throw_view.active or seat().get("btr", false) or ammo[w] < 0 or ammo[w] >= gun_stats(w).mag:
 		return
 	var time := gun_stats(w).reload
 	_burst = 0
@@ -1062,7 +1077,7 @@ func light_torch() -> void:
 ## The arms and what is in them.
 func _show_hands() -> void:
 	var s := seat()
-	var free: bool = alive and not page_open and (s.is_empty() or s.view == "fp" and not _crew(s))
+	var free: bool = alive and not page_open and not _on_the_way().eye and (s.is_empty() or s.view == "fp" and not _crew(s))
 	hands.hold(current if free and Arsenal.is_held(current) else -1, kit.m[current] if Arsenal.is_held(current) else [])
 	hands.shown = free
 	if current == Arsenal.RPG:
