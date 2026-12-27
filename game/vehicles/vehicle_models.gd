@@ -353,8 +353,10 @@ func btr_material(index: int, burnt := false, own := false) -> ShaderMaterial:
 
 
 ## One material for each shader of a BTR.
-func btr_looks() -> Array:
-	return _shared.values()
+func btr_looks() -> Array[Material]:
+	var out: Array[Material] = []
+	out.assign(_shared.values())
+	return out
 
 
 func btr_material_name(index: int) -> String:

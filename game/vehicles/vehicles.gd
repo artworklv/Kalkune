@@ -97,6 +97,17 @@ func setup(game: World) -> void:
 	_dress_btrs()
 
 
+## `environment` warms what stands in the world; here is what comes later: the marks, the paint of the cars of the garages.
+func warm_up() -> void:
+	var looks := models.btr_looks()
+	looks.append(marks.material())
+	for m: ShaderMaterial in models.car_materials(VehicleModels.YARD_CARS).values():
+		looks.append(m)
+	await Shaders.grains(self, world.player.camera, looks, [])
+	if DisplayServer.get_name() != "headless":
+		Dash.repaint(self)                    # its pictures are drawn once: perhaps before their programs were ready
+
+
 # the start does not wait for the picture of the BTR
 func _dress_btrs() -> void:
 	var file := await Files.fetch("models/btr.glb", Files.FLAT)
@@ -106,10 +117,8 @@ func _dress_btrs() -> void:
 	for v in list:
 		if v.kind.armour:
 			v.dress_btr()
-	if _is_built:                             # too late for the warm-up of `environment`: its shaders compile now, not at the first look
-		var destruction := world.module(&"destruction")
-		if destruction:
-			destruction.warm(models.btr_looks())
+	if _is_built:                             # too late for `warm_up`
+		Shaders.grains(self, world.player.camera, models.btr_looks(), [])
 
 
 func create(homes: Array[Dictionary]) -> void:

@@ -788,6 +788,15 @@ func test_a_tree_that_a_car_fells_bends_it() -> bool:
 	return true
 
 
+func test_the_warm_up_leaves_nothing() -> bool:
+	await _join()
+	var before := _v.get_child_count()
+	await _v.warm_up()
+	await (t as SceneTree).process_frame
+	t.equal(_v.get_child_count(), before, "its grains are gone")
+	return true
+
+
 func test_the_marks_of_the_tyres() -> bool:
 	var none := TyreMarks.mark_of("asphalt", 15, 0, 0, false, false, false, 0, 0)
 	t.equal(none, Vector2.ZERO, "a wheel that only rolls leaves nothing")

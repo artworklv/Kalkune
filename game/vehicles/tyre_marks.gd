@@ -209,6 +209,10 @@ func update(dt: float) -> void:
 		_parts[b].visible = _time - _last[b] < LIFE
 
 
+func material() -> ShaderMaterial:
+	return _material
+
+
 ## How many quads of marks there are, for the tests.
 func count() -> int:
 	var n := 0
