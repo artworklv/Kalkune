@@ -6,7 +6,6 @@ render_mode cull_disabled, skip_vertex_transform, ambient_light_disabled, specul
 #define LEAF_SHADE 0.0
 #include "res://plants/leaf.gdshaderinc"
 #include "res://world/holes.gdshaderinc"
-#include "res://world/holes.gdshaderinc"
 
 const float SPAN = 160.0, FULL = 3.0;
 const vec3 REACH = vec3(6.0, 20.0, 48.0), PART = vec3(1.0, 0.3333333, 0.1);

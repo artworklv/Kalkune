@@ -104,7 +104,7 @@ void fragment() {
 	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * n, to_game * VIEW, color, roughness, metallic, sky) + glow;
 	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 #ifdef MIRROR
-	if (puddle > 0.02) {
+	if (!ONLY_DEPTH && puddle > 0.02) {
 		vec3 ray = reflect(-VIEW, NORMAL);
 		if ((to_game * ray).y > 0.0) {
 			vec4 seen = mirror(VERTEX + NORMAL * 0.02, ray, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, BOOST, 0.15, 1.3, 16, vec2(20.0, 32.0));

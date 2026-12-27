@@ -749,7 +749,7 @@ func _build_real() -> void:
 		light.light_specular = 1.0
 		light.shadow_bias = 0.03
 		light.shadow_normal_bias = 1.0
-		light.light_cull_mask &= ~LAYER_LEAVES
+		light.light_cull_mask &= ~(LAYER_LEAVES | Site.SEEN_OUTSIDE)
 		add_child(light)
 		_slots.append({"light": light, "lamp": null, "want": null, "w": 0.0})
 
