@@ -1,6 +1,6 @@
 # Players of the old page and of the new page play together
 
-Date: 2026-12-27. Pull request: (number follows). Part of [#42](https://github.com/edgarMeinart/Kalkune/issues/42) and [#37](https://github.com/edgarMeinart/Kalkune/issues/37).
+Date: 2026-12-27. Pull request: [72](https://github.com/edgarMeinart/Kalkune/pull/72). Part of [#42](https://github.com/edgarMeinart/Kalkune/issues/42) and [#37](https://github.com/edgarMeinart/Kalkune/issues/37).
 
 ## What changes for the player
 
