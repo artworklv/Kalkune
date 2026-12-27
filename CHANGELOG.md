@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- A puddle in the yard of the garages has no straight edges in rain and snow, and the step between two roofs is not a row of black dashes. [Details](changelog/2026-12-27-artefacts-puddles.md)
 - Faults of the picture are gone: wires as rows of dots, dark triangles at level crossings, bright lines on the walls behind shut doors, black noise on doors in the light of the torch, stars through rain clouds, a flat moon. [Details](changelog/2026-12-27-artefacts-places.md)
 - The world does not turn black at dusk any more, first of all the grass and the hands; the minimap has no white squares; the lawn does not jump while you drive, and no grass stands in the air under a spectator. [Details](changelog/2026-12-27-artefacts-motion.md)
 - Walls, floors, houses, people and guns show their texels near the eye, as in the old game, and a first visit loads 147 MB in place of 266. [Details](changelog/2026-12-27-textures.md)
