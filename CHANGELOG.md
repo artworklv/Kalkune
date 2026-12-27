@@ -4,6 +4,11 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- Space makes a lying player only stand up, the hand moves at switches and doors, the HUD stays visible in a pause, and names and titles are bold. [Details](changelog/2026-12-27-gaps-keys.md)
+- A shot lamp and a shot meter give an electric arc, a hit on a vest looks like one, the last body of a horde goes away, and a death while you aim is not zoomed. [Details](changelog/2026-12-27-gaps-effects.md)
+- A visitor without a server finds vests in the flats, starts at different places of the yard, and sees panes and lamps whole again after 5 minutes. The weather changes, and the page Environment has its effect. [Details](changelog/2026-12-27-gaps-lone.md)
+- The hints at persons, switches, panels, meters and curtains show their pictograms, and a talk keeps the words that you type. [Details](changelog/2026-12-27-gaps-hints.md)
+- Smoke has no straight cuts on a Mac and in Chrome on Windows: it read the table of the doors in place of the depth. [Details](changelog/2026-12-27-smoke.md)
 - The camera behind a car does not go through a window into a room any more; leaves and needles right before the eye fade, a crown before your car opens, and the inside of a spruce is not black in rain and at dusk. [Details](changelog/2026-12-27-camera-crowns.md)
 - The live page is measured: a first visit takes about 38 s, a return visit 29 s. The loading gives the page a frame more often. [Details](changelog/2026-12-27-live-times.md)
 - A puddle in the yard of the garages has no straight edges in rain and snow, and the step between two roofs is not a row of black dashes. [Details](changelog/2026-12-27-artefacts-puddles.md)

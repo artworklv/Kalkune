@@ -15,9 +15,10 @@
 // colours were drawn in the last frame, and else with its colours.
 //
 // Several programs of the engine can share one of the driver (passes.js). Each keeps its own values of the uniforms.
+import { UNITS } from './glState.js';
 import { bodyOf, join, passOf } from './passes.js';
 
-const COMPLETED = 0x91B1, MAX_UNITS = 0x8872, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
+const COMPLETED = 0x91B1, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
 const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
 // the text of a program for the depth only, without its light (ONLY_DEPTH in game/world/depth.gdshaderinc)
 const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false';
@@ -86,7 +87,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
   const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2;
   let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false;
-  let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
+  let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0;
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
 
@@ -437,7 +438,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   };
   function unit(c, w, name, k, at) {
     // the shadows of the sun and of a lamp have one unit in the engine: here the cube has the next one (glState.js)
-    if (name === 'omni_shadow_texture') at = (units ||= gl.getParameter.call(c, MAX_UNITS)) - 4;
+    if (name === 'omni_shadow_texture') at = UNITS - 4;
     const was = w.fixed.get(name)?.[1];
     if (was === at || (ArrayBuffer.isView(at) && was?.join() === at.join())) return;
     w.fixed.set(name, [k, at]);

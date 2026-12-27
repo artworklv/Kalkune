@@ -380,7 +380,7 @@ func ignite(at: Vector3, way: Vector3) -> void:
 # ---------------------------------------------------------------- blasts
 
 ## A blast at `at`. `kind`: "heat" (a shaped charge that flew along `jet`: a white flash, a flat ring of smoke, no ball of
-## fire), "c4", "car", "frag" (a hand grenade), "collapse" (only the dust of a balcony that hits the ground). `surface`
+## fire), "c4", "car", "frag" and "rgd" (the hand grenades F-1 and RGD-5), "collapse" (only the dust of a balcony that hits the ground). `surface`
 ## and `normal` = what it hit; `ground` = the kind of the ground that it dug (−1 = none), `hole` = the radius of the hole
 ## that it made in a wall. A wall that still stands gets a pit; round a hole there is soot on what is left.
 func blast(at: Vector3, kind: StringName, surface := "", normal := Vector3.ZERO, jet := Vector3.ZERO, ground := -1, hole := 0.0) -> void:
@@ -389,7 +389,7 @@ func blast(at: Vector3, kind: StringName, surface := "", normal := Vector3.ZERO,
 	if kind == &"collapse":
 		_eject(Soil.wall("plaster"), at, 1.5, SKY)
 		return
-	if kind == &"frag" or kind == &"frag_small":
+	if kind == &"frag" or kind == &"rgd":
 		_frag(at, surface, normal, 80 if kind == &"frag" else 46)
 		return
 	var heat := kind == &"heat"
@@ -515,10 +515,12 @@ func _jet(at: Vector3, back: Vector3, jet: Vector3) -> void:
 
 
 # a hand grenade: a flash that is over before the eye knows it, the black breath of the TNT, a ring of dust, a fountain of earth
-func _frag(at: Vector3, surface: String, normal: Vector3, count: int) -> void:
-	if surface:
-		soot.add(at, normal, 2.2)
-		_debris(at, normal, surface)
+func _frag(at: Vector3, surface: String, normal: Vector3, splinters: int) -> void:
+	# without ground under it: the wall beside it
+	var near := {"position": at, "normal": normal, "surface": surface} if surface else _nearest(at, 1.5)
+	if near:
+		soot.add(near.position, near.normal, 2.2)
+		_debris(near.position, near.normal, near.surface)
 	var soft := surface in Ballistics.NADE_SOFT
 	var mud := 0x3f352a if soft else 0x77726a
 	var middle := at + SKY * 0.35
@@ -530,7 +532,7 @@ func _frag(at: Vector3, surface: String, normal: Vector3, count: int) -> void:
 		particles({"p": at, "dir": Vector3(cos(a), 0.12, sin(a)).normalized(), "cone": 0.12, "speed": [6.0, 11.0], "tile": DUST_BOOK, "color": mud, "alpha": 0.65, "size": [0.5, 2.8], "life": [1.6, 3.0], "drag": 3.6, "spin": 0.4})
 	particles({"n": 12, "p": at, "dir": SKY, "cone": 0.42, "speed": [5.0, 15.0], "tile": DUST_BOOK, "color": mud, "alpha": 0.8, "size": [0.45, 2.3], "life": [1.1, 2.3], "drag": 2.8, "gravity": 0.25, "spin": 0.5})
 	particles({"n": 70 if soft else 34, "p": at, "dir": SKY, "cone": 0.85, "speed": [5.0, 17.0], "tile": SHARD, "color": 0x241d15 if soft else 0x5d5851, "size": 0.06, "size_jitter": 0.8, "life": [1.1, 2.4], "gravity": 1.0, "drag": 0.3, "spin": 12.0, "hold": true, "floor": at.y - 0.1})
-	particles({"n": count, "p": middle, "dir": SKY, "cone": 1.5, "speed": [18.0, 60.0], "tile": SPARK, "color": 0xffd9a0, "alpha": 3.0, "size": 0.03, "life": [0.06, 0.24], "gravity": 0.4, "drag": 2.5, "stretch": 0.05, "additive": true})
+	particles({"n": splinters, "p": middle, "dir": SKY, "cone": 1.5, "speed": [18.0, 60.0], "tile": SPARK, "color": 0xffd9a0, "alpha": 3.0, "size": 0.03, "life": [0.06, 0.24], "gravity": 0.4, "drag": 2.5, "stretch": 0.05, "additive": true})
 	particles({"n": 6, "p": middle, "spread": 1.2, "tile": SMOKE, "color": 0x6d6455 if soft else 0x9a968e, "alpha": 0.4, "size": [1.6, 5.0], "life": [4.0, 7.0], "drag": 1.0, "v": Vector3(0, 0.35, 0), "spin": 0.15})
 
 
