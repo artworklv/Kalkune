@@ -133,6 +133,30 @@ func test_an_unfinished_page_asks_no_name_and_says_so() -> bool:
 	return true
 
 
+func test_the_next_code_word_replaces_the_wrong_one() -> bool:
+	await _start()
+	var net: Node = load("res://net/net.gd").new()
+	net._url = "ws://127.0.0.1:9/ws"      # a server for tests: with names and code words
+	_world.modules[&"net"] = net
+	_world.add_child(net)
+	net.profile.changed.connect(_menu._on_profile)
+	net.mode_changed.connect(_menu._on_mode)
+	_menu._running = false
+	_menu.show_page("menu")
+	_menu._start.code_input.text = "wrongword"
+	net.mode = "play"
+	net._text({"t": "auth", "ok": false, "why": "pass"})
+	await _run(0.1)
+	t.check(_menu.open_page == "menu" and _menu._start.code_input.has_focus(), "the door again, at the code word")
+	t.equal(_menu._start.code_input.get_selected_text(), "wrongword", "what he types now replaces it")
+	_world.modules.erase(&"net")
+	net.free()
+	_menu._start.code_input.text = ""
+	_menu.show_page("menu")
+	_menu.resume()
+	return true
+
+
 func test_a_new_key_is_taken_on_the_page() -> bool:
 	await _start()
 	_menu.show_page("controls")
@@ -274,7 +298,14 @@ func test_the_death_screen_counts_and_knows_the_last_life() -> bool:
 	zombies.set_script(load("res://tests/fake_zombies.gd"))
 	_world.modules[&"zombies"] = zombies
 	await _run(0.1)
-	t.equal(_hud._dead.get_child_count(), 2, "no lives: no time to wait for")
+	t.equal(_hud._dead.get_child_count(), 4, "the last life is gone: first who and the time")
+	_hud._dead_from.until = Time.get_ticks_msec() / 1000.0 - 0.1
+	await _run(0.1)
+	t.equal(_hud._dead.get_child_count(), 2, "then he waits for the rest: no time to wait for")
+	_hud.title("lost")
+	await _run(0.1)
+	t.check(not _hud._dead.visible, "a title has the place of this line")
+	_hud._timers.erase(&"title")
 	_world.modules.erase(&"zombies")
 	zombies.free()
 	_hud._dead_from = {}

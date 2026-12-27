@@ -774,10 +774,13 @@ func _process(delta: float) -> void:
 	siege.tick(delta, world.player.position, _look_yaw(), here)
 	if _dead_from:
 		var fight: Variant = zombies.get("state") if zombies and here else null
-		if fight is Dictionary and fight.get("lives", 1) == 0 and fight.get("st", "idle") != "idle":
-			dead([&"skull", I18n.text("siege.noLives")])      # nobody comes back in this siege
+		var left: float = _dead_from.until - Time.get_ticks_msec() / 1000.0
+		if _timers.has(&"title"):
+			dead([])              # "They took the place" stands where the line of the death is
+		elif left <= 0.0 and fight is Dictionary and fight.get("lives", 1) == 0 and fight.get("st", "idle") in ["prep", "wave"]:
+			dead([&"skull", I18n.text("siege.noLives")])      # he waits for the rest between two waves
 		else:
-			dead(_dead_from.parts, _dead_from.until - Time.get_ticks_msec() / 1000.0, _dead_from.total)
+			dead(_dead_from.parts, left, _dead_from.total)
 	else:
 		if net and net.mode == "play" and not net.alive and net.welcome.is_empty():
 			dead([&"net"])

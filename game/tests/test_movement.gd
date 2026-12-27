@@ -156,6 +156,8 @@ func test_a_spectator_flies_through_walls() -> bool:
 	await _run(1.0, [&"forward"])
 	t.check(absf(_player.position.z - 5.0) < 0.3, "8 m in one second, through the facade: z %.2f" % _player.position.z)
 	t.equal(_player.aimed_door(), -1, "he opens no door")
+	_player.active = true
+	t.check(not _player.can_act(), "he uses nothing")
 	await _run(0.5, [&"jump", &"sprint"])
 	t.check(_player.position.y > 10.0, "fast up: %.1f" % _player.position.y)
 	_player.flies = false
