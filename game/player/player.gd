@@ -176,13 +176,20 @@ func look(d_yaw: float, d_pitch: float) -> void:
 
 func toggle_prone() -> void:
 	if prone:
-		get_up()
+		_rise()
 	elif on_floor and not flies and _depth() < PRONE_WATER:
 		_end_mount()
 		prone = true
 		crouched = false
 		_set_height(PRONE_H)
 		look(0, 0)
+
+
+## The key to get up: it says why he stays down.
+func _rise() -> void:
+	var hud := world.module(&"hud") if world else null
+	if not get_up() and hud:
+		hud.note([{"icon": "stand", "cls": "ban"}])
 
 
 func get_up() -> bool:
@@ -239,7 +246,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("prone"):
 		toggle_prone()
 	elif prone and (event.is_action_pressed("jump") or event.is_action_pressed("crouch")):
-		get_up()
+		_rise()
 
 
 func _held(action: StringName) -> bool:
