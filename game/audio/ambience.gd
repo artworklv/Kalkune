@@ -186,16 +186,10 @@ func _add_shore(line: PackedVector2Array, level: float) -> void:
 	_shores.append({"line": line, "level": level, "box": box, "waves": 1.0 if box.size.length() > SHORE_BIG else SHORE_SMALL})
 
 
-func _source(i: int) -> Dictionary:
-	var own: int = _world.meta.lamps.size()
-	return _world.meta.lamps[i] if i < own else _world.kv.lamps[i - own]
-
-
 func _find_flats() -> void:
 	for l: Object in _lamps.lamps:
-		var source := _source(l.i)
 		if l.stair:
-			_halls[l.i] = "%d:%s" % [l.h, floori(source.p[0] / 16.0) if l.h in [0, 2] else source.get("sec")]
+			_halls[l.i] = "%d:%s" % [l.h, l.sec]
 		if not l.apt:
 			continue
 		var key := "%d:%s" % [l.h, l.apt]
