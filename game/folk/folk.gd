@@ -32,6 +32,7 @@ var _flares: Array[Flare] = []
 var _tracers: Array[Array] = []    ## [from, to, s left]
 var _lines := ImmediateMesh.new()
 var _light: StandardMaterial3D     ## of a signal rocket
+var _trace := _shine()             ## of a bullet on its way
 var _far_in := 3.0
 
 
@@ -44,10 +45,9 @@ func setup(world: World) -> void:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	node.custom_aabb = AABB(Vector3.ONE * -16384.0, Vector3.ONE * 32768.0)
-	var m := _shine()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	node.material_override = m
+	_trace.vertex_color_use_as_albedo = true
+	_trace.vertex_color_is_srgb = true
+	node.material_override = _trace
 	add_child(node)
 	_light = _shine()
 	_light.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -56,6 +56,10 @@ func setup(world: World) -> void:
 	if _net:
 		_net.event.connect(_on_event)
 		_net.closed.connect(func(_reason: String) -> void: clear())
+
+
+func warm_up() -> void:
+	await Shaders.grains(self, _world.player.camera, [_trace, _light], [])
 
 
 static func _shine() -> StandardMaterial3D:
