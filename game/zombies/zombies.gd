@@ -456,7 +456,7 @@ func _wound(z: Zombie, ev: Dictionary, own: bool, cut: int, lost: int) -> void:
 			way = Vector3(at.x - by.position.x, 0, at.z - by.position.z).normalized()
 			z.body.flinch(part, way)
 			horde.wound(z.body, at, part)
-			_effects.blood(at, way)
+			_effects.blood(at, way, Arsenal.blood(by.weapon))
 	if cut:
 		horde.set_lost(z.body, lost, true, way)
 		_effects.sound("z_limb", at)
@@ -762,6 +762,8 @@ func _process(delta: float) -> void:
 	_move_daze(delta)
 	horde.begin(delta)
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
+		if horde.shows():          # the picture of the last body goes with it
+			horde.finish()
 		return
 	_see_player()
 	var prey := brain.prey

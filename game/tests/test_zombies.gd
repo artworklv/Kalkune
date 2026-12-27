@@ -255,6 +255,13 @@ func test_hits() -> bool:
 	var gibs: int = _zombies.horde.gibs.size()
 	_net.event.emit({"t": "zdie", "z": float(fat.id), "by": 1.0, "w": 0.0, "part": 0.0, "p": [0, 0, 0], "gib": false})
 	t.check(_zombies.horde.gibs.size() >= gibs + 16 and not fat.body in _zombies.horde.bodies, "a fat one bursts")
+	_reset()
+	_add(0, at + Vector3(0, 0, -8), {"own": 2.0})
+	await _run(0.3)
+	t.check(_zombies.horde.shows(), "a zombie before the camera")
+	_zombies.clear()
+	_zombies._process(FRAME)
+	t.check(not _zombies.horde.shows(), "the picture of the last one goes with it")
 	return true
 
 

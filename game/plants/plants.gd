@@ -131,7 +131,7 @@ func _furnish(pack: Pack) -> void:
 				var body := StaticBody3D.new()
 				body.collision_layer = Site.LAYER_WORLD
 				body.collision_mask = 0
-				body.set_meta("surface", "cloth" if p.soft else "wood")
+				body.set_meta("surface", "soft" if p.soft else "wood")
 				body.transform = Transform3D(Basis(Vector3.UP, p.yaw).scaled_local(Vector3.ONE * p.scale), Vector3(p.at[0], p.at[1], p.at[2]))
 				var shape := CollisionShape3D.new()
 				var box := BoxShape3D.new()

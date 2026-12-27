@@ -28,10 +28,10 @@ func particles(spec: Dictionary) -> void:
 		fx.particles(spec)
 
 
-func blood(at: Vector3, way: Vector3) -> void:
+func blood(at: Vector3, way: Vector3, size := 0.35) -> void:
 	var fx := world.module(&"fx")
 	if fx:
-		fx.blood(at, way)
+		fx.blood(at, way, size)
 
 
 ## A stain on the floor.

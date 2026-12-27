@@ -417,8 +417,7 @@ func die() -> void:
 	ammo.fill(-1)
 	current = Arsenal.NONE
 	_reset()
-	_device = false
-	_torch = false
+	_device = false                    # the lamp on the chest stays on
 	if wheel:
 		wheel.close()
 	if inventory.open:
@@ -448,6 +447,7 @@ func _leave(_reason := "") -> void:
 
 
 func _clear_world() -> void:
+	_torch = false
 	shots.clear()
 	rockets.clear()
 	charges.clear()
@@ -864,7 +864,8 @@ func _struck(target: Dictionary, way: Vector3, w: int) -> void:
 	if players and not target.get("zombie", false):
 		players.struck(int(target.id), target.part, target.position, way, w)
 	else:
-		fx_call(&"blood", [target.position, way, Arsenal.guns[w].get("blood", 0.35)])
+		fx_call(&"blood", [target.position, way, Arsenal.blood(w)])
+		sound(&"impact", ["flesh", target.position])
 
 
 ## The mark of a bullet on the surface `hit`, or the splash where it went into water.
@@ -1349,7 +1350,7 @@ func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 	var stands: bool = hit and hit.door < 0 and hit.node == null and hit.thing < 0
 	fx_call(&"blast", [at, StringName(kind), hit.surface if hit else "", hit.normal if stands else Vector3.ZERO, jet, ground, hole if destruction else 0.0])
 	flash(kind, at - way * 0.25, 1.0, [at + way * 0.7])
-	sound(&"blast", ["rocket" if kind == "heat" else "c4", at, mine])
+	sound(&"blast", ["rocket" if kind == "heat" else "c4", at, mine and kind == "heat"])      # the own C4 deafens too
 	if hole > 0.0 or ground in Soil.HARD:
 		sound(&"play", ["wall_debris", at, 1.0, 0.3])
 	var radius: float = rockets.rule.radius if kind == "heat" else Arsenal.guns[Arsenal.C4].range
@@ -1368,15 +1369,32 @@ func _ground_of(hit: Dictionary) -> int:
 
 
 ## What a blast of somebody broke, as the event lists it.
-func _break_list(ev: Dictionary, at: Vector3) -> void:
+func _break_list(ev: Dictionary, at: Vector3, power := 3.0) -> void:
 	var glass := world.module(&"glass")
 	if glass and ev.get("g", []):
 		for i: float in ev.g:
-			glass.break_pane(int(i), null, Vector3.ZERO, 3.0, at)
+			glass.break_pane(int(i), null, null, power, at)
 		_glass_sound(at)
+	_break_lamps(ev)
+
+
+func _break_lamps(ev: Dictionary, way := Vector3.ZERO) -> void:
 	var lamps := world.module(&"lamps")
 	if lamps and (ev.get("l", []) or ev.get("m", [])):
-		lamps.break_list({"l": ev.get("l", []), "m": ev.get("m", [])}, Vector3.ZERO)
+		lamps.break_list({"l": ev.get("l", []), "m": ev.get("m", [])}, way)
+
+
+## The panes that a bullet of another player broke on its way: each where it went through, with its sound there.
+func _break_panes(list: Array, from: Vector3, at: Vector3, way: Vector3) -> void:
+	var glass := world.module(&"glass")
+	if glass == null or list.is_empty():
+		return
+	var places := {}
+	for pane: Dictionary in glass.shot(from, at + way * 0.5):
+		places[pane.index] = pane.position
+	for i: float in list:
+		glass.break_pane(int(i), places.get(int(i)), way, 1.0, from)
+		_glass_sound(places.get(int(i), at))
 
 
 # ---------------------------------------------------------------- the lasers and lights
@@ -1540,7 +1558,7 @@ func _on_event(ev: Dictionary) -> void:
 					_remove_item(id)
 				for it: Dictionary in ev.items:
 					_add_item(it)
-				fx_call(&"clear", [])
+			fx_call(&"clear", [])          # a new house has no marks
 		"item":
 			_add_item(ev)
 		"gone":
@@ -1620,7 +1638,8 @@ func _on_land(ev: Dictionary) -> void:
 	var from := vec(ev.o)
 	var at := vec(ev.p)
 	var way := (at - from).normalized()
-	_break_list(ev, from)
+	_break_panes(ev.get("g", []), from, at, way)
+	_break_lamps(ev, way)
 	var id: int = int(ev.hit) if ev.get("hit") else 0
 	if id == my_id():
 		return               # `hurt` shows it
@@ -1654,7 +1673,7 @@ func _on_grenade_end(ev: Dictionary) -> void:
 	var p := grenades.end(ev)
 	if int(ev.k) == Grenades.SMOKE:
 		return
-	_break_list(ev, p)
+	_break_list(ev, p, 2.0)
 	if int(ev.by) != my_id():
 		_fell_things(p, 3.0)
 	for title: StringName in [&"plants", &"vehicles", &"zombies"]:
@@ -1664,7 +1683,7 @@ func _on_grenade_end(ev: Dictionary) -> void:
 	var players := world.module(&"players")
 	if players:
 		players.blasted(p)
-	# it shakes the view of a player near it
-	var destruction := world.module(&"destruction")
-	if destruction and p.distance_to(view.origin) < 18.0:
-		destruction.quake(p, (1.0 - p.distance_to(view.origin) / 18.0) ** 2)
+	# it turns the view of a player near it
+	var near := 1.0 - p.distance_to(view.origin) / 18.0
+	if near > 0.0:
+		world.player.punch += Vector2(0.09 * randf_range(-1.0, 1.0), 0.07 * [-1.0, 1.0].pick_random()) * near * near

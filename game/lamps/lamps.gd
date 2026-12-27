@@ -941,6 +941,22 @@ func ray_meters(from: Vector3, to: Vector3) -> Array:
 	return hits.slice(0, 2)
 
 
+## The thin glass of a lamp or a meter.
+func _shards(at: Vector3, velocity: Vector3, spread: float, count: int) -> void:
+	var fx := _world.module(&"fx")
+	if fx:
+		fx.particles({"n": count, "p": at, "v": velocity, "spread": spread, "tile": 4, "color": 0xf2f2f0, "size": 0.012 if count == 10 else 0.01, "life": 0.9, "gravity": 1.0, "drag": 0.6, "spin": 14.0, "hold": true})
+
+
+## The short circuit crackles for `life` s; without the module `fx` only its light.
+func _arc(at: Vector3, n: Vector3, power: float, life: float, size: float) -> void:
+	var fx := _world.module(&"fx")
+	if fx:
+		fx.electric(at, n, power, life, size)
+	else:
+		flare(at, n, power)
+
+
 func break_lamp(i: int, way := Vector3.DOWN, quiet := false) -> void:
 	if i < 0 or i >= lamps.size() or lamps[i].broken:
 		return
@@ -950,17 +966,15 @@ func break_lamp(i: int, way := Vector3.DOWN, quiet := false) -> void:
 	_relight(l)
 	if quiet:
 		return
-	var fx := _world.module(&"fx")
-	if fx:
-		fx.impact(l.pos, -way, "glass", 0)
+	_shards(l.pos, way * 1.5, 2.0, 10)
 	if shone:
-		flare(l.pos, l.normal if float(l.def.at[2]) != 0.0 else Vector3.DOWN, 0.7)
+		_arc(l.pos, l.normal if float(l.def.at[2]) != 0.0 else Vector3.DOWN, 0.7, 0.6, 0.8)
 		_play("spark", l.pos, 0.6)
 	_play("glass_break", l.pos, 0.5)
 	_play("hit_glass", l.pos)
 
 
-func break_meter(i: int, _way := Vector3.ZERO, quiet := false) -> void:
+func break_meter(i: int, way := Vector3.ZERO, quiet := false) -> void:
 	if i < 0 or i >= meters.size() or meters[i].broken:
 		return
 	var m := meters[i]
@@ -969,7 +983,9 @@ func break_meter(i: int, _way := Vector3.ZERO, quiet := false) -> void:
 	_repower(m)
 	if quiet:
 		return
-	flare(m.pos, m.panel.normal, 1.2)
+	var n := m.panel.normal
+	_shards(m.pos, (n - (way if way else n)) * 1.2, 1.2, 8)
+	_arc(m.pos, n, 1.2, 1.6, 1.0)
 	_play("spark", m.pos)
 	_play("hit_glass", m.pos, 0.6)
 

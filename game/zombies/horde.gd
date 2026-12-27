@@ -223,6 +223,11 @@ func _set_level(body: ZombieBody, d: float) -> void:
 
 
 ## Draws the bodies as they are now: after all moves of the frame.
+## A body is in the picture.
+func shows() -> bool:
+	return _crowds.values().any(func(c: Crowd) -> bool: return c.node.visible)
+
+
 func finish() -> void:
 	_draw()
 

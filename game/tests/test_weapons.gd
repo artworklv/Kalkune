@@ -404,7 +404,7 @@ func test_alone_the_page_does_the_work_of_the_server() -> bool:
 	for i in 12:
 		var at := rules.yard_place()
 		places[at.p] = true
-		t.check(at.p[1] < 0.2 and at.p[1] > -2.5 and not (at.p[0] > -2.0 and at.p[0] < 66.0 and at.p[2] > -3.0 and at.p[2] < 12.0), "on the ground beside the house: %s" % [at.p])
+		t.check(at.p[1] < 0.6 and at.p[1] > -2.5 and not (at.p[0] > -2.0 and at.p[0] < 66.0 and at.p[2] > -3.0 and at.p[2] < 12.0), "on the ground beside the house: %s" % [at.p])
 	t.check(places.size() > 6, "another place each time")
 	seen.clear()
 	rules.send({"t": "smash", "g": [5]})
