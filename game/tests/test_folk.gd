@@ -57,6 +57,29 @@ class Hud extends Node:
 	func note(parts: Array) -> void:
 		notes.append(parts)
 
+## A car that stands at 20 m and looks to −z.
+class Vehicles extends Node:
+	func has_vehicle(c: int) -> bool:
+		return c == 2
+
+	func pose(_c: int) -> Transform3D:
+		return Transform3D(Basis.IDENTITY, Vector3(20, 0, 0))
+
+	func kind(_c: int) -> int:
+		return 0
+
+	func flood(_c: int) -> float:
+		return 0.0
+
+	func facing(_c: int, _s: int) -> float:
+		return 0.0
+
+	func seat_pose(_c: int, s: int, _leans: bool) -> Transform3D:
+		return Transform3D(Basis.IDENTITY, Vector3(20.0 + 0.36 * Ride.side_of(s), 0.55, 0.1))
+
+	func foot_points(_c: int, _s: int) -> Array[Vector3]:
+		return [Vector3(20.2, 0.25, -0.6), Vector3(20.4, 0.25, -0.6)]
+
 var t: Object
 var _world: World
 var _net: Net
@@ -162,6 +185,25 @@ func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
 	t.check(_folk.all.has(60001), "his body lies")
 	_run(16.0)
 	t.check(not _folk.all.has(60001), "25 s")
+	return true
+
+
+func test_a_survivor_rides_in_a_car_and_gets_out() -> bool:
+	await _start()
+	var car := Vehicles.new()
+	_world.modules[&"vehicles"] = car
+	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one({"st": "follow", "p": [18, 0, 0]})]})
+	_run(0.2)
+	_tell({"t": "folk", "list": [_one({"st": "ride", "p": [18, 0, 0], "car": [2, 1]})]})
+	_run(0.2)
+	var n: Survivor = _folk.all[60001]
+	t.check(n.position.distance_to(Vector3(20.36, 0.55, 0.1)) < 0.01 and n.actor != null, "he sits beside the driver: %s" % n.position)
+	t.equal([_folk.prey(60001), _folk.usable(n.position)], [null, {}], "the dead lose him, no key does something")
+	_tell({"t": "folk", "list": [_one({"st": "follow", "p": [22, 1, 0]})]})
+	_run(0.2)
+	t.check(Vector2(n.position.x - 22.0, n.position.z).length() < 0.01 and absf(n.position.y) < 0.01, "he stands beside the car: %s" % n.position)
+	_world.modules.erase(&"vehicles")
+	car.free()
 	return true
 
 
