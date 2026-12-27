@@ -49,6 +49,15 @@ static func settle(tree: SceneTree, progress := Callable(), calm := false) -> vo
 			progress.call(1.0 - float(left) / most)
 
 
+## Waits in the game until the programs that something new in the view asked for are ready: the picture goes on. 30 s at most.
+static func ready_beside(tree: SceneTree) -> void:
+	var quiet := 0
+	var end := Time.get_ticks_msec() + 30000
+	while quiet < 4 and Time.get_ticks_msec() < end:
+		await tree.process_frame
+		quiet = 0 if waiting() else quiet + 1
+
+
 ## The places of the 2 grains of a material: before the eye, where lamps shine, and 300 m away, where none does: that is another
 ## program. The far grain has no margin: with one, each lamp would reach it.
 static func places(camera: Camera3D) -> Array[Vector3]:
