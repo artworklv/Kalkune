@@ -12,6 +12,8 @@ const BODY := "body"      ## a character: skeleton and meshes for GLTFDocument, 
 const RIG := "rig"        ## a skeleton of the zombies: skins, clips as a texture of bone matrices (web/src/zombieRig.js)
 const RAW := "raw"
 
+static var started := false     ## the game runs: a file that does not come stops it no more
+
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
 var _next := 0
 
@@ -48,7 +50,30 @@ func _load(path: String, how := RAW) -> PackedByteArray:
 		if not FileAccess.file_exists(local):
 			push_error("files: no %s (tools/models.mjs pull)" % local)
 		return FileAccess.get_file_as_bytes(local)
-	return await _wait_for(func(done: JavaScriptObject) -> void: JavaScriptBridge.get_interface("kalkune").load(path, how, done))
+	var bytes := await _wait_for(func(done: JavaScriptObject) -> void: JavaScriptBridge.get_interface("kalkune").load(path, how, done))
+	if bytes.is_empty() and not started and how != SITE:      # the first page tells of the site by itself and asks again
+		stop(path.get_file())
+	return bytes
+
+
+## The start is not possible without `file`: the page says so, with a button that loads it again.
+func stop(file: String) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("kalkune").stop(I18n.text("load.failedReload", {"why": file}))
+
+
+## The files of the start as "how path" or "tile name", in the order in which the modules take them with `fetch`: they come and are
+## unpacked while the site is built. 130 MB one after the other were 25 s of the first visit.
+func prepare(list: Array[String]) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("kalkune").begin(JSON.stringify(list))
+
+
+## The first picture is there.
+func start() -> void:
+	started = true
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("kalkune").started()
 
 
 func _wait_for(start: Callable) -> PackedByteArray:

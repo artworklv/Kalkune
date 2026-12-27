@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // How long a player waits: first visits with an empty profile and return visits with the same one, of this game and the old one in turn.
 //   visits.mjs --profile <dir of agent_queue.py> [--old <web/dist of the old game>] [--rounds 3] [--shots <dir>] [--root <web build>] [--log]
+//   visits.mjs --live <address> [--live-old <address>] …   the pages of GitHub, with ?debug and a server that does not exist: nobody joins
 // A visit counts only when the world is in the picture at the moment "ready" and again at the yard (picture.mjs); else the tool fails.
 // The driver keeps no files of its own, or the first visit would be no first one.
 import { mkdirSync, rmSync } from 'node:fs';
@@ -13,21 +14,31 @@ import { apart, check, fields } from './picture.mjs';
 import { NEW, OLD, PLACES } from './places.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, rounds: { type: 'string', default: '3' }, shots: { type: 'string' }, log: { type: 'boolean' }, root: { type: 'string', default: join(ROOT, 'build/web') } } });
-const games = [['new', NEW, o.root], ...(o.old ? [['old', OLD, o.old]] : [])], times = {};
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, rounds: { type: 'string', default: '3' }, shots: { type: 'string' }, log: { type: 'boolean' }, live: { type: 'string' }, 'live-old': { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') } } });
+const games = [...(o.live || !o['live-old'] ? [['new', NEW, o.live ?? o.root]] : []), ...(o['live-old'] || o.old ? [['old', OLD, o['live-old'] ?? o.old]] : [])], times = {};
 if (o.shots) mkdirSync(o.shots, { recursive: true });
 let bad = 0;
+/** What came over the network until now: requests, the most at one time, MB, how long something was on its way, faults. */
+function network(list) {
+  const own = list.filter((r) => r.end && !r.cached), marks = own.flatMap((r) => [[r.begin, 1], [r.end, -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let now = 0, most = 0, busy = 0, since = 0;
+  for (const [t, d] of marks) { if (!now) since = t; most = Math.max(most, now += d); if (!now) busy += t - since; }
+  const faults = list.filter((r) => r.status >= 400).length, big = own.toSorted((a, b) => b.end - b.begin - a.end + a.begin).slice(0, 3).map((r) => `${r.url.split('/').pop()} ${(r.end - r.begin).toFixed(1)} s`);
+  return `[${own.length} requests, ${most} at once, ${(own.reduce((n, r) => n + r.bytes, 0) / 1e6).toFixed(0)} MB, ${busy.toFixed(1)} s busy, ${list.length - own.length} cached or open, ${faults} faults; ${big.join(', ')}]`;
+}
 for (let round = 1; round <= +o.rounds; round++) {
   for (const [name, game, root] of games) {
-    const profile = join(o.profile, `visit-${name}`), server = serve(root, { headers: { 'cache-control': 'max-age=3600' } });
+    const profile = join(o.profile, `visit-${name}`), far = root.startsWith('http'), server = far ? null : serve(root, { headers: { 'cache-control': 'max-age=3600' } });
     rmSync(profile, { recursive: true, force: true });
     for (const visit of ['first', 'return']) {
-      const page = await open('about:blank', { profile, env: { __GL_SHADER_DISK_CACHE: '0' } }), began = Date.now(), shot = async (n) => { if (o.shots) await page.shot(join(o.shots, `${name}-${visit}-${round}-${n}.png`)); };
+      const page = await open('about:blank', { profile, env: { __GL_SHADER_DISK_CACHE: '0' }, network: true }), began = Date.now(), shot = async (n) => { if (o.shots) await page.shot(join(o.shots, `${name}-${visit}-${round}-${n}.png`)); };
       const load0 = loadavg()[0].toFixed(1);
       try {
-        await page.send('Page.navigate', { url: game.url(server.port) });
+        // the old game opens its socket in the page: here it cannot, whatever the address says
+        if (far) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "window.WebSocket = class { constructor() { throw new Error('no socket in a measurement'); } };" });
+        await page.send('Page.navigate', { url: far ? root + new URL(game.url(0)).search : game.url(server.port) });
         await page.until(() => (game.open ?? game.ready)(page), 600000);
-        const time = (Date.now() - began) / 1000, at = await fields(page);
+        const time = (Date.now() - began) / 1000, traffic = network(page.net()), at = await fields(page);
         await shot('ready');
         await Bun.sleep(3000);
         const d = apart(at, await fields(page));
@@ -39,10 +50,10 @@ for (let round = 1; round <= +o.rounds; round++) {
         }
         await shot('yard');
         ((times[name] ??= {})[visit] ??= []).push(time);
-        console.log(name, visit, round, time.toFixed(1), 's, load', load0, page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '', o.log ? page.log.filter(([, t]) => /: \d+ ms|ready in/.test(t)).map(([, t]) => t.slice(0, 60)).join(' | ') : '');
+        console.log(name, visit, round, time.toFixed(1), 's, load', load0, traffic, page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '', o.log ? page.log.filter(([, t]) => /: \d+ ms|ready in/.test(t)).map(([, t]) => t.slice(0, 60)).join(' | ') : '');
       } catch (e) { bad++; console.log(e.message); } finally { await page.quit(); }
     }
-    server.stop(true);
+    server?.stop(true);
     rmSync(profile, { recursive: true, force: true });
   }
 }
