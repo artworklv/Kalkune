@@ -8,10 +8,10 @@ const FILE = join(dirname(fileURLToPath(import.meta.url)), 'pictures.json'), sto
 // mean difference of a colour channel: another build 0.4-2, no world 14-95; the street lamp by night is nearly black: 3.7 without a world
 const LIMIT = 4, LIMITS = { 'street lamp Griva': 1.5 }, RANGE = 0.35;
 
-/** The page now, as 32 x 18 colours. */
-export async function fields(page) {
-  const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
-  return page.eval(`(async () => { const b = await createImageBitmap(await (await fetch('data:image/png;base64,${data}')).blob()), c = new OffscreenCanvas(32, 18), g = c.getContext('2d');
+/** The page now (or the picture `shot` in base64), as 32 x 18 colours. */
+export async function fields(page, shot = null) {
+  const data = shot ?? (await page.send('Page.captureScreenshot', { format: 'png' })).data;
+  return page.eval(`(async () => { const b = await createImageBitmap(await (await fetch('data:image/*;base64,${data}')).blob()), c = new OffscreenCanvas(32, 18), g = c.getContext('2d');
     const all = new OffscreenCanvas(b.width, b.height), h = all.getContext('2d'); h.drawImage(b, 0, 0); const d = h.getImageData(0, 0, b.width, b.height).data, out = [], w = b.width / 32, t = b.height / 18;
     for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) { const s = [0, 0, 0]; let n = 0;
       for (let j = Math.floor(y * t); j < (y + 1) * t; j += 2) for (let i = Math.floor(x * w); i < (x + 1) * w; i += 2) { const k = (j * b.width + i) * 4; s[0] += d[k]; s[1] += d[k + 1]; s[2] += d[k + 2]; n++; }

@@ -35,6 +35,16 @@ func test_night_comes_and_goes() -> bool:
 	return true
 
 
+## Without the light each material needs another program: the world was black at dusk until the driver had made them.
+func test_the_light_with_its_shadow_is_there_at_each_hour() -> bool:
+	await _start()
+	for weather: String in ["clear", "overcast", "rain"]:
+		for half_hour in 48:
+			_e.set_env({"hour": 24.0 + half_hour / 2.0, "rate": 0.0, "weather": weather}, true)
+			t.check(_e.sun.visible and _e.sun.shadow_enabled, "the light at %.1f h, %s" % [half_hour / 2.0, weather])
+	return true
+
+
 func test_rain_makes_wet_and_the_ground_dries_slowly() -> bool:
 	await _start()
 	_e.set_env({"hour": 12.0, "rate": 0.0, "weather": "clear"}, true)
