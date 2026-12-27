@@ -162,11 +162,10 @@ func setup(game: World) -> void:
 		net.mode_changed.connect(_on_mode)
 	if net == null or is_debug() or net.mode == "play" and net.is_alone():
 		_play_alone()
-	await _warm()
 
 
 ## Draws what the first shot, blast, scope and grenade need, as specks before the eye: the driver compiles the shaders now.
-func _warm() -> void:
+func warm_up() -> void:
 	var at := world.player.camera.global_transform * Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -0.3, -1.5))
 	var specks := Node3D.new()
 	specks.transform = at
@@ -193,8 +192,7 @@ func _warm() -> void:
 	for light: bool in [false, true]:
 		if light:
 			flash("heat", at.origin, 0.001)
-		for i in 3:
-			await get_tree().process_frame
+		await Shaders.settle(get_tree())
 	specks.queue_free()
 
 
