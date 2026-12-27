@@ -313,3 +313,22 @@ test('one frame has the first use of some programs only, the others come in the 
   expect(picture()).toBe(3);
   expect(queue.waiting()).toBe(0);
 });
+
+test('a value that the program has already does not go to the driver again, a new one always does', () => {
+  const { gl, calls, program, tick } = card(), a = program(WORLD), b = program(WORLD), at = (p) => gl.getUniformLocation(p, 'turn');
+  const draw = (p, x) => { gl.useProgram(p); if (x !== undefined) gl.uniformMatrix4fv(at(p), false, new Float32Array([x]), 0, 1); gl.drawElements(); };
+  draw(a, 1); draw(b, 2);
+  tick();
+  gl.done.add(calls[0][1]);
+  tick();
+  const seen = () => calls.splice(0).filter(([k]) => k !== 'draw').map(([, , v]) => v[0]);
+  seen();
+  draw(a, 1); draw(a, 1); draw(a);
+  expect(seen()).toEqual([1]);
+  draw(b);
+  expect(seen()).toEqual([2]);
+  draw(b, 5); draw(a, 5);
+  expect(seen()).toEqual([5]);                   // a and b use one program: it has the 5
+  draw(a, 6); draw(b);
+  expect(seen()).toEqual([6, 5]);
+});
