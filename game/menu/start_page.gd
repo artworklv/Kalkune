@@ -271,6 +271,7 @@ func show_profile(profile: Object, alone := false) -> void:
 	if on:
 		name_input.text = profile.name
 	name_input.editable = not on
+	name_input.focus_mode = FOCUS_NONE if on else FOCUS_ALL      # after a sign-out he can type another name at once
 	_code_box.visible = not on
 	_signed.visible = on
 	_signed_name.text = I18n.text("profile.signedIn", {"name": name_input.text}) if on else ""
