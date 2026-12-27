@@ -106,10 +106,16 @@ func complete() -> bool:
 	return modules.all(func(title: StringName) -> bool: return ResourceLoader.exists("res://%s/%s.gd" % [title, title]))
 
 
+## The owner's acceptance of the whole port (docs/parity.md). All modules can be there before it, and the server of the players can
+## have a newer protocol: then it would refuse the page. Only the pull request of the acceptance sets this to true.
+const ACCEPTED := false
+var accepted := ACCEPTED            ## a test changes it
+
+
 ## The server of the players gives a page the zombies and the cars near it to move. A page without all modules cannot move
 ## them: they would stand still for everybody. So it stays alone; only a server for tests takes it.
 func is_alone() -> bool:
-	return not is_local(_url) and not complete()
+	return not is_local(_url) and not (accepted and complete())
 
 
 ## Joins the game. `access`: {"pass"} or {"token"} of the profile, or {} = a guest.

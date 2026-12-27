@@ -8,7 +8,8 @@ const FOREVER := 60000.0      ## s: it never lands (the instance data has 16 bit
 const DISC := 31              ## the tile of a soft disc of light in a cloud
 const HOLD := 32
 const AXIS := 64
-const MODES: Array[String] = ["blend_mix", "blend_add, fog_disabled", "blend_premul_alpha", "blend_premul_alpha"]
+# the fog of the engine does not know the alpha of a premultiplied colour: it filled the whole square of each cloud with white
+const MODES: Array[String] = ["blend_mix", "blend_add, fog_disabled", "blend_premul_alpha, fog_disabled", "blend_premul_alpha, fog_disabled"]
 const DEFINES: Array[String] = ["", "#define ADD\n", "#define CLOUD\n#define FIRE\n", "#define CLOUD\n"]
 
 var clock := 0.0

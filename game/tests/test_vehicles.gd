@@ -1,0 +1,821 @@
+extends RefCounted
+## The vehicles: the engine, the gearbox and the dents against the old JS (tools/vehicle_cases.mjs), the drive on a flat ground
+## against the numbers of the old game, crashes, water, seats, damage, and the messages of the server.
+
+const Ground := preload("res://tests/driving_ground.gd")
+const DATA := "res://tests/data/vehicles.json"
+
+## The module `net` without a link.
+class Net extends Node:
+	signal event(ev: Dictionary)
+	signal cars(data: PackedByteArray)
+	signal closed(reason: String)
+	signal snapshot(data: PackedByteArray)
+	signal mode_changed(mode: String, problem: String)
+	var my_id := 7
+	var mode := "play"
+	var alive := true
+	var time := INF
+	var seated := false
+	var lean := false
+	var look := 0
+	var weapon := 255
+	var player_name := "me"
+	var sent: Array[Dictionary] = []
+	var frames: Array[PackedByteArray] = []
+
+	func send(ev: Dictionary) -> void:
+		sent.append(ev)
+
+	func send_car(frame: PackedByteArray) -> void:
+		frames.append(frame)
+
+	func got(type: String) -> Array[Dictionary]:
+		return sent.filter(func(ev: Dictionary) -> bool: return ev.t == type)
+
+## Somebody who stands before a car.
+class Players extends Node:
+	var bodies: Object = null
+	var who := {"id": 9, "feet": Vector3(0, -50, 0), "velocity": Vector3.ZERO, "crouched": false, "prone": false, "seat": {}}
+	var look := Vector2.ZERO
+
+	func living() -> Array[Dictionary]:
+		return [who]
+
+	func hit(from: Vector3, to: Vector3, _skip := -1) -> Dictionary:
+		var at: Vector3 = Geometry3D.get_closest_point_to_segment(who.feet + Vector3(0, 1.2, 0), from, to)
+		return {"id": 9, "part": "chest", "position": at, "dist": from.distance_to(at)} if at.distance_to(who.feet + Vector3(0, 1.2, 0)) < 0.3 else {}
+
+	func get_player(_id: int) -> Object:
+		return null
+
+	func name_of(id: int) -> String:
+		return "#%d" % id
+
+	func struck(_id: int, _part: String, _at: Vector3, _way: Vector3, _w: int) -> void:
+		pass
+
+## Water with its surface at the height `level`, east of x = `shore`.
+class Water extends Node:
+	var level := -100.0
+	var shore := INF
+
+	func water_depth(at: Vector3) -> float:
+		return maxf(0.0, level - at.y) if at.x > shore else 0.0
+
+var t: Object
+var _data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+var _place: SubViewport
+var _ground: Node3D
+var _world: World
+var _v: Node
+var _net: Net
+var _players: Players
+var _water: Water
+
+
+# ---------------------------------------------------------------- the rules against the old code
+
+func _room() -> SubViewport:
+	if _place == null:
+		_place = Ground.room(t)
+	return _place
+
+
+func _replay(e: Drive.Motor, row: Dictionary, title: String) -> void:
+	var d := Drive.new(e)
+	var v := 0.0
+	var worst := [0.0, 0.0, 0.0, 0.0]
+	var gears := 0
+	for i in row.keys.size() * 60:
+		var k: Array = row.keys[i / 60]
+		var load: float = row.drag * v * absf(v) + row.roll + k[4] * row.mass * 9.81
+		d.step(e, k[0], k[1], k[2], v, load, true, true, 1.0 / 60.0)
+		d.turn(e, k[3], v, 0.1 * k[3], 1.0, 1.0 / 60.0)
+		v += (d.force - load) / row.mass / 60.0
+		v -= signf(v) * minf(absf(v), d.brake * 8.0 / 60.0)
+		if i % 15 == 14:
+			var want: Array = row.out[i / 15]
+			gears += int(d.gear != int(want[0]))
+			for j in 4:
+				worst[j] = maxf(worst[j], absf([d.rpm, d.force, d.steer, v][j] - want[[1, 2, 4, 5][j]]))
+	t.equal(gears, 0, "%s: the same gear at each time of a minute" % title)
+	t.check(worst[0] < 0.5 and worst[1] < 3.0 and worst[2] < 1e-4 and worst[3] < 1e-3, "%s: rpm, force, steering, speed: the largest differences %s" % [title, worst])
+
+
+func test_the_gearbox_is_that_of_the_old_game() -> bool:
+	var car := Ground.car_kind().engine
+	_replay(car, _data.car, "Moskvich")
+	_replay(Ground.btr_kind().engine, _data.btr, "BTR")
+	for g in 5:
+		for i in 4:
+			var want: float = _data.pull[g][i]
+			t.check(absf(car.pull(g, [1.0, 8.0, 20.0, 40.0][i]) - want) < 0.01, "the pull of gear %d" % g)
+	return true
+
+
+func test_a_dent_is_that_of_the_old_game() -> bool:
+	var worst := 0.0
+	var moved := 0
+	for c: Dictionary in _data.dents:
+		var d := Dent.of(c.dent)
+		for p: Array in c.points:
+			var to := d.bend(Vector3(p[0], p[1], p[2]))
+			worst = maxf(worst, to.distance_to(Vector3(p[3], p[4], p[5])))
+			moved += int(p[6] > 0.0)
+	t.check(moved > 100, "the cases have points in the dents")
+	t.check(worst < 1e-5, "24 dents, 480 points: the largest difference %s m" % worst)
+	return true
+
+
+# ---------------------------------------------------------------- the drive on a flat ground
+
+func _road(surface := "asphalt") -> Node3D:
+	if _ground:
+		_ground.queue_free()
+	Ground.fast(10)
+	_ground = Ground.new()
+	_room().add_child(_ground)
+	_ground.lay(surface)
+	return _ground
+
+
+func _car(kind: VehicleKind, at := Vector3(0, 0.02, 0), yaw := 0.0) -> Chassis:
+	var c: Chassis = _ground.add(kind, at, yaw)
+	c.driven = true
+	await _ground.run(1.0)
+	return c
+
+
+func _until(c: Chassis, kmh: float) -> float:
+	return await _ground.run(60.0, func(_s: float) -> bool: return Ground.kmh(c) < kmh)
+
+
+func test_the_moskvich_drives_as_in_the_old_game() -> bool:
+	_road()
+	var c := await _car(Ground.car_kind())
+	t.check(absf(c.position.y) < 0.02 and c.global_basis.y.y > 0.999, "it stands on its springs")
+	c.throttle = 1.0
+	var s := await _until(c, 100.0)
+	t.check(s > 15.5 and s < 18.0, "0-100 km/h in %s s (old: 17.1)" % s)
+	await _ground.run(40.0)
+	t.check(Ground.kmh(c) > 136.0 and Ground.kmh(c) < 142.0, "top speed %s km/h (old: 139.4)" % Ground.kmh(c))
+	t.equal(c.drive.gear, 4, "in the 4th gear")
+
+	_road()
+	c = await _car(Ground.car_kind())
+	c.throttle = 1.0
+	await _until(c, 100.0)
+	var from := c.position.z
+	c.throttle = 0.0
+	c.only_brake = 1.0
+	await _ground.run(20.0, func(_s: float) -> bool: return Ground.kmh(c) > 0.3)
+	var way := from - c.position.z
+	t.check(way > 35.0 and way < 40.0, "100-0 km/h in %s m (old: 37.6)" % way)
+
+	_road()
+	c = await _car(Ground.car_kind())
+	var x := [INF, -INF]
+	var outside := [INF, -INF]
+	await _ground.run(25.0, func(s_: float) -> void:
+		c.throttle = 1.0 if Ground.kmh(c) < 10.0 else 0.0
+		c.steer_key = 1.0 if s_ > 2.0 else 0.0
+		if s_ > 8.0:
+			var corner := c.global_transform * Vector3(0.75, 0, -2.0)
+			for pair: Array in [[x, c.position.x], [outside, corner.x]]:
+				pair[0][0] = minf(pair[0][0], pair[1])
+				pair[0][1] = maxf(pair[0][1], pair[1]))
+	t.check(absf(x[1] - x[0] - 9.2) < 0.4, "the circle of its middle at 10 km/h: %s m (old: 9.2)" % (x[1] - x[0]))
+	t.check(outside[1] - outside[0] > 10.8 and outside[1] - outside[0] < 12.5, "the turning circle of its corner: %s m" % (outside[1] - outside[0]))
+	return true
+
+
+func test_flat_tyres_the_handbrake_and_a_swerve() -> bool:
+	for flat in [1, 2]:
+		_road()
+		var c := await _car(Ground.car_kind())
+		c.flat = flat
+		c.throttle = 1.0
+		await _until(c, 60.0)
+		var from := c.position
+		c.throttle = 0.6
+		await _ground.run(30.0, func(_s: float) -> bool: return from.z - c.position.z < 100.0)
+		var pull := c.position.x - from.x
+		t.check(absf(pull + (20.2 if flat == 1 else -20.2)) < 1.5, "a flat front tyre pulls %s m in 100 m (old: %s)" % [pull, -20.2 if flat == 1 else 20.2])
+	_road()
+	var c := await _car(Ground.car_kind())
+	c.throttle = 1.0
+	await _until(c, 60.0)
+	var from := c.position.z
+	c.throttle = 0.0
+	c.hand_key = true
+	await _ground.run(10.0, func(_s: float) -> bool: return Ground.kmh(c) > 0.3)
+	t.check(absf(from - c.position.z - 22.5) < 1.5, "60-0 km/h with the handbrake in %s m (old: 22.5)" % (from - c.position.z))
+	_road()
+	c = await _car(Ground.car_kind())
+	c.throttle = 1.0
+	await _until(c, 130.0)
+	var up := [1.0]
+	for key: float in [1.0, -1.0, 1.0]:
+		c.steer_key = key
+		await _ground.run(1.5, func(_s: float) -> void: up[0] = minf(up[0], c.global_basis.y.y))
+	t.check(up[0] > 0.97, "a swerve at 130 km/h does not roll it over: up %s" % up[0])
+	return true
+
+
+func test_the_btr_drives_as_in_the_old_game() -> bool:
+	_road()
+	var c := await _car(Ground.btr_kind())
+	await _ground.run(1.0)
+	t.check(absf(c.position.y) < 0.03 and c.susp.all(func(s: float) -> bool: return absf(s - 0.24) < 0.03), "each wheel is in the middle of its travel")
+	c.throttle = 1.0
+	await _ground.run(45.0)
+	t.check(Ground.kmh(c) > 77.0 and Ground.kmh(c) < 85.0, "%s km/h on the road" % Ground.kmh(c))
+	var from := c.position.z
+	c.throttle = 0.0
+	c.only_brake = 1.0
+	await _ground.run(20.0, func(_s: float) -> bool: return Ground.kmh(c) > 0.5)
+	t.check(from - c.position.z > 35.0 and from - c.position.z < 55.0, "it stops in %s m" % (from - c.position.z))
+	_road("grass")
+	c = await _car(Ground.btr_kind())
+	c.throttle = 1.0
+	await _ground.run(75.0)
+	t.check(Ground.kmh(c) > 52.0 and Ground.kmh(c) < 66.0, "%s km/h off the road" % Ground.kmh(c))
+	return true
+
+
+func test_the_btr_climbs_and_swims() -> bool:
+	Ground.fast(10)
+	if _ground:
+		_ground.queue_free()
+	_ground = Ground.new()
+	_room().add_child(_ground)
+	_ground.height = func(_x: float, z: float) -> float: return maxf(0.0, (-20.0 - z) * tan(PI / 6.0))
+	_ground.lay("grass", Rect2(-20, -120, 40, 140))
+	var c := await _car(Ground.btr_kind())
+	c.throttle = 1.0
+	await _ground.run(30.0)
+	t.check(c.position.y > 12.0 and Ground.kmh(c) > 3.0, "it climbs 30 degrees: y %s, %s km/h" % [c.position.y, Ground.kmh(c)])
+	c.throttle = 0.0
+	await _ground.run(2.0)
+	var y := c.position.y
+	await _ground.run(4.0)
+	t.check(absf(c.position.y - y) < 0.3 and c.global_basis.y.y > 0.8, "it stands on the slope")
+
+	if _ground:
+		_ground.queue_free()
+	_ground = Ground.new()
+	_room().add_child(_ground)
+	_ground.height = func(_x: float, z: float) -> float: return -clampf(minf((-z - 10.0) * 0.25, (z + 110.0) * 0.25), 0.0, 4.0)
+	_ground.water = func(_x: float, _z: float) -> float: return -0.6
+	_ground.lay("grass", Rect2(-30, -180, 60, 200))
+	c = await _car(Ground.btr_kind())
+	c.throttle = 1.0
+	await _ground.run(14.0)
+	t.check(c.position.y > -2.4 and c.position.y < -1.6, "it swims: y %s" % c.position.y)
+	t.check(Ground.kmh(c) > 7.0 and Ground.kmh(c) < 11.0, "at %s km/h" % Ground.kmh(c))
+	t.check(not c.stalled and c.flood == 0.0, "its engine runs, no water comes in")
+	await _ground.run(60.0, func(_s: float) -> bool: return c.position.z > -126.0)
+	t.check(c.position.z < -125.0 and c.position.y > -0.2, "it comes out on the other bank: %s" % c.position)
+	return true
+
+
+# ---------------------------------------------------------------- crashes and water
+
+func test_crashes_into_a_wall_and_a_car() -> bool:
+	for kmh: float in [30.0, 50.0, 70.0]:
+		_road()
+		_ground.wall(AABB(Vector3(-10, -1, -31), Vector3(20, 6, 1)))
+		var c := await _car(Ground.car_kind())
+		var list: Array[Dictionary] = []
+		c.crashed.connect(func(r: Dictionary) -> void: list.append(r))
+		c.put(Transform3D(Basis.IDENTITY, Vector3(0, 0.02, -26)), Vector3(0, 0, -kmh / 3.6))
+		await _ground.run(4.0)
+		t.equal(list.size(), 1, "%d km/h into a wall: one crash" % kmh)
+		if list:
+			t.check(absf(list[0].v - kmh / 3.6) < 0.8, "its speed: %s m/s" % list[0].v)
+			t.check(list[0].p[2] < -1.8 and list[0].d[2] > 0.98, "at the nose, the push goes back: %s %s" % [list[0].p, list[0].d])
+		t.check(c.position.z > -29.0 and c.global_basis.y.y > 0.95, "it stands before the wall: %s" % c.position)
+	_road()
+	var a := await _car(Ground.car_kind())
+	var b: Chassis = _ground.add(Ground.car_kind(), Vector3(0, 0.02, -15), PI / 2.0)
+	await _ground.run(1.0)
+	var list: Array[Dictionary] = []
+	for c: Chassis in [a, b]:
+		c.crashed.connect(func(r: Dictionary) -> void: list.append(r))
+	a.linear_velocity = Vector3(0, 0, -50.0 / 3.6)
+	await _ground.run(4.0)
+	t.equal(list.size(), 1, "50 km/h into another car: one report for both")
+	if list:
+		t.check(list[0].has("o") and absf(absf(list[0].o.p[0]) - 0.8) < 0.15, "the side of the other car: %s" % list[0].get("o"))
+	t.check(b.position.z < -17.0, "the other car is pushed away: %s" % b.position)
+	return true
+
+
+func test_the_btr_pushes_a_car_away() -> bool:
+	_road()
+	_ground.wall(AABB(Vector3(-10, -1, -61), Vector3(20, 6, 1)))
+	var btr := await _car(Ground.btr_kind())
+	var car: Chassis = _ground.add(Ground.car_kind(), Vector3(0, 0.02, -30), PI / 2.0)
+	var list: Array[Dictionary] = []
+	for c: Chassis in [btr, car]:
+		c.crashed.connect(func(r: Dictionary) -> void: list.append(r))
+	btr.throttle = 1.0
+	await _ground.run(14.0)
+	t.check(car.position.z < -34.0, "the car goes before it: %s" % car.position)
+	t.check(car.position.y < 1.0 and btr.global_basis.y.y > 0.97, "the car is not on its nose, and it does not climb the car: %s, up %s" % [car.position, btr.global_basis.y.y])
+	t.check(not list.is_empty(), "the crash is told")
+	t.check(btr.position.z > -60.0, "the wall stops it: %s" % btr.position)
+	return true
+
+
+func test_a_car_in_the_water() -> bool:
+	Ground.fast(10)
+	if _ground:
+		_ground.queue_free()
+	_ground = Ground.new()
+	_room().add_child(_ground)
+	_ground.height = func(_x: float, z: float) -> float: return -clampf((-z - 20.0) * 0.2, 0.0, 3.0)
+	_ground.water = func(_x: float, _z: float) -> float: return -0.6
+	_ground.lay("grass", Rect2(-20, -80, 40, 100))
+	var c := await _car(Ground.car_kind())
+	c.throttle = 1.0
+	await _ground.run(5.0)
+	t.check(c.stalled and not c.engine_on, "the water stalls the engine")
+	t.check(c.position.z < -24.0 and c.position.z > -40.0, "the car stays in the water: %s" % c.position)
+	await _ground.run(5.0)
+	var part := c.flood
+	t.check(part > 0.05 and part < 0.8, "the cabin fills: %s" % part)
+	await _ground.run(35.0)
+	t.check(c.flood == 1.0 and c.deep and c.position.y < -2.2, "it is full and lies on the bottom: %s, y %s" % [c.flood, c.position.y])
+	return true
+
+
+# ---------------------------------------------------------------- the module
+
+func _start() -> void:
+	Ground.fast(3)
+	if _ground:
+		_ground.queue_free()
+		_ground = null
+	if _world:
+		return
+	_world = World.new()
+	_room().add_child(_world)
+	var player := Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	player.add_child(camera)
+	_world.add_child(player)
+	_world.player = player
+	_world.site = Site.new()
+	_world.add_child(_world.site)
+	player.world = _world
+	player.site = _world.site
+	player.active = true
+	var road := StaticBody3D.new()
+	road.collision_layer = 1
+	road.set_meta("surface", "asphalt")
+	road.add_child(Chassis._box(AABB(Vector3(-300, -2, -300), Vector3(600, 2, 600))))
+	_world.add_child(road)
+	_net = Net.new()
+	_players = Players.new()
+	_water = Water.new()
+	for m: Array in [[&"net", _net], [&"players", _players], [&"plants", _water]]:
+		_world.modules[m[0]] = m[1]
+		_world.add_child(m[1])
+	_v = load("res://vehicles/vehicles.gd").new()
+	_world.modules[&"vehicles"] = _v
+	_world.add_child(_v)
+	await _v.setup(_world)
+	camera.make_current()
+
+
+## The server has a car, a second one 20 m east, and a BTR; this page is player 7.
+func _join(auth := [7, 7, 7]) -> void:
+	await _start()
+	var rows := []
+	for c in 3:
+		rows.append({"c": c, "kind": 1 if c == 2 else 0, "home": [20.0 * c, 0.0, 0.0, 0.0], "p": [20.0 * c, 0.02, 0.0], "q": [0, 0, 0, 1], "seats": [0, 0, 0, 0, 0, 0, 0, 0].slice(0, 8 if c == 2 else 5),
+			"auth": auth[c], "hp": 1500 if c == 2 else 600, "flat": 0, "glass": 0, "st": 0, "left": 0, "lost": 0, "dents": [], "over": -1, "flood": 0, "deep": false, "arms": [50, 250]})
+	_net.sent.clear()
+	_net.frames.clear()
+	_net.alive = true
+	_water.shore = INF
+	_players.who.feet = Vector3(0, -50, 0)
+	_v._on_event({"t": "welcome", "id": 7, "cars": rows})
+	_world.player.place(Vector3(-2.2, 0.0, 0.3), 0.0)
+	await _pass(0.6)
+
+
+func _pass(s: float) -> void:
+	for i in roundi(s * 60.0):
+		await (t as SceneTree).physics_frame
+
+
+func _press(action: StringName) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventAction.new()
+		e.action = action
+		e.pressed = down
+		_v.seats._unhandled_input(e)
+
+
+func test_key_e_the_wheel_of_the_seats_and_the_views() -> bool:
+	await _join()
+	_press(&"use")
+	t.check(_v.seats.wheel.open and _v.seats.wheel.hover == 0, "key E beside the car opens the wheel on the free driver seat")
+	_v.seats.wheel.move(Vector2(60, -5))
+	t.equal(_v.seats.wheel.hover, 1, "the mouse to the right points to the seat front right")
+	_press(&"fire")
+	t.equal(_net.got("sit"), [{"t": "sit", "c": 0, "s": 1}], "a click asks the server for this seat")
+	_net.event.emit({"t": "seat", "c": 0, "s": 1, "id": 7})
+	await _pass(1.2)
+	var seat: Dictionary = _v.seat_state()
+	t.check(seat.c == 0 and seat.s == 1 and _net.seated, "the own player sits there")
+	var car: Vehicle = _v.list[0]
+	t.check(_world.player.camera.global_position.distance_to(car.eye(1, false)) < 0.02, "his eye is at the eye of the seat")
+	_press(&"lean")
+	await _pass(0.6)
+	t.check(_v.seat_state().lean and _net.lean and car.panes[3].drop == 1.0, "Q: he leans out, the window is down")
+	_world.player.look(0.4, 0.0)
+	await _pass(0.1)
+	_press(&"camera")
+	await _pass(0.1)
+	t.equal(_v.seat_state().view, "tp", "V: the view behind the car")
+	t.check(_world.player.camera.global_position.distance_to(car.position) > 4.0, "the camera is behind it")
+	_press(&"camera")
+	await _pass(0.1)
+	t.equal(_v.seat_state().view, "drone", "V again: the drone")
+	_press(&"camera")
+	_press(&"use")
+	t.equal(_net.got("unsit").size(), 1, "E: he asks to get out")
+	_net.event.emit({"t": "seat", "c": 0, "s": 1, "id": 0})
+	await _pass(0.8)
+	t.check(_v.seat_state().is_empty() and not _net.seated, "he is out")
+	t.check(_world.player.position.x > 1.0 and _world.player.position.x < 2.0 and absf(_world.player.position.y) < 0.1, "beside the right door: %s" % _world.player.position)
+	return true
+
+
+func test_the_driver_drives_and_the_frames_go_out() -> bool:
+	await _join()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(1.0)
+	_net.frames.clear()
+	_v.seats.keys[&"forward"] = true
+	await _pass(3.0)
+	var car: Vehicle = _v.list[0]
+	t.check(car.position.z < -8.0 and car.gear >= 1, "W: the car drives: %s" % car.position)
+	t.check(_net.frames.size() > 60 and _net.frames.size() < 110, "30 frames in a second: %d in 3 s" % _net.frames.size())
+	_press(&"lights")
+	_v.seats.keys.clear()
+	_v.seats.keys[&"horn"] = true
+	await _pass(0.2)
+	t.check(car.lights and car.horn, "L: the lamps, H: the horn")
+	# another page draws it from the frame
+	var other := Vehicle.new(_v, _v.models, 1, car.kind)
+	other.body.set_mine(false)
+	other.apply_remote(1.0, car.pack_state().slice(2))
+	other.take_pose(1.0, 1.0)
+	t.check(other.position.distance_to(car.body.position) < 0.01 and other.lights and other.horn and other.gear == car.gear, "the frame has the place, the lamps, the horn and the gear")
+	t.check(absf(other.rpm - car.body.drive.rpm) <= 20.0 and absf(other.susp[2] - car.body.susp[2]) < 0.006, "the engine speed and the springs")
+	other.gone()
+	_v.seats.keys.clear()
+	_v.seats.keys[&"brake"] = true
+	await _pass(3.0)
+	t.check(car.velocity.length() < 0.1, "Space: it stands")
+	_v.seats.keys.clear()
+	_net.sent.clear()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 0})
+	await _pass(3.0)
+	t.equal(_net.got("crest").filter(func(e: Dictionary) -> bool: return e.c == 0).size(), 1, "without a driver it comes to rest and the server hears it once")
+	return true
+
+
+func test_a_frame_of_the_server_moves_the_car_of_another_page() -> bool:
+	await _join([9, 0, 0])
+	var car: Vehicle = _v.list[0]
+	t.check(not car.is_mine() and car.body.freeze, "the car of player 9 is not simulated here")
+	var data := PackedByteArray()
+	data.resize(10 + 36)
+	data[0] = 7
+	data.encode_double(1, 100.0)
+	data[9] = 1
+	data.encode_s32(12, 300)
+	data.encode_s32(16, 2)
+	data.encode_s32(20, -400)
+	data.encode_s16(30, 32767)
+	data.encode_s16(12 + 24, -500)
+	data[12 + 29] = 2
+	_v._on_cars(data)
+	data.encode_double(1, 100.1)
+	data.encode_s32(20, -500)
+	_net.time = 100.05
+	_v._on_cars(data)
+	await _pass(0.1)
+	t.check(car.position.distance_to(Vector3(3, 0.02, -4.5)) < 0.01, "it is where the frame says: %s" % car.position)
+	t.check(car.body.global_position.distance_to(car.position) < 0.05, "and its body too")
+	_net.event.emit({"t": "cauth", "c": 0, "id": 7})
+	_net.time = INF
+	await _pass(0.3)
+	t.check(car.is_mine() and not car.body.freeze, "with the authority this page simulates it")
+	t.check(car.position.z < -4.9, "and it rolls on with its velocity: %s" % car.position)
+	return true
+
+
+func test_the_damage_from_the_server() -> bool:
+	await _join()
+	var car: Vehicle = _v.list[0]
+	var nose := car.body.hull_points[0].duplicate()
+	var holes := Node3D.new()                # as FxMarks makes it
+	holes.name = "Holes"
+	car.add_child(holes)
+	_net.event.emit({"t": "crash", "c": 0, "v": 19.4, "p": [0.0, 0.6, -2.05], "d": [0.0, 0.0, 1.0], "w": 0.8, "lost": 16, "dent": true})
+	var front := 0.0
+	var before := 0.0
+	for p in car.body.hull_points[0]:
+		front = minf(front, p.z)
+	for p in nose:
+		before = minf(before, p.z)
+	t.check(car.dents.size() == 1 and front > before + 0.4, "70 km/h: the nose is %s m shorter, also in the physics" % (front - before))
+	t.check(car.get_node_or_null(^"Holes") == null, "no bullet hole hangs over the bent body")
+	t.check(car.panes[0].gone, "the windshield is gone")
+	var hit: Array = _v.ray(car.position + Vector3(0, 0.6, -5), Vector3(0, 0, 1), 10.0)
+	t.check(hit and hit[-1].dist > 3.2, "a bullet meets the bent body: %s" % [hit])
+	_net.event.emit({"t": "crash", "c": 0, "v": 18.0, "p": [-0.8, 0.6, 0.0], "d": [1.0, 0.0, 0.0], "w": 0.8, "lost": 16 | 2 | 8, "dent": true})
+	t.check(car.doors.door_FR.lost and car.doors.door_RR.lost and not car.doors.door_FL.lost, "a side impact from the left: the doors of the right side fly off")
+	t.equal(car._flying.size(), 2, "2 doors fly")
+	_net.event.emit({"t": "cdmg", "c": 0, "hp": 200, "flat": 5, "glass": 0b110001})
+	t.check(car.hp == 200 and car.body.flat == 5, "flat tyres count in the physics")
+	_net.event.emit({"t": "cover", "c": 0, "left": 9.0})
+	t.check(absf(car.hud().boom - 9.0) < 0.1, "overturned: the countdown runs")
+	_net.event.emit({"t": "cover", "c": 0, "left": -1})
+	t.check(car.hud().boom == null, "it stands again")
+	_net.event.emit({"t": "cfire", "c": 0, "left": 10})
+	t.check(car.st == 1 and car.hud().boom > 9.0, "it burns")
+	_net.event.emit({"t": "cboom", "c": 0, "p": [0, 0.8, 0], "by": 9})
+	await _pass(0.4)
+	t.check(car.st == 2 and car.body.wreck and car.position.y > 0.5, "the explosion throws the wreck up: %s" % car.position)
+	_net.event.emit({"t": "cspawn", "c": 0, "home": [0.0, 0.0, 0.0, 0.0]})
+	await _pass(0.5)
+	t.check(car.st == 0 and car.dents.is_empty() and car.lost == 0 and car._flying.is_empty() and not car.panes[0].gone, "a new car stands at home")
+	t.check(car.body.hull_points[0] == nose and absf(car.position.y) < 0.03, "with a straight nose")
+	return true
+
+
+func test_bullets_meet_panes_panels_wheels_and_armour() -> bool:
+	await _join()
+	var side: Array = _v.ray(Vector3(-5, 0.6, 0.3), Vector3(1, 0, 0), 20.0)
+	t.check(side.size() == 1 and side[0].kind == "body" and absf(side[0].position.x + 0.78) < 0.08 and side[0].normal.x < -0.8, "the door from the left: %s" % [side])
+	var glass: Array = _v.ray(Vector3(-5, 1.15, -0.1), Vector3(1, 0, 0), 20.0)
+	t.check(glass.size() >= 1 and glass[0].kind == "pane" and glass[0].pane == 2, "the window of the driver: %s" % [glass])
+	var nose: Array = _v.ray(Vector3(0, 0.6, -6), Vector3(0, 0, 1), 20.0)
+	t.check(nose and nose[-1].part == 1, "the engine bay behind the grille: %s" % [nose])
+	var wheel: Array = _v.ray(Vector3(-5, 0.25, -1.2), Vector3(1, 0, 0), 20.0)
+	t.check(wheel and wheel[-1].part == 3, "the tyre front left: %s" % [wheel])
+	_v.break_pane(0, 2)
+	glass = _v.ray(Vector3(-5, 1.15, -0.1), Vector3(1, 0, 0), 20.0)
+	t.check(glass.is_empty() or glass[0].get("pane", -1) != 2, "a broken pane does not stop the next one")
+	var hull: Array = _v.ray(Vector3(34, 1.2, 1.0), Vector3(1, 0, 0), 20.0)
+	t.check(hull and hull[-1].armour and hull[-1].car == 2, "the armour of the BTR: %s" % [hull])
+	t.equal(_v.ray(Vector3(34, 1.2, 1.0), Vector3(1, 0, 0), 20.0, 2).size(), 0, "not the own vehicle of a gun")
+	return true
+
+
+func test_a_charge_and_a_blast_move_a_car() -> bool:
+	await _join()
+	var car: Vehicle = _v.list[0]
+	var charge := Node3D.new()
+	_v.body_of(0).add_child(charge)
+	charge.position = Vector3(0, 1.4, 0)
+	_v.blast(Vector3(2.5, 0.2, 0), 9.0, true)
+	await _pass(0.5)
+	t.check(car.position.x < -0.5, "C4 at its side pushes it away: %s" % car.position)
+	t.check(charge.global_position.distance_to(car.transform * Vector3(0, 1.4, 0)) < 0.01, "a charge on it goes with it")
+	charge.queue_free()
+	await _join()
+	_v.blast(Vector3(2.5, 0.2, 0), 2.5, true)
+	await _pass(0.3)
+	t.check(absf(car.position.x) < 0.05, "a hand grenade does not")
+	return true
+
+
+func test_a_car_runs_a_player_over() -> bool:
+	await _join()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(0.3)
+	_players.who.feet = Vector3(0.2, 0, -9)
+	_v.list[0].body.linear_velocity = Vector3(0, 0, -12)
+	await _pass(1.0)
+	var runs := _net.got("run")
+	t.equal(runs.size(), 1, "one message for one victim")
+	if runs:
+		t.check(runs[0].id == 9 and runs[0].c == 0 and runs[0].v > 10.0 and runs[0].v < 13.0, "at the speed of the car: %s" % runs[0])
+	return true
+
+
+func test_a_car_without_a_page_wakes_before_the_contact() -> bool:
+	await _join([7, 0, 0])
+	var other: Vehicle = _v.list[1]
+	other.put(Transform3D(Basis.IDENTITY, Vector3(0, 0.02, -12)))
+	_v.list[0].body.wake()
+	_v.list[0].body.linear_velocity = Vector3(0, 0, -10)
+	for i in 90:
+		await _pass(1.0 / 60.0)
+		if not _net.got("cwake").is_empty():
+			break
+	t.check(not _net.got("cwake").is_empty(), "the page asks for the car that it touches")
+	_net.event.emit({"t": "cauth", "c": 1, "id": 7})
+	await _pass(1.0)
+	t.check(other.position.z < -12.2, "and gives it the push: %s" % other.position)
+	return true
+
+
+func test_a_thrown_player_flies_lies_and_gets_up() -> bool:
+	await _join()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(1.0)
+	_net.event.emit({"t": "throw", "c": 0, "s": 0, "id": 7, "v": [0.0, 3.0, -14.0], "way": 0})
+	var player := _world.player
+	t.check(_v.seat_state().is_empty() and player.position.z < -1.2, "he is before the windshield: %s" % player.position)
+	await _pass(0.2)
+	t.check(player.position.z < -3.5 and player.position.y > 0.4, "he flies: %s" % player.position)
+	player.keys[&"forward"] = true
+	await _pass(0.6)
+	t.check(not _v.seats.thrown.is_empty(), "he lies and has no control")
+	await _pass(2.0)
+	t.check(_v.seats.thrown.is_empty() and not player.crouched and player.on_floor, "then he stands up")
+	player.keys.clear()
+	return true
+
+
+func test_deep_water_keeps_the_doors_shut() -> bool:
+	await _join()
+	var car: Vehicle = _v.list[0]
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(1.0)
+	car.body.deep = true
+	car.body.flood = 0.5
+	car.deep = true
+	car.flood = 0.5
+	t.check(car.locked(), "the door does not open while the cabin fills")
+	_net.sent.clear()
+	_v.seats.leave()
+	t.check(_net.got("unsit").is_empty(), "E does nothing then")
+	car.flood = 1.0
+	t.check(not car.locked(), "in a full cabin it opens")
+	return true
+
+
+func test_the_turret_and_the_guns_of_the_btr() -> bool:
+	await _join()
+	var btr: Vehicle = _v.list[2]
+	btr.slew(-3.0, 0.0, 1.0)
+	t.check(absf(btr.turret_yaw + PI / 3.0) < 1e-5, "60 degrees in a second: %s" % btr.turret_yaw)
+	btr.turret_yaw = 3.0
+	btr.slew(-3.0, 9.0, 1.0)
+	t.check(absf(btr.turret_yaw + 3.0) < 1e-5 and absf(btr.turret_pitch - PI / 4.0) < 1e-5, "over the back, not through the front: %s" % btr.turret_yaw)
+	btr.slew(-3.0, -9.0, 9.0)
+	t.check(absf(rad_to_deg(btr.turret_pitch) + 4.0) < 0.01, "not lower than 4 degrees")
+	btr.turret_yaw = 0.0
+	btr.turret_pitch = 0.0
+	_net.event.emit({"t": "seat", "c": 2, "s": 0, "id": 7})
+	await _pass(1.4)
+	t.equal(btr.operator(), 0, "without a gunner the driver has the guns")
+	_v.seats.move_seat(2)
+	t.equal(_net.got("sit"), [{"t": "sit", "c": 2, "s": 2}], "key 3: the seat of the gunner")
+	_net.event.emit({"t": "seat", "c": 2, "s": 0, "id": 0})
+	_net.event.emit({"t": "seat", "c": 2, "s": 2, "id": 7})
+	await _pass(0.3)
+	t.check(_v.seat_state().s == 2 and _v.seats.mode == "sight", "he moves inside and looks through the sight")
+	t.check(btr.doors.values().all(func(d: Vehicle.Door) -> bool: return d.a == 0.0), "no hatch opens for it")
+	_players.who.feet = Vector3(40, 0, -60)
+	var to: Vector3 = _players.who.feet + Vector3(0, 1.2, 0) - btr.turret_point(btr.kind.sight_at, true)
+	_v.seats._crew = Vector2(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+	await _pass(0.6)
+	_v.guns.trigger(true)
+	await _pass(0.5)
+	_v.guns.trigger(false)
+	await _pass(0.3)
+	var fired := _net.got("fire")
+	t.check(fired.size() >= 4 and fired.size() <= 6 and fired[0].w == 100, "14.5 mm: %d shots in half a second" % fired.size())
+	t.equal(btr.arms[0], 50 - fired.size(), "each takes a round of the belt")
+	var ends := _net.got("land")
+	t.check(ends.size() == fired.size() and ends.any(func(e: Dictionary) -> bool: return e.hit == 9), "they hit the man at 60 m: %s" % [ends.map(func(e: Dictionary) -> Variant: return e.hit)])
+	_v.guns.next()
+	_v.guns.trigger(true)
+	await _pass(0.4)
+	_v.guns.trigger(false)
+	t.check(btr.arms[1] < 250 and _net.got("fire")[-1].w == 101, "X: the 7.62 mm gun")
+	_v.guns.reload()
+	t.equal(_net.got("reload"), [{"t": "reload", "w": 101}], "R asks for a belt")
+	_net.event.emit({"t": "carms", "c": 2, "ammo": [44, 0], "left": [0, 6.0]})
+	t.check(_v.guns.belts(btr)[1].part != null and _v.guns.belts(btr)[1].part < 0.1, "the belt change runs")
+	_v.seats.leave_all()
+	return true
+
+
+func test_a_player_on_the_deck_goes_with_the_btr() -> bool:
+	await _join()
+	var btr: Vehicle = _v.list[2]
+	var player := _world.player
+	player.place(Vector3(40, 1.95, 2.0), 0.0)
+	await _pass(1.0)
+	t.check(player.on_floor and player.position.y > 1.7, "he stands on the roof: %s" % player.position)
+	_net.event.emit({"t": "seat", "c": 2, "s": 0, "id": 9})
+	btr.body.driven = true
+	btr.body.throttle = 1.0
+	btr.body.steer_key = 1.0
+	await _pass(3.0)
+	btr.body.driven = false
+	btr.body.throttle = 0.0
+	var on := btr.transform.affine_inverse() * player.position
+	t.check(btr.position.distance_to(Vector3(40, 0, 0)) > 5.0, "the BTR drove: %s" % btr.position)
+	t.check(on.distance_to(Vector3(0, 1.9, 2.0)) < 0.5, "he stands at the same place of the roof: %s" % on)
+	t.check(player.yaw > 0.1, "and turned with it: %s" % player.yaw)
+	return true
+
+
+func test_a_page_without_a_server_plays_alone() -> bool:
+	await _join()
+	_v._go_offline()
+	_net.alive = false               # mode "play" without an answer of a server
+	_net.sent.clear()
+	var car: Vehicle = _v.list[0]
+	car.respawn()
+	_world.player.place(car.transform * Vector3(-1.5, 0.0, 0.0), 0.0)
+	await _pass(0.6)
+	_press(&"use")
+	_press(&"fire")
+	await _pass(1.2)
+	t.check(_v.seat_state().get("c", -1) == 0 and _v.seat_state().s == 0, "he sits down at once: %s" % _v.seat_state())
+	var from := car.position
+	_v.seats.keys[&"forward"] = true
+	await _pass(2.0)
+	_v.seats.keys.clear()
+	t.check(car.position.distance_to(from) > 3.0, "he drives: %s" % car.position)
+	_v.crash(0, {"v": 14.0, "p": [0.0, 0.6, -2.05], "d": [0.0, 0.0, 1.0], "w": 0.8, "lost": 0, "dent": true})
+	t.equal(car.dents.size(), 1, "a crash bends it")
+	_press(&"use")
+	await _pass(0.3)
+	t.check(_v.seat_state().is_empty(), "he gets out")
+	t.equal(_net.sent.size(), 0, "nothing goes to a server")
+	_net.alive = true
+	return true
+
+
+## The module `plants` takes 6 m/s from the car at once: the trunk breaks.
+class Trees extends Water:
+	var steps := 0
+
+	func vehicle(id: int, _kind: int, _own: bool, _mass: float, _pose: Transform3D, velocity: Vector3, _delta: float) -> Vector3:
+		steps += int(id == 0)
+		return velocity * (1.0 - 6.0 / velocity.length()) if id == 0 and steps == 12 else velocity
+
+
+func test_a_tree_that_a_car_fells_bends_it() -> bool:
+	await _join()
+	var trees := Trees.new()
+	_world.modules[&"plants"] = trees
+	_v.list[0].body.wake()
+	_v.list[0].body.linear_velocity = Vector3(0, 0, -15)
+	await _pass(0.5)
+	_world.modules[&"plants"] = _water
+	trees.free()
+	var told := _net.got("crash")
+	t.check(told.size() == 1 and absf(told[0].v - 6.0) < 1.5 and told[0].p[2] < -1.8, "one crash at the nose with the speed that the trunk took: %s" % [told])
+	t.check(_v.list[0].velocity.length() > 5.0, "and it drives on")
+	return true
+
+
+func test_the_warm_up_leaves_nothing() -> bool:
+	await _join()
+	var before := _v.get_child_count()
+	await _v.warm_up()
+	await (t as SceneTree).process_frame
+	t.equal(_v.get_child_count(), before, "its grains are gone")
+	return true
+
+
+func test_the_marks_of_the_tyres() -> bool:
+	var none := TyreMarks.mark_of("asphalt", 15, 0, 0, false, false, false, 0, 0)
+	t.equal(none, Vector2.ZERO, "a wheel that only rolls leaves nothing")
+	t.equal(TyreMarks.mark_of("asphalt", 15, 0, 3, false, false, false, 0, 0), Vector2.ZERO, "a gentle stop too")
+	for a: Array in [[15.0, 0.0, 9.0, false, false], [15.0, 5.0, 0.0, false, false], [15.0, 0.0, 0.0, true, false], [1.5, 0.0, 0.0, false, true]]:
+		t.check(TyreMarks.mark_of("asphalt", a[0], a[1], a[2], a[3], a[4], false, 0, 0).x > 0.5, "rubber: %s" % [a])
+	t.check(TyreMarks.mark_of("asphalt", 15, 0, 9, false, false, false, 0, 1).x < TyreMarks.mark_of("asphalt", 15, 0, 9, false, false, false, 0, 0).x, "less on a wet road")
+	var soft := TyreMarks.mark_of("grass", 15, 0, 0, false, false, false, 0, 0)
+	t.check(soft.y > 0.2 and soft.x == 0.0, "a print in soft ground")
+	t.check(TyreMarks.mark_of("asphalt", 15, 0, 0, false, false, false, 1, 0).y > 0.3, "earth on the road")
+	await _join()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	_v.marks.clear()
+	_v.list[0].body.linear_velocity = Vector3(0, 0, -20)
+	_v.seats.keys[&"brake"] = true
+	await _pass(2.5)
+	_v.seats.keys.clear()
+	t.check(_v.marks.count() > 60, "a hard stop from 72 km/h leaves %d quads" % _v.marks.count())
+	_v.seats.leave_all()
+	Ground.fast(1)
+	_place.queue_free()
+	return true
