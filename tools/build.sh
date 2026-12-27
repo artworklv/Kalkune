@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# The web build: build/web. Needs `tools/models.mjs pull`.
+# The web build: build/web. Needs `tools/models.mjs pull`. `--debug` as the first word: the engine tells the faults of the scripts
+# (SCRIPT ERROR in the console), for a look at a change; the release build is silent about them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+how=release
+if [[ "${1:-}" == --debug ]]; then how=debug; shift; fi
 rm -rf build/web && mkdir -p build/web
 (cd web && bun install --frozen-lockfile && bun run build)
 godot --headless --path game --import
-godot --headless --path game --export-release Web ../build/web/index.html
+godot --headless --path game --export-$how Web ../build/web/index.html
 test -s build/web/index.pck
 tools/engine.mjs build/web/index.js
 mkdir build/web/models

@@ -141,6 +141,8 @@ func test_a_talk() -> bool:
 	_key(KEY_ENTER)
 	t.check(_people.page.is_typing() and not _world.player.active, "Enter: own words, the player stands still")
 	_people.page._input.text = "  How is the pond? "
+	_people._set_people([{"id": 1, "name": "Zinaida Petrovna", "role": "pensioner"}])       # news of the people draw the talk again
+	t.check(_people.page.is_typing() and _people.page._input.has_focus() and _people.page._input.text == "  How is the pond? ", "his words stay")
 	_people.page._input.text_submitted.emit(_people.page._input.text)
 	t.equal(_net.sent[-1], {"t": "talk", "npc": 1, "text": "How is the pond?"}, "his words go to the server")
 	t.check(_world.player.active, "then he can walk again")

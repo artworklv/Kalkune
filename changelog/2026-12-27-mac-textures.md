@@ -51,7 +51,7 @@ The check: `tools/programs.mjs` opens the page in each build of GitHub with the 
 ## Changed files
 
 - `web/src/glState.js`: the repair.
-- `tools/page.mjs` and `tools/programs.mjs`: warnings of the engine are faults.
+- `tools/page.mjs` and `tools/programs.mjs`: a warning of the engine is a fault of the page.
 
 ## Known limits
 
