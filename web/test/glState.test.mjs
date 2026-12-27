@@ -4,7 +4,7 @@ import { install } from '../src/glState.js';
 function card(answer = 'asked') {
   const calls = [];
   class GL {}
-  for (const name of ['activeTexture', 'bindTexture', 'texImage2D', 'deleteTexture', 'enable', 'disable', 'bindFramebuffer', 'deleteFramebuffer', 'getParameter']) {
+  for (const name of ['activeTexture', 'bindTexture', 'texImage2D', 'deleteTexture', 'enable', 'disable', 'bindFramebuffer', 'deleteFramebuffer', 'getParameter', 'getSupportedExtensions']) {
     GL.prototype[name] = function (...a) { calls.push([name, ...a]); return answer; };
   }
   install(GL.prototype);
@@ -70,4 +70,11 @@ test('another context goes past the filter', () => {
   other.bindTexture(1, a);
   other.bindTexture(1, a);
   expect(calls.length).toBe(3);
+});
+
+test('a card with ASTC takes the linear ASTC blocks of the engine, and no other card hears of them', () => {
+  const HDR = 'KHR_texture_compression_astc_hdr', mac = ['EXT_texture_compression_bptc', 'WEBGL_compressed_texture_astc'], desktop = ['EXT_texture_compression_bptc'];
+  expect(card(mac).gl.getSupportedExtensions()).toEqual([...mac, HDR]);
+  expect(card(desktop).gl.getSupportedExtensions()).toEqual(desktop);
+  expect(card(null).gl.getSupportedExtensions()).toBe(null);      // the context is lost
 });

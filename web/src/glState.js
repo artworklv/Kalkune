@@ -7,6 +7,10 @@
 // textures put its last one over the depth, and the smoke after it read the hinges of the doors: it had straight cuts. That number is
 // only how many textures ONE program may use; a unit can be any of MAX_COMBINED_TEXTURE_IMAGE_UNITS, at least 32 in each WebGL 2.
 // So the engine hears 32 on each card, and what we test on one computer is the same on all.
+//
+// The KTX2 loader of the engine takes ASTC for a texture with alpha where the card has it (a Mac, a phone) and calls the format "HDR",
+// because its texels are linear. Without the HDR extension the engine then unpacks it to half floats: 8 bytes a texel in place of 1.
+// The blocks are plain LDR blocks with the same GL format, so a card with ASTC can take them: the engine hears that it has HDR too.
 const TEXTURE = 0x84C0, SCISSOR = 0x0C11, FRAMEBUFFER = 0x8D40, DRAW = 0x8CA9, BOUND = 0x8CA6, CUBE = 0x8513, MAX_UNITS = 0x8872;
 /** The units that the engine divides. */
 export const UNITS = 32;
@@ -48,6 +52,10 @@ export function install(P) {
   wrap('disable', (f) => function (what) { if (what === SCISSOR && mine(this)) scissor = false; f.call(this, what); });
   wrap('bindFramebuffer', (f) => function (at, buffer) { if ((at === FRAMEBUFFER || at === DRAW) && mine(this)) target = buffer ?? null; f.call(this, at, buffer); });
   wrap('deleteFramebuffer', (f) => function (buffer) { if (buffer === target && mine(this)) target = null; f.call(this, buffer); });
+  wrap('getSupportedExtensions', (f) => function () {
+    const names = f.call(this);
+    return mine(this) && names?.includes('WEBGL_compressed_texture_astc') ? [...names, 'KHR_texture_compression_astc_hdr'] : names;
+  });
   wrap('getParameter', (f) => function (what) {
     if (mine(this)) {
       if (what === SCISSOR) return scissor;
