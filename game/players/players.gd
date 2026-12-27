@@ -219,7 +219,7 @@ func struck(id: int, part: String, at: Vector3, way: Vector3, w: int) -> void:
 		else:
 			fx.blood(mark.position, way)
 	if audio:
-		audio.play("armor" if vest else "flesh", mark.position)
+		audio.impact("armor" if vest else "flesh", mark.position)
 	p.actor.hit_react(part, way, w)
 	p.last_hit = {"part": part, "point": mark.position, "way": way, "w": w, "t": _now()}
 

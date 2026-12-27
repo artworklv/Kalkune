@@ -35,14 +35,14 @@ func reach(from: Vector3, way: Vector3, length: float, cars := true) -> Dictiona
 		if normal == Vector3.ZERO:
 			normal = -way
 		return {"position": hit.position, "normal": normal, "dist": from.distance_to(hit.position), "door": door, "thing": _thing(hit),
-			"surface": "metal" if car else _door_surface(door) if door >= 0 else body.get_meta("surface", "plaster"), "node": body if car or door >= 0 else null}
+			"surface": "metal" if car else _door_surface(door) if door >= 0 else body.get_meta("surface", "plaster"), "node": body if car or door >= 0 or body.has_meta("gate") else null}
 	return {}
 
 
-## The number of the fence, the post or the sign that was hit, −1 = none.
+## The number of the fence, the gate, the post or the sign that was hit, −1 = none.
 func _thing(hit: Dictionary) -> int:
 	var territory := world.module(&"territory")
-	return territory.thing_of(hit) if territory and hit.collider is CollisionObject3D and hit.collider.collision_layer & 128 and territory.has_method("thing_of") else -1
+	return territory.thing_of(hit) if territory and hit.collider is CollisionObject3D and hit.collider.collision_layer & (128 | Site.LAYER_DOORS) and territory.has_method("thing_of") else -1
 
 
 func _open_glass(door: int, from: Vector3, to: Vector3) -> bool:

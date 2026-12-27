@@ -26,6 +26,7 @@ func _init() -> void:
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	msaa_3d = Viewport.MSAA_2X
+	use_hdr_2d = true      # the code of the main view (light x 8): without it all above 1/8 is white
 	# near 0.25: below the radius of the player (a muzzle at a wall does not see through it), and no z-fighting far away
 	camera.near = 0.25
 	camera.far = 1200.0
