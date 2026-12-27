@@ -23,6 +23,7 @@ const DOWN_EYE := 0.5                      ## m: his eye is this much lower
 const SIGHT_ZOOM: Array[float] = [1.3, 4.0]     ## the 1PZ-2: wide and near
 const CHASE := 10.5                        ## m: the camera behind the hull of a BTR
 const CHASE_UP := 3.3
+const OVER_ROOF := Vector2(3.0, 1.2)       ## m: a camera nearer than this to the middle of a car would be in it: it goes up to so much
 const SEAT_NAMES: Array[Array] = [["seat.0", "seat.1", "seat.2", "seat.3", "seat.4"], ["seat.0", "btr.commander", "btr.gunner", "btr.troop1", "btr.troop2", "btr.troop3", "btr.troop4", "btr.troop5"]]
 
 var vehicles: Node
@@ -54,6 +55,8 @@ var _pivot_y := 0.0
 var _fov := 0.0
 var _hip_fov := 0.0
 var _down := 0.0
+var _boom := CameraBoom.new()             ## the arm of the camera behind the vehicle and over it
+var _mast := CameraBoom.new()             ## from the hull of a BTR up to the point that the arm begins at
 var _own_body: Node3D
 var _own_look := -1
 
@@ -67,6 +70,7 @@ func _init(module: Node) -> void:
 	var layer := CanvasLayer.new()
 	layer.add_child(wheel)
 	add_child(layer)
+	_boom.indoors = _indoors
 
 
 func state() -> Dictionary:
@@ -469,6 +473,7 @@ func _tell_net() -> void:
 func _end_view() -> void:
 	aim_held = false
 	mode = ""
+	_look_through(null)
 	if _hip_fov > 0.0:
 		player.camera.fov = _hip_fov
 		_hip_fov = 0.0
@@ -558,8 +563,10 @@ func _camera(dt: float) -> void:
 	var camera := player.camera
 	if crew():
 		_crew_camera(dt)
+		_look_through(v if mode in ["tp", "drone"] else null)
 		return
 	if view == "fp":
+		_look_through(null)
 		var turn := v.basis.orthonormalized() * Basis.from_euler(Vector3(_pitch, _yaw, 0) + _recoil_view())
 		camera.global_transform = Transform3D(turn, v.eye(s, lean))
 		if _board:
@@ -571,18 +578,46 @@ func _camera(dt: float) -> void:
 		var want: float = vehicles.yaw_of(v) + _yaw
 		_cam_yaw = lerp_angle(_cam_yaw, want, 1.0 - exp(-4.0 * dt))
 		var way := Vector3(0, 1.4 + 3.0 * sin(_pitch), 6.5).rotated(Vector3.UP, _cam_yaw)
-		camera.global_position = _before_walls(middle, way)
+		camera.global_position = _behind(middle, way, 0.5, dt)
 	else:
 		_drone += 0.25 * dt
-		camera.global_position = _before_walls(middle, Vector3(14.0 * sin(_drone), _drone_h - 1.0, 14.0 * cos(_drone)))
+		camera.global_position = _behind(middle, Vector3(14.0 * sin(_drone), _drone_h - 1.0, 14.0 * cos(_drone)), 0.5, dt)
 	camera.look_at(middle)
+	_look_through(v)
 
 
-## The place of a camera at `way` from the car, or nearer when a wall is between: the round flight went through the flats of a house.
-func _before_walls(middle: Vector3, way: Vector3) -> Vector3:
+## The camera of an outer view: `way` from `middle`, or nearer when something solid is between; `least` (m) = never nearer than this.
+func _behind(middle: Vector3, way: Vector3, least: float, dt: float) -> Vector3:
 	var length := way.length()
-	var hit: Dictionary = vehicles.world.ray(middle, middle + way)
-	return middle + way / length * (clampf(middle.distance_to(hit.position) - 0.3, 0.5, length) if hit else length)
+	way /= length
+	var room := maxf(least, _boom.reach(_space(), middle, way, length, v.body.get_rid(), dt))
+	var at := middle + way * room
+	if not crew() and room < OVER_ROOF.x:
+		var up := OVER_ROOF.y * (1.0 - room / OVER_ROOF.x)
+		var roof: Dictionary = vehicles.world.ray(at, at + Vector3.UP * (up + CameraBoom.BALL), CameraBoom.MASK & ~Chassis.LAYER)
+		at.y += maxf(0.0, at.distance_to(roof.position) - CameraBoom.BALL) if roof else up
+	return at
+
+
+func _space() -> PhysicsDirectSpaceState3D:
+	return vehicles.world.get_world_3d().direct_space_state
+
+
+func _indoors(at: Vector3) -> bool:
+	var map: Node = vehicles.world.module(&"map")
+	return map != null and map.places != null and map.indoors(at)
+
+
+## The camera has its place for this frame. The crowns between it and this vehicle open; null = it is not outside of the vehicle.
+func _look_through(t: Vehicle) -> void:
+	if t == null:
+		_boom.reset()
+		_mast.reset()
+	var plants: Node = vehicles.world.module(&"plants")
+	if plants == null or not plants.has_method("set_vehicle_seen"):
+		return
+	var at := player.camera.global_transform.affine_inverse() * (t.position + Vector3.UP) if t else Vector3.ZERO
+	plants.set_vehicle_seen(Vector2(at.y, maxf(0.1, -at.z)) if t else Vector2.ZERO)
 
 
 # the visual offset of a hit and of the gun
@@ -682,9 +717,8 @@ func _crew_camera(dt: float) -> void:
 	var start := v.position
 	if mode == "drone":
 		_drone += 0.2 * dt
-		var middle := v.position + Vector3(0, 1.2, 0)
-		camera.global_position = _before_walls(middle, Vector3(22.0 * sin(_drone), 4.8 + _drone_h, 22.0 * cos(_drone)))
-		camera.look_at(middle)
+		camera.global_position = _behind(v.position + Vector3(0, 1.2, 0), Vector3(22.0 * sin(_drone), 4.8 + _drone_h, 22.0 * cos(_drone)), 1.2, dt)
+		camera.look_at(v.position + Vector3(0, 1.2, 0))
 	elif mode == "cabin":
 		camera.global_transform = Transform3D(v.basis.orthonormalized() * Basis.from_euler(Vector3(_pitch, _yaw, 0)), v.eye(s, false))
 		if _board:
@@ -699,10 +733,9 @@ func _crew_camera(dt: float) -> void:
 			start = camera.global_position
 		else:                                     # the springs of the hull do not shake the picture
 			_pivot_y += (v.position.y - _pivot_y) * (1.0 - exp(-9.0 * dt))
-			start = Vector3(v.position.x, _pivot_y + CHASE_UP, v.position.z)
-			var hit: Dictionary = vehicles.world.ray(start, start - ahead * (CHASE + 0.4))
-			var free := maxf(1.2, start.distance_to(hit.position) - 0.4) if hit else CHASE
-			camera.global_position = start - ahead * minf(CHASE, free) + vehicles.guns.shake()
+			start = Vector3(v.position.x, _pivot_y + 1.2, v.position.z)
+			start.y += _mast.reach(_space(), start, Vector3.UP, CHASE_UP - 1.2, v.body.get_rid(), dt)      # under a roof it is lower
+			camera.global_position = _behind(start, -ahead * CHASE, 1.2, dt) + vehicles.guns.shake()
 	# the guns go to what the line of sight meets behind the own hull
 	if works() and _board.is_empty() and mode != "drone":
 		_way = vehicles.guns.aim(v, start if mode != "cabin" else camera.global_position, -camera.global_basis.z)
