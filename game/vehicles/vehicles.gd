@@ -305,10 +305,10 @@ func clock() -> float:
 	return _clock
 
 
-func sound(title: String, at: Variant = null, level := 1.0) -> void:
+func sound(title: String, at: Variant = null, level := 1.0, delay := 0.0, rate := 1.0) -> void:
 	var audio := world.module(&"audio") if world else null
 	if audio:
-		audio.play(title, at, level)
+		audio.play(title, at, level, delay, null, rate)
 
 
 func flash(at: Vector3, kind_: String, also: Array = []) -> Object:

@@ -221,3 +221,18 @@ static func tabs(parent: Container, list: Array, pick: Callable) -> Callable:
 		nodes[row[0]] = b
 		parent.add_child(b)
 	return set_tab
+
+
+## A page that is not opaque: the HUD, the minimap and the list of the quests are away while it is open. `covered` = what it took away.
+static func cover(world: World, page: Node, covered: Array[CanvasLayer], on: bool) -> void:
+	if not on:
+		for l in covered:
+			l.visible = true
+		covered.clear()
+	elif covered.is_empty():
+		for title: StringName in [&"hud", &"map", &"people"]:
+			var module := world.module(title)
+			for l: Node in module.get_children() if module else []:
+				if l is CanvasLayer and l != page and l.visible:
+					l.visible = false
+					covered.append(l)

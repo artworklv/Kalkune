@@ -686,9 +686,13 @@ func break_lamp(key: int, way := Vector3.DOWN, quiet := false) -> bool:
 		var shone := r.lit
 		_relight(r, hour())
 		if not quiet:
-			_effect("glass", r.light, way)
+			var fx := _world.module(&"fx")
+			if fx:
+				fx.particles({"n": 10, "p": r.light, "v": way * 1.5, "spread": 2.0, "tile": 4, "color": 0xf2f2f0, "size": 0.012, "life": 0.9, "gravity": 1.0, "drag": 0.6, "spin": 14.0, "hold": true})
 			_sound("glass_break", r.light, 0.5)
 			if shone:
+				if fx:
+					fx.electric(r.light, Vector3.DOWN, 0.7, 0.6, 0.8)
 				_sound("spark", r.light, 0.6)
 	return true
 

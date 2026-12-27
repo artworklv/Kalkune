@@ -55,6 +55,7 @@ var sensitivity := 1.0
 var move_factor := 1.0
 var aiming := false
 var view_offset := Vector2.ZERO
+var view_roll := 0.0
 var wheel_open: bool:
 	get:
 		return wheel != null and wheel.open
@@ -224,6 +225,14 @@ func _play_alone() -> void:
 	if local == null:
 		local = LocalRules.new(world)
 		local.event.connect(_from_rules)
+		var net := world.module(&"net")
+		var alone: bool = net != null and net.is_alone() and not is_debug()
+		if net and net.has_signal("unsent"):         # what the other modules tell the server
+			net.unsent.connect(local.send)
+		local.begin(alone)
+		if alone:
+			var at := local.yard_place()
+			world.player.place(vec(at.p), at.yaw)
 	revive()
 
 
@@ -262,10 +271,10 @@ func flash(kind: String, at: Vector3, strength := 1.0, also: Array = []) -> Obje
 
 
 ## A short text or pictograms under the crosshair. `parts`: strings and {icon, cls} or {gun}.
-func note(parts: Array) -> void:
+func note(parts: Array, words := "") -> void:
 	var hud := world.module(&"hud")
 	if hud:
-		hud.note(parts)
+		hud.note(parts, words)
 
 
 ## The text `key` in the language of the player.
@@ -286,6 +295,19 @@ func online() -> bool:
 func my_id() -> int:
 	var net := world.module(&"net")
 	return net.my_id if local == null and net else LocalRules.ME
+
+
+## For the plan of a storey with its floor at `z`: the charges and the vests.
+func plan_marks(z: float) -> Array:
+	var out := []
+	for c: Charges.Charge in charges.all.values():
+		var p := c.node.position
+		if p.y >= z - 0.2 and p.y < z + 2.6:
+			out.append({"x": p.x, "z": p.z, "square": true, "color": Color("ff8a00") if c.own else Color("7a4a00")})
+	for it: Dictionary in _items.values():
+		if absf(it.p.y - z) < 0.15:
+			out.append({"x": it.p.x, "z": it.p.z, "color": Color("2c6fbb")})
+	return out
 
 
 ## An event for the rules: the server, or those of this page.
@@ -365,6 +387,8 @@ func fire_mode(w := -1) -> String:
 
 ## For the checks in a browser (net/debug.gd).
 func stats() -> Dictionary:
+	if charges == null:            # a check can ask before the setup
+		return {}
 	var fx := world.module(&"fx")
 	return {"gun": gun_state(), "hp": hp, "charges": charges.all.size(), "marks": fx.marks.count if fx else 0}
 
@@ -417,8 +441,7 @@ func die() -> void:
 	ammo.fill(-1)
 	current = Arsenal.NONE
 	_reset()
-	_device = false
-	_torch = false
+	_device = false                    # the lamp on the chest stays on
 	if wheel:
 		wheel.close()
 	if inventory.open:
@@ -448,6 +471,7 @@ func _leave(_reason := "") -> void:
 
 
 func _clear_world() -> void:
+	_torch = false
 	shots.clear()
 	rockets.clear()
 	charges.clear()
@@ -565,9 +589,11 @@ func _process(delta: float) -> void:
 	if local:
 		local.tick(dt)
 	view = world.player.camera.get_global_transform_interpolated()
-	if not _is_active():
+	if not _is_active() or world.player.blind:          # the world map has the mouse
 		_firing = false
 		_aim_held = false
+		if world.player.blind and wheel.open:
+			wheel.close()
 	_refresh_arms()
 	var s := seat()
 	s = s.merged({"eye": _on_the_way().eye})
@@ -690,6 +716,7 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 
 func _tell_players() -> void:
 	view_offset = Vector2(throw_view.view.y, throw_view.view.x)
+	view_roll = throw_view.view.z
 	var net := world.module(&"net")
 	if net:
 		net.weapon = current
@@ -726,13 +753,13 @@ func _seat_allows(s: Dictionary) -> bool:
 	if _crew(s):
 		return false
 	if s.view == "drone":
-		note([{"icon": "cam"}, {"icon": "fire", "cls": "ban"}])
+		note([{"icon": "cam"}, {"icon": "fire", "cls": "ban"}], text("car.droneFire"))
 		return false
 	if current == Arsenal.RPG and not s.get("lean", false):
-		note([{"gun": Arsenal.RPG}, {"icon": "lean"}])
+		note([{"gun": Arsenal.RPG}, {"icon": "lean"}], text("car.rpg"))
 		return false
 	if current == Arsenal.C4:
-		note([{"icon": "car"}, {"icon": "c4", "cls": "ban"}])
+		note([{"icon": "car"}, {"icon": "c4", "cls": "ban"}], text("car.noC4"))
 		return false
 	return true
 
@@ -832,7 +859,7 @@ func break_on_way(b: Shots.Bullet, from: Vector3, to: Vector3, way: Vector3) -> 
 func _glass_sound(at: Vector3) -> void:
 	sound(&"impact", ["glass", at])
 	sound(&"play", ["glass_break", at])
-	sound(&"play", ["glass_shards", at])
+	sound(&"play", ["glass_shards", at, 1.0, 0.25])
 
 
 ## The end of an own bullet: the server, then the mark.
@@ -871,7 +898,16 @@ func _struck(target: Dictionary, way: Vector3, w: int) -> void:
 	if players and not target.get("zombie", false):
 		players.struck(int(target.id), target.part, target.position, way, w)
 	else:
-		fx_call(&"blood", [target.position, way, Arsenal.guns[w].get("blood", 0.35)])
+		fx_call(&"blood", [target.position, way, Arsenal.blood(w)])
+		sound(&"impact", ["flesh", target.position])
+
+
+static func _is_armour(node: Node) -> bool:
+	while node:
+		if node is Vehicle:
+			return (node as Vehicle).kind.armour
+		node = node.get_parent()
+	return false
 
 
 ## The mark of a bullet on the surface `hit`, or the splash where it went into water.
@@ -884,7 +920,10 @@ func _mark(hit: Dictionary, at: Vector3, from: Vector3, way: Vector3, w: int) ->
 		return
 	fx_call(&"impact", [hit.position, hit.normal, hit.surface, w, way, hit.node])
 	if deep <= 0.1:
-		sound(&"impact", [hit.surface, hit.position])
+		if _is_armour(hit.node):
+			sound(&"armor_hit", [hit.position])
+		else:
+			sound(&"impact", [hit.surface, hit.position])
 
 
 ## Sparks, scrape and whine of a ricochet; the bullet flies on along `way`.
@@ -980,14 +1019,14 @@ func _cycle(way: int) -> void:
 	if _now - _wheel_time < 0.15:         # a trackpad sends a burst of these events
 		return
 	_wheel_time = _now
-	if alive and not _crew(seat()):
+	if alive and not seat().get("btr", false):
 		select(carried[posmod(maxi(carried.find(current), 0) + way, carried.size())])
 
 
 func _open_wheel() -> void:
 	if wheel.open:
 		select(wheel.picked())
-	elif alive and not _crew(seat()):
+	elif alive and not seat().get("btr", false):
 		_firing = false
 		wheel.show_for(carried, current)
 		sound(&"play", ["ui_click"])
@@ -1009,7 +1048,7 @@ func next_mode() -> void:
 	_mode_at[current] = (_mode_at[current] + 1) % modes.size()
 	_burst = 0
 	sound(&"play", ["switch"])
-	note([{"icon": {"semi": "semi", "burst": "burst"}.get(fire_mode(), "mode")}])
+	note([{"icon": {"semi": "semi", "burst": "burst"}.get(fire_mode(), "mode")}], text("hud.mode", {"mode": text("mode.%s" % fire_mode())}))
 
 
 ## The laser or the light of the gun; a gun without one: the lamp on the chest.
@@ -1142,14 +1181,14 @@ func _plant() -> void:
 	var car: Dictionary = parts[-1] if parts and parts[-1].kind != "pane" else {}
 	if car:
 		if car.get("burning", false):
-			note([{"icon": "fire2", "cls": "bad"}, {"icon": "c4", "cls": "ban"}])
+			note([{"icon": "fire2", "cls": "bad"}, {"icon": "c4", "cls": "ban"}], text("car.burning"))
 			return
 		var body: Node3D = car.node
 		var inverse := body.global_transform.affine_inverse()
 		_last_fire[Arsenal.C4] = _now
 		tell({"t": "plant", "p": point(inverse * car.position), "n": unit(inverse.basis * car.normal), "fuse": FUSES[_fuse], "car": car.car})
 	elif hit.is_empty() or hit.door >= 0:
-		note([{"icon": "c4"}, {"icon": "right"}, {"icon": "wall"}])
+		note([{"icon": "c4"}, {"icon": "right"}, {"icon": "wall"}], text("c4.near"))
 		return
 	else:
 		_last_fire[Arsenal.C4] = _now
@@ -1165,7 +1204,7 @@ func detonate() -> void:
 	if not alive:
 		return
 	if charges.radio() == 0:
-		note([{"icon": "radio", "cls": "ban"}])
+		note([{"icon": "radio", "cls": "ban"}], text("c4.noRadio"))
 		return
 	_detonator = 0.8
 	sound(&"play", ["dry_fire"])
@@ -1177,7 +1216,7 @@ func cycle_fuse() -> void:
 		return
 	_fuse = (_fuse + 1) % FUSES.size()
 	sound(&"play", ["ui_click"])
-	note([{"icon": "c4"}] + ([{"icon": "timer"}, str(FUSES[_fuse])] if FUSES[_fuse] else [{"icon": "radio"}]))
+	note([{"icon": "c4"}] + ([{"icon": "timer"}, str(FUSES[_fuse])] if FUSES[_fuse] else [{"icon": "radio"}]), text("c4.fuse", {"fuse": text("c4.timer", {"n": FUSES[_fuse]}) if FUSES[_fuse] else text("c4.radio")}))
 
 
 ## The charge in reach, for the hint of the key (docs/modules.md, `usable`).
@@ -1206,7 +1245,7 @@ func grip(down: bool) -> void:
 	if grenade_count[_nade] == 0:
 		var other := grenade_count.find_custom(func(n: int) -> bool: return n > 0)
 		if other < 0:
-			note([{"icon": "gr%d" % _nade, "cls": "ban"}, {"icon": "shop"}])
+			note([{"icon": "gr%d" % _nade, "cls": "ban"}, {"icon": "shop"}], text("hud.noNades"))
 			return
 		_nade = other
 	if _reload:
@@ -1235,7 +1274,7 @@ func next_grenade() -> void:
 				sound(&"play", ["ui_click"])
 			_nade = k
 			break
-	note([{"icon": "gr%d" % _nade}, str(grenade_count[_nade])])
+	note([{"icon": "gr%d" % _nade}, str(grenade_count[_nade])], "%s %d" % [text("name.%s" % Grenades.KINDS[_nade].id), grenade_count[_nade]])
 
 
 ## The start and the velocity of a throw from the hand at `p`: higher than the view, and not through a wall before the hand.
@@ -1356,7 +1395,7 @@ func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 	var stands: bool = hit and hit.door < 0 and hit.node == null and hit.thing < 0
 	fx_call(&"blast", [at, StringName(kind), hit.surface if hit else "", hit.normal if stands else Vector3.ZERO, jet, ground, hole if destruction else 0.0])
 	flash(kind, at - way * 0.25, 1.0, [at + way * 0.7])
-	sound(&"blast", ["rocket" if kind == "heat" else "c4", at, mine])
+	sound(&"blast", ["rocket" if kind == "heat" else "c4", at, mine and kind == "heat"])      # the own C4 deafens too
 	if hole > 0.0 or ground in Soil.HARD:
 		sound(&"play", ["wall_debris", at, 1.0, 0.3])
 	var radius: float = rockets.rule.radius if kind == "heat" else Arsenal.guns[Arsenal.C4].range
@@ -1375,15 +1414,32 @@ func _ground_of(hit: Dictionary) -> int:
 
 
 ## What a blast of somebody broke, as the event lists it.
-func _break_list(ev: Dictionary, at: Vector3) -> void:
+func _break_list(ev: Dictionary, at: Vector3, power := 3.0) -> void:
 	var glass := world.module(&"glass")
 	if glass and ev.get("g", []):
 		for i: float in ev.g:
-			glass.break_pane(int(i), null, Vector3.ZERO, 3.0, at)
+			glass.break_pane(int(i), null, null, power, at)
 		_glass_sound(at)
+	_break_lamps(ev)
+
+
+func _break_lamps(ev: Dictionary, way := Vector3.ZERO) -> void:
 	var lamps := world.module(&"lamps")
 	if lamps and (ev.get("l", []) or ev.get("m", [])):
-		lamps.break_list({"l": ev.get("l", []), "m": ev.get("m", [])}, Vector3.ZERO)
+		lamps.break_list({"l": ev.get("l", []), "m": ev.get("m", [])}, way)
+
+
+## The panes that a bullet of another player broke on its way: each where it went through, with its sound there.
+func _break_panes(list: Array, from: Vector3, at: Vector3, way: Vector3) -> void:
+	var glass := world.module(&"glass")
+	if glass == null or list.is_empty():
+		return
+	var places := {}
+	for pane: Dictionary in glass.shot(from, at + way * 0.5):
+		places[pane.index] = pane.position
+	for i: float in list:
+		glass.break_pane(int(i), places.get(int(i)), way, 1.0, from)
+		_glass_sound(places.get(int(i), at))
 
 
 # ---------------------------------------------------------------- the lasers and lights
@@ -1534,10 +1590,10 @@ func _on_event(ev: Dictionary) -> void:
 			var c: Charges.Charge = charges.all.get(int(ev.id))
 			if c:
 				if int(ev.by) == my_id():
-					note([{"icon": "c4", "cls": "ban"}, {"icon": "check"}])
+					note([{"icon": "c4", "cls": "ban"}, {"icon": "check"}], text("c4.defused"))
 				elif c.own and int(ev.by):
 					var players := world.module(&"players")
-					note([players.name_of(int(ev.by)) if players else "", {"icon": "c4", "cls": "ban"}])
+					note([players.name_of(int(ev.by)) if players else "", {"icon": "c4", "cls": "ban"}], text("c4.defusedYours"))
 				sound(&"play", ["weapon_switch", null if int(ev.by) == my_id() else c.node.global_position])
 			charges.remove(int(ev.id))
 		"rebuild":
@@ -1547,14 +1603,14 @@ func _on_event(ev: Dictionary) -> void:
 					_remove_item(id)
 				for it: Dictionary in ev.items:
 					_add_item(it)
-				fx_call(&"clear", [])
+			fx_call(&"clear", [])          # a new house has no marks
 		"item":
 			_add_item(ev)
 		"gone":
 			if _items.has(int(ev.id)):
 				var mine := int(ev.by) == my_id()
 				if mine:
-					note([{"icon": "vest"}, {"icon": "check"}])
+					note([{"icon": "vest"}, {"icon": "check"}], text("hud.vest"))
 				sound(&"play", ["armor_pickup", null if mine else _items[int(ev.id)].p])
 				_remove_item(int(ev.id))
 		"gren":
@@ -1567,7 +1623,7 @@ func _on_event(ev: Dictionary) -> void:
 
 func _on_inv(ev: Dictionary) -> void:
 	if current == Arsenal.C4 and int(ev.ammo[Arsenal.C4]) < ammo[Arsenal.C4]:
-		note([{"icon": "c4"}, {"icon": "check"}])
+		note([{"icon": "c4"}, {"icon": "check"}], text("c4.planted"))
 	hp = int(ev.hp)
 	armor = int(ev.armor)
 	var spawned := ammo[0] < 0 and int(ev.ammo[0]) >= 0
@@ -1589,12 +1645,11 @@ func _respawn_alone() -> void:
 	await get_tree().create_timer(5.0).timeout
 	if alive or local == null:
 		return
-	var at: Dictionary = world.meta.spawn
-	var ev := {"t": "spawn", "id": LocalRules.ME, "p": [at.x, at.y + 0.05, at.z], "yaw": PI}
+	var ev := {"t": "spawn", "id": LocalRules.ME}.merged(local.next)
 	if world.module(&"net"):
 		_from_rules(ev)              # `players` ends the flight of the camera and calls revive()
 	else:
-		world.player.place(vec(ev.p), PI)
+		world.player.place(vec(ev.p), ev.yaw)
 		revive()
 
 
@@ -1628,7 +1683,8 @@ func _on_land(ev: Dictionary) -> void:
 	var from := vec(ev.o)
 	var at := vec(ev.p)
 	var way := (at - from).normalized()
-	_break_list(ev, from)
+	_break_panes(ev.get("g", []), from, at, way)
+	_break_lamps(ev, way)
 	var id: int = int(ev.hit) if ev.get("hit") else 0
 	if id == my_id():
 		return               # `hurt` shows it
@@ -1662,7 +1718,7 @@ func _on_grenade_end(ev: Dictionary) -> void:
 	var p := grenades.end(ev)
 	if int(ev.k) == Grenades.SMOKE:
 		return
-	_break_list(ev, p)
+	_break_list(ev, p, 2.0)
 	if int(ev.by) != my_id():
 		_fell_things(p, 3.0)
 	for title: StringName in [&"plants", &"vehicles", &"zombies"]:
@@ -1672,7 +1728,7 @@ func _on_grenade_end(ev: Dictionary) -> void:
 	var players := world.module(&"players")
 	if players:
 		players.blasted(p)
-	# it shakes the view of a player near it
-	var destruction := world.module(&"destruction")
-	if destruction and p.distance_to(view.origin) < 18.0:
-		destruction.quake(p, (1.0 - p.distance_to(view.origin) / 18.0) ** 2)
+	# it turns the view of a player near it
+	var near := 1.0 - p.distance_to(view.origin) / 18.0
+	if near > 0.0:
+		world.player.punch += Vector2(0.09 * randf_range(-1.0, 1.0), 0.07 * [-1.0, 1.0].pick_random()) * near * near

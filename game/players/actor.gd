@@ -241,16 +241,23 @@ func set_weapon(w: int, mods: Array = []) -> void:
 	_gun_parts.clear()
 	_legs_t = 0.0
 	_carry_t = 0.0
-	stop_all()
-	_extras.clear()
-	_leaving.clear()
+	if id.is_empty() and alive and _base:       # the arms go down in 0.2 s
+		for a: Act in [_aim, _prone_aim]:
+			if a:
+				_leaving.append(a)
+		stop(_carry)
+		stop(_sill)
+	else:
+		stop_all()
+		_extras.clear()
+		_leaving.clear()
+		_base = null
+		_base_key = ""
 	_sill = null
 	_sill_name = ""
 	_aim = null
 	_prone_aim = null
 	_carry = null
-	_base = null
-	_base_key = ""
 	gun = id
 	if key == "c4":
 		_take_held()
@@ -742,7 +749,7 @@ func _swim_tilt(delta: float, st: State, along: bool, speed: float) -> void:
 
 func _move_legs(delta: float, open: bool) -> void:
 	var legs: Variant = _gun_places.get("legs")
-	if not legs is Dictionary:
+	if not legs:                       # null or {}: no bipod
 		return
 	var to := move_toward(_legs_t, 1.0 if open else 0.0, delta / LEGS_TIME)
 	if to == _legs_t:
@@ -922,8 +929,12 @@ func _animate(delta: float, far: float, full: bool) -> void:
 	if _aim:
 		_aim.weight = 0.0 if full else (1.0 - w) * (1.0 - p)
 		_prone_aim.weight = 0.0 if full else (1.0 - w) * p
-	if full and _shot:
-		_stop_shot()
+	if _shot:                                    # a reload waits while the whole body climbs or swims, and goes on after it
+		for a: Act in [_shot.arms, _shot.prone]:
+			if a:
+				a.speed = 0.0 if full else _shot.clip.length / _shot.length
+				if full:
+					a.weight = 0.0
 	_step_extras(step)
 	if _carry:
 		var k := 0.0 if full else ease_in_out(_carry_t)
@@ -1204,8 +1215,7 @@ func die(cause := {}) -> void:
 		return
 	alive = false
 	_end_throw()
-	_drop_held()
-	_stop_shot()
+	_stop_shot()                                 # a charge stays in the dead hand
 	_springs.clear()
 	stop_all()
 	_leaving.clear()
@@ -1258,6 +1268,8 @@ func _drop_gun() -> void:
 func _update_dead(delta: float) -> void:
 	if ragdoll:
 		ragdoll.follow()
+		if _held:
+			_held.transform = bone_pose(bones.hand_r) * _held_rest
 	if _dropped and not _dropped.freeze:
 		_dropped_t += delta
 		if _dropped_t > 15.0 or (_dropped_t > 1.0 and _dropped.sleeping):

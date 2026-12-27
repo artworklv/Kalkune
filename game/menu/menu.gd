@@ -185,6 +185,8 @@ func progress(part: float, key := "", params: Dictionary = {}) -> void:
 func failed(why: String) -> void:
 	Prefs.put(LOADING_KEY, "")
 	_loading = false
+	_choice = {}
+	_refresh()                      # Play and Spectate are there again
 	_start.say("load.failedReload", {"why": why})
 
 
@@ -216,6 +218,11 @@ func take_mouse(who: Object) -> void:
 	world.player.active = false
 	_release_keys()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## A pause that lets the game shine through.
+func paused_over_game() -> bool:
+	return _running and open_page in ["menu", "envpage"]
 
 
 func give_back(who: Object) -> void:

@@ -6,6 +6,7 @@ extends Node3D
 const CAP := 1600
 const GRAVITY := 9.81
 const LIFE := 12.0
+const SMOOTH := 25.0             ## m
 
 ## What a blast throws out of the ground of each kind: [piece, number, smallest and largest size in m]; `up` = its lift. The last
 ## one = a blast in a crater.
@@ -61,7 +62,7 @@ func setup(home: Node3D) -> void:
 	var slab := _rock(Vector3(1.15, 0.26, 0.95))
 	for d: Array in [[&"brick", "k16_brick", rock], [&"concrete", "k16_concrete", rock], [&"soil", 0x3a2a1d, rock, 0.95], [&"asphalt", 0x2e2d2c, slab, 0.9],
 			[&"sett", 0x857c72, _box(Vector3(1.15, 0.95, 1.1)), 0.8], [&"paver", 0x9b958a, slab, 0.9], [&"gravel", 0x8b8377, rock, 0.9],
-			[&"glass", 0xdcebe6, _box(Vector3(1.0, 0.25, 0.8)), 0.05], [&"sand", 0xa88f68, rock, 0.9], [&"wood", 0x8d6d4a, _box(Vector3(0.16, 0.1, 1.9)), 0.9]]:
+			[&"sand", 0xa88f68, rock, 0.9], [&"wood", 0x8d6d4a, _box(Vector3(0.16, 0.1, 1.9)), 0.9]]:
 		var title: String = d[1] if d[1] is String else "piece_%s" % d[0]
 		if d[1] is int:
 			site.define(title, Color.hex((int(d[1]) << 8) | 255).srgb_to_linear(), d[3])
@@ -90,7 +91,7 @@ func throw(kind: StringName, at: Vector3, speed: Vector3, size: float, owner_hou
 	heap.next = (heap.next + 1) % CAP
 	heap.owners[p.index] = owner_house
 	heap.mesh.visible_instance_count = maxi(heap.mesh.visible_instance_count, p.index + 1)
-	if _flying.size() >= CAP / 2.0:
+	if _flying.size() >= CAP:
 		_flying.pop_front()
 	p.at = at
 	p.speed = speed
@@ -147,6 +148,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_odd = not _odd
 	var space := get_world_3d().direct_space_state
+	var camera := get_viewport().get_camera_3d()
+	var eye := camera.global_position if camera else Vector3.INF
 	var keep: Array[Piece] = []
 	for p in _flying:
 		p.age += delta
@@ -154,6 +157,8 @@ func _physics_process(delta: float) -> void:
 		# a ray for each second step only: the half of the pieces in turn
 		if (p.index & 1 == 1) == _odd:
 			keep.append(p)
+			if p.at.distance_squared_to(eye) < SMOOTH * SMOOTH:      # near the eye it does not jump
+				p.kind.mesh.set_instance_transform(p.index, Transform3D(p.turn.scaled(Vector3.ONE * p.size), p.at + p.speed * p.wait))
 			continue
 		var dt := p.wait
 		p.wait = 0.0

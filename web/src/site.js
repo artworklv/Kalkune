@@ -85,17 +85,62 @@ export function rimOf({ box: [lo, hi], quat, at }, part, code) {
 }
 
 const SHEETS = /^k16_gar_(slate|zinc|white|blue|maroon)/, DROP = 0.05;      // m: the step between the sheets of two garages is 4 cm
+const BOARD = 0.12;       // m: the board under the high end of a sheet
 
-/** A mesh of corrugated sheets with a hem on its straight ends: under the higher of two roofs the black inside was a row of dashes. */
+/** The height of the mesh over (x, z), or null. */
+function heightOf({ pos, idx }, x, z) {
+  let top = null;
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [3 * idx[t], 3 * idx[t + 1], 3 * idx[t + 2]], [bx, bz, cx, cz] = [pos[b] - pos[a], pos[b + 2] - pos[a + 2], pos[c] - pos[a], pos[c + 2] - pos[a + 2]];
+    const d = bx * cz - cx * bz, u = ((x - pos[a]) * cz - cx * (z - pos[a + 2])) / d, w = (bx * (z - pos[a + 2]) - (x - pos[a]) * bz) / d;
+    if (!(u >= 0 && w >= 0 && u + w <= 1)) continue;      // also an upright triangle: d = 0
+    const y = pos[a + 1] + u * (pos[b + 1] - pos[a + 1]) + w * (pos[c + 1] - pos[a + 1]);
+    if (top === null || y > top) top = y;
+  }
+  return top;
+}
+
+/**
+ * The high end of each sheet: [corner, corner, how much its waves rise over the line between them]. `short` = the edges along the
+ * waves, `sides` = the straight edges of the sheets. Not the end that lies under the next sheet of the same slope: a board there came
+ * out between the waves of that one.
+ */
+function highEnds(p, short, sides, at, key) {
+  const next = new Map(), out = [], done = new Set();
+  for (const [a, b] of short) for (const [v, w] of [[a, b], [b, a]]) { const k = key(v); if (!next.has(k)) next.set(k, []); next.get(k).push(w); }
+  const high = new Map(sides.map(([a, b]) => (at(a)[1] > at(b)[1] ? [a, b] : [b, a])).map((e) => [key(e[0]), e]));
+  for (const [first, [v, low]] of high) {
+    if (done.has(first)) continue;
+    const seen = new Set([first]), way = [v];
+    for (const w of way) for (const u of next.get(key(w)) ?? []) if (!seen.has(key(u))) { seen.add(key(u)); way.push(u); }
+    // a sheet has an upper and a lower skin: the corner over the first one is not the other end
+    const corners = way.filter((w) => high.has(key(w))), away = (w) => Math.hypot(at(w)[0] - at(v)[0], at(w)[2] - at(v)[2]);
+    const other = corners.reduce((best, w) => (away(w) > away(best) ? w : best), v);
+    if (away(other) < 0.3) continue;
+    for (const w of corners) done.add(key(w));
+    const [a, b, c] = [at(v), at(other), at(low)], part = 0.15 / Math.hypot(a[0] - c[0], a[2] - c[2]), [mx, mz, dx, dz] = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[0] - c[0]) * part, (a[2] - c[2]) * part];
+    const after = heightOf(p, mx + dx, mz + dz);
+    if (after !== null && after > heightOf(p, mx - dx, mz - dz)) continue;
+    const wide = (b[0] - a[0]) ** 2 + (b[2] - a[2]) ** 2;
+    out.push([v, other, Math.max(...way.map(at).map(([x, y, z]) => y - a[1] - (b[1] - a[1]) * ((x - a[0]) * (b[0] - a[0]) + (z - a[2]) * (b[2] - a[2])) / wide)) + 0.005]);
+  }
+  return out;
+}
+
+/**
+ * A mesh of corrugated sheets with a hem on its straight ends and a board under its high end: under the higher of two roofs, and along
+ * the ridge between two rows, the black inside was a row of dashes.
+ */
 export function hemmed(p) {
   const at = (v) => [p.pos[3 * v], p.pos[3 * v + 1], p.pos[3 * v + 2]], key = (v) => at(v).map((c) => Math.round(c * 1000)).join(), edges = new Map();
   for (let t = 0; t < p.idx.length; t += 3) for (let k = 0; k < 3; k++) {
     const a = p.idx[t + k], b = p.idx[t + (k + 1) % 3], [ka, kb] = [key(a), key(b)], id = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
     edges.set(id, edges.has(id) ? null : [a, b]);
   }
-  const ends = [...edges.values()].filter((e) => { if (!e) return false; const [a, b] = e.map(at); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.3; });
+  const open = [...edges.values()].filter(Boolean), long = ([a, b]) => { const [p, q] = [at(a), at(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.3; };
+  const ends = open.filter(long), boards = highEnds(p, open.filter((e) => !long(e)), ends, at, key);
   if (!ends.length) return p;
-  const n = p.pos.length / 3, from = ends.flatMap(([a, b]) => [a, b, a, b]), out = { ...p }, idx = [...p.idx];
+  const n = p.pos.length / 3, from = [...ends, ...boards].flatMap(([a, b]) => [a, b, a, b]), out = { ...p }, idx = [...p.idx];
   for (const k of ['pos', 'nor', 'uv', 'col']) {
     if (!p[k]) continue;
     const w = p[k].length / n;
@@ -103,7 +148,12 @@ export function hemmed(p) {
     out[k].set(p[k]);
     from.forEach((v, i) => out[k].set(p[k].subarray(w * v, w * v + w), w * (n + i)));
   }
-  ends.forEach((_, e) => { const v = n + 4 * e; for (const i of [v + 2, v + 3]) out.pos[3 * i + 1] -= DROP; idx.push(v, v + 1, v + 3, v, v + 3, v + 2, v, v + 3, v + 1, v, v + 2, v + 3); });
+  [...ends, ...boards].forEach(([, , crest = 0], e) => {
+    const v = n + 4 * e;
+    for (const i of [v, v + 1]) out.pos[3 * i + 1] += crest;
+    for (const i of [v + 2, v + 3]) out.pos[3 * i + 1] -= crest ? BOARD : DROP;
+    idx.push(v, v + 1, v + 3, v, v + 3, v + 2, v, v + 3, v + 1, v, v + 2, v + 3);
+  });
   out.idx = Uint32Array.from(idx);
   return out;
 }
