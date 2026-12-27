@@ -182,7 +182,7 @@ func set_state(holes: Array, craters: Array) -> void:
 ## The house stands again and the craters round it go (−1 = all houses, all craters).
 func restore(house := -1) -> void:
 	_waiting.clear()
-	if house < 0:
+	if house <= 0:      # the server mends all houses together: one `rebuild` for each, the first is that of house 0
 		_holes.clear()
 	_run({"op": "restore", "house": house}, false)
 
