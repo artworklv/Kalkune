@@ -10,11 +10,11 @@ import { layerOf, numberOf } from './materials.js';
 import { openHedges } from './hedges.js';
 import { packHouses } from './houses.js';
 import { readTile } from './readTile.js';
-import { scraps } from './roadEdge.js';
+import { byGround, colorBeside, cornersOf, meshOf, scraps, smoothEdge } from './roadEdge.js';
 import { solids } from './solid.js';
 import { packed, surfaces } from './surface.js';
 import { ownWalls, thingsOf } from './thingKinds.js';
-import { packInstances, packThings, spanOf } from './things.js';
+import { fromAxis, packInstances, packThings, spanOf } from './things.js';
 
 const COLS = 32;                 // columns of the search across a tile
 const HF_N = 129;                // height field nodes across a tile (2 m)
@@ -260,6 +260,45 @@ function mergeWater(meshes, extras, file, size, msg) {
   return { flow: W.flow ?? [] };
 }
 
+/** The rectangle [x0, z0, x1, z1] round the triangles of the meshes, null when they are less than 10 m². */
+function leftOver(meshes) {
+  let area = 0;
+  const r = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { pos, idx } of meshes) for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [3 * idx[t], 3 * idx[t + 1], 3 * idx[t + 2]], s = Math.abs((pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]) - (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a])) / 2;
+    if (s < 1e-3) continue;
+    area += s;
+    for (const v of [a, b, c]) { r[0] = Math.min(r[0], pos[v] - 3); r[1] = Math.min(r[1], pos[v + 2] - 3); r[2] = Math.max(r[2], pos[v] + 3); r[3] = Math.max(r[3], pos[v + 2] + 3); }
+  }
+  return area < 10 ? null : r;
+}
+
+/**
+ * What is left of the old asphalt beside the new surfaces of a tile ended in teeth of 1 m (the cuts are whole triangles): its edge
+ * becomes a line, as in the site (siteRoads.js).
+ */
+function smoothAsphalt(meshes, cuts) {
+  const of = (test) => meshes.filter(test), isNew = (m) => m.name.startsWith('solid__rd_'), material = 'k16_town_asphalt', lawn = 'k16_town_grass';
+  const old = of((m) => GROUND.test(m.name) && m.material === material);
+  if (!cuts[material] || !leftOver(old)) return;
+  // dark patches of it lay in the new tar of the level crossings: they become tar
+  const tar = of((m) => isNew(m) && m.material === 'k16_dt_rd_tar'), fresh = of(isNew).map((m) => [m.material, m]);
+  if (tar.length) for (const m of old) {
+    const by = byGround(scraps(m, Infinity), fresh, material), patch = by.get('k16_dt_rd_tar');
+    if (!patch) continue;
+    const color = colorBeside(patch, tar);      // that of the asphalt is its distance to the border
+    meshes.push({ ...meshOf(cornersOf(patch).map((t) => t.map((p) => [...p.slice(0, 6), ...color])), 'tar'), name: tar[0].name, material: 'k16_dt_rd_tar' });
+    m.idx = Uint32Array.from([...by].flatMap(([name, x]) => (name === 'k16_dt_rd_tar' ? [] : [...x.idx])));
+  }
+  const rect = leftOver(old);
+  if (!rect) return;
+  const grass = of((m) => isNew(m) && m.material === lawn);
+  const edge = smoothEdge({ asphalt: old, grass, hard: of((m) => isNew(m) && m.material !== lawn), soft: of((m) => GROUND.test(m.name) && GRASS.has(m.material)) }, rect);
+  for (const [m, cut] of edge.cut) dropTriangles(m, (t) => cut.has(t));
+  if (edge.asphalt.length) meshes.push({ ...meshOf(edge.asphalt, 'asphalt'), name: old[0].name, material });
+  if (edge.grass.length) meshes.push({ ...meshOf(edge.grass, 'grass'), name: grass[0].name, material: lawn });
+}
+
 /**
  * Puts the detail layer into a tile: the placeholder houses `drop` and the trees in `clear` go, the meshes of the
  * detail file come. A new road surface (`solid__rd_*`) replaces the ground triangles `gcut`, but only when the ground is
@@ -283,6 +322,7 @@ function mergeDetail(meshes, extras, file, size, msg) {
   }
   numberParts(file.meshes, msg.detail.bases);
   for (const m of file.meshes) if (same || !m.name.startsWith('solid__rd_')) meshes.push(m);
+  if (same) smoothAsphalt(meshes, D.gcut ?? {});
   return D;
 }
 
@@ -391,7 +431,7 @@ export async function buildTile(msg, get) {
   }
   if (extras.trees) extras.trees = extras.trees.filter((r) => !onBorder(r[1], r[3], 0.8));
   const spans = [...spansOf(extras.inst?.pole ?? []), ...(detail?.spans ?? [])];
-  for (const m of meshes) if (isWire(m)) m.span = spanOf(m, spans);
+  for (const m of meshes) if (isWire(m)) { m.span = spanOf(m, spans); m.nor = fromAxis(m); }
   // [kind, x, y, z, yaw, scale, lean x, lean z, width, height]: the last four only for the measured trees of the yards
   const trees = Float32Array.from((extras.trees ?? []).flatMap((r) => (r.length > 6 ? r : [...r, 0, 0, 1, 1])));
   const draw = [[{ ...rows, ...extras.inst }, null], [detail?.inst, detail?.brk]];
@@ -413,11 +453,11 @@ export async function buildChunk(msg, get) {
 
 /** What stands at the measured roads of the site (site_roads.glb) and the roads: the site itself has their collision (site.js). */
 export async function buildSiteRoads(msg, get) {
-  const { meshes: all, detail } = await readTile(await get(msg.url)), meshes = all.filter((m) => m.material !== 'k16_town_grass').map((m) => (m.material === 'k16_dt_rd_tar' ? scraps(m)[0] : m));      // the site draws the lawn and the scraps (siteRoads.js)
+  const { meshes: all, detail } = await readTile(await get(msg.url)), meshes = all.filter((m) => m.material !== 'k16_town_grass').map((m) => (m.material === 'k16_dt_rd_tar' || m.material === 'k16_dt_rd_dirt' ? scraps(m)[0] : m));      // the site draws the lawn and the scraps (siteRoads.js)
   const lists = [[undefined, undefined], [detail.inst, detail.brk]], things = thingsOf(lists), own = ownWalls(lists), spans = detail.spans ?? [];
   for (const m of meshes) {
     if (m.name.startsWith('col__')) dropTriangles(m, (t) => own(m.pos, m.idx[t], m.idx[t + 1], m.idx[t + 2]));
-    if (isWire(m)) m.span = spanOf(m, spans);
+    if (isWire(m)) { m.span = spanOf(m, spans); m.nor = fromAxis(m); }
   }
   const pack = createPack(), { entries, numbers } = packInstances(pack, lists);
   return pack.finish({

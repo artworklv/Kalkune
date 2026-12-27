@@ -133,7 +133,7 @@ varying float strength;
 void vertex() {
 	at = MODEL_MATRIX[3].xyz;
 	vec4 p = PROJECTION_MATRIX * VIEW_MATRIX * vec4(at, 1.0);
-	float px = 1.7 * PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y / 2.0 / p.w, size = min(max(px, 3.0), 40.0);
+	float px = 1.7 * abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y / 2.0 / p.w, size = min(max(px, 3.0), 40.0);
 	strength = MODEL_MATRIX[1].y * mix(0.55, 1.0, min(1.0, px / size));
 	p.xy += VERTEX.xy * 2.0 * size / VIEWPORT_SIZE * p.w;
 	if (on <= 0.0) p = vec4(0.0);

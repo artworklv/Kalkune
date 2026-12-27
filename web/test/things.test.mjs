@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { AJAR, frameOf, GATE, ownWalls, partOf, PANEL, thingId, thingsOf } from '../src/territory/thingKinds.js';
+import { fromAxis } from '../src/territory/things.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 
@@ -52,4 +53,16 @@ test('a generator can bring a new part, and a part without a class stands for ev
   assert.equal(partOf('lamp_sv', brk).c, 'lamp_steel');
   assert.equal(partOf('odd', brk), null);
   assert.equal(partOf('hunting_tower'), null);
+});
+
+test('the normals of a wire go from its axis to its corners, also beside another wire', () => {
+  const corners = [[0, 0.0058], [0.005, -0.0029], [-0.005, -0.0029]], pos = [];
+  for (const z of [0, 0.1]) for (let k = 0; k < 3; k++) for (const [c, x] of [[k, 0], [(k + 1) % 3, 0], [(k + 1) % 3, 8], [k, 8]]) pos.push(x, 6 + corners[c][1], z + corners[c][0]);
+  const nor = fromAxis({ pos: Float32Array.from(pos) });
+  for (let v = 0; v < pos.length; v += 3) {
+    const z = pos[v + 2] > 0.05 ? 0.1 : 0;
+    near(nor[v], 0, 1e-3);
+    near(nor[v + 1], (pos[v + 1] - 6) / 0.0058, 2e-2);
+    near(nor[v + 2], (pos[v + 2] - z) / 0.0058, 2e-2);
+  }
 });
