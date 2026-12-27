@@ -297,6 +297,19 @@ func my_id() -> int:
 	return net.my_id if local == null and net else LocalRules.ME
 
 
+## For the plan of a storey with its floor at `z`: the charges and the vests.
+func plan_marks(z: float) -> Array:
+	var out := []
+	for c: Charges.Charge in charges.all.values():
+		var p := c.node.position
+		if p.y >= z - 0.2 and p.y < z + 2.6:
+			out.append({"x": p.x, "z": p.z, "square": true, "color": Color("ff8a00") if c.own else Color("7a4a00")})
+	for it: Dictionary in _items.values():
+		if absf(it.p.y - z) < 0.15:
+			out.append({"x": it.p.x, "z": it.p.z, "color": Color("2c6fbb")})
+	return out
+
+
 ## An event for the rules: the server, or those of this page.
 func tell(ev: Dictionary) -> void:
 	if local:

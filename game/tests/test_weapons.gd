@@ -371,6 +371,9 @@ func test_bullets_wear_a_fence_and_a_tree_without_a_server() -> bool:
 	await _start()
 	_take(1)
 	var rules := LocalRules.new(_world)
+	rules.begin(true)
+	rules.send({"t": "buy", "i": "rgd5"})
+	t.equal([rules.purse.money, rules.purse.gren], [1000 - int(Shops.item("rgd5").price), [1, 2, 1]], "a visitor pays for a grenade")
 	rules.spawn(Arsenal.default_kit())
 	var seen: Array[Dictionary] = []
 	rules.event.connect(func(ev: Dictionary) -> void: if ev.t in ["tfell", "trees"]: seen.append(ev))

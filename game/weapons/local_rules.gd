@@ -34,6 +34,7 @@ const WEATHER_WEIGHTS: Array[int] = [2, 4, 6, 6, 4, 3, 1]
 const WEATHER_S := Vector2(120.0, 300.0)
 const WEATHER_KEEP := 240.0       ## s: a weather that the player chose
 const DROWN := 20
+const START_MONEY := 1000         ## of a new player on the server
 const DROWN_GAP := 1.0
 const W_DROWNED := 202
 ## The yard round house 16: bands x0, z0, x1, z1 with a place each 3 m; clear of the house, the porches and the benches.
@@ -88,6 +89,8 @@ func _init(game: World) -> void:
 ## The game begins: the vests lie in the flats, the weather runs.
 func begin(alone: bool) -> void:
 	lives_alone = alone
+	if alone:
+		purse.money = START_MONEY
 	_weather_at = now + randf_range(WEATHER_S.x, WEATHER_S.y) if alone else INF
 	for i in VESTS:
 		_lay_vest()
@@ -277,8 +280,13 @@ func send(ev: Dictionary) -> void:
 			_buy(ev.i)
 
 
-## A shop without a server gives all for nothing.
+## A developer has each thing for nothing, a visitor pays.
 func _buy(id: String) -> void:
+	if lives_alone:
+		var price: int = Shops.item(id).get("price", 0)
+		if price > purse.money:
+			return
+		purse.money -= price
 	var w := Arsenal.number(id)
 	var n := ["f1", "rgd5", "rdg2"].find(id)
 	if w >= 0:
