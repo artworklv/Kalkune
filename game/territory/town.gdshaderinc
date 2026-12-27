@@ -5,6 +5,10 @@
 varying flat vec4 wx_a;              // the numbers of the weather of a material (weather.gdshaderinc)
 varying flat vec4 wx_b;
 varying flat float wx_part;
+#ifdef LAYER_GROUND
+#define WX_PAVING
+varying flat vec2 wx_pave;           // old asphalt, loose stones (paving.gdshaderinc)
+#endif
 #include "res://world/holes.gdshaderinc"
 #include "res://world/texels.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
@@ -99,7 +103,11 @@ void vertex() {
 	maps = texelFetch(table, ivec2(m, 2), 0);
 	wx_a = texelFetch(table, ivec2(m, 3), 0);
 	wx_b = texelFetch(table, ivec2(m, 4), 0);
-	wx_part = texelFetch(table, ivec2(m, 5), 0).x;
+	vec3 last = texelFetch(table, ivec2(m, 5), 0).xyz;
+	wx_part = last.x;
+#ifdef LAYER_GROUND
+	wx_pave = last.yz;
+#endif
 #else
 	base = own_base;
 	more = own_more;

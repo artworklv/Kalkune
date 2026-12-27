@@ -72,6 +72,8 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
 
 - Compatibility adds a light with a shadow after the conversion to sRGB. `world/light.gdshaderinc` corrects this, but the shader
   cannot see which light it has. So `light_specular` is 1 for a light with a shadow and 0.5 for a light without one.
+- The ground of the tiles has two looks of its own (`world/paving.gdshaderinc`): old asphalt and loose stones, the last two numbers of a row in `weather_table.gd`.
+  In `k16_dt_rd_tar` the blue of the vertex colour is no colour: how far it is below red is the wear of the asphalt.
 - Models of other modules get their materials from `Lit.from(material)`: the lamps of the rooms, the fog and the sky of the game.
 - A shader of a module ends with `ENV_OUTPUT(at, color, rough, metal, sky, lamp)`; its colours are linear.
 

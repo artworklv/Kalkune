@@ -66,7 +66,7 @@ func build(pack: Pack, site: Dictionary[String, Array], pause: Callable) -> void
 		var row := weather_row(m.name)
 		data.set_pixel(x, 3, Color(row[0].x, row[0].y, row[0].z, row[0].w))
 		data.set_pixel(x, 4, Color(row[1].x, row[1].y, row[1].z, row[1].w))
-		data.set_pixel(x, 5, Color(row[2], 0, 0))
+		data.set_pixel(x, 5, Color(row[2], row[3].x, row[3].y))
 		await pause.call()
 	table = ImageTexture.create_from_image(data)
 	for title: StringName in layers:
@@ -88,9 +88,9 @@ func build(pack: Pack, site: Dictionary[String, Array], pause: Callable) -> void
 	_pack = null
 
 
-## [wx_a, wx_b, wx_part] of the weather table.
+## [wx_a, wx_b, wx_part, wx_pave] of the weather table.
 func weather_row(title: String) -> Array:
-	return _weather.row(title) if _weather else [Vector4.ZERO, Vector4.ZERO, INSIDE if title.begins_with("k16_dt_in_") else 1.0]
+	return _weather.row(title) if _weather else [Vector4.ZERO, Vector4.ZERO, INSIDE if title.begins_with("k16_dt_in_") else 1.0, Vector2.ZERO]
 
 
 func _named(title: String) -> Dictionary:

@@ -131,13 +131,26 @@ void env_drive(vec3 at, float edge, inout vec3 color, inout float rough, inout f
 }
 #endif
 
+#ifdef WX_PAVING
+#include "res://world/paving.gdshaderinc"
+#endif
+
 // What the place and the weather do to a surface: the large tone, the lawn, the borders of the ground (vertex colour:
 // red = the distance to the border, green above red = dust or sand, blue = its kind), leaves, water. `at`, `normal` in the
 // game axes; `bump` = a tilt for the normal. Returns the part of standing water: there the normal map does not show.
 float env_surface(vec3 at, vec3 normal, vec4 vertex_color, bool has_color, inout vec3 color, inout float rough, inout float metal, inout vec3 bump) {
 	if (ONLY_DEPTH) return 0.0;
+	float shine = 0.42;      // what is left of the roughness of a wet surface
+#ifdef WX_PAVING
+	float px = max(length(fwidth(at.xz)) * 0.5, 0.0005);      // before all branches
+	if (wx_pave.y > 0.0) shine = 0.85;      // wet earth and gravel do not shine: far away they looked like asphalt
+	bool tar = has_color && wx_pave.x > 0.5;
+#else
+	const bool tar = false;
+#endif
 	bool paint = wx_b.z > 0.5, dusty = has_color && wx_b.w > 0.5, edge = has_color && !paint;
-	if (dusty) color *= vec3(vertex_color.r, min(vertex_color.gb, vertex_color.rr));
+	if (tar) color *= vertex_color.r * vec3(1.0, min(vertex_color.g / max(vertex_color.r, 0.01), 1.0), 0.80);      // its blue is no colour, but the wear
+	else if (dusty) color *= vec3(vertex_color.r, min(vertex_color.gb, vertex_color.rr));
 	else if (has_color && !edge) color *= vertex_color.rgb;
 	if (wx_a == vec4(0.0) && wx_b.x == 0.0) return 0.0;
 	bool outside = !env_is_dry(at);
@@ -153,6 +166,10 @@ float env_surface(vec3 at, vec3 normal, vec4 vertex_color, bool has_color, inout
 	}
 	if (wx_b.x > 0.5) color = mix(color * vec3(0.74, 0.72, 0.46), vec3(0.20, 0.16, 0.055), smoothstep(0.32, 0.78, w.r) * 0.8);
 	float sand = 0.0;
+#ifdef WX_PAVING
+	if (tar) env_old_tar(at.xz, clamp(1.0 - vertex_color.b / max(vertex_color.r, 0.02), 0.0, 1.0), px, color);
+	else if (wx_pave.y > 0.0) env_loose(at.xz, wx_pave.y, px, color);
+#endif
 	if (dusty) {
 		float much = max(vertex_color.g - vertex_color.r, 0.0) / max(1.0 - vertex_color.r, 0.05);
 		if (much > 0.01) {
@@ -203,7 +220,7 @@ float env_surface(vec3 at, vec3 normal, vec4 vertex_color, bool has_color, inout
 		float damp = 1.0 - smoothstep(-0.9, 0.45, at.y);
 		float wet = wx_a.y * wet_all * clamp(0.42 + 0.58 * up + 0.55 * smoothstep(0.55, 0.95, streak) * steep + 0.6 * damp, 0.0, 1.0);
 		color *= 1.0 - 0.36 * wet;
-		rough *= mix(1.0, 0.42, wet);
+		rough *= mix(1.0, shine, wet);
 		float deep = smoothstep(0.3, 0.8, wet_all);
 		if (up > 0.95 && deep > 0.0) {
 			if (sand > 0.4) puddle = smoothstep(0.66, 0.71, 0.55 * env_value(at.xz * 0.45) + 0.45 * env_value(at.xz * 1.6 + 7.0)) * 0.7 * sand * deep;      // hollows of the wheels

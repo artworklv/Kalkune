@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { layerOf, OPAQUE } from '../src/territory/materials.js';
 import { address } from '../src/territory/store.js';
+import { packHouses } from '../src/territory/houses.js';
 import { surfaces } from '../src/territory/surface.js';
 import { packInstances } from '../src/territory/things.js';
 import { createPack } from '../src/pack.js';
@@ -36,4 +37,15 @@ test('a gate is two leaves at their hinges, closed; a wicket stands open', () =>
   // both leaves of the closed gate lie in the row of the part: the same frame
   for (const e of entries.slice(0, 2)) { const m = row(e); expect(m[0]).toBeCloseTo(1); expect([m[3], m[7], m[11]].map((v) => +v.toFixed(4))).toEqual([10, 1, 20]); }
   expect(Math.atan2(-row(entries[2])[8], row(entries[2])[0])).toBeCloseTo(-1.5);
+});
+
+test('a house round a court carries the rectangles under its roofs, the others carry nothing more', () => {
+  const house = (id, more) => ({ id, kind: 'home', y0: 0, ye: 3, top: 5, box: [0, 0, 9, 9], rect: [4, 4, 0.5, 8, 8], rooms: [], panes: [], doors: [], chunks: [], ...more });
+  const packed = (houses) => {
+    const pack = createPack(), doc = packHouses(pack, houses, new Map(houses.map((h) => [h.id, [0, 0]]))), buf = pack.finish({}), n = new DataView(buf).getUint32(0, true);
+    return { doc, floats: ([at, bytes]) => [...new Float32Array(buf, ((4 + n + 3) & ~3) + at, bytes / 4)] };
+  };
+  expect(Object.keys(packed([house(1)]).doc)).not.toContain('roofs');
+  const { doc, floats } = packed([house(1), house(7, { parts: [[1, 2, 0.5, 8, 2, 3], [5, 6, 0.5, 2, 8, 4]] })]);
+  expect(floats(doc.roofs)).toEqual([7, 1, 2, 0.5, 8, 2, 3, 7, 5, 6, 0.5, 2, 8, 4]);
 });
