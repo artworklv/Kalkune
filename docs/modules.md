@@ -61,11 +61,17 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
 - The web build and `tools/models.mjs native` use the small textures of `tools/textures.mjs` (table `CAPS`); `models/` keeps the full ones. A shader for a model of that table
   reads its textures with `NEAR_TEXELS(map, UV)` (`world/texels.gdshaderinc`): the texels show near the eye (requirement 80).
+- A long loop of the loading calls `await Pace.rest(get_tree())` (`game/core/pace.gd`) after each thing that it made: the page gets a frame each 0.12 s. Never inside the `setup` of a module: `_process`, `_draw` and signals would find it half made.
 - `?plainshaders` in the address = the page without `shaders.js` and `glState.js`, to look for the cause of a fault in a browser.
 - Visual layer 1 << 16 (`Site.SEEN_OUTSIDE`): lamps with a shadow leave it out; such a shader has `#define NO_REAL_LAMPS`.
 - `tools/speed.mjs` measures the frame time in the same places here and in the old game, `tools/visits.mjs` the first and the return
   visit. Both give no number and fail when the world is not in the picture (`tools/picture.mjs`: refused draw calls, draw calls and
   triangles, the stored pictures of `tools/pictures.json`).
+
+- Leaves near the eye fade by a dither, and the crowns before the vehicle that the camera looks at from outside open:
+  `plants/veil.gdshaderinc`. A new shader of leaves calls `veil(place in the view)` in the pictures and never in a shadow map.
+- The camera behind a vehicle goes along `CameraBoom` (`game/vehicles/boom.gd`): walls, doors, panes, the ground and vehicles stop it;
+  posts, wires, rails, trunks and the things of the streets do not.
 
 ## Rules of the light
 
