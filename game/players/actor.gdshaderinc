@@ -1,4 +1,7 @@
 // The skin, the clothes and the hair of a body. HAIR: soft cards; ARMS: the first-person arms, drawn over the world.
+#ifdef ARMS
+#define OWN_HANDS
+#endif
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
 
@@ -18,6 +21,9 @@ varying vec3 game_normal;
 void vertex() {
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = mat3(MODEL_MATRIX) * NORMAL;
+#ifdef ARMS
+	own_eye = CAMERA_POSITION_WORLD;
+#endif
 #ifdef OVER_WORLD
 	POSITION = first_person((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX);
 #elif defined(ARMS)

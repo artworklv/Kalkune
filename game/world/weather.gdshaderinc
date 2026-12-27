@@ -21,7 +21,7 @@ global uniform sampler2D env_noise : repeat_enable, filter_linear_mipmap;     //
 #ifndef WX_FROM_VERTEX                    // else the shader has these numbers as varyings: many materials in one mesh
 uniform vec4 wx_a = vec4(0.0);            // macro tone, wet, puddles, leaves
 uniform vec4 wx_b = vec4(0.0);            // lawn, a road with small puddles, the vertex colour is paint, dust
-uniform float wx_part = 0.35;             // the part of the light of the sky: 1 outside, 0.35 in a room
+uniform float wx_part = 1.0;              // the part of the mirror of the sky: 0.35 on the finishes and the curtains of a room
 #endif
 // the dry places: rectangles x0, z0, x1, z1 and the height of the roof; the last one in the frame of house 20
 uniform vec4 env_dry[36];

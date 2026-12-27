@@ -741,13 +741,13 @@ func warm(materials: Array) -> void:
 		if seen.has(m.shader):
 			continue
 		seen[m.shader] = true
-		var node := MeshInstance3D.new()
-		node.mesh = mesh
-		node.material_override = m
-		node.extra_cull_margin = 100.0
-		add_child(node)
-		node.global_position = world.player.camera.global_position - world.player.camera.global_basis.z
-		nodes.append(node)
+		for at in Shaders.places(world.player.camera):
+			var node := MeshInstance3D.new()
+			node.mesh = mesh
+			node.material_override = m
+			add_child(node)
+			node.global_position = at
+			nodes.append(node)
 	await Shaders.settle(get_tree())
 	for node in nodes:
 		node.queue_free()

@@ -78,6 +78,7 @@ func setup(world: World, lamps: Node) -> void:
 		m.set_shader_parameter("fabrics", array)
 		m.set_shader_parameter("panels", _texture)
 		m.set_shader_parameter("lamp_places", 0)
+		m.set_shader_parameter("wx_part", EnvironmentWeather.INSIDE)      # as the finishes of the room
 		materials.append(m)
 	var of_house := {}                    # each house has its own holes
 	for d: Dictionary in _doc.meshes:

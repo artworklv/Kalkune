@@ -15,6 +15,15 @@ const NADE_FUSE: Array[float] = [3.8, 3.8, 2.0]
 const NADE_DMG: Array[float] = [170.0, 140.0]
 const NADE_RADIUS: Array[float] = [14.0, 9.0]
 const W_GRENADE := 210
+## The wear of the bullets (things.rs, trees.rs): the least damage that fells one, the push, the steps of a circle; a tree
+## leans up to LEAN_MAX steps, from LEANS on its direction stays, at FELLED it lies.
+const THING_LEAST := 60.0
+const TREE_LEAST := 30.0
+const SHOT_PUSH := 2
+const DIRS := 64
+const LEAN_MAX := 17.0
+const LEANS := 6
+const FELLED := 58
 
 signal event(ev: Dictionary)
 
@@ -38,6 +47,8 @@ var _rockets: Dictionary[int, Dictionary] = {}
 var _nades: Dictionary[int, Dictionary] = {}
 var _next := 1
 var _taken: Array[Dictionary] = []
+var _wear: Dictionary[int, float] = {}       ## the damage of a fence or a tree
+var _lean: Dictionary[int, Array] = {}       ## of a tree by bullets: angle, direction, height
 
 
 func _init(game: World) -> void:
@@ -117,10 +128,11 @@ func send(ev: Dictionary) -> void:
 				_rockets[rid] = ev
 				event.emit({"t": "rocket", "rid": rid, "id": ME, "o": ev.o, "d": ev.d})
 			else:
-				_shots[ev.s] = {"w": ev.w, "e": _stats(ev.w), "rico": 0}
+				_shots[ev.s] = {"w": ev.w, "e": _stats(ev.w), "rico": 0, "d": ev.d}
 		"rico":
 			if _shots.has(ev.s):
 				_shots[ev.s].rico += 1
+				_shots[ev.s].d = ev.d
 		"land":
 			_land(ev)
 		"reload":
@@ -199,11 +211,35 @@ func _land(ev: Dictionary) -> void:
 		return
 	var shot := _shots[ev.s]
 	_shots.erase(ev.s)
+	_wear_down(ev, shot.e.dmg * RICO_DMG ** int(shot.rico), posmod(roundi(atan2(shot.d[2], shot.d[0]) / TAU * DIRS), DIRS))
 	if ev.get("hit") != null:
 		var players := world.module(&"players")
 		if players and players.has_method("damage"):
 			players.damage(int(ev.hit), bullet_damage(shot.e.dmg, shot.rico, ev.get("cp", []).size()), shot.w)
 			event.emit({"t": "hitok", "id": ev.hit})
+
+
+## The damage of the bullets adds up: a fence falls, a tree leans more and more and then falls.
+func _wear_down(ev: Dictionary, dmg: float, way: int) -> void:
+	for row: Array in ev.get("th", []):
+		var id := int(row[0])
+		_wear[id] = _wear.get(id, 0.0) + dmg
+		if _wear[id] >= maxf(row[1], THING_LEAST):
+			_wear.erase(id)
+			event.emit({"t": "tfell", "f": [id, way], "v": SHOT_PUSH})
+	for row: Array in ev.get("tr", []):
+		var id := int(row[0])
+		var plants := world.module(&"plants")
+		var known: Vector3i = plants.falls.state.get(id, Vector3i.ZERO) if plants else Vector3i.ZERO
+		var old: Array = [known.x, known.y, known.z] if known.x > 0 else _lean.get(id, [0, 0, 0])
+		if old[0] >= FELLED:
+			continue
+		_wear[id] = _wear.get(id, 0.0) + dmg
+		var part := _wear[id] / maxf(row[1], TREE_LEAST)
+		var angle := FELLED if part >= 1.0 else ceili(LEAN_MAX * part)
+		if angle > old[0]:
+			_lean[id] = [angle, old[1] if old[0] >= LEANS else way, old[2] if old[0] > 0 else int(row[2])]
+			event.emit({"t": "trees", "f": [id] + _lean[id], "v": SHOT_PUSH})
 
 
 func _blast(p: Array, seen: Array, centre: float, radius: float, w: int) -> void:
