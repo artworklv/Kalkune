@@ -30,6 +30,7 @@ var _doc: Dictionary
 var _data := PackedFloat32Array()
 var _texture: ImageTexture
 var _size := Vector2i(1024, 0)
+var _shade_wait := 0.0
 var _moving: Dictionary[Curtain, bool] = {}
 var _near: Array[Curtain] = []
 var _near_at := Vector3.INF
@@ -102,7 +103,7 @@ func setup(world: World, lamps: Node) -> void:
 		node.material_override = of_house[key]
 		# a closed drape makes the room dark; the tulle casts no shadow
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if d.thin else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		node.visibility_range_end = 220.0
+		node.visibility_range_end = 600.0      # as far as a sight shows a window
 		add_child(node)
 
 
@@ -219,6 +220,10 @@ func _process(delta: float) -> void:
 		if c.t == float(c.a):
 			_moving.erase(c)
 	_texture.update(_picture())
+	_shade_wait -= delta
+	if _shade_wait <= 0.0 or _moving.is_empty():                   # the shader moves the cloth: the engine does not know that its shadow changed
+		_shade_wait = 0.1
+		Shaders.renew_shadows(get_tree())
 
 
 ## The curtain in front of the eye, not farther than `reach`: only from its room side, not behind a whole pane.
@@ -252,7 +257,7 @@ func aim(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 		return {}
 	if not _world.ray(from, from + way * (dist - 0.01), Site.LAYER_PANES).is_empty():
 		return {}
-	return {"kind": "curtain", "i": best.i, "dist": dist, "on": best.a == 1, "parts": [{"icon": "curtain"}, _lamps.text("curtain.%s.%s" % [best.kind, "close" if best.a else "open"])], "use": use.bind(best.i)}
+	return {"kind": "curtain", "i": best.i, "dist": dist, "on": best.a == 1, "parts": [{"icon": "curtain"}], "text": _lamps.text("curtain.%s.%s" % [best.kind, "close" if best.a else "open"]), "use": use.bind(best.i)}
 
 
 ## The point to aim at for curtain `i`: the middle of its cloth at the height of the eye, or of what shows of an open one.

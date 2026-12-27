@@ -941,6 +941,22 @@ func ray_meters(from: Vector3, to: Vector3) -> Array:
 	return hits.slice(0, 2)
 
 
+## The thin glass of a lamp or a meter.
+func _shards(at: Vector3, velocity: Vector3, spread: float, count: int) -> void:
+	var fx := _world.module(&"fx")
+	if fx:
+		fx.particles({"n": count, "p": at, "v": velocity, "spread": spread, "tile": 4, "color": 0xf2f2f0, "size": 0.012 if count == 10 else 0.01, "life": 0.9, "gravity": 1.0, "drag": 0.6, "spin": 14.0, "hold": true})
+
+
+## The short circuit crackles for `life` s; without the module `fx` only its light.
+func _arc(at: Vector3, n: Vector3, power: float, life: float, size: float) -> void:
+	var fx := _world.module(&"fx")
+	if fx:
+		fx.electric(at, n, power, life, size)
+	else:
+		flare(at, n, power)
+
+
 func break_lamp(i: int, way := Vector3.DOWN, quiet := false) -> void:
 	if i < 0 or i >= lamps.size() or lamps[i].broken:
 		return
@@ -950,17 +966,15 @@ func break_lamp(i: int, way := Vector3.DOWN, quiet := false) -> void:
 	_relight(l)
 	if quiet:
 		return
-	var fx := _world.module(&"fx")
-	if fx:
-		fx.impact(l.pos, -way, "glass", 0)
+	_shards(l.pos, way * 1.5, 2.0, 10)
 	if shone:
-		flare(l.pos, l.normal if float(l.def.at[2]) != 0.0 else Vector3.DOWN, 0.7)
+		_arc(l.pos, l.normal if float(l.def.at[2]) != 0.0 else Vector3.DOWN, 0.7, 0.6, 0.8)
 		_play("spark", l.pos, 0.6)
 	_play("glass_break", l.pos, 0.5)
 	_play("hit_glass", l.pos)
 
 
-func break_meter(i: int, _way := Vector3.ZERO, quiet := false) -> void:
+func break_meter(i: int, way := Vector3.ZERO, quiet := false) -> void:
 	if i < 0 or i >= meters.size() or meters[i].broken:
 		return
 	var m := meters[i]
@@ -969,7 +983,9 @@ func break_meter(i: int, _way := Vector3.ZERO, quiet := false) -> void:
 	_repower(m)
 	if quiet:
 		return
-	flare(m.pos, m.panel.normal, 1.2)
+	var n := m.panel.normal
+	_shards(m.pos, (n - (way if way else n)) * 1.2, 1.2, 8)
+	_arc(m.pos, n, 1.2, 1.6, 1.0)
 	_play("spark", m.pos)
 	_play("hit_glass", m.pos, 0.6)
 
@@ -1034,8 +1050,9 @@ func _in_sight(from: Vector3, to: Vector3, slack: float) -> bool:
 
 
 func _in_room(l: Lamp, at: Vector3, hole: float) -> bool:
-	if l.out or hole <= 0.0:
+	if l.out:
 		return false
+	hole = maxf(0.0, hole)
 	if l.kv:
 		for z: Dictionary in l.kv:
 			var dx: float = at.x - z.ox
@@ -1061,7 +1078,7 @@ func _in_room(l: Lamp, at: Vector3, hole: float) -> bool:
 		var w := Vector2(g.q[3][0], g.q[3][1]) - a
 		var p := Vector2(at.x, at.z) - a
 		var out := func(v: Vector2) -> float: return maxf(0.0, maxf(-p.dot(v.normalized()), p.dot(v.normalized()) - v.length()))
-		return at.y > g.y[0] - hole and at.y < maxf(g.y[1], g.y[2]) + hole and Vector2(out.call(u), out.call(w)).length() < hole
+		return at.y > g.y[0] - hole and at.y < maxf(g.y[1], g.y[2]) + hole and Vector2(out.call(u), out.call(w)).length() <= hole
 	return false
 
 
@@ -1100,7 +1117,7 @@ func _aim_switch(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 	if best == null:
 		return {}
 	var on := units[best.i].on
-	return {"kind": "sw", "i": best.i, "dist": dist, "on": on, "parts": [{"icon": "lamp", "cls": "ban" if on else ""}, text("light.off" if on else "light.on")], "use": use_switch.bind(best.i)}
+	return {"kind": "sw", "i": best.i, "dist": dist, "on": on, "parts": [{"icon": "lamp", "cls": "ban" if on else ""}], "text": text("light.off" if on else "light.on"), "use": use_switch.bind(best.i)}
 
 
 ## A meter can be reached only when its panel is open.
@@ -1142,11 +1159,12 @@ func _aim_panel(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 	if best == null:
 		return {}
 	if meter < 0:
-		return {"kind": "panel", "i": best.i, "dist": dist, "on": best.open, "parts": [{"icon": "panel"}, text("panel.close" if best.open else "panel.open")], "use": use_panel.bind(best.i)}
+		return {"kind": "panel", "i": best.i, "dist": dist, "on": best.open, "parts": [{"icon": "panel"}], "text": text("panel.close" if best.open else "panel.open"), "use": use_panel.bind(best.i)}
 	var m := meters[meter]
 	var where := {"where": text("meter.apt", {"n": m.apt}) if m.apt else text("meter.landing")}
-	return {"kind": "meter", "i": meter, "dist": dist, "on": not m.off, "parts": [{"icon": "meter", "cls": "" if m.off else "ban"}, text("meter.broken" if m.broken else "meter.on" if m.off else "meter.off", where)],
-		"use": use_meter.bind(meter)}
+	var sign_ := {"icon": "panel", "cls": "bad ban"} if m.broken else {"icon": "lamp", "cls": "" if m.off else "ban"}
+	return {"kind": "meter", "i": meter, "dist": dist, "on": not m.off, "parts": [sign_] + ([str(int(m.apt))] if m.apt else []), "text": text("meter.broken" if m.broken else "meter.on" if m.off else "meter.off", where),
+		"dead": m.broken, "use": use_meter.bind(meter)}
 
 
 ## A text of the HUD in the language of the player; without the menu its key.
@@ -1407,7 +1425,7 @@ func _look_for_holes() -> void:
 		var o: Object = _near[_hole_at]
 		if o is Lamp and o.out:
 			continue
-		var gone: bool = destruction.in_hole(o.at if o is Lamp else o.pos)
+		var gone: bool = destruction.sdf(o.at if o is Lamp else o.pos) < 0.15       # its edge hangs in the hole
 		if gone == o.gone:
 			continue
 		o.gone = gone
@@ -1509,4 +1527,5 @@ func _shine_beacon(delta: float, eye: Vector3) -> void:
 			m.set_shader_parameter("glow", Vector3(1.0, 0.08, 0.04) * 2.5 * level)
 	_beacon.visible = level > 0.01
 	if _beacon.visible:
-		_beacon.scale = Vector3.ONE * clampf(_beacon.position.distance_to(eye) * 0.02, 0.4, 8.0) * (0.5 + 0.5 * level)
+		_beacon.scale = Vector3.ONE * clampf(_beacon.position.distance_to(eye) * 0.02, 0.4, 8.0)
+		(_beacon.material_override as ShaderMaterial).set_shader_parameter("level", _beacon_level)

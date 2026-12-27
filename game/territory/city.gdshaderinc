@@ -38,9 +38,18 @@ float city_noise(vec2 p) {
 vec3 city_lit(vec3 albedo, vec3 n, vec3 sun, vec3 sun_color, vec3 sky) {
 	return albedo * (sun_color * max(dot(n, sun), 0.0) + sky * (0.62 + 0.38 * n.y)) * 0.318;
 }
-// the haze eats the colour; a light goes farther through it
-vec3 city_haze(vec3 color, vec3 glow, vec3 horizon, float d) { return mix(horizon, color, exp(-d / haze)) + glow * exp(-d / (haze * 1.8)); }
-#define OUT(color, glow) ALBEDO = env_srgb(city_haze(color, glow, HORIZON, distance(at, CAMERA_POSITION_WORLD)) * exposure);
+// What the air leaves of a colour at `p`. The haze is made for a city 3 to 9 km away in clear weather; in drizzle, rain, sleet and fog the
+// fog of the world counts too: without it the crowns of the near bank stood dark before trees that the fog had hidden.
+float city_clear(vec3 p, vec3 eye) {
+	float d = distance(p, eye), clear = exp(-d / haze);
+#ifdef WEATHER_INC
+	clear *= 1.0 - smoothstep(0.003, 0.006, env_fog.x) * env_fog_at(p, eye, d).a;
+#endif
+	return clear;
+}
+// a light goes farther through the haze
+vec3 city_haze(vec3 color, vec3 glow, vec3 horizon, float clear, float d) { return mix(horizon, color, clear) + glow * exp(-d / (haze * 1.8)); }
+#define OUT(color, glow) ALBEDO = env_srgb(city_haze(color, glow, HORIZON, city_clear(at, CAMERA_POSITION_WORLD), distance(at, CAMERA_POSITION_WORLD)) * exposure);
 
 // the part of a pixel of width w at x that lies in [a, b] of a period of 1
 float city_span(float x, float w, float a, float b) {
@@ -203,7 +212,7 @@ void fragment() {
 	vec3 sky = mix(HORIZON, ZENITH, smoothstep(0.0, 0.55, max(-v.y, 0.0)));
 	float f = clamp(0.04 + 0.96 * pow(1.0 - clamp(-v.y, 0.0, 1.0), 5.0), 0.0, 0.88);
 	vec3 c = mix(city_lit(vec3(0.035, 0.045, 0.045), vec3(0.0, 1.0, 0.0), SUN, SUN_COLOR, SKY_LIGHT), sky * (1.0 - m.a) + m.rgb, f);
-	ALBEDO = env_srgb(mix(HORIZON, c, exp(-d / haze)));
+	ALBEDO = env_srgb(mix(HORIZON, c, city_clear(at, CAMERA_POSITION_WORLD)));
 	ALPHA = near;
 }
 #endif

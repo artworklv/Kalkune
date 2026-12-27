@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 import { install } from '../src/glState.js';
 
-function card() {
+function card(answer = 'asked') {
   const calls = [];
   class GL {}
-  for (const name of ['activeTexture', 'bindTexture', 'texImage2D', 'deleteTexture', 'enable', 'disable', 'bindFramebuffer', 'deleteFramebuffer', 'getParameter']) {
-    GL.prototype[name] = function (...a) { calls.push([name, ...a]); return 'asked'; };
+  for (const name of ['activeTexture', 'bindTexture', 'texImage2D', 'deleteTexture', 'enable', 'disable', 'bindFramebuffer', 'deleteFramebuffer', 'getParameter', 'getSupportedExtensions']) {
+    GL.prototype[name] = function (...a) { calls.push([name, ...a]); return answer; };
   }
   install(GL.prototype);
   return { gl: new GL(), GL, calls };
@@ -51,10 +51,30 @@ test('the engine gets the states without a question to the graphics process', ()
   expect(gl.getParameter(7)).toBe('asked');
 });
 
+test('a pane with 11 textures leaves the depth of the engine alone on a card with 16 textures for a program', () => {
+  const { gl, calls } = card(16), depth = {}, units = gl.getParameter(0x8872);
+  // as the engine does it: the depth has the 7th unit from the end, a material begins at 0
+  gl.activeTexture(0x84C0 + units - 7);
+  gl.bindTexture(1, depth);
+  for (let i = 0; i < 11; i++) { gl.activeTexture(0x84C0 + i); gl.bindTexture(1, {}); }
+  const bound = [];
+  let unit = 0;
+  for (const [name, a, b] of calls) if (name === 'activeTexture') unit = a - 0x84C0; else if (name === 'bindTexture') bound[unit] = b;
+  expect(bound.includes(depth)).toBe(true);
+  expect(units).toBeLessThanOrEqual(32);      // MAX_COMBINED_TEXTURE_IMAGE_UNITS of each WebGL 2
+});
+
 test('another context goes past the filter', () => {
   const { gl, GL, calls } = card(), other = new GL(), a = {};
   gl.bindTexture(1, a);
   other.bindTexture(1, a);
   other.bindTexture(1, a);
   expect(calls.length).toBe(3);
+});
+
+test('a card with ASTC takes the linear ASTC blocks of the engine, and no other card hears of them', () => {
+  const HDR = 'KHR_texture_compression_astc_hdr', mac = ['EXT_texture_compression_bptc', 'WEBGL_compressed_texture_astc'], desktop = ['EXT_texture_compression_bptc'];
+  expect(card(mac).gl.getSupportedExtensions()).toEqual([...mac, HDR]);
+  expect(card(desktop).gl.getSupportedExtensions()).toEqual(desktop);
+  expect(card(null).gl.getSupportedExtensions()).toBe(null);      // the context is lost
 });

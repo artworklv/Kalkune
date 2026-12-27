@@ -86,7 +86,7 @@ func _warm_up(menu: Node) -> void:
 			await Pace.rest(get_tree())
 	await Shaders.settle(get_tree(), func(part: float) -> void:
 		if menu:
-			menu.progress(0.8 + 0.2 * part, "load.world"))
+			menu.progress(0.8 + 0.2 * part, "load.shaders", {"n": floori(100.0 * part)}))
 	world.built.emit()                  # what begins now has its first long frames behind the loading page too
 	await Shaders.settle(get_tree(), Callable(), true)
 	Shaders.view = null                 # in the game the picture never rests
@@ -128,7 +128,7 @@ func _site_file() -> PackedByteArray:
 func _process(_delta: float) -> void:
 	if world == null or world.site == null or not player.active:
 		return
-	if player.can_act():
+	if player.can_act() and player.on_foot():
 		_aim()
 	else:
 		_aimed = -1
@@ -160,7 +160,7 @@ func _aim() -> void:
 	elif _other.get("wait", false):
 		hud.hint(&"", [&"wait"], I18n.text("hud.loading"))
 	elif _other.has("parts"):
-		hud.hint(&"use", _other.parts, _other.get("text", ""))
+		hud.hint(&"" if _other.get("dead", false) else &"use", _other.parts, _other.get("text", ""))
 	elif _other.has("kind"):
 		hud.hint_door(_other.kind, _other.get("open", false))
 
@@ -175,6 +175,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _other.get("wait", false):
 			pass      # his house still loads
 		elif _other.get("use") is Callable:
+			if _other.module.name in [&"lamps", &"territory"] and world.module(&"players"):      # a switch, a curtain, a door, a gate
+				world.module(&"players").act("Use")
 			_other.use.call()
 		elif _other and _other.module.has_method("use"):
 			_other.module.use(eye, eye - player.camera.global_basis.z * Player.REACH)

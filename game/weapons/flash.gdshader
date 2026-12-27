@@ -12,6 +12,6 @@ void vertex() {
 
 void fragment() {
 	vec4 t = textureLod(atlas, (UV + vec2(float(tile % 4), float(tile / 4))) * 0.25, 0.0);
-	ALBEDO = to_srgb(to_linear(t.rgb) * 2.0 * t.a);
+	ALBEDO = to_srgb_step(to_linear(t.rgb) * 2.0 * t.a);
 	ALPHA = 1.0;
 }

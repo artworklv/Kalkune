@@ -169,7 +169,7 @@ func _put(e: Dictionary, first := false) -> void:
 		var hud := _world.module(&"hud")
 		if hud and _away(n) < 60.0:
 			hud.note([&"skull", I18n.text("call.down", {"name": n.name})])
-	elif was == "down" and n.state != "dead":
+	elif was == "down" and n.state != "down" and n.state != "dead":
 		_voice(n, "call_relief")
 
 

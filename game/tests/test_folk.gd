@@ -54,7 +54,7 @@ class Audio extends Node:
 class Hud extends Node:
 	var notes: Array = []
 
-	func note(parts: Array) -> void:
+	func note(parts: Array, _words := "") -> void:
 		notes.append(parts)
 
 ## A car that stands at 20 m and looks to −z.
@@ -174,9 +174,13 @@ func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
 	var u: Dictionary = _folk.use_at(n.position + Vector3(1, 0, 0))
 	t.equal([u.get("text"), u.get("hold"), u.get("event")], ["call.lift", 4.0, {"t": "lift", "f": 60001}], "the key holds 4 s")
 	t.equal(_folk.use_at(n.position + Vector3(4, 0, 0)), {}, "too far")
+	_audio.played.clear()
+	_tell({"t": "folk", "list": [_one({"st": "down", "hp": 0, "left": 40})]})
+	t.equal(_audio.played, [] as Array[String], "news of him while he lies: no word")
 	# up again, he walks after a player
 	_tell({"t": "folk", "list": [_one({"st": "follow", "hp": 45, "lead": 1})]})
 	_tell({"t": "fmove", "f": [[60001, 8, 2.5, -3, 0]]})
+	t.check(_audio.played.has("call_relief_f") or _audio.played.has("call_relief_m"), "he is glad to stand")
 	_run(1.5)
 	t.check(absf(n.position.x - 8.0) < 0.05 and absf(n.position.y) < 0.01, "he follows on the ground: %s" % n.position)
 	_tell({"t": "fgone", "f": 60001, "why": "dead"})

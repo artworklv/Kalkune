@@ -4,6 +4,7 @@ import { layerOf, OPAQUE } from '../src/territory/materials.js';
 import { address } from '../src/territory/store.js';
 import { packHouses } from '../src/territory/houses.js';
 import { surfaces } from '../src/territory/surface.js';
+import { lowerBeds } from '../src/territory/tile.js';
 import { packInstances } from '../src/territory/things.js';
 import { createPack } from '../src/pack.js';
 
@@ -48,4 +49,13 @@ test('a house round a court carries the rectangles under its roofs, the others c
   expect(Object.keys(packed([house(1)]).doc)).not.toContain('roofs');
   const { doc, floats } = packed([house(1), house(7, { parts: [[1, 2, 0.5, 8, 2, 3], [5, 6, 0.5, 2, 8, 4]] })]);
   expect(floats(doc.roofs)).toEqual([7, 1, 2, 0.5, 8, 2, 3, 7, 5, 6, 0.5, 2, 8, 4]);
+});
+
+test('a bed is not over the ground: the heights of a bridge in it become those of the ground, a quay wall stays', () => {
+  const tile = { x0: 0, z0: 0, size: 256 }, ground = new Float32Array(129 * 129).fill(-26);
+  ground[10 * 129 + 11] = -15;      // a step of the ground at (22, 20)
+  const bed = [5, -14, 5, 8, -30, 5, 21, -15.5, 20];
+  expect(lowerBeds(bed, 3, ground, tile)).toBe(1);
+  expect(bed).toEqual([5, -26, 5, 8, -30, 5, 21, -15.5, 20]);
+  expect(lowerBeds([50, -20, 50], 3, ground.fill(NaN), tile)).toBe(0);
 });

@@ -176,7 +176,7 @@ func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 	var person := _near_person()
 	if person:
 		var text := I18n.text("talk.start", {"name": person.name})
-		return {"dist": 0.0, "parts": [&"person", text], "text": text, "use": start_talk.bind(person.id)}
+		return {"dist": 0.0, "parts": [text], "text": text, "use": start_talk.bind(person.id)}
 	var s := shops.at(feet)
 	if s and Shops.faces(s, _world.player.camera.global_position, _world.player.yaw):
 		return {"dist": 0.0, "parts": [&"shop"], "text": I18n.text("shop.hint", {"name": I18n.named(s.name)}), "use": open_shop.bind(s)}
@@ -291,6 +291,10 @@ func _input(event: InputEvent) -> void:
 		var event_quest := quests.open_event()
 		if event_quest:
 			_net.send({"t": "qjoin", "id": event_quest.id})
+		else:                                   # he takes part: the same key leaves
+			event_quest = quests.open_event(true)
+			if event_quest:
+				_net.send({"t": "qleave", "id": event_quest.id})
 
 
 # ---------------------------------------------------------------- the quests

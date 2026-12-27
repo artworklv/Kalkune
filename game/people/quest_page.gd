@@ -84,8 +84,10 @@ func open_talk(npc: int) -> void:
 
 ## Shows the talk; `who`, `role` = the person.
 func draw_talk(who: String, role: String) -> void:
+	var writes := is_typing()
 	_close_talk()
 	if talk.is_empty():
+		stop_typing()
 		return
 	var box := PeopleUi.column(10)
 	var head := PeopleUi.row()
@@ -102,7 +104,6 @@ func draw_talk(who: String, role: String) -> void:
 		row.add_child(Glyphs.keycap(str(i + 1), 24))
 		row.add_child(PeopleUi.lines(str(talk.choices[i]), 27, 770.0))
 		box.add_child(row)
-	_input.visible = false
 	_input.placeholder_text = I18n.text("talk.input")
 	_hold_input(box)
 	var n: int = talk.choices.size()
@@ -112,6 +113,8 @@ func draw_talk(who: String, role: String) -> void:
 	_talk = PeopleUi.panel(PeopleUi.plate(PeopleUi.DARK, PeopleUi.CREAM, SIDE_TOP, 5, Vector4(32, 24, 32, 24)), box)
 	_talk.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_dock(_talk, Vector2(0.5, 1.0), Vector2(-450, -150), Vector2(450, -150))
+	if writes:           # the news of the people draw the talk again: his words and the cursor stay
+		_input.grab_focus()
 
 
 func _hold_input(box: Node) -> void:
@@ -188,14 +191,14 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 	var edge := PeopleUi.BRASS if event else PeopleUi.CREAM
 	if q.over > 0.0:
 		edge = PeopleUi.GREEN if q.ok else PeopleUi.RED
-		box.add_child(PeopleUi.lines("%s: %s" % [I18n.text("quest.done" if q.ok else "quest.failed"), q.data.title], 28, 409.0, PeopleUi.TEXT, true))
+		box.add_child(PeopleUi.bold(PeopleUi.lines("%s: %s" % [I18n.text("quest.done" if q.ok else "quest.failed"), q.data.title], 28, 409.0, PeopleUi.TEXT, true)))
 		box.add_child(PeopleUi.lines(q.end_text, 24, 409.0, PeopleUi.TEXT, true))
 		if q.reward:
 			box.add_child(PeopleUi.lines(I18n.text("quest.reward", {"r": q.reward}), SMALL, 409.0, PeopleUi.TEXT, true))
 	else:
 		var s := q.step
 		var head := PeopleUi.row()
-		var title := PeopleUi.lines(str(q.data.title), 28, 320.0, PeopleUi.TEXT, true)
+		var title := PeopleUi.bold(PeopleUi.lines(str(q.data.title), 28, 320.0, PeopleUi.TEXT, true))
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(title)
 		var time := PeopleUi.label("" if is_nan(q.left) else PeopleUi.clock(q.left), 28, 800, PeopleUi.RED if q.left < 15.0 else PeopleUi.TEXT, true)
@@ -212,8 +215,8 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 			more.append("%d / %d" % [int(s.have) if s.get("have") != null else 0, int(s.need)])
 		if carries:
 			more.append(carries)
-		if event and not mine:
-			more.append(I18n.text("quest.join", {"key": Binds.action_label(&"take_part")}))
+		if event:
+			more.append(I18n.text("quest.leave" if mine else "quest.join", {"key": Binds.action_label(&"take_part")}))
 		if more:
 			box.add_child(PeopleUi.lines(" · ".join(more), SMALL, 409.0, PeopleUi.TEXT, true))
 	var card := PeopleUi.panel(PeopleUi.plate(Color.TRANSPARENT, edge), box)
@@ -247,7 +250,7 @@ func draw_vote(q: Quests.Quest) -> void:
 	if q == null:
 		return
 	var box := PeopleUi.column()
-	box.add_child(PeopleUi.lines(str(q.step.text), 24, 412.0))
+	box.add_child(PeopleUi.bold(PeopleUi.lines(str(q.step.text), 24, 412.0)))
 	for i: int in q.step.options.size():
 		var row := PeopleUi.row()
 		row.add_child(Glyphs.keycap(str(7 + i), 22))
@@ -265,9 +268,14 @@ func show_line(who: String, text: String, radio: bool) -> void:
 	PeopleUi.empty(_say)
 	if radio:
 		_say.add_child(PeopleUi.icon("radio", 34, PeopleUi.CREAM))
-	var line := PeopleUi.lines("%s: %s" % [who, keyed(text)], 27, 900.0, PeopleUi.TEXT, true)
-	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_say.add_child(line)
+	var name_ := PeopleUi.bold(PeopleUi.label(who + ":", 27, 800, Color("e8d9ae"), true))
+	_say.add_child(name_)
+	var words := keyed(text)
+	var wide := Glyphs.font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 8.0
+	_say.add_child(PeopleUi.lines(words, 27, minf(wide, 860.0 - name_.get_combined_minimum_size().x), PeopleUi.TEXT, true))
+	var hud := world.module(&"hud")
+	if hud and hud.has_method("say"):
+		hud.say("%s: %s" % [who, words])
 	_say_for = SAY + text.length() / 30.0
 
 
@@ -275,7 +283,7 @@ func show_news(title: String, items: Array) -> void:
 	if _news:
 		_news.queue_free()
 	var box := PeopleUi.column()
-	var head := PeopleUi.lines(title, 32, 382.0, PeopleUi.INK)
+	var head := PeopleUi.bold(PeopleUi.lines(title, 32, 382.0, PeopleUi.INK))
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(head)
 	var rule := ColorRect.new()
@@ -336,9 +344,10 @@ func _draw_marks() -> void:
 
 func step(delta: float, shows: bool) -> void:
 	_view.visible = shows
-	_say_for -= delta
-	_news_for -= delta
 	var talks := not talk.is_empty()
+	if not talks:                 # a line that nobody could read waits for the end of the talk
+		_say_for -= delta
+		_news_for -= delta
 	_say.modulate.a = move_toward(_say.modulate.a, 1.0 if _say_for > 0.0 and not talks else 0.0, delta / 0.4)
 	if _news:
 		_news.modulate.a = move_toward(_news.modulate.a, 1.0 if _news_for > 0.0 and not talks else 0.0, delta / 0.6)

@@ -38,7 +38,7 @@ const _KEYS: Dictionary[String, Key] = {
 	"Equal": KEY_EQUAL, "BracketLeft": KEY_BRACKETLEFT, "BracketRight": KEY_BRACKETRIGHT, "Semicolon": KEY_SEMICOLON, "Quote": KEY_APOSTROPHE, "Comma": KEY_COMMA,
 	"Period": KEY_PERIOD, "Slash": KEY_SLASH, "Backslash": KEY_BACKSLASH, "Insert": KEY_INSERT, "Delete": KEY_DELETE, "Home": KEY_HOME, "End": KEY_END,
 	"PageUp": KEY_PAGEUP, "PageDown": KEY_PAGEDOWN, "NumpadAdd": KEY_KP_ADD, "NumpadSubtract": KEY_KP_SUBTRACT, "NumpadMultiply": KEY_KP_MULTIPLY,
-	"NumpadDivide": KEY_KP_DIVIDE, "NumpadDecimal": KEY_KP_PERIOD, "NumpadEnter": KEY_KP_ENTER,
+	"NumpadDivide": KEY_KP_DIVIDE, "NumpadDecimal": KEY_KP_PERIOD, "NumpadEnter": KEY_KP_ENTER, "IntlBackslash": KEY_SECTION, "Pause": KEY_PAUSE, "ScrollLock": KEY_SCROLLLOCK, "ContextMenu": KEY_MENU,
 }
 
 static var _key_of: Dictionary[String, String] = {}
