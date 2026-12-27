@@ -115,7 +115,7 @@ void vertex() {
 	base_house = CUSTOM0.x;
 	if ((int(more.z + 0.5) & 2) == 2 && COLOR.a < 0.5) VERTEX = vec3(0.0);      // the glass of a lamp that lies
 #ifdef ROOM_OF_INSTANCE
-	part = INSTANCE_CUSTOM.x;
+	part = INSTANCE_CUSTOM.x + 1024.0 * INSTANCE_CUSTOM.y + float(KEEP);      // no hole cuts a leaf: it stands or it is gone
 #endif
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
@@ -249,7 +249,6 @@ void fragment() {
 	}
 #endif
 #ifndef LAYER_WINDOW
-#ifndef LAYER_FAR
 	if (bend.z < 1.0) {
 		// the tangents from the screen (three.js `getTangentFrame`)
 		vec3 q0 = dFdx(VERTEX), q1 = dFdy(VERTEX), n1 = cross(q1, NORMAL), n0 = cross(NORMAL, q0);
@@ -257,7 +256,6 @@ void fragment() {
 		float d = max(dot(t, t), dot(b, b));
 		if (d > 0.0) NORMAL = normalize((t * bend.x + b * bend.y) * inversesqrt(d) + NORMAL * bend.z);
 	}
-#endif
 #endif
 	vec3 out_up = normalize(game_normal);
 #ifdef WEATHER_INC

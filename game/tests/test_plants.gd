@@ -148,6 +148,31 @@ func test_a_trunk_stops_the_player() -> bool:
 	return true
 
 
+func test_down_a_sight_the_far_trees_of_its_field_are_near_ones() -> bool:
+	await _start()
+	var tree: Object = null
+	for other: Object in _p.trees.by_id.values():
+		if other.h > 8.0 and not other.down:
+			tree = other
+			break
+	var middle: Vector3 = tree.point(0.5 * tree.h)
+	var camera := _world.player.camera
+	_world.player.place(middle + Vector3(0, -1.6, 70), 0.0)
+	_world.player.reset_physics_interpolation()
+	var look := func(turn: float, field: float) -> bool:
+		camera.global_position = middle + Vector3(0, 0, 70)
+		camera.global_basis = Basis(Vector3.UP, turn)
+		_p.trees.set_sight(field)
+		_p.trees._process(0.0)
+		return tree.near != null
+	t.check(not look.call(0.0, 0.0), "at 70 m it is a picture")
+	t.check(look.call(0.0, 0.05), "in the field of the sight it has leaves")
+	t.check(look.call(0.04, 0.05), "also after a small turn, before the next list")
+	t.check(not look.call(0.6, 0.05), "far beside the field it has none")
+	t.check(not look.call(0.0, 0.0), "without the sight it is a picture again")
+	return true
+
+
 func test_water_and_furniture() -> bool:
 	await _start()
 	t.check(absf(_p.water_depth(Vector3(29.6, -3.1, -31.9)) - 0.57) < 0.02, "the pond is over the feet")

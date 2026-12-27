@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-27
 
 - Players of the old page and of the new page can play together on one server. Restored maps have shut doors, no shot is refused, and without a server the player plays alone and reads why. [Details](changelog/2026-12-27-mixed-play.md)
+- Trees at 48 to 96 m are visible through a magnifying sight, a fence takes its bullet marks with it, a lamp post makes an arc when it falls, and the river mirrors the near part of the city. [Details](changelog/2026-12-27-gaps-world.md)
 - On a Retina display the world has at most 1.5 pixels in each direction for a point of the page, as in the old game: a frame takes about a third less time. Text and icons stay sharp. [Details](changelog/2026-12-27-retina.md)
 - Vehicles have the smoke, the dents, the panes and the rounds of the three.js game: a wreck smokes for a player who joins later, a passenger breaks his own windshield, and each round of the BTR is visible. [Details](changelog/2026-12-27-gaps-vehicles.md)
 - The metal echo is gone: a street, a flat and a stair hall sound as in the three.js game, and you hear where a near sound comes from. Listen to the recordings. [Details](changelog/2026-12-27-sound-place.md)
