@@ -110,6 +110,7 @@ func setup(world: World) -> void:
 		push_error("territory: the parts did not load")
 		return
 	_time("parts file")
+	materials.compile = compile
 	await materials.build(pack, world.site.shared_images, breathe)
 	_time("materials")
 	world.site.shared_images.clear()
@@ -148,6 +149,13 @@ func setup(world: World) -> void:
 ## The browser compiles the shaders now, not in the street when the first lamp with a shadow is near: a grain with each material
 ## before the eye, as a mesh and as an instance (these are two programs).
 func warm_up() -> void:
+	var list: Array[ShaderMaterial] = []
+	list.assign(materials.samples.values() + [_falls.material])
+	await compile(list, false)
+
+
+## `playing`: the game goes on, else the picture rests until all is ready.
+func compile(list: Array[ShaderMaterial], playing: bool) -> void:
 	var camera := _world.player.camera
 	var at := camera.global_position - camera.global_basis.z
 	var lamp := OmniLight3D.new()
@@ -160,10 +168,10 @@ func warm_up() -> void:
 	grain.size = Vector2.ONE * 0.001
 	var nodes: Array[Node3D] = [lamp]
 	var instanced := {}                       # the layers of the parts: only these are drawn as instances
-	for list: Array in _parts.values():
-		for part: Array in list:
+	for parts: Array in _parts.values():
+		for part: Array in parts:
 			instanced[part[0]] = true
-	for material: ShaderMaterial in materials.samples.values() + [_falls.material]:
+	for material in list:
 		var layer := StringName(material.resource_name.trim_prefix("town_"))
 		var in_room := material.shader.code.contains("#define ROOM_OF_INSTANCE\n")
 		var mesh := MeshInstance3D.new()
@@ -191,7 +199,10 @@ func warm_up() -> void:
 			add_child(node)
 			node.global_position = at
 			nodes.append(node)
-	await Shaders.settle(get_tree())
+	if playing:
+		await Shaders.ready_beside(get_tree())
+	else:
+		await Shaders.settle(get_tree())
 	for node in nodes:
 		node.queue_free()
 

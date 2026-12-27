@@ -66,6 +66,7 @@ export function createWays() {
   function addDoor([id, m, o, lo, hi]) {
     const d = { id, m: [m.slice(0, 3), m.slice(3, 6), m.slice(6, 9)], o, lo, hi, angle: 0, target: 0, gone: false, y0: Infinity, y1: -Infinity, thin: hi[0] - lo[0] < hi[2] - lo[2] ? 0 : 2 };
     d.mid = (lo[d.thin] + hi[d.thin]) / 2;
+    d.cells = [];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let c = 0; c < 8; c++) {
       const p = [c & 1 ? hi[0] : lo[0], c & 2 ? hi[1] : lo[1], c & 4 ? hi[2] : lo[2]], w = [0, 1, 2].map((a) => o[a] + p[0] * m[a] + p[1] * m[3 + a] + p[2] * m[6 + a]);
@@ -78,17 +79,31 @@ export function createWays() {
       const c = `${i},${k}`;
       if (!doorCells.has(c)) doorCells.set(c, []);
       doorCells.get(c).push(d);
+      d.cells.push(c);
     }
+    d.box = [x0, z0, x1, z1];
+  }
+  /** The tile of a door went away; when it comes again, its doors have new numbers. */
+  function dropDoor(id) {
+    const d = doors.get(id);
+    if (!doors.delete(id)) return;
+    for (const c of d.cells) {
+      const left = doorCells.get(c).filter((o) => o !== d);
+      if (left.length) doorCells.set(c, left);
+      else doorCells.delete(c);
+    }
+    nav.forget(...d.box);
   }
 
   const OPS = {
-    /** `add` [[id, base64 of the triangles]], `drop` [id], `doors` [[id, basis, origin, box from, box to]], `turn` [[id, angle, target, gone]]. */
-    world({ add = [], drop = [], doors: leaves = [], turn = [] }) {
+    /** `add` [[id, base64 of the triangles]], `drop` [id], `doors` [[id, basis, origin, box from, box to]], `turn` [[id, angle, target, gone]], `away` [id of a door]. */
+    world({ add = [], drop = [], doors: leaves = [], turn = [], away = [] }) {
       const changed = [];
       for (const id of drop) changed.push(solids.drop(id));
       for (const [id, data] of add) changed.push(solids.drop(id), solids.add(id, bytes(data)));
       for (const b of changed) if (b) nav.forget(...b);
       leaves.forEach(addDoor);
+      away.forEach(dropDoor);
       for (const [id, angle, target, gone] of turn) { const d = doors.get(id); if (d) Object.assign(d, { angle, target, gone }); }
       return new Float32Array(0);
     },

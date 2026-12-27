@@ -391,6 +391,22 @@ func test_messages() -> bool:
 	t.equal(_zombies.siege_can(), "stop", "the siege can be stopped")
 	_net.event.emit({"t": "zgone", "z": [float(boss.id)]})
 	t.check(not _zombies.all.has(boss.id), "a zombie that is gone")
+	# tiles come and go while no zombie is there: the ways keep nothing of them
+	var ways: WayFinder = _zombies.ways
+	var known := [ways._solids.size(), ways._doors.size(), ways._away.size()]
+	for i in 3:
+		var tile := Node3D.new()
+		for solid in 4:
+			var body := StaticBody3D.new()
+			body.collision_layer = Site.LAYER_WORLD
+			var shape := CollisionShape3D.new()
+			shape.shape = BoxShape3D.new()
+			body.add_child(shape)
+			tile.add_child(body)
+		_world.add_child(tile)
+		t.equal(ways._solids.size(), known[0] + 4, "the bodies of a tile are known")
+		tile.free()
+	t.equal([ways._solids.size(), ways._doors.size(), ways._away.size()], known, "… and forgotten with it, without a zombie")
 	_net.closed.emit("")
 	t.check(_zombies.all.is_empty() and _zombies.state.st == "idle", "the end of the game clears all")
 	_world.queue_free()
