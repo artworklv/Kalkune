@@ -55,6 +55,7 @@ var sensitivity := 1.0
 var move_factor := 1.0
 var aiming := false
 var view_offset := Vector2.ZERO
+var view_roll := 0.0
 var wheel_open: bool:
 	get:
 		return wheel != null and wheel.open
@@ -565,9 +566,11 @@ func _process(delta: float) -> void:
 	if local:
 		local.tick(dt)
 	view = world.player.camera.get_global_transform_interpolated()
-	if not _is_active():
+	if not _is_active() or world.player.blind:          # the world map has the mouse
 		_firing = false
 		_aim_held = false
+		if world.player.blind and wheel.open:
+			wheel.close()
 	_refresh_arms()
 	var s := seat()
 	if s != _seat_seen:           # in, out, another seat or view: the hands show or hide
@@ -689,6 +692,7 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 
 func _tell_players() -> void:
 	view_offset = Vector2(throw_view.view.y, throw_view.view.x)
+	view_roll = throw_view.view.z
 	var net := world.module(&"net")
 	if net:
 		net.weapon = current

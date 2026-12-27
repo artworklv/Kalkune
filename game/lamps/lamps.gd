@@ -1526,4 +1526,5 @@ func _shine_beacon(delta: float, eye: Vector3) -> void:
 			m.set_shader_parameter("glow", Vector3(1.0, 0.08, 0.04) * 2.5 * level)
 	_beacon.visible = level > 0.01
 	if _beacon.visible:
-		_beacon.scale = Vector3.ONE * clampf(_beacon.position.distance_to(eye) * 0.02, 0.4, 8.0) * (0.5 + 0.5 * level)
+		_beacon.scale = Vector3.ONE * clampf(_beacon.position.distance_to(eye) * 0.02, 0.4, 8.0)
+		(_beacon.material_override as ShaderMaterial).set_shader_parameter("level", _beacon_level)

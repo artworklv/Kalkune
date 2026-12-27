@@ -36,6 +36,7 @@ var _last_hits: Dictionary[int, Dictionary] = {}
 var _blast := Vector3.INF
 var _blast_t := -INF
 var _clock := 0.0
+var _seen_bosses: Dictionary[int, String] = {}
 var _daze := 0.0
 var _packet := PackedByteArray()
 
@@ -177,7 +178,10 @@ func bosses() -> Array[Dictionary]:
 		for id: float in state.get("boss", []):
 			var z: Zombie = all.get(int(id))
 			if z:
+				_seen_bosses[z.id] = "z." + z.kind.id
 				out.append({"name": I18n.text("z." + z.kind.id), "hp": z.hp, "max": z.most})
+			elif _seen_bosses.has(int(id)):          # dead: an empty bar until the server says who is left
+				out.append({"name": I18n.text(_seen_bosses[int(id)]), "hp": 0.0, "max": 1.0})
 	return out
 
 

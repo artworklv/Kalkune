@@ -191,14 +191,14 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 	var edge := PeopleUi.BRASS if event else PeopleUi.CREAM
 	if q.over > 0.0:
 		edge = PeopleUi.GREEN if q.ok else PeopleUi.RED
-		box.add_child(PeopleUi.lines("%s: %s" % [I18n.text("quest.done" if q.ok else "quest.failed"), q.data.title], 28, 409.0, PeopleUi.TEXT, true))
+		box.add_child(PeopleUi.bold(PeopleUi.lines("%s: %s" % [I18n.text("quest.done" if q.ok else "quest.failed"), q.data.title], 28, 409.0, PeopleUi.TEXT, true)))
 		box.add_child(PeopleUi.lines(q.end_text, 24, 409.0, PeopleUi.TEXT, true))
 		if q.reward:
 			box.add_child(PeopleUi.lines(I18n.text("quest.reward", {"r": q.reward}), SMALL, 409.0, PeopleUi.TEXT, true))
 	else:
 		var s := q.step
 		var head := PeopleUi.row()
-		var title := PeopleUi.lines(str(q.data.title), 28, 320.0, PeopleUi.TEXT, true)
+		var title := PeopleUi.bold(PeopleUi.lines(str(q.data.title), 28, 320.0, PeopleUi.TEXT, true))
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(title)
 		var time := PeopleUi.label("" if is_nan(q.left) else PeopleUi.clock(q.left), 28, 800, PeopleUi.RED if q.left < 15.0 else PeopleUi.TEXT, true)
@@ -250,7 +250,7 @@ func draw_vote(q: Quests.Quest) -> void:
 	if q == null:
 		return
 	var box := PeopleUi.column()
-	box.add_child(PeopleUi.lines(str(q.step.text), 24, 412.0))
+	box.add_child(PeopleUi.bold(PeopleUi.lines(str(q.step.text), 24, 412.0)))
 	for i: int in q.step.options.size():
 		var row := PeopleUi.row()
 		row.add_child(Glyphs.keycap(str(7 + i), 22))
@@ -268,9 +268,11 @@ func show_line(who: String, text: String, radio: bool) -> void:
 	PeopleUi.empty(_say)
 	if radio:
 		_say.add_child(PeopleUi.icon("radio", 34, PeopleUi.CREAM))
-	var line := PeopleUi.lines("%s: %s" % [who, keyed(text)], 27, 900.0, PeopleUi.TEXT, true)
-	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_say.add_child(line)
+	var name_ := PeopleUi.bold(PeopleUi.label(who, 27, 800, Color("e8d9ae"), true))
+	_say.add_child(name_)
+	var words := keyed(text)
+	var wide := Glyphs.font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 8.0
+	_say.add_child(PeopleUi.lines(words, 27, minf(wide, 860.0 - name_.get_combined_minimum_size().x), PeopleUi.TEXT, true))
 	_say_for = SAY + text.length() / 30.0
 
 
@@ -278,7 +280,7 @@ func show_news(title: String, items: Array) -> void:
 	if _news:
 		_news.queue_free()
 	var box := PeopleUi.column()
-	var head := PeopleUi.lines(title, 32, 382.0, PeopleUi.INK)
+	var head := PeopleUi.bold(PeopleUi.lines(title, 32, 382.0, PeopleUi.INK))
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(head)
 	var rule := ColorRect.new()
