@@ -1,6 +1,6 @@
 // The rim round the leaf of a door: no ray of a lamp goes through the gap between the leaf and the wall.
 import { test, expect } from 'bun:test';
-import { rimOf } from '../src/site.js';
+import { hemmed, rimOf } from '../src/site.js';
 
 test('the rim of a door covers the gap on each side and not the middle', () => {
   const { pos, idx } = rimOf({ box: [[0, 0, -0.02], [0.8, 2, 0.02]], quat: [0, Math.SQRT1_2, 0, Math.SQRT1_2], at: [10, 1, 5] }, [1, 0, 0], 0);      // the leaf goes from z 5 to 4.2 in the plane x = 10
@@ -20,4 +20,15 @@ test('the rim of a door covers the gap on each side and not the middle', () => {
   }
   expect(covered(2, 4.6)).toBe(false);
   for (let v = 0; v < pos.length; v += 3) expect(pos[v]).toBeCloseTo(10, 5);
+});
+
+test('a hem closes the step at the straight ends of a sheet, not at its waves', () => {
+  const pos = [], idx = [], n = 10;
+  for (let k = 0; k <= n; k++) for (const x of [0, 3]) pos.push(x, 0.02 * (k % 2), 0.015 * k);      // a sheet of 3 m with waves along z
+  for (let k = 0; k < n; k++) { const a = 2 * k; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  const out = hemmed({ pos: Float32Array.from(pos), nor: new Float32Array(pos.length), idx: Uint32Array.from(idx) });
+  const low = [];
+  for (let v = 0; v < out.pos.length; v += 3) if (out.pos[v + 1] < -0.04) low.push(out.pos[v + 2].toFixed(2));
+  expect(low.sort()).toEqual(['0.00', '0.00', '0.15', '0.15']);
+  expect(out.idx.length - idx.length).toBe(2 * 12);
 });

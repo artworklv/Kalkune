@@ -7,6 +7,7 @@ rm -rf build/web && mkdir -p build/web
 godot --headless --path game --import
 godot --headless --path game --export-release Web ../build/web/index.html
 test -s build/web/index.pck
+tools/engine.mjs build/web/index.js
 mkdir build/web/models
 tar -C models --exclude=data.tar.gz -cf - . | tar -C build/web/models -xf -
 tools/textures.mjs build/web/models
