@@ -88,6 +88,7 @@ var _blend_k := 1.0
 var _wet_from := 1.0
 var _first := true
 var _time := 0.0
+var _real := RealClock.new()
 var _clouds := 0.0
 var _base_hour := START_HOUR
 var _base_time := 0.0
@@ -216,6 +217,7 @@ func set_clock(to_hour: float, rate: float, to_weather: int) -> void:
 ## (index or id); what is missing stays. A new weather comes in 20 s. `now` = at once; `run` = a player chose it: the
 ## clock runs there in some seconds.
 func set_env(change: Dictionary, now := false, run := false) -> void:
+	_time += _real.step()          # the event is of now, not of the last frame
 	var shown := _shown_hour()
 	_base_hour = float(change.get("hour", _goal_hour()))
 	_base_time = _time
@@ -269,7 +271,7 @@ func _shown_hour() -> float:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += _real.step()
 	_clouds += delta * (1.0 + RUSH_CLOUDS * sin(PI * maxf(0.0, _rush_k())))
 	refresh(delta)
 	_follow_camera()

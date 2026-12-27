@@ -24,6 +24,7 @@ var _open := false               ## the server sent its `welcome`
 var _hold := 0.0                 ## s that the use key is down for `_hold_for`
 var _hold_for := ""
 var _reveal := 0.0               ## s: the hidden zombies have marks
+var _real := RealClock.new()
 var _end_in := 0.0               ## s to the end of a talk that the person ended
 
 
@@ -415,6 +416,7 @@ func _put_crate(ev: Dictionary) -> void:
 
 
 func _on_event(ev: Dictionary) -> void:
+	quests.step(_real.step())      # the time before this event does not count for what it brings
 	match ev.t:
 		"welcome":
 			clear()
@@ -496,7 +498,7 @@ func _process(delta: float) -> void:
 	var away := _hides()
 	for id in persons:
 		persons[id].step(delta, _world, players, _view, feet, away)
-	quests.step(delta)
+	quests.step(_real.step())
 	_step_hold(delta)
 	if talking():
 		var at := _person_at(page.talk.npc)

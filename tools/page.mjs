@@ -7,6 +7,14 @@ import { join } from 'node:path';
 const FLAGS = ['--headless=new', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required'];
 
+const CODES = { ShiftLeft: 16, ControlLeft: 17, AltLeft: 18, Space: 32, Escape: 27, Enter: 13, Backspace: 8, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+/** The name, the number and the text of a key by its code (`KeyW`, `Digit1`, `Enter`): a menu takes a key by its name. */
+function keyOf(code) {
+  const sign = /^(?:Key|Digit)(.)$/.exec(code)?.[1].toLowerCase();
+  if (sign) return { key: sign, windowsVirtualKeyCode: sign.toUpperCase().charCodeAt(0) };
+  return { key: code === 'Space' ? ' ' : code.replace(/(Shift|Control|Alt)Left$/, '$1'), windowsVirtualKeyCode: CODES[code], ...(code === 'Enter' && { text: '\r' }) };
+}
+
 /** Serves build/web; `tiles` = a directory with the streamed files (else the page asks the host of tiles.json). */
 export function serve(root, { tiles, port = 0, headers = {} } = {}) {
   return Bun.serve({
@@ -71,7 +79,7 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
       throw new Error(`waited ${ms / 1000} s; the last lines of the log: ${JSON.stringify(log.slice(-5))}`);
     },
     async ready() { await page.until(() => page.eval('!!window.kalkune?.town')); },
-    async key(code, down) { await send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', code, key: code.replace(/^Key/, '').toLowerCase(), windowsVirtualKeyCode: code.startsWith('Key') ? code.charCodeAt(3) : { ShiftLeft: 16, Space: 32 }[code] }); },
+    async key(code, down) { await send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', code, ...keyOf(code) }); },
     async click(x = size[0] / 2, y = size[1] / 2) { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); },
     async shot(file) { await Bun.write(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); return file; },
     /** The times of `n` frames in ms, sorted. */

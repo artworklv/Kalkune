@@ -109,6 +109,30 @@ func test_ladder_leads_through_the_hatch_to_the_attic() -> bool:
 	return true
 
 
+func test_the_flight_leads_into_the_basement_of_house_14() -> bool:
+	await _start()
+	for z: float in [-57.3, -41.33, -25.34]:
+		_player.place(Vector3(-5.0, -0.8, z), -PI / 2.0)
+		await _run(2.2, [&"forward"])
+		t.check(absf(_player.position.y + 3.48) < 0.1, "at the foot: %s" % _player.position)
+		_player.place(Vector3(-1.6, -3.45, z), 0.0)
+		await _run(1.0, [&"forward"])
+		_player.yaw = PI / 2.0
+		await _run(1.0, [&"forward"])
+		t.check(_player.position.x < -2.3 and _player.position.z < z - 0.9, "round the rail into the room: %s" % _player.position)
+	return true
+
+
+func test_a_standing_player_goes_down_into_the_shelter() -> bool:
+	await _start()
+	for i: int in [2011, 2013]:
+		_site.turn(i, _site.doors[i].open_angle, true)
+	_player.place(Vector3(39.1, -7.0, -344.2), 0.0)
+	await _run(3.0, [&"forward"])
+	t.check(_player.position.z < -348.5 and absf(_player.position.y + 9.09) < 0.1, "through the door at the foot: %s" % _player.position)
+	return true
+
+
 func test_crouch_and_prone_change_the_height() -> bool:
 	await _start()
 	_player.place(Vector3(24, -0.9, -9), PI)

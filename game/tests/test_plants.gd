@@ -42,6 +42,13 @@ func test_the_numbers_of_the_old_game() -> bool:
 	return true
 
 
+func test_the_map_of_the_grass_is_drawn_from_its_new_place() -> bool:
+	await _start()
+	var eye: Camera3D = _p.grass._eye_down
+	t.check(not eye.is_physics_interpolated(), "no picture on the way: else grass grows on the pads after a jump")
+	return true
+
+
 func test_a_btr_fells_a_tree_and_the_server_hears_of_it() -> bool:
 	await _start()
 	var tree := _tree(0.15, 0.3)

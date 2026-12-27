@@ -67,3 +67,15 @@ func test_the_clock_runs_to_a_chosen_hour() -> bool:
 	t.equal(_e.rushing, false, "it is there after 8 s")
 	t.check(absf(_e.abs - 54.0) < 0.01, "the next morning, not the last one: %.2f" % _e.abs)
 	return true
+
+
+func test_a_long_frame_does_not_stop_the_clock() -> bool:
+	await _start()
+	_e.set_env({"hour": 36.0, "rate": 1.0, "weather": "clear"}, true)
+	await (t as SceneTree).process_frame
+	var from: float = _e.abs
+	OS.delay_msec(700)             # the engine gives such a frame a delta of 0.13 s
+	await (t as SceneTree).process_frame
+	await (t as SceneTree).process_frame
+	t.check(_e.abs - from > 0.69, "0.7 s passed: the clock went %.2f" % (_e.abs - from))
+	return true
