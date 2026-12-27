@@ -25,7 +25,7 @@ void light() {
 		float a = max(ROUGHNESS * ROUGHNESS, 0.002), a2 = a * a, nh = max(dot(NORMAL, h), 0.0), nv = max(dot(NORMAL, VIEW), 1e-3);
 		float d = nh * nh * (a2 - 1.0) + 1.0;
 		vec3 f0 = mix(vec3(0.04), paint, METALLIC);
-		vec3 f = f0 + (1.0 - f0) * pow(1.0 - max(dot(LIGHT, h), 0.0), 5.0);
+		vec3 f = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(LIGHT, h), 0.0, 1.0), 5.0);
 		sum += f * e * nl * a2 / (3.14159 * d * d) * 0.5 / (nl * sqrt(a2 + (1.0 - a2) * nv * nv) + nv * sqrt(a2 + (1.0 - a2) * nl * nl) + 1e-4);
 	}
 	if (SPECULAR_AMOUNT < 0.75) SPECULAR_LIGHT += sum;

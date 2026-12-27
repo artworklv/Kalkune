@@ -4,7 +4,7 @@
 // covers near the teeth are cut where the field is 1/2.
 
 const CELL = 0.25, BLUR = 3, REACH = 2.5, SIZE = 0.6, SCRAP = 4;      // m; cells of one box blur (three of them); m from a tooth; m: the longest side of a cut triangle; m²
-const UV = { asphalt: 1 / 2.1, grass: 0.4 };               // the textures of the ground lie flat: u = x k, v = 1 + z k
+const UV = { asphalt: 1 / 2.1, grass: 0.4, yard: 1 / 3, dirt: 1 / 3 };               // the textures of the ground lie flat: u = x k, v = 1 + z k
 
 const at = (net, x, z) => {
   const fx = Math.min(net.nx - 1.001, Math.max(0, (x - net.x0) / CELL - 0.5)), fz = Math.min(net.nz - 1.001, Math.max(0, (z - net.z0) / CELL - 0.5)), i = Math.floor(fx), k = Math.floor(fz), u = fx - i, v = fz - k, o = k * net.nx + i;
@@ -155,18 +155,42 @@ export function squares(mesh, size, cut, kind) {
   });
 }
 
+const spot = (pos, v) => Math.round((pos[3 * v] + 1000) * 100) * 1000000 + Math.round((pos[3 * v + 2] + 1000) * 100);
+
 /**
- * The scraps of the new tar at the teeth (parts of less than SCRAP m²) belong to the old asphalt.
- * @returns {[object, object]}   the mesh without them, and them
+ * The scraps of a new road surface at its teeth (parts of less than SCRAP m²) belong to the old ground.
+ * @returns {[object, object, (t: number) => number]}   the mesh without them, them, and the part of the mesh that the triangle at `t` in `idx` of the scraps is in
  */
 export function scraps(mesh) {
   const { pos, idx } = mesh, root = new Map(), find = (a) => { let r = a; while (root.get(r) !== r) r = root.get(r); while (root.get(a) !== r) { const n = root.get(a); root.set(a, r); a = n; } return r; };
-  const key = (v) => Math.round((pos[3 * v] + 1000) * 100) * 1000000 + Math.round((pos[3 * v + 2] + 1000) * 100), keys = Float64Array.from(idx, key), area = new Map();
+  const keys = Float64Array.from(idx, (v) => spot(pos, v)), area = new Map();
   for (const k of keys) if (!root.has(k)) root.set(k, k);
   for (let t = 0; t < idx.length; t += 3) { root.set(find(keys[t + 1]), find(keys[t])); root.set(find(keys[t + 2]), find(keys[t])); }
   const size = (t) => { const [a, b, c] = [3 * idx[t], 3 * idx[t + 1], 3 * idx[t + 2]]; return Math.abs((pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]) - (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a])) / 2; };
   for (let t = 0; t < idx.length; t += 3) { const r = find(keys[t]); area.set(r, (area.get(r) ?? 0) + size(t)); }
   const parts = [[], []];
   for (let t = 0; t < idx.length; t += 3) parts[+(area.get(find(keys[t])) < SCRAP)].push(idx[t], idx[t + 1], idx[t + 2]);
-  return parts.map((list) => ({ ...mesh, idx: Uint32Array.from(list) }));
+  const [rest, small] = parts.map((list) => ({ ...mesh, idx: Uint32Array.from(list) }));
+  return [rest, small, (t) => find(spot(pos, small.idx[t]))];
+}
+
+/**
+ * The scraps by the ground that they touch, as Map(name -> mesh).
+ * @param {[string, object][]} ground   the meshes of the old ground   @param {string} other   the name for a scrap that touches none of them
+ */
+export function byGround([, small, part], ground, other) {
+  const own = new Map(), votes = new Map(), lists = new Map();
+  for (const v of small.idx) own.set(spot(small.pos, v), null);
+  for (const [name, { pos, idx }] of ground) for (const v of idx) { const k = spot(pos, v); if (own.has(k)) own.set(k, name); }
+  for (let t = 0; t < small.idx.length; t += 3) for (let k = 0; k < 3; k++) {
+    const name = own.get(spot(small.pos, small.idx[t + k])), p = part(t);
+    if (!votes.has(p)) votes.set(p, new Map());
+    if (name) votes.get(p).set(name, (votes.get(p).get(name) ?? 0) + 1);
+  }
+  for (let t = 0; t < small.idx.length; t += 3) {
+    const [name] = [...votes.get(part(t))].sort((a, b) => b[1] - a[1])[0] ?? [other];
+    if (!lists.has(name)) lists.set(name, []);
+    lists.get(name).push(small.idx[t], small.idx[t + 1], small.idx[t + 2]);
+  }
+  return new Map([...lists].map(([name, list]) => [name, { ...small, idx: Uint32Array.from(list) }]));
 }

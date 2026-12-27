@@ -40,13 +40,21 @@ void sky() {
 		float c = fbm(uv), c2 = fbm(uv * 2.7 + 11.0), lo = 0.75 - 0.49 * cover;
 		float cloud = smoothstep(lo, lo + 0.45, c) * smoothstep(0.0, 0.12, h), clear = 1.0 - cloud;
 		vec3 lit = mix(env_horizon * 1.7 + 0.01, vec3(0.96, 0.95, 0.93), 1.0 - night);
-		if (night > 0.0 && !AT_CUBEMAP_PASS) {
+		// the noise of the clouds leaves gaps, the deck of a rain cloud has none: no star and no moon in them
+		float deck = 1.0 - smoothstep(0.55, 0.85, cover), dark = smoothstep(0.35, 1.0, night);
+		if (dark * deck > 0.0 && !AT_CUBEMAP_PASS) {
 			vec2 sq = d.xz / (h + 0.4) * 300.0;
 			float w = max(fwidth(sq.x), fwidth(sq.y));      // a round dot of a constant size: no flicker when the view turns
 			float star = step(0.9985, hash(floor(sq))) * (1.0 - smoothstep(0.15, 0.15 + w, length(fract(sq) - 0.5))) * min(1.0, 1.0 / max(w, 1e-3));
-			col += vec3(0.75, 0.8, 0.9) * star * night * clear;
+			col += vec3(0.75, 0.8, 0.9) * star * dark * clear * deck;
 		}
-		col += vec3(1.5, 1.52, 1.6) * smoothstep(0.9996, 0.9998, dot(d, env_moon)) * night * clear;
+		float face = smoothstep(0.99980, 0.99984, dot(d, env_moon));
+		if (face > 0.0) {      // its seas: a disc without them is a hole in the sky
+			vec3 side = normalize(cross(env_moon, vec3(0.0, 1.0, 0.0)));
+			vec2 q = vec2(dot(d, side), dot(d, cross(side, env_moon))) * 150.0;
+			float seas = smoothstep(0.42, 0.62, 0.65 * value(q + 3.7) + 0.35 * value(q * 2.6 + 9.0));
+			col += vec3(0.95, 0.96, 1.0) * mix(1.0, 0.5, seas) * face * night * clear * deck;
+		}
 		col = mix(col, mix(lit, col * vec3(0.80, 0.82, 0.85), cover), cloud);
 		col = mix(col, col * 1.12, smoothstep(0.55, 0.9, c2) * cloud * 0.6);
 		// the sun: a brighter patch through thin cloud, a disc in a clear sky

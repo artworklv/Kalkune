@@ -27,6 +27,7 @@ uniform float normal_scale = 1.0;
 uniform float cutoff = 0.5;
 uniform bool packed_rough = false;       // the blue channel of the normal map is the roughness (k16_nr)
 uniform vec3 glow = vec3(0.0);             // a light of its own (linear)
+uniform bool waves = false;          // corrugated sheets: the mesh has each wave
 uniform float bump_on = 1.0;              // the option `bump` of the graphics
 uniform vec3 crater_tone = vec3(0.062, 0.044, 0.031);
 // PART: row 0: the hinge and the angle of each door; row 1: its axis, and 1 = the leaf is gone; row 2: x = 1: the pane is gone;
@@ -96,6 +97,11 @@ void fragment() {
 	if (cover > 0.0) color = mix(color, thrown(game_at, crater_tone), cover);
 	color *= soot;
 	vec3 n = NORMAL;
+	if (waves) {
+		// far away a pixel has more than one wave: each took the light of a random side, and the roof had rows of white dashes
+		face = normalize(mix(face, vec3(0.0, sign(face.y), 0.0), step(0.5, abs(face.y)) * smoothstep(0.15, 0.5, length(fwidth(face)))));
+		n = mat3(VIEW_MATRIX) * (FRONT_FACING ? face : -face);
+	}
 	if (relief_on) n = env_relief(NORMAL, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
 	if (bump != vec3(0.0)) n = normalize(n + mat3(VIEW_MATRIX) * bump);
 	NORMAL = n;
