@@ -166,6 +166,7 @@ function copyOf(cam, all, first) {
   const [p, t] = wall, corner = (k) => { const o = 3 * p.idx[t + k]; return [p.pos[o], p.pos[o + 1], p.pos[o + 2]]; }, [a, b, c] = [0, 1, 2].map(corner);
   const sub = (u, v) => u.map((x, k) => x - v[k]), cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const n = unit(cross(sub(b, a), sub(c, a))), along = unit(sub(b, a)), up = cross(n, along), at = place(cam, first, i);
+  if (Math.abs(n[0] * cam.f[0] + n[1] * cam.f[1] + n[2] * cam.f[2]) < 0.2) return null;      // seen along its plane the square is a line
   // a frame or a rail is narrower than the square: it must lie on the wall with its corners too
   const seen = ([u, v]) => {
     const d = at.map((x, k) => x + 0.18 * (u * along[k] + v * up[k]) - cam.at[k]), dot = (q) => d[0] * q[0] + d[1] * q[1] + d[2] * q[2], z = dot(cam.f);
