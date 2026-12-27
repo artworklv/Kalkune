@@ -74,7 +74,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
   let used = [];      // the texts of the programs of the world, for the next visit
-  let current = null, bound = null, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
+  let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
 
@@ -101,6 +101,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
         if (w.step !== NOTED) continue;
         w.step = ASKED;
         w.kept = true;
+        ahead++;
         counts.early++;
         queue.push(w);
       }
@@ -137,6 +138,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
     for (const [name, [set, ...v]] of w.fixed) gl[set].call(c, placeOf(c, w, name), ...v);
     w.vertex = w.fragment = w.parts = null;
     w.step = READY;
+    if (w.kept) ahead--;
     counts.ready++;
     if (!w.shared) {
       // one owner: the engine gets the real places, so a call later needs nothing of this file
@@ -162,7 +164,9 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
     if (c.isContextLost()) return;
     // a driver that makes one program after the other holds the page for all of them: then fewer at once
     const now = performance.now(), held = now - was;
-    if (held > 500) limit = Math.max(1, limit - 1);
+    // (while the world is built the page itself is busy: that says nothing)
+    if (ahead > 0) limit = atOnce;
+    else if (held > 500) limit = Math.max(1, limit - 1);
     else if (held < 100) limit = Math.min(atOnce, limit + 0.1);
     was = now;
     for (const w of running) {
@@ -366,8 +370,24 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null } = {}
       place.set = k; place.v = v; place.fresh = true;
     };
   }
-  for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
-    P[k] = function (...a) { if (mayDraw(this)) gl[k].apply(this, a); };
+  for (const k of ['drawArraysInstanced', 'drawElementsInstanced']) P[k] = function (...a) { if (mayDraw(this)) gl[k].apply(this, a); };
+  for (const k of ['drawArrays', 'drawElements', 'drawRangeElements']) {
+    P[k] = function (...a) {
+      if (!mayDraw(this)) return;
+      if (!alone) here(this);
+      gl[k].apply(this, a);
+    };
+  }
+  // A joined program reads the place of an instance. A mesh has no list of them, so all its vertices get these values: in the
+  // middle, white, without own data.
+  let alone = false;
+  function here(c) {
+    alone = true;
+    for (let i = 0; i < 3; i++) gl.vertexAttrib4f?.call(c, 12 + i, +(i === 0), +(i === 1), +(i === 2), 0);
+    gl.vertexAttribI4ui?.call(c, 15, 0x3C003C00, 0x3C003C00, 0, 0);
+  }
+  for (const k of ['vertexAttribI4ui', 'vertexAttrib4f']) {
+    if (gl[k]) P[k] = function (i, ...v) { if (i >= 12) alone = false; gl[k].call(this, i, ...v); };
   }
   return {
     counts,

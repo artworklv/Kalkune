@@ -1,8 +1,8 @@
 // One program for all light passes of a shader.
 //
 // The engine makes a program for each kind of pass: the light of the sky with the sun, with a lamp, the sun after a lamp, with
-// and without short lights near. They differ by some #define only, and each costs the driver up to a second. Here the text of all is the
-// same and asks a uniform. The places in the text are those of Godot 4.7: when one is missing, the program stays as it is.
+// and without short lights near, and each of them again for one mesh and for many instances. They differ by some #define only, and each costs the driver up to a second. Here the text of all is the
+// same and asks a uniform. A mesh is drawn as one instance: shaders.js gives the place of the instance. The places in the text are those of Godot 4.7: when one is missing, the program stays as it is.
 const HEAD_END = '\n#define MAX_GLOBAL_SHADER_UNIFORMS';
 const LIGHT = ['USE_RADIANCE_MAP', 'BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI', 'DISABLE_LIGHT_OMNI', 'DISABLE_LIGHT_DIRECTIONAL'];
 const ALL_LIGHT = LIGHT.filter((n) => !n.startsWith('DISABLE_LIGHT_OMNI')), NEVER = ['ADDITIVE_SPOT', 'LIGHT_USE_PSSM2', 'LIGHT_USE_PSSM4', 'USE_LIGHTMAP', 'RENDER_MATERIAL', 'RENDER_MOTION_VECTORS', 'USE_MULTIVIEW'];
@@ -30,13 +30,17 @@ const DEPTH = [
   ['#endif\n#endif // RENDER_MOTION_VECTORS\n\n#if defined(OVERRIDE_POSITION)', '#endif\n	}\n#endif // RENDER_MOTION_VECTORS\n\n#if defined(OVERRIDE_POSITION)'],
 ];
 
+// the head of the engine has it after its first block
+const MANY = '#define USE_INSTANCING\n';
+const single = (text) => { const i = text.indexOf(MANY); return i >= 0 && i < 3000 ? text.slice(0, i) + text.slice(i + MANY.length) : text; };
+
 const headOf = (text) => text.slice(0, text.indexOf(HEAD_END));
 const has = (head, name) => head.includes(`#define ${name}\n`) || head.endsWith(`#define ${name}`);
 
 function rewrite(text, head, drop, add, uniforms, edits) {
   let start = head;
   for (const n of drop) start = start.replace(new RegExp(`#define ${n}(\\n|$)`), '');
-  let out = `${start}\n${add.map((n) => `#define ${n}\n`).join('')}${text.slice(head.length)}`;
+  let out = `${start}\n${MANY}${add.map((n) => `#define ${n}\n`).join('')}${text.slice(head.length)}`;
   for (const [from, to] of edits) {
     if (out.split(from).length !== 2) return null;
     out = out.replace(from, () => to);
@@ -48,6 +52,8 @@ function rewrite(text, head, drop, add, uniforms, edits) {
 
 /** { vertex, fragment, flags } of the joined program for these texts of the engine, or null: this one stays alone. */
 export function join(vertex, fragment) {
+  vertex = single(vertex);
+  fragment = single(fragment);
   const head = headOf(fragment), other = headOf(vertex);
   if (!head || !other || NEVER.some((n) => has(head, n))) return null;
   if (has(head, 'USE_ADDITIVE_LIGHTING') && !fragment.slice(0, 3000).includes('#define USE_VERTEX_LIGHTING\n') && !fragment.slice(0, 3000).includes('#define MODE_UNSHADED\n')) {
@@ -61,5 +67,7 @@ export function join(vertex, fragment) {
     const v = rewrite(vertex, other, ['RENDER_SHADOWS'], [], uniforms, [NO_SHADOW_PASS, ...DEPTH]), f = rewrite(fragment, head, ['RENDER_SHADOWS'], [], uniforms, [NO_SHADOW_PASS]);
     return v && f && { vertex: v, fragment: f, flags: { k16_shadow: has(head, 'RENDER_SHADOWS') } };
   }
-  return null;
+  // no more in common than the instances
+  const v = rewrite(vertex, other, [], [], '', []), f = rewrite(fragment, head, [], [], '', []);
+  return v && f && { vertex: v, fragment: f, flags: {} };
 }
