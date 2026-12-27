@@ -23,7 +23,7 @@ for (let run = 0; run < +o.runs; run++) {
     try {
       await page.until(() => game.ready(page), 600000);
       console.log(name, 'run', run + 1, 'ready after', ((Date.now() - began) / 1000).toFixed(1), 's, load', loadavg()[0].toFixed(1), page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '');
-      await Bun.sleep(5000);
+      await Bun.sleep(18000);      // the zombies and the BTR load after the start: the first place was 1.4 ms too slow with 5 s
       for (const [place, how] of Object.entries(PLACES)) {
         if (o.only.length && !o.only.includes(place)) continue;
         await game.go(page, how);
