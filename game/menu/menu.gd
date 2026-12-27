@@ -402,7 +402,7 @@ func _draw_wall() -> void:
 func _refresh() -> void:
 	var net := _net()
 	var siege := ""
-	if _running and net and net.mode == "play" and net.alive and not _is_alone():
+	if _running and net and net.mode == "play" and net.alive and not net.alone:
 		var zombies := world.module(&"zombies")
 		siege = zombies.siege_can() if zombies and zombies.has_method("siege_can") else ""
 	var weapons := world.module(&"weapons") if world else null
@@ -589,7 +589,7 @@ func _sync_env() -> void:
 ## A living player sets the clock and the weather for all; without a server the page changes only itself.
 func _choose_env(change: Dictionary) -> void:
 	var net := _net()
-	if net and net.mode != "menu":
+	if net and net.mode != "menu" and not net.alone:
 		if _can_set_env():
 			net.send({"t": "env"}.merged(change))
 		return

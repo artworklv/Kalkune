@@ -946,7 +946,9 @@ func test_the_turret_and_the_guns_of_the_btr() -> bool:
 	_v.seats._crew = Vector2(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
 	await _pass(0.6)
 	_v.guns.trigger(true)
-	await _pass(0.5)
+	var end := Time.get_ticks_msec() + 500          # the rate of fire keeps the clock of the computer
+	while Time.get_ticks_msec() < end:
+		await _pass(0.02)
 	_v.guns.trigger(false)
 	await _pass(0.3)
 	var fired := _net.got("fire")

@@ -80,7 +80,8 @@
   "weather.rain": "rain",
   "weather.fog": "fog",
   "weather.sleet": "sleet",
-  "net.alone": "This version is not finished yet. You are alone in it."
+  "net.alone": "This version is not finished yet. You are alone in it.",
+  "net.noServer": "The server does not answer. You play alone. Reload the page (F5) to try again."
  },
  "lv": {
   "page.title": "Kalkūnes iela 16 — pirmās personas spēle",
@@ -163,7 +164,8 @@
   "weather.rain": "lietus",
   "weather.fog": "migla",
   "weather.sleet": "slapjš sniegs",
-  "net.alone": "Šī versija vēl nav pabeigta. Citu spēlētāju tajā nav."
+  "net.alone": "Šī versija vēl nav pabeigta. Citu spēlētāju tajā nav.",
+  "net.noServer": "Serveris neatbild. Tu spēlē viens. Pārlādē lapu (F5), lai mēģinātu vēlreiz."
  },
  "ru": {
   "page.title": "Kalkūnes iela 16 — от первого лица",
@@ -246,6 +248,7 @@
   "weather.rain": "дождь",
   "weather.fog": "туман",
   "weather.sleet": "мокрый снег",
-  "net.alone": "Эта версия ещё не готова. Других игроков в ней нет."
+  "net.alone": "Эта версия ещё не готова. Других игроков в ней нет.",
+  "net.noServer": "Сервер не отвечает. Вы играете в одиночку. Обновите страницу (F5), чтобы попробовать ещё раз."
  }
 }

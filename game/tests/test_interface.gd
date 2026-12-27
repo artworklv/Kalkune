@@ -3,6 +3,13 @@ extends RefCounted
 
 var t: Object
 var _world: World
+## A player whom the server knows.
+class Signed:
+	var on := true
+	var name := "Berta"
+	var problem := ""
+
+
 var _menu: Node
 var _hud: Node
 var _map: Node
@@ -78,6 +85,13 @@ func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
 	await _start()
 	t.check(not _world.player.active, "the player waits for the menu")
 	_menu.show_page("menu")
+	var signed := Signed.new()
+	_menu._start.show_profile(signed)
+	_menu._start.show_buttons("", true, false, "", false)
+	signed.on = false
+	_menu._start.show_profile(signed)
+	_menu._start.name_input.grab_focus()
+	t.check(_menu._start.name_input.has_focus(), "after a sign-out he can type another name")
 	_menu._start.name_input.text = ""
 	_menu._start.name_input.grab_focus()
 	await (t as SceneTree).process_frame
