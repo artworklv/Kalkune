@@ -4,6 +4,9 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- A visitor without a server finds vests in the flats, starts at different places of the yard, and sees panes and lamps whole again after 5 minutes. The weather changes, and the page Environment has its effect. [Details](changelog/2026-12-27-gaps-lone.md)
+- The hints at persons, switches, panels, meters and curtains show their pictograms, and a talk keeps the words that you type. [Details](changelog/2026-12-27-gaps-hints.md)
+- The live page is measured: a first visit takes about 38 s, a return visit 29 s. The loading gives the page a frame more often. [Details](changelog/2026-12-27-live-times.md)
 - A puddle in the yard of the garages has no straight edges in rain and snow, and the step between two roofs is not a row of black dashes. [Details](changelog/2026-12-27-artefacts-puddles.md)
 - The page does not grow any more while you play for a long time: three leaks are closed. The first rocket at a house does not make all houses vanish for some seconds. The last open rows were played: journeys with passengers, empty magazines, blasts at fence and rails. [Details](changelog/2026-12-27-accept-last.md)
 - A thing whose shader is not ready is missing for some frames, and is never a flat black shape. [Details](changelog/2026-12-27-late-programs.md)
