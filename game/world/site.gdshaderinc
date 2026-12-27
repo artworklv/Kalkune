@@ -74,13 +74,11 @@ void vertex() {
 }
 
 vec4 texel_at(vec2 uv) {
-	vec2 at = uv;
 	if (pixels) {
 		vec2 size = vec2(textureSize(albedo_map, 0));
-		at = (floor(uv * size) + 0.5) / size;
+		return textureGrad(albedo_map, (floor(uv * size) + 0.5) / size, dFdx(uv), dFdy(uv));
 	}
-	else if (texels) at = texel_middle(uv, vec2(textureSize(albedo_map, 0)), dFdx(uv), dFdy(uv));
-	return textureGrad(albedo_map, at, dFdx(uv), dFdy(uv));
+	return texels ? NEAR_TEXELS(albedo_map, uv) : texture(albedo_map, uv);
 }
 
 void fragment() {

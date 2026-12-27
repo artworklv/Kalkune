@@ -145,14 +145,18 @@ void fragment() {
 	vec2 dx = dFdx(UV), dy = dFdy(UV);
 #ifdef USES_MAPS
 	int from = int(maps.x + 0.5);
-	vec2 near = texel_middle(UV, vec2(256.0), dx, dy);
-	if (from == 1) texel = textureGrad(albedo_256, vec3(near, maps.y), dx, dy);
+	// each picture is read at each pixel: in a branch the gradients are not defined
+	vec3 near = texel_near(UV, vec2(256.0));
+	vec4 picture = texture(albedo_256, vec3(near.xy, maps.y), near.z);
+	vec3 relief = texture(normal_256, vec3(near.xy, maps.w), near.z).rgb;
+	if (from == 1) texel = picture;
 #ifdef LAYER_TOWN
-	else if (from == 2) texel = textureGrad(signs, texel_middle(UV, vec2(textureSize(signs, 0)), dx, dy), dx, dy);
+	vec4 sign_picture = NEAR_TEXELS(signs, UV);
+	if (from == 2) texel = sign_picture;
 #endif
 	from = int(maps.z + 0.5);
 	if (from > 0) {
-		vec3 n = textureGrad(normal_256, vec3(near, maps.w), dx, dy).rgb;
+		vec3 n = relief;
 		bend = n * 2.0 - 1.0;
 		if ((flags & 1) == 1) {      // the blue channel has the roughness
 			bend.z = sqrt(max(0.0, 1.0 - dot(bend.xy, bend.xy)));
