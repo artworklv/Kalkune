@@ -273,7 +273,7 @@ func update(dt: float) -> void:
 	var seats: VehicleSeats = vehicles.seats
 	var ready := seats.player.active and not seats.wheel.open and not seats.boarding() and seats._alive()
 	_down = _down and ready
-	if _down and v.arms_end[gun] == 0.0 and Time.get_ticks_usec() / 1e6 - _last[gun] >= GUNS[gun].cd:      # as the guns in the hands
+	if _down and v.arms_end[gun] == 0.0 and Time.get_ticks_usec() / 1e6 - _last[gun] >= GUNS[gun].cd:      # the clock of the computer, as weapons.gd
 		if v.arms[gun] > 0:
 			_fire(v, now)
 		elif not _dry:

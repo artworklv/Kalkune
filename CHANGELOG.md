@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- Players of the old page and of the new page can play together on one server. Restored maps have shut doors, no shot is refused, and without a server the player plays alone and reads why. [Details](changelog/2026-12-27-mixed-play.md)
 - Faults of the picture are gone: high spikes under the bridges, a red disc round each shot at night with white edges on the hands, black lines on the roofs of the garages, dark trees in the fog, the dead without shadows, pages that do not fit into a small window. [Details](changelog/2026-12-27-artefacts-eyes.md)
 - On a Mac the game needs 600 MB less video memory: leaves, curtains and other textures with alpha stay compressed. The console has no warnings about ASTC any more. [Details](changelog/2026-12-27-mac-textures.md)
 - The hints at persons, switches, panels, meters and curtains show their pictograms, and a talk keeps the words that you type. [Details](changelog/2026-12-27-gaps-hints.md)
