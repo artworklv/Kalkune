@@ -13,9 +13,9 @@ A player reported that all sounds are as in a metal room, also outside. The repo
 
 ## Cause
 
-The three.js game has calculated echo data for two places: a room and the yard. The browser combines each sound with this data. The result is a smooth tail without a tone.
+The three.js game calculates echo data for two places: a room and the yard. The browser combines each sound with this data. The result is a smooth tail without a tone.
 
-The port played all sounds in the mixer of Godot. That mixer has no such function. The port used the built-in reverb of Godot and two fixed delays. Three faults followed:
+The port played all sounds in the mixer of Godot. That mixer has no such function. The port used the built-in reverb of Godot and two constant delays. Three faults followed:
 
 1. The echo was much too loud. 0.3 s after an own shot in the yard, the echo was 11 dB below the direct sound. In the three.js game it is 27 dB below.
 2. The echo repeated itself each 45 ms to 56 ms. The ear hears such a repetition as metal.
@@ -23,7 +23,7 @@ The port played all sounds in the mixer of Godot. That mixer has no such functio
 
 The game found the correct place. It asked at 6000 points if the point is in a house. The answer differs from the three.js game at 1 point.
 
-## Repair
+## Solution
 
 `web/src/audio.js` is new. It is the sound graph of the three.js game with the same nodes, the same echo data and the same numbers. `game/audio/audio.gd` tells it which sound plays, and where. The mixer of Godot plays nothing any more.
 
@@ -38,7 +38,7 @@ flowchart LR
   L --> O["Loudspeaker"]
 ```
 
-The comparison of the two games also found these differences. All are repaired:
+The comparison of the two games also found these differences. This change removes them:
 
 | Part | Before | Now, as in the three.js game |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ The comparison of the two games also found these differences. All are repaired:
 
 `tools/hear.mjs` starts both games in a browser and records their output. It plays the same sounds at the same places. A short click gives the exact echo of a place.
 
-The old game and this build agree at the yard, a street, the park, a stair hall, a flat and the basement (Chrome, macOS, 48 kHz):
+The old game and this build agree at six places: the yard, a street, the park, a stair hall, a flat and the basement. The browser was Chrome on macOS with 48 kHz.
 
 | Value | Largest difference | Limit |
 | --- | --- | --- |
@@ -93,10 +93,10 @@ No screenshots: the change is not visible.
 
 - The echo knows two places, a room and the yard. A field has the echo of the yard, as in the three.js game.
 - The Godot editor and the tests make no sound, because there is no page.
-- The wall between a moving loop and the ears is tested five times in a second. The three.js game tests it only at the start of the loop.
+- The game looks for a wall between a moving loop and the ears five times in a second. The three.js game tests it only at the start of the loop.
 
 ## Files and checks
 
 - Files: `web/src/audio.js`, `game/audio/audio.gd`, `game/audio/voice.gd`, `game/audio/ambience.gd`, `tools/hear.mjs`, `tools/echo.mjs`.
 - `web/test/audio.test.mjs` measures the echo data: the decay, and no tone in the tail.
-- The tests of the interface (223), the weapons (1000), the vehicles (178), the plants (119), the destruction (103), the garages (18) and the players (110) pass.
+- These tests pass: interface (223), weapons (1000), vehicles (178), plants (119), destruction (103), garages (18), players (110).

@@ -1100,7 +1100,7 @@ func _aim_switch(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 	if best == null:
 		return {}
 	var on := units[best.i].on
-	return {"kind": "sw", "i": best.i, "dist": dist, "on": on, "parts": [{"icon": "lamp", "cls": "ban" if on else ""}, text("light.off" if on else "light.on")], "use": use_switch.bind(best.i)}
+	return {"kind": "sw", "i": best.i, "dist": dist, "on": on, "parts": [{"icon": "lamp", "cls": "ban" if on else ""}], "text": text("light.off" if on else "light.on"), "use": use_switch.bind(best.i)}
 
 
 ## A meter can be reached only when its panel is open.
@@ -1142,11 +1142,12 @@ func _aim_panel(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 	if best == null:
 		return {}
 	if meter < 0:
-		return {"kind": "panel", "i": best.i, "dist": dist, "on": best.open, "parts": [{"icon": "panel"}, text("panel.close" if best.open else "panel.open")], "use": use_panel.bind(best.i)}
+		return {"kind": "panel", "i": best.i, "dist": dist, "on": best.open, "parts": [{"icon": "panel"}], "text": text("panel.close" if best.open else "panel.open"), "use": use_panel.bind(best.i)}
 	var m := meters[meter]
 	var where := {"where": text("meter.apt", {"n": m.apt}) if m.apt else text("meter.landing")}
-	return {"kind": "meter", "i": meter, "dist": dist, "on": not m.off, "parts": [{"icon": "meter", "cls": "" if m.off else "ban"}, text("meter.broken" if m.broken else "meter.on" if m.off else "meter.off", where)],
-		"use": use_meter.bind(meter)}
+	var sign_ := {"icon": "panel", "cls": "bad ban"} if m.broken else {"icon": "lamp", "cls": "" if m.off else "ban"}
+	return {"kind": "meter", "i": meter, "dist": dist, "on": not m.off, "parts": [sign_] + ([str(int(m.apt))] if m.apt else []), "text": text("meter.broken" if m.broken else "meter.on" if m.off else "meter.off", where),
+		"dead": m.broken, "use": use_meter.bind(meter)}
 
 
 ## A text of the HUD in the language of the player; without the menu its key.
