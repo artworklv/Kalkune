@@ -38,6 +38,6 @@ void fragment() {
 	// where a stalk is thinner than a pixel the threshold is random for each cell of the picture: a far clump thins out
 	vec2 cell = floor(UV * size / exp2(ceil(lod)));
 	float h = fract(sin(dot(cell + seed, vec2(12.9898, 78.233))) * 43758.5453);
-	if (c.a * (1.0 + 0.16 * lod) < mix(0.45, 0.12 + 0.8 * h, smoothstep(1.8, 3.4, lod))) discard;
+	if (c.a * (1.0 + 0.16 * lod) < mix(0.45, 0.12 + 0.8 * h, smoothstep(1.8, 3.4, lod)) || dither(FRAGCOORD.xy) < veil(VERTEX)) discard;
 	LEAF_OUTPUT(env_linear(min(c.rgb / max(c.a, 0.02), vec3(1.0))) * tone, soft)
 }

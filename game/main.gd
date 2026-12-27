@@ -60,11 +60,8 @@ func _ready() -> void:
 	player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
 	player.site = world.site
 	player.active = menu == null
-	var last := Time.get_ticks_msec()
 	for i in MODULES.size():
-		if Time.get_ticks_msec() - last > 300:      # the page moves between the long steps
-			await get_tree().process_frame
-			last = Time.get_ticks_msec()
+		await Pace.rest(get_tree())
 		if MODULES[i] == &"menu":      # the last one: it opens the game (the page may be without it)
 			await _warm_up(menu)
 		var node := _make(MODULES[i])
@@ -86,6 +83,7 @@ func _warm_up(menu: Node) -> void:
 	for node: Node in world.modules.values():
 		if node.has_method("warm_up"):
 			node.warm_up()
+			await Pace.rest(get_tree())
 	await Shaders.settle(get_tree(), func(part: float) -> void:
 		if menu:
 			menu.progress(0.8 + 0.2 * part, "load.world"))
@@ -162,7 +160,7 @@ func _aim() -> void:
 	elif _other.get("wait", false):
 		hud.hint(&"", [&"wait"], I18n.text("hud.loading"))
 	elif _other.has("parts"):
-		hud.hint(&"use", _other.parts, _other.get("text", ""))
+		hud.hint(&"" if _other.get("dead", false) else &"use", _other.parts, _other.get("text", ""))
 	elif _other.has("kind"):
 		hud.hint_door(_other.kind, _other.get("open", false))
 
