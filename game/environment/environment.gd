@@ -459,6 +459,15 @@ func _exit_tree() -> void:
 	get_tree().root.disable_3d = false
 
 
+## `port` has a picture that the world shows (the map of the lawn, the city, a scope): it is drawn before the world. Without this the engine
+## draws the viewports in the order of their nodes, and the world gets the picture of the last frame with the numbers of this one.
+func feed(port: SubViewport) -> void:
+	var rid := port.get_viewport_rid()
+	RenderingServer.viewport_set_parent_viewport(rid, view.get_viewport_rid())
+	RenderingServer.viewport_set_active(rid, false)      # the engine sorts them again only after such a change
+	RenderingServer.viewport_set_active(rid, true)
+
+
 ## The view has the camera of the player, or the one that is the current camera now (a death, a spectator).
 func _follow_camera() -> void:
 	var camera := get_tree().root.get_camera_3d()
