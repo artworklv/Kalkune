@@ -10,12 +10,13 @@ const SEND := 1.0 / 30.0
 const FULL := 0.8                 ## s: all of them, also those that stand: the server gives the zombies of a silent page away
 const MOST_SENT := 50
 const FRESH := 0.6                ## s: a hit or a blast this long before a death pushes the body
+const NAMED := 200.0              ## m²: nearer than this the name of a zombie shows
+const HERE := 250.0               ## m from the middle of a siege, as the server counts who takes part
 const IDLE := {"st": "idle", "wave": 0, "waves": 10, "left": 0, "total": 0, "lives": 0, "next": 0, "boss": []}
 
 signal siege_changed(state: Dictionary)
 
-var state := IDLE.duplicate()     ## the last event `siege`: st (idle, prep, wave, rest, won, lost), wave, waves, left, total, lives, next, boss, from
-var raid := {}                    ## the horde that the director announced: {p, left}
+var state := IDLE.duplicate()     ## the last event `siege`: st (idle, prep, wave, rest, won, lost), at, r, wave, waves, left, total, lives, next, boss, from
 var all: Dictionary[int, Zombie] = {}
 var kills := 0
 var heads := 0
@@ -50,6 +51,9 @@ func setup(world: World) -> void:
 	ways.setup(world)
 	brain = ZombieBrain.new(world, ways, _effects)
 	brain.all = all
+	brain.survivor = func(id: int) -> ZombieBrain.Prey:
+		var folk := world.module(&"folk")
+		return folk.prey(id) if folk else null
 	brain.says.connect(_say)
 	brain.shows.connect(_show)
 	brain.wakes.connect(func(z: Zombie, was: int) -> void: _effects.sound("z_alert" if was == Mode.DEAD else "z_leap", z.position))
@@ -89,6 +93,19 @@ func siege_can() -> String:
 
 func siege(on: bool) -> void:
 	_say({"t": "siege", "on": on})
+
+
+## The horde of the siege is here, not at others far away.
+func here() -> bool:
+	if not state.get("at"):
+		return true
+	var eye := _effects.ears()
+	return Vector2(state.at[0] - eye.x, state.at[2] - eye.z).length() < float(state.get("r", HERE))
+
+
+## The woman in the fog still weeps.
+func lured() -> bool:
+	return all.values().any(func(z: Zombie) -> bool: return z.k == ZombieKinds.SCREAMER and z.mode == Mode.HIDDEN)
 
 
 ## The nearest zombie on the way of a bullet: {id, part, position, dist} or {}.
@@ -175,7 +192,6 @@ func clear() -> void:
 	_last_hits.clear()
 	_sent.clear()
 	_daze = 0.0
-	raid = {}
 	state = IDLE.duplicate()
 	ways.clear()
 	siege_changed.emit(state)
@@ -221,6 +237,9 @@ func _dig_out(z: Zombie) -> void:
 
 ## The zombie is no more; its body is the matter of the caller.
 func _drop(z: Zombie) -> void:
+	if z.tag:
+		z.tag.queue_free()
+		z.tag = null
 	all.erase(z.id)
 	_sent.erase(z.id)
 	_last_hits.erase(z.id)
@@ -329,7 +348,8 @@ func _animate(z: Zombie, delta: float) -> void:
 		_enter(z)
 	match z.mode:
 		Mode.HIDDEN:
-			body.loop("Hide" if body.has("Hide") else "Idle1")
+			var stands := z.how == ZombieKinds.How.STAND
+			body.loop("Weep" if stands and z.k == ZombieKinds.SCREAMER and body.has("Weep") else "Hide" if not stands and body.has("Hide") else "Idle1")
 		Mode.DEAD:
 			body.loop("LieBack", 1.0, 0.0)
 		Mode.BASH:
@@ -487,17 +507,18 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 	state = ev
 	siege_changed.emit(state)
 	_hud_state()
-	if ev.st != "idle":
+	var fresh: bool = was.st != ev.st or was.wave != ev.wave
+	if ev.st != "idle" and (first or (fresh and here())):
 		horde.load_models()
 		_effects.load_sounds()
-	if first or (was.st == ev.st and was.wave == ev.wave):
+	if first or not fresh or not here():
 		return
 	var score := I18n.text("siege.score", {"k": kills, "h": heads})
 	match ev.st:
 		"prep":
 			kills = 0
 			heads = 0
-			_after(5.0, _lamp)               # the clock of the siege runs to the night first
+			light_lamp()
 			_title(I18n.text("siege.warn"), "bad", I18n.text("siege.warnSub"))
 			_effects.sound("siege_warn")
 			_effects.sound("siege_start", null, 1.0, 3.0)
@@ -525,8 +546,8 @@ func _after(s: float, what: Callable) -> void:
 	get_tree().create_timer(s).timeout.connect(what)
 
 
-## The horde comes in the dark: the lamp on the chest goes on by itself.
-func _lamp() -> void:
+## The dead come in the dark: the lamp on the chest goes on by itself.
+func light_lamp() -> void:
 	var weapons := _world.module(&"weapons")
 	var environment := _world.module(&"environment")
 	if weapons and weapons.has_method("light_torch") and environment and environment.night > 0.65:
@@ -550,17 +571,19 @@ func _howl(from: Array, near := false) -> void:
 func _on_raid(ev: Dictionary) -> void:
 	_effects.load_sounds()
 	horde.load_models()
-	var hud := _world.module(&"hud")
+	_show_raid(ev)
 	if float(ev.left) > 0.0:
-		raid = ev.duplicate()
 		_title(I18n.text("siege.raid"), "bad", I18n.text("siege.raidSub"))
 		_effects.sound("siege_warn")
-		_lamp()
-		if hud and hud.get("siege"):
-			hud.siege.show_raid(ev)
+		light_lamp()
 	else:
-		raid = {}
 		_howl([ev.p], true)
+
+
+func _show_raid(ev: Dictionary) -> void:
+	var hud := _world.module(&"hud")
+	if hud and hud.get("siege"):
+		hud.siege.show_raid(ev)
 
 
 # ---------------------------------------------------------------- the server
@@ -575,7 +598,7 @@ func _on_event(ev: Dictionary) -> void:
 			if ev.get("siege"):
 				_on_siege(ev.siege, true)
 			for r: Dictionary in ev.get("raids", []):
-				_on_raid(r)
+				_show_raid(r)
 		"siege":
 			_on_siege(ev)
 		"raid":
@@ -586,6 +609,14 @@ func _on_event(ev: Dictionary) -> void:
 		"zown":
 			for row: Array in ev.z:
 				_give(int(row[0]), int(row[1]))
+		"ztgt":
+			for row: Array in ev.z:
+				var x: Zombie = all.get(int(row[0]))
+				if x:
+					x.target = int(row[1])
+					x.look_in = 0.0
+					x.side_time = 0.0
+					x.way.clear()
 		"zgone":
 			for id: float in ev.z:
 				var x: Zombie = all.get(int(id))
@@ -717,10 +748,6 @@ func _process(delta: float) -> void:
 	_clock += delta
 	brain.clock = _clock
 	brain.fed_for = maxf(0.0, brain.fed_for - delta)
-	if raid:
-		raid.left -= delta
-		if raid.left < -2.0:
-			raid = {}
 	_voices.ambience(delta, all, state.st in ["wave", "prep", "rest"], state.st == "wave", brain.fed_at)
 	_move_daze(delta)
 	horde.begin(delta)
@@ -730,7 +757,7 @@ func _process(delta: float) -> void:
 	var prey := brain.prey
 	var own := _own()
 	if prey.alive and own:
-		ways.step(delta, prey.feet, own)
+		ways.step(delta, prey.feet, own.filter(func(z: Zombie) -> bool: return z.target == 0))
 	brain.begin()
 	var eye := _effects.ears()
 	var time: float = _net.time if _net else INF
@@ -748,6 +775,8 @@ func _process(delta: float) -> void:
 		if z.body == null and not built:
 			built = _body(z) != null
 		_animate(z, delta)
+		if z.name:
+			_show_name(z, eye)
 	horde.finish()
 	acid.step(delta, prey.feet if prey.alive and not (_net and _net.seated) else Vector3.INF)
 	var hud := _world.module(&"hud")
@@ -758,6 +787,21 @@ func _process(delta: float) -> void:
 	if _net and _net.connected and _send_in <= 0.0:
 		_send_in = maxf(_send_in + SEND, 0.0)
 		_send_poses()
+
+
+## One with a name: somebody knew him.
+func _show_name(z: Zombie, eye: Vector3) -> void:
+	if z.tag == null:
+		z.tag = Label3D.new()
+		z.tag.text = z.name
+		z.tag.font_size = 36
+		z.tag.outline_size = 8
+		z.tag.pixel_size = 1.2 / 256.0
+		z.tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		z.tag.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(z.tag)
+	z.tag.visible = z.mode != Mode.HIDDEN and z.draw.distance_squared_to(eye) < NAMED
+	z.tag.position = z.draw + Vector3(0, z.height() + 0.3, 0)
 
 
 func _simulate(z: Zombie, delta: float, eye: Vector3) -> void:

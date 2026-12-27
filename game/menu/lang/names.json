@@ -191,7 +191,11 @@
   "name.vest": "Vest",
   "name.shopGarages": "Garages",
   "name.shopYard22": "Yard of the unfinished house",
-  "name.shopEast": "East field"
+  "name.shopEast": "East field",
+  "name.look9": "Grandmother · headscarf",
+  "name.look10": "Grandmother · coat",
+  "name.look11": "Grandfather · quilted jacket",
+  "name.look12": "Grandfather · beard"
  },
  "lv": {
   "name.room": "Istaba",
@@ -385,7 +389,11 @@
   "name.vest": "Bruņuveste",
   "name.shopGarages": "Garāžas",
   "name.shopYard22": "Nepabeigtās ēkas pagalms",
-  "name.shopEast": "Austrumu lauks"
+  "name.shopEast": "Austrumu lauks",
+  "name.look9": "Vecmāmiņa · lakats",
+  "name.look10": "Vecmāmiņa · mētelis",
+  "name.look11": "Vectēvs · vatenis",
+  "name.look12": "Vectēvs · bārda"
  },
  "ru": {
   "name.room": "Комната",
@@ -579,6 +587,10 @@
   "name.vest": "Бронежилет",
   "name.shopGarages": "Гаражи",
   "name.shopYard22": "Двор недостроя",
-  "name.shopEast": "Восточное поле"
+  "name.shopEast": "Восточное поле",
+  "name.look9": "Бабушка · платок",
+  "name.look10": "Бабушка · пальто",
+  "name.look11": "Дед · ватник",
+  "name.look12": "Дед · борода"
  }
 }

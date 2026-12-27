@@ -10,6 +10,8 @@ var _materials: Dictionary[String, Material] = {}
 var _items: Dictionary[String, Node3D] = {}
 var _kinds: Dictionary[String, String] = {}
 var _charge: Glb
+var _waits: Dictionary[String, Vector3] = {}      ## things whose ground is not loaded yet
+var _look_in := 0.0
 
 
 func _init(world: World) -> void:
@@ -116,12 +118,34 @@ func put(key: String, kind: String, at: Vector3, turn := 0.0) -> void:
 			add_child(_items[key])
 	if kind.is_empty() or not at.is_finite():
 		return
-	var hit := _world.ray(at + Vector3.UP, at + Vector3(0, -2, 0), Site.LAYER_WORLD)
-	_items[key].position = hit.position if hit else at
+	_items[key].position = at
 	_items[key].rotation.y = turn
+	if not _ground(key, at):
+		_waits[key] = at
+
+
+## The thing lies on the ground. Away from its ground grid the server knows only the height of a player near it.
+func _ground(key: String, at: Vector3) -> bool:
+	for up: float in [1.0, 5.0, 14.0]:
+		var hit := _world.ray(at + Vector3(0, up, 0), at + Vector3(0, -14, 0), Site.LAYER_WORLD)
+		if hit:
+			_items[key].position = hit.position
+			return true
+	return false
+
+
+func _process(delta: float) -> void:
+	_look_in -= delta
+	if _waits.is_empty() or _look_in > 0.0:
+		return
+	_look_in = 0.5
+	for key: String in _waits.keys():
+		if _ground(key, _waits[key]):
+			_waits.erase(key)
 
 
 func take(key: String) -> void:
+	_waits.erase(key)
 	if _items.has(key):
 		_items[key].queue_free()
 		_items.erase(key)

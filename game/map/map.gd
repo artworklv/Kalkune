@@ -625,7 +625,10 @@ func _process(delta: float) -> void:
 	var p := world.player.position
 	var vehicles := world.module(&"vehicles")
 	world_map.me = Vector3(p.x, world.player.yaw, p.z)
-	world_map.marks = vehicles.map_marks() if vehicles and vehicles.has_method("map_marks") else []
+	world_map.marks = []
+	for title in world.modules:
+		if world.modules[title].has_method("map_marks"):
+			world_map.marks.append_array(world.modules[title].map_marks())
 	if world_shown:
 		var players := world.module(&"players")
 		world_map.players = players.crowd() if players else PackedVector2Array()

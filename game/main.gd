@@ -2,7 +2,7 @@ extends Node3D
 ## The page: loads the site, then starts the modules in their order (docs/modules.md).
 
 const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", &"fx", &"territory", &"plants", &"destruction", &"glass",
-	&"players", &"weapons", &"vehicles", &"garages", &"zombies", &"people", &"hud", &"map", &"menu"]
+	&"players", &"weapons", &"vehicles", &"garages", &"zombies", &"folk", &"people", &"ambush", &"hud", &"map", &"menu"]
 
 @onready var player: Player = $Player
 @onready var hint: Label = $Hud/Hint
@@ -103,7 +103,7 @@ func _process(_delta: float) -> void:
 	_aim()
 
 
-## What key E uses: the nearest of a door and of the things that the modules find on the view (`usable`).
+## What the use key uses: the nearest of a door and of the things that the modules find on the view (`usable`).
 func _aim() -> void:
 	var from := player.camera.global_position
 	var to := from - player.camera.global_basis.z * Player.REACH
@@ -122,7 +122,7 @@ func _aim() -> void:
 				_aimed = -1
 	var hud := world.module(&"hud")
 	if hud == null:
-		hint.text = "E" if _aimed >= 0 or _other else ""
+		hint.text = "F" if _aimed >= 0 or _other else ""
 	elif _aimed >= 0:
 		hud.hint_door(world.site.doors[_aimed].kind, world.site.doors[_aimed].target != 0.0)
 	elif _other.get("wait", false):

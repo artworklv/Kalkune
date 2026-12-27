@@ -1,7 +1,7 @@
 class_name FxMarks
 extends Node3D
-## What a shot or a blast leaves on a surface: bullet holes and stains (one MultiMesh), and the marks that are larger
-## than a hole: scorch and pits, cut from the triangles of the wall, so they go round an edge and never hang in the air.
+## What a shot or a blast leaves on a surface: bullet holes and stains (one MultiMesh), and the pits, cut from the triangles
+## of the wall, so they go round an edge and never hang in the air. The soot is in soot.gd.
 
 const HOLES := 2048
 const ON_THINGS := 16         ## holes on one leaf of a door or one car
@@ -22,7 +22,7 @@ var _live := PackedByteArray()
 var _next := 0
 var _sweep := 0
 var _ring: Array[Dictionary] = []        ## holes on moving things, the oldest first: {node, slot}
-var _stamps: Array[Dictionary] = []      ## {node, at}
+var _stamps: Array[Dictionary] = []      ## the pits: {node, at, size}
 
 
 func _init(game: World, decals: Texture2D, decals_n: Texture2D, pits: Texture2D, pits_n: Texture2D) -> void:
@@ -138,12 +138,12 @@ func wipe(gone: Callable) -> void:
 			_kill(i)
 
 
-## The walls changed: the marks in a hole go, some in each frame.
+## The walls changed: the marks in a hole go, some in each frame, and the pits that a hole touches.
 func recheck(..._what: Array) -> void:
 	_sweep = _all.multimesh.visible_instance_count
 	var destruction := world.module(&"destruction")
 	for e in _stamps.duplicate():
-		if destruction.in_hole(e.at):
+		if destruction.sdf(e.at) < 0.7 * e.size:
 			e.node.queue_free()
 			_stamps.erase(e)
 
@@ -189,17 +189,12 @@ func warm(at: Vector3) -> void:
 	node.position = at
 	add_child(node)
 	var flat := node.duplicate() as MeshInstance3D
-	flat.material_override = _flat()
+	flat.material_override = flat_material()
 	add_child(flat)
 	await get_tree().create_timer(0.3).timeout
 	_kill(i)
 	node.queue_free()
 	flat.queue_free()
-
-
-## Scorch: a tile of the atlas of the holes; `along`, `stretch` as in `add`.
-func scorch(p: Vector3, n: Vector3, tile: int, size: float) -> void:
-	_stamp(p, n, size / 2.0, _material, Rect2(tile % 4 * 0.25, tile / 4 * 0.25, 0.25, 0.25), randf() * TAU)
 
 
 func _stamp(p: Vector3, n: Vector3, size: float, material: ShaderMaterial, tile: Rect2, turn: float) -> void:
@@ -214,19 +209,17 @@ func _stamp(p: Vector3, n: Vector3, size: float, material: ShaderMaterial, tile:
 		return
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
-	if material == _material:
-		material = _flat()
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
-	_stamps.append({"node": node, "at": p})
+	_stamps.append({"node": node, "at": p, "size": size})
 	if _stamps.size() > STAMPS:
 		_stamps.pop_front().node.queue_free()
 
 
 var _flat_material: ShaderMaterial
-## The atlas of the holes on a mesh with its own uv.
-func _flat() -> ShaderMaterial:
+## The atlas of the holes on a mesh with its own uv: the soot.
+func flat_material() -> ShaderMaterial:
 	if _flat_material == null:
 		_flat_material = _material.duplicate()
 		_flat_material.set_shader_parameter("tiled", false)

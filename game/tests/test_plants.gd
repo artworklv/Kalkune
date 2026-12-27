@@ -108,6 +108,25 @@ func test_a_blast_and_bullets() -> bool:
 	return true
 
 
+## A tree that sways keeps its body: a car that pushes it does not drive through it.
+func test_a_swaying_tree_keeps_its_body() -> bool:
+	await _start()
+	var tree := _tree(0.2, 0.6)
+	var pose := Transform3D(Basis(Vector3.UP, -PI / 2.0), tree.at + Vector3(-2.6, 0.6, 0))
+	_p.vehicle(4, 0, true, 1100.0, pose, Vector3(0.1, 0, 0), 1.0 / 60.0)
+	await _frames(0.3)
+	var body: StaticBody3D = _p.trees._bodies.get(tree)
+	_p.blast(tree.at + Vector3(2.2, 0.5, 0), 2.5, true)
+	var most := 0.0
+	for i in 60:
+		_p.vehicle(4, 0, true, 1100.0, pose, Vector3(0.1, 0, 0), 1.0 / 60.0)
+		await (t as SceneTree).physics_frame
+		most = maxf(most, Vector2(tree.fall.x, tree.fall.y).length())
+	t.check(not tree.down and most > 0.0, "it sways: %.3f" % most)
+	t.check(body != null and is_same(_p.trees._bodies.get(tree), body), "with the same body")
+	return true
+
+
 func test_a_trunk_stops_the_player() -> bool:
 	await _start()
 	var tree := _tree(0.2, 1.0)

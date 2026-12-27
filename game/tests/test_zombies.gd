@@ -258,6 +258,102 @@ func test_hits() -> bool:
 	return true
 
 
+class Folk extends Node:
+	var one := ZombieBrain.Prey.new()
+
+	func prey(id: int) -> ZombieBrain.Prey:
+		return one if id == one.id and one.alive else null
+
+
+## Protocol 17: a zombie hunts whom the server says, also a survivor; some sleep, some stand in the fog.
+func test_whom_they_hunt() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position
+	var folk := Folk.new()
+	folk.one.id = 60001
+	folk.one.alive = true
+	folk.one.folk = true
+	folk.one.eye = 1.3
+	folk.one.feet = at + Vector3(0, 0, -6)
+	_world.modules[&"folk"] = folk
+	_world.add_child(folk)
+	var z := _add(0, at + Vector3(0, 0, -1.2), {"tgt": 60001.0, "name": "Uncle Jānis"})
+	await _run(6.0, func() -> bool: return _net.of("zhit").size() > 0)
+	t.check(_net.of("zhit").size() > 0 and _net.of("zhit")[0].id == 60001, "it goes past the player and hits the survivor: %s" % [_net.sent])
+	t.check(z.tag != null and z.tag.text == "Uncle Jānis" and z.tag.visible, "somebody knew him")
+	_net.sent.clear()
+	_net.event.emit({"t": "ztgt", "z": [[float(z.id), 0.0]]})
+	t.equal(z.target, 0, "the server gives it another victim")
+	await _run(8.0, func() -> bool: return _net.of("zhit").size() > 0)
+	t.check(_net.of("zhit").size() > 0 and _net.of("zhit")[0].id == 1, "now the player")
+	_net.event.emit({"t": "ztgt", "z": [[float(z.id), 60001.0]]})
+	folk.one.alive = false
+	t.equal(_zombies.brain.victim(z), null, "a dead survivor is no victim")
+	# asleep: only the server wakes it
+	_reset()
+	z = _add(0, at + Vector3(0, 0, -1.0), {"how": 3.0, "deep": true, "yaw": PI})
+	await _run(1.0)
+	t.equal(z.mode, Mode.HIDDEN, "one asleep in a nest does not hear a step")
+	_net.event.emit({"t": "zwake", "z": float(z.id)})
+	await _run(0.2)
+	t.check(z.mode != Mode.HIDDEN, "the server woke it")
+	# the figures in the fog
+	_reset()
+	z = _add(0, at + Vector3(0, 0, -12), {"how": 4.0, "yaw": PI})
+	var woman := _add(ZombieKinds.SCREAMER, at + Vector3(0, 0, -10), {"how": 4.0, "yaw": PI})
+	t.check(_zombies.lured(), "she weeps")
+	await _run(0.2)
+	t.equal([z.mode == Mode.HIDDEN, woman.mode], [false, Mode.HIDDEN], "the others see him at 13 m, she waits until 6.8 m")
+	_world.player.position = at + Vector3(0, 0, -4)
+	await _run(0.2)
+	t.check(woman.mode != Mode.HIDDEN and not _zombies.lured(), "now she turns")
+	folk.queue_free()
+	_world.modules.erase(&"folk")
+	return true
+
+
+## Away from its grid the server knows only the height of a player: they land on the ground of this page.
+func test_they_land_on_the_ground() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position
+	for up: float in [6.0, -3.0]:
+		var z := _add(0, at + Vector3(0, up, -9), {"yaw": PI})
+		await _run(0.7)
+		t.check(absf(z.position.y - at.y) < 0.6, "%.0f m wrong: now at %.2f, the yard at %.2f" % [up, z.position.y, at.y])
+	return true
+
+
+func test_a_siege_of_others() -> bool:
+	await _start()
+	_reset()
+	_hud.titles.clear()
+	_net.event.emit({"t": "welcome", "id": 1.0})
+	var siege := {"t": "siege", "st": "prep", "wave": 0.0, "waves": 10.0, "left": 0.0, "total": 0.0, "lives": 5.0, "next": 40.0, "at": [900.0, 0.0, 0.0], "r": 250.0}
+	_net.event.emit(siege)
+	t.equal([_zombies.here(), _hud.titles.size()], [false, 0], "900 m away: no title")
+	_net.event.emit(siege.merged({"st": "idle"}, true))
+	_net.event.emit(siege.merged({"at": [30.0, 0.0, 0.0]}, true))
+	t.equal([_zombies.here(), _hud.titles.size()], [true, 1], "here it has one")
+	_net.event.emit({"t": "raid", "id": 3.0, "p": [0.0, 0.0, 0.0], "left": 12.0, "n": 5.0})
+	t.equal(_hud.siege.raid.get("id"), 3.0, "a raid goes to the HUD")
+	_net.event.emit(siege.merged({"st": "idle"}, true))
+	# two raids and a horde in a field 1 km away, as a real server sent them
+	var scenes: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/proto17.json"))
+	var came := 0
+	for ev: Dictionary in scenes.raid + scenes.horde:
+		if ev.t in ["welcome", "raid", "siege", "zspawn", "zdie", "zwake"]:
+			_net.event.emit(ev)
+			came += (ev.z as Array).size() if ev.t == "zspawn" else 0
+			if ev.t == "raid":
+				t.equal([_hud.siege.raid.id, _hud.siege.raid.left], [ev.id, ev.left], "raid %d" % ev.id)
+	t.check(came > 15 and _zombies.all.size() > 0, "%d zombies came, %d are left" % [came, _zombies.all.size()])
+	t.equal([_zombies.state.st, _zombies.here()], ["wave", false], "the horde is in the field, not here")
+	_reset()
+	return true
+
+
 func test_messages() -> bool:
 	await _start()
 	_reset()

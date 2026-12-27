@@ -24,7 +24,9 @@
   "fury": "Fury: your bullets hit harder",
   "reveal": "Zinaida points: hidden ones are marked",
   "radio": "Radio",
-  "dist": "{n} m"
+  "dist": "{n} m",
+  "quest.knock": "Knock",
+  "quest.quiet": "do not shoot, walk"
  },
  "lv": {
   "talk.start": "Runāt: {name}",
@@ -51,7 +53,9 @@
   "fury": "Niknums: jūsu lodes sit stiprāk",
   "reveal": "Zinaīda rāda: slēpņi ir atzīmēti",
   "radio": "Rācija",
-  "dist": "{n} m"
+  "dist": "{n} m",
+  "quest.knock": "Pieklauvēt",
+  "quest.quiet": "nešaut, iet lēnām"
  },
  "ru": {
   "talk.start": "Поговорить: {name}",
@@ -78,6 +82,8 @@
   "fury": "Ярость: ваши пули бьют сильнее",
   "reveal": "Зинаида показывает: спрятавшиеся отмечены",
   "radio": "Рация",
-  "dist": "{n} м"
+  "dist": "{n} м",
+  "quest.knock": "Постучать",
+  "quest.quiet": "не стрелять, идти шагом"
  }
 }

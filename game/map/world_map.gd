@@ -30,6 +30,9 @@ const KINDS: Dictionary[String, Array] = {
 	"shop": ["shop", Color("fff6dc"), Color("2b6b45"), "map.dealer"],
 	"btr": ["btr", Color("fff6dc"), Color("9a3322"), "map.btr"],
 	"car": ["car", Color("f1ecdd"), Color("33403a"), "map.car"],
+	"sos": ["radio", Color("fff6dc"), Color("d02a18"), "map.sos"],
+	"goal": ["check", Color("1a2119"), Color("e8b84a"), "map.goal"],
+	"fog": ["skull", Color("e6ecec"), Color("4a5357"), "map.fog"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
 
@@ -58,7 +61,7 @@ var failed := false
 var ready_to_draw := false          ## the worker has the data
 var me := Vector3.ZERO              ## x, z of the own player and his yaw in y
 var players := PackedVector2Array()
-var marks: Array = []               ## {kind, x, z, yaw}
+var marks: Array = []               ## {kind, x, z}, with `name` when it has one of its own
 var scale_now := 1.0                ## px for a metre
 var hover := {}
 var crowd := PackedVector2Array()
@@ -487,11 +490,11 @@ func _draw() -> void:
 	trim(KEEP)
 
 
-## The icons with their names: vehicles, then shops.
+## The icons with their names: vehicles, calls for help, goals and bad fog, then shops.
 func blips() -> Array[Dictionary]:
 	_icons.clear()
 	for m: Dictionary in marks:
-		_icons.append({"kind": m.kind, "x": m.x, "z": m.z, "name": I18n.text(KINDS[m.kind][3])})
+		_icons.append({"kind": m.kind, "x": m.x, "z": m.z, "name": m.name if m.get("name") else I18n.text(KINDS[m.kind][3])})
 	for p: Dictionary in shops:
 		_icons.append({"kind": "shop", "x": p.x, "z": p.z, "name": I18n.named(p.name) if p.get("name") else I18n.text("map.dealer")})
 	return _icons
@@ -637,8 +640,8 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 	text(on, I18n.text("map.north"), middle + Vector2.from_angle(NORTH) * (side / 2.0 - 9.0 * u), 15.0 * u, Glyphs.CREAM, true, 0, 0, 3.0 * u)
 	var edge := side / 2.0 - 14.0 * u
 	var all := blips()
-	# the nearest shop and the nearest BTR stay on the rim, the others only inside
-	for kind: String in ["car", "btr", "shop"]:
+	# the nearest shop and the nearest BTR stay on the rim, the calls and the goals from any distance, the others only inside
+	for kind: String in ["car", "btr", "shop", "fog", "goal", "sos"]:
 		var near: Array[Array] = []
 		for b in all:
 			if b.kind == kind:
@@ -647,7 +650,7 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 		for i in near.size():
 			var by: Vector2 = (Vector2(near[i][1].x, near[i][1].z) - own) * s
 			var out := by.length() > edge
-			if out and (kind == "car" or i < near.size() - 1 or near[i][0] > 600.0):
+			if out and not kind in ["sos", "goal"] and (kind in ["car", "fog"] or i < near.size() - 1 or near[i][0] > 600.0):
 				continue
 			blip(on, kind, middle + by.limit_length(edge), (7.5 if out else 8.0 if kind == "car" else 10.0) * u)
 	if way:

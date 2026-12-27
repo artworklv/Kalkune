@@ -163,7 +163,7 @@ func test_a_delivery() -> bool:
 	_tell(_quest({"type": "bring", "text": "To Valera", "p": [30, 0, 0], "npc": 2, "carrier": 1, "left": 60}, {"at": 1}))
 	t.equal(_people.things.count(), 0, "he carries it: nothing lies there")
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO), {}, "not here")
-	t.equal(_people.quests.mark(q, 1, _people._player_at, _people._person_at), Vector3(30, 1.4, 0), "the mark stands at the goal")
+	t.equal(_people.quests.mark(q, 1, _people._player_at, _people._person_at, _people._car_at), Vector3(30, 1.4, 0), "the mark stands at the goal")
 	await _frames(2)
 	_world.player.position = Vector3(28, 0, 0)
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.give"), "he hands it over")
@@ -216,6 +216,40 @@ func test_steps() -> bool:
 	t.check(_people.quests.crates.is_empty(), "it is gone")
 	_net.closed.emit("")
 	t.check(_people.persons.is_empty() and _people.quests.list.is_empty() and _people.things.count() == 0, "the end of the game clears all")
+	return true
+
+
+## The steps of the journeys (protocol 17): the story of the place, a door to knock on, a quiet way, people to take along, a car.
+func test_a_journey() -> bool:
+	await _start()
+	_welcome()
+	_world.player.position = Vector3(50, 0, 0)
+	_tell(_quest({"type": "reach", "text": "To the mill", "p": [200, 0, 0], "quiet": 0.4}, {"kind": "silent"}))
+	var q: Quests.Quest = _people.quests.list[7]
+	t.equal(q.story, 0.0, "its first text is no news")
+	_tell(_quest({"type": "knock", "text": "Knock", "p": [50, 0, 0.8], "hold": 3}, {"at": 1, "text": "The door is shut. Somebody breathes behind it."}))
+	t.equal(q.story, Quests.STORY, "what they find there shows for some time")
+	var u: Dictionary = _people.usable(Vector3.ZERO, Vector3.ZERO)
+	t.equal(u.get("text"), I18n.text("quest.knock"), "the door")
+	_use()
+	_world.player.keys[&"use"] = true
+	_people._step_hold(1.6)
+	_people._step_hold(1.6)
+	t.equal(_net.sent[-1], {"t": "use", "q": 7}, "3 s of knocks")
+	_world.player.keys.clear()
+	_tell(_quest({"type": "knock", "text": "The switch", "p": [50, 0, 0.8], "hold": 3}, {"at": 2, "kind": "signal"}))
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.use"), "a switch is no door")
+	_tell(_quest({"type": "board", "text": "Take them along", "p": [60, 0, 0], "folk": [60001, 60002]}, {"at": 3, "kind": "evac"}))
+	t.equal([_people.quests.leads(7), _people.quests.needs_bag(7)], [true, false], "they come along")
+	t.equal(_people.quests.calls(), [{"kind": "sos", "x": 60.0, "z": 0.0, "name": "The parcel"}] as Array[Dictionary], "their mark on the map")
+	_tell(_quest({"type": "away", "text": "Drive", "p": [90, 0, 0], "car": 2}, {"at": 4, "kind": "convoy"}))
+	var car := func(c: int) -> Vector3: return Vector3(20, 0, 0) if c == 2 else Vector3.INF
+	t.equal(_people.quests.mark(q, 1, _people._player_at, _people._person_at, car), Vector3(20, 1.8, 0), "the mark is over the car")
+	_tell(_quest({"type": "find", "text": "The bag", "p": [50, 0, 0], "thing": [50, 0, 1]}, {"at": 5, "kind": "medicine"}))
+	t.check(_people.quests.needs_bag(7), "the wounded wait for the bag")
+	# a voice from the radio has no place in the yard
+	_tell({"t": "say", "npc": 0, "text": "Is anybody there?", "radio": true})
+	_net.closed.emit("")
 	return true
 
 

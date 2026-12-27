@@ -167,6 +167,10 @@ void fragment() {
 	vec4 far = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 0.0, 1.0);
 	vec3 way = normalize((INV_VIEW_MATRIX * vec4(far.xyz / far.w, 0.0)).xyz);
 	vec4 c = city_seen(CAMERA_POSITION_WORLD + way * 1000.0);
+#ifdef WEATHER_INC
+	// the sky behind has the fog of an ambush already
+	c.rgb = mix(c.rgb, env_bank_color.rgb * c.a, env_bank_at(CAMERA_POSITION_WORLD + way * 400.0, CAMERA_POSITION_WORLD));
+#endif
 	ALBEDO = env_srgb(c.rgb);
 	ALPHA = c.a;
 }

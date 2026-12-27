@@ -6,7 +6,8 @@ extends Node3D
 const HEAR := 45.0               ## m: a line in the yard
 const VOTES := [KEY_7, KEY_8, KEY_9]
 const CHOICES := [KEY_1, KEY_2, KEY_3]
-const JOIN := KEY_J
+const BLOW := 0.55               ## s between two blows on a door while the key is down
+const BLOWS := 1.6               ## s: three of them
 
 var persons: Dictionary[int, Person] = {}
 var quests := Quests.new()
@@ -41,6 +42,7 @@ func setup(world: World) -> void:
 	quests.went_on.connect(func(_q: Quests.Quest) -> void:
 		_sound("ui_kill")
 		_hold = 0.0)
+	quests.told.connect(func(_q: Quests.Quest) -> void: _sound("ui_kill"))
 	quests.changed.connect(_on_changed)
 	quests.ended.connect(func(q: Quests.Quest) -> void: _sound("armor_pickup" if q.ok else "dry_fire"))
 	quests.gone.connect(func(q: Quests.Quest) -> void:
@@ -96,9 +98,10 @@ func _rules() -> Object:
 	return weapons.get("local") if weapons else null
 
 
+## They go in while a horde is at them, not at others far away.
 func _hides() -> bool:
 	var zombies := _world.module(&"zombies")
-	return zombies != null and zombies.state.st == "wave"
+	return zombies != null and zombies.state.st == "wave" and zombies.here()
 
 
 func _player_at(id: int) -> Vector3:
@@ -111,6 +114,11 @@ func _player_at(id: int) -> Vector3:
 
 func _person_at(id: int) -> Vector3:
 	return persons[id].position if persons.has(id) else Vector3.INF
+
+
+func _car_at(c: int) -> Vector3:
+	var vehicles := _world.module(&"vehicles")
+	return vehicles.pose(c).origin if vehicles and vehicles.has_vehicle(c) else Vector3.INF
 
 
 # ---------------------------------------------------------------- for the other modules
@@ -132,22 +140,35 @@ func shop_places() -> Array[Dictionary]:
 	return out
 
 
+## The calls for help and the goals of the quests for the maps.
+func map_marks() -> Array[Dictionary]:
+	return quests.calls()
+
+
 func stats() -> Dictionary:
 	return {"persons": persons.values().map(func(p: Person) -> Array: return [p.id, p.name, ZombieBrain.rounded(p.position), p.actor != null]), "quests": quests.list.values().map(func(q: Quests.Quest) -> Dictionary: return q.data),
 		"talk": page.talk, "things": things.count(), "crates": quests.crates.size(), "purse": purse, "shops": shops.list.map(func(s: Shops.Shop) -> Array: return [s.id, s.built, ZombieBrain.rounded(s.counter), s.yaw]),
 		"shop": shop_page.shop.id if shop_page.shop else "", "picked": shop_page.picked}
 
 
-## What key E does here, before the doors: the quests, the crates, the people, the dealers.
+## The quest, the crate or the survivor that the use key is for, as Quests.usable; `with` = the names in its text.
+func _find_use() -> Dictionary:
+	var feet := _world.player.position
+	var u := quests.usable(feet, _me(), _player_at)
+	var folk := _world.module(&"folk")
+	return folk.usable(feet) if u.is_empty() and folk else u
+
+
+## What the use key does here, before the doors: the quests, the crates, the survivors, the people, the dealers.
 func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 	if not _lives() or _net.seated or shop_open():
 		return {}
 	if talking():
 		return {"dist": 0.0, "use": end_talk}
 	var feet := _world.player.position
-	var u := quests.usable(feet, _me(), _player_at)
+	var u := _find_use()
 	if u:
-		var text := I18n.text(u.text)
+		var text := I18n.text(u.text, u.get("with", {}))
 		if _hold_for == u.key and _hold > 0.0:
 			text += " %d%%" % roundi(100.0 * _hold / u.hold)
 		return {"dist": 0.0, "parts": [text], "text": text, "use": _press.bind(u)}
@@ -166,7 +187,13 @@ func _press(u: Dictionary) -> void:
 		_hold = 0.0
 		_hold_for = u.key
 	else:
-		_net.send(u.event)
+		_do(u)
+
+
+func _do(u: Dictionary) -> void:
+	_net.send(u.event)
+	if u.has("sound"):
+		_sound(u.sound)
 
 
 # ---------------------------------------------------------------- the talk
@@ -259,7 +286,7 @@ func _input(event: InputEvent) -> void:
 		poll.voted = v
 		page.draw_vote(poll)
 		get_viewport().set_input_as_handled()
-	elif key == JOIN:
+	elif event.is_action(&"take_part"):
 		var event_quest := quests.open_event()
 		if event_quest:
 			_net.send({"t": "qjoin", "id": event_quest.id})
@@ -408,9 +435,12 @@ func _on_event(ev: Dictionary) -> void:
 		"say":
 			var p: Person = persons.get(int(ev.npc)) if ev.get("npc") != null else null
 			var radio: bool = ev.get("radio", false)
+			var folk := _world.module(&"folk")
+			var survivor: String = folk.name_of(int(ev.f)) if folk and ev.get("f") != null else ""
+			var audio := _world.module(&"audio")
 			if radio or p == null or p.position.distance_to(_view.eye) < HEAR:
-				page.show_line(p.name if p else I18n.text("radio"), str(ev.text), radio)
-				_sound("light_click" if radio else "cloth", null if radio or p == null else p.position)
+				page.show_line(survivor if survivor else p.name if p else I18n.text("radio"), str(ev.text), radio)
+				_sound("cloth" if not radio else "call_radio" if audio and audio.has("call_radio") else "light_click", null if radio or p == null else p.position)
 		"news":
 			if ev.get("items"):
 				page.show_news(str(ev.title), ev.items)
@@ -481,20 +511,24 @@ func _process(delta: float) -> void:
 	page.step(delta, not shop_open() and (menu == null or menu.open_page == ""))
 
 
-## Key E held at a hidden thing or a bomb.
+## The use key held at a hidden thing, a bomb, a door or a wounded survivor.
 func _step_hold(delta: float) -> void:
 	if _hold_for.is_empty():
 		return
-	var u := quests.usable(_world.player.position, _me(), _player_at) if _lives() else {}
+	var u := _find_use() if _lives() else {}
 	if u.get("key", "") != _hold_for or not (Input.is_action_pressed("use") or _world.player.keys.get(&"use", false)):
 		_hold = 0.0
 		_hold_for = ""
 		return
+	if u.has("knock") and _hold < BLOWS and floori(_hold / BLOW) != floori((_hold + delta) / BLOW):
+		var audio := _world.module(&"audio")
+		if audio:
+			audio.play("hit_wood", u.knock, 1.4)
 	_hold += delta
 	if _hold >= u.hold:
 		_hold = 0.0
 		_hold_for = ""
-		_net.send(u.event)
+		_do(u)
 
 
 func _marks() -> Array[Array]:
@@ -502,11 +536,15 @@ func _marks() -> Array[Array]:
 	if not _lives():
 		return out
 	for id in quests.list:
-		var at := quests.mark(quests.list[id], _me(), _player_at, _person_at)
+		var at := quests.mark(quests.list[id], _me(), _player_at, _person_at, _car_at)
 		if at.is_finite():
 			out.append([at, PeopleUi.BRASS])
 	var zombies := _world.module(&"zombies")
 	if _reveal > 0.0 and zombies:
 		for at: Vector3 in zombies.lurkers():
+			out.append([at + Vector3(0, 0.9, 0), Color("d8492e")])
+	var folk := _world.module(&"folk")
+	if folk:
+		for at: Vector3 in folk.wounded():
 			out.append([at + Vector3(0, 0.9, 0), Color("d8492e")])
 	return out

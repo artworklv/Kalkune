@@ -14,6 +14,10 @@ var hp: float
 var most: float
 var lost := 0
 var own: int                         ## the player whose page moves it
+var target := 0                      ## the survivor that it hunts (module `folk`), 0 = the players
+var name := ""                       ## who it was
+var tag: Label3D
+var deep := false                    ## it sleeps, and only the server wakes it
 var how: int
 var mode := ZombieKinds.Mode.WALK
 var shown := -1                      ## the mode whose clips run
@@ -27,6 +31,8 @@ var rage := false
 var time := 0.0                      ## s of the present mode
 var wait := 0.0                      ## s that no step used yet
 var fall := 0.0
+var landed := false                  ## it stood on the ground of this page once
+var land_at := 0.0                   ## the next look for that ground
 var cooldown := 0.0
 var special := 0.0
 var attack := {}                     ## {clip, a, hit, dur, t, done, then}
@@ -65,8 +71,11 @@ func _init(e: Dictionary) -> void:
 	most = e.max
 	lost = int(e.get("lost", 0))
 	own = int(e.own)
+	target = int(e.get("tgt", 0))
+	name = str(e.get("name", ""))
+	deep = e.get("deep", false)
 	how = int(e.how)
-	mode = [ZombieKinds.Mode.WALK, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.HIDDEN][how]
+	mode = [ZombieKinds.Mode.WALK, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.HIDDEN][how]
 	if mode == ZombieKinds.Mode.WALK and crawls():
 		mode = ZombieKinds.Mode.CRAWL
 	walk = kind.walk.pick_random()

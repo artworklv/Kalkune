@@ -8,6 +8,8 @@ global uniform vec3 env_zenith;
 global uniform vec3 env_horizon;
 global uniform vec3 env_ground;
 global uniform vec4 env_sky;              // cover, night, dusk, the time of the clouds
+global uniform vec3 env_bank_eye;         // the eye of the player: POSITION would draw the mirror again with each step
+#include "res://world/bank.gdshaderinc"
 const float BOOST = 8.0;                  // environment.gd BOOST
 uniform float renew = 0.0;                // a new value draws the mirror of the sky again
 
@@ -52,5 +54,6 @@ void sky() {
 		col += vec3(1.0, 0.86, 0.66) * (pow(s, 6.0) * 0.18 + pow(s, 64.0) * 0.35 + pow(s, 900.0) * 1.5 * thin) * thin * (1.0 - night);
 	}
 	if (AT_CUBEMAP_PASS) col /= BOOST;      // the renderer multiplies the mirror by the exposure too
+	else col = mix(col, env_bank_color.rgb, env_bank_at(env_bank_eye + d * 400.0, env_bank_eye));
 	COLOR = encode(col + renew * 1e-9);
 }

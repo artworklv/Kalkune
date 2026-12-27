@@ -1,0 +1,239 @@
+extends RefCounted
+## The survivors: they stand on the ground of this page, shoot, fall, are lifted, follow, die; the signal rockets; a call for
+## help, an ambush and a journey as the server of protocol 17 sent them (tests/data/proto17.json).
+
+const FRAME := 1.0 / 60.0
+
+class Net extends Node:
+	signal event(ev: Dictionary)
+	signal snapshot(data: PackedByteArray)
+	signal closed(reason: String)
+	signal mode_changed(mode: String, problem: String)
+	var my_id := 1
+	var mode := "play"
+	var alive := true
+	var seated := false
+	var welcome := {}
+	var player_name := "me"
+	var look := 0
+	var weapon := 255
+	var kit := {}
+	var lean := false
+	var time := INF
+	var sent: Array[Dictionary] = []
+
+	func send(ev: Dictionary) -> void:
+		sent.append(ev)
+
+class Zombies extends Node:
+	var state := {"st": "idle"}
+	var all: Dictionary[int, Zombie] = {}
+
+	func here() -> bool:
+		return true
+
+class Audio extends Node:
+	var played: Array[String] = []
+	var shots: Array[int] = []
+
+	func has(_name: String) -> bool:
+		return true
+
+	func play(sound: String, _at: Variant = null, _volume := 1.0, _delay := 0.0, _more: Variant = null, _rate := 1.0) -> void:
+		played.append(sound)
+
+	func shot(w: int, _at: Variant = null) -> void:
+		shots.append(w)
+
+	func impact(_kind: String, _at: Variant = null) -> void:
+		pass
+
+	func load_siege() -> void:
+		pass
+
+class Hud extends Node:
+	var notes: Array = []
+
+	func note(parts: Array) -> void:
+		notes.append(parts)
+
+var t: Object
+var _world: World
+var _net: Net
+var _audio: Audio
+var _hud: Hud
+var _folk: Node
+var _people: Node
+var _zombies: Zombies
+
+
+func _start() -> void:
+	if _world:
+		return
+	var tree: SceneTree = t
+	_world = World.new()
+	tree.root.add_child(_world)
+	_world.site = Site.new()
+	_world.add_child(_world.site)
+	var player := Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	player.add_child(camera)
+	_world.add_child(player)
+	_world.player = player
+	camera.make_current()
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(300, 1, 300)
+	shape.position.y = -0.5
+	ground.add_child(shape)
+	_world.add_child(ground)
+	_net = Net.new()
+	_audio = Audio.new()
+	_hud = Hud.new()
+	_zombies = Zombies.new()
+	for row: Array in [[&"net", _net], [&"audio", _audio], [&"hud", _hud], [&"zombies", _zombies]]:
+		_world.modules[row[0]] = row[1]
+		_world.add_child(row[1])
+	var players: Node = load("res://players/players.gd").new()
+	_folk = load("res://folk/folk.gd").new()
+	_people = load("res://people/people.gd").new()
+	for row: Array in [[&"players", players], [&"folk", _folk], [&"people", _people]]:
+		_world.modules[row[0]] = row[1]
+		_world.add_child(row[1])
+		await row[1].setup(_world)
+	_folk.set_process(false)
+	_people.set_process(false)
+	await tree.physics_frame
+	await tree.physics_frame
+
+
+func _tell(ev: Dictionary) -> void:
+	_net.event.emit(JSON.parse_string(JSON.stringify(ev)))
+
+
+func _run(seconds: float) -> void:
+	for i in int(seconds / FRAME):
+		_folk._process(FRAME)
+
+
+func _one(more := {}) -> Dictionary:
+	return {"id": 60001, "name": "Ruta", "look": 8, "w": 9, "p": [4, 2.5, -3], "yaw": 1.0, "hp": 90, "max": 90, "st": "shoot", "quest": 7}.merged(more, true)
+
+
+func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
+	await _start()
+	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one()]})
+	_run(0.2)
+	var n: Survivor = _folk.all[60001]
+	t.check(n.actor != null, "he has a body near the player")
+	t.check(absf(n.position.y) < 0.01, "the server had 2.5 m, the ground of this page is at 0: %.2f" % n.position.y)
+	t.equal([_folk.name_of(60001), _folk.prey(60001).folk, _folk.prey(60001).eye], ["Ruta", true, 1.3], "the zombies find him")
+	t.equal(_folk.usable(n.position), {}, "nothing to do while he shoots")
+	var z := Zombie.new({"id": 5, "k": 0, "v": 0, "p": [4, 0, -12], "yaw": 0, "hp": 100, "max": 100, "lost": 0, "how": 0, "own": 1})
+	_zombies.all[5] = z
+	z.draw = Vector3(4, 0, -12)
+	_tell({"t": "fshot", "f": 60001, "z": 5, "hit": 2})
+	t.equal(_audio.shots, [9] as Array[int], "his gun is heard")
+	t.equal(_folk._tracers.size(), 1, "and seen")
+	_run(1.0)
+	t.equal(_folk._tracers.size(), 0, "for a moment")
+	t.check(absf(n._yaw) < 0.1, "he looks at the zombie: %.2f" % n._yaw)
+	_tell({"t": "fhurt", "f": 60001, "hp": 30})
+	t.equal(n.hp, 30.0, "a hit")
+	# down: a held key lifts him
+	_audio.played.clear()
+	_tell({"t": "folk", "list": [_one({"st": "down", "hp": 0, "left": 60})]})
+	t.check(_audio.played.has("call_pain_f") or _audio.played.has("call_pain_m"), "he screams: %s" % [_audio.played])
+	t.equal(_hud.notes.size(), 1, "the line in the feed")
+	t.equal([_folk.wounded().size(), _folk.prey(60001).eye], [1, 0.3], "the mark over him; the dead see him low")
+	var u: Dictionary = _folk.usable(n.position + Vector3(1, 0, 0))
+	t.equal([u.get("text"), u.get("hold"), u.get("event")], ["call.lift", 4.0, {"t": "lift", "f": 60001}], "the key holds 4 s")
+	t.equal(_folk.usable(n.position + Vector3(4, 0, 0)), {}, "too far")
+	# up again, he walks after a player
+	_tell({"t": "folk", "list": [_one({"st": "follow", "hp": 45, "lead": 1})]})
+	_tell({"t": "fmove", "f": [[60001, 8, 2.5, -3, 0]]})
+	_run(1.5)
+	t.check(absf(n.position.x - 8.0) < 0.05 and absf(n.position.y) < 0.01, "he follows on the ground: %s" % n.position)
+	_tell({"t": "fgone", "f": 60001, "why": "dead"})
+	t.equal([n.state, _folk.prey(60001)], ["dead", null], "the dead leave him")
+	_run(10.0)
+	t.check(_folk.all.has(60001), "his body lies")
+	_run(16.0)
+	t.check(not _folk.all.has(60001), "25 s")
+	return true
+
+
+func test_who_is_far_has_no_body() -> bool:
+	await _start()
+	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one({"p": [900, 3, 0]})]})
+	_run(0.1)
+	var n: Survivor = _folk.all[60001]
+	t.equal([n.actor, n.position], [null, Vector3(900, 3, 0)], "he is where the server has him")
+	_audio.played.clear()
+	_folk._far_in = 0.0
+	_run(0.1)
+	t.equal(_audio.played, ["call_fight_far"] as Array[String], "his fight is heard")
+	_tell({"t": "fgone", "f": 60001, "why": "gone"})
+	t.equal(_folk.all.size(), 0, "gone")
+	return true
+
+
+func test_a_helper_and_a_signal_rocket() -> bool:
+	await _start()
+	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one({"st": "stand", "quest": null, "p": [1, 0, 0]})]})
+	_run(0.1)
+	t.equal(_folk.usable(Vector3.ZERO).get("event"), {"t": "greet", "f": 60001}, "a word with one who helps at the house")
+	_audio.played.clear()
+	_tell({"t": "flare", "p": [100, 0, 0]})
+	t.equal(_audio.played, ["call_flare"] as Array[String], "the pop")
+	_run(2.7)
+	var f = _folk._flares[0]
+	t.check(f.node.position.y > 68.0, "70 m up: %.1f" % f.node.position.y)
+	_run(5.0)
+	t.check(f.node.position.y < 55.0 and f.node.position.y > 40.0, "it comes down slowly: %.1f" % f.node.position.y)
+	_run(6.0)
+	t.equal(_folk._flares.size(), 0, "13 s")
+	return true
+
+
+## All events of three scenes of a real server, in their order: no error, and at each moment the page has the survivors of the server.
+func test_recorded_scenes_of_the_server() -> bool:
+	await _start()
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/proto17.json"))
+	for scene: String in data:
+		var there: Dictionary[int, bool] = {}
+		var seen: Dictionary[String, bool] = {}
+		var wrong := 0
+		var last := {}
+		for ev: Dictionary in data[scene]:
+			seen[ev.t] = true
+			_net.event.emit(ev)
+			match ev.t:
+				"welcome":
+					there.clear()
+				"folk":
+					for e: Dictionary in ev.list:
+						there[int(e.id)] = true
+				"fgone":
+					there.erase(int(ev.f))
+				"quest":
+					last = ev.q
+			_folk._process(FRAME)
+			_people._process(FRAME)
+			for id in there:
+				if not _folk.all.has(id):
+					wrong += 1
+			for id: int in _folk.all:
+				if not there.has(id) and _folk.all[id].state != "dead":
+					wrong += 1
+		t.equal(wrong, 0, "%s: the survivors of the server" % scene)
+		if last:
+			t.check(_people.quests.list.has(int(last.id)) or _people.quests.list.is_empty(), "%s: the quest" % scene)
+		if scene == "call":
+			for kind: String in ["welcome", "quest", "folk", "say", "ztgt", "fshot", "fhurt", "fgone", "qend"]:
+				t.check(seen.has(kind), "the call has %s" % kind)
+	_folk.clear()
+	_world.free()
+	return true

@@ -5,6 +5,7 @@
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tint = vec3(1.0);            // linear
 uniform float rough = 1.0;
 uniform float metal = 0.0;
 uniform float normal_scale = 1.0;
@@ -37,7 +38,7 @@ void fragment() {
 	texel.rgb = mix(texel.rgb, wound.rgb / max(wound.a, 0.004), wound.a);
 	roughness = mix(roughness, 0.3, wound.a * 0.8);
 #endif
-	vec3 color = env_linear(texel.rgb), face = normalize(game_normal), bump = vec3(0.0);
+	vec3 color = env_linear(texel.rgb) * tint, face = normalize(game_normal), bump = vec3(0.0);
 #ifndef ARMS
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
 #endif
