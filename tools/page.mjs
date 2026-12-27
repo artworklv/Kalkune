@@ -26,8 +26,9 @@ export function serve(root, { tiles, port = 0, headers = {} } = {}) {
   });
 }
 
-/** `ratio` = the real pixels of a point of the page (a Retina display has 2); `before` = a script that runs before those of the page. */
-export async function open(url, { profile, size = [1280, 720], ratio = 1, before = '', binary = '/usr/sbin/chromium', flags = [], env = {}, network = false }) {
+/** `ratio` = the real pixels of a point of the page (a Retina display has 2); `before` = a script that runs before those of the page;
+ *  `expected` = a pattern of the faults that the run makes itself. */
+export async function open(url, { profile, size = [1280, 720], ratio = 1, before = '', binary = '/usr/sbin/chromium', flags = [], env = {}, network = false, expected = null }) {
   const child = spawn(binary, [...FLAGS, ...flags, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
   const at = await new Promise((ok, fail) => {
     let text = '';
@@ -38,7 +39,16 @@ export async function open(url, { profile, size = [1280, 720], ratio = 1, before
   const ws = new WebSocket(tab.webSocketDebuggerUrl), waiting = new Map(), log = [], net = new Map(), sockets = [];
   await new Promise((ok) => { ws.onopen = ok; });
   let last = 0;
-  const page = {};      // `onFrame` of it gets each picture of Page.startScreencast
+  // a fault of the game makes each run red, also one that looks at something else. Only a build with `tools/build.sh --debug` tells the
+  // faults of scripts: in a release build a wrong key of a table is an empty value without a word.
+  const say = (kind, text) => {
+    log.push([kind, text]);
+    if (!/^(USER )?(SCRIPT )?ERROR: /.test(text) || expected?.test(text)) return;
+    page.faults.push(text);
+    if (page.faults.length <= 10) console.error(`page: ${text.slice(0, 600)}`);
+    process.exitCode = 1;
+  };
+  const page = { faults: [] };      // `onFrame` of it gets each picture of Page.startScreencast
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data), from = m.params, id = `${m.sessionId} ${from?.requestId}`;
     if (m.method === 'Target.attachedToTarget') watch(from.sessionId);
@@ -49,7 +59,7 @@ export async function open(url, { profile, size = [1280, 720], ratio = 1, before
     if (one && m.method === 'Network.requestServedFromCache') one.cached = true;
     if (one && /^Network.loading(Finished|Failed)$/.test(m.method)) { one.end = from.timestamp; one.bytes = from.encodedDataLength ?? 0; }
     if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); }
-    if (m.method === 'Runtime.consoleAPICalled') log.push([m.params.type, m.params.args.map((a) => a.value ?? a.description).join(' ')]);
+    if (m.method === 'Runtime.consoleAPICalled') say(m.params.type, m.params.args.map((a) => a.value ?? a.description).join(' '));
     if (m.method === 'Runtime.exceptionThrown') log.push(['exception', m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text]);
     if (m.method === 'Page.screencastFrame') page.onFrame?.(m.params);
     if (m.method === 'Log.entryAdded') log.push([m.params.entry.level, `${m.params.entry.text} ${m.params.entry.url ?? ''}`]);

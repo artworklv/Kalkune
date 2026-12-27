@@ -80,6 +80,10 @@ func test_a_panel_opens_and_its_meter_takes_the_power_of_a_flat() -> bool:
 	t.equal(lamp.lit, false, "the flat is dark")
 	_l.use_meter(with_flat.i)
 	t.equal(lamp.lit, true, "and has power again")
+	with_flat.broken = true
+	found = await _use(with_flat.pos, p.normal)
+	t.equal([found.dead, found.parts[0]], [true, {"icon": "panel", "cls": "bad ban"}], "a broken meter has no key")
+	with_flat.broken = false
 	return true
 
 
