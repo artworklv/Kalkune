@@ -36,11 +36,13 @@ var _next := {}
 var _blast := Vector3.INF
 var _blast_t := -INF
 var _fallen: Array[Actor] = []
+var _fov := 72.0
 var _shadows := true
 
 
 func setup(world: World) -> void:
 	_world = world
+	_fov = world.player.camera.fov
 	set_process(false)
 	var began := Time.get_ticks_msec()
 	await bodies.load_all(get_tree())
@@ -217,9 +219,9 @@ func struck(id: int, part: String, at: Vector3, way: Vector3, w: int) -> void:
 	var vest: bool = mark.kind == "vest"
 	if fx:
 		if vest:
-			fx.impact(mark.position, -way, "metal", w)
+			fx.armor_hit(mark.position, -way, way)
 		else:
-			fx.blood(mark.position, way)
+			fx.blood(mark.position, way, Arsenal.blood(w))
 	if audio:
 		audio.impact("armor" if vest else "flesh", mark.position)
 	p.actor.hit_react(part, way, w)
@@ -241,6 +243,8 @@ func reloading(empty: bool, _seconds: float) -> void:
 func planted(id: int) -> void:
 	if list.has(id) and list[id].actor:
 		list[id].actor.plant()
+	elif _shadow:
+		_shadow.plant()
 
 
 ## The own player does something with the body (Actor.ACTS): his shadow does it, and the others see it.
@@ -393,7 +397,7 @@ func _on_event(ev: Dictionary) -> void:
 			var hud := _world.module(&"hud")
 			if int(ev.get("h", 0)) == 0 and hud:
 				hud.feed([name_of(int(ev.get("by", 0))), &"reload", &"house"])
-				hud.note([&"reload", &"house"])
+				hud.note([&"reload", &"house"], I18n.text("hud.restored"))
 		"knock":
 			_world.player.velocity += Vector3(ev.v[0], ev.v[1], ev.v[2])
 		"cboom":
@@ -592,7 +596,7 @@ func _start_flight(by: int, w: int) -> void:
 	_flight_t = 0.0
 	_flight_camera = Camera3D.new()
 	_flight_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_flight_camera.fov = player.camera.fov
+	_flight_camera.fov = _fov            # not the one of the sights
 	_flight_camera.near = player.camera.near
 	_flight_camera.far = player.camera.far
 	add_child(_flight_camera)

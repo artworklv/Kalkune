@@ -371,6 +371,9 @@ func test_bullets_wear_a_fence_and_a_tree_without_a_server() -> bool:
 	await _start()
 	_take(1)
 	var rules := LocalRules.new(_world)
+	rules.begin(true)
+	rules.send({"t": "buy", "i": "rgd5"})
+	t.equal([rules.purse.money, rules.purse.gren], [1000 - int(Shops.item("rgd5").price), [1, 2, 1]], "a visitor pays for a grenade")
 	rules.spawn(Arsenal.default_kit())
 	var seen: Array[Dictionary] = []
 	rules.event.connect(func(ev: Dictionary) -> void: if ev.t in ["tfell", "trees"]: seen.append(ev))
@@ -380,6 +383,46 @@ func test_bullets_wear_a_fence_and_a_tree_without_a_server() -> bool:
 		rules.send({"t": "land", "s": i, "p": [0, 1, 5], "hit": null, "th": [[77, 80.0]], "tr": [[99, 100.0, 12]]})
 	t.equal(seen.filter(func(ev: Dictionary) -> bool: return ev.t == "tfell").map(func(ev: Dictionary) -> Array: return ev.f), [[77, 16]], "the fence falls at the 5th bullet, once")
 	t.equal(seen.filter(func(ev: Dictionary) -> bool: return ev.t == "trees").map(func(ev: Dictionary) -> int: return ev.f[1]), [3, 6, 9, 12, 15, 58], "the tree leans more and falls")
+	return true
+
+
+func test_alone_the_page_does_the_work_of_the_server() -> bool:
+	await _start()
+	await (t as SceneTree).physics_frame
+	var rules := LocalRules.new(_world)
+	var seen: Array[Dictionary] = []
+	rules.event.connect(func(ev: Dictionary) -> void: seen.append(ev))
+	rules.begin(true)
+	rules.spawn(Arsenal.default_kit())
+	t.equal([rules.items.size(), rules._flat_of.values().size()], [10, 10], "vests at the start")
+	var flats := {}
+	for id in rules._flat_of:
+		flats[rules._flat_of[id]] = true
+		var p := rules.items[id]
+		var room: bool = _world.meta.levels.values().any(func(l: Dictionary) -> bool: return absf(l.z - p.y) < 0.01 and l.rooms.any(func(r: Dictionary) -> bool:
+			return r.get("apt") == rules._flat_of[id] and r.X0 < p.x and p.x < r.X1 and r.Y0 < p.z and p.z < r.Y1))
+		t.check(room, "a vest in a room of its flat")
+	t.equal(flats.size(), 10, "each in another flat")
+	var places := {}
+	for i in 12:
+		var at := rules.yard_place()
+		places[at.p] = true
+		t.check(at.p[1] < 0.6 and at.p[1] > -2.5 and not (at.p[0] > -2.0 and at.p[0] < 66.0 and at.p[2] > -3.0 and at.p[2] < 12.0), "on the ground beside the house: %s" % [at.p])
+	t.check(places.size() > 6, "another place each time")
+	seen.clear()
+	rules.send({"t": "smash", "g": [5]})
+	rules.send({"t": "tbreak", "g": [2048], "l": [2049]})
+	rules.now += 301.0
+	rules._weather_at = INF
+	rules.tick(0.0)
+	t.equal(seen, [{"t": "mend", "i": [5]}, {"t": "tmend", "g": [2048], "l": [2049]}] as Array[Dictionary], "all is whole after 5 minutes")
+	rules.armor = 100
+	_world.player.air = 0.0
+	rules.tick(0.0)
+	t.equal([rules.hp, rules.armor], [80, 100], "no air: the vest does not help")
+	rules.tick(0.5)
+	t.equal(rules.hp, 80, "once in a second")
+	_world.player.air = Player.AIR
 	return true
 
 

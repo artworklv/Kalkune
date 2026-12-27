@@ -114,7 +114,7 @@ void fragment() {
 	if (book < 0.0) {        // a disc of light: a hot centre, a soft edge
 		float r = length(at - 0.5) * 2.0;
 		float k = color.a * exp(-7.0 * r * r) * (1.0 - smoothstep(0.6, 1.0, r));
-		light = to_srgb(color.rgb * k);
+		light = to_srgb_step(color.rgb * k);
 		a = 0.0;
 	} else {
 		vec3 s = read_book(frames, mixed);
@@ -148,7 +148,7 @@ void fragment() {
 	}
 #ifdef ADD
 	float a = texel.a * color.a * clamp(room / 0.05, 0.0, 1.0);
-	ALBEDO = to_srgb(texel.rgb * color.rgb * a) * (1.0 - bank);
+	ALBEDO = to_srgb_step(texel.rgb * color.rgb * a) * (1.0 - bank);
 	ALPHA = 1.0;
 #else
 	ALBEDO = to_srgb(mix(texel.rgb * color.rgb * 0.6 * ambient, env_bank_color.rgb, bank));

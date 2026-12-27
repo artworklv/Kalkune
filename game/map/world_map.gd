@@ -539,7 +539,7 @@ func _draw_top() -> void:
 	if way:
 		var at := to_px(way.x, way.z)
 		var step := (at - own).normalized() * 11.0
-		for i in mini(400, floori(own.distance_to(at) / 11.0)):
+		for i in floori(minf(own.distance_to(at), size.length() * 1.5) / 11.0):
 			on.draw_circle(own + step * i, 3.0, Color(10 / 255.0, 14 / 255.0, 10 / 255.0, 0.55))
 			on.draw_circle(own + step * i, 1.8, Glyphs.BRASS)
 		pin(on, at, 11.0)

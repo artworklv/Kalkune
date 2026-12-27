@@ -1,10 +1,11 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 // The halos round the lit lamps in fog and rain at night, and the red light of the mast: COLOR = the light.
+uniform float level = 1.0;                 // the red light comes up slowly
 varying vec3 light;
 void vertex() {
 	vec4 v = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
-	light = COLOR.rgb * (COLOR.a > 0.5 ? smoothstep(0.6, 2.0, -v.z) : 1.0);
+	light = level * COLOR.rgb * (COLOR.a > 0.5 ? smoothstep(0.6, 2.0, -v.z) : 1.0);
 	v.xy += VERTEX.xy * length(MODEL_MATRIX[0].xyz);
 	POSITION = PROJECTION_MATRIX * v;
 }

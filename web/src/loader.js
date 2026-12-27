@@ -114,6 +114,17 @@ window.kalkune = {
   },
   /** JSON of ['how url' or 'tile name', …]: the files of the start, in the order in which the game needs them. */
   begin(list) { early.begin(JSON.parse(list)); },
+  /** The words of a note, a title or a person for a screen reader: the canvas has none. */
+  say(text) {
+    let box = document.getElementById('said');
+    if (!box) {
+      box = Object.assign(document.createElement('div'), { id: 'said' });
+      box.setAttribute('role', 'status');
+      box.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+      document.body.append(box);
+    }
+    box.textContent = text;
+  },
   /** The first picture is there. */
   started() { started = true; },
   /** A file that the game cannot start without did not come. */
