@@ -82,6 +82,9 @@ vec4 texel_at(vec2 uv) {
 	return texels ? NEAR_TEXELS(albedo_map, uv) : texture(albedo_map, uv);
 }
 
+varying vec3 lit_face;      // the normal without the relief, for light()
+#define LIT_FACE lit_face
+
 void fragment() {
 	float soot = 1.0, cover = 0.0;
 	if (role != PROP && role != LOOSE && role != SHARDS && holed(hole_at, hole_normal, hole_cell, role == FALLEN, soot, cover)) discard;
@@ -105,6 +108,7 @@ void fragment() {
 		face = normalize(mix(face, vec3(0.0, sign(face.y), 0.0), step(0.5, abs(face.y)) * smoothstep(0.02, 0.06, wide)));
 		n = mat3(VIEW_MATRIX) * face;      // also from below: in the step of 4 cm between two roofs the dark side of a sheet was a row of black dashes
 	}
+	lit_face = n;
 	if (relief_on) n = env_relief(n, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
 	if (bump != vec3(0.0)) n = normalize(n + mat3(VIEW_MATRIX) * bump);
 	NORMAL = n;
