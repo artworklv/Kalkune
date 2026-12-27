@@ -117,7 +117,11 @@ func _site_file() -> PackedByteArray:
 func _process(_delta: float) -> void:
 	if world == null or world.site == null or not player.active:
 		return
-	_aim()
+	if player.can_act():
+		_aim()
+	else:
+		_aimed = -1
+		_other = {}
 
 
 ## What the use key uses: the nearest of a door and of the things that the modules find on the view (`usable`).
@@ -153,7 +157,7 @@ func _aim() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and world.module(&"menu") == null:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif player.active and event.is_action_pressed("use"):
+	elif player.can_act() and event.is_action_pressed("use"):
 		var eye := player.camera.global_position
 		if _aimed >= 0:
 			world.site.use(_aimed, eye)

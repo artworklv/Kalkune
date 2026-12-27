@@ -195,9 +195,15 @@ func get_up() -> bool:
 	return false
 
 
+## He can use doors and things: not a spectator, not a dead player.
+func can_act() -> bool:
+	var net := world.module(&"net") if world else null
+	return active and not flies and (net == null or net.mode != "play" or net.alive)
+
+
 ## The door in front of the eye, or −1.
 func aimed_door() -> int:
-	if flies or not active or seat:
+	if seat or not can_act():
 		return -1
 	var eye := camera.global_position
 	var q := PhysicsRayQueryParameters3D.create(eye, eye - camera.global_basis.z * REACH, Site.LAYER_WORLD | Site.LAYER_DOORS)
