@@ -1,17 +1,19 @@
 class_name Quests
 extends RefCounted
-## The quests of the server (quests.js): their present step, its thing, the crates, what key E does. The server writes the texts,
+## The quests of the server (quests.js): their present step, its thing, the crates, what the use key does. The server writes the texts,
 ## checks each step and gives the rewards.
 
 const TALK := 3.2                ## m
 const USE := 2.2
 const END := 6.0                 ## s that the end of a quest stays on the screen
+const STORY := 14.0              ## s that the story of a journey stays on its card
 
 class Quest:
 	var id: int
 	var data := {}               ## {id, kind, title, text, by, all, mine, step, at, n, reward}
 	var step: Dictionary: get = _get_step
 	var left := NAN              ## s of the step
+	var story := 0.0             ## s that its story still shows: the truth of a journey was found
 	var over := 0.0              ## s that its end still shows; > 0 = ended
 	var ok := false
 	var end_text := ""
@@ -32,6 +34,7 @@ class Quest:
 
 signal came(quest: Quest)                      ## a new one
 signal went_on(quest: Quest)                   ## its next step
+signal told(quest: Quest)                      ## its story goes on
 signal changed(quest: Quest)
 signal ended(quest: Quest)
 signal gone(quest: Quest)
@@ -64,12 +67,17 @@ func take(data: Dictionary) -> void:
 	var next: bool = not fresh and q.data.get("at") != data.get("at")
 	if next:
 		q.voted = -1
+	var truth: bool = not fresh and q.data.get("text") != data.get("text")
+	if truth:
+		q.story = STORY
 	q.data = data
 	q.left = data.step.left if data.step.get("left") != null else NAN
 	if fresh:
 		came.emit(q)
 	elif next:
 		went_on.emit(q)
+	if truth:
+		told.emit(q)
 	changed.emit(q)
 
 
@@ -93,7 +101,12 @@ func step(delta: float) -> void:
 			if q.over <= 0.0:
 				list.erase(id)
 				gone.emit(q)
-		elif not is_nan(q.left):
+			continue
+		if q.story > 0.0:
+			q.story -= delta
+			if q.story <= 0.0:
+				changed.emit(q)
+		if not is_nan(q.left):
 			var was := ceili(q.left)
 			q.left = maxf(0.0, q.left - delta)
 			if ceili(q.left) != was:
@@ -122,8 +135,28 @@ static func _near(p: Vector3, feet: Vector3, r: float) -> bool:
 	return p.is_finite() and Vector2(p.x - feet.x, p.z - feet.z).length() < r and absf(p.y - feet.y) < 1.8
 
 
-## What key E does for a quest or a crate at `feet`: {key, text (key of a text), hold (s), event (for the server)} or {}. `me` = the own
-## number; `player_at(id) -> Vector3` = the feet of another player.
+## Quest `id` is at the step that takes its people along.
+func leads(id: int) -> bool:
+	return list.has(id) and list[id].step.get("type") in ["lead", "board"]
+
+
+## The wounded of quest `id` need the bag, not only a bandage.
+func needs_bag(id: int) -> bool:
+	return list.has(id) and list[id].data.get("kind") == "medicine"
+
+
+## The points for the maps: {kind, x, z, name}; "sos" = people wait there.
+func calls() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id in list:
+		var q := list[id]
+		if q.over == 0.0 and q.step.get("p") and (q.data.get("mine", false) or q.data.get("all", false)):
+			out.append({"kind": "sos" if q.step.get("folk") else "goal", "x": q.step.p[0], "z": q.step.p[2], "name": str(q.data.title)})
+	return out
+
+
+## What the use key does for a quest or a crate at `feet`: {key, text (key of a text), hold (s), event (for the server)} or {}, with `knock` = the
+## door on which he knocks. `me` = the own number; `player_at(id) -> Vector3` = the feet of another player.
 func usable(feet: Vector3, me: int, player_at: Callable) -> Dictionary:
 	for id in list:
 		var q := list[id]
@@ -137,6 +170,11 @@ func usable(feet: Vector3, me: int, player_at: Callable) -> Dictionary:
 			"find":
 				if _near(point(s.get("thing")), feet, USE):
 					return out.merged({"text": "quest.find", "hold": s.get("hold", 1.0)}, true)
+			"knock":
+				if _near(at, feet, USE):
+					var switch: bool = q.data.get("kind") == "signal"
+					out.merge({"key": "q%dk" % id, "text": "quest.use" if switch else "quest.knock", "hold": s.get("hold", 3.0)}, true)
+					return out if switch else out.merged({"knock": at})
 			"defuse":
 				if _near(at, feet, USE):
 					return out.merged({"text": "quest.defuse", "hold": s.get("hold", 3.0)}, true)
@@ -153,12 +191,17 @@ func usable(feet: Vector3, me: int, player_at: Callable) -> Dictionary:
 	return {}
 
 
-## Where the mark of a quest stands, INF = none. `person_at(id) -> Vector3` = the feet of a person of the yard.
-func mark(q: Quest, me: int, player_at: Callable, person_at: Callable) -> Vector3:
+## Where the mark of a quest stands, INF = none. `person_at(id) -> Vector3` = the feet of a person of the yard, `car_at(c)` = the place
+## of a car or INF.
+func mark(q: Quest, me: int, player_at: Callable, person_at: Callable, car_at: Callable) -> Vector3:
 	if q.over > 0.0 or not (q.data.get("mine", false) or q.data.get("all", false)):
 		return Vector3.INF
 	var s := q.step
 	var carrier := int(s.get("carrier")) if s.get("carrier") != null else 0
+	if s.get("car") != null:
+		var car: Vector3 = car_at.call(int(s.car))
+		if car.is_finite() and (not s.get("p") or car.distance_to(player_at.call(me)) > 6.0):
+			return car + Vector3(0, 1.8, 0)
 	if s.get("type") == "tag" and carrier and carrier != me:
 		return player_at.call(carrier) + Vector3(0, 2, 0)
 	if s.get("type") == "talk" and s.get("npc"):

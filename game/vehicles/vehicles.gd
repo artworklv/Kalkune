@@ -272,7 +272,7 @@ func aimed(from: Vector3, way: Vector3, length: float) -> int:
 	return hits[-1].car if hits else -1
 
 
-## For the hint and the key E of main.gd; the seats take the key before it.
+## For the hint and the use key of main.gd; the seats take the key before it.
 func usable(from: Vector3, to: Vector3) -> Dictionary:
 	if seated():
 		return {}

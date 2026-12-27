@@ -153,8 +153,9 @@ func test_all_sounds_are_there() -> bool:
 	await _start()
 	var s: Dictionary = _audio.state()
 	t.equal(s.waiting, 0, "nothing waits")
+	var late := RegEx.create_from_string(_audio.LATE)
 	for title: String in _audio._t.takes:
-		if not title.begins_with("z_") and not title.begins_with("boss_") and not title.begins_with("siege_"):
+		if late.search(title) == null:
 			t.check(_audio.has(title) and _audio._takes[title].size() == int(_audio._t.takes[title]), "takes of %s" % title)
 	return true
 

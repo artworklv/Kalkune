@@ -382,7 +382,7 @@ func _on_event(ev: Dictionary) -> void:
 		"next":
 			_next = ev
 			if _flight:
-				_flight.aim(Vector3(ev.p[0], ev.p[1], ev.p[2]), float(ev.yaw))
+				_flight.aim(_grounded(Vector3(ev.p[0], ev.p[1], ev.p[2])), float(ev.yaw))
 		"kill":
 			_on_kill(int(ev.by), int(ev.id), int(ev.w))
 		"hurt":
@@ -403,11 +403,20 @@ func _on_event(ev: Dictionary) -> void:
 				p.throw_out(from.at, from.velocity)
 
 
+## Away from its ground grid the server has only the height of a mate: the ground of this page, if it is loaded there.
+func _grounded(at: Vector3) -> Vector3:
+	for up: float in [1.0, 4.0, 12.0]:
+		var hit := _world.ray(at + Vector3(0, up, 0), at + Vector3(0, -14, 0), Site.LAYER_WORLD)
+		if hit:
+			return at if absf(hit.position.y - at.y) < 0.3 else Vector3(at.x, hit.position.y, at.z)
+	return at
+
+
 func _on_spawn(id: int, at: Vector3, turn: float) -> void:
 	if id == _net.my_id:
 		_end_flight()
 		_net.alive = true
-		_world.player.revive(at, turn)
+		_world.player.revive(_grounded(at), turn)
 		var weapons := _world.module(&"weapons")
 		if weapons:
 			weapons.revive()

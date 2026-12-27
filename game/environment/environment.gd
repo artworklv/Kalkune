@@ -72,6 +72,7 @@ var rushing := false
 var wind := Vector3(0.8, 0.35, 0.6)       ## x, z = the direction, y = the strength
 var exposure := 1.15
 var light := Color.WHITE                  ## the light on smoke and dust (linear); lamps adds the lamps and flashes
+var fog_color := Vector3.ZERO             ## of the horizon, linear
 var sun: DirectionalLight3D
 var environment: Environment
 var view: SubViewport
@@ -317,7 +318,7 @@ func refresh(real: float) -> void:
 
 	var over := smoothstep(0.2, 0.8, _now.cover)
 	var zenith := _mix(NIGHT_ZENITH[0], NIGHT_ZENITH[1], over).lerp(_mix(DAY_ZENITH[0], DAY_ZENITH[1], over), day)
-	var horizon := _mix(NIGHT_HORIZON[0], NIGHT_HORIZON[1], over).lerp(_mix(DAY_HORIZON[0], DAY_HORIZON[1], over), day)
+	fog_color = _vec(_mix(NIGHT_HORIZON[0], NIGHT_HORIZON[1], over).lerp(_mix(DAY_HORIZON[0], DAY_HORIZON[1], over), day))
 	var ground := _mix(GROUND_NIGHT, GROUND_DAY, day)
 	var hemi := _mix(NIGHT_HORIZON[0], NIGHT_HORIZON[1], over).lerp(_mix(DAY_HORIZON[0], HEMI_OVER, over), day)
 	var hemi_power: float = _now.hemi * lerpf(0.07, 1.0, day)
@@ -337,7 +338,7 @@ func refresh(real: float) -> void:
 	rs.global_shader_parameter_set("env_moon", to_moon)
 	rs.global_shader_parameter_set("env_sun_color", _vec(color) * power)
 	rs.global_shader_parameter_set("env_zenith", _vec(zenith))
-	rs.global_shader_parameter_set("env_horizon", _vec(horizon))
+	rs.global_shader_parameter_set("env_horizon", fog_color)
 	rs.global_shader_parameter_set("env_ground", _vec(ground))
 	rs.global_shader_parameter_set("env_hemi_up", up)
 	rs.global_shader_parameter_set("env_hemi_down", down)
@@ -345,7 +346,7 @@ func refresh(real: float) -> void:
 	rs.global_shader_parameter_set("env_sky", Vector4(_now.cover, night, dusk, _clouds))
 	rs.global_shader_parameter_set("env_state", Vector4(_time, rain, wet, night))
 	rs.global_shader_parameter_set("env_wind", Vector4(wind.x, wind.z, wind.y, 0.0))
-	environment.fog_light_color = horizon.linear_to_srgb()
+	environment.fog_light_color = _color(fog_color).linear_to_srgb()
 	environment.fog_density = 0.83 * _now.fog
 
 	if (absf(day - _sky_day) > 0.04 or absf(_blend_k - _sky_k) > 0.08 or (_blend_k == 1.0 and _sky_k != 1.0)) and _time - _sky_time >= (0.3 if rushing else 1.0):
@@ -353,7 +354,7 @@ func refresh(real: float) -> void:
 		_sky_k = _blend_k
 		_sky_time = _time
 		_sky.set_shader_parameter("renew", _time)
-		_sky_light(_vec(zenith), _vec(horizon), _vec(ground), to_sun, dusk, up, down)
+		_sky_light(_vec(zenith), fog_color, _vec(ground), to_sun, dusk, up, down)
 
 	_drops.visible = rain > 0.0
 	if _drops.visible:
@@ -368,6 +369,12 @@ func refresh(real: float) -> void:
 		_drop.set_shader_parameter("part", 0.3 + 0.7 * rain)
 		_drop.set_shader_parameter("day", lerpf(0.1, 1.0, day))
 	_sun_mirror = to_sun
+
+
+## The bank of fog of an ambush round `at`: `density` in its middle (1/m), 0 = none; `color` is linear. There is one at a time.
+func set_bank(at: Vector3, radius: float, color: Vector3, density: float) -> void:
+	RenderingServer.global_shader_parameter_set("env_bank", Vector4(at.x, at.y, at.z, radius))
+	RenderingServer.global_shader_parameter_set("env_bank_color", Vector4(color.x, color.y, color.z, density))
 
 
 ## The mean light of the sky on a surface that looks up, to the side and down: `sky.gdshader` without its noise.
@@ -456,6 +463,7 @@ func _follow_camera() -> void:
 	get_tree().root.disable_3d = camera != null
 	if camera == null:
 		return
+	RenderingServer.global_shader_parameter_set("env_bank_eye", camera.global_position)
 	if camera.get_camera_rid() != _camera_rid:
 		_camera_rid = camera.get_camera_rid()
 		RenderingServer.viewport_attach_camera(view.get_viewport_rid(), _camera_rid)

@@ -85,24 +85,62 @@ func test_a_new_key_moves_the_actions_and_a_conflict_swaps() -> bool:
 	t.check(_press(KEY_U).is_action(&"reload") and not _press(KEY_R).is_action(&"reload"), "only U reloads")
 	t.equal([Binds.slot_of("KeyR"), Binds.slot_of("KeyU"), Binds.slot_of("KeyO")], ["", "KeyR", "KeyO"], "R does nothing now")
 	# forward gets the key of the use of doors: they swap
-	t.check(Binds.bind("KeyW", "KeyE"), "W -> E")
-	t.check(_press(KEY_E).is_action(&"forward") and _press(KEY_W).is_action(&"use") and not _press(KEY_E).is_action(&"use"), "W and E swap")
+	t.check(Binds.bind("KeyW", "KeyF"), "W -> F")
+	t.check(_press(KEY_F).is_action(&"forward") and _press(KEY_W).is_action(&"use") and not _press(KEY_F).is_action(&"use"), "W and F swap")
 	t.check(not Binds.bind("KeyW", "Escape") and not Binds.bind("KeyY", "KeyO"), "a fixed key, a key without a slot")
 	# one slot on foot and in the car
 	Binds.bind("Space", "KeyO")
 	t.check(_press(KEY_O).is_action(&"jump") and _press(KEY_O).is_action(&"brake"), "jump and brake go together")
 	Binds._read()
 	Binds.apply()
-	t.equal([Binds.label("KeyR"), Binds.label("KeyW"), Binds.label("KeyE"), Binds.label("Space")], ["U", "E", "W", "O"], "stored")
+	t.equal([Binds.label("KeyR"), Binds.label("KeyW"), Binds.label("KeyE"), Binds.label("Space")], ["U", "F", "W", "O"], "stored")
 	Prefs.put(Binds.STORE, "{\"KeyR\": \"KeyT\"}")
 	Binds._read()
 	t.equal(Binds.label("KeyR"), "R", "two slots on one key: a broken value")
 	Prefs.put(Binds.STORE, "no json")
 	Binds._read()
 	t.equal(Binds.label("KeyR"), "R", "no JSON")
-	Binds.reset()
-	t.equal(Prefs.text(Binds.STORE), "", "the defaults are not stored")
 	Prefs.put(Binds.STORE, stored)
+	Binds._read()
+	Binds.apply()
+	return true
+
+
+## The key of each of the slots after the start of the page with the saved keys `now` and `old`.
+func _started(now: String, old: String, slots: Array[String]) -> Array:
+	Prefs.put(Binds.STORE, now)
+	Prefs.put(Binds.OLD, old)
+	Binds._read()
+	return slots.map(Binds.key_for)
+
+
+## web/test/binds.test.mjs of the old game: Q and E lean, F uses, X fires the radio charges.
+func test_the_new_default_keys_and_who_changed_them_before() -> bool:
+	var stored := [Prefs.text(Binds.STORE), Prefs.text(Binds.OLD)]
+	var three: Array[String] = ["KeyE", "KeyX", "KeyF"]
+	t.equal(_started("", "", three), ["KeyF", "KeyE", "KeyX"], "the defaults")
+	Binds.apply()
+	t.check(_press(KEY_F).is_action(&"use") and not _press(KEY_E).is_action(&"use"), "F uses")
+	t.check(_press(KEY_E).is_action(&"peek_right") and _press(KEY_E).is_action(&"vehicle_gun") and _press(KEY_Q).is_action(&"peek_left"), "Q and E look round a corner, E takes the other gun of a BTR")
+	t.check(_press(KEY_X).is_action(&"detonate"), "X fires the radio charges")
+	var keys := {}
+	for slot in Binds.SLOTS:
+		keys[Binds.key_for(slot)] = true
+	t.equal(keys.size(), Binds.SLOTS.size(), "each key has one action")
+	# keys that a player saved before
+	t.equal(_started("", "{\"KeyG\": \"KeyO\"}", ["KeyG", "KeyE"]), ["KeyO", "KeyF"], "a change of another key stays, with the new defaults")
+	t.equal(_started("", "{\"KeyE\": \"KeyF\", \"KeyF\": \"KeyE\"}", three), ["KeyF", "KeyX", "KeyE"], "who changed one of these keys keeps his own table")
+	t.equal(_started("", "{\"KeyG\": \"KeyX\", \"KeyX\": \"KeyG\"}", three), ["KeyE", "KeyG", "KeyF"], "… also who put another action on one of them")
+	# a new key lasts, also one that is the name of its slot; a reset does not bring the old table back
+	_started("", "{\"KeyE\": \"KeyU\"}", three)
+	Binds.bind("KeyE", "KeyE")
+	Binds._read()
+	t.equal(Binds.key_for("KeyE"), "KeyE", "E uses again")
+	Binds.reset()
+	Binds._read()
+	t.equal(three.map(Binds.key_for), ["KeyF", "KeyE", "KeyX"], "the defaults after a reset")
+	Prefs.put(Binds.STORE, stored[0])
+	Prefs.put(Binds.OLD, stored[1])
 	Binds._read()
 	Binds.apply()
 	return true

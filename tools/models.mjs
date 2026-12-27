@@ -90,7 +90,7 @@ async function native() {
   await Bun.write(join(ROOT, 'build/plants/models'), await buildPlants((n) => file(n).arrayBuffer()));
   await write(SET);      // some tiles of the territory, from the host
   for (const b of ['m', 'f']) await Bun.write(join(ROOT, `build/body/chars_${b}.glb`), await buildBody(await file(`chars_${b}.glb`).arrayBuffer(), await file(`anims_${b}.glb`).arrayBuffer(), await file('chars_meta.json').json(), b));
-  cpSync(realpathSync(DIR), join(ROOT, 'build/raw'), { recursive: true, filter: (p) => !/\.(glb|tar\.gz)$/.test(p) });
+  cpSync(realpathSync(DIR), join(ROOT, 'build/raw'), { recursive: true, force: true, filter: (p) => !/\.(glb|tar\.gz)$/.test(p) });
 }
 
 const [op, arg] = process.argv.slice(2);

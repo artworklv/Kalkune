@@ -116,7 +116,7 @@ export async function buildBody(data, more, meta, body) {
     }
     const base = primitive ? `${node.name}_${primitive}` : node.name;
     // a mesh that hides nothing is the same for all looks
-    const name = left.length === idx.length ? base : `${base}__${hide & 0xff}${hide & ARMS_BIT ? 'a' : ''}`;
+    const name = left.length === idx.length ? base : `${base}__${hide & ~ARMS_BIT}${hide & ARMS_BIT ? 'a' : ''}`;
     if (made.has(name)) return name;
     made.set(name, true);
     if (!left.length) return null;
@@ -154,7 +154,8 @@ export async function buildBody(data, more, meta, body) {
   };
   meta.looks.forEach((look, i) => {
     if (look.body !== body) return;
-    const keep = new Set([...FACE, ...look.meshes, 'vest']);
+    // the old people have a skin and eyes of their own
+    const keep = new Set([...(look.own ? [] : FACE), ...look.meshes, 'vest']);
     const all = (names, hide) => skinned.filter(([n]) => names.has(n.name)).flatMap(([n]) => doc.meshes[n.mesh].primitives.map((_, k) => add(n, k, hide))).filter(Boolean);
     looks[i] = all(keep, 1 << i);
     arms[i] = all(new Set(ARMS), (1 << i) | ARMS_BIT);

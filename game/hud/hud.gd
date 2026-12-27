@@ -429,7 +429,7 @@ func feed(parts: Array) -> void:
 		old.queue_free()
 
 
-## What key E does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words.
+## What the use key does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words.
 func hint(action: StringName, parts: Array = [], text := "") -> void:
 	_want = [action, parts, text]
 
@@ -769,10 +769,11 @@ func _process(delta: float) -> void:
 	var net := world.module(&"net")
 	_alone.visible = net != null and net.alone
 	_read_weapons()
-	siege.tick(delta, world.player.position, _look_yaw())
+	var zombies := world.module(&"zombies")
+	var here: bool = zombies == null or not zombies.has_method("here") or zombies.here()
+	siege.tick(delta, world.player.position, _look_yaw(), here)
 	if _dead_from:
-		var zombies := world.module(&"zombies")
-		var fight: Variant = zombies.get("state") if zombies else null
+		var fight: Variant = zombies.get("state") if zombies and here else null
 		if fight is Dictionary and fight.get("lives", 1) == 0 and fight.get("st", "idle") != "idle":
 			dead([&"skull", I18n.text("siege.noLives")])      # nobody comes back in this siege
 		else:

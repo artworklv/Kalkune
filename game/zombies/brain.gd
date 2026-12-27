@@ -20,10 +20,11 @@ const CELL := 1.5                ## m: two bodies that push each other are in ce
 const THINGS := 128              ## layer of the fences and posts of the streets
 const VEHICLES := 16
 
-## The own player as the zombies see him.
+## The own player or a survivor as the zombies see him.
 class Prey:
 	var id := 0
 	var alive := false
+	var folk := false            ## a survivor: they go straight on to him, without the ways of the worker
 	var feet := Vector3.ZERO
 	var yaw := 0.0
 	var eye := 1.4               ## m over the feet: what they must see
@@ -35,6 +36,7 @@ signal wakes(zombie: Zombie, was: int)
 signal breaks(leaf: WayFinder.Leaf, from: Vector3)    ## a door gives way
 
 var prey := Prey.new()
+var survivor := func(_id: int) -> Prey: return null      ## the survivor of this number, null = the dead do not hunt him
 var all: Dictionary[int, Zombie] = {}
 var ways: WayFinder
 var fed_at := Vector3.ZERO                           ## where the own player died: they eat there …
@@ -49,6 +51,7 @@ var _touch := PhysicsShapeQueryParameters3D.new()
 var _capsules: Dictionary[int, CapsuleShape3D] = {}
 var _normal := Vector3.ZERO
 var _crowd: Dictionary[Vector2i, Array] = {}
+var _hunt := prey                                    ## the victim of the zombie that thinks now
 
 
 func _init(world: World, finder: WayFinder, effects: ZombieEffects) -> void:
@@ -96,16 +99,27 @@ func _door_between(a: Vector3, b: Vector3) -> bool:
 
 func sight(z: Zombie, at: Vector3) -> bool:
 	var from := z.position + Vector3(0, 0.4 if z.crawls() else z.height() * 0.85, 0)
-	var to := at + Vector3(0, prey.eye, 0)
+	var to := at + Vector3(0, _hunt.eye, 0)
 	var length := from.distance_to(to)
 	return reach(from, from.direction_to(to), length) >= length - 0.35 and not _door_between(z.position, at)
 
 
 # ---------------------------------------------------------------- the step
 
+## Whom it hunts, null = nobody: a survivor, or the player of this page.
+func victim(z: Zombie) -> Prey:
+	if z.target:
+		return survivor.call(z.target)
+	return prey if prey.alive and z.own == prey.id else null
+
+
 func think(z: Zombie, h: float) -> void:
-	var hunted := prey.alive and z.own == prey.id
-	var at := prey.feet
+	if not z.landed:
+		_fall(z, h)
+	var hunt := victim(z)
+	var hunted := hunt != null
+	_hunt = hunt if hunted else prey
+	var at := _hunt.feet
 	z.cooldown -= h
 	z.special -= h
 	z.time -= h
@@ -120,15 +134,23 @@ func think(z: Zombie, h: float) -> void:
 			z.sees = d < SIGHT and sight(z, at)
 	else:
 		z.sees = false
-	var flat := absf(dy) < 1.1
+	var flat := absf(dy) < (1.8 if _hunt.folk else 1.1)
 	match z.mode:
 		Mode.HIDDEN:
-			if z.woke or (d < 6.5 and absf(dy) < 1.6 and z.sees) or (d < 2.2 and flat):
+			if z.deep:                # asleep in a nest: the server knows what wakes it
+				if z.woke:
+					wake(z)
+			elif z.how == ZombieKinds.How.STAND:      # in the fog: the woman lets him come near, the others see him early
+				if z.woke or d < (6.8 if z.k == ZombieKinds.SCREAMER else 13.0):
+					wake(z)
+			elif z.woke or (d < 6.5 and absf(dy) < 1.6 and z.sees) or (d < 2.2 and flat):
 				wake(z)
 			return
 		Mode.DEAD:
+			if z.deep and not z.woke:
+				return
 			# it waits until the player turned away, or stands over it
-			var behind := hunted and cos(prey.yaw - atan2(at.x - z.position.x, at.z - z.position.z)) < 0.55
+			var behind := hunted and cos(prey.yaw - atan2(prey.feet.x - z.position.x, prey.feet.z - z.position.z)) < 0.55
 			if z.woke or (flat and (d < 1.9 or (d < 5.5 and behind))):
 				wake(z)
 			return
@@ -197,7 +219,7 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 		# near the victim: not into him
 		if d < length * 0.6:
 			speed = 0.0
-	else:
+	elif not _hunt.folk:
 		var i := _next_place(z)
 		if i >= 0:
 			free = false
@@ -341,8 +363,20 @@ func _move(z: Zombie, h: float) -> void:
 
 func _fall(z: Zombie, h: float) -> void:
 	var f := floor_at(z.position, STEP_UP, 6.0)
-	if is_nan(f):
-		return
+	# away from its ground grid the server knows only the height of a player: the ground is above or far below
+	if is_nan(f) or not z.landed:
+		if clock < z.land_at:
+			return
+		z.land_at = clock + 0.5
+		for up: float in [1.0, 5.0, 14.0]:
+			f = floor_at(z.position, up, up + 25.0)
+			if not is_nan(f):
+				break
+		if is_nan(f):
+			return
+		if not z.landed:
+			z.position.y = f
+		z.landed = true
 	if f > z.position.y - 0.45 and z.fall <= 0.0:
 		z.position.y += clampf(f - z.position.y, -5.0 * h, 4.0 * h)
 		z.fall = 0.0
@@ -399,9 +433,9 @@ func _fly(z: Zombie, h: float, hunted: bool, d: float) -> void:
 	var from: Vector3 = z.hop.a
 	z.position = from.lerp(z.hop.b, k)
 	z.position.y += 4.0 * z.hop.up * k * (1.0 - k)
-	if not z.hop.hit and hunted and d < 1.25 and absf(prey.feet.y - z.position.y) < 1.4:
+	if not z.hop.hit and hunted and d < 1.25 and absf(_hunt.feet.y - z.position.y) < 1.4:
 		z.hop.hit = true
-		says.emit({"t": "zhit", "z": z.id, "id": z.own, "a": Attack.LEAP})
+		_say_hit(z, Attack.LEAP)
 	if k < 1.0:
 		return
 	z.hop = {}
@@ -438,6 +472,10 @@ func _beat(z: Zombie, h: float, leaf: WayFinder.Leaf) -> bool:
 
 # ---------------------------------------------------------------- attacks
 
+func _say_hit(z: Zombie, a: int) -> void:
+	says.emit({"t": "zhit", "z": z.id, "id": z.target if z.target else z.own, "a": a})
+
+
 func attack(z: Zombie, clip := "") -> void:
 	if clip.is_empty():
 		clip = _attack_clip(z)
@@ -469,7 +507,7 @@ func _strike(z: Zombie, h: float, hunted: bool, d: float, dy: float) -> void:
 	if hunted:
 		# until the blow it follows the player; then the way of the arm is fixed
 		if a.t < a.hit * 0.8:
-			_turn(z, _yaw_to(z.position, prey.feet), h, 1.8 if z.boss() else 4.0)
+			_turn(z, _yaw_to(z.position, _hunt.feet), h, 1.8 if z.boss() else 4.0)
 		var go: float = z.kind.speed * (0.45 if z.kind.has("run") else 0.6) if a.t < a.hit and d > z.kind.reach * 0.55 else 0.0
 		z.velocity = Vector3(-sin(z.yaw), 0, -cos(z.yaw)) * go
 	else:
@@ -478,10 +516,10 @@ func _strike(z: Zombie, h: float, hunted: bool, d: float, dy: float) -> void:
 	if not a.done and a.t >= a.hit:
 		a.done = true
 		if hunted and not a.a in [Attack.SCREAM, Attack.ROAR, Attack.SPIT]:
-			var front := cos(z.yaw - _yaw_to(z.position, prey.feet))
+			var front := cos(z.yaw - _yaw_to(z.position, _hunt.feet))
 			var wide: bool = a.a == Attack.SLAM       # the ground shakes: the slam reaches all round
-			if d < z.kind.reach + (1.2 if wide else 0.15) and absf(dy) < (1.2 if wide else 1.6) and (wide or front > 0.45) and sight(z, prey.feet):
-				says.emit({"t": "zhit", "z": z.id, "id": z.own, "a": a.a})
+			if d < z.kind.reach + (1.2 if wide else 0.15) and absf(dy) < (1.2 if wide else 1.6) and (wide or front > 0.45) and sight(z, _hunt.feet):
+				_say_hit(z, a.a)
 		if a.a == Attack.SPIT and hunted:
 			_spit(z)
 	if a.t >= a.dur:
@@ -524,7 +562,7 @@ func _boss(z: Zombie, at: Vector3, d: float) -> bool:
 				z.special = randf_range(8.0, 12.0)
 				attack(z, "Roar")
 				z.attack.then = func() -> void:
-					_ram(z, Vector3(prey.feet.x - z.position.x, 0, prey.feet.z - z.position.z).normalized(), 2.6)
+					_ram(z, Vector3(_hunt.feet.x - z.position.x, 0, _hunt.feet.z - z.position.z).normalized(), 2.6)
 				return true
 			if not z.sees and d < 14.0:      # he hears the player behind a wall: he comes through it
 				z.special = randf_range(9.0, 14.0)
@@ -564,12 +602,12 @@ func enrage(z: Zombie) -> void:
 func _charge(z: Zombie, h: float, hunted: bool, d: float) -> void:
 	# he turns only a little: a step aside saves
 	if hunted:
-		_turn(z, _yaw_to(z.position, prey.feet), h, 0.45)
+		_turn(z, _yaw_to(z.position, _hunt.feet), h, 0.45)
 	z.course = Vector3(-sin(z.yaw), 0, -cos(z.yaw))
 	z.velocity = z.course * z.kind.charge
-	if hunted and not z.hit_one and d < 1.9 and absf(prey.feet.y - z.position.y) < 1.8:
+	if hunted and not z.hit_one and d < 1.9 and absf(_hunt.feet.y - z.position.y) < 1.8:
 		z.hit_one = true
-		says.emit({"t": "zhit", "z": z.id, "id": z.own, "a": Attack.SLAM})
+		_say_hit(z, Attack.SLAM)
 	var from := z.position + Vector3(0, 1.2, 0)
 	var wall := reach(from, z.course, 1.4)
 	if wall < 1.4 and _normal.y < 0.5:
@@ -587,7 +625,7 @@ static func rounded(v: Vector3) -> Array:
 
 func _spit(z: Zombie) -> void:
 	var from := z.body.joint("head") if z.body else z.position + Vector3(0, 1.9, 0)
-	var v := (prey.feet + Vector3(0, 0.2, 0) - from) / SPIT_T
+	var v := (_hunt.feet + Vector3(0, 0.2, 0) - from) / SPIT_T
 	v.y += GRAVITY * SPIT_T / 2.0
 	says.emit({"t": "zspit", "z": z.id, "o": rounded(from), "d": rounded(v)})
 	spits.emit(from, v)

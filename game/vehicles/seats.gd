@@ -199,7 +199,7 @@ func _held(action: StringName) -> bool:
 	return keys.get(action, false) or (player.active and not _busy() and Input.is_action_pressed(action))
 
 
-## The vehicle in reach of key E: on the view, or beside the feet; −1 = none.
+## The vehicle in reach of the use key: on the view, or beside the feet; −1 = none.
 func in_reach() -> int:
 	var eye := player.camera.global_position
 	var c: int = vehicles.aimed(eye, -player.camera.global_basis.z, REACH)
@@ -509,7 +509,9 @@ func update(dt: float) -> void:
 	if s == 0:
 		var on := _plays() == false or _alive()
 		var f := func(action: StringName) -> float: return 1.0 if on and _held(action) else 0.0
-		v.set_keys(f.call(&"forward"), f.call(&"back"), f.call(&"brake"), f.call(&"left") - f.call(&"right"), f.call(&"handbrake") > 0.0)
+		var ambush: Node = vehicles.world.module(&"ambush")
+		var chokes: bool = ambush != null and ambush.chokes      # in the fog the engine misses
+		v.set_keys(0.0 if chokes else f.call(&"forward"), f.call(&"back"), f.call(&"brake"), f.call(&"left") - f.call(&"right"), f.call(&"handbrake") > 0.0)
 		v.body.driven = v.is_mine() and v.st == 0
 		v.horn = f.call(&"horn") > 0.0
 	_place()

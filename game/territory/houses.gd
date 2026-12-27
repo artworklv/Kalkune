@@ -124,6 +124,7 @@ class House:
 
 signal door_used(key: int, angle: float)
 signal switch_used(key: int, on: bool)
+signal cut_done                                        ## the walls of a tile have their new holes
 
 var houses: Dictionary[int, House] = {}
 var doors: Dictionary[int, Door] = {}
@@ -841,6 +842,7 @@ func _cut_bodies(tile: TownTile) -> void:
 			shape.set_faces(await destruction.cut(whole, PackedVector4Array(near), SLAB_CUT))
 		else:
 			shape.set_faces(cut_faces(whole, near))
+		cut_done.emit()
 
 
 ## The parts of the triangles outside the spheres, in pieces of 0.15 m at the edge.

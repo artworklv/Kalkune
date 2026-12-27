@@ -1,10 +1,13 @@
 class_name Binds
 extends RefCounted
-## The keys of the player. An action of the InputMap has a slot; a slot is the default key of what it does, by the name
-## of the browser (`KeyW` = forward). The player gives a slot another key, and all actions of the slot follow. One slot
-## does different things on foot, in a car and in the water.
+## The keys of the player. An action of the InputMap has a slot; a slot has the name of the first default key of what it
+## does, by the name of the browser (`KeyW` = forward; `MOVED` = the slots with another default key today). The player gives
+## a slot another key, and all actions of the slot follow. One slot does different things on foot, in a car and in the water.
 
-const STORE := "k16.keys"
+const STORE := "k16.keys2"
+const OLD := "k16.keys"          ## the keys that a player changed when each slot was on its own key
+## Use; look round a corner to the right (the other gun in a BTR); the radio charges.
+const MOVED: Dictionary[String, String] = {"KeyE": "KeyF", "KeyX": "KeyE", "KeyF": "KeyX"}
 const SLOTS: Array[String] = [
 	"KeyW", "KeyA", "KeyS", "KeyD", "Space", "ShiftLeft", "KeyC", "ControlLeft", "KeyZ", "KeyE", "KeyR", "KeyB", "KeyN", "KeyF", "KeyT",
 	"KeyI", "KeyM", "KeyP", "KeyV", "KeyQ", "KeyX", "KeyL", "KeyH", "KeyG", "KeyJ", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5",
@@ -107,15 +110,23 @@ static func bind(slot: String, code: String) -> bool:
 
 
 static func reset() -> void:
-	for slot in SLOTS:
-		_key_of[slot] = slot
+	_defaults()
 	_save()
 
 
-static func _read() -> void:
+static func _defaults() -> void:
 	for slot in SLOTS:
-		_key_of[slot] = slot
-	var saved := Prefs.table(STORE)
+		_key_of[slot] = MOVED.get(slot, slot)
+
+
+static func _read() -> void:
+	_defaults()
+	var old := Prefs.text(STORE) == ""
+	var saved := Prefs.table(OLD if old else STORE)
+	# old keys: the new defaults only where the player changed none of the 3 slots and uses none of their keys
+	if old and (saved.keys() + saved.values()).any(func(code: Variant) -> bool: return MOVED.has(str(code))):
+		for slot in SLOTS:
+			_key_of[slot] = slot
 	for slot: String in saved:
 		if slot in SLOTS and saved[slot] is String and can_bind(saved[slot]):
 			_key_of[slot] = saved[slot]
@@ -124,16 +135,11 @@ static func _read() -> void:
 	for slot in SLOTS:
 		seen[_key_of[slot]] = true
 	if seen.size() < SLOTS.size():
-		for slot in SLOTS:
-			_key_of[slot] = slot
+		_defaults()
 
 
 static func _save() -> void:
-	var changed := {}
-	for slot in SLOTS:
-		if _key_of[slot] != slot:
-			changed[slot] = _key_of[slot]
-	Prefs.put(STORE, JSON.stringify(changed) if changed else "")
+	Prefs.put(STORE, JSON.stringify(_key_of))      # all of them: a table without changes too, or the old keys would come back
 	apply()
 
 
