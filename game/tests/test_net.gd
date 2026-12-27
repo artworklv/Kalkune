@@ -90,22 +90,22 @@ func test_an_unfinished_page_stays_alone() -> bool:
 	net.mode_changed.connect(func(mode: String, _problem: String) -> void: modes.append(mode))
 
 	world.built.emit()
-	t.equal([net.mode, net.alive, net.alone, net.connected, net._socket], ["play", true, true, false, null], "?join: he walks, without a socket")
+	t.equal([net.mode, net.alive, net.alone, net.connected, net._link.state], ["play", true, true, false, NetLink.CLOSED], "?join: he walks, without a socket")
 	net.leave()
 	net.play("Anna", 2, {"pass": "code"})
-	t.equal([net._socket, net._access, net.look, net.alive], [null, {}, 2, true], "Play: no socket, the code word is forgotten")
+	t.equal([net._link.state, net._access, net.look, net.alive], [NetLink.CLOSED, {}, 2, true], "Play: no socket, the code word is forgotten")
 	t.check(world.player.position.distance_to(Vector3(24, -0.9, -9)) < 0.1, "he starts in the yard")
 	net.spectate()
-	t.equal([net._socket, net.mode, net.alive], [null, "spec", false], "Spectate: no socket")
+	t.equal([net._link.state, net.mode, net.alive], [NetLink.CLOSED, "spec", false], "Spectate: no socket")
 	net._retry = 0.01
 	net._poll(1.0)
-	t.equal(net._socket, null, "a spectator who tries again: no socket")
+	t.equal(net._link.state, NetLink.CLOSED, "a spectator who tries again: no socket")
 	net.forget()
 	net.language = "lv"
 	net.send({"t": "restore"})
-	for i in 3:
+	for i in 40:
 		await tree.process_frame
-	t.equal([net._socket, net.mode], [null, "spec"], "nothing else opens one, and nothing throws him out")
+	t.equal([net._link.state, net.mode], [NetLink.CLOSED, "spec"], "nothing else opens one, and nothing throws him out")
 	t.equal(modes, ["play", "menu", "play", "spec"], "the modes as with a server")
 
 	# the decision, without a connection
@@ -123,7 +123,7 @@ func test_an_unfinished_page_stays_alone() -> bool:
 	net.modules = [&"net"] as Array[StringName]
 	net._url = "ws://127.0.0.2:9/ws"
 	net.play("Anna", 0, {})
-	t.check(net._socket != null and not net.alone, "with all modules the socket is made")
+	t.check(net._wants_link and not net.alone, "with all modules the socket is made")
 	world.free()
 	return true
 
@@ -255,7 +255,7 @@ class Server extends Node:
 				texts.append(ev)
 
 	func tell(ev: Dictionary) -> void:
-		peer.send_text(JSON.stringify(ev))
+		peer.send_text(JSON.stringify(ev, "", false))
 
 var _world: World
 var _net: Node
@@ -332,12 +332,50 @@ func test_the_link() -> bool:
 	t.check(await _until(func() -> bool: return _world.site.doors[0].target == 0.0), "another player closes it")
 	t.equal(_server.texts.size(), 1, "and that does not go back to the server")
 
-	# the link breaks: a player goes to the menu
+	# the link breaks after some time in the game: he goes to the menu
+	_net._played = _net.EARLY + 1.0
 	var problems := []
 	_net.mode_changed.connect(func(mode: String, problem: String) -> void: problems.append([mode, problem]))
 	_server.peer.close()
 	t.check(await _until(func() -> bool: return _net.mode == "menu"), "the link broke")
 	t.equal(problems, [["menu", "net.offline"]], "the menu says why")
+	return true
+
+
+func test_a_link_that_breaks_early_comes_back_once() -> bool:
+	_server.joins = 0
+	var said := [0]
+	var problems := []
+	var note := func(mode: String, problem: String) -> void: problems.append([mode, problem])
+	_net.mode_changed.connect(note)
+	_net.joining_again.connect(func() -> void: said[0] += 1)
+	_net.play("Anna", 3, {"pass": "code"})
+	await _until(func() -> bool: return _server.joins == 1)
+	_server.tell(WELCOME)
+	await _until(func() -> bool: return _net.my_id == 5)
+	_net.alive = true
+	_server.peer.close()
+	t.check(await _until(func() -> bool: return _server.joins == 2), "a new try by itself")
+	t.equal([_server.texts[-1].name, _server.texts[-1].look, _server.texts[-1].pass], ["Anna", 3.0, "code"], "the same player")
+	t.equal([said[0], problems, _net.mode, _net.alive], [1, [["play", ""]], "play", false], "a message, not the menu")
+	_server.peer.close()
+	t.check(await _until(func() -> bool: return _net.mode == "menu"), "the second time it is the menu")
+	t.equal([_server.joins, problems[-1]], [2, ["menu", "net.offline"]], "without a third try")
+	_net.mode_changed.disconnect(note)
+	return true
+
+
+func test_a_page_that_stands_still_does_not_join() -> bool:
+	_server.joins = 0
+	# the shaders compile: some frames in time, then one that takes too long, again and again
+	_net.play("Anna", 0, {})
+	for i in 4:
+		for k in 20:
+			await (t as SceneTree).process_frame
+		OS.delay_msec(300)
+	t.equal([_server.joins, _net.connected, _net.mode], [0, false, "play"], "no link in this time")
+	t.check(await _until(func() -> bool: return _server.joins == 1), "it joins when the frames come in time")
+	_net.leave()
 	return true
 
 

@@ -547,7 +547,9 @@ func smash(win: Dictionary, at: Vector3, way: Vector3) -> void:
 		return
 	break_pane(win.index, at, way, 1.0, null, true)
 	if audio:
-		audio.play("glass", at)
+		audio.impact("glass", at)
+		audio.play("glass_break", at)
+		audio.play("glass_shards", at, 1.0, 0.25)
 	var net := world.module(&"net")
 	if net:
 		net.send({"t": "smash", "g": [win.index]})

@@ -82,6 +82,9 @@ func _warm_up(menu: Node) -> void:
 	await Shaders.settle(get_tree(), Callable(), true)
 	Shaders.view = null                 # in the game the picture never rests
 	Shaders.loaded()
+	var net := world.module(&"net")
+	if net:
+		await net.settled()             # the page joins the server when its frames come in time
 
 
 ## The node of the module `title`, null while its script is not in the project.
