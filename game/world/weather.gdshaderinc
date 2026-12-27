@@ -207,12 +207,10 @@ float env_surface(vec3 at, vec3 normal, vec4 vertex_color, bool has_color, inout
 		float deep = smoothstep(0.3, 0.8, wet_all);
 		if (up > 0.95 && deep > 0.0) {
 			if (sand > 0.4) puddle = smoothstep(0.66, 0.71, 0.55 * env_value(at.xz * 0.45) + 0.45 * env_value(at.xz * 1.6 + 7.0)) * 0.7 * sand * deep;      // hollows of the wheels
-			// the bare edge of a lawn holds the puddle of the ground beside it: without it the water ended in a straight line there
-			float low = edge && wx_b.x > 0.5 ? 1.0 - smoothstep(0.05, 0.3, vertex_color.r) : wx_a.z;
-			if (low > 0.0) {
+			if (wx_a.z > 0.0) {
 				// a road has puddles of 1 to 2 m where it is low; the lawns and yards have patches of 20 m
-				float pn = wx_b.y > 0.5 ? 0.62 * env_value(at.xz * 0.33) + 0.38 * env_value(at.xz * 1.1 + 7.0) - 0.04 - 0.12 * (1.0 - low) : w.b + 0.22 * env_value(at.xz * 1.9);
-				puddle = max(puddle, smoothstep(0.64, 0.69, pn) * low * (1.0 - min(leaves, 1.0) * 0.7) * deep);
+				float pn = wx_b.y > 0.5 ? 0.62 * env_value(at.xz * 0.33) + 0.38 * env_value(at.xz * 1.1 + 7.0) - 0.04 - 0.12 * (1.0 - wx_a.z) : w.b + 0.22 * env_value(at.xz * 1.9);
+				puddle = smoothstep(0.64, 0.69, pn) * wx_a.z * (1.0 - min(leaves, 1.0) * 0.7) * deep;
 			}
 			rough = mix(rough, 0.025, puddle);
 		}

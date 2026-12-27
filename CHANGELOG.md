@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- Faults of the picture are gone: wires as rows of dots, dark triangles at level crossings, bright lines on the walls behind shut doors, black noise on doors in the light of the torch, stars through rain clouds, a flat moon. [Details](changelog/2026-12-27-artefacts-places.md)
 - The live page loads faster: the files come beside the building of the world, and a file that the host refuses comes at the next try. The frames are a quarter shorter, now below the old game. [Details](changelog/2026-12-27-live-load.md)
 - Played as a guest, a host and a late guest: [a siege with every boss, won and lost](changelog/2026-12-27-accept-siege.md), [calls for help and journeys to their end](changelog/2026-12-27-accept-journeys.md), [21 minutes of two players with the same world on both pages](changelog/2026-12-27-accept-session.md). No new behaviour.
 - No invisible wall stands on a road any more where it goes through a hedge, the zebras, lines and manholes do not flicker, and you go down into the shelter without a crouch. All 141 km of roads were walked. [Details](changelog/2026-12-27-places-2.md)

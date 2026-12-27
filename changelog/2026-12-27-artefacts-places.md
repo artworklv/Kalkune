@@ -11,7 +11,6 @@ In all pictures the left side is before, the right side after.
 - **No bright lines behind shut doors.** Before, a lamp of the next room shone through the gap of 1 cm round the leaf and drew a bright angle on the wall of the hall. The old game has this too.
 - **No noise on doors in the light of the torch.** Before, doors and some ceilings were covered with black dots when your torch or a shot lit them.
 - **No pale splinters in the yard of the garages.**
-- **Puddles do not end in straight lines.** Before, a puddle in the yard of the garages stopped at the border of a triangle of the ground, so white polygons lay there in the rain.
 - **Roofs of corrugated sheets do not flicker** when they are far away.
 - **The sky:** rain clouds hide the stars and the moon. The moon has its seas and its real shape on the screen, not a flat white oval.
 - **The lights of the town beyond the river** burn with their full strength. Before, they were too weak and went out when you came nearer than 220 m.
@@ -24,18 +23,55 @@ In all pictures the left side is before, the right side after.
 - **Doors.** The leaf is smaller than the hole in the wall. Each door now has a rim that is only in the shadow of the lamps (16 triangles for each door, not drawn on the screen).
 - **Torch.** The light of a torch stays in its room, and the shader reads the room from a map with cells of 5 cm. The face of a door lies exactly on the border of two cells, so each pixel took one or the other. The shader now reads the cell 5 mm in front of the face.
 - **Splinters.** The measured roads leave small rests of their ground beside the old yard; `scraps` gives them now the ground on which they lie.
-- **Puddles.** Only the asphalt and the dirt held water, and the bare edge of the lawn between them did not.
 - **Roofs.** A wave of 15 cm is smaller than a pixel far away, so each pixel took the normal of a random side. The normal now becomes flat there.
 - **Sky.** The stars and the moon were added over the clouds without the cover of the clouds.
 
 ## Files
 
-`web/src/territory/roadEdge.js`, `siteRoads.js`, `tile.js`, `things.js`, `web/src/site.js`, `web/src/lamps.js`, `game/world/lamp_rules.gdshaderinc` (made by `tools/lamp_rules.mjs`), `game/world/site.gd`, `site.gdshaderinc`, `weather.gdshaderinc`, `lamplight.gdshaderinc`, `light.gdshaderinc`, `game/environment/sky.gdshader`, `game/territory/town.gdshaderinc`, `city.gdshaderinc`; tests `web/test/roadEdge.test.mjs`, `web/test/things.test.mjs`, `web/test/rims.test.mjs` (new), `web/test/projection.test.mjs` (new).
+`web/src/territory/roadEdge.js`, `siteRoads.js`, `tile.js`, `things.js`, `web/src/site.js`, `web/src/lamps.js`, `game/world/lamp_rules.gdshaderinc` (made by `tools/lamp_rules.mjs`), `game/world/site.gd`, `site.gdshaderinc`, `lamplight.gdshaderinc`, `light.gdshaderinc`, `game/environment/sky.gdshader`, `game/territory/town.gdshaderinc`, `city.gdshaderinc`; tests `web/test/roadEdge.test.mjs`, `web/test/things.test.mjs`, `web/test/rims.test.mjs` (new), `web/test/projection.test.mjs` (new).
 
 ## Checks
 
-CHECKS
+- Each fault was made to come at will in a build of `main` and looked for again at the same place, hour and weather in this branch (Chromium, 1280 × 720, RTX 4060): the pictures below.
+- Worker tests: 78 pass. New: the rim covers the gap of a door on each side; no shader uses the sign of the projection for a size; the splinters get the ground on which they lie; the normals of a wire point away from its axis.
+- Godot: site 32 checks, lamps, environment and territory pass on this machine; the full `tools/check.sh` runs in the CI.
+- The old asphalt costs the worker of a tile 0 to 130 ms more, only for the tiles that have such a yard or crossing (tile 17, 7: 256 ms before, 346 ms after). The frame does not wait for the worker.
+- The frame time is measured together with the next group of repairs.
 
 ## Pictures
 
-PICS
+A level crossing in Kalkūni:
+
+![](img/2026-12-27-artefacts-places/crossing.webp)
+
+An old yard from above:
+
+![](img/2026-12-27-artefacts-places/yard.webp)
+
+Wires of a street:
+
+![](img/2026-12-27-artefacts-places/wires.webp)
+
+A hall in the evening, the lamps of the next rooms are on:
+
+![](img/2026-12-27-artefacts-places/doors.webp)
+
+Doors in the basement of house 16 in the light of the torch (two places of the same corridor):
+
+![](img/2026-12-27-artefacts-places/torch.webp)
+
+The yard of the garages:
+
+![](img/2026-12-27-artefacts-places/splinters.webp)
+
+Roofs of the garages:
+
+![](img/2026-12-27-artefacts-places/roof.webp)
+
+A night with rain:
+
+![](img/2026-12-27-artefacts-places/rain.webp)
+
+The moon:
+
+![](img/2026-12-27-artefacts-places/moon.webp)
