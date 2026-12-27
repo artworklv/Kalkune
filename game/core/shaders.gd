@@ -23,7 +23,7 @@ static func settle(tree: SceneTree, progress := Callable(), calm := false) -> vo
 	var end := 0
 	var most := 1
 	var seen := 0
-	while quiet < (10 if calm else 3) and (end == 0 or last < end):      # a new pass (a shadow, a light) asks for its programs one frame later
+	while quiet < (10 if calm else 3) and (not calm or end == 0 or last < end):      # a new pass (a shadow, a light) asks for its programs one frame later
 		await tree.process_frame
 		var left := waiting()
 		most = maxi(most, left)

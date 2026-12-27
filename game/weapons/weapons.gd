@@ -170,6 +170,15 @@ func warm_up() -> void:
 	var specks := Node3D.new()
 	specks.transform = at
 	add_child(specks)
+	var far := Node3D.new()          # the guns, the rocket and the charge of the world where no lamp shines: another program
+	far.top_level = true
+	far.transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Shaders.places(world.player.camera)[1])
+	specks.add_child(far)
+	far.add_child(models.held("charge", false))
+	for finish in 2:
+		var mods := Arsenal.default_mods(1)
+		mods[Arsenal.SKIN] = finish
+		far.add_child(models.fitted(1, mods, false).node)
 	for own_hands: bool in [true, false]:
 		specks.add_child(models.held("charge", own_hands))
 		for finish in 2:           # as built, painted
