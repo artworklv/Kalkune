@@ -466,6 +466,7 @@ func _on_event(ev: Dictionary) -> void:
 		"nobuy":
 			_note([{"icon": "money", "cls": "ban"}])
 			shop_page.refuse(str(ev.why))
+			_sound("shop_no")
 
 
 func clear() -> void:

@@ -375,6 +375,7 @@ class Town extends Node3D:
 	signal tile_unloaded(key: String)
 	const AT := Vector3(600, -5, 300)
 	const RECT := Rect2(500, 200, 256, 256)
+	const S := 0.8
 	var here := false
 
 	func ground_grid(x: float, z: float) -> Dictionary:
@@ -392,10 +393,10 @@ class Town extends Node3D:
 		for kind in 7:
 			var a := AT + Vector3(kind * 16 - 8, 0, -8)
 			var faces := PackedVector3Array()
-			for i in 8:
-				for k in 8:
-					var c := Vector3(i, 0, k) * 2.0
-					faces.append_array([c, c + Vector3(2, 0, 0), c + Vector3(0, 0, 2), c + Vector3(2, 0, 0), c + Vector3(2, 0, 2), c + Vector3(0, 0, 2)])
+			for i in 20:          # as fine as a real tile: one body has more faces than a query of the physics gives hits
+				for k in 20:
+					var c := Vector3(i, 0, k) * S
+					faces.append_array([c, c + Vector3(S, 0, 0), c + Vector3(0, 0, S), c + Vector3(S, 0, 0), c + Vector3(S, 0, S), c + Vector3(0, 0, S)])
 			var shape := ConcavePolygonShape3D.new()
 			shape.set_faces(faces)
 			var node := CollisionShape3D.new()
@@ -451,6 +452,11 @@ func test_craters_of_each_ground_in_the_territory() -> bool:
 	_player.place(Town.AT + Vector3(0, 0.5, 0), 0.0)
 	await _run(0.7)
 	t.check(absf(Town.AT.y - _player.position.y) < 0.05, "the ground is whole again: %.2f" % (Town.AT.y - _player.position.y))
+	# more faces in the reach than one query gives hits: no body is missing, else its crater is one in earth
+	_home._tile_shapes.clear()
+	var ground := {"bodies": []}
+	_home._bodies_in(Rect2(Town.AT.x - 8, Town.AT.z - 8, 112, 16), ground)
+	t.equal(ground.bodies.size(), 7, "all bodies of the ground go to the worker")
 	_world.modules.erase(&"territory")
 	town.queue_free()
 	return true

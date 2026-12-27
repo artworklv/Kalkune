@@ -25,6 +25,27 @@ class Net extends Node:
 	func send(ev: Dictionary) -> void:
 		sent.append(ev)
 
+class Hud extends Node:
+	var lines: Array = []
+
+	func feed(parts: Array) -> void:
+		lines.append(parts)
+
+	func note(_parts: Array) -> void:
+		pass
+
+	func cause(w: int) -> Dictionary:
+		return load("res://hud/hud.gd").cause(w)
+
+class Audio extends Node:
+	var heard: Array[String] = []
+
+	func play(title: String, _at: Variant = null, _level := 1.0, _delay := 0.0) -> void:
+		heard.append(title)
+
+	func impact(surface: String, _at: Variant) -> void:
+		heard.append("hit " + surface)
+
 ## A car that stands at the origin and looks to −z.
 class Vehicles extends Node:
 	func pose(_c: int) -> Transform3D:
@@ -336,6 +357,37 @@ func test_the_messages_of_the_server() -> bool:
 	t.check(_players.hit(p.position + Vector3(0, 3, 0), p.position - Vector3(0, 1, 0)).is_empty(), "nobody shoots the dead")
 	_net.event.emit({"t": "left", "id": 7.0})
 	t.equal(_players.list.size(), 0, "he left")
+	return true
+
+
+func test_the_feed_names_the_cause_and_the_hits_sound() -> bool:
+	await _start()
+	var hud := Hud.new()
+	var audio := Audio.new()
+	_world.modules[&"hud"] = hud
+	_world.modules[&"audio"] = audio
+	_net.event.emit({"t": "welcome", "id": 1.0, "players": [{"id": 1.0, "name": "me"}, {"id": 7.0, "name": "Anna"}], "cars": []})
+	_net.event.emit({"t": "hurt", "by": 0.0, "dmg": 12.0})
+	t.equal(audio.heard, ["hit flesh", "z_claw", "hurt"], "a zombie hits the own player")
+	audio.heard.clear()
+	_world.player.under = true
+	_net.event.emit({"t": "hurt", "by": 1.0, "dmg": 20.0})
+	_world.player.under = false
+	t.equal(audio.heard, ["choke"], "he drowns")
+	audio.heard.clear()
+	for row: Array in [[1, 100], [1, 210], [0, 237], [0, 201], [7, 4]]:
+		_net.event.emit({"t": "kill", "by": float(row[0]), "id": 7.0, "w": float(row[1])})
+	t.equal(audio.heard.count("ui_kill"), 2, "the own kills sound")
+	t.equal(hud.lines, [["me", {"icon": "kpvt"}, "Anna"], ["me", {"icon": "gr0"}, "Anna"], [{"text": I18n.text("z.brute")}, {"icon": "skull"}, "Anna"],
+		[{"text": I18n.text("car.name")}, {"icon": "skull"}, "Anna"], [{"gun": 4}, "Anna"]], "who, with what, whom")
+	hud.lines.clear()
+	_net.event.emit({"t": "rebuild", "h": 0.0, "by": 7.0, "items": []})
+	_net.event.emit({"t": "rebuild", "h": 1.0, "by": 7.0, "items": []})
+	t.equal(hud.lines, [["Anna", &"reload", &"house"]], "one line for a restored map")
+	_world.modules.erase(&"hud")
+	_world.modules.erase(&"audio")
+	hud.free()
+	audio.free()
 	return true
 
 

@@ -525,7 +525,7 @@ func _on_profile(look := -1) -> void:
 		_opener = _start.code_input
 		if open_page == "menu":
 			_start.code_input.grab_focus()
-			_start.code_input.select_all()
+		_start.code_input.select_all.call_deferred()      # the page shows again after this and takes the selection away: the next text must replace the wrong one
 
 
 func _sign_out() -> void:

@@ -1280,11 +1280,30 @@ func _on_event(ev: Dictionary) -> void:
 				"curtain": curtains.put(i, int(ev.v))
 		"env":
 			if _env:
+				var was := [_env.goal, _env.weather]
 				_env.set_env(ev, false, ev.get("by") != null)
+				if ev.get("by") != null:
+					_tell_choice(int(ev.by), was[0], was[1])
 		"relamp":
 			mend(ev.get("i", []), ev.get("m", []))
 		"rebuild":
 			rebuild(int(ev.get("h", 0)))
+
+
+## The line of the feed: a player chose the hour or the weather.
+func _tell_choice(by: int, hour: float, weather: String) -> void:
+	var hud := _world.module(&"hud")
+	var players := _world.module(&"players")
+	if hud == null or players == null:
+		return
+	var parts: Array = []
+	if absf(_env.goal - hour) > 0.05:
+		var at := fposmod(_env.goal, 24.0)
+		parts.append_array([&"timer", "%02d:%02d" % [int(at), int(at * 60.0) % 60]])
+	if _env.weather != weather:
+		parts.append(StringName(Glyphs.WEATHER[_env.weather]))
+	if parts:
+		hud.feed([players.name_of(by)] + parts)
 
 
 func mend(list: Array, list_meters: Array = []) -> void:

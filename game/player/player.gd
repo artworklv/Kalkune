@@ -176,13 +176,20 @@ func look(d_yaw: float, d_pitch: float) -> void:
 
 func toggle_prone() -> void:
 	if prone:
-		get_up()
+		_rise()
 	elif on_floor and not flies and _depth() < PRONE_WATER:
 		_end_mount()
 		prone = true
 		crouched = false
 		_set_height(PRONE_H)
 		look(0, 0)
+
+
+## The key to get up: it says why he stays down.
+func _rise() -> void:
+	var hud := world.module(&"hud") if world else null
+	if not get_up() and hud:
+		hud.note([{"icon": "stand", "cls": "ban"}])
 
 
 func get_up() -> bool:
@@ -195,9 +202,15 @@ func get_up() -> bool:
 	return false
 
 
+## He can use doors and things: not a spectator, not a dead player.
+func can_act() -> bool:
+	var net := world.module(&"net") if world else null
+	return active and not flies and (net == null or net.mode != "play" or net.alive)
+
+
 ## The door in front of the eye, or −1.
 func aimed_door() -> int:
-	if flies or not active or seat:
+	if seat or not can_act():
 		return -1
 	var eye := camera.global_position
 	var q := PhysicsRayQueryParameters3D.create(eye, eye - camera.global_basis.z * REACH, Site.LAYER_WORLD | Site.LAYER_DOORS)
@@ -233,7 +246,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("prone"):
 		toggle_prone()
 	elif prone and (event.is_action_pressed("jump") or event.is_action_pressed("crouch")):
-		get_up()
+		_rise()
 
 
 func _held(action: StringName) -> bool:
