@@ -67,8 +67,25 @@ const BLOCK = /^(solid|deco)__(?!T1).*_site$|^solid__K0_curbs$|^solid__(T1_G0|T2
 // The collision is in bodies of this size (m), so that a hole or a crater makes only few of them new.
 const BODY = [8, 3, 8], GROUND_BODY = [16, 1000, 16], WHOLE_BODY = [32, 1000, 32], MOST = 9 * 1500;      // numbers of a body: more are divided
 
-/** One mesh for the shadows of all opaque materials of a section: a light draws it in one call in place of 10. */
-function casters(batches, materials, pack) {
+const RIM = 0.035, OVER = 0.01;      // m: the rim of a leaf goes so far over the gap round it and over the leaf
+
+/** A frame round the leaf of a door, in its plane, only for the shadows: without it a lamp shone through the gap of 1 cm and drew bright lines on the walls behind a shut door. */
+export function rimOf({ box: [lo, hi], quat, at }, part, code) {
+  const size = [0, 1, 2].map((a) => hi[a] - lo[a]), thin = size.indexOf(Math.min(...size)), [u, v] = [0, 1, 2].filter((a) => a !== thin);
+  const m = matrixOf({ rotation: quat, translation: at }), pos = [], idx = [];
+  for (const d of [RIM, -OVER]) for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+    const p = [0, 0, 0];
+    p[thin] = (lo[thin] + hi[thin]) / 2;
+    p[u] = i ? hi[u] + d : lo[u] - d;
+    p[v] = j ? hi[v] + d : lo[v] - d;
+    pos.push(...place(m, ...p));
+  }
+  for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; idx.push(k, n, 4 + n, k, 4 + n, 4 + k, k, 4 + n, n, k, 4 + k, 4 + n); }      // both sides
+  return { pos: Float32Array.from(pos), nor: Float32Array.from({ length: 24 }, (_, k) => +(k % 3 === 1)), idx: Uint32Array.from(idx), cut: new Float32Array(8).fill(code), part: Float32Array.from({ length: 24 }, (_, k) => part[k % 3]) };
+}
+
+/** One mesh for the shadows of all opaque materials of a section: a light draws it in one call in place of 10. `rims` = { section, house, made } of the doors. */
+function casters(batches, materials, pack, rims) {
   const groups = new Map();
   for (const { batch, section, kind, house = -1, material } of batches) {
     const m = materials[material];
@@ -77,6 +94,7 @@ function casters(batches, materials, pack) {
     if (!groups.has(key)) groups.set(key, { section, kind, house, both: !!m.both, list: [] });
     groups.get(key).list.push(batch.made);
   }
+  for (const { section, house, made } of rims) groups.get(`${section}|part|${house}|false`)?.list.push(made);
   return [...groups.values()].map(({ list, ...rest }) => {
     const join = (k) => {
       const all = new Float32Array(list.reduce((n, b) => n + b[k].length, 0));
@@ -292,9 +310,11 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
 
   // the number of a door = its place in this list
   doors.sort((a, b) => a.house - b.house || a.n - b.n);
+  const rims = [];
   for (const [i, d] of doors.entries()) {
-    const lid = d.kind === 'hatch' || d.kind === 'lift';
-    for (const [p, m, mat, pane] of d.parts) batch(`D${d.house}_${d.section}`, 'part', mat, { house: d.house }).add(p, m, [i + 1, lid ? 1 : 0, pane + 1], vertexCode(houses[d.house].key === 'G' ? 0 : 2));
+    const lid = d.kind === 'hatch' || d.kind === 'lift', section = `D${d.house}_${d.section}`, code = vertexCode(houses[d.house].key === 'G' ? 0 : 2);
+    for (const [p, m, mat, pane] of d.parts) batch(section, 'part', mat, { house: d.house }).add(p, m, [i + 1, lid ? 1 : 0, pane + 1], code);
+    if (!lid) rims.push({ section, house: d.house, made: rimOf(d, [i + 1, 0, 0], code) });
   }
 
   // the floor finishes (parquet, linoleum, tile, grating) are not in the collision: the steps need them (game/audio/floors.gd)
@@ -347,7 +367,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     materials, images, classes: CLASSES,
     lawn: [...[...lawn].map(([mat, list]) => ({ material: materials[mat].name, faces: facesOf(list), colors: colorsOf(list) })), { block: true, faces: facesOf(block) }],
     batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
-    casters: casters([...batches.values()], materials, pack),
+    casters: casters([...batches.values()], materials, pack, rims),
     doors: doors.map(({ parts, node, ...d }) => d), collision, floors: pack.add(new Float32Array(floors.flat())),
   });
 }
