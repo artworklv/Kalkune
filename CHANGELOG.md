@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- Played as a guest, a host and a late guest: [a siege with every boss, won and lost](changelog/2026-12-27-accept-siege.md), [calls for help and journeys to their end](changelog/2026-12-27-accept-journeys.md), [21 minutes of two players with the same world on both pages](changelog/2026-12-27-accept-session.md). No new behaviour.
 - No invisible wall stands on a road any more where it goes through a hedge, the zebras, lines and manholes do not flicker, and you go down into the shelter without a crouch. All 141 km of roads were walked. [Details](changelog/2026-12-27-places-2.md)
 - The stairs of house 14 lead into its 3 basements: before, the way ended behind the rail. The houses, yards and roads of the site were looked at beside the old game by day and at night. [Details](changelog/2026-12-27-places.md)
 - The hour is the same for all players also after a long loading or a hidden page; a restored map forgets its old holes; after the last life of a siege two texts no longer lie across each other. [Details](changelog/2026-12-27-clock.md)
