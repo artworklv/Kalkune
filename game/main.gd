@@ -55,7 +55,7 @@ func _ready() -> void:
 	player.site = world.site
 	player.active = menu == null
 	for i in MODULES.size():
-		if MODULES[i] == &"menu":      # the last one: it opens the game
+		if MODULES[i] == &"menu":      # the last one: it opens the game (the page may be without it)
 			await _warm_up(menu)
 		var node := _make(MODULES[i])
 		if node:
@@ -64,7 +64,6 @@ func _ready() -> void:
 			var from := Time.get_ticks_msec()
 			await node.setup(world)
 			print("%s: %d ms" % [MODULES[i], Time.get_ticks_msec() - from])
-	world.built.emit()
 	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
@@ -78,8 +77,9 @@ func _warm_up(menu: Node) -> void:
 			node.warm_up()
 	await Shaders.settle(get_tree(), func(part: float) -> void:
 		if menu:
-			menu.progress(0.8 + 0.2 * part, "load.world"), true)
-	await get_tree().process_frame      # the grains are gone
+			menu.progress(0.8 + 0.2 * part, "load.world"))
+	world.built.emit()                  # what begins now has its first long frames behind the loading page too
+	await Shaders.settle(get_tree(), Callable(), true)
 
 
 ## The node of the module `title`, null while its script is not in the project.
