@@ -78,6 +78,31 @@ The own shot in the yard and on a street of Grīva. The levels are those of the 
 | Street, before | -13 dB | -11 dB | -13 dB | -32 dB | 0.41 at 44.9 ms |
 | Street, now | -19 dB | -28 dB | -35 dB | -53 dB | 0.17 |
 
+The same shot in a house:
+
+| Place, build | 0.1 s | 0.3 s | 0.5 s | Time for 60 dB at 1 kHz |
+| --- | --- | --- | --- | --- |
+| Stair hall, three.js | -16 dB | -31 dB | -48 dB | 0.64 s |
+| Stair hall, before | -13 dB | -11 dB | -14 dB | 1.27 s |
+| Stair hall, now | -17 dB | -31 dB | -47 dB | 0.67 s |
+| Flat, three.js | -16 dB | -31 dB | -48 dB | 0.73 s |
+| Flat, before | -9 dB | -13 dB | -15 dB | 0.99 s |
+| Flat, now | -16 dB | -31 dB | -48 dB | 0.73 s |
+
+With the ears under water, a shot 40 m away was 12 dB too quiet and a voice was 7 dB too quiet. Now the difference is 0.7 dB or less.
+
+The sounds of a place without an event are wind, trees, birds, roads and the shore. `tools/hear.mjs --ambience` recorded them for 20 s. The level of the left ear:
+
+| Place | three.js | Before | Now |
+| --- | --- | --- | --- |
+| Yard, noon | -26.6 dB | -27.0 dB | -26.5 dB |
+| Yard, night | -35.7 dB | -36.4 dB | -35.6 dB |
+| Park, noon | -24.8 dB | -25.3 dB | -24.7 dB |
+| Pond, noon | -29.1 dB | -27.4 dB | -29.2 dB |
+| Street in Grīva, noon | -41.5 dB | -38.0 dB | -42.0 dB |
+
+In a stair hall the neighbours talk at random moments, so 20 s give no level to compare. The level between their words is -43 dB in both games.
+
 ## Listen
 
 Each file has the same five sounds: an own shot of the AK, a shot 40 m away, a step, a door, a voice. Nobody in the team can hear them, so a person must listen. The files are MP3, because a Mac opens them without a program.
@@ -86,6 +111,8 @@ Each file has the same five sounds: an own shot of the AK, a shot 40 m away, a s
 | --- | --- | --- | --- |
 | Yard | [old](audio/2026-12-27-sound-place/yard-old.mp3) | [before](audio/2026-12-27-sound-place/yard-before.mp3) | [now](audio/2026-12-27-sound-place/yard-now.mp3) |
 | Street in Grīva | [old](audio/2026-12-27-sound-place/street-old.mp3) | [before](audio/2026-12-27-sound-place/street-before.mp3) | [now](audio/2026-12-27-sound-place/street-now.mp3) |
+| Stair hall | [old](audio/2026-12-27-sound-place/hall-old.mp3) | [before](audio/2026-12-27-sound-place/hall-before.mp3) | [now](audio/2026-12-27-sound-place/hall-now.mp3) |
+| Flat | [old](audio/2026-12-27-sound-place/flat-old.mp3) | [before](audio/2026-12-27-sound-place/flat-before.mp3) | [now](audio/2026-12-27-sound-place/flat-now.mp3) |
 
 No screenshots: the change is not visible.
 
