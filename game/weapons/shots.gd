@@ -46,12 +46,8 @@ func _init(weapons: Combat) -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	custom_aabb = AABB(Vector3.ONE * -16384.0, Vector3.ONE * 32768.0)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_PREMULT_ALPHA
-	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://weapons/streak.gdshader")
 	material_override = m
 
 
@@ -134,7 +130,7 @@ func _draw() -> void:
 		return
 	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	for line: Dictionary in lines:
-		_mesh.surface_set_color(Color(1.0, 0.75, 0.45, 0.0) if line.bright else Color(0.6, 0.55, 0.4, 0.6))
+		_mesh.surface_set_color(Color.TRANSPARENT if line.bright else Color.WHITE)
 		_mesh.surface_add_vertex(line.a)
 		_mesh.surface_add_vertex(line.b)
 	_mesh.surface_end()
