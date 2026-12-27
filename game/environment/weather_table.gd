@@ -219,7 +219,7 @@ const BUMP: Array[String] = ["plaster", "ceiling", "whitewash", "wallpaper", "wa
 static func row(name: String) -> Array:
 	var r: Array = ROWS.get(name.trim_prefix("k16_"), [])
 	if r.is_empty():
-		return [Vector4.ZERO, Vector4.ZERO, 1.0 if name.contains("glass") else INSIDE]
+		return [Vector4.ZERO, Vector4(0.0, 0.0, 1.0, 0.0), 1.0 if name.contains("glass") else INSIDE]      # the colour of a vertex is its paint
 	return [Vector4(r[0], r[1], r[2], r[3]), Vector4(r[4], r[5], r[6], r[7]), 1.0]
 
 

@@ -12,6 +12,7 @@ global uniform vec4 lamp_count;           // lamps of the yard, short lights, 1 
 
 // 0 = the 7 houses and the garages, 1 = only the quarter at Jubilejas iela, 2 = both: a surface that can be in each place
 uniform int lamp_places = 2;
+#include "res://world/depth.gdshaderinc"
 #include "res://world/lamp_rules.gdshaderinc"
 
 #ifdef LAMP_FIXTURE
@@ -38,6 +39,7 @@ vec3 lamp_shine(vec3 l, vec3 n, vec3 v, float nl, float a2, vec3 f0) {
 // eye) in the game axes. `sky` = the part of the sky that the room sees, 1 outside.
 vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, float metal, out float sky) {
 	sky = 1.0;
+	if (ONLY_DEPTH) return vec3(0.0);
 	if (lamp_count.z < 0.5) return vec3(0.0);
 	bool outside;
 	vec2 ab = lamp_cell(at, face, outside);
@@ -88,7 +90,11 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 		} else {
 			if (i >= 2) {
 				vec4 out_light = texelFetch(lamp_data, ivec2(4, i - 2), 0);
+#ifdef NO_REAL_LAMPS
+				c = out_light.rgb;      // the lights with a shadow leave this surface out (Site.LAYER_FAR)
+#else
 				c = out_light.rgb * (1.0 - out_light.a);
+#endif
 				air = true;
 			}
 			c *= lamp_fall(d2, s.w);
