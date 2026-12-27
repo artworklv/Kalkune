@@ -54,6 +54,9 @@ func setup(world: World, pack: Pack) -> void:
 	_eye_down.near = 0.5
 	_eye_down.far = 1000.0
 	_eye_down.rotation.x = -PI / 2.0      # up in the picture is -z
+	# the map is drawn in the next frames only: at its new place, not on the way to it. A SubViewport turns the
+	# interpolation of its nodes on again
+	_eye_down.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_map.add_child(_eye_down)
 	add_child(_map)
 	_ground = ShaderMaterial.new()

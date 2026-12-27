@@ -4,6 +4,8 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- No invisible wall stands on a road any more where it goes through a hedge, the zebras, lines and manholes do not flicker, and you go down into the shelter without a crouch. All 141 km of roads were walked. [Details](changelog/2026-12-27-places-2.md)
+- The stairs of house 14 lead into its 3 basements: before, the way ended behind the rail. The houses, yards and roads of the site were looked at beside the old game by day and at night. [Details](changelog/2026-12-27-places.md)
 - The hour is the same for all players also after a long loading or a hidden page; a restored map forgets its old holes; after the last life of a siege two texts no longer lie across each other. [Details](changelog/2026-12-27-clock.md)
 - A crater in setts, pavers and gravel looks like its ground, not like earth. After a wrong code word you can type the next one at once, a spectator opens no doors, the list of deaths names every cause, and own kills and hits have their sounds. [Details](changelog/2026-12-27-accept-entry.md)
 - The first visit takes 34 s in place of 60 s, 5 s less than the old game; a return visit takes 33 s, as the old game. The graphics card prepares the shaders while the world is built. [Details](changelog/2026-12-27-load.md)
