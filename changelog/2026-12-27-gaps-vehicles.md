@@ -1,6 +1,6 @@
 # Vehicles: smoke, dents, panes and rounds as in the three.js game
 
-Date: 2026-12-27. Pull request: [NNN](https://github.com/edgarMeinart/Kalkune/pull/NNN)
+Date: 2026-12-27. Pull request: [66](https://github.com/edgarMeinart/Kalkune/pull/66)
 
 ## What changes for the player
 
@@ -36,12 +36,30 @@ Date: 2026-12-27. Pull request: [NNN](https://github.com/edgarMeinart/Kalkune/pu
 
 ## Checks
 
-- `test_vehicles.gd`, 192 checks: the smoke of a wreck that a page gets at `welcome`, the smoke of a parked car, the panes of the own car, the look in the flight, the aim option, one streak for each round, the splash on the surface of the water, the ring and the sparks on armour, the marks on the plates of the BTR.
+- `test_vehicles.gd`, 192 checks. The new ones: the smoke of a wreck that a page gets at `welcome`, and of a parked car.
+- The same file: the panes of the own car, the look in the flight, the aim option, one streak for each round.
+- The same file: the splash on the surface of the water, the ring and the sparks on armour, the marks on the plates of the BTR.
 - The web build on a Mac (Chrome, Metal) in the yard of house 16. The console has no script error.
 
 ## Pictures
 
-PICTURES
+Left: main. Right: this change.
+
+A wreck, 6 s after the page got it:
+
+![](img/2026-12-27-gaps-vehicles/wreck.webp)
+
+The dashboard after a deep dent in the front:
+
+![](img/2026-12-27-gaps-vehicles/dash.webp)
+
+A passenger fires 5 rounds through the windshield, and one through the window of his door:
+
+![](img/2026-12-27-gaps-vehicles/pane.webp)
+
+Six rounds of the PKT, at 1 % of the speed of the time. The third and the sixth are tracers. Main draws only these two:
+
+![](img/2026-12-27-gaps-vehicles/rounds.webp)
 
 ## Known limits
 
