@@ -1,6 +1,6 @@
 # Textures with alpha on a Mac
 
-Date: 2026-12-27. Pull request: PRLINK. Part of issue [42](https://github.com/edgarMeinart/Kalkune/issues/42).
+Date: 2026-12-27. Pull request: [65](https://github.com/edgarMeinart/Kalkune/pull/65). Part of issue [42](https://github.com/edgarMeinart/Kalkune/issues/42).
 
 ## What changes
 
