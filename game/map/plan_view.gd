@@ -127,6 +127,8 @@ func _init() -> void:
 		n.z_index = 1
 	_marks.draw.connect(_draw_player)
 	_garages.draw.connect(func() -> void:
+		if _places == null:                    # a frame can come before `setup`
+			return
 		for b: Dictionary in _places.meta.gar.gates:      # open at the front
 			var q := PackedVector2Array()
 			for i: int in [1, 2, 3, 0]:

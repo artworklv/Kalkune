@@ -291,6 +291,10 @@ func _input(event: InputEvent) -> void:
 		var event_quest := quests.open_event()
 		if event_quest:
 			_net.send({"t": "qjoin", "id": event_quest.id})
+		else:                                   # he takes part: the same key leaves
+			event_quest = quests.open_event(true)
+			if event_quest:
+				_net.send({"t": "qleave", "id": event_quest.id})
 
 
 # ---------------------------------------------------------------- the quests

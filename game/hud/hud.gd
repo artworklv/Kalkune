@@ -27,6 +27,8 @@ var hint_text := ""            ## what the hint says in words, for a screen read
 
 var _layer := CanvasLayer.new()
 var _view := Control.new()
+var _front := Control.new()                      ## the feed and the notes: also over the inventory and the counter of a dealer
+var _grown := 0.0                                ## of the big title: it comes nearer while it shows
 var _docks: Dictionary[Control, Array] = {}      ## [part of the view, offset in px, its own point (0..1)]
 var _seen: Dictionary[StringName, String] = {}
 var _timers: Dictionary[StringName, float] = {}
@@ -84,6 +86,13 @@ func _init() -> void:
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_view.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_layer.add_child(_view)
+	var over := CanvasLayer.new()
+	over.layer = 16
+	_layer.add_child(over)
+	_front.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_front.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	over.add_child(_front)
 	_build_overlays()
 	_build_cross()
 	_life = Glyphs.label("", 76, 800, Glyphs.CREAM, true)
@@ -129,7 +138,7 @@ func _dock(n: Control, at: Vector2, by: Vector2, own: Vector2, gap := -1) -> voi
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if gap >= 0:
 		n.add_theme_constant_override("separation", gap)
-	_view.add_child(n)
+	(_front if n == _feed or n == _note else _view).add_child(n)
 	_docks[n] = [at, by, own]
 	n.minimum_size_changed.connect(_place.bind(n))
 
@@ -410,9 +419,17 @@ func slots(list: Array, w: int) -> void:
 
 
 ## A note under the crosshair. The parts: Glyphs.controls.
-func note(parts: Array) -> void:
+## `words` = the same for a screen reader, when the parts are only pictures.
+func note(parts: Array, words := "") -> void:
+	say(words if words else " ".join(parts.filter(func(p: Variant) -> bool: return p is String)))
 	Glyphs.fill(_note, parts, 40, 58, 54)
 	_timers[&"note"] = NOTE_S
+
+
+## The page has an element for screen readers: the canvas says nothing to them.
+static func say(words: String) -> void:
+	if words and OS.has_feature("web"):
+		JavaScriptBridge.get_interface("kalkune").say(words)
 
 
 ## A line of the feed, top left.
@@ -587,6 +604,7 @@ func crew(h: Dictionary) -> void:
 	if h.is_empty():
 		if _fresh(&"btr", ""):
 			_btr.visible = false
+			_show_boom(-1.0, [])
 			_seen.erase(&"crew")
 			_drives()
 		return
@@ -691,6 +709,7 @@ func away() -> bool:
 
 ## A big title for some seconds; `mood` = "bad", "win" or "".
 func title(text: String, mood := "", sub := "") -> void:
+	say("%s. %s" % [text, sub])
 	_clear(_title)
 	for row: Array in [[text, 96, 800, Color("e0523c") if mood == "bad" else Color("e8d9ae") if mood == "win" else Glyphs.CREAM], [sub, 38, 600, Glyphs.RED if mood == "bad" else Glyphs.CREAM]]:
 		if row[0]:
@@ -735,8 +754,9 @@ func _process(delta: float) -> void:
 	if world == null:
 		return
 	var menu := world.module(&"menu")
-	var shows: bool = menu == null or menu.open_page == ""
+	var shows: bool = menu == null or menu.open_page == "" or menu.paused_over_game()      # the pause is a shade over the picture
 	_view.visible = shows
+	_front.visible = shows
 	for key in _timers.keys():
 		_timers[key] -= delta
 		if _timers[key] <= 0.0:
@@ -746,7 +766,14 @@ func _process(delta: float) -> void:
 	_hurt.visible = _timers.has(&"hurt")
 	_purse.modulate.a = move_toward(_purse.modulate.a, 1.0 if _timers.has(&"purse") else 0.0, delta / 0.35)
 	_slots.modulate.a = 1.0 if _timers.has(&"slots") else move_toward(_slots.modulate.a, 0.0, delta / 0.25)
+	if _purse.modulate.a > 0.0 and _purse.modulate.a < 1.0:      # it slides down while it comes
+		_docks[_purse][1].y = 300.0 - 8.0 * (1.0 - _purse.modulate.a)
+		_place(_purse)
 	_title.modulate.a = move_toward(_title.modulate.a, 1.0 if _timers.has(&"title") else 0.0, delta / 0.7)
+	if _title.modulate.a > 0.0:
+		_grown = move_toward(_grown, 1.0 if _timers.has(&"title") else 0.0, delta / 1.4)
+		_title.pivot_offset = _title.size / 2.0
+		_title.scale = Vector2.ONE * _zoom * lerpf(1.12, 1.0, smoothstep(0.0, 1.0, _grown))
 	for box: HBoxContainer in [_car_keys, _btr_keys]:
 		box.modulate.a = move_toward(box.modulate.a, 1.0 if _timers.has(&"keys") else 0.0, delta / 0.6)
 	var amount: float = _blood.get_meta("amount", 0.0)
@@ -798,7 +825,7 @@ func _read_weapons() -> void:
 	var player := world.player
 	var lives: bool = net == null or (net.mode == "play" and net.alive)
 	var hp: int = weapons.hp if weapons else 100
-	body(("prone" if player.prone else "crouch" if player.crouched else "stand") if lives else "", hp, int(weapons.armor) if weapons else 0)
+	body(("prone" if player.prone or player.swims else "crouch" if player.crouched else "stand") if lives else "", hp, int(weapons.armor) if weapons else 0)
 	var audio := world.module(&"audio")
 	air(player.air / Player.AIR if player.air < Player.AIR and lives else NAN, audio.submerged if audio else player.under)
 	if weapons == null:
@@ -860,6 +887,6 @@ func _show_perf() -> void:
 	var net := world.module(&"net")
 	var ping: float = net.ping if net else -1.0
 	var env := world.module(&"environment")
-	var scale: float = env.view.scaling_3d_scale if env and env.get("view") else get_viewport().scaling_3d_scale
+	var scale: float = env.picture_scale() if env else 1.0
 	if _fresh(&"perf", [menu.fps, roundi(ping), scale]):
 		_perf.text = "FPS %d · PING %s · 3D %d%%" % [menu.fps, "—" if ping < 0.0 else I18n.text("perf.ms", {"n": roundi(ping)}), roundi(scale * 100.0)]

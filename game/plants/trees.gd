@@ -9,6 +9,8 @@ const REACH := 48.0                       ## m: the end of the near trees (SWAP_
 const LEVEL_0 := 18.0                     ## m: from here fewer cards and a simpler bark
 const MOVED := 1.5                        ## m: a new near list
 const TURNED := 0.985                     ## the cosine of 10 degrees
+const SIGHT_TURNED := 0.9988              ## of 2.8 degrees: down a magnifying sight the list is made again earlier …
+const SIGHT_MORE := 0.055                 ## rad: … and has the trees so far beside its field
 const SCOPE_ZOOM := 2.0
 const TICK := 0.5
 const TRUNK_H := 3.0                      ## m: the part of a trunk that stops a player
@@ -425,7 +427,7 @@ func _process(delta: float) -> void:
 		return
 	var eye := camera.global_position
 	var way := -camera.global_basis.z
-	if eye.distance_squared_to(_eye) < MOVED * MOVED and way.dot(_way) > TURNED and _field == camera.fov + _sight:
+	if eye.distance_squared_to(_eye) < MOVED * MOVED and way.dot(_way) > (SIGHT_TURNED if _sight > 0.0 else TURNED) and _field == camera.fov + _sight:
 		return
 	_eye = eye
 	_way = way
@@ -446,6 +448,7 @@ func _place(eye: Vector3, way: Vector3, camera: Camera3D) -> void:
 		# the cone round the picture, and what a turn of 10 degrees adds
 		var half := atan(tan(deg_to_rad(camera.fov) / 2.0) * Vector2(size.x / size.y, 1.0).length()) + 0.18
 		var reach := REACH + MOVED
+		var field := tan(atan(_sight) + SIGHT_MORE) if _sight > 0.0 else 0.0
 		for t in near(eye.x, eye.z, (reach + 6.0) * (SCOPE_ZOOM if _sight > 0.0 else 1.0)):
 			var mid := t.point(0.5 * t.h) - eye
 			var d := mid.length()
@@ -453,7 +456,7 @@ func _place(eye: Vector3, way: Vector3, camera: Camera3D) -> void:
 			var ball := 0.6 * t.h + 1.0 + 0.5 * t.h * t.lean.length()
 			var seen := d
 			if _sight > 0.0:
-				var room: float = along * _sight + kinds[t.kind].r * t.scale * t.width + 0.5 * t.h * t.lean.length()
+				var room: float = along * field + MOVED + kinds[t.kind].r * t.scale * t.width + 0.5 * t.h * t.lean.length()
 				if along > 0.0 and d * d - along * along < room * room:
 					seen = d / SCOPE_ZOOM
 			if seen >= reach or (d > ball and acos(clampf(along / d, -1.0, 1.0)) > half + asin(minf(1.0, ball / d))):

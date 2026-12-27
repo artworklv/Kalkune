@@ -252,6 +252,8 @@ func _physics_process(_delta: float) -> void:
 	if _dirty or Vector2(eye.x, eye.z).distance_to(_middle) > MOVE or absf(eye.y - _base) > RISE:
 		_bake(eye)
 	var near: PackedVector4Array = []
+	if _cars.size() > 4:                      # the nearest ones
+		_cars.sort_custom(func(a: Array, b: Array) -> bool: return eye.distance_squared_to(a[0]) < eye.distance_squared_to(b[0]))
 	for car: Array in _cars:
 		if near.size() < 4 and eye.distance_to(car[0]) < REACH[2]:
 			var nose := Vector2(car[1].x, car[1].z).normalized() * (0.6 if int(car[2]) == 1 else 1.0)      # a shorter axis: a larger vehicle

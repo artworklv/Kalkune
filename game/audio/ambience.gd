@@ -382,15 +382,15 @@ func _once(title: String, at: Vector3, options: Dictionary) -> void:
 # ---------------------------------------------------------------- nature and roads
 
 ## A loop of the open air that follows the ears: started, moved or stopped by its volume.
-func _follow(v: Voice, title: String, at: Vector3, level: float, least: float, rate := 1.0) -> Voice:
+func _follow(v: Voice, title: String, at: Vector3, level: float, least: float, rate := 1.0, glide := 2.0) -> Voice:
 	if level < least:
 		if v:
 			v.stop(3.0)
 		return null
 	if v == null or not v.is_playing():
 		return _audio.voice(title, at, {"loop": true, "volume": level, "fade": 3.0, "outdoor": true, "rate": rate})
-	v.move(at, 2.0)
-	v.set_mix(level, 20000.0, 2.0)
+	v.move(at, glide)
+	v.set_mix(level, 20000.0, maxf(2.0, glide))
 	return v
 
 
@@ -466,7 +466,7 @@ func _update_roads(ears: Vector3, level: float) -> void:
 	for title in _road_voices:
 		var s: Array = _road_voices[title]
 		# near a road its far hum gives way to the single cars
-		s[0] = _follow(s[0], "traffic_far_loop", s[1], level * TRAFFIC[title] * smoothstep(20.0, 90.0, s[2]), 0.01)
+		s[0] = _follow(s[0], "traffic_far_loop", s[1], level * TRAFFIC[title] * smoothstep(20.0, 90.0, s[2]), 0.01, 1.0, 3.0)
 
 
 ## The nearest point of a shore; over the water the waves are right below the ears.
@@ -490,14 +490,14 @@ func _update_shore(ears: Vector3) -> void:
 				best = d
 				at = Vector3(near.x, s.level, near.y)
 				waves = s.waves
-	_shore = _follow(_shore, "shore_loop", at, waves * (0.4 + 0.6 * wind), 0.001)
+	_shore = _follow(_shore, "shore_loop", at, waves * (0.4 + 0.6 * wind), 0.001, 1.0, 1.0)
 
 
 func _update_stream(ears: Vector3) -> void:
 	var territory := _world.module(&"territory")
 	var s: Dictionary = territory.stream(ears.x, ears.z, STREAM_RANGE) if territory and territory.has_method("stream") else {}
 	var level: float = minf(1.0, s.v / STREAM_FULL) if s and s.kind != "ditch" else 0.0
-	_brook = _follow(_brook, "stream_loop", Vector3(s.x, s.y, s.z) if s else Vector3.ZERO, level, 0.15)
+	_brook = _follow(_brook, "stream_loop", Vector3(s.x, s.y, s.z) if s else Vector3.ZERO, level, 0.15, 1.0, 1.0)
 
 
 ## A car on a road far away: 5 s of its way.
@@ -553,7 +553,11 @@ func _process(delta: float) -> void:
 	wind += (WIND.get(weather, 0.4) - wind) * 0.02
 	var ears: Vector3 = _audio.ears()
 	var high := clampf((ears.y - 2.0) / 25.0, 0.0, 1.0)
-	_wind = _follow(_wind, "wind_loop", Vector3.INF, wind * (0.35 + 0.65 * high), 0.0) if _wind else _audio.voice("wind_loop", null, {"loop": true, "volume": 0.2, "fade": 3.0, "outdoor": true})
+	var gust := wind * (0.35 + 0.65 * high)
+	if _wind:
+		_wind.set_mix(gust, 20000.0, 2.0)
+	else:
+		_wind = _audio.voice("wind_loop", null, {"loop": true, "volume": gust, "fade": 3.0, "outdoor": true})
 	var level := HOURS[floori(t)]
 	_second -= TICK
 	if _second <= 0.0:

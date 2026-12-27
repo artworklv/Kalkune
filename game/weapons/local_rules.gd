@@ -1,7 +1,9 @@
 class_name LocalRules
 extends RefCounted
 ## The rules of the server for a page without one: it takes the messages that go to the server and answers with the same
-## events (game.rs, grenades.rs): magazines, damage, charges, grenades, armor. So the game has one way for both.
+## events (game.rs, grenades.rs): magazines, damage, charges, grenades, armor, the vests in the flats, what is whole again after
+## 5 minutes, and for a visitor of the live page (`lives_alone`) the weather, the air under water and the places of the yard.
+## So the game has one way for both.
 
 const ME := 0
 const HP := 100
@@ -25,6 +27,23 @@ const LEAN_MAX := 17.0
 const LEANS := 6
 const FELLED := 58
 
+const VESTS := 10                 ## at the start, each in another flat of house 16
+const VEST_BACK := 30.0           ## s: a taken one lies in another flat again
+const MEND := 300.0               ## s: a broken pane, lamp or meter is whole again
+const WEATHER_WEIGHTS: Array[int] = [2, 4, 6, 6, 4, 3, 1]
+const WEATHER_S := Vector2(120.0, 300.0)
+const WEATHER_KEEP := 240.0       ## s: a weather that the player chose
+const DROWN := 20
+const START_MONEY := 1000         ## of a new player on the server
+const DROWN_GAP := 1.0
+const W_DROWNED := 202
+## The yard round house 16: bands x0, z0, x1, z1 with a place each 3 m; clear of the house, the porches and the benches.
+const YARD: Array[Vector4] = [Vector4(-10, -18, 74, -18), Vector4(-10, -15, 65, -15), Vector4(-10, -12, 44, -12), Vector4(-10, -9, 74, -7), Vector4(-10, 16, 74, 24), Vector4(-14, -6, -7, 15),
+	Vector4(71, -6, 78, 15)]
+const YARD_STEP := 3.0
+const CAR_CLEAR := 3.5            ## m
+const HOUSE := Vector2(32.0, 4.9) ## a new player looks there
+
 signal event(ev: Dictionary)
 
 const ALL := (1 << 14) - 1        ## the developer has each gun
@@ -39,6 +58,8 @@ var purse := {"money": 0, "own": 0, "gren": [1, 1, 1]}
 var now := 0.0
 var charges: Dictionary[int, Dictionary] = {}
 var items: Dictionary[int, Vector3] = {}
+var lives_alone := false          ## a visitor without a server, not the page of a developer
+var next := {}                    ## {p, yaw}: where the dead player comes back
 
 var _loading := {}                ## {w, at}
 var _last: Array[float] = []
@@ -46,7 +67,12 @@ var _shots: Dictionary[int, Dictionary] = {}
 var _rockets: Dictionary[int, Dictionary] = {}
 var _nades: Dictionary[int, Dictionary] = {}
 var _next := 1
-var _taken: Array[Dictionary] = []
+var _taken: Array[float] = []     ## when the next vests come
+var _flats: Dictionary[String, PackedVector3Array] = {}      ## the places of a vest in each flat
+var _flat_of: Dictionary[int, String] = {}
+var _broken := {"g": {}, "l": {}, "m": {}, "tg": {}, "tl": {}}      ## number -> when it is whole again; t = of the detailed houses
+var _weather_at := INF
+var _drown_at := 0.0
 var _wear: Dictionary[int, float] = {}       ## the damage of a fence or a tree
 var _lean: Dictionary[int, Array] = {}       ## of a tree by bullets: angle, direction, height
 
@@ -54,6 +80,50 @@ var _lean: Dictionary[int, Array] = {}       ## of a tree by bullets: angle, dir
 func _init(game: World) -> void:
 	world = game
 	purse.own = ALL if Combat.is_debug() else Arsenal.free_guns()
+	for level: Dictionary in world.meta.get("levels", {}).values():
+		for r: Dictionary in level.rooms:
+			if r.get("apt") and (String(r.name).begins_with("Комната") or r.name == "Кухня"):
+				_flats[r.apt] = _flats.get(r.apt, PackedVector3Array()) + PackedVector3Array([Vector3((r.X0 + r.X1) / 2.0, level.z, (r.Y0 + r.Y1) / 2.0)])
+
+
+## The game begins: the vests lie in the flats, the weather runs.
+func begin(alone: bool) -> void:
+	lives_alone = alone
+	if alone:
+		purse.money = START_MONEY
+	_weather_at = now + randf_range(WEATHER_S.x, WEATHER_S.y) if alone else INF
+	for i in VESTS:
+		_lay_vest()
+
+
+func _lay_vest() -> void:
+	var free := _flats.keys().filter(func(flat: String) -> bool: return not _flat_of.values().has(flat))
+	if free.is_empty():
+		return
+	var flat: String = free.pick_random()
+	var id := _number()
+	var p := _flats[flat][randi() % _flats[flat].size()]
+	items[id] = p
+	_flat_of[id] = flat
+	event.emit({"t": "item", "id": id, "k": 5, "p": [p.x, p.y, p.z]})
+
+
+## A place of the yard away from the cars, with the look to the house: {p, yaw}.
+func yard_place() -> Dictionary:
+	var places: Array[Vector2] = []
+	for band in YARD:
+		for i in floori((band.z - band.x) / YARD_STEP) + 1:
+			for k in floori((band.w - band.y) / YARD_STEP) + 1:
+				places.append(Vector2(band.x + i * YARD_STEP, band.y + k * YARD_STEP))
+	places.shuffle()
+	var vehicles := world.module(&"vehicles")
+	for at in places:
+		var ground := world.ray(Vector3(at.x, 1.5, at.y), Vector3(at.x, -5.0, at.y), Site.LAYER_WORLD)
+		if ground.is_empty() or vehicles and vehicles.near(ground.position, CAR_CLEAR) >= 0:
+			continue
+		return {"p": [at.x, ground.position.y + 0.05, at.y], "yaw": atan2(at.x - HOUSE.x, at.y - HOUSE.y)}
+	var spawn: Dictionary = world.meta.spawn
+	return {"p": [spawn.x, spawn.y + 0.05, spawn.z], "yaw": PI}
 
 
 ## The damage of a bullet with `dmg` after its ricochets and the panels of cars.
@@ -134,13 +204,29 @@ func send(ev: Dictionary) -> void:
 				_shots[ev.s].rico += 1
 				_shots[ev.s].d = ev.d
 		"land":
+			_break(ev, "glm")
 			_land(ev)
+		"smash":
+			_break(ev, "g")
+		"tbreak":
+			_break(ev, "gl", "t")
+		"env":
+			_weather_at = now + WEATHER_KEEP if ev.has("weather") else _weather_at
+			var environment := world.module(&"environment")
+			if alive and environment:
+				var out := {"t": "env", "by": ME}
+				if ev.has("weather"):
+					out.weather = ev.weather
+				if ev.has("hour"):           # the clock goes forward to this hour
+					out.hour = environment.goal + fposmod(float(ev.hour) - environment.goal, 24.0)
+				event.emit(out)
 		"reload":
 			_settle()
 			if alive and _carries(ev.w) and ammo[ev.w] < _stats(ev.w).mag:
 				_loading = {"w": ev.w, "at": now + RELOAD_SLACK * _stats(ev.w).reload}
 		"boom":
 			if _rockets.erase(ev.id):
+				_break(ev, "glm")
 				event.emit({"t": "boom", "rid": ev.id, "p": ev.p, "crater": _crater(ev.p, Ballistics.ROCKET.hole), "g": ev.g, "l": ev.l, "m": ev.m}.merged(_walls(ev.p, Ballistics.ROCKET.hole)))
 				_blast(ev.p, ev.v, Arsenal.guns[Arsenal.RPG].dmg, Ballistics.ROCKET.radius, Arsenal.RPG)
 		"plant":
@@ -170,6 +256,7 @@ func send(ev: Dictionary) -> void:
 				return
 			var k: int = _nades[int(ev.id)].k
 			_nades.erase(int(ev.id))
+			_break(ev, "glm")
 			event.emit({"t": "gblast", "id": ev.id, "by": ME, "k": k, "p": ev.p, "g": ev.get("g", []), "l": ev.get("l", []), "m": ev.get("m", [])})
 			if k < 2:
 				_blast(ev.p, ev.v, NADE_DMG[k], NADE_RADIUS[k], W_GRENADE + k)
@@ -184,16 +271,22 @@ func send(ev: Dictionary) -> void:
 		"pick":
 			if alive and armor < ARMOR and items.has(int(ev.id)):
 				armor = mini(ARMOR, armor + ARMOR_PICK)
-				_taken.append({"id": ev.id, "p": items[int(ev.id)], "at": now + 30.0})
+				_taken.append(now + VEST_BACK)
 				items.erase(int(ev.id))
+				_flat_of.erase(int(ev.id))
 				event.emit({"t": "gone", "id": ev.id, "by": ME})
 				_tell()
 		"buy":
 			_buy(ev.i)
 
 
-## A shop without a server gives all for nothing.
+## A developer has each thing for nothing, a visitor pays.
 func _buy(id: String) -> void:
+	if lives_alone:
+		var price: int = Shops.item(id).get("price", 0)
+		if price > purse.money:
+			return
+		purse.money -= price
 	var w := Arsenal.number(id)
 	var n := ["f1", "rgd5", "rdg2"].find(id)
 	if w >= 0:
@@ -256,7 +349,7 @@ func _chest() -> Vector3:
 func hurt(dmg: int, w: int, pierce := false) -> void:
 	if not alive or dmg <= 0:
 		return
-	var part := absorbed(dmg, armor, pierce)
+	var part := 0 if w == W_DROWNED else absorbed(dmg, armor, pierce)
 	armor -= part
 	hp = maxi(0, hp - dmg + part)
 	if hp > 0:
@@ -267,6 +360,8 @@ func hurt(dmg: int, w: int, pierce := false) -> void:
 	armor = 0
 	_loading = {}
 	event.emit({"t": "kill", "by": ME, "id": ME, "w": w})
+	next = yard_place()
+	event.emit({"t": "next"}.merged(next))
 
 
 func _explode(id: int) -> void:
@@ -318,8 +413,46 @@ func tick(dt: float) -> void:
 	for id: int in charges.keys():
 		if charges.has(id) and charges[id].at > 0.0 and now >= charges[id].at:
 			_explode(id)
-	for i in range(_taken.size() - 1, -1, -1):
-		if now >= _taken[i].at:
-			items[int(_taken[i].id)] = _taken[i].p
-			event.emit({"t": "item", "id": _taken[i].id, "k": 5, "p": [_taken[i].p.x, _taken[i].p.y, _taken[i].p.z]})
-			_taken.remove_at(i)
+	while _taken and now >= _taken[0]:
+		_taken.pop_front()
+		_lay_vest()
+	_mend()
+	if now >= _weather_at:
+		_change_weather()
+	if lives_alone and alive and world.player.air <= 0.0 and now >= _drown_at:      # no vest helps
+		_drown_at = now + DROWN_GAP
+		hurt(DROWN, W_DROWNED)
+
+
+## The numbers in the lists `kinds` of `ev` are broken from now on.
+func _break(ev: Dictionary, kinds: String, of := "") -> void:
+	for kind in kinds:
+		for i: Variant in ev.get(kind, []):
+			_broken[of + kind].get_or_add(int(i), now + MEND)
+
+
+func _mend() -> void:
+	var due := {}
+	for kind: String in _broken:
+		var list: Dictionary = _broken[kind]
+		due[kind] = list.keys().filter(func(i: int) -> bool: return now >= list[i])
+		for i: int in due[kind]:
+			list.erase(i)
+	if due.g:
+		event.emit({"t": "mend", "i": due.g})
+	if due.l or due.m:
+		event.emit({"t": "relamp", "i": due.l, "m": due.m})
+	if due.tg or due.tl:
+		event.emit({"t": "tmend", "g": due.tg, "l": due.tl})
+
+
+## Another weather than now, the frequent ones more often.
+func _change_weather() -> void:
+	_weather_at = now + randf_range(WEATHER_S.x, WEATHER_S.y)
+	var environment := world.module(&"environment")
+	if environment == null:
+		return
+	var weights := WEATHER_WEIGHTS.duplicate()
+	weights[environment.WEATHERS.find_custom(func(w: Dictionary) -> bool: return w.id == environment.weather)] = 0
+	var dice := RandomNumberGenerator.new()
+	event.emit({"t": "env", "weather": dice.rand_weighted(PackedFloat32Array(weights))})

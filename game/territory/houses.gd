@@ -124,6 +124,7 @@ class House:
 
 signal door_used(key: int, angle: float)
 signal switch_used(key: int, on: bool)
+signal host_is_back                                    ## an interior came after a fault
 signal cut_done                                        ## the walls of a tile have their new holes
 
 var houses: Dictionary[int, House] = {}
@@ -491,8 +492,17 @@ func _arrived(title: String, pack: Pack, fault: String) -> void:
 				c.again = Time.get_ticks_msec() + TownTile.back_off(c.fails)
 				c.fails += 1
 			else:
+				if c.fails > 0:
+					host_is_back.emit()
 				c.fails = 0
 				_show(c, pack)
+
+
+## The host answers again: no interior waits longer.
+func ask_again() -> void:
+	for house: House in houses.values():
+		for c in house.interiors:
+			c.again = 0.0
 
 
 func _show(c: Interior, pack: Pack) -> void:
@@ -560,7 +570,9 @@ func _fill(multi: MultiMesh, rows: Array[Array]) -> void:
 	for i in rows.size():
 		multi.set_instance_transform(i, rows[i][0])
 		multi.set_instance_color(i, rows[i][1])
-		multi.set_instance_custom_data(i, Color(rows[i][2], 0, 0))
+		# the web build keeps these numbers with 11 bits: a room above 2048 needs two of them
+		var room := int(rows[i][2])
+		multi.set_instance_custom_data(i, Color(room & 1023, room >> 10, 0))
 	multi.visible_instance_count = rows.size()
 
 
@@ -686,9 +698,13 @@ func break_lamp(key: int, way := Vector3.DOWN, quiet := false) -> bool:
 		var shone := r.lit
 		_relight(r, hour())
 		if not quiet:
-			_effect("glass", r.light, way)
+			var fx := _world.module(&"fx")
+			if fx:
+				fx.particles({"n": 10, "p": r.light, "v": way * 1.5, "spread": 2.0, "tile": 4, "color": 0xf2f2f0, "size": 0.012, "life": 0.9, "gravity": 1.0, "drag": 0.6, "spin": 14.0, "hold": true})
 			_sound("glass_break", r.light, 0.5)
 			if shone:
+				if fx:
+					fx.electric(r.light, Vector3.DOWN, 0.7, 0.6, 0.8)
 				_sound("spark", r.light, 0.6)
 	return true
 

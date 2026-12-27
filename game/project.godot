@@ -4,16 +4,13 @@ config_version=5
 
 config/name="Kalkune"
 run/main_scene="res://main.tscn"
+boot_splash/bg_color=Color(0.09019608, 0.06666667, 0.05098039, 1)
+boot_splash/show_image=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
 Files="*res://core/files.gd"
-
-[audio]
-
-; the mixer of the engine, not the samples of the browser: buses, effects and the filter behind a wall need it
-general/default_playback_type.web=0
 
 [display]
 
