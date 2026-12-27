@@ -19,6 +19,8 @@ try {
   await page.until(() => page.log.some(([, text]) => /site: ready/.test(text)), 600000);
   const n = await page.eval('kalkune.programs.counts.asked');
   const file = Buffer.from(await page.eval('kalkune.collected()'), 'base64');
+  const faults = page.log.filter(([, t]) => /^ERROR: /.test(t));      // a world with a hole has not all programs
+  if (faults.length) throw new Error(`the page has faults: ${faults.slice(0, 3).map(([, t]) => t.slice(0, 200)).join('; ')}`);
   if (n < 50) throw new Error(`only ${n} programs`);
   await Bun.write(join(ROOT, 'programs.bin'), file);
   console.log(`programs.bin: ${n} programs, ${(file.length / 1024).toFixed(0)} KB`);

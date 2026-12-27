@@ -1,4 +1,5 @@
 // Downloads a model and makes it readable for Godot, away from the thread of the game.
+import { createGet } from './again.js';
 import { buildBody } from './body.js';
 import { flattenGlb } from './flattenGlb.js';
 import { buildCurtains } from './curtains.js';
@@ -10,26 +11,11 @@ import { unpackGlb } from './unpackGlb.js';
 import { buildRig } from './zombieRig.js';
 import { weatherNoise } from './weatherNoise.js';
 
-const get = async (url) => {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return res;
-};
+const again = createGet();
+let tries;      // of the file that a message asks for
 /** The bytes of a file; the page hears how much of a large one is here. */
-async function buffer(url) {
-  const res = await get(url), total = +res.headers.get('content-length');
-  if (!(total > 1e6)) return res.arrayBuffer();
-  const parts = [];
-  let got = 0;
-  for (const reader = res.body.getReader(); ;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    self.postMessage({ url, got: got += value.length, total });
-  }
-  self.postMessage({ url, got: total, total });
-  return new Blob(parts).arrayBuffer();
-}
+const buffer = (url) => again(url, { tries, told: (got, total) => { if (total > 1e6) self.postMessage({ url, got, total }); } });
+const json = async (url) => JSON.parse(new TextDecoder().decode(await buffer(url)));
 let site = null;      // what the destruction needs of the site
 let destruction = null;
 const MAKE = {
@@ -38,23 +24,24 @@ const MAKE = {
   rig: async (url) => buildRig(await buffer(url)),
   raw: buffer,
   noise: async () => weatherNoise(),
-  lamps: async (url) => buildLamps(await (await get(`${url}/k16_meta.json`)).json(), await (await get(`${url}/kvartal.json`)).json()),
-  curtains: async (url) => buildCurtains(await (await get(`${url}/k16_meta.json`)).json(), (name) => buffer(`${url}/curtains/${name}`)),
+  lamps: async (url) => buildLamps(await json(`${url}/k16_meta.json`), await json(`${url}/kvartal.json`)),
+  curtains: async (url) => buildCurtains(await json(`${url}/k16_meta.json`), (name) => buffer(`${url}/curtains/${name}`)),
   plants: async (url) => buildPlants((name) => buffer(`${url}/${name}`)),
   // `url` = chars_<m or f>.glb: the clips of anims_<m or f>.glb and the looks of chars_meta.json belong to it
   body: async (url) => {
-    const [data, more, meta] = await Promise.all([buffer(url), buffer(url.replace('chars_', 'anims_')), get(url.replace(/chars_\w\.glb/, 'chars_meta.json'))]);
-    return buildBody(data, more, await meta.json(), /chars_(\w)\.glb/.exec(url)[1]);
+    const [data, more, meta] = await Promise.all([buffer(url), buffer(url.replace('chars_', 'anims_')), json(url.replace(/chars_\w\.glb/, 'chars_meta.json'))]);
+    return buildBody(data, more, meta, /chars_(\w)\.glb/.exec(url)[1]);
   },
   // `url` = the directory of the models
   site: async (url) => {
-    const [k16, kvartal, meta, kv, roads, town] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), get(`${url}/k16_meta.json`), get(`${url}/kvartal.json`), buffer(`${url}/site_roads.glb`), buffer(`${url}/town_parts.glb`)]);
-    const [m, q] = [await meta.json(), await kv.json()];
+    const [k16, kvartal, m, q, roads, town] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), json(`${url}/k16_meta.json`), json(`${url}/kvartal.json`), buffer(`${url}/site_roads.glb`), buffer(`${url}/town_parts.glb`)]);
+    self.postMessage({ here: true });      // the network is free for the files of later
     return buildSite(k16, kvartal, m, q, roads, (bodies) => { site = [m, q, bodies]; }, town);
   },
 };
 
-self.onmessage = async ({ data: { id, url, how, ask } }) => {
+self.onmessage = async ({ data: { id, url, how, ask, patient } }) => {
+  tries = patient ? Infinity : undefined;
   try {
     if (ask) destruction ??= createDestruction(...site);
     const bytes = ask ? destruction.ask(JSON.parse(ask)) : await MAKE[how](url);

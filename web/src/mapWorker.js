@@ -5,6 +5,7 @@
 // Out: { id, bytes }: the JSON { places, spots, streets, waters, fence }, or the RGBA pixels of a tile; or { id, error }.
 // Tile (L, i, k) has n px and 2^L px for a metre; its corner is the game point (i, k) * n / 2^L. `ratio` = device
 // px of a CSS px. The axes are those of the minimap: game +x to the right, +z down. The light comes from the top left.
+import { createGet } from './again.js';
 
 const PAD = 512;                                 // m: the relief goes on so far outside its data, under the fog
 const FOG_CELL = 16, FOG_M = 460;                // m of a pixel of the fog; from the fence to the full fog
@@ -271,11 +272,7 @@ function sweep(g, p, dx, dz) {
 }
 
 // ---------------------------------------------------------------- init
-async function fetched(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return res;
-}
+const get = createGet(), json = async (url) => JSON.parse(new TextDecoder().decode(await get(url)));
 
 /** Where the name of a street stands: the middle of each long piece, with its direction. */
 function streetNames(list) {
@@ -317,7 +314,7 @@ function waterName(name, rings) {
 async function init(msg) {
   const url = (name) => new URL(`${msg.dir}/${name}`, msg.base).href;
   const [bin, meta, cover] = await Promise.all([
-    fetched(url('town_relief.bin')).then((r) => r.arrayBuffer()), fetched(url('town_meta.json')).then((r) => r.json()), fetched(url('town_cover.json')).then((r) => r.json()),
+    get(url('town_relief.bin')), json(url('town_meta.json')), json(url('town_cover.json')),
   ]);
   const [x0, z0, cell, nx, nz] = new Int16Array(bin, 0, 5);
   fence = Float32Array.from(meta.fence.flat());
