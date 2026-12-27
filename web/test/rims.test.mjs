@@ -32,3 +32,13 @@ test('a hem closes the step at the straight ends of a sheet, not at its waves', 
   expect(low.sort()).toEqual(['0.00', '0.00', '0.15', '0.15']);
   expect(out.idx.length - idx.length).toBe(2 * 12);
 });
+
+test('the high end of a sheet has a board from over its waves down to the inside, the low end none', () => {
+  // waves along z, the sheet rises along x: z 0 to 0.6, x 0 to 4, y 0 to 0.4
+  const pos = [], idx = [], rows = 9;
+  for (let k = 0; k < rows; k++) for (const x of [0, 4]) pos.push(x, 0.1 * x + 0.025 * Math.sin(k * Math.PI / 2), 0.075 * k);
+  for (let k = 0; k + 1 < rows; k++) { const v = 2 * k; idx.push(v, v + 1, v + 3, v, v + 3, v + 2); }
+  const out = hemmed({ pos: Float32Array.from(pos), nor: new Float32Array(pos.length), idx: Uint32Array.from(idx) }), board = [...out.pos].slice(-12);
+  expect(out.idx.length - idx.length).toBe(3 * 12);      // a hem at each side, one board
+  expect(board.map((v) => +v.toFixed(3))).toEqual([4, 0.43, 0, 4, 0.43, 0.6, 4, 0.28, 0, 4, 0.28, 0.6]);
+});

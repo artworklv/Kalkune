@@ -54,6 +54,9 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 	sky = 1.0;
 	if (ONLY_DEPTH) return vec3(0.0);
 	if (lamp_count.z < 0.5) return vec3(0.0);
+	// a pixel over a sharp bend has many mirrors: without this (three.js `geometryRoughness`) it is a white dot
+	vec3 turn = max(abs(dFdx(face)), abs(dFdy(face)));
+	rough = min(max(rough, 0.0525) + max(max(turn.x, turn.y), turn.z), 1.0);
 	bool outside;
 	vec2 ab = lamp_cell(at, face, outside);
 	bool any_lamp = ab.x + ab.y > 0.5;

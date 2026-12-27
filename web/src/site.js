@@ -85,17 +85,43 @@ export function rimOf({ box: [lo, hi], quat, at }, part, code) {
 }
 
 const SHEETS = /^k16_gar_(slate|zinc|white|blue|maroon)/, DROP = 0.05;      // m: the step between the sheets of two garages is 4 cm
+const BOARD = 0.12;       // m: the board under the high end of a sheet
 
-/** A mesh of corrugated sheets with a hem on its straight ends: under the higher of two roofs the black inside was a row of dashes. */
+/**
+ * The high end of each sheet: [corner, corner, how much its waves rise over the line between them]. `short` = the edges along the
+ * waves, `sides` = the straight edges of the sheets.
+ */
+function highEnds(short, sides, at, key) {
+  const next = new Map(), out = [], done = new Set();
+  for (const [a, b] of short) for (const [v, w] of [[a, b], [b, a]]) { const k = key(v); if (!next.has(k)) next.set(k, []); next.get(k).push(w); }
+  const high = new Map(sides.map(([a, b]) => (at(a)[1] > at(b)[1] ? a : b)).map((v) => [key(v), v]));
+  for (const [first, v] of high) {
+    if (done.has(first)) continue;
+    const seen = new Set([first]), way = [v];
+    for (const w of way) for (const u of next.get(key(w)) ?? []) if (!seen.has(key(u))) { seen.add(key(u)); way.push(u); }
+    const other = way.find((w) => w !== v && high.has(key(w)));
+    if (other === undefined) continue;
+    done.add(first).add(key(other));
+    const [a, b] = [at(v), at(other)], wide = (b[0] - a[0]) ** 2 + (b[2] - a[2]) ** 2;
+    out.push([v, other, Math.max(...way.map(at).map(([x, y, z]) => y - a[1] - (b[1] - a[1]) * ((x - a[0]) * (b[0] - a[0]) + (z - a[2]) * (b[2] - a[2])) / wide)) + 0.005]);
+  }
+  return out;
+}
+
+/**
+ * A mesh of corrugated sheets with a hem on its straight ends and a board under its high end: under the higher of two roofs, and along
+ * the ridge between two rows, the black inside was a row of dashes.
+ */
 export function hemmed(p) {
   const at = (v) => [p.pos[3 * v], p.pos[3 * v + 1], p.pos[3 * v + 2]], key = (v) => at(v).map((c) => Math.round(c * 1000)).join(), edges = new Map();
   for (let t = 0; t < p.idx.length; t += 3) for (let k = 0; k < 3; k++) {
     const a = p.idx[t + k], b = p.idx[t + (k + 1) % 3], [ka, kb] = [key(a), key(b)], id = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
     edges.set(id, edges.has(id) ? null : [a, b]);
   }
-  const ends = [...edges.values()].filter((e) => { if (!e) return false; const [a, b] = e.map(at); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.3; });
+  const open = [...edges.values()].filter(Boolean), long = ([a, b]) => { const [p, q] = [at(a), at(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.3; };
+  const ends = open.filter(long), boards = highEnds(open.filter((e) => !long(e)), ends, at, key);
   if (!ends.length) return p;
-  const n = p.pos.length / 3, from = ends.flatMap(([a, b]) => [a, b, a, b]), out = { ...p }, idx = [...p.idx];
+  const n = p.pos.length / 3, from = [...ends, ...boards].flatMap(([a, b]) => [a, b, a, b]), out = { ...p }, idx = [...p.idx];
   for (const k of ['pos', 'nor', 'uv', 'col']) {
     if (!p[k]) continue;
     const w = p[k].length / n;
@@ -103,7 +129,12 @@ export function hemmed(p) {
     out[k].set(p[k]);
     from.forEach((v, i) => out[k].set(p[k].subarray(w * v, w * v + w), w * (n + i)));
   }
-  ends.forEach((_, e) => { const v = n + 4 * e; for (const i of [v + 2, v + 3]) out.pos[3 * i + 1] -= DROP; idx.push(v, v + 1, v + 3, v, v + 3, v + 2, v, v + 3, v + 1, v, v + 2, v + 3); });
+  [...ends, ...boards].forEach(([, , crest = 0], e) => {
+    const v = n + 4 * e;
+    for (const i of [v, v + 1]) out.pos[3 * i + 1] += crest;
+    for (const i of [v + 2, v + 3]) out.pos[3 * i + 1] -= crest ? BOARD : DROP;
+    idx.push(v, v + 1, v + 3, v, v + 3, v + 2, v, v + 3, v + 1, v, v + 2, v + 3);
+  });
   out.idx = Uint32Array.from(idx);
   return out;
 }

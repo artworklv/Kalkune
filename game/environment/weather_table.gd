@@ -69,7 +69,7 @@ const ROWS: Dictionary[String, Array] = {
 	"town_grass": [0.2, 0.8, 0, 1, 1, 0, 0, 0],
 	"town_asphalt": [0.2, 1, 1, 0.3, 0, 0, 0, 0],
 	"town_dirt": [0.2, 1, 1, 0.4, 0, 0, 0, 0],
-	"town_pavement": [0.2, 1, 1, 0.3, 0, 0, 0, 0],
+	"town_pavement": [0.2, 1, 0.7, 0.3, 0, 1, 0, 0],
 	"town_ballast": [0.2, 1, 1, 0.2, 0, 0, 0, 0],
 	"gar_brick": [0.16, 0.7, 0, 0, 0, 0, 0, 0],
 	"gar_redbrick": [0, 0.7, 0, 0, 0, 0, 0, 0],

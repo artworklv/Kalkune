@@ -27,7 +27,7 @@ const GRASS = new Set(['k16_town_grass', 'k16_sands_turf']);
 
 
 /** The height field of the tile from the ground mesh (NaN where no ground face is: the site rectangle). */
-function heightField(meshes, tile) {
+export function heightField(meshes, tile) {
   const hf = new Float32Array(HF_N * HF_N).fill(NaN);
   const ground = meshes.filter((m) => GROUND.test(m.name) || m.name.startsWith('solid__wt_'));      // with the beds of the waters
   if (!ground.length) return hf;
@@ -235,6 +235,25 @@ function plants(W, tile) {
 }
 
 /**
+ * A bed is dug into the ground, so it is never over it. Beside the bridges of the Daugava some heights of the beds are those of the
+ * bridge (the laser scan saw it from above): spikes of 12 m on the bank. Such a corner gets the height of the ground of the tile.
+ * `places` = x, y, z of a corner (or a reed) in every `step` numbers, `ground` = the height field of the tile before the water cut it.
+ * Returns how many were wrong.
+ */
+export function lowerBeds(places, step, ground, tile) {
+  const cell = tile.size / (HF_N - 1), node = (v, v0) => Math.min(HF_N - 2, Math.max(0, Math.floor((v - v0) / cell)));
+  let n = 0;
+  for (let v = 0; v < places.length; v += step) {
+    const a = node(places[v + 2], tile.z0) * HF_N + node(places[v], tile.x0);
+    // NaN (no ground there) is not higher than anything
+    if (!(places[v + 1] > Math.max(ground[a], ground[a + 1], ground[a + HF_N], ground[a + HF_N + 1]) + 1)) continue;
+    places[v + 1] = hfAt(ground, tile, places[v], places[v + 2]);
+    n++;
+  }
+  return n;
+}
+
+/**
  * Puts the waters into a tile (blender/detail_water.py): the real bed and the running water take the place of the ground
  * triangles `cut`, of the flat water of the base tile (not of the lake) and of the invisible wall on its shores.
  */
@@ -244,6 +263,9 @@ function mergeWater(meshes, extras, file, size, msg) {
     console.warn(`town: the waters of ${msg.i},${msg.j} were made for another ground`);
     return null;
   }
+  const ground = heightField(meshes, msg.tile), reeds = plants(W.reeds, msg.tile);
+  for (const m of file.meshes) if (m.name.startsWith('solid__wt_')) lowerBeds(m.pos, 3, ground, msg.tile);
+  lowerBeds(reeds, 5, ground, msg.tile);
   cutGround(meshes, W.cut ?? {}, size);
   for (let k = meshes.length - 1; k >= 0; k--) {
     const m = meshes[k];
@@ -255,7 +277,7 @@ function mergeWater(meshes, extras, file, size, msg) {
   }
   meshes.push(...file.meshes);
   extras.trees = without(extras.trees, W.clear);
-  extras.reeds = [...(extras.reeds ?? []), ...plants(W.reeds, msg.tile)];
+  extras.reeds = [...(extras.reeds ?? []), ...reeds];
   extras.falls = W.falls;
   return { flow: W.flow ?? [] };
 }
