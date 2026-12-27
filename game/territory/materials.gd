@@ -7,6 +7,8 @@ const ROWS := 6
 const SIZES: Array[int] = [1024, 512, 256]
 ## Layers without a shadow. The ground has one: a bank darkens its ditch.
 const NO_SHADOW: Array[StringName] = [&"glass", &"window", &"decal", &"film", &"lakefilm", &"veil", &"wire", &"cable", &"river", &"lake", &"flow", &"treeline"]
+## Layers outside the houses. Each light with a shadow draws a thing a second time and needs 2 more programs of each shader.
+const OUTSIDE: Array[StringName] = [&"town", &"cable", &"far", &"film", &"lakefilm", &"veil", &"mesh", &"shrub", &"window", &"wire", &"treeline", &"river", &"lake", &"flow"]
 const INSIDE := 0.35
 
 var made: Dictionary[StringName, ShaderMaterial] = {}
@@ -159,6 +161,11 @@ func _place(m: Dictionary, normal: bool, layers: Dictionary[StringName, Array]) 
 	return Vector2(at + 1, layer)
 
 
+## The visual layers of a node with the material of `layer`.
+static func seen(layer: StringName) -> int:
+	return Site.SEEN_OUTSIDE if layer in OUTSIDE else 1
+
+
 ## Its own material with the shader of `layer` and more defines: door leaves (ROOM_OF_INSTANCE), cut wires.
 func variant(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	var m := _make(layer, extra)
@@ -180,6 +187,8 @@ func _make_all() -> void:
 func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	var modes: Array[String] = ["cull_disabled"]
 	var heads: Array = ["LAYER_%s" % String(layer).to_upper()] + extra
+	if layer in OUTSIDE:
+		heads.append("NO_REAL_LAMPS")
 	var texture := ""
 	var own := ""
 	var color := Color.WHITE

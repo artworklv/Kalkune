@@ -10,6 +10,7 @@ const TURN := 2.6            ## rad/s: a leaf
 const ROWS := 4              ## of `parts` (site.gdshaderinc)
 const QUARTER := 7           ## the house of the quarter at Jubilejas iela
 const LAYER_WORLD := 1
+const SEEN_OUTSIDE := 1 << 16          ## visual layer: things that a lamp with a shadow leaves out, the shader has all of its light (NO_REAL_LAMPS)
 const LAYER_DOORS := 2
 const LAYER_PANES := 4
 ## The colour (linear) of what a blast throws over the ground of each kind (web/src/destruction/ground.js TONES).
@@ -113,11 +114,27 @@ func build(pack: Pack) -> void:
 			if not _wardrobe.has(int(b.house)):
 				_wardrobe[int(b.house)] = []
 			_wardrobe[int(b.house)].append([node, own[0], own[1]])
-		if m.alpha == "BLEND" or b.kind == "prop":
+		if m.alpha != "MASK":      # `casters` below
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 		if i % 128 == 127:
 			await get_tree().process_frame
+	define("k16_shadow", Color.WHITE, 1.0)
+	for c: Dictionary in pack.doc.casters:
+		var node := MeshInstance3D.new()
+		node.name = "%s_%s_shadow" % [c.section, c.kind]
+		node.mesh = _mesh(pack, c)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		var own: Array[ShaderMaterial] = []
+		for house: int in [-1, int(c.house)] if c.house >= 0 else [-1]:
+			var key := "shadow|%s|%d|%s" % [c.kind, house, c.both]
+			if not materials.has(key):
+				materials[key] = material("k16_shadow", house, Role.PART if c.kind == "part" else Role.STATIC, c.both)
+			own.append(materials[key])
+		node.material_override = own[0]
+		if own.size() > 1:
+			_wardrobe.get_or_add(int(c.house), []).append([node, own[0], own[1]])
+		add_child(node)
 	for c: Dictionary in pack.doc.collision:
 		_solid(pack, c)
 		if solids.size() % 1024 == 0:
@@ -133,7 +150,8 @@ func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = pack.vec3(b.pos)
 	a[Mesh.ARRAY_NORMAL] = pack.vec3(b.nor)
-	a[Mesh.ARRAY_TEX_UV] = pack.vec2(b.uv)
+	if b.has("uv"):
+		a[Mesh.ARRAY_TEX_UV] = pack.vec2(b.uv)
 	a[Mesh.ARRAY_INDEX] = pack.ints(b.idx)
 	if b.has("col"):
 		a[Mesh.ARRAY_COLOR] = pack.colors(b.col)

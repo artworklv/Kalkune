@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-27
+
+- The first visit no longer stops: the shaders compile behind the loading page (1 minute, before: 3 minutes with one stop of 163 s). A frame takes 6 to 11 ms, near the old game. The houses of the territory have their paint again. [Details](changelog/2026-12-27-speed.md)
+
 ## 2026-12-26
 
 - The vehicles are there: get into the Moskvich or the BTR-80 (key E), alone or with friends, drive, crash, turn over, drown, fire the two guns of the BTR and swim with it. The 117 garages open, and a blast tears their gates off. [Details](changelog/2026-12-26-vehicles.md)

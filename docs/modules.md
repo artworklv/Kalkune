@@ -40,6 +40,16 @@ Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 de
 256 trunks round the player, 512 trunks that stop a vehicle and logs that lie, 1024 the shore where nobody goes on, 2048 the bodies
 of the vehicles for the players (they stand on them, and do not hold them up), 4096 the bumper of a BTR (only for cars).
 
+## Rules of the shaders
+
+- The page compiles a program after its first draw call, and leaves its draw calls out until it is ready (`web/src/shaders.js`).
+  A picture that is made only once must wait for `await Shaders.settle(get_tree())` before it counts.
+- A module with new materials has `func warm_up() -> void`: it shows a grain of each before the eye and removes it after
+  `Shaders.settle`. `Shaders.grains(self, camera, materials, instanced)` does this. A mesh and a MultiMesh are two programs.
+- Each new shader costs 5 to 8 programs at the first visit: use a uniform in place of a new shader when the render modes are the same.
+- Visual layer 1 << 16 (`Site.SEEN_OUTSIDE`): lamps with a shadow leave it out; such a shader has `#define NO_REAL_LAMPS`.
+- `tools/speed.mjs` measures the frame time in the same places here and in the old game.
+
 ## Rules of the light
 
 - Compatibility adds a light with a shadow after the conversion to sRGB. `world/light.gdshaderinc` corrects this, but the shader
