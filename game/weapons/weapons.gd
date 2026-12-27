@@ -817,7 +817,7 @@ func break_on_way(b: Shots.Bullet, from: Vector3, to: Vector3, way: Vector3) -> 
 func _glass_sound(at: Vector3) -> void:
 	sound(&"impact", ["glass", at])
 	sound(&"play", ["glass_break", at])
-	sound(&"play", ["glass_shards", at])
+	sound(&"play", ["glass_shards", at, 1.0, 0.25])
 
 
 ## The end of an own bullet: the server, then the mark.

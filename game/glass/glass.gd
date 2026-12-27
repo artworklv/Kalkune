@@ -553,9 +553,7 @@ func smash(win: Dictionary, at: Vector3, way: Vector3) -> void:
 		return
 	break_pane(win.index, at, way, 1.0, null, true)
 	if audio:
-		audio.impact("glass", at)
-		audio.play("glass_break", at)
-		audio.play("glass_shards", at, 1.0, 0.25)
+		audio.glass(at)
 	var net := world.module(&"net")
 	if net:
 		net.send({"t": "smash", "g": [win.index]})
@@ -675,4 +673,4 @@ func _on_event(event: Dictionary) -> void:
 					break_pane(i, null, null, 1.0, null, true)
 					var audio := world.module(&"audio")
 					if audio and i < panes.size():
-						audio.play("glass", panes[i].centre())
+						audio.glass(panes[i].centre())
