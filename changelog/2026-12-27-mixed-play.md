@@ -1,6 +1,6 @@
 # Players of the old page and of the new page play together
 
-Date: 2026-12-27. Pull request: PRLINK. Part of [#42](https://github.com/edgarMeinart/Kalkune/issues/42) and [#37](https://github.com/edgarMeinart/Kalkune/issues/37).
+Date: 2026-12-27. Pull request: (number follows). Part of [#42](https://github.com/edgarMeinart/Kalkune/issues/42) and [#37](https://github.com/edgarMeinart/Kalkune/issues/37).
 
 ## What changes for the player
 
@@ -112,7 +112,7 @@ Messages per minute in the siege, with the bytes of one message:
 | Ricochet | 30, 104 B | 24, 135 B, after the repair 108 B |
 | Poses of the zombies it moves | 445, 103 B | 245, 181 B |
 
-The messages that the server refused have the same kinds for both pages: poses that were on their way when the owner changed, and the teleports of the script. The one difference was 4 of about 350 shots of the new page, 68 ms after the shot before. After the repair, 89 shots in automatic fire had no such refusal.
+The server refused the same kinds of messages from both pages. They were poses that were on their way when the owner changed, and the teleports of the script. The one difference was 4 of about 350 shots of the new page, 68 ms after the shot before. After the repair, 89 shots in automatic fire had no such refusal.
 
 ## Entry on the live address
 
