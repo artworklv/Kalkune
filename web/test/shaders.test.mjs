@@ -243,9 +243,14 @@ test('the programs of the build begin before the engine asks, and the engine get
   gl.done.add(early);
   tick();
   const p = program(WORLD);
+  gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'SceneDataBlock'), 2);
   gl.useProgram(p);
+  gl.uniform1i(gl.getUniformLocation(p, 'picture'), 3);
+  expect(calls).toContainEqual(['block', 7, 2]);  // it was ready before the engine said where its data is
+  expect(calls).toContainEqual(['uniform1i', 'picture', 3, true]);
   gl.drawArrays();
   expect(calls.at(-1)).toEqual(['draw', early]);
+  expect(queue.file()).toEqual({ inFile: 1, notUsed: 0, notInFile: 0 });
   expect(calls.filter(([k]) => k === 'link').length).toBe(1);
   expect(queue.counts.early).toBe(1);
 });
@@ -258,4 +263,25 @@ test('with `collect` the page notes the programs and compiles none', () => {
   expect(calls).toEqual([]);
   expect(queue.waiting()).toBe(0);
   expect(queue.used).toEqual([['void main() {}', WORLD]]);
+});
+
+test('a program that is not in the file comes before the others of the file, and those hold nobody', async () => {
+  const old = ['a', 'b', 'c'].map((x) => ['void main() {}', `// ${x}\n${WORLD}`]);
+  const { gl, calls, program, queue, tick } = card({ atOnce: 1, early: Promise.resolve(old) });
+  const p = program(WORLD);
+  await Promise.resolve();
+  tick();                                         // the first of the file is with the driver
+  gl.useProgram(p);
+  gl.drawArrays();
+  expect(queue.waiting()).toBe(1);
+  gl.done.add(calls[0][1]);
+  tick();
+  const links = calls.filter(([k]) => k === 'link');
+  expect(links[1][1][2]).toBe(WORLD);
+  gl.done.add(links[1][1]);
+  tick();
+  gl.drawArrays();
+  expect(calls.at(-1)).toEqual(['draw', links[1][1]]);
+  expect(queue.waiting()).toBe(0);
+  expect(queue.file()).toEqual({ inFile: 3, notUsed: 3, notInFile: 1 });
 });

@@ -20,3 +20,4 @@ static func open(world: World) -> void:
 		JavaScriptBridge.get_interface("window").k16text = e.get_error_text() if answer != OK or e.has_execute_failed() else str(value))
 	JavaScriptBridge.get_interface("window").k16run = _run
 	JavaScriptBridge.eval("window.k16 = (code) => { k16run(code); return k16text; };")
+	print("programs: %s" % JavaScriptBridge.eval("kalkune.programs ? JSON.stringify(kalkune.programs.file()) : 'plain'"))

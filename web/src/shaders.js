@@ -74,7 +74,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
   }
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set(), wanted = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
-  const used = [];
+  const used = [], kept = [];
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
@@ -102,6 +102,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
         if (w.step !== NOTED) continue;
         w.step = ASKED;
         w.kept = true;
+        kept.push(w);
         ahead++;
         counts.early++;
         queue.push(w);
@@ -124,15 +125,18 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
 
   const placeOf = (c, w, name) => gl.getUniformLocation.call(c, w.program, name);
 
+  function bindBlock(c, w, name, unit) {
+    const i = gl.getUniformBlockIndex.call(c, w.program, name);
+    if (i !== ABSENT) gl.uniformBlockBinding.call(c, w.program, i, unit);
+  }
+
   function finish(c, w) {
-    if (!gl.getProgramParameter.call(c, w.program, c.LINK_STATUS)) {
+    // (a text of the build that the engine does not ask for here says nothing)
+    if (w.owners.size && !gl.getProgramParameter.call(c, w.program, c.LINK_STATUS)) {
       console.error('shader:', gl.getProgramInfoLog.call(c, w.program), ...w.parts.map((x) => gl.getShaderInfoLog.call(c, x)));
     }
     for (const part of w.parts) gl.deleteShader.call(c, part);
-    for (const [name, unit] of w.binds) {
-      const i = gl.getUniformBlockIndex.call(c, w.program, name);
-      if (i !== ABSENT) gl.uniformBlockBinding.call(c, w.program, i, unit);
-    }
+    for (const [name, unit] of w.binds) bindBlock(c, w, name, unit);
     const before = bound;
     bind(c, w.program);
     for (const [name, [set, ...v]] of w.fixed) gl[set].call(c, placeOf(c, w, name), ...v);
@@ -179,7 +183,8 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
       }
     }
     while (queue.length && running.size < (parallel ? Math.floor(limit) : 1)) {
-      const w = queue.shift();
+      // first what a picture waits for, then what the build promised
+      const i = wanted.size ? queue.findIndex((x) => wanted.has(x)) : 0, [w] = queue.splice(Math.max(i, 0), 1);
       if (w.step !== ASKED || !(w.owners.size || w.kept)) continue;
       running.add(w);
       start(c, w);
@@ -200,6 +205,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
     const s = current && states.get(current);
     if (!s) return true;
     const w = s.work;
+    w.seen = true;
     if (w.step !== READY) {
       if (w.wait) {
         if (w.step === NOTED) {
@@ -314,7 +320,9 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
     const s = states.get(p);
     if (!open(s)) return gl.uniformBlockBinding.call(this, p, index, unit);
     const w = s.work, name = s.blocks[index];
-    if (w.step !== READY) w.binds.set(name, unit);
+    if (w.binds.get(name) === unit) return;
+    w.binds.set(name, unit);
+    if (w.step === READY) bindBlock(this, w, name, unit);      // a program of the build was ready before the engine had it
   };
   for (const k of ['getAttribLocation', 'getActiveAttrib', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getProgramInfoLog', 'getUniform']) {
     P[k] = function (p, ...rest) {
@@ -363,10 +371,16 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
       if (w.shared) {
         const type = w.types ??= new Map(w.list.map((u) => [u.name.replace('[0]', ''), u.type]));
         if (type.get(name.replace(/\[\d+\]$/, ''))?.includes('sampler')) {
-          if (w.step === READY) return;
           // the shadows of the sun and of a lamp have one unit in the engine: here the cube has the next one (glState.js)
           if (name === 'omni_shadow_texture') v = [(units ||= gl.getParameter.call(this, MAX_UNITS)) - 4];
+          if (w.fixed.get(name)?.every((x, i) => x === [k, ...v][i])) return;
           w.fixed.set(name, [k, ...v]);
+          if (w.step === READY) {
+            const before = bound;
+            bind(this, w.program);
+            gl[k].call(this, placeOf(this, w, name), ...v);
+            bind(this, before);
+          }
           return;
         }
       }
@@ -397,6 +411,8 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
     counts,
     /** The programs that a draw call asked for and that are not ready. */
     waiting: () => wanted.size,
+    /** How good programs.bin is: its programs, those that no draw call used until now, and the programs that it does not have. */
+    file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: counts.asked }),
     /** With `collect`: the [vertex, fragment] texts. */
     used,
   };

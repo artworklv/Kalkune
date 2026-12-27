@@ -8,18 +8,18 @@ const FLAGS = ['--headless=new', '--use-angle=gl', '--ignore-gpu-blocklist', '--
   '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required'];
 
 /** Serves build/web; `tiles` = a directory with the streamed files (else the page asks the host of tiles.json). */
-export function serve(root, { tiles } = {}) {
+export function serve(root, { tiles, port = 0, headers = {} } = {}) {
   return Bun.serve({
-    port: 0, hostname: '127.0.0.1',
+    port, hostname: '127.0.0.1',
     fetch(req) {
       const path = decodeURIComponent(new URL(req.url).pathname), file = path.startsWith('/town/') && tiles ? join(tiles, path.slice(6)) : join(root, path === '/' ? '/index.html' : path);
-      return existsSync(file) && statSync(file).isFile() ? new Response(Bun.file(file)) : new Response('no', { status: 404 });
+      return existsSync(file) && statSync(file).isFile() ? new Response(Bun.file(file), { headers }) : new Response('no', { status: 404 });
     },
   });
 }
 
-export async function open(url, { profile, size = [1280, 720], binary = '/usr/sbin/chromium', flags = [] }) {
-  const child = spawn(binary, [...FLAGS, ...flags, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+export async function open(url, { profile, size = [1280, 720], binary = '/usr/sbin/chromium', flags = [], env = {} }) {
+  const child = spawn(binary, [...FLAGS, ...flags, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
   const at = await new Promise((ok, fail) => {
     let text = '';
     child.stderr.on('data', (d) => { text += d; const m = /DevTools listening on (ws:\S+)/.exec(text); if (m) ok(m[1]); });
@@ -62,6 +62,8 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
     /** The times of `n` frames in ms, sorted. */
     async frames(n = 300) { return page.eval(`new Promise((ok) => { const t = []; let was = 0; const f = (now) => { if (was) t.push(now - was); was = now; t.length < ${n} ? requestAnimationFrame(f) : ok(t.sort((a, b) => a - b)); }; requestAnimationFrame(f); })`); },
     close() { ws.close(); child.kill(); },
+    /** Closes as a user does: the browser writes its caches. */
+    async quit() { const gone = new Promise((ok) => child.on('exit', ok)); await send('Browser.close').catch(() => {}); await Promise.race([gone, Bun.sleep(8000)]); child.kill(); },
   };
   return page;
 }
