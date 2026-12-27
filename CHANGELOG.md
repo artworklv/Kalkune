@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- The page joins the server only when it draws in time, a worker keeps the link alive while the page stands still, and a link that breaks in the first 20 s comes back by itself: a first visit does not end in the menu any more. [Details](changelog/2026-12-27-link.md)
 - The first visit no longer stops: the shaders compile behind the loading page (1 minute, before: 3 minutes with one stop of 163 s). A frame takes 6 to 11 ms, near the old game. The houses of the territory have their paint again. [Details](changelog/2026-12-27-speed.md)
 
 ## 2026-12-26
