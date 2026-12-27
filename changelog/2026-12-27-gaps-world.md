@@ -41,4 +41,4 @@ PICTURES
 
 ## Known limits
 
-- In a detailed house one lamp casts shadows, not three. More shadow maps do not fit into the 16 textures of a card.
+- In a detailed house one lamp casts shadows, not three. This is on purpose: each more shadow costs frame time.
