@@ -1,6 +1,6 @@
 # The metal echo is gone
 
-2026-12-27. Part of [#40](https://github.com/edgarMeinart/Kalkune/issues/40). Pull request: [#NUMBER](https://github.com/edgarMeinart/Kalkune/pull/NUMBER).
+2026-12-27. Part of [#40](https://github.com/edgarMeinart/Kalkune/issues/40). Pull request: [#69](https://github.com/edgarMeinart/Kalkune/pull/69).
 
 A player reported that all sounds are as in a metal room, also outside. The report was correct.
 
