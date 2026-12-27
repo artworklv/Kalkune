@@ -527,6 +527,9 @@ func test_the_damage_from_the_server() -> bool:
 	await _join()
 	var car: Vehicle = _v.list[0]
 	var nose := car.body.hull_points[0].duplicate()
+	var holes := Node3D.new()                # as FxMarks makes it
+	holes.name = "Holes"
+	car.add_child(holes)
 	_net.event.emit({"t": "crash", "c": 0, "v": 19.4, "p": [0.0, 0.6, -2.05], "d": [0.0, 0.0, 1.0], "w": 0.8, "lost": 16, "dent": true})
 	var front := 0.0
 	var before := 0.0
@@ -535,6 +538,7 @@ func test_the_damage_from_the_server() -> bool:
 	for p in nose:
 		before = minf(before, p.z)
 	t.check(car.dents.size() == 1 and front > before + 0.4, "70 km/h: the nose is %s m shorter, also in the physics" % (front - before))
+	t.check(car.get_node_or_null(^"Holes") == null, "no bullet hole hangs over the bent body")
 	t.check(car.panes[0].gone, "the windshield is gone")
 	var hit: Array = _v.ray(car.position + Vector3(0, 0.6, -5), Vector3(0, 0, 1), 10.0)
 	t.check(hit and hit[-1].dist > 3.2, "a bullet meets the bent body: %s" % [hit])

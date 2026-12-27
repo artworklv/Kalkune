@@ -203,16 +203,11 @@ func crack(at: Vector3, normal: Vector3) -> void:
 		fx.marks.add(at, normal, 6, 0.35, Vector3.ZERO, 1.0, v)
 
 
-## The bullet holes would hang in the air over the bent body.
+## The bullet holes would hang in the air over the bent body (`Holes`: FxMarks puts them under the vehicle).
 func drop_marks() -> void:
-	var fx := _fx()
-	if fx == null:
-		return
-	for child in v.get_children():
-		if child.has_meta("fx_mark"):
-			child.queue_free()
-	if fx.has_method("drop_marks_on"):
-		fx.drop_marks_on(v)
+	var holes := v.get_node_or_null(^"Holes")
+	if holes:
+		holes.free()
 
 
 func sparks(at: Vector3, count: int) -> void:
