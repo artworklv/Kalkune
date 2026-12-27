@@ -6,6 +6,7 @@ extends Node3D
 const SPAN := 160.0                       ## m, the map; `TEXELS` of a side
 const TEXELS := 512
 const MOVE := 12.0
+const RISE := 6.0                    ## m up or down until the map is drawn again: else the blades float after a flight or a fall
 const PATCH := 4.0
 const REACH: Array[float] = [6.0, 20.0, 48.0]
 const RING := 13                          ## patches round the camera
@@ -30,6 +31,7 @@ var _grounds: Dictionary[String, Node3D] = {}
 var _cells: Array[Vector2i] = []
 var _heights: Dictionary[Vector2i, float] = {}
 var _middle := Vector2.INF
+var _base := 0.0                      # the height (m) round which the map was drawn: it holds only what is near it
 var _dirty := true
 var _bake_frames := 0
 var _eye := Vector3.INF
@@ -198,6 +200,7 @@ func _bake(eye: Vector3) -> void:
 	var texel := SPAN / TEXELS
 	_middle = (Vector2(eye.x, eye.z) / texel).round() * texel
 	var base := roundf(eye.y)
+	_base = base
 	for key in _materials:
 		if key != "block":
 			(_materials[key] as ShaderMaterial).set_shader_parameter("base_y", base)
@@ -224,7 +227,7 @@ func _height(cell: Vector2i, eye: Vector3) -> float:
 
 
 func _process(_delta: float) -> void:
-	if _bake_frames > 0 and Shaders.waiting() == 0:      # without its program the picture is empty
+	if _bake_frames > 0 and Shaders.waiting() == 0:      # a draw call without its program is left out: the map would stay empty
 		_bake_frames -= 1
 		if _bake_frames == 0:
 			_map.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -238,7 +241,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	var eye := camera.global_position
 	var way := -camera.global_basis.z
-	if _dirty or Vector2(eye.x, eye.z).distance_to(_middle) > MOVE:
+	if _dirty or Vector2(eye.x, eye.z).distance_to(_middle) > MOVE or absf(eye.y - _base) > RISE:
 		_bake(eye)
 	var near: PackedVector4Array = []
 	for car: Array in _cars:

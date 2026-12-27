@@ -4,10 +4,13 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- The asphalt beside house 16 ends in a smooth line, not in teeth. The houses and sheds of the quarter have their plaster, brick, slate and sheet metal again: some roofs were white. The grass stays on the ground after a flight or a fall. [Details](changelog/2026-12-27-road-edge.md)
+- Through a flat door you hear the neighbours of the right stair hall again: 129 of 240 flats had the hall of another house or none. The start has no more errors about the lamps. [Details](changelog/2026-12-27-flats.md)
 - The first visit no longer stops: the shaders compile behind the loading page (1 minute, before: 3 minutes with one stop of 163 s). A frame takes 6 to 11 ms, near the old game. The houses of the territory have their paint again. [Details](changelog/2026-12-27-speed.md)
 
 ## 2026-12-26
 
+- The vehicles are there: get into the Moskvich or the BTR-80 (key E), alone or with friends, drive, crash, turn over, drown, fire the two guns of the BTR and swim with it. The 117 garages open, and a blast tears their gates off. [Details](changelog/2026-12-26-vehicles.md)
 - You can fight: 14 guns with their modules, the inventory (I) and the weapon wheel, bullets that drop and ricochet, the RPG-7, C4, hand grenades and smoke, with holes, dust, fire and light. [Details](changelog/2026-12-26-weapons.md)
 - The siege is there: 10 waves of the dead come to house 16 with the Brute, the Siren and the Glutton; they climb fences, break doors and come up the stairs, lose heads, arms and legs, and fall as bodies. Six people of the yard talk with you and give quests, and four dealers sell guns, grenades and vests. [Details](changelog/2026-12-26-siege.md)
 - The world has its light and its plants: the clock with 7 weathers, sun, moon and wet roads, 1756 lamps with switches, panels and meters, 1090 curtains, trees that lean and fall, grass, reeds and the pond. [Details](changelog/2026-12-26-environment.md)

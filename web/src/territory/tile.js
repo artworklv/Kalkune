@@ -9,6 +9,7 @@ import { trisOf } from './cuts.js';
 import { layerOf, numberOf } from './materials.js';
 import { packHouses } from './houses.js';
 import { readTile } from './readTile.js';
+import { scraps } from './roadEdge.js';
 import { solids } from './solid.js';
 import { packed, surfaces } from './surface.js';
 import { ownWalls, thingsOf } from './thingKinds.js';
@@ -407,7 +408,7 @@ export async function buildChunk(msg, get) {
 
 /** What stands at the measured roads of the site (site_roads.glb) and the roads: the site itself has their collision (site.js). */
 export async function buildSiteRoads(msg, get) {
-  const { meshes, detail } = await readTile(await get(msg.url));
+  const { meshes: all, detail } = await readTile(await get(msg.url)), meshes = all.filter((m) => m.material !== 'k16_town_grass').map((m) => (m.material === 'k16_dt_rd_tar' ? scraps(m)[0] : m));      // the site draws the lawn and the scraps (siteRoads.js)
   const lists = [[undefined, undefined], [detail.inst, detail.brk]], things = thingsOf(lists), own = ownWalls(lists), spans = detail.spans ?? [];
   for (const m of meshes) {
     if (m.name.startsWith('col__')) dropTriangles(m, (t) => own(m.pos, m.idx[t], m.idx[t + 1], m.idx[t + 2]));
