@@ -243,6 +243,8 @@ func reloading(empty: bool, _seconds: float) -> void:
 func planted(id: int) -> void:
 	if list.has(id) and list[id].actor:
 		list[id].actor.plant()
+	elif _shadow:
+		_shadow.plant()
 
 
 ## The own player does something with the body (Actor.ACTS): his shadow does it, and the others see it.
