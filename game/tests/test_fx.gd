@@ -74,16 +74,17 @@ func test_soot_goes_with_its_wall() -> bool:
 	shape.shape = BoxShape3D.new()
 	shape.shape.size = Vector3(0.2, 4, 4)
 	wall.add_child(shape)
-	wall.position = Vector3(-0.1, 2, 0)      # its face at x = 0, from the ground up
+	const LOW := 500.0                        # far over what the other suites left
+	wall.position = Vector3(-0.1, LOW + 2, 0)      # its face at x = 0, from LOW up
 	world.add_child(wall)
 	var soot := FxSoot.new(world, StandardMaterial3D.new(), Rect2(0, 0, 1, 1))
 	world.add_child(soot)
 	await tree.physics_frame
 	await tree.physics_frame
-	soot.add(Vector3(0, 0.5, 0), Vector3.RIGHT, 2.2)
+	soot.add(Vector3(0, LOW + 0.5, 0), Vector3.RIGHT, 2.2)
 	soot.step()
 	var box := soot.marks[0].node.mesh.get_aabb()
-	t.check(box.position.y > -0.001 and box.end.y > 1.2, "it ends at the lower edge of the wall: %s" % box)
+	t.check(box.position.y > LOW - 0.001 and box.end.y > LOW + 1.2, "it ends at the lower edge of the wall: %s" % box)
 	wall.position.z = 2.5
 	await tree.physics_frame
 	await tree.physics_frame
