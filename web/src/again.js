@@ -33,7 +33,8 @@ export function createGet({ fetch = (...a) => globalThis.fetch(...a), sleep = (m
         const { done, value } = await reader.read();
         if (done) break;
         parts.push(value);
-        told?.(got += value.length, total);
+        got += value.length;
+        told?.(got, total);
       }
       if (parts.length === 1 && parts[0].byteLength === parts[0].buffer.byteLength) return parts[0].buffer;
       const out = new Uint8Array(got);

@@ -36,6 +36,16 @@ test('a file comes after 503, after a broken answer and after the time that the 
   expect(list).toEqual([500, 1000, 3000]);
 });
 
+test('a file in many parts is whole, with and without somebody who listens', async () => {
+  const bytes = Uint8Array.from({ length: 3e6 }, (_, i) => i % 251), told = [];
+  using h = host({ '/big': [() => new Response(new ReadableStream({ async start(c) { for (let i = 0; i < 3e6; i += 1e6) { c.enqueue(bytes.slice(i, i + 1e6)); await Bun.sleep(5); } c.close(); } }))] });
+  const get = createGet();
+  expect(new Uint8Array(await get(h.url('/big')))).toEqual(bytes);
+  expect(new Uint8Array(await get(h.url('/big'), { told: (n) => told.push(n) }))).toEqual(bytes);
+  expect(told.length).toBeGreaterThan(1);
+  expect(told.at(-1)).toBe(3e6);
+});
+
 test('a 404 is final, a host that never answers well ends after its tries, with the address in the fault', async () => {
   using h = host({ '/down': [500] });
   const get = createGet({ sleep: naps().sleep });
