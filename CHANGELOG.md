@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- The hour is the same for all players also after a long loading or a hidden page; a restored map forgets its old holes; after the last life of a siege two texts no longer lie across each other. [Details](changelog/2026-12-27-clock.md)
 - A crater in setts, pavers and gravel looks like its ground, not like earth. After a wrong code word you can type the next one at once, a spectator opens no doors, the list of deaths names every cause, and own kills and hits have their sounds. [Details](changelog/2026-12-27-accept-entry.md)
 - The first visit takes 34 s in place of 60 s, 5 s less than the old game; a return visit takes 33 s, as the old game. The graphics card prepares the shaders while the world is built. [Details](changelog/2026-12-27-load.md)
 - The road is not safe and you are not alone: ambushes in the fog, people who call for help on the radio and shoot beside you, a horde that comes to any place, journeys to find somebody's relatives, four old people to play. New keys: F uses, Q and E look round a corner, X fires the radio charges; your own changed keys stay. [Details](changelog/2026-12-27-protocol-17.md)
