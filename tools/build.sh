@@ -13,7 +13,7 @@ tar -C models --exclude=data.tar.gz -cf - . | tar -C build/web/models -xf -
 # of the live page fails without them. On a computer of a developer it needs a browser, so only with `--programs <profile>`.
 if [[ "${1:-}" == --programs ]]; then
 	tools/programs.mjs ${2:+--profile "$2"}
-elif [[ -n "${CI:-}" ]]; then
+elif [[ -n "${GITHUB_ACTIONS:-}" ]]; then      # (CI is also set in some shells of agents, who need a lease for a browser)
 	tools/programs.mjs || { echo "build.sh: programs.bin was not made, so the first visit would be 10 s longer: the build stops" >&2; exit 1; }
 else
 	echo "build.sh: without programs.bin (tools/build.sh --programs <profile>): the first visit is longer, all else is the same"
