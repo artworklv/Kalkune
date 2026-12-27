@@ -1,6 +1,6 @@
 # The guns with the lamps, the cars, the zombies and a second player
 
-Date: 2026-12-27. Pull request: PRLINK
+Date: 2026-12-27. Pull request: [19](https://github.com/edgarMeinart/Kalkune/pull/19)
 
 ## What changes
 
