@@ -54,7 +54,11 @@ func _ready() -> void:
 	player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
 	player.site = world.site
 	player.active = menu == null
+	var last := Time.get_ticks_msec()
 	for i in MODULES.size():
+		if Time.get_ticks_msec() - last > 300:      # the page moves between the long steps
+			await get_tree().process_frame
+			last = Time.get_ticks_msec()
 		if MODULES[i] == &"menu":      # the last one: it opens the game (the page may be without it)
 			await _warm_up(menu)
 		var node := _make(MODULES[i])
@@ -80,6 +84,7 @@ func _warm_up(menu: Node) -> void:
 			menu.progress(0.8 + 0.2 * part, "load.world"))
 	world.built.emit()                  # what begins now has its first long frames behind the loading page too
 	await Shaders.settle(get_tree(), Callable(), true)
+	Shaders.view = null                 # in the game the picture never rests
 	var net := world.module(&"net")
 	if net:
 		await net.settled()             # the page joins the server when its frames come in time
