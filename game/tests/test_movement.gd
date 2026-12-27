@@ -149,23 +149,6 @@ func test_he_swims_and_dives_and_loses_air() -> bool:
 	return true
 
 
-func test_a_spectator_flies_through_walls() -> bool:
-	await _start()
-	_player.place(Vector3(20.5, 1.0, -3.0), PI)
-	_player.flies = true
-	await _run(1.0, [&"forward"])
-	t.check(absf(_player.position.z - 5.0) < 0.3, "8 m in one second, through the facade: z %.2f" % _player.position.z)
-	t.equal(_player.aimed_door(), -1, "he opens no door")
-	_player.active = true
-	t.check(not _player.can_act(), "he uses nothing")
-	await _run(0.5, [&"jump", &"sprint"])
-	t.check(_player.position.y > 10.0, "fast up: %.1f" % _player.position.y)
-	_player.flies = false
-	_world.free()
-	_world = null
-	return true
-
-
 func _press(action: StringName, down: bool) -> void:
 	var e := InputEventAction.new()
 	e.action = action
@@ -180,7 +163,6 @@ func _press(action: StringName, down: bool) -> void:
 func test_the_key_that_gets_up_does_nothing_more() -> bool:
 	await _start()
 	_water.level = -100.0
-	_player.flies = false
 	_player.active = true
 	_player.place(Vector3(24, -0.9, -9), PI)
 	_player.pitch = 1.2
@@ -205,4 +187,22 @@ func test_the_key_that_gets_up_does_nothing_more() -> bool:
 	_press(&"jump", false)
 	t.check(high > -0.5, "the next press jumps: %.2f" % high)
 	_player.active = false
+	_player.pitch = 0.0
+	return true
+
+
+func test_a_spectator_flies_through_walls() -> bool:
+	await _start()
+	_player.place(Vector3(20.5, 1.0, -3.0), PI)
+	_player.flies = true
+	await _run(1.0, [&"forward"])
+	t.check(absf(_player.position.z - 5.0) < 0.3, "8 m in one second, through the facade: z %.2f" % _player.position.z)
+	t.equal(_player.aimed_door(), -1, "he opens no door")
+	_player.active = true
+	t.check(not _player.can_act(), "he uses nothing")
+	await _run(0.5, [&"jump", &"sprint"])
+	t.check(_player.position.y > 10.0, "fast up: %.1f" % _player.position.y)
+	_player.flies = false
+	_world.free()
+	_world = null
 	return true
