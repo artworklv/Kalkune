@@ -26,6 +26,12 @@ static func lines(text: String, px: int, wide: float, color := TEXT, shadow := f
 	return n
 
 
+## The same text in the heavy weight: a heading, the name of who speaks.
+static func bold(n: Label) -> Label:
+	n.add_theme_font_override("font", Glyphs.font(800))
+	return n
+
+
 static func icon(title: String, side: float, color := TEXT) -> Control:
 	var n := Glyphs.icon(title, side)
 	n.modulate = color

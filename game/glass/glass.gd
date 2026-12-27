@@ -15,6 +15,7 @@ const LIFT := 0.04                ## m: the feet pass this high over the sill
 const FRAME := 0.07               ## m from the glass: the bars of the window itself, they stop nobody
 const ASIDE: Array[float] = [0.0, 0.15, -0.15, 0.3, -0.3]     ## m: the ways beside a bar
 const CELL := 4.0
+const CUT := 0.2                  ## m: the cells of a pane at a hole
 const MAX_BODIES := 160
 const MAX_BODIES_BREAK := 48
 const MAX_GLITTER := 120
@@ -35,6 +36,7 @@ class Pane:
 	var material: String
 	var uv: Array
 	var broken := false
+	var cut := false              ## a hole took a part of it
 	var body: StaticBody3D
 	var parts: Break
 
@@ -131,7 +133,6 @@ func warm_up() -> void:
 	for pane in panes:
 		kinds[pane.material] = _material(pane, true)
 		kinds[pane.material + " stuck"] = _material(pane, false)
-	destruction.debris.throw(&"glass", world.player.camera.global_transform * Vector3(0, -0.3, -1.5), Vector3.ZERO, 0.0005)
 	await destruction.warm(kinds.values())
 
 
@@ -321,7 +322,7 @@ func _break(index: int, at: Variant, way: Variant, power: float, from: Variant, 
 			for k in clampi(roundi(q.area / 0.0001), 1, 3):
 				if glitter < MAX_GLITTER:
 					glitter += 1
-					destruction.debris.throw(&"glass", s.at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.02, s.speed + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5), 0.006 + 0.006 * randf())
+					_glitter(1, s.at, s.speed, 0.5, 0.02, 0.008, 22.0, b.floor_y)
 			continue
 		count += 1
 		s.hull = q.hull
@@ -338,6 +339,9 @@ func _break(index: int, at: Variant, way: Variant, power: float, from: Variant, 
 		b.loose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		b.loose.custom_aabb = AABB(f.origin - Vector3(8, 30, 8), Vector3(16, 38, 16))
 		add_child(b.loose)
+	var fx := world.module(&"fx")
+	if fx:                        # the dust of the glass
+		fx.particles({"n": 6, "p": point, "v": n * side * 0.6, "spread": 0.5, "tile": 1, "color": 0xf2f2f0, "alpha": 0.45, "size": [0.06, 0.3], "life": 0.8, "drag": 3.0})
 	_falling.append(b)
 	for i in b.shards.size():
 		if b.shards[i].shown and b.shards[i].delay <= 0.0:
@@ -449,11 +453,19 @@ func knock_out(index: int) -> bool:
 		return false
 	pane.parts.remains.queue_free()
 	pane.parts.remains = null
-	var destruction := world.module(&"destruction")
 	var c := pane.centre()
-	for i in 24:
-		destruction.debris.throw(&"glass", c + pane.place().basis.x * (randf() - 0.5) * pane.width, Vector3(randf() - 0.5, -0.5 + (randf() - 0.5), randf() - 0.5) * 0.8, 0.012 * (0.7 + 0.6 * randf()))
+	var side := pane.place().basis.z * 0.2
+	var under := world.ray(c + side, c + side + Vector3(0, -40, 0), Site.LAYER_WORLD)
+	_glitter(24, c, Vector3(0, -0.5, 0), 0.8, pane.width / 2.0, 0.012, 6.0, under.position.y if under else -1e4)
 	return true
+
+
+## Pieces too small for a body: they lie for a while and are gone.
+func _glitter(n: int, at: Vector3, speed: Vector3, spread: float, jitter: float, size: float, life: float, floor_y: float) -> void:
+	var fx := world.module(&"fx")
+	if fx:
+		fx.particles({"n": n, "p": at, "v": speed, "spread": spread, "jitter": jitter, "tile": 5, "color": 0xe8f4f0, "size": [size, size], "size_jitter": 0.5, "life": life,
+			"gravity": 1.0, "drag": 0.4, "spin": 20.0, "floor": maxf(floor_y, -1e4), "hold": true})
 
 
 ## The pane is whole again.
@@ -462,7 +474,7 @@ func mend(index: int) -> void:
 		return
 	var pane := panes[index]
 	pane.broken = false
-	pane.body.collision_layer = 0 if _in_hole(pane.centre()) else Site.LAYER_PANES
+	pane.body.collision_layer = Site.LAYER_PANES
 	world.site.show_pane(index, true)
 	_drop(pane)
 	mended.emit(index)
@@ -646,20 +658,53 @@ func _fits(at: Vector3) -> bool:
 # a pane in a hole stops nobody
 func _on_hole(_house: int, at: Vector3, radius: float) -> void:
 	for pane in _panes_round(at, radius + 1.0):
-		if not pane.broken and pane.body.collision_layer != 0:
-			var c := pane.centre()
-			if c.distance_to(at) < radius + 1.0 and _in_hole(c):
-				pane.body.collision_layer = 0
+		if not pane.broken and _closest(pane, at).distance_to(at) < radius + 0.3:
+			_cut(pane)
+
+
+## The body of a pane is what no hole took: rows of boxes of whole cells.
+func _cut(pane: Pane) -> void:
+	var nx := maxi(2, ceili(pane.width / CUT))
+	var ny := maxi(2, ceili(pane.height / CUT))
+	var cell := Vector2(pane.width / nx, pane.height / ny)
+	var place := pane.place()
+	var boxes: Array[Rect2] = []
+	var lost := false
+	for y in ny:
+		var from := -1
+		for x in nx + 1:
+			var whole := x < nx and not _in_hole(place * Vector3((x + 0.5) * cell.x, (y + 0.5) * cell.y, 0))
+			lost = lost or x < nx and not whole
+			if whole and from < 0:
+				from = x
+			elif not whole and from >= 0:
+				boxes.append(Rect2(from * cell.x, y * cell.y, (x - from) * cell.x, cell.y))
+				from = -1
+	if not lost and not pane.cut:
+		return
+	pane.cut = lost
+	for n in pane.body.get_children():
+		pane.body.remove_child(n)
+		n.queue_free()
+	if not lost:
+		boxes = [Rect2(0, 0, pane.width, pane.height)]
+	for r in boxes:
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(r.size.x, r.size.y, 0.012)
+		var node := CollisionShape3D.new()
+		node.shape = shape
+		node.position = Vector3(r.get_center().x - pane.width / 2.0, r.get_center().y - pane.height / 2.0, 0)
+		pane.body.add_child(node)
 
 
 func _on_restored(house: int) -> void:
 	for pane in panes:
-		if pane.body.collision_layer != 0 or (house >= 0 and pane.house != house):
+		if house >= 0 and pane.house != house:
 			continue
 		if pane.broken:
 			mend(pane.index)
-		elif not _in_hole(pane.centre()):
-			pane.body.collision_layer = Site.LAYER_PANES
+		if pane.cut:
+			_cut(pane)
 
 
 func _on_event(event: Dictionary) -> void:

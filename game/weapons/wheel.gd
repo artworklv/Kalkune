@@ -84,7 +84,7 @@ func _draw() -> void:
 		var w := _list[i]
 		draw_texture_rect(combat.icons.of(w, combat.kit.m[w]), Rect2(at - ICON / 2.0 - Vector2(0, 12), ICON), false, Color(1, 1, 1, 1.0 if on else 0.8))
 		_write(font, combat.mag_text(w), at + Vector2(0, 34), 20, Color.WHITE)
-		_write(font, str(i + 1), at - Vector2(0, ICON.y / 2.0 + 22), 16, Color(1, 1, 1, 0.55))
+		_write(font, Binds.label("Digit%d" % (i + 1)) if i < 5 else str(i + 1), at - Vector2(0, ICON.y / 2.0 + 22), 16, Color(1, 1, 1, 0.55))
 	draw_circle(c, R_IN - 8.0, Color(0.047, 0.086, 0.059, 0.84))
 	_write(PageLook.font(800), combat.named(Arsenal.guns[picked()].name), c - Vector2(0, 10), 27, Color.WHITE, 2.0 * (R_IN - 16.0))
 	_write(font, combat.mag_text(picked()), c + Vector2(0, 16), 19, Color(0.94, 0.84, 0.59, 0.95))

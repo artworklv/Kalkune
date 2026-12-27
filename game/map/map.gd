@@ -550,7 +550,7 @@ func _draw_sheet(p: Vector3, me: Vector3) -> void:
 func _write_head(p: Vector3) -> void:
 	var text := place_of(p)
 	if world.player.on_ladder:
-		text += " · %s" % I18n.text("place.ladder" if p.distance_to(Vector3(places.tower.x, p.y, places.tower.z)) < 12.0 else "place.hatchLadder")
+		text += " · %s" % I18n.text("place.ladder" if world.player._ladder().get("tower", false) else "place.hatchLadder")
 	var territory := places.territory
 	if territory and territory.has_method("aim_house"):      # the placeholder house the player looks at
 		var eye := world.player.camera.global_position

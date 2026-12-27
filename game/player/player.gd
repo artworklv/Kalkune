@@ -80,6 +80,8 @@ var seat: Object             ## who moves him and his view in place of this scri
 var keys: Dictionary[StringName, bool] = {}
 
 var _eye := STAND_H - EYE_DROP
+var _spent: Array[StringName] = []      ## keys whose press did something else: they count again after their release
+var _lies := 0.0             ## 0 = upright .. 1 = he lies: the limits of the view close in
 var _stay_down := false      ## the option crouchToggle: he stays down until the next press
 var _air := 0.0
 var _vault := {}
@@ -119,6 +121,8 @@ func revive(feet: Vector3, turn: float) -> void:
 	_vault = {}
 	_end_mount()
 	prone = false
+	_stay_down = false
+	_lies = 0.0
 	crouched = false
 	_set_height(STAND_H)
 	_eye = STAND_H - EYE_DROP
@@ -132,6 +136,8 @@ func revive(feet: Vector3, turn: float) -> void:
 
 ## Into a seat: no lying, no window, no gun on a sill.
 func leave_stance() -> void:
+	_stay_down = false
+	_lies = 0.0
 	_vault = {}
 	_end_mount()
 	prone = false
@@ -168,7 +174,7 @@ func look(d_yaw: float, d_pitch: float) -> void:
 		seat.look(d_yaw, d_pitch)
 		return
 	yaw = wrapf(yaw + d_yaw, -PI, PI)
-	pitch = clampf(pitch + d_pitch, -0.35 if prone else -1.5, 0.6 if prone else 1.5)
+	pitch = clampf(pitch + d_pitch, lerpf(-1.5, -0.35, _lies), lerpf(1.5, 0.6, _lies))
 	if _mount:
 		yaw = _mount.yaw + clampf(wrapf(yaw - _mount.yaw, -PI, PI), -MOUNT_YAW, MOUNT_YAW)
 		pitch = clampf(pitch, MOUNT_DOWN, MOUNT_UP)
@@ -182,14 +188,13 @@ func toggle_prone() -> void:
 		prone = true
 		crouched = false
 		_set_height(PRONE_H)
-		look(0, 0)
 
 
 ## The key to get up: it says why he stays down.
 func _rise() -> void:
 	var hud := world.module(&"hud") if world else null
 	if not get_up() and hud:
-		hud.note([{"icon": "stand", "cls": "ban"}])
+		hud.note([{"icon": "stand", "cls": "ban"}], I18n.text("hud.noRoom"))
 
 
 func get_up() -> bool:
@@ -200,6 +205,11 @@ func get_up() -> bool:
 			_set_height(h)
 			return true
 	return false
+
+
+## He stands or lies on his own feet: not in a seat, in the air behind a car, in a window.
+func on_foot() -> bool:
+	return seat == null and _vault.is_empty()
 
 
 ## He can use doors and things: not a spectator, not a dead player.
@@ -215,10 +225,16 @@ func aimed_door() -> int:
 	var eye := camera.global_position
 	var q := PhysicsRayQueryParameters3D.create(eye, eye - camera.global_basis.z * REACH, Site.LAYER_WORLD | Site.LAYER_DOORS)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit and hit.collider.get_meta("see_through", false):      # a hand reaches through the wire of a fence
+		q.exclude = [hit.rid]
+		hit = get_world_3d().direct_space_state.intersect_ray(q)
 	return hit.collider.get_meta("door", -1) if hit else -1
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	for action in _spent.duplicate():
+		if event.is_action_released(action):
+			_spent.erase(action)
 	if not active:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and blind.is_empty():
@@ -238,6 +254,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("sill"):
 		start_mount()
 	if event.is_action_pressed("jump") and start_vault():
+		_stay_down = false
+		_spent.append(&"jump")           # no second jump behind the window
 		return
 	if Options.opts.crouchToggle and not prone and event.is_action_pressed("crouch"):
 		_stay_down = not _stay_down
@@ -246,11 +264,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("prone"):
 		toggle_prone()
 	elif prone and (event.is_action_pressed("jump") or event.is_action_pressed("crouch")):
+		_spent.append(&"jump" if event.is_action_pressed("jump") else &"crouch")      # this press gets up: no jump, no crouch
 		_rise()
 
 
 func _held(action: StringName) -> bool:
-	return keys.get(action, false) or (active and Input.is_action_pressed(action) and not _of_weapons(&"page_open", false))
+	return keys.get(action, false) or (active and not action in _spent and Input.is_action_pressed(action) and not _of_weapons(&"page_open", false))
 
 
 ## A value of the module `weapons`, or `usual` without it.
@@ -294,7 +313,7 @@ func _physics_process(delta: float) -> void:
 	elif _mount:
 		_hold_mount(delta)
 	else:
-		_controls(delta, ladder, 1.0 - WADE_SLOW * smoothstep(0.0, WADE_FULL, deep))
+		_controls(delta, ladder, 1.0 - WADE_SLOW * smoothstep(0.0, WADE_FULL, _pond()))
 	var damping := exp(-(SWIM_DAMP if swims else 6.0) * delta)
 	if on_ladder or swims:
 		velocity *= damping
@@ -336,9 +355,13 @@ func _process(delta: float) -> void:
 func show_view(delta: float) -> void:
 	if site:
 		_move_eye(delta)
+	var lay := _lies
+	_lies = move_toward(_lies, float(prone), delta / 0.25)
+	if _lies > lay:
+		look(0.0, 0.0)
 	punch *= exp(-delta / 0.1)
 	var off: Vector2 = _of_weapons(&"view_offset", Vector2.ZERO) + punch
-	camera.rotation = Vector3(pitch + off.y, yaw + off.x, -PEEK_ROLL * peek)
+	camera.rotation = Vector3(pitch + off.y, yaw + off.x, float(_of_weapons(&"view_roll", 0.0)) - PEEK_ROLL * peek)
 
 
 ## Free flight through the walls.
@@ -356,6 +379,12 @@ func _fly(delta: float) -> void:
 ## The depth of the water over the feet (m).
 func _depth() -> float:
 	return _water(global_position)
+
+
+## Only the mud of the pond makes him slow.
+func _pond() -> float:
+	var plants := world.module(&"plants") if world else null
+	return plants.water_depth(global_position) if plants else 0.0
 
 
 func _water(at: Vector3) -> float:
@@ -396,12 +425,14 @@ func breathe(delta: float, wet: bool) -> void:
 	_bubbles -= delta
 	if under:
 		if _bubbles <= 0.0:
-			_sound("bubbles", 0.7 if _dived > 0.0 else 1.0)
+			if can_act():
+				_sound("bubbles", 0.7 if _dived > 0.0 else 1.0)
 			_bubbles = randf_range(3.0, 6.0)
 		_dived += delta
 	else:
-		if was and _dived > 1.5:
-			_sound("swim", 0.8)
+		if was and _dived > 1.5 and can_act():
+			if seat == null:
+				_sound("swim", 0.8)
 			if air < 13.0:
 				_sound("gasp", 1.0 if air < 6.0 else 0.6)
 		_dived = 0.0
@@ -491,6 +522,7 @@ func start_mount() -> bool:
 	_see_window()
 	if not window.get("rest", false) or str(_sill_gun()).is_empty():
 		return false
+	_stay_down = false
 	if crouched and _free(STAND_H):
 		crouched = false
 		_set_height(STAND_H)
@@ -620,10 +652,13 @@ static func ladders_of(meta: Dictionary, kv: Dictionary) -> Array[Dictionary]:
 		out.append(_ladder_in(l, Transform3D.IDENTITY, 0.0, l.look))
 		if int(l.h) == 0:
 			out.append(_ladder_in(l, frame(meta.k20), meta.k20.yaw, l.look))
+	var hatches := out.size()
 	out.append(_ladder_in(meta.wt.ladder, frame(meta.wt), meta.wt.yaw, PI / 2.0))
 	for l: Dictionary in kv.ladders:
 		var part: Dictionary = kv.parts[int(l.part)]
 		out.append(_ladder_in(l, frame(part), part.yaw, l.look))
+	for l in out.slice(hatches):
+		l.tower = true               # no hatch at its top
 	return out
 
 

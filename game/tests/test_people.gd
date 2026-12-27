@@ -209,6 +209,10 @@ func test_steps() -> bool:
 	_tell(_quest({"type": "reach", "text": "To the pond", "p": [0, 0, 80]}, {"id": 8, "all": true, "mine": false}))
 	_key(KEY_J)
 	t.equal(_net.sent[-1], {"t": "qjoin", "id": 8}, "key J takes part")
+	_tell(_quest({"type": "reach", "text": "To the pond", "p": [0, 0, 80]}, {"id": 8, "all": true, "mine": true}))
+	_key(KEY_J)
+	t.equal(_net.sent[-1], {"t": "qleave", "id": 8}, "and leaves")
+	_tell(_quest({"type": "reach", "text": "To the pond", "p": [0, 0, 80]}, {"id": 8, "all": true, "mine": false}))
 	# a crate
 	_tell({"t": "crate", "id": 3, "p": [51, 0, 1]})
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("crate.open"), "a crate")
