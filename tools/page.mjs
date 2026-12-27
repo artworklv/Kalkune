@@ -37,6 +37,7 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
   const ws = new WebSocket(tab.webSocketDebuggerUrl), waiting = new Map(), log = [], net = new Map(), sockets = [];
   await new Promise((ok) => { ws.onopen = ok; });
   let last = 0;
+  const page = {};      // `onFrame` of it gets each picture of Page.startScreencast
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data), from = m.params, id = `${m.sessionId} ${from?.requestId}`;
     if (m.method === 'Target.attachedToTarget') watch(from.sessionId);
@@ -49,6 +50,7 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
     if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); }
     if (m.method === 'Runtime.consoleAPICalled') log.push([m.params.type, m.params.args.map((a) => a.value ?? a.description).join(' ')]);
     if (m.method === 'Runtime.exceptionThrown') log.push(['exception', m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text]);
+    if (m.method === 'Page.screencastFrame') page.onFrame?.(m.params);
     if (m.method === 'Log.entryAdded') log.push([m.params.entry.level, `${m.params.entry.text} ${m.params.entry.url ?? ''}`]);
   };
   const send = (method, params = {}) => new Promise((ok, fail) => { const id = ++last; waiting.set(id, (m) => (m.error ? fail(new Error(`${method}: ${m.error.message}`)) : ok(m.result))); ws.send(JSON.stringify({ id, method, params })); });
@@ -64,7 +66,7 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url });
-  const page = {
+  Object.assign(page, {
     log, send,
     /** With `network`: { url, begin, end (s), status, bytes (on the way), cached } of each request. */
     net: () => [...net.values()],
@@ -90,6 +92,6 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
     close() { ws.close(); child.kill(); },
     /** Closes as a user does: the browser writes its caches. */
     async quit() { const gone = new Promise((ok) => child.on('exit', ok)); await send('Browser.close').catch(() => {}); await Promise.race([gone, Bun.sleep(8000)]); child.kill(); },
-  };
+  });
   return page;
 }

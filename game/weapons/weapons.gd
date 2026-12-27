@@ -129,6 +129,8 @@ func setup(game: World) -> void:
 	_throw_data = (await Files.json("models/anims_meta.json")).throw
 	scope = Scope.new()
 	add_child(scope)
+	if world.module(&"environment"):
+		world.module(&"environment").feed(scope)
 	hands = FirstPerson.new()
 	hands.setup(models, _meta, _gun_anims, await _particle_atlas(), scope)
 	world.player.camera.add_child(hands)

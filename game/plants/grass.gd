@@ -34,6 +34,7 @@ var _middle := Vector2.INF
 var _base := 0.0                      # the height (m) round which the map was drawn: it holds only what is near it
 var _dirty := true
 var _bake_frames := 0
+var _drawn := false                   # one map was drawn with all its programs: from now on a new one needs one frame
 var _eye := Vector3.INF
 var _way := Vector3.ZERO
 var _cars: Array = []
@@ -59,6 +60,9 @@ func setup(world: World, pack: Pack) -> void:
 	_eye_down.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_map.add_child(_eye_down)
 	add_child(_map)
+	var environment := world.module(&"environment")
+	if environment:
+		environment.feed(_map)      # `baked` and the map of the same frame belong together
 	_ground = ShaderMaterial.new()
 	_ground.shader = load("res://plants/field.gdshader")
 	_mown_yards()
@@ -210,7 +214,7 @@ func _bake(eye: Vector3) -> void:
 	_eye_down.position = Vector3(_middle.x, base + 500.0, _middle.y)
 	# UPDATE_ONCE works only the first time here
 	_map.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_bake_frames = 3
+	_bake_frames = 2 if _drawn else 3      # the next `_process` is before its first frame
 	_blades.set_shader_parameter("baked", Vector3(_middle.x, base, _middle.y))
 	_dirty = false
 
@@ -230,10 +234,11 @@ func _height(cell: Vector2i, eye: Vector3) -> float:
 
 
 func _process(_delta: float) -> void:
-	if _bake_frames > 0 and Shaders.waiting() == 0:      # a draw call without its program is left out: the map would stay empty
+	if _bake_frames > 0 and (_drawn or Shaders.waiting() == 0):      # a draw call without its program is left out: the map would stay empty
 		_bake_frames -= 1
 		if _bake_frames == 0:
 			_map.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_drawn = true
 
 
 func _physics_process(_delta: float) -> void:

@@ -10,7 +10,7 @@ const LEAST_LEVEL := -2                                    ## 2^level px of a ti
 const MOST_LEVEL := 4
 const EXTENT: Array[float] = [-4456, -2480, 3224, 3368]    ## game metres: the ground picture with the fog round it
 const KEEP := 90                                           ## tiles in the memory (1 MB each), with the map closed
-const KEEP_CLOSED := 24
+const KEEP_CLOSED := 32
 const ASKED := 4
 const FADE := 160.0                                        ## ms: a new tile comes in
 const NEAREST := 6.0                                       ## px for a metre: the nearest view, the first view
@@ -68,6 +68,7 @@ var crowd := PackedVector2Array()
 
 var _data := {}
 var _tiles: Dictionary[Vector3i, Tile] = {}
+var _drawn: Dictionary[CanvasItem, Dictionary] = {}      ## what each map shows now, key -> Tile: a canvas draws a freed texture white
 var _asked: Dictionary[Vector3i, bool] = {}
 var _ratio := 1.0
 var _view := Vector2.ZERO           ## the game point (x, z) in the middle
@@ -200,22 +201,27 @@ func trim(keep: int) -> void:
 	for key: Vector3i in _tiles.keys():
 		if _tiles.size() <= keep:
 			return
-		if key.x > LEAST_LEVEL:      # the whole territory stays: something to show at each place
+		# the whole territory stays: something to show at each place
+		if key.x > LEAST_LEVEL and not _drawn.values().any(func(shown: Dictionary) -> bool: return shown.has(key)):
 			_tiles.erase(key)
 
 
-## The ground in a window of `area` px on `on`, `s` px for a metre, `middle` = the game point in its middle.
-func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, ratio: float) -> void:
+## The ground in a window of `area` px on `on`, `s` px for a metre, `middle` = the game point in its middle; `fine` = pixels of the screen for a px.
+## Both maps have the same tiles, so they need the same pixel ratio: else the world map would open on an empty ground.
+func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, fine: float) -> void:
+	var ratio := snappedf(maxf(1.0, _over()), 0.01)
 	if _ratio != ratio:
 		_ratio = ratio
 		_asked.clear()
 		_tiles.clear()
-	var level := clampi(ceili(log(s * ratio) / log(2.0) - 0.2), LEAST_LEVEL, MOST_LEVEL)
+	var level := clampi(ceili(log(s * fine) / log(2.0) - 0.2), LEAST_LEVEL, MOST_LEVEL)
 	var side := TILE / 2.0 ** level
 	var from := (middle - area / 2.0 / s).max(Vector2(EXTENT[0], EXTENT[1]))
 	var to := (middle + area / 2.0 / s).min(Vector2(EXTENT[2], EXTENT[3]))
 	var now := Time.get_ticks_msec()
 	var missing: Array[Array] = []
+	var shown: Dictionary[Vector3i, Tile] = {}
+	_drawn[on] = shown
 	for k in range(floori(from.y / side), floori((to.y - 0.01) / side) + 1):
 		for i in range(floori(from.x / side), floori((to.x - 0.01) / side) + 1):
 			var key := Vector3i(level, i, k)
@@ -226,8 +232,10 @@ func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, ratio
 			var part := minf(1.0, (now - tile.at) / FADE) if tile else 0.0
 			if part < 1.0:      # a larger tile stands in
 				for up in range(1, level - LEAST_LEVEL + 1):
-					var large: Tile = _tiles.get(Vector3i(level - up, i >> up, k >> up))
+					var above := Vector3i(level - up, i >> up, k >> up)
+					var large: Tile = _tiles.get(above)
 					if large:
+						shown[above] = large
 						var n := TILE / 2.0 ** up
 						on.draw_texture_rect_region(large.texture, box, Rect2((i - ((i >> up) << up)) * n, (k - ((k >> up) << up)) * n, n, n))
 						break
@@ -236,6 +244,7 @@ func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, ratio
 				continue
 			_tiles.erase(key)      # the longest unused stands first
 			_tiles[key] = tile
+			shown[key] = tile
 			on.draw_texture_rect(tile.texture, box, false, Color(1, 1, 1, part))
 	# the tiles of the whole territory come first: they stand in for all others
 	var whole := TILE / 2.0 ** LEAST_LEVEL
@@ -484,6 +493,11 @@ func _process(delta: float) -> void:
 	_top.queue_redraw()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_drawn.erase(self)      # it draws all again when it opens
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BACK)
 	draw_ground(self, size, _view, scale_now, maxf(1.0, _over()))
@@ -622,7 +636,7 @@ func draw_mini(on: CanvasItem, side: float, half: float, under: Callable) -> voi
 	var own := Vector2(me.x, me.z)
 	var middle := Vector2(side, side) / 2.0
 	on.draw_rect(Rect2(0, 0, side, side), BACK)
-	draw_ground(on, Vector2(side, side), own, s, _ratio)
+	draw_ground(on, Vector2(side, side), own, s, 1.0)
 	if not visible:
 		trim(KEEP_CLOSED)
 	on.draw_set_transform(middle - own * s, 0, Vector2(s, s))

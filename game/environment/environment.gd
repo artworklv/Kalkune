@@ -311,7 +311,9 @@ func refresh(real: float) -> void:
 		power = _now.sun * smoothstep(deg_to_rad(-1), deg_to_rad(9), el)
 	else:
 		power = 0.09 * (1.0 - _now.cover) * smoothstep(0.0, deg_to_rad(10), asin(to_moon.y)) * smoothstep(deg_to_rad(4), deg_to_rad(8), -el)
-	sun.visible = power > 0.0005
+	# The light never goes away, also when it gives nothing (dusk, a cloudy night): without it each material needs another program, and
+	# the world was black until the driver had made them. Its shadow then has nothing in it.
+	sun.directional_shadow_max_distance = SHADOW_FAR if power > 0.0005 else 1.0
 	sun.light_color = color.linear_to_srgb()
 	sun.light_energy = power / PI
 	if _shadow_dir == Vector3.ZERO or dir.angle_to(_shadow_dir) > deg_to_rad(SUN_STEP_RUSH if rushing else SUN_STEP):
@@ -457,6 +459,15 @@ func _build_view() -> void:
 
 func _exit_tree() -> void:
 	get_tree().root.disable_3d = false
+
+
+## `port` has a picture that the world shows (the map of the lawn, the city, a scope): it is drawn before the world. Without this the engine
+## draws the viewports in the order of their nodes, and the world gets the picture of the last frame with the numbers of this one.
+func feed(port: SubViewport) -> void:
+	var rid := port.get_viewport_rid()
+	RenderingServer.viewport_set_parent_viewport(rid, view.get_viewport_rid())
+	RenderingServer.viewport_set_active(rid, false)      # the engine sorts them again only after such a change
+	RenderingServer.viewport_set_active(rid, true)
 
 
 ## The view has the camera of the player, or the one that is the current camera now (a death, a spectator).
