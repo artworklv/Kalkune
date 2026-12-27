@@ -30,6 +30,7 @@ const HOUSE_ROWS := 4
 const DRY_MAX := 36
 const LAYER_SCREEN := 1 << 18             ## quads over the whole picture: no light, no shadow
 const SCALE_MIN := 0.6
+const SHARPEST := 1.5             ## pixels of the 3D picture in a point of the page, as in the old game: a Retina display has 2, which is 1.8 times the work
 
 const WEATHERS: Array[Dictionary] = [
 	{"id": "clear", "cover": 0.10, "sun": 2.2, "hemi": 0.75, "fog": 0.0016, "rain": 0.0, "snow": 0.0, "wet": 0.15, "fog_h": 120.0, "scatter": 0.6},
@@ -480,7 +481,7 @@ func _follow_camera() -> void:
 	if camera.get_camera_rid() != _camera_rid:
 		_camera_rid = camera.get_camera_rid()
 		RenderingServer.viewport_attach_camera(view.get_viewport_rid(), _camera_rid)
-	var size := Vector2i((Vector2(get_tree().root.size) * _scale).round()).max(Vector2i(16, 16))
+	var size := Vector2i((Vector2(get_tree().root.size) * _scale * _sharp()).round()).max(Vector2i(16, 16))
 	if view.size != size:
 		view.size = size
 	_final.set_shader_parameter("aim", _aim if graphics.dof else 0.0)
@@ -744,6 +745,16 @@ func set_graphics(options: Dictionary) -> void:
 	if _world.site:
 		for m in site_materials():
 			_options(m)
+
+
+## The largest part of the canvas for the 3D picture; the HUD and the menu keep all pixels.
+func _sharp() -> float:
+	return minf(1.0, SHARPEST / maxf(1.0, DisplayServer.screen_get_scale())) if OS.has_feature("web") else 1.0
+
+
+## The size of the 3D picture as the player set it or as the frame time made it, 0..1.
+func picture_scale() -> float:
+	return _scale
 
 
 func _scale_max() -> float:
