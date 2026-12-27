@@ -12,7 +12,9 @@ const TRACER := 3                         ## each 3rd round is a tracer
 const FIRST := 100                        ## the number of the KPVT on the server; 101 = PKT
 const G := 9.81
 const STEP := 0.002
-const LOOK := Site.LAYER_WORLD | Site.LAYER_DOORS | 128
+const LINE: Array[float] = [2.5, 6.0]     ## m of the streak of a round, of a tracer
+const LAST_LINE := 0.03                   ## s: the last streak of a round that hit something near
+const WATER := 0.1                        ## m over the end of a round: a splash, not the sound of the bottom
 ## The surfaces that a bullet can glance off: the largest graze (deg), the part of the speed that stays at a graze of 0.
 const RICOCHET: Dictionary[String, Vector2] = {"metal": Vector2(30, 0.8), "tile": Vector2(22, 0.7), "asphalt": Vector2(20, 0.65), "plaster": Vector2(18, 0.6), "brick": Vector2(16, 0.55),
 	"soft": Vector2(12, 0.5), "grass": Vector2(10, 0.4), "wood": Vector2(8, 0.45)}
@@ -92,11 +94,13 @@ var _last: Array[float] = [-INF, -INF]
 var _shake := 0.0
 var _seq := 1 << 24                       ## the numbers of the bullets of the module `weapons` are below it
 var _drops: Dictionary[int, float] = {}
+var _trace: ShotTrace
 
 
 func _init(module: Node) -> void:
 	vehicles = module
 	name = "guns"
+	_trace = ShotTrace.new(module.world)
 
 
 ## The BTR whose guns the own player works, or null.
@@ -136,29 +140,11 @@ func belts(v: Vehicle) -> Array[Dictionary]:
 
 # m to the first obstacle or player
 func _reach(from: Vector3, way: Vector3, far: float, skip: int) -> float:
-	var hit: Dictionary = vehicles.world.ray(from, from + way * far, LOOK)
+	var hit := _surface(from, way, far, skip)
 	if hit:
-		far = from.distance_to(hit.position)
-	var cars: Array = vehicles.ray(from, way, far, skip)
-	if cars and cars[-1].kind != "pane":
-		far = cars[-1].dist
-	var body := _living(from, from + way * far, skip)
+		far = hit.dist
+	var body := _trace.living(from, from + way * far, skip)
 	return body.dist if body else far
-
-
-func _living(from: Vector3, to: Vector3, skip: int) -> Dictionary:
-	var best := {}
-	for title: StringName in [&"players", &"zombies"]:
-		var module: Node = vehicles.world.module(title)
-		if module == null or not module.has_method("hit"):
-			continue
-		var h: Dictionary = module.hit(from, to, skip) if title == &"players" else module.hit(from, to)
-		if h:
-			h.dist = from.distance_to(h.position)
-			h.zombie = title == &"zombies"
-			if best.is_empty() or h.dist < best.dist:
-				best = h
-	return best
 
 
 ## The line of sight of this frame: finds the aim point; returns where the guns must point (yaw, pitch in the world).
@@ -239,6 +225,13 @@ func _change(v: Vehicle, k: int) -> void:
 		return
 	v.arms_end[k] = vehicles.clock() + GUNS[k].reload
 	_audio(&"belt_change", [GUNS[k].id, null, GUNS[k].reload])
+
+
+## `vguns` of `welcome`: the numbers with which the server checks the rounds, the times and the belts.
+func on_rules(list: Array) -> void:
+	for k in mini(list.size(), GUNS.size()):
+		for key: String in ["dmg", "cd", "mag", "reload", "range"]:
+			GUNS[k].set(key, list[k][key])
 
 
 ## `carms` of the server: the rounds, the seconds to the end of each belt change.
@@ -344,9 +337,13 @@ func on_land(ev: Dictionary) -> void:
 	var at := VehicleKind.vec(ev.p)
 	var way := from.direction_to(at)
 	var glass: Node = vehicles.world.module(&"glass")
-	for i: float in ev.get("g", []):
-		if glass:
-			glass.break_pane(int(i), null, way, 1.0, from)
+	if glass and ev.get("g", []):
+		var on_way: Array = glass.shot(from, at + way * 0.5)
+		for i: float in ev.g:
+			var k_pane := on_way.find_custom(func(p: Dictionary) -> bool: return p.index == int(i))
+			var place: Variant = on_way[k_pane].position if k_pane >= 0 else null
+			glass.break_pane(int(i), place, way, 1.0, from)
+			_glass(place if place != null else at)
 	var lamps: Node = vehicles.world.module(&"lamps")
 	if lamps and lamps.has_method("break_list"):
 		lamps.break_list({"l": ev.get("l", []), "m": ev.get("m", [])}, way)
@@ -356,8 +353,9 @@ func on_land(ev: Dictionary) -> void:
 			_wound({"id": id, "part": "", "position": at}, way, k)
 		return
 	var hit := _surface(at - way * minf(1.0, from.distance_to(at)), way, 1.05, -1)
-	if hit and hit.position.distance_to(at) <= 0.15:
-		_strike(hit, way, k)
+	if hit and hit.position.distance_to(at) > 0.15:
+		hit = {}
+	_strike(hit, way, k, _splash(from, at, way))
 
 
 func on_rico(ev: Dictionary) -> void:
@@ -381,14 +379,9 @@ func _turn(b: Bullet, at: Vector3, v: Vector3) -> void:
 	b.stopped = false
 
 
-# the first wall, door or vehicle: {position, normal, surface, dist, node}
+# the first wall, door or vehicle: {position, normal, surface, dist, node}. The wire of a fence lets a shot through.
 func _surface(from: Vector3, way: Vector3, length: float, skip: int) -> Dictionary:
-	var hit: Dictionary = vehicles.world.ray(from, from + way * length, LOOK)
-	if hit:
-		hit.dist = from.distance_to(hit.position)
-		hit.node = hit.collider if hit.door >= 0 else null
-		if hit.normal.dot(way) > 0.0:
-			hit.normal = -hit.normal
+	var hit := _trace.reach(from, way, length, false)
 	var cars: Array = vehicles.ray(from, way, hit.dist if hit else length, skip)
 	if cars and cars[-1].kind != "pane":
 		hit = cars[-1]
@@ -424,21 +417,26 @@ func _move(dt: float) -> void:
 		if b.own:
 			over = _advance(b, from, way, length, over)
 			if over:
+				_line(b, LAST_LINE)
 				flying.erase(b)
 				continue
 		else:
 			var wall := _surface(from, way, length, b.skip)
 			b.stopped = over or not wall.is_empty()
+			if wall:
+				length = wall.dist
+				b.p = wall.position
 			b.flown += length
+		_line(b)
 		if b.s % TRACER == 0:
 			_glow(b)
 
 
 ## One step of an own bullet; true = it ends here.
 func _advance(b: Bullet, from: Vector3, way: Vector3, length: float, over: bool) -> bool:
-	var hit: Dictionary = vehicles.world.ray(from, from + way * length, LOOK)
-	var near := from.distance_to(hit.position) if hit else length
-	var target := _living(from, from + way * near, b.skip)
+	var hit := _trace.reach(from, way, length, false)
+	var near: float = hit.dist if hit else length
+	var target := _trace.living(from, from + way * near, b.skip)
 	if target:
 		near = target.dist
 	var cars: Array = vehicles.ray(from, way, near, b.skip)
@@ -450,12 +448,17 @@ func _advance(b: Bullet, from: Vector3, way: Vector3, length: float, over: bool)
 			if b.broken.cg.size() < 8 and not key in b.broken.cg:
 				b.broken.cg.append(key)
 			vehicles.break_pane(part.car, part.pane, part.position, way)
+			_audio(&"impact", ["glass", part.position])
 	if last:
 		b.flown += last.dist
 		last.surface = "metal"
-		if last.armour and last.kind == "body" and _glance(b, way, last):
-			_audio(&"armor_hit", [last.position])
-			return false
+		if last.armour and last.kind == "body":      # no round goes through the armour: it glances off or stops
+			if _glance(b, way, last):
+				_audio(&"armor_hit", [last.position])
+				return false
+			if b.gun == 0:                        # `_strike` rings for the other gun
+				_audio(&"armor_hit", [last.position])
+			_sparks(last.position, way.bounce(last.normal), 8, [4, 12], 0.022)
 		_strike(last, way, b.gun)
 		var speed := b.v.length() * GUNS[b.gun].keep
 		if not last.armour and last.kind == "body" and last.part == 0 and b.broken.cp.size() < MAX_PANELS and speed >= SLOWEST:
@@ -474,18 +477,26 @@ func _advance(b: Bullet, from: Vector3, way: Vector3, length: float, over: bool)
 		b.p = from + way * near
 		b.flown += near
 		if target.is_empty():
-			hit.dist = near
-			if hit.normal.dot(way) > 0.0:
-				hit.normal = -hit.normal
 			if _glance(b, way, hit):
 				return false
-			_strike(hit, way, b.gun)
+			_strike(hit, way, b.gun, _splash(from, b.p, way))
+			_wear(b, hit.thing)
 		_land(b, target, {}, way)
 		return true
 	b.flown += length
 	if over:
+		_splash(from, b.p, way)
 		_land(b, {}, {}, way)
 	return over
+
+
+## A fence, a post or a sign that stopped the round takes its damage.
+func _wear(b: Bullet, thing: int) -> void:
+	if thing < 0:
+		return
+	var strength: float = vehicles.world.module(&"territory").thing_strength(thing)
+	if strength > 0.0 and not b.broken.th.any(func(x: Array) -> bool: return int(x[0]) == thing):
+		b.broken.th.append([thing, strength])
 
 
 func _break_on_way(b: Bullet, from: Vector3, to: Vector3, way: Vector3) -> void:
@@ -495,7 +506,7 @@ func _break_on_way(b: Bullet, from: Vector3, to: Vector3, way: Vector3) -> void:
 		for pane: Dictionary in glass.shot(from, to):
 			if b.broken.g.size() < 8:
 				glass.break_pane(pane.index, pane.position, way, 1.0, from)
-				vehicles.sound("glass_break", pane.position)
+				_glass(pane.position)
 				b.broken.g.append(pane.index)
 	var lamps := world.module(&"lamps")
 	if lamps and lamps.has_method("shot"):
@@ -614,6 +625,29 @@ func _flame(v: Vehicle, k: int, at: Vector3, way: Vector3) -> void:
 	v.recoil[k] = 1.0
 
 
+## The streak of a round for a frame, as those of the hand guns.
+func _line(b: Bullet, seconds := 0.0) -> void:
+	var weapons: Node = vehicles.world.module(&"weapons")
+	if weapons and weapons.get("shots"):
+		var bright := b.s % TRACER == 0
+		weapons.shots.streak(b.p - b.v.normalized() * minf(LINE[int(bright)], b.flown - b.leg), b.p, bright, seconds)
+
+
+func _glass(at: Vector3) -> void:
+	_audio(&"impact", ["glass", at])
+	_audio(&"play", ["glass_break", at])
+	_audio(&"play", ["glass_shards", at, 1.0, 0.25])
+
+
+## A round that ends under water: the splash where it went in. Returns the depth of its end.
+func _splash(from: Vector3, at: Vector3, way: Vector3) -> float:
+	var deep: float = vehicles.water_depth(at)
+	if deep > WATER:
+		var place := at - way * minf(from.distance_to(at), deep / maxf(0.05, -way.y))
+		_audio(&"play", ["bullet_water", Vector3(place.x, at.y + deep, place.z)])
+	return deep
+
+
 ## The light of a tracer in this frame: it does not get thinner than a pixel far away.
 func _glow(b: Bullet) -> void:
 	var big := b.gun == 0
@@ -628,21 +662,28 @@ func _glow(b: Bullet) -> void:
 
 func _spark(at: Vector3, n: Vector3, surface: String, out: Vector3) -> void:
 	var fx: Node = vehicles.world.module(&"fx")
-	if fx:
-		fx.ricochet(at, n, out, surface)
+	if fx and fx.ricochet(at, n, out, surface):
+		vehicles.flash(at, "rico")
 	_audio(&"ricochet", [surface, at, out])
 
 
-## The mark of a bullet; the heavy one throws dust and chips.
-func _strike(hit: Dictionary, way: Vector3, k: int) -> void:
+## The mark of a bullet; the heavy one throws dust and chips. `deep` = the water over it.
+func _strike(hit: Dictionary, way: Vector3, k: int, deep := 0.0) -> void:
+	if hit.is_empty():
+		return
 	var p: Vector3 = hit.position
 	var n: Vector3 = hit.normal
 	var surface: String = hit.surface
 	var fx: Node = vehicles.world.module(&"fx")
 	if fx:
 		fx.callv(&"impact", [p, n, surface, FIRST + k] + ([way, hit.get("node")] if fx.has_method("particles") else []))
+	if deep > WATER:
+		return
 	if k == 1:
-		_audio(&"impact", [surface, p])
+		if hit.get("armour", false):
+			_audio(&"armor_hit", [p])
+		else:
+			_audio(&"impact", [surface, p])
 		return
 	var hard := surface == "metal"
 	_audio(&"heavy_impact", [surface, p])
