@@ -5,7 +5,7 @@ extends Node3D
 ## world, the rest is a picture of a second camera behind the world. At the river a third one makes the picture for the water:
 ## the whole city from the place of the eye under the water, at half the size. Farther away the water takes the second one.
 
-const NEAR := 40.0                    ## not 900: the water mirrors the picture, and the bridges and the chimney on the bank are nearer
+const NEAR := 900.0
 const FAR := 9000.0
 const MIRROR_NEAR := 15.0
 const MIRROR_M := 700.0               ## m from the middle of the river
