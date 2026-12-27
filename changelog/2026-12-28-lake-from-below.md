@@ -1,6 +1,6 @@
 # Artefacts: the lake from below
 
-Date: 2026-12-28. Pull request: PRLINK
+Date: 2026-12-28. Pull request: [#75](https://github.com/edgarMeinart/Kalkune/pull/75)
 
 ## What changes
 
