@@ -5,6 +5,8 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-27
 
 - Trees at 48 to 96 m are visible through a magnifying sight, a fence takes its bullet marks with it, a lamp post makes an arc when it falls, and the river mirrors the near part of the city. [Details](changelog/2026-12-27-gaps-world.md)
+- On a Retina display the world has at most 1.5 pixels in each direction for a point of the page, as in the old game: a frame takes about a third less time. Text and icons stay sharp. [Details](changelog/2026-12-27-retina.md)
+- Vehicles have the smoke, the dents, the panes and the rounds of the three.js game: a wreck smokes for a player who joins later, a passenger breaks his own windshield, and each round of the BTR is visible. [Details](changelog/2026-12-27-gaps-vehicles.md)
 - The metal echo is gone: a street, a flat and a stair hall sound as in the three.js game, and you hear where a near sound comes from. Listen to the recordings. [Details](changelog/2026-12-27-sound-place.md)
 - The source code of both games was compared, and what was missing is here: the key J leaves an event, the floor plan shows holes, charges and vests, furniture goes with its wall, tracers are as bright as before, and 25 more. [Details](changelog/2026-12-27-gaps.md)
 - Space makes a lying player only stand up, the hand moves at switches and doors, the HUD stays visible in a pause, and names and titles are bold. [Details](changelog/2026-12-27-gaps-keys.md)
