@@ -126,7 +126,7 @@ void vertex() {
 	if (span >= 0 && span < 256 && (felled[span / 32] >> (span % 32) & 1) == 1) VERTEX = vec3(0.0);
 	else {
 		// a wire of 6 mm is much less than a pixel: from 6 m on it was a row of dots that ran along it. It is drawn one pixel wide and fades.
-		float wide = max(CABLE_R, 0.6 * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y) * distance(CAMERA_POSITION_WORLD, game_at));
+		float wide = max(CABLE_R, 0.75 * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y) * distance(CAMERA_POSITION_WORLD, game_at));
 		VERTEX += NORMAL * (wide - CABLE_R);
 		thin = sqrt(CABLE_R / wide);
 	}
