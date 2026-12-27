@@ -20,10 +20,11 @@ test('a model with small textures has the same shape, and each picture is a mip 
     const end = Math.min(...a.doc.images.map((i) => i.run[0]));
     expect(end).toBeGreaterThan(1000);
     expect(Buffer.compare(a.bin.subarray(0, end), b.bin.subarray(0, end))).toBe(0);
-    const was = images(old);
+    const was = images(old), { doc } = open(old), trees = new Set(doc.materials.filter((m) => m.name === 'k16_treeline' || m.name === 'k16_pond_willow').flatMap((m) => [m.pbrMetallicRoughness?.baseColorTexture, m.normalTexture, m.pbrMetallicRoughness?.metallicRoughnessTexture]).filter(Boolean).map((t) => doc.textures[t.index].extensions.KHR_texture_basisu.source));
     images(now).forEach((k, i) => {
       const o = was[i], skip = o.levels.length - k.levels.length;
-      expect(Math.max(k.pixelWidth, k.pixelHeight)).toBeLessThanOrEqual(CAPS[name]);
+      if (trees.has(i)) expect(skip).toBe(0);
+      else expect(Math.max(k.pixelWidth, k.pixelHeight)).toBeLessThanOrEqual(CAPS[name]);
       expect([k.pixelWidth, k.pixelHeight]).toEqual([o.pixelWidth >> skip, o.pixelHeight >> skip]);
       expect(Buffer.compare(k.levels[0].levelData, o.levels[skip].levelData)).toBe(0);
     });
