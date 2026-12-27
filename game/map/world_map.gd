@@ -206,13 +206,15 @@ func trim(keep: int) -> void:
 			_tiles.erase(key)
 
 
-## The ground in a window of `area` px on `on`, `s` px for a metre, `middle` = the game point in its middle.
-func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, ratio: float) -> void:
+## The ground in a window of `area` px on `on`, `s` px for a metre, `middle` = the game point in its middle; `fine` = pixels of the screen for a px.
+## Both maps have the same tiles, so they need the same pixel ratio: else the world map would open on an empty ground.
+func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, fine: float) -> void:
+	var ratio := snappedf(maxf(1.0, _over()), 0.01)
 	if _ratio != ratio:
 		_ratio = ratio
 		_asked.clear()
 		_tiles.clear()
-	var level := clampi(ceili(log(s * ratio) / log(2.0) - 0.2), LEAST_LEVEL, MOST_LEVEL)
+	var level := clampi(ceili(log(s * fine) / log(2.0) - 0.2), LEAST_LEVEL, MOST_LEVEL)
 	var side := TILE / 2.0 ** level
 	var from := (middle - area / 2.0 / s).max(Vector2(EXTENT[0], EXTENT[1]))
 	var to := (middle + area / 2.0 / s).min(Vector2(EXTENT[2], EXTENT[3]))
@@ -634,7 +636,7 @@ func draw_mini(on: CanvasItem, side: float, half: float, under: Callable) -> voi
 	var own := Vector2(me.x, me.z)
 	var middle := Vector2(side, side) / 2.0
 	on.draw_rect(Rect2(0, 0, side, side), BACK)
-	draw_ground(on, Vector2(side, side), own, s, _ratio)
+	draw_ground(on, Vector2(side, side), own, s, 1.0)
 	if not visible:
 		trim(KEEP_CLOSED)
 	on.draw_set_transform(middle - own * s, 0, Vector2(s, s))

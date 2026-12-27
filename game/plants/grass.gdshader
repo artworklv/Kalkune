@@ -35,8 +35,8 @@ void vertex() {
 	if (fract(h0 * 29.0) > 0.5) p.y = -p.y;
 	vec2 xz = corner + 2.0 + p, st = (xz - baked.xz) / SPAN + 0.5;
 	vec4 g = textureLod(field, st, 0.0);
-	if (g.a >= 0.9) {
-		vec3 root = vec3(xz.x, baked.y + g.r * 24.0 - 12.02, xz.y), eye = CAMERA_POSITION_WORLD;
+	if (g.a >= 0.9 && g.r > 0.0 && g.r < 1.0) {      // 0 and 1 = the ground is out of the range of the map: its height is not known
+		vec3 root = vec3(xz.x, baked.y + 9.98 - g.r * 64.0, xz.y), eye = CAMERA_POSITION_WORLD;
 		float d = distance(root, eye), k = keep(d), thin = k * g.g, cover = 0.0;
 		float grow = clamp((thin - CUSTOM0.z) / (0.25 * thin + 1e-4), 0.0, 1.0);
 		for (int i = 0; i < 4; i++) {

@@ -311,7 +311,9 @@ func refresh(real: float) -> void:
 		power = _now.sun * smoothstep(deg_to_rad(-1), deg_to_rad(9), el)
 	else:
 		power = 0.09 * (1.0 - _now.cover) * smoothstep(0.0, deg_to_rad(10), asin(to_moon.y)) * smoothstep(deg_to_rad(4), deg_to_rad(8), -el)
-	sun.visible = power > 0.0005
+	# The light never goes away, also when it gives nothing (dusk, a cloudy night): without it each material needs another program, and
+	# the world was black until the driver had made them. Its shadow then has nothing in it.
+	sun.directional_shadow_max_distance = SHADOW_FAR if power > 0.0005 else 1.0
 	sun.light_color = color.linear_to_srgb()
 	sun.light_energy = power / PI
 	if _shadow_dir == Vector3.ZERO or dir.angle_to(_shadow_dir) > deg_to_rad(SUN_STEP_RUSH if rushing else SUN_STEP):
