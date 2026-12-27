@@ -41,9 +41,10 @@ export async function open(url, { profile, size = [1280, 720], ratio = 1, before
   let last = 0;
   // a fault of the game makes each run red, also one that looks at something else. Only a build with `tools/build.sh --debug` tells the
   // faults of scripts: in a release build a wrong key of a table is an empty value without a word.
+  // A warning of the engine counts too: "Image format … not supported by hardware" is a texture of 8 times its size.
   const say = (kind, text) => {
     log.push([kind, text]);
-    if (!/^(USER )?(SCRIPT )?ERROR: /.test(text) || expected?.test(text)) return;
+    if (!/^(USER )?(SCRIPT )?(ERROR|WARNING): /.test(text) || expected?.test(text)) return;
     page.faults.push(text);
     if (page.faults.length <= 10) console.error(`page: ${text.slice(0, 600)}`);
     process.exitCode = 1;
