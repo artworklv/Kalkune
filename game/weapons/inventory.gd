@@ -327,8 +327,19 @@ func _values(s: int, can: Array[int], built: String) -> Control:
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 0)
 		if paints:
-			var swatch := ColorRect.new()
-			swatch.color = PAINTS[row.id]
+			var swatch: Control
+			if row.id == "stock":                  # worn steel: brown to dark grey
+				var worn := GradientTexture2D.new()
+				worn.gradient = Gradient.new()
+				worn.gradient.colors = PackedColorArray([Color("5b5148"), Color("2b2b2c")])
+				worn.fill_to = Vector2.ONE
+				worn.width = 64
+				worn.height = 18
+				swatch = TextureRect.new()
+				(swatch as TextureRect).texture = worn
+			else:
+				swatch = ColorRect.new()
+				(swatch as ColorRect).color = PAINTS[row.id]
 			swatch.custom_minimum_size = Vector2(64, 18)
 			swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cell.add_child(swatch)

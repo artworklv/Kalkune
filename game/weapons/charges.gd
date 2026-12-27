@@ -16,16 +16,17 @@ class Charge:
 var combat: Combat
 var all: Dictionary[int, Charge] = {}
 var _now := 0.0
-var _body: StandardMaterial3D
+var _body: ShaderMaterial        ## with the light of the lamps of a room
 
 
 func _init(weapons: Combat) -> void:
 	combat = weapons
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_body = StandardMaterial3D.new()
-	_body.albedo_color = Color(0.106, 0.114, 0.118)
-	_body.roughness = 0.55
-	_body.metallic = 0.2
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.106, 0.114, 0.118)
+	paint.roughness = 0.55
+	paint.metallic = 0.2
+	_body = Lit.from(paint)
 
 
 func add(ev: Dictionary) -> void:

@@ -39,6 +39,19 @@ func reach(from: Vector3, way: Vector3, length: float, cars := true) -> Dictiona
 	return {}
 
 
+## The surface nearest to `at` within `r` m, or {}: what an explosion in the air leaves its soot on.
+func nearest(at: Vector3, r: float) -> Dictionary:
+	var best := {}
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for z in range(-1, 2):
+				if x or y or z:
+					var hit := reach(at, Vector3(x, y, z).normalized(), r, false)
+					if hit and (best.is_empty() or hit.dist < best.dist):
+						best = hit
+	return best
+
+
 ## The number of the fence, the gate, the post or the sign that was hit, −1 = none.
 func _thing(hit: Dictionary) -> int:
 	var territory := world.module(&"territory")

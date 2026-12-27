@@ -268,7 +268,7 @@ func show_line(who: String, text: String, radio: bool) -> void:
 	PeopleUi.empty(_say)
 	if radio:
 		_say.add_child(PeopleUi.icon("radio", 34, PeopleUi.CREAM))
-	var name_ := PeopleUi.bold(PeopleUi.label(who, 27, 800, Color("e8d9ae"), true))
+	var name_ := PeopleUi.bold(PeopleUi.label(who + ":", 27, 800, Color("e8d9ae"), true))
 	_say.add_child(name_)
 	var words := keyed(text)
 	var wide := Glyphs.font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 8.0
@@ -344,9 +344,10 @@ func _draw_marks() -> void:
 
 func step(delta: float, shows: bool) -> void:
 	_view.visible = shows
-	_say_for -= delta
-	_news_for -= delta
 	var talks := not talk.is_empty()
+	if not talks:                 # a line that nobody could read waits for the end of the talk
+		_say_for -= delta
+		_news_for -= delta
 	_say.modulate.a = move_toward(_say.modulate.a, 1.0 if _say_for > 0.0 and not talks else 0.0, delta / 0.4)
 	if _news:
 		_news.modulate.a = move_toward(_news.modulate.a, 1.0 if _news_for > 0.0 and not talks else 0.0, delta / 0.6)

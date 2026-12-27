@@ -188,8 +188,10 @@ func end(ev: Dictionary) -> Vector3:
 
 func _blast(k: int, p: Vector3) -> void:
 	var ground := combat.trace.reach(p + Vector3(0, 0.15, 0), Vector3.DOWN, 0.8)
+	if ground.is_empty():
+		ground = combat.trace.nearest(p, 1.5)
 	combat.flash("frag", p + Vector3(0, 0.4, 0))
-	combat.fx_call(&"blast", [p, &"frag", ground.surface if ground else "", ground.normal if ground else Vector3.ZERO])
+	combat.fx_call(&"blast", [p, &"frag" if k == 0 else &"frag_small", ground.surface if ground else "", ground.normal if ground else Vector3.ZERO])
 	if p.distance_to(combat.view.origin) < SEEN:
 		var from := p + Vector3(0, 0.12, 0)
 		for i in int(RAYS * (1.0 if k == 0 else 0.6)):

@@ -204,6 +204,7 @@ func _through_car(b: Bullet, part: Dictionary, from: Vector3, way: Vector3) -> D
 		if glance(b, way, {"position": part.position, "normal": part.normal, "surface": "metal", "node": part.get("node")}):
 			b.from = from
 			return {}
+		combat.fx_call(&"sparks", [part.position, way.bounce(part.normal), 8, [4.0, 12.0], 0.022])
 	combat.fx_call(&"impact", [part.position, part.normal, "metal", b.w, way, part.get("node")])
 	if not part.get("armour", false):
 		combat.sound(&"impact", ["metal", part.position])

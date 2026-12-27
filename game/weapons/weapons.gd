@@ -885,6 +885,14 @@ func _struck(target: Dictionary, way: Vector3, w: int) -> void:
 		sound(&"impact", ["flesh", target.position])
 
 
+static func _is_armour(node: Node) -> bool:
+	while node:
+		if node is Vehicle:
+			return (node as Vehicle).kind.armour
+		node = node.get_parent()
+	return false
+
+
 ## The mark of a bullet on the surface `hit`, or the splash where it went into water.
 func _mark(hit: Dictionary, at: Vector3, from: Vector3, way: Vector3, w: int) -> void:
 	var territory := world.module(&"territory")
@@ -895,7 +903,10 @@ func _mark(hit: Dictionary, at: Vector3, from: Vector3, way: Vector3, w: int) ->
 		return
 	fx_call(&"impact", [hit.position, hit.normal, hit.surface, w, way, hit.node])
 	if deep <= 0.1:
-		sound(&"impact", [hit.surface, hit.position])
+		if _is_armour(hit.node):
+			sound(&"armor_hit", [hit.position])
+		else:
+			sound(&"impact", [hit.surface, hit.position])
 
 
 ## Sparks, scrape and whine of a ricochet; the bullet flies on along `way`.
