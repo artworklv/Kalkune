@@ -103,14 +103,14 @@ void fragment() {
 		vec2 across = normalize(face.xz + vec2(1e-5, 0.0));
 		float wide = max(abs(dot(dFdx(game_at).xz, across)), abs(dot(dFdy(game_at).xz, across)));      // m of a pixel across the waves of 0.15 m
 		face = normalize(mix(face, vec3(0.0, sign(face.y), 0.0), step(0.5, abs(face.y)) * smoothstep(0.02, 0.06, wide)));
-		n = mat3(VIEW_MATRIX) * (FRONT_FACING ? face : -face);
+		n = mat3(VIEW_MATRIX) * face;      // also from below: in the step of 4 cm between two roofs the dark side of a sheet was a row of black dashes
 	}
 	if (relief_on) n = env_relief(n, VERTEX, UV, grain.rg, normal_scale * bump_on * (1.0 - puddle));
 	if (bump != vec3(0.0)) n = normalize(n + mat3(VIEW_MATRIX) * bump);
 	NORMAL = n;
 	float sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
-	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * n, to_game * VIEW, color, roughness, metallic, sky) + glow;
+	vec3 lamp = lamp_surface(game_at, FRONT_FACING || waves ? face : -face, to_game * n, to_game * VIEW, color, roughness, metallic, sky) + glow;
 	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 #ifdef MIRROR
 	if (!ONLY_DEPTH && puddle > 0.02) {
