@@ -64,8 +64,12 @@ func _work() -> void:
 		_stage.add_child(node)
 		_frame(node, job.w == Arsenal.C4)
 		await get_tree().process_frame              # the camera is at its new place in the next frame
-		_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		await RenderingServer.frame_post_draw
+		while Shaders.waiting() > 0:                 # its first picture is empty until the program is ready
+			await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		_stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		var image := _stage.get_texture().get_image()
 		if image and not image.is_empty():
 			image.convert(Image.FORMAT_RGBA8)
