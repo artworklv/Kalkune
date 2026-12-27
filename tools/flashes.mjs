@@ -15,7 +15,7 @@ const ROOT = join(dirname(dirname(fileURLToPath(import.meta.url))), 'build/web')
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, shots: { type: 'string' } } });
 const LOWER = 32 * 9 * 3;      // the lower half of the picture has the lawn
 const sky = (hour, weather) => `module("environment").set_env({"hour":${hour},"rate":0.0,"weather":"${weather}"}, true, false)`;
-const at = (x, z) => `player.set("position", Vector3(${x}, module("territory").ground(${x},${z}), ${z}))`;
+const at = (x, z) => `[player.set("position", Vector3(${x}, module("territory").ground(${x},${z}), ${z})), player.reset_physics_interpolation()]`;      // not on the way to it
 // name, the state before, the change, the part of the picture, the largest difference (mean of a colour channel)
 const CHANGES = [
   ['the last light', [sky(16.75, 'clear'), at(24, -14)], sky(16.9, 'clear'), 0, 8],
