@@ -84,6 +84,30 @@ export function rimOf({ box: [lo, hi], quat, at }, part, code) {
   return { pos: Float32Array.from(pos), nor: Float32Array.from({ length: 24 }, (_, k) => +(k % 3 === 1)), idx: Uint32Array.from(idx), cut: new Float32Array(8).fill(code), part: Float32Array.from({ length: 24 }, (_, k) => part[k % 3]) };
 }
 
+const SHEETS = /^k16_gar_(slate|zinc|white|blue|maroon)/, DROP = 0.05;      // m: the step between the sheets of two garages is 4 cm
+
+/** A mesh of corrugated sheets with a hem on its straight ends: under the higher of two roofs the black inside was a row of dashes. */
+export function hemmed(p) {
+  const at = (v) => [p.pos[3 * v], p.pos[3 * v + 1], p.pos[3 * v + 2]], key = (v) => at(v).map((c) => Math.round(c * 1000)).join(), edges = new Map();
+  for (let t = 0; t < p.idx.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = p.idx[t + k], b = p.idx[t + (k + 1) % 3], [ka, kb] = [key(a), key(b)], id = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+    edges.set(id, edges.has(id) ? null : [a, b]);
+  }
+  const ends = [...edges.values()].filter((e) => { if (!e) return false; const [a, b] = e.map(at); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.3; });
+  if (!ends.length) return p;
+  const n = p.pos.length / 3, from = ends.flatMap(([a, b]) => [a, b, a, b]), out = { ...p }, idx = [...p.idx];
+  for (const k of ['pos', 'nor', 'uv', 'col']) {
+    if (!p[k]) continue;
+    const w = p[k].length / n;
+    out[k] = new p[k].constructor(p[k].length + w * from.length);
+    out[k].set(p[k]);
+    from.forEach((v, i) => out[k].set(p[k].subarray(w * v, w * v + w), w * (n + i)));
+  }
+  ends.forEach((_, e) => { const v = n + 4 * e; for (const i of [v + 2, v + 3]) out.pos[3 * i + 1] -= DROP; idx.push(v, v + 1, v + 3, v, v + 3, v + 2, v, v + 3, v + 1, v, v + 2, v + 3); });
+  out.idx = Uint32Array.from(idx);
+  return out;
+}
+
 /** One mesh for the shadows of all opaque materials of a section: a light draws it in one call in place of 10. `rims` = { section, house, made } of the doors. */
 function casters(batches, materials, pack, rims) {
   const groups = new Map();
@@ -294,8 +318,8 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
       }
       // the models of one entrance are one mesh with levels of detail
       const own = prop ? `${base}${house}_${/_(\d+)_\d+$/.exec(name)?.[1]}` : section + (willow ? name : '');
-      visit(root, IDENTITY, (p, m, mat) => {
-        const far = willow && farWillow(p);
+      visit(root, IDENTITY, (mesh, m, mat) => {
+        const p = SHEETS.test(materials[mat].name) ? hemmed(mesh) : mesh, far = willow && farWillow(p);
         const lod = prop ? levelsOf(`${f}|${node.mesh}|${p.idx.length}`, materials[mat].name, p) : far ? { edges: [110 * EDGE], levels: [far] } : null;
         batch(own, prop ? 'prop' : 'static', mat, { house }).add(p, m, null, prop ? middle : codes(p, m, house, name), lod);
       });
