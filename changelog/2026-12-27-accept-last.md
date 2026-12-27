@@ -1,6 +1,6 @@
 # Acceptance, the last part: the memory of a long evening, the first hole, the rows that were open
 
-Date: 2026-12-27. Pull requests: [#32](https://github.com/edgarMeinart/Kalkune/pull/32), the siege PRNUMBER
+Date: 2026-12-27. Pull requests: [#32](https://github.com/edgarMeinart/Kalkune/pull/32), [#33](https://github.com/edgarMeinart/Kalkune/pull/33)
 
 ## What changes for the player
 
