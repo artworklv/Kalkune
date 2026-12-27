@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- On a Mac the game needs 600 MB less video memory: leaves, curtains and other textures with alpha stay compressed. The console has no warnings about ASTC any more. [Details](changelog/2026-12-27-mac-textures.md)
 - Smoke has no straight cuts on a Mac and in Chrome on Windows: it read the table of the doors in place of the depth. [Details](changelog/2026-12-27-smoke.md)
 - The camera behind a car does not go through a window into a room any more; leaves and needles right before the eye fade, a crown before your car opens, and the inside of a spruce is not black in rain and at dusk. [Details](changelog/2026-12-27-camera-crowns.md)
 - The live page is measured: a first visit takes about 38 s, a return visit 29 s. The loading gives the page a frame more often. [Details](changelog/2026-12-27-live-times.md)
