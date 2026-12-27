@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- A thing whose shader is not ready is missing for some frames, and is never a flat black shape. [Details](changelog/2026-12-27-late-programs.md)
 - The world does not turn black at dusk any more, first of all the grass and the hands; the minimap has no white squares; the lawn does not jump while you drive, and no grass stands in the air under a spectator. [Details](changelog/2026-12-27-artefacts-motion.md)
 - Walls, floors, houses, people and guns show their texels near the eye, as in the old game, and a first visit loads 147 MB in place of 266. [Details](changelog/2026-12-27-textures.md)
 - The live page loads faster: the files come beside the building of the world, and a file that the host refuses comes at the next try. The frames are a quarter shorter, now below the old game. [Details](changelog/2026-12-27-live-load.md)
