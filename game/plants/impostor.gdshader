@@ -21,6 +21,7 @@ varying flat vec3 up_g;
 varying flat vec3 eye_g;
 varying flat vec3 lamp_g;
 varying flat vec3 tone;
+varying vec3 seen;                        // the place in the view
 
 void vertex() {
 	vec4 fall = COLOR;
@@ -39,7 +40,7 @@ void vertex() {
 		if (plant_view.x > 0.0 && along > 0.0 && d * d - along * along < room * room) d /= SCOPE_ZOOM;
 		fade = far_part(d);
 	}
-	soft = lamp_g = tone = right_g = up_g = eye_g = tile = vec3(0.0);
+	soft = lamp_g = tone = right_g = up_g = eye_g = tile = seen = vec3(0.0);
 	mist = vec4(0.0);
 	place = vec2(0.0);
 	back = blend = 0.0;
@@ -78,6 +79,7 @@ void vertex() {
 			back = 0.8 * trans * pow(max(dot(-to_eye, env_sun), 0.0), 3.0);
 		}
 		vec4 v = VIEW_MATRIX * vec4(pos, 1.0);
+		seen = v.xyz;
 		if (!IN_SHADOW_PASS) mist = env_fog_at(pos, eye, -v.z);
 		VERTEX = IN_SHADOW_PASS ? v.xyz : (VIEW_MATRIX * vec4(pos + 0.55 * kind_r[kind] * s * env_sun, 1.0)).xyz;
 		NORMAL = mat3(VIEW_MATRIX) * eye_g;
@@ -94,7 +96,7 @@ void fragment() {
 		if (c.a < 0.5) discard;
 	} else {
 		vec2 texels = (abs(dx) + abs(dy)) * vec2(textureSize(pictures, 0));
-		if (c.a * (1.0 + 0.25 * clamp(log2(max(max(texels.x, texels.y), 1e-6)), 0.0, 5.0)) < 0.5 || dither(FRAGCOORD.xy) >= fade) discard;
+		if (c.a * (1.0 + 0.25 * clamp(log2(max(max(texels.x, texels.y), 1e-6)), 0.0, 5.0)) < 0.5 || dither(FRAGCOORD.xy) >= min(fade, 1.0 - veil(seen))) discard;
 	}
 	vec3 r = textureGrad(reliefs, uv, dx, dy).rgb;
 	vec2 q = r.xy * 2.0 - 1.0;
