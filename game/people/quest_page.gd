@@ -84,8 +84,10 @@ func open_talk(npc: int) -> void:
 
 ## Shows the talk; `who`, `role` = the person.
 func draw_talk(who: String, role: String) -> void:
+	var writes := is_typing()
 	_close_talk()
 	if talk.is_empty():
+		stop_typing()
 		return
 	var box := PeopleUi.column(10)
 	var head := PeopleUi.row()
@@ -102,7 +104,6 @@ func draw_talk(who: String, role: String) -> void:
 		row.add_child(Glyphs.keycap(str(i + 1), 24))
 		row.add_child(PeopleUi.lines(str(talk.choices[i]), 27, 770.0))
 		box.add_child(row)
-	_input.visible = false
 	_input.placeholder_text = I18n.text("talk.input")
 	_hold_input(box)
 	var n: int = talk.choices.size()
@@ -112,6 +113,8 @@ func draw_talk(who: String, role: String) -> void:
 	_talk = PeopleUi.panel(PeopleUi.plate(PeopleUi.DARK, PeopleUi.CREAM, SIDE_TOP, 5, Vector4(32, 24, 32, 24)), box)
 	_talk.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_dock(_talk, Vector2(0.5, 1.0), Vector2(-450, -150), Vector2(450, -150))
+	if writes:           # the news of the people draw the talk again: his words and the cursor stay
+		_input.grab_focus()
 
 
 func _hold_input(box: Node) -> void:
