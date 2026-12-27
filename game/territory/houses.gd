@@ -129,6 +129,7 @@ signal cut_done                                        ## the walls of a tile ha
 var houses: Dictionary[int, House] = {}
 var doors: Dictionary[int, Door] = {}
 var holes: Array[Vector4] = []       ## the oldest first, as the server has them
+var _hole_reaches: Dictionary[Vector4, bool] = {}   ## a blast at a placeholder house or in a field cuts nothing here
 var door_state: Dictionary[int, float] = {}
 var switch_state: Dictionary[int, Array] = {}      ## key -> [on, game hour]
 var broken_panes: Dictionary[int, bool] = {}
@@ -766,6 +767,12 @@ func sdf(p: Vector3) -> float:
 	return d
 
 
+func _cuts(h: Vector4) -> bool:
+	if not _hole_reaches.has(h):
+		_hole_reaches[h] = _reaches(h)
+	return _hole_reaches[h]
+
+
 func _reaches(h: Vector4) -> bool:
 	for id in _meta:
 		var m := _meta[id]
@@ -1023,7 +1030,7 @@ func update(delta: float, eye: Vector3) -> void:
 	if _due(&"holes", 0.5):
 		var near: Array[Vector4] = []
 		for h in holes:
-			if Vector3(h.x, h.y, h.z).distance_to(eye) < HOLE_FAR:
+			if Vector3(h.x, h.y, h.z).distance_to(eye) < HOLE_FAR and _cuts(h):
 				near.append(h)
 		near.sort_custom(func(a: Vector4, b: Vector4) -> bool: return Vector3(a.x, a.y, a.z).distance_squared_to(eye) < Vector3(b.x, b.y, b.z).distance_squared_to(eye))
 		_materials.set_holes(near.slice(0, HOLE_MAX))

@@ -80,3 +80,13 @@ test('the door on the way has its number, whatever its state', () => {
   for (let i = 0; i < a[1]; i++) seen.push(a[5 + 5 * i]);
   expect(seen).toContain(42);
 });
+
+test('a door whose tile went away does not stand in the way of the one that comes with the tile again', () => {
+  const ways = createWays(), leaf = (id) => [id, [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 3], [0, 0, -0.05], [1, 2, 0.05]], a = { x: 0.5, y: 0, z: 2.5 }, b = { x: 0.5, y: 0, z: 3.5 };
+  ways.ask({ op: 'world', doors: [leaf(1)] });
+  ways.ask({ op: 'world', doors: [leaf(2)], turn: [[2, 1.5, 1.5, false]], away: [1] });
+  expect(ways.doorBetween(a, b)).toMatchObject({ id: 2, target: 1.5 });
+  expect(ways.stats().doors).toBe(1);
+  ways.ask({ op: 'world', away: [2] });
+  expect(ways.doorBetween(a, b)).toBe(null);
+});

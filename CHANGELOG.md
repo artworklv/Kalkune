@@ -5,6 +5,9 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-27
 
 - The live page is measured: a first visit takes about 38 s, a return visit 29 s. The longest stop of a first visit is 1.7 s in place of 2.3 s. [Details](changelog/2026-12-27-live-times.md)
+- A puddle in the yard of the garages has no straight edges in rain and snow, and the step between two roofs is not a row of black dashes. [Details](changelog/2026-12-27-artefacts-puddles.md)
+- The page does not grow any more while you play for a long time: three leaks are closed. The first rocket at a house does not make all houses vanish for some seconds. The last open rows were played: journeys with passengers, empty magazines, blasts at fence and rails. [Details](changelog/2026-12-27-accept-last.md)
+- A thing whose shader is not ready is missing for some frames, and is never a flat black shape. [Details](changelog/2026-12-27-late-programs.md)
 - Faults of the picture are gone: wires as rows of dots, dark triangles at level crossings, bright lines on the walls behind shut doors, black noise on doors in the light of the torch, stars through rain clouds, a flat moon. [Details](changelog/2026-12-27-artefacts-places.md)
 - The world does not turn black at dusk any more, first of all the grass and the hands; the minimap has no white squares; the lawn does not jump while you drive, and no grass stands in the air under a spectator. [Details](changelog/2026-12-27-artefacts-motion.md)
 - Walls, floors, houses, people and guns show their texels near the eye, as in the old game, and a first visit loads 147 MB in place of 266. [Details](changelog/2026-12-27-textures.md)
