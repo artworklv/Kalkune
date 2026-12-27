@@ -74,7 +74,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
   }
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set(), wanted = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
-  const used = [], kept = [];
+  const used = [], kept = [], missed = [];
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0, units = 0;
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
@@ -131,8 +131,17 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
   }
 
   function finish(c, w) {
-    // (a text of the build that the engine does not ask for here says nothing)
-    if (w.owners.size && !gl.getProgramParameter.call(c, w.program, c.LINK_STATUS)) {
+    const good = gl.getProgramParameter.call(c, w.program, c.LINK_STATUS);
+    if (!good && !w.owners.size) {
+      // a text of the build that this driver does not take: away with it, the engine makes its own when it needs one
+      for (const part of w.parts) gl.deleteShader.call(c, part);
+      gl.deleteProgram.call(c, w.program);
+      joined.delete(w.key);
+      w.step = READY;
+      ahead--;
+      return;
+    }
+    if (!good) {
       console.error('shader:', gl.getProgramInfoLog.call(c, w.program), ...w.parts.map((x) => gl.getShaderInfoLog.call(c, x)));
     }
     for (const part of w.parts) gl.deleteShader.call(c, part);
@@ -211,6 +220,7 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
         if (w.step === NOTED) {
           w.step = ASKED;
           counts.asked++;
+          missed.push(w);
           if (collect) used.push([w.vertex, w.fragment]);
           else queue.push(w);
           wake(c);
@@ -412,7 +422,8 @@ export function install(P, { atOnce = 4, timer = setTimeout, early = null, colle
     /** The programs that a draw call asked for and that are not ready. */
     waiting: () => wanted.size,
     /** How good programs.bin is: its programs, those that no draw call used until now, and the programs that it does not have. */
-    file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: counts.asked }),
+    file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: missed.length,
+      names: missed.slice(0, 12).map((w) => w.list.filter((u) => u.name.startsWith('m_')).slice(0, 4).map((u) => u.name.slice(2)).join(' ')) }),
     /** With `collect`: the [vertex, fragment] texts. */
     used,
   };

@@ -20,7 +20,7 @@ function card(options = {}) {
     detachShader() {}
     transformFeedbackVaryings() {}
     linkProgram(p) { p.linked = true; calls.push(['link', p]); }
-    getProgramParameter(p, what) { return what === 0x91B1 ? this.done.has(p) : what === this.LINK_STATUS ? true : 0; }
+    getProgramParameter(p, what) { return what === 0x91B1 ? this.done.has(p) : what === this.LINK_STATUS ? !p[2]?.includes('BROKEN') : 0; }
     getActiveUniform() {}
     getProgramInfoLog() { return ''; }
     getUniformLocation(p, name) { return p[2].includes(`${name};`) ? { p, name } : null; }
@@ -250,7 +250,7 @@ test('the programs of the build begin before the engine asks, and the engine get
   expect(calls).toContainEqual(['uniform1i', 'picture', 3, true]);
   gl.drawArrays();
   expect(calls.at(-1)).toEqual(['draw', early]);
-  expect(queue.file()).toEqual({ inFile: 1, notUsed: 0, notInFile: 0 });
+  expect(queue.file()).toMatchObject({ inFile: 1, notUsed: 0, notInFile: 0 });
   expect(calls.filter(([k]) => k === 'link').length).toBe(1);
   expect(queue.counts.early).toBe(1);
 });
@@ -283,5 +283,19 @@ test('a program that is not in the file comes before the others of the file, and
   gl.drawArrays();
   expect(calls.at(-1)).toEqual(['draw', links[1][1]]);
   expect(queue.waiting()).toBe(0);
-  expect(queue.file()).toEqual({ inFile: 3, notUsed: 3, notInFile: 1 });
+  expect(queue.file()).toMatchObject({ inFile: 3, notUsed: 3, notInFile: 1 });
+});
+
+test('a text of the file that the driver refuses is gone, and nothing uses its program', async () => {
+  const { gl, calls, program, queue, tick } = card({ early: Promise.resolve([['void main() {}', `BROKEN ${WORLD}`]]) });
+  program('void main() {}');
+  await Promise.resolve();
+  tick();
+  gl.done.add(calls[0][1]);
+  tick();
+  expect(gl.now).toBe(undefined);
+  const p = program(WORLD);
+  gl.useProgram(p);
+  gl.drawArrays();
+  expect(queue.waiting()).toBe(1);
 });

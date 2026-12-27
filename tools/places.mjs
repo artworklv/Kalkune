@@ -25,6 +25,8 @@ export const NEW = {
 };
 export const OLD = {
   url: (port) => `http://127.0.0.1:${port}/?debug&server=ws://127.0.0.1:9&town=${TILES}`,
+  /** The player can play; some programs of far things come later. */
+  open: (p) => p.eval('!!window.k16'),
   ready: (p) => p.eval('!!window.k16 && k16.shaders().pending === 0'),
   async go(p, [hour, at, yaw, pitch, lamp]) {
     await p.eval(`k16.env.setEnv({hour:${hour},rate:0,weather:0},true);k16.place(${at},${yaw});k16.look(${yaw},${pitch});${lamp === undefined ? '' : `if(!k16.lights.units[${lamp}].on)k16.lights.toggle(${lamp});`}0`);
