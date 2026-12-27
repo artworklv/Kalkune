@@ -10,6 +10,7 @@ signal mode_changed(mode: String, problem: String)
 signal welcomed                                        ## after `welcome` of the server
 signal joining_again                                   ## the link broke early: one more try by itself
 signal event(ev: Dictionary)
+signal unsent(ev: Dictionary)                          ## an event for the server while the player is alone: the rules of this page take it
 signal snapshot(data: PackedByteArray)
 signal cars(data: PackedByteArray)
 signal zombies(data: PackedByteArray)
@@ -255,6 +256,8 @@ func _end(reason: String) -> void:
 func send(ev: Dictionary) -> void:
 	if connected:
 		_link.send_text(JSON.stringify(ev, "", false))      # 14 digits: the full precision makes 2.8000000000000003 of 2.8
+	elif alone:
+		unsent.emit(ev)
 
 
 ## A binary frame that the caller packed.

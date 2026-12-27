@@ -76,8 +76,11 @@ func _look_ahead(r: Rocket, length: float) -> void:
 			r.reach = r.o.distance_to(pane.position)
 			r.end = {}
 	var territory := combat.world.module(&"territory")
-	if r.end and territory and territory.has_method("glass_between") and territory.glass_between(r.o, r.o + r.d * r.reach):
-		r.end = {}
+	if territory and territory.has_method("glass_at"):
+		var t: float = territory.glass_at(r.o, r.o + r.d * r.reach)
+		if t < r.reach:
+			r.reach = t
+			r.end = {}
 
 
 func _dist(r: Rocket) -> float:

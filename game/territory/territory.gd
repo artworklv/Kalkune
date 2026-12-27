@@ -863,7 +863,15 @@ func shot(from: Vector3, to: Vector3, _damage := 0.0) -> Dictionary:
 
 ## A whole pane of a detailed house is between the points.
 func glass_between(from: Vector3, to: Vector3) -> bool:
-	return houses.ray_parts(from, to).any(func(e: Array) -> bool: return e[1] == "g")
+	return glass_at(from, to) < INF
+
+
+## m from `from` to the first pane of a detailed house on the way, INF = none.
+func glass_at(from: Vector3, to: Vector3) -> float:
+	for e in houses.ray_parts(from, to):
+		if e[1] == "g":
+			return e[0]
+	return INF
 
 
 ## A blast: the panes and lamps that it breaks ({g, l}), and the things of the streets. `own` = this page tells the server.

@@ -87,10 +87,34 @@ func test_a_panel_opens_and_its_meter_takes_the_power_of_a_flat() -> bool:
 	return true
 
 
+class Fx extends Node:
+	var arcs: Array = []
+
+	func electric(at: Vector3, _n: Vector3, _power: float, life: float, _size: float) -> void:
+		arcs.append([at, life])
+
+	func particles(_spec: Dictionary) -> void:
+		pass
+
+
 func test_a_bullet_breaks_a_lamp_and_the_server_mends_it() -> bool:
 	await _start()
 	_fresh(12.0)
 	var lamp: Object = _l.lamps[4]
+	var had: Node = _l._world.modules.get(&"fx")
+	var fx := Fx.new()
+	_l._world.modules[&"fx"] = fx
+	_l.use_switch(2)
+	t.equal(lamp.lit, true, "it shines")
+	_l.break_lamp(4)
+	_l.break_meter(0)
+	t.equal(fx.arcs, [[lamp.pos, 0.6], [_l.meters[0].pos, 1.6]], "a short circuit crackles in the lamp and in the meter")
+	_l.mend([4], [0])
+	_l.use_switch(2)
+	_l._world.modules[&"fx"] = had
+	if had == null:
+		_l._world.modules.erase(&"fx")
+	fx.free()
 	await (t as SceneTree).physics_frame
 	var hit: Dictionary = _l.shot(lamp.pos - Vector3(0, 1.2, 0), lamp.pos + Vector3(0, 0.1, 0))
 	t.check(hit.l.has(4), "the bullet hits lamp 4: %s" % [hit])

@@ -159,6 +159,16 @@ func digs(at: Vector3, radius: float) -> bool:
 	return ground_kind(at, radius) != NONE
 
 
+## For the plan of a storey with its floor at `z`: the cut of each hole 1.3 m over the floor.
+func plan_marks(z: float) -> Array:
+	var out := []
+	for h in _holes:
+		var dy := h.y - (z + 1.3)
+		if absf(dy) < h.w:
+			out.append({"x": h.x, "z": h.z, "r": sqrt(h.w * h.w - dy * dy), "color": Color(60 / 255.0, 20 / 255.0, 10 / 255.0, 0.45)})
+	return out
+
+
 ## All holes and craters of the server ([x, y, z, r] each), without effects.
 func set_state(holes: Array, craters: Array) -> void:
 	_holes.clear()
