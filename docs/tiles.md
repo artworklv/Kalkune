@@ -16,19 +16,25 @@ game serves them. This repository only reads them (HTTP `GET`). It has no copy o
 `web/tiles.json` is the index: `host`, and for each file the first 16 digits of its SHA-256 and its size. It is a part of
 `tileWorker.js`: a page that a player opened before a release goes on with the files that fit it.
 
-## Update after a release of tiles of the old game
+## A release of tiles
 
-1. The release of the old game must be live: its tool sends the files before the merge.
-2. Copy the index: `cp ../kalkune-16/web/tiles.json web/tiles.json`. Do not edit it.
-3. Take the catalogs of the same commit (`detail.json`, `water.json`, `town_meta.json` and the `town_*`, `detail_parts`, `site_roads` models): `tools/models.mjs snapshot <web/public of kalkune-16>`, then `tools/models.mjs push`.
-4. `tools/models.mjs native`, then `tools/check.sh`. A new material needs a line in `web/src/territory/materials.js`: a test tells you.
-5. `tools/tour.mjs` visits all tiles in the web build.
+The street harness (its own repository on the machine of the owner) does this: `kalkune-16` makes the tiles, the harness checks them here and opens the pull request. By hand the steps are the same:
+
+1. `tools/models.mjs take <web/public of kalkune-16> detail.json water.json town_meta.json town_cover.json town_relief.bin town_far.glb town_parts.glb detail_parts.glb site_roads.glb kvartal.glb kvartal.json`. It takes only these files. Do not use `snapshot`: it brings the old state of the models that this repository changed (the characters).
+2. Copy the index: `cp <kalkune-16>/web/tiles.json web/tiles.json`. Do not edit it.
+3. `tools/models.mjs native`, then `tools/check.sh`. A new material needs a line in `web/src/territory/materials.js`: a test tells you.
+4. `tools/build.sh`, then `tools/tour.mjs --tiles <dir> --only <i,j> …`: each new tile in the web build.
+5. Only now the files go out: `tools/tiles.py push` of `kalkune-16` (the host), `tools/models.mjs push` (the release of GitHub), the pull request.
 
 The index and the catalogs must be of one commit. If they are not, a tile shows its simple houses and the console says why.
+
+Who changes a file of step 1 here must bring the change to `kalkune-16` too: the harness stops when it finds one that it does not know.
 
 ## Tools
 
 - `tools/tiles.mjs [name …]` writes what the worker answers to `build/tile/` for the editor and the tests: `parts`, `far`, `city`, `site`, `tile/16_7`, `chunk/4891_0`. Without a name: the small set that the tests use. The files from the host stay in `build/town/`. `TILES=<directory>` takes them from a local copy with the same layout; a `tiles.json` in it is the index of that copy (a build that is not released yet: its catalogs must be in `models/`).
+- `tools/doubled.mjs <plan.json> <out.json>` looks for two faces in one plane from the sides and the rooms of houses and from given points, in the meshes that the page gets. No browser. `blind` must be 0: a planted face was not found.
+- `tools/views.mjs [--tiles <directory>] <plan.json> <directory>` makes pictures of the web build from given points at 13:00 and fails when the console has an error.
 - `tools/tour.mjs --profile <directory> [--tiles <directory>] [--only 16,7]` opens `build/web` in Chromium and visits all tiles: each one loads, and a falling player meets the ground at up to 5 points. It also goes into each interior. It writes `build/tour.json` and a table.
 - The page with `?tiles=<address>` takes the streamed files from another host. With `?debug` it has the commands of `game/territory/tour.gd`.
 - `tools/walk.mjs <plan.json> <out.json>` plays a block of houses or a junction without a window and writes the faults that a player meets: see "The bot".
