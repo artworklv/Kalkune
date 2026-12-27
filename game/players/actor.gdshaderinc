@@ -3,6 +3,7 @@
 #define OWN_HANDS
 #endif
 #include "res://world/lamplight.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -32,10 +33,10 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(albedo_map, UV);
+	vec4 texel = NEAR_TEXELS(albedo_map, UV);
 	float roughness = rough, metallic = metal;
 #ifdef HAS_ORM
-	vec4 orm = texture(orm_map, UV);
+	vec4 orm = NEAR_TEXELS(orm_map, UV);
 	roughness *= orm.g;
 	metallic *= orm.b;
 #endif
@@ -49,7 +50,7 @@ void fragment() {
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
 #endif
 #ifdef HAS_NORMAL
-	NORMAL = env_relief(NORMAL, VERTEX, UV, texture(normal_map, UV).rg, normal_scale);
+	NORMAL = env_relief(NORMAL, VERTEX, UV, NEAR_TEXELS(normal_map, UV).rg, normal_scale);
 #endif
 	float sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);

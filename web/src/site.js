@@ -191,7 +191,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     const first = images.length;
     for (let i = 0; i < (doc.images?.length ?? 0); i++) images.push({ run: pack.add(image(i)), type: doc.images[i].mimeType });
     const texture = (t) => (t ? { image: first + (doc.textures[t.index].extensions?.KHR_texture_basisu ?? doc.textures[t.index]).source, scale: t.scale ?? 1,
-      nearest: doc.samplers?.[doc.textures[t.index].sampler ?? 0]?.minFilter === 9984 } : null);
+      nearest: doc.samplers?.[doc.textures[t.index].sampler ?? 0]?.minFilter === 9984, texels: doc.samplers?.[doc.textures[t.index].sampler ?? 0]?.magFilter === 9728 } : null);
     indexOf[f] = doc.materials.map((m) => {
       if (byName.has(m.name)) return byName.get(m.name);
       const p = m.pbrMetallicRoughness ?? {};

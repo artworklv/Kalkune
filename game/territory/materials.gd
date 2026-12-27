@@ -4,7 +4,7 @@ extends RefCounted
 ## calls. The textures are arrays of one size; `table` has the numbers of each material in one column.
 
 const ROWS := 6
-const SIZES: Array[int] = [1024, 512, 256]
+const SIDE := 256      ## px of each texture (CAPS in tools/textures.mjs)
 ## Layers without a shadow. The ground has one: a bank darkens its ditch.
 const NO_SHADOW: Array[StringName] = [&"glass", &"window", &"decal", &"film", &"lakefilm", &"veil", &"wire", &"cable", &"river", &"lake", &"flow", &"treeline"]
 ## Layers outside the houses. Each light with a shadow draws a thing a second time and needs 2 more programs of each shader.
@@ -140,15 +140,14 @@ func _image(m: Dictionary, normal: bool) -> Image:
 	return _images[index]
 
 
-## [array (1..4, 0 = none), layer] of a texture.
+## [1 = the array, 2 = the picture of the signs, 0 = none; layer] of a texture.
 func _place(m: Dictionary, normal: bool, layers: Dictionary[StringName, Array]) -> Vector2:
 	if m.name == "k16_dt_st_sign":
-		return Vector2.ZERO if normal else Vector2(4, 0)
+		return Vector2.ZERO if normal else Vector2(2, 0)
 	var image := _image(m, normal)
 	if image == null:
 		return Vector2.ZERO
-	var at := SIZES.find(image.get_width())
-	if at < 0 or image.get_height() != image.get_width():
+	if image.get_width() != SIDE or image.get_height() != image.get_width():
 		if image.get_width() > 4:
 			push_error("territory: the texture of %s has %s px" % [m.name, image.get_size()])
 		return Vector2.ZERO
@@ -158,7 +157,7 @@ func _place(m: Dictionary, normal: bool, layers: Dictionary[StringName, Array]) 
 	if layer < 0:
 		layer = list.size()
 		list.append(image)
-	return Vector2(at + 1, layer)
+	return Vector2(1, layer)
 
 
 ## The visual layers of a node with the material of `layer`.

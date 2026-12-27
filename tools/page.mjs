@@ -34,13 +34,14 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
     child.on('exit', () => fail(new Error(text)));
   });
   const base = at.replace(/^ws/, 'http').replace(/\/devtools.*/, ''), tab = (await (await fetch(`${base}/json`)).json()).find((t) => t.type === 'page');
-  const ws = new WebSocket(tab.webSocketDebuggerUrl), waiting = new Map(), log = [], net = new Map();
+  const ws = new WebSocket(tab.webSocketDebuggerUrl), waiting = new Map(), log = [], net = new Map(), sockets = [];
   await new Promise((ok) => { ws.onopen = ok; });
   let last = 0;
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data), from = m.params, id = `${m.sessionId} ${from?.requestId}`;
     if (m.method === 'Target.attachedToTarget') watch(from.sessionId);
     if (m.method === 'Network.requestWillBeSent' && from.request.url.startsWith('http')) net.set(id, { url: from.request.url, begin: from.timestamp, end: null, status: 0, bytes: 0, cached: false });
+    if (m.method === 'Network.webSocketCreated') sockets.push(from.url);
     const one = net.get(id);
     if (one && m.method === 'Network.responseReceived') { one.status = from.response.status; one.cached ||= from.response.fromDiskCache; }
     if (one && m.method === 'Network.requestServedFromCache') one.cached = true;
@@ -67,6 +68,8 @@ export async function open(url, { profile, size = [1280, 720], binary = '/usr/sb
     log, send,
     /** With `network`: { url, begin, end (s), status, bytes (on the way), cached } of each request. */
     net: () => [...net.values()],
+    /** With `network`: the address of each WebSocket that the page and its workers asked for. */
+    sockets: () => sockets,
     async eval(code) {
       const r = await send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);

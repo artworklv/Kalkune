@@ -6,6 +6,7 @@
 // manhole: CUSTOM1.xy = the place of its middle, it goes with the ground under it.
 #define HOUSE
 #include "res://world/holes.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #define DRIVE_WEAR
 #include "res://world/weather.gdshaderinc"
@@ -15,7 +16,8 @@
 
 const int STATIC = 0, PART = 1, PROP = 2, LOOSE = 3, SHARDS = 4, FALLEN = 5;      // Site.Role
 uniform int role = 0;
-uniform bool pixels = false;         // the texels show near the eye
+uniform bool pixels = false;         // a carpet: the texels show at each distance
+uniform bool texels = false;         // they show near the eye
 uniform bool relief_on = false;
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -73,12 +75,11 @@ void vertex() {
 }
 
 vec4 texel_at(vec2 uv) {
-	vec2 at = uv;
 	if (pixels) {
 		vec2 size = vec2(textureSize(albedo_map, 0));
-		at = (floor(uv * size) + 0.5) / size;
+		return textureGrad(albedo_map, (floor(uv * size) + 0.5) / size, dFdx(uv), dFdy(uv));
 	}
-	return textureGrad(albedo_map, at, dFdx(uv), dFdy(uv));
+	return texels ? NEAR_TEXELS(albedo_map, uv) : texture(albedo_map, uv);
 }
 
 void fragment() {
@@ -87,10 +88,10 @@ void fragment() {
 	vec4 texel = texel_at(UV);
 	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb), face = normalize(game_normal), bump = vec3(0.0), grain = vec3(0.5);
 	float alpha = texel.a * albedo.a;
-	vec4 orm = texture(orm_map, UV);
+	vec4 orm = texels ? NEAR_TEXELS(orm_map, UV) : texture(orm_map, UV);
 	float roughness = orm.g * rough, metallic = orm.b * metal;
 	if (relief_on) {
-		grain = texture(normal_map, UV).rgb;
+		grain = (texels ? NEAR_TEXELS(normal_map, UV) : texture(normal_map, UV)).rgb;
 		if (packed_rough) roughness = clamp(roughness * 2.0 * grain.b, 0.03, 1.0);
 	}
 	float puddle = env_surface(game_at, face, COLOR, true, color, roughness, metallic, bump);

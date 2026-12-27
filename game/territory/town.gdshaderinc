@@ -6,6 +6,7 @@ varying flat vec4 wx_a;              // the numbers of the weather of a material
 varying flat vec4 wx_b;
 varying flat float wx_part;
 #include "res://world/holes.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
 
@@ -23,11 +24,7 @@ varying flat float base_house;
 
 #ifdef USES_MAPS
 uniform sampler2D table : filter_nearest, repeat_disable;
-uniform sampler2DArray albedo_1024 : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2DArray albedo_512 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray albedo_256 : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2DArray normal_1024 : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2DArray normal_512 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray normal_256 : filter_linear_mipmap_anisotropic, repeat_enable;
 #ifdef LAYER_TOWN
 uniform sampler2D signs : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -156,15 +153,18 @@ void fragment() {
 	vec2 dx = dFdx(UV), dy = dFdy(UV);
 #ifdef USES_MAPS
 	int from = int(maps.x + 0.5);
-	if (from == 1) texel = textureGrad(albedo_1024, vec3(UV, maps.y), dx, dy);
-	else if (from == 2) texel = textureGrad(albedo_512, vec3(UV, maps.y), dx, dy);
-	else if (from == 3) texel = textureGrad(albedo_256, vec3(UV, maps.y), dx, dy);
+	// each picture is read at each pixel: in a branch the gradients are not defined
+	vec3 near = texel_near(UV, vec2(256.0));
+	vec4 picture = texture(albedo_256, vec3(near.xy, maps.y), near.z);
+	vec3 relief = texture(normal_256, vec3(near.xy, maps.w), near.z).rgb;
+	if (from == 1) texel = picture;
 #ifdef LAYER_TOWN
-	else if (from == 4) texel = textureGrad(signs, UV, dx, dy);
+	vec4 sign_picture = NEAR_TEXELS(signs, UV);
+	if (from == 2) texel = sign_picture;
 #endif
 	from = int(maps.z + 0.5);
 	if (from > 0) {
-		vec3 n = from == 1 ? textureGrad(normal_1024, vec3(UV, maps.w), dx, dy).rgb : from == 2 ? textureGrad(normal_512, vec3(UV, maps.w), dx, dy).rgb : textureGrad(normal_256, vec3(UV, maps.w), dx, dy).rgb;
+		vec3 n = relief;
 		bend = n * 2.0 - 1.0;
 		if ((flags & 1) == 1) {      // the blue channel has the roughness
 			bend.z = sqrt(max(0.0, 1.0 - dot(bend.xy, bend.xy)));

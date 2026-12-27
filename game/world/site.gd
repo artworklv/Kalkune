@@ -214,6 +214,7 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 	out.set_shader_parameter("cutoff", m.cutoff)
 	if source.map != null:
 		out.set_shader_parameter("pixels", source.map.nearest)
+		out.set_shader_parameter("texels", source.map.texels)
 		out.set_shader_parameter("albedo_map", _textures[int(source.map.image)])
 	if source.orm != null:
 		out.set_shader_parameter("orm_map", _textures[int(source.orm.image)])
