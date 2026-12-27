@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // The effects on the screens of the players: other windows, real pixels (a Retina display has 2 in each point), a change while playing, and
 // a card with 16 textures for a program (card.mjs). In each cloud it looks for straight cuts (cuts.mjs).
-//   effects.mjs --profile <dir of agent_queue.py> [--out build/effects] [--root <web build>] [--card mac | own] [--screens 0,3] [--looks]
+//   effects.mjs --profile <dir of agent_queue.py> [--out build/effects] [--root <web build>] [--card mac | own] [--screens 0,3] [--looks] [--binary <browser>] [--port <of the page>]
 // Without --looks: the clouds only. With it: also a picture of each other effect, the map and the menu, at the first of the screens. LOOK at them.
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,7 +14,7 @@ import { refused } from './picture.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string', default: join(ROOT, 'build/effects') }, root: { type: 'string', default: join(ROOT, 'build/web') }, card: { type: 'string', default: 'mac' },
-  screens: { type: 'string' }, looks: { type: 'boolean' } } });
+  screens: { type: 'string' }, looks: { type: 'boolean' }, binary: { type: 'string' }, port: { type: 'string', default: '0' } } });
 // points of the page, real pixels in one of them
 const SCREENS = [[[1208, 896], 2], [[1280, 720], 1], [[2048, 1152], 1.25], [[1400, 900], 1.5], [[2560, 1440], 1], [[1400, 900], 2], [[700, 1000], 2], [[500, 400], 1]];
 const screens = o.screens ? o.screens.split(',').map((i) => SCREENS[+i]) : SCREENS;
@@ -26,7 +26,7 @@ const CLOUDS = {
   tyres: fx(`particles({"n": 30, "p": ${at(3)}, "jitter": 1.5, "tile": 18, "color": 0x7a6a55, "alpha": 0.5, "size": [0.8, 3.0], "life": 5.0, "drag": 1.0})`),
 };
 mkdirSync(o.out, { recursive: true });
-const server = serve(o.root), page = await open('about:blank', { profile: o.profile, size: screens[0][0], ratio: screens[0][1], before: o.card === 'mac' ? MAC : '' });
+const server = serve(o.root, { port: +o.port }), page = await open('about:blank', { profile: o.profile, ...(o.binary && { binary: o.binary }), size: screens[0][0], ratio: screens[0][1], before: o.card === 'mac' ? MAC : '' });
 /** Runs an expression of the game (without the constants of its types: `Vector3.UP` is an error there). None of these gives a value. */
 async function run(code) {
   const answer = await page.eval(`k16(${JSON.stringify(code)})`);
@@ -94,14 +94,17 @@ async function looks() {
   await run('module("weapons").select(1)'); await Bun.sleep(2500);
   await run('module("weapons").trigger(true)'); await shot('shot', 60); await run('module("weapons").trigger(false)');
   await run('module("hud").grade(1.0, 0.0)'); await shot('death', 300); await run('module("hud").grade(0.0, 0.0)');
-  await run('module("audio").submerge(true)'); await shot('under-water', 300); await run('module("audio").submerge(false)');
   await tap('KeyM'); await shot('map', 3000); await tap('KeyM');
   await tap('Escape'); await shot('menu', 1500); await tap('Escape');
   await page.resize([1500, 820], 1.5); await shot('resized', 2500);
+  await tap('Escape');
+  await sky(14.5, 'cloudy');
+  await place('-450,-4.7,425', 1, -0.1); await shot('under-water', 1500);      // in the deepest lake near the houses
 }
 try {
   await page.send('Page.navigate', { url: `http://127.0.0.1:${server.port}/?debug&server=ws://127.0.0.1:9` });
   await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);
+  console.log('card:', await page.eval(`(() => { const g = new OffscreenCanvas(4, 4).getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL) + ', textures of a program: ' + g.getParameter(0x8872) + ', units: ' + g.getParameter(0x8B4D); })()`));
   await sky(14.5, 'cloudy');
   await place('24,-0.93,-9', Math.PI, -0.3);
   await Bun.sleep(5000);
