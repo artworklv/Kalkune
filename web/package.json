@@ -9,5 +9,8 @@
   "dependencies": {
     "jpeg-js": "^0.4.4",
     "meshoptimizer": "^0.25.0"
+  },
+  "devDependencies": {
+    "ktx-parse": "^2.0.0"
   }
 }

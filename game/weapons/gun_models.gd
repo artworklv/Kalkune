@@ -129,6 +129,7 @@ func _material(glb: Glb, title: String, index: int, own: bool, skin: String) -> 
 	var m := ShaderMaterial.new()
 	m.resource_name = d.get("name", "")
 	m.shader = _shader(own, SKINS.has(skin))
+	m.set_shader_parameter("texels", title != "gear")
 	var c: Array = pbr.get("baseColorFactor", [1, 1, 1, 1])
 	m.set_shader_parameter("albedo", Color(c[0], c[1], c[2], c[3]).linear_to_srgb())
 	m.set_shader_parameter("rough", pbr.get("roughnessFactor", 1.0))

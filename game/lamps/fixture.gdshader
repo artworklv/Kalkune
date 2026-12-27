@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_occlusion_disabled;
 // z = the turn of a key or a leaf (rad).
 #define LAMP_FIXTURE
 #include "res://world/lamplight.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap;
@@ -31,14 +32,14 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(albedo_map, UV);
+	vec4 texel = NEAR_TEXELS(albedo_map, UV);
 	if (texel.a * albedo.a < cutoff) discard;
 	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb);
-	vec4 orm = texture(orm_map, UV);
+	vec4 orm = NEAR_TEXELS(orm_map, UV);
 	float r = orm.g * rough, m = orm.b * metal, sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
 	vec3 f = normalize(FRONT_FACING ? face : -face);
-	vec3 lamp = lamp_surface(at, f, to_game * NORMAL, to_game * VIEW, color, r, m, sky) + env_linear(texture(glow_map, UV).rgb) * glow * step(0.3, shines);
+	vec3 lamp = lamp_surface(at, f, to_game * NORMAL, to_game * VIEW, color, r, m, sky) + env_linear(NEAR_TEXELS(glow_map, UV).rgb) * glow * step(0.3, shines);
 	ENV_OUTPUT(at, color, r, m, sky, lamp)
 #ifdef BLEND
 	ALPHA = texel.a * albedo.a;
