@@ -693,7 +693,7 @@ export function buildLamps(meta, kv) {
   return pack.finish({
     kinds: LAMP_KINDS, w: p.W, h: p.H, grid: pack.add(p.grid), off20: p.off20, outs: p.outs,
     houses: p.houses.map(({ id, x, y, z, yaw }) => ({ id, x, y, z, yaw })),
-    lamps: p.lamps.map((l) => ({ h: l.h, k: l.k, at: l.at, pos: xyz(l.pos), yaw: l.yaw, li: l.li, stair: l.stair, column: l.column, out: l.out, dead: l.dead, apt: l.apt, sky: l.sky, bounce: l.bounce,
+    lamps: p.lamps.map((l) => ({ h: l.h, k: l.k, at: l.at, pos: xyz(l.pos), yaw: l.yaw, li: l.li, stair: l.stair, column: l.column, sec: String(l.sec ?? ''), out: l.out, dead: l.dead, apt: l.apt, sky: l.sky, bounce: l.bounce,
       blinker: l.blinker, meter: l.meter, reach: reach(l), kv: l.kv?.map(({ Z, r, lo, hi }) => ({ ox: Z.ox, oz: Z.oz, c: Z.c, s: Z.s, x0: Z.x0, y0: Z.y0, r, lo, hi })) ?? null })),
     switches: p.switches, panels: p.panels, meters: p.meters.map(({ h, apt }) => ({ h, apt })), units: p.units,
     grids: p.grids.map((G) => ({ x0: G.x0, z0: G.z0, nx: G.nx, nz: G.nz, u0: G.u0, rules: G.rules, cuts: G.cuts, slabs: G.slabs, top: G.top })),
