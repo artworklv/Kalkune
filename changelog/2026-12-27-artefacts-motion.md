@@ -1,6 +1,6 @@
 # Black world at dusk, white squares on the minimap, grass that jumps
 
-Date: 2026-12-27. Pull request: [NN](https://github.com/edgarMeinart/Kalkune/pull/NN)
+Date: 2026-12-27. Pull request: [28](https://github.com/edgarMeinart/Kalkune/pull/28)
 
 ## What changes
 
