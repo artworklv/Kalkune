@@ -9,6 +9,9 @@ render_mode cull_disabled, skip_vertex_transform, ambient_light_disabled, specul
 #include "res://plants/leaf.gdshaderinc"
 
 const float THIN = 10.0, FULL_TO = 18.0, PART = 0.34, CURVE = 0.7;
+// An eye in a crown sees its shaded inside before the bright lawn: near it the leaves have at least this part of the light of the sky.
+const float NEAR_LIGHT = 0.75;
+const vec2 NEAR_LIT = vec2(2.0, 8.0);    // m
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform int kind = 0;
 uniform float hang = 0.0;                 // the twigs of a willow
@@ -17,6 +20,7 @@ varying float shade;
 varying flat float fade;
 varying vec3 n_game;
 varying vec3 tone;
+varying vec3 seen;                        // the place in the view: VERTEX is the one in the shadow map
 
 // between the axis of the twig and the axis that faces the eye
 vec3 facing(vec3 own, vec3 board, float part) {
@@ -34,7 +38,7 @@ void vertex() {
 	float k = d < THIN ? 1.0 : mix(1.0, PART, clamp((d - THIN) / (FULL_TO - THIN), 0.0, 1.0));
 	float rank = CUSTOM2.w, grow = clamp((1.15 * k - rank) / (0.15 * k), 0.0, 1.0);
 	UV = vec2(0.0);
-	soft = tone = n_game = vec3(0.0);
+	soft = tone = n_game = seen = vec3(0.0);
 	mist = vec4(0.0);
 	back = shade = 0.0;
 	if (grow <= 0.0 || fade >= 1.0) {
@@ -64,11 +68,12 @@ void vertex() {
 		n_game = normalize(turned(spin * NORMAL, turn, fall) + CURVE * (right * corner.x + up * corner.y));
 		UV = vec2((float(kind % 8) + corner.x + 0.5) / 8.0, (float(kind / 8 * 4) + CUSTOM1.w + 0.5 - corner.y) / 8.0);
 		float trans = kind_trans[kind];
-		shade = CUSTOM0.w;
+		shade = mix(max(CUSTOM0.w, NEAR_LIGHT), CUSTOM0.w, smoothstep(NEAR_LIT.x, NEAR_LIT.y, distance(centre, eye)));
 		tone = tone_of(trans, hash) * lift;
 		soft = shade * (leaf_sky(n_game.y) + lamps_on(centre));
 		back = 0.8 * trans * pow(max(dot(-to_eye, env_sun), 0.0), 3.0);
 		vec4 v = VIEW_MATRIX * vec4(pos, 1.0);
+		seen = v.xyz;
 		mist = env_fog_at(pos, eye, -v.z);
 		VERTEX = (VIEW_MATRIX * vec4(centre + 0.5 * env_sun, 1.0)).xyz;      // the place in the shadow map: not the shadow of its own picture
 		NORMAL = mat3(VIEW_MATRIX) * n_game;
@@ -80,7 +85,7 @@ void fragment() {
 	vec4 c = texture(leaves, UV);
 	vec2 texels = fwidth(UV * vec2(textureSize(leaves, 0)));
 	// more alpha for each mip level: a far crown keeps its cover
-	if (c.a * (1.0 + 0.25 * clamp(log2(max(max(texels.x, texels.y), 1e-6)), 0.0, 5.0)) < 0.5 || dither(FRAGCOORD.xy) < fade) discard;
+	if (c.a * (1.0 + 0.25 * clamp(log2(max(max(texels.x, texels.y), 1e-6)), 0.0, 5.0)) < 0.5 || dither(FRAGCOORD.xy) < max(fade, veil(seen))) discard;
 	float nl = clamp((dot(normalize(n_game), env_sun) + 0.35) / 1.35, 0.0, 1.0);
 	leaf_sun = (vec3(nl) + THROUGH * back) * mix(0.6, 1.0, shade);
 	LEAF_OUTPUT(env_linear(c.rgb) * tone, soft)
