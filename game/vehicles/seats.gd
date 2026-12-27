@@ -571,14 +571,18 @@ func _camera(dt: float) -> void:
 		var want: float = vehicles.yaw_of(v) + _yaw
 		_cam_yaw = lerp_angle(_cam_yaw, want, 1.0 - exp(-4.0 * dt))
 		var way := Vector3(0, 1.4 + 3.0 * sin(_pitch), 6.5).rotated(Vector3.UP, _cam_yaw)
-		var length := way.length()
-		var hit: Dictionary = vehicles.world.ray(middle, middle + way)
-		var free := maxf(0.5, middle.distance_to(hit.position) - 0.3) if hit else length
-		camera.global_position = middle + way / length * minf(length, free)
+		camera.global_position = _before_walls(middle, way)
 	else:
 		_drone += 0.25 * dt
-		camera.global_position = v.position + Vector3(14.0 * sin(_drone), _drone_h, 14.0 * cos(_drone))
+		camera.global_position = _before_walls(middle, Vector3(14.0 * sin(_drone), _drone_h - 1.0, 14.0 * cos(_drone)))
 	camera.look_at(middle)
+
+
+## The place of a camera at `way` from the car, or nearer when a wall is between: the round flight went through the flats of a house.
+func _before_walls(middle: Vector3, way: Vector3) -> Vector3:
+	var length := way.length()
+	var hit: Dictionary = vehicles.world.ray(middle, middle + way)
+	return middle + way / length * (clampf(middle.distance_to(hit.position) - 0.3, 0.5, length) if hit else length)
 
 
 # the visual offset of a hit and of the gun
