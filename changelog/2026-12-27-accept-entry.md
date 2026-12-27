@@ -1,6 +1,6 @@
 # Acceptance of the play, part 1: entry, dealers, craters, the crew of the BTR, the first-person clips
 
-Date: 2026-12-27. Pull request: not opened yet.
+Date: 2026-12-27. Pull request: [#21](https://github.com/edgarMeinart/Kalkune/pull/21)
 
 ## What changes for the player
 
