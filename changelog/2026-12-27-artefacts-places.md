@@ -1,6 +1,6 @@
 # Artefacts of places: wires, crossings, doors, roofs, the sky
 
-Date: 2026-12-27. Pull request: PR_LINK
+Date: 2026-12-27. Pull request: [27](https://github.com/edgarMeinart/Kalkune/pull/27)
 
 ## What changes
 
