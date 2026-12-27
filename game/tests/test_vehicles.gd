@@ -443,7 +443,7 @@ func _press(action: StringName) -> void:
 func test_key_e_the_wheel_of_the_seats_and_the_views() -> bool:
 	await _join()
 	_press(&"use")
-	t.check(_v.seats.wheel.open and _v.seats.wheel.hover == 0, "key E beside the car opens the wheel on the free driver seat")
+	t.check(_v.seats.wheel.open and _v.seats.wheel.hover == 0, "the use key beside the car opens the wheel on the free driver seat")
 	_v.seats.wheel.move(Vector2(60, -5))
 	t.equal(_v.seats.wheel.hover, 1, "the mouse to the right points to the seat front right")
 	_press(&"fire")

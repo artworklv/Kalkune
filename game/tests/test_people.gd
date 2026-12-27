@@ -124,7 +124,7 @@ func test_a_talk() -> bool:
 	_welcome()
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("talk.start", {"name": "Zinaida Petrovna"}), "the person before the player")
 	_use()
-	t.equal(_net.sent, [{"t": "talk", "npc": 1}] as Array[Dictionary], "key E starts the talk")
+	t.equal(_net.sent, [{"t": "talk", "npc": 1}] as Array[Dictionary], "the use key starts the talk")
 	_tell({"t": "talk", "npc": 1, "text": "", "choices": [], "mood": 0, "wait": true, "end": false})
 	_key(KEY_1)
 	t.equal(_net.sent.size(), 1, "no answer while she thinks")
@@ -157,7 +157,7 @@ func test_a_delivery() -> bool:
 	_tell(_quest({"type": "bring", "text": "Take the parcel", "p": [10, 0, -1], "carrier": 0, "left": 90}))
 	var q: Quests.Quest = _people.quests.list[7]
 	t.check(q.thing() == "bring" and _people.things.count() == 1, "the parcel lies there")
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.take"), "key E takes it")
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.take"), "the use key takes it")
 	_use()
 	t.equal(_net.sent[-1], {"t": "use", "q": 7}, "… and tells the server")
 	_tell(_quest({"type": "bring", "text": "To Valera", "p": [30, 0, 0], "npc": 2, "carrier": 1, "left": 60}, {"at": 1}))
@@ -181,7 +181,7 @@ func test_steps() -> bool:
 	await _start()
 	_welcome()
 	_world.player.position = Vector3(50, 0, 0)
-	# a hidden thing: key E held for a second
+	# a hidden thing: the use key held for a second
 	_tell(_quest({"type": "find", "text": "Search", "p": [50, 0, 5], "r": 15, "thing": [51, 0, 0], "hold": 1, "have": 1, "need": 3}))
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.find"), "the hidden thing")
 	_use()
@@ -211,7 +211,7 @@ func test_steps() -> bool:
 	_tell({"t": "crate", "id": 3, "p": [51, 0, 1]})
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("crate.open"), "a crate")
 	_use()
-	t.equal(_net.sent[-1], {"t": "crateuse", "id": 3}, "key E opens it")
+	t.equal(_net.sent[-1], {"t": "crateuse", "id": 3}, "the use key opens it")
 	_tell({"t": "crateoff", "id": 3, "by": 1})
 	t.check(_people.quests.crates.is_empty(), "it is gone")
 	_net.closed.emit("")
@@ -292,7 +292,7 @@ func test_shop() -> bool:
 	t.check(not Shops.faces(s, _world.player.position, s.yaw), "not with the back to it")
 	_world.player.yaw = s.yaw + PI
 	_use()
-	t.check(_people.shop_open() and not _world.player.active, "key E opens the goods")
+	t.check(_people.shop_open() and not _world.player.active, "the use key opens the goods")
 	_people.shop_page.pick("deagle")
 	(_people.shop_page._card.find_child("buy", true, false) as Button).pressed.emit()
 	t.equal(_net.sent[-1], {"t": "buy", "s": 0, "i": "deagle"}, "the purchase goes to the server")

@@ -429,7 +429,7 @@ func feed(parts: Array) -> void:
 		old.queue_free()
 
 
-## What key E does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words.
+## What the use key does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words.
 func hint(action: StringName, parts: Array = [], text := "") -> void:
 	_want = [action, parts, text]
 

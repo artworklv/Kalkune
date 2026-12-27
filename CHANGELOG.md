@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- The road is not safe and you are not alone: ambushes in the fog, people who call for help on the radio and shoot beside you, a horde that comes to any place, journeys to find somebody's relatives, four old people to play. New keys: F uses, Q and E look round a corner, X fires the radio charges; your own changed keys stay. [Details](changelog/2026-12-27-protocol-17.md)
 - The page joins the server only when it draws in time, a worker keeps the link alive while the page stands still, and a link that breaks in the first 20 s comes back by itself: a first visit does not end in the menu any more. [Details](changelog/2026-12-27-link.md)
 - The asphalt beside house 16 ends in a smooth line, not in teeth. The houses and sheds of the quarter have their plaster, brick, slate and sheet metal again: some roofs were white. The grass stays on the ground after a flight or a fall. [Details](changelog/2026-12-27-road-edge.md)
 - Through a flat door you hear the neighbours of the right stair hall again: 129 of 240 flats had the hall of another house or none. The start has no more errors about the lamps. [Details](changelog/2026-12-27-flats.md)

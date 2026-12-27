@@ -1,7 +1,7 @@
 extends Node3D
 ## The people of the yard, their quests, the arms dealers (quests.js, shops.js, shopView.js). The server runs them: it writes the
 ## texts in the language of the player, checks each step, gives the rewards and sells. This page shows them and tells when the
-## player uses key E.
+## player uses the use key.
 
 const HEAR := 45.0               ## m: a line in the yard
 const VOTES := [KEY_7, KEY_8, KEY_9]
@@ -21,7 +21,7 @@ var _world: World
 var _net: Node
 var _view := Actor.View.new()
 var _open := false               ## the server sent its `welcome`
-var _hold := 0.0                 ## s that key E is down for `_hold_for`
+var _hold := 0.0                 ## s that the use key is down for `_hold_for`
 var _hold_for := ""
 var _reveal := 0.0               ## s: the hidden zombies have marks
 var _end_in := 0.0               ## s to the end of a talk that the person ended

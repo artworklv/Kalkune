@@ -1,6 +1,6 @@
 class_name Quests
 extends RefCounted
-## The quests of the server (quests.js): their present step, its thing, the crates, what key E does. The server writes the texts,
+## The quests of the server (quests.js): their present step, its thing, the crates, what the use key does. The server writes the texts,
 ## checks each step and gives the rewards.
 
 const TALK := 3.2                ## m
