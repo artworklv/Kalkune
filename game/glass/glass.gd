@@ -115,18 +115,24 @@ func setup(given: World) -> void:
 	if destruction:
 		destruction.hole_made.connect(_on_hole)
 		destruction.restored.connect(_on_restored)
-		# the first broken pane does not stop the game: its shaders are ready
-		var kinds: Dictionary[String, Material] = {}
-		for pane in panes:
-			kinds[pane.material] = _material(pane, true)
-			kinds[pane.material + " stuck"] = _material(pane, false)
-		await destruction.warm(kinds.values())
-		destruction.debris.throw(&"glass", world.player.camera.global_transform * Vector3(0, -0.3, -1.5), Vector3.ZERO, 0.0005)
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(_on_event)
 		if not net.welcome.is_empty():
 			_on_event(net.welcome)
+
+
+## The first broken pane does not stop the game: its programs are ready.
+func warm_up() -> void:
+	var destruction := world.module(&"destruction")
+	if destruction == null:
+		return
+	var kinds: Dictionary[String, Material] = {}
+	for pane in panes:
+		kinds[pane.material] = _material(pane, true)
+		kinds[pane.material + " stuck"] = _material(pane, false)
+	destruction.debris.throw(&"glass", world.player.camera.global_transform * Vector3(0, -0.3, -1.5), Vector3.ZERO, 0.0005)
+	await destruction.warm(kinds.values())
 
 
 static func _house_of(index: int, start: Array[int]) -> int:

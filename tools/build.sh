@@ -9,3 +9,12 @@ godot --headless --path game --export-release Web ../build/web/index.html
 test -s build/web/index.pck
 mkdir build/web/models
 tar -C models --exclude=data.tar.gz -cf - . | tar -C build/web/models -xf -
+# The texts of the shaders for a short first visit, from this same build and never from another one: the directory is new. The build
+# of the live page fails without them. On a computer of a developer it needs a browser, so only with `--programs <profile>`.
+if [[ "${1:-}" == --programs ]]; then
+	tools/programs.mjs ${2:+--profile "$2"}
+elif [[ -n "${GITHUB_ACTIONS:-}" ]]; then      # (CI is also set in some shells of agents, who need a lease for a browser)
+	tools/programs.mjs || { echo "build.sh: programs.bin was not made, so the first visit would be 10 s longer: the build stops" >&2; exit 1; }
+else
+	echo "build.sh: without programs.bin (tools/build.sh --programs <profile>): the first visit is longer, all else is the same"
+fi

@@ -1,0 +1,29 @@
+#!/usr/bin/env bun
+// Writes build/web/programs.bin: the texts of the shaders that the first picture needs (web/src/shaderStore.js). It opens the page in a
+// Chromium with ?collect: the page notes the programs and compiles none, so a computer without a graphics card can do it.
+//   programs.mjs [--profile <dir of agent_queue.py>]
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { open, serve } from './page.mjs';
+
+const ROOT = join(dirname(dirname(fileURLToPath(import.meta.url))), 'build/web');
+const { values: o } = parseArgs({ options: { profile: { type: 'string' } } });
+const binary = [process.env.CHROME, '/usr/sbin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((f) => f && existsSync(f));
+if (!binary) throw new Error('no Chromium: set CHROME');
+const own = o.profile ? null : mkdtempSync(join(tmpdir(), 'k16-programs-'));
+const server = serve(ROOT), page = await open(`http://127.0.0.1:${server.port}/?debug&collect&server=ws://127.0.0.1:9`, { profile: o.profile ?? own, binary, flags: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+try {
+  await page.until(() => page.log.some(([, text]) => /site: ready/.test(text)), 600000);
+  const n = await page.eval('kalkune.programs.counts.asked');
+  const file = Buffer.from(await page.eval('kalkune.collected()'), 'base64');
+  if (n < 50) throw new Error(`only ${n} programs`);
+  await Bun.write(join(ROOT, 'programs.bin'), file);
+  console.log(`programs.bin: ${n} programs, ${(file.length / 1024).toFixed(0)} KB`);
+} finally {
+  page.close();
+  server.stop(true);
+  if (own) rmSync(own, { recursive: true, force: true });
+}
