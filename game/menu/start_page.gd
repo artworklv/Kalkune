@@ -199,11 +199,11 @@ func dress(door: Texture2D, pictures: Array[Texture2D], names: Array, chosen: in
 	look = chosen if chosen < faces.size() else 0
 
 
-## The door covers the window from its bottom; it and the list stay in the window.
+## The door covers the window from its bottom; it and the list stay in the window. In a pause there is no door: only the list counts.
 func fit(view: Vector2, paused: bool) -> void:
-	var cover := maxf(view.x / 1920.0, view.y / 1080.0)
+	var cover := minf(view.x / 840.0, view.y / 1080.0) if paused else maxf(view.x / 1920.0, view.y / 1080.0)
 	scale = Vector2(cover, cover)
-	position = Vector2(minf(0.0, maxf(view.x - 1920.0 * cover, view.x / 2.0 - 1050.0 * cover)), view.y - 1080.0 * cover)
+	position = Vector2.ZERO if paused else Vector2(minf(0.0, maxf(view.x - 1920.0 * cover, view.x / 2.0 - 1050.0 * cover)), view.y - 1080.0 * cover)
 	var wide := view.x / view.y
 	var px := 230 if wide >= 2.0 else 420
 	_number.add_theme_font_size_override("font_size", px)

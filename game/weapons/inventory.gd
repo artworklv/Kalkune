@@ -34,6 +34,7 @@ var _dist := 1.0
 var _zoom := 1.0
 var _idle := 0.0
 var _drag := false
+var _covered: Array[CanvasLayer] = []
 
 
 func _init(weapons: Combat) -> void:
@@ -99,6 +100,7 @@ func toggle() -> void:
 func _start() -> void:
 	open = true
 	visible = true
+	Stage.cover(combat.world, self, _covered, true)
 	shown = combat.current if Arsenal.is_held(combat.current) else combat.kit.k[0]
 	_yaw = 0.35
 	_pitch = 0.12
@@ -123,6 +125,7 @@ func close() -> void:
 		return
 	open = false
 	visible = false
+	Stage.cover(combat.world, self, _covered, false)
 	_drag = false
 	if _gun:
 		_gun.queue_free()

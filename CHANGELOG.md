@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-27
 
 - On a Retina display the world has at most 1.5 pixels in each direction for a point of the page, as in the old game: frames in a flat at night take half of the time. Text and icons stay sharp. [Details](changelog/2026-12-27-retina.md)
+- Faults of the picture are gone: high spikes under the bridges, a red disc round each shot at night with white edges on the hands, black lines on the roofs of the garages, dark trees in the fog, the dead without shadows, pages that do not fit into a small window. [Details](changelog/2026-12-27-artefacts-eyes.md)
 - On a Mac the game needs 600 MB less video memory: leaves, curtains and other textures with alpha stay compressed. The console has no warnings about ASTC any more. [Details](changelog/2026-12-27-mac-textures.md)
 - The hints at persons, switches, panels, meters and curtains show their pictograms, and a talk keeps the words that you type. [Details](changelog/2026-12-27-gaps-hints.md)
 - Smoke has no straight cuts on a Mac and in Chrome on Windows: it read the table of the doors in place of the depth. [Details](changelog/2026-12-27-smoke.md)
