@@ -354,6 +354,8 @@ func _fit() -> void:
 	_marker.scale = Vector2(z, z)
 	_panels.size = view
 	(_panels.get_node("Shade") as Control).size = view
+	# a narrow window: the address goes on in more lines and does not lie over the tabs
+	_place[1].custom_minimum_size.x = clampf((view.x / z - _tabs.get_combined_minimum_size().x) / 2.0 - 74.0, 230.0, 560.0)
 	for row: Array in [[_head, Vector2(0, 0), Vector2(44, 34)], [_tabs, Vector2(0.5, 0), Vector2(0, 34)], [_legend, Vector2(0, 1), Vector2(44, -96)], [_bar, Vector2(1, 1), Vector2(-44, -96)],
 			[_heat_bar, Vector2(0.5, 1), Vector2(0, -96)], [_keys, Vector2(0.5, 1), Vector2(0, -26)]]:
 		var n: Control = row[0]
@@ -548,7 +550,7 @@ func _draw_sheet(p: Vector3, me: Vector3) -> void:
 func _write_head(p: Vector3) -> void:
 	var text := place_of(p)
 	if world.player.on_ladder:
-		text += " · %s" % I18n.text("place.ladder" if p.distance_to(Vector3(places.tower.x, p.y, places.tower.z)) < 12.0 else "place.hatchLadder")
+		text += " · %s" % I18n.text("place.ladder" if world.player._ladder().get("tower", false) else "place.hatchLadder")
 	var territory := places.territory
 	if territory and territory.has_method("aim_house"):      # the placeholder house the player looks at
 		var eye := world.player.camera.global_position

@@ -78,8 +78,8 @@ func show_device(id: int, laser: bool, from: Vector3, eye: Vector3, way: Vector3
 	var far := LASER_RANGE if laser else reach + 0.5
 	var hit := combat.trace.reach(eye, way, far)
 	var d: float = hit.dist if hit else far
-	var body := combat.trace.living(eye, eye + way * d)
-	if body and not (int(body.id) == id and not body.zombie):
+	var body := combat.trace.living(eye, eye + way * d, -1, id)
+	if body:
 		d = body.dist
 	if not laser:
 		var at := eye + way * maxf(0.3, minf(reach, d - 0.4))

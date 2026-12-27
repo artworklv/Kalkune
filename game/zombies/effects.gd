@@ -28,10 +28,10 @@ func particles(spec: Dictionary) -> void:
 		fx.particles(spec)
 
 
-func blood(at: Vector3, way: Vector3) -> void:
+func blood(at: Vector3, way: Vector3, size := 0.35) -> void:
 	var fx := world.module(&"fx")
 	if fx:
-		fx.blood(at, way)
+		fx.blood(at, way, size)
 
 
 ## A stain on the floor.
@@ -39,6 +39,19 @@ func stain(at: Vector3, tile: Mark, size: float) -> void:
 	var fx := world.module(&"fx")
 	if fx and fx.get("marks"):
 		fx.marks.add(at, Vector3.UP, tile, size)
+
+
+## The first alarm of a visit asks for its sound file: it plays when the file is there.
+func alarm(title: String, delay := 0.0) -> void:
+	var audio := world.module(&"audio")
+	if audio == null:
+		return
+	var until := Time.get_ticks_msec() + 20000
+	if delay > 0.0:
+		await world.get_tree().create_timer(delay).timeout
+	while audio.has_method("has") and not audio.has(title) and Time.get_ticks_msec() < until:
+		await world.get_tree().create_timer(0.1).timeout
+	audio.play(title)
 
 
 func sound(title: String, at: Variant = null, volume := 1.0, delay := 0.0, rate := 1.0) -> void:

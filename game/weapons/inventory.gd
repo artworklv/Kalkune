@@ -34,6 +34,7 @@ var _dist := 1.0
 var _zoom := 1.0
 var _idle := 0.0
 var _drag := false
+var _covered: Array[CanvasLayer] = []
 
 
 func _init(weapons: Combat) -> void:
@@ -99,6 +100,7 @@ func toggle() -> void:
 func _start() -> void:
 	open = true
 	visible = true
+	Stage.cover(combat.world, self, _covered, true)
 	shown = combat.current if Arsenal.is_held(combat.current) else combat.kit.k[0]
 	_yaw = 0.35
 	_pitch = 0.12
@@ -123,6 +125,7 @@ func close() -> void:
 		return
 	open = false
 	visible = false
+	Stage.cover(combat.world, self, _covered, false)
 	_drag = false
 	if _gun:
 		_gun.queue_free()
@@ -247,7 +250,7 @@ func _render_left() -> void:
 			var picture := _icon(w, 84, 35)
 			picture.modulate.a = 1.0 if mine else 0.35
 			cell.add_child(picture)
-			var words := PageLook.label(combat.named(Arsenal.guns[w].name) if mine else "%d Ls" % int(Arsenal.guns[w].price), 14, PageLook.BRASS if w in combat.kit.k else PageLook.CREAM if mine else PageLook.PALE)
+			var words := PageLook.label(combat.named(Arsenal.guns[w].name) if mine else "%s Ls" % I18n.number(Arsenal.guns[w].price), 14, PageLook.BRASS if w in combat.kit.k else PageLook.CREAM if mine else PageLook.PALE)
 			words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			words.clip_text = true
 			words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -259,7 +262,7 @@ func _render_left() -> void:
 	var take := HBoxContainer.new()
 	take.add_theme_constant_override("separation", 6)
 	if not Arsenal.owns(combat.own, shown):
-		take.add_child(PageLook.label(combat.text("kit.sold", {"price": "%d Ls" % int(Arsenal.guns[shown].price)}), 15, PageLook.PALE))
+		take.add_child(PageLook.label(combat.text("kit.sold", {"price": "%s Ls" % I18n.number(Arsenal.guns[shown].price)}), 15, PageLook.PALE))
 	elif Arsenal.is_bullet(shown):
 		for i: int in [2] if Arsenal.is_pistol(shown) else [0, 1]:
 			var words := PageLook.label(combat.text("kit.takePistol") if i == 2 else combat.text("kit.take", {"n": i + 1}))
@@ -327,8 +330,19 @@ func _values(s: int, can: Array[int], built: String) -> Control:
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 0)
 		if paints:
-			var swatch := ColorRect.new()
-			swatch.color = PAINTS[row.id]
+			var swatch: Control
+			if row.id == "stock":                  # worn steel: brown to dark grey
+				var worn := GradientTexture2D.new()
+				worn.gradient = Gradient.new()
+				worn.gradient.colors = PackedColorArray([Color("5b5148"), Color("2b2b2c")])
+				worn.fill_to = Vector2.ONE
+				worn.width = 64
+				worn.height = 18
+				swatch = TextureRect.new()
+				(swatch as TextureRect).texture = worn
+			else:
+				swatch = ColorRect.new()
+				(swatch as ColorRect).color = PAINTS[row.id]
 			swatch.custom_minimum_size = Vector2(64, 18)
 			swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cell.add_child(swatch)

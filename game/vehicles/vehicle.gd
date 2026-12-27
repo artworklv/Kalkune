@@ -386,7 +386,7 @@ func _shatter(p: Pane, at: Vector3, way := Vector3.ZERO) -> void:
 	_panes_dirty = true
 	effects.shards(at, way)
 	vehicles.sound("glass_break", at)
-	vehicles.sound("glass_shards", at)
+	vehicles.sound("glass_shards", at, 1.0, 0.25)
 
 
 func set_damage(ev: Dictionary) -> void:

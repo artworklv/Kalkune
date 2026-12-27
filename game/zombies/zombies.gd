@@ -36,6 +36,7 @@ var _last_hits: Dictionary[int, Dictionary] = {}
 var _blast := Vector3.INF
 var _blast_t := -INF
 var _clock := 0.0
+var _seen_bosses: Dictionary[int, String] = {}
 var _daze := 0.0
 var _packet := PackedByteArray()
 
@@ -177,7 +178,10 @@ func bosses() -> Array[Dictionary]:
 		for id: float in state.get("boss", []):
 			var z: Zombie = all.get(int(id))
 			if z:
+				_seen_bosses[z.id] = "z." + z.kind.id
 				out.append({"name": I18n.text("z." + z.kind.id), "hp": z.hp, "max": z.most})
+			elif _seen_bosses.has(int(id)):          # dead: an empty bar until the server says who is left
+				out.append({"name": I18n.text(_seen_bosses[int(id)]), "hp": 0.0, "max": 1.0})
 	return out
 
 
@@ -456,7 +460,7 @@ func _wound(z: Zombie, ev: Dictionary, own: bool, cut: int, lost: int) -> void:
 			way = Vector3(at.x - by.position.x, 0, at.z - by.position.z).normalized()
 			z.body.flinch(part, way)
 			horde.wound(z.body, at, part)
-			_effects.blood(at, way)
+			_effects.blood(at, way, Arsenal.blood(by.weapon))
 	if cut:
 		horde.set_lost(z.body, lost, true, way)
 		_effects.sound("z_limb", at)
@@ -530,8 +534,8 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 			heads = 0
 			light_lamp()
 			_title(I18n.text("siege.warn"), "bad", I18n.text("siege.warnSub"))
-			_effects.sound("siege_warn")
-			_effects.sound("siege_start", null, 1.0, 3.0)
+			_effects.alarm("siege_warn")
+			_effects.alarm("siege_start", 3.0)
 		"wave":
 			var names: Array[String] = []
 			for b in bosses():
@@ -584,7 +588,7 @@ func _on_raid(ev: Dictionary) -> void:
 	_show_raid(ev)
 	if float(ev.left) > 0.0:
 		_title(I18n.text("siege.raid"), "bad", I18n.text("siege.raidSub"))
-		_effects.sound("siege_warn")
+		_effects.alarm("siege_warn")
 		light_lamp()
 	else:
 		_howl([ev.p], true)
@@ -762,6 +766,8 @@ func _process(delta: float) -> void:
 	_move_daze(delta)
 	horde.begin(delta)
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
+		if horde.shows():          # the picture of the last body goes with it
+			horde.finish()
 		return
 	_see_player()
 	var prey := brain.prey

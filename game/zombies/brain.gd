@@ -216,9 +216,6 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 	var free := true               # no way: straight on, round what is in front
 	if z.sees and d < 7.0 and absf(dy) < 0.8:
 		free = false
-		# near the victim: not into him
-		if d < length * 0.6:
-			speed = 0.0
 	elif not _hunt.folk:
 		var i := _next_place(z)
 		if i >= 0:
@@ -229,6 +226,9 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 			to = Vector3(z.way[i], z.way[i + 1], z.way[i + 2])
 	if z.k == ZombieKinds.SIREN and not z.rage:
 		speed = z.kind.speed * 0.6 if d > 25.0 else 0.5       # she weeps and comes slowly, until somebody disturbs her
+	# near the victim: not into him
+	if to == at and d < length * 0.6:
+		speed = 0.0
 	z.blows = 0
 	var face := Vector3(to.x - z.position.x, 0, to.z - z.position.z)
 	if free:

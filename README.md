@@ -10,4 +10,5 @@ python3 -m http.server -d build/web 8080
 ```
 
 Needs Godot 4.7.2 (`godot`) with its web export templates, and Bun. `tools/check.sh` runs the checks.
+The game runs on the [Godot Engine](https://godotengine.org) ([MIT licence](https://godotengine.org/license), © Juan Linietsky, Ariel Manzur and the contributors of Godot).
 The licences of the models and the sounds are in the files `LICENSE*` of the model archive.

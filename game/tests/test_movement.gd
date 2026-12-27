@@ -149,6 +149,48 @@ func test_he_swims_and_dives_and_loses_air() -> bool:
 	return true
 
 
+func _press(action: StringName, down: bool) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = down
+	if down:
+		Input.action_press(action)
+	else:
+		Input.action_release(action)
+	_player._unhandled_input(e)
+
+
+func test_the_key_that_gets_up_does_nothing_more() -> bool:
+	await _start()
+	_water.level = -100.0
+	_player.active = true
+	_player.place(Vector3(24, -0.9, -9), PI)
+	_player.pitch = 1.2
+	await _run(0.6)
+	_player.toggle_prone()
+	_player.show_view(0.05)
+	t.check(_player.prone and _player.pitch > 0.7, "the look goes down slowly: %.2f" % _player.pitch)
+	for i in 10:
+		_player.show_view(0.05)
+	t.check(_player.pitch <= 0.61, "as far as a lying man looks up: %.2f" % _player.pitch)
+	_press(&"jump", true)
+	var high := _player.position.y
+	for i in 12:
+		await (t as SceneTree).physics_frame
+		high = maxf(high, _player.position.y)
+	t.check(not _player.prone and high < -0.6, "up from the ground, no jump: %.2f" % high)
+	_press(&"jump", false)
+	_press(&"jump", true)
+	for i in 12:
+		await (t as SceneTree).physics_frame
+		high = maxf(high, _player.position.y)
+	_press(&"jump", false)
+	t.check(high > -0.5, "the next press jumps: %.2f" % high)
+	_player.active = false
+	_player.pitch = 0.0
+	return true
+
+
 func test_a_spectator_flies_through_walls() -> bool:
 	await _start()
 	_player.place(Vector3(20.5, 1.0, -3.0), PI)

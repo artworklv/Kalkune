@@ -174,10 +174,10 @@ func _goal(t: Trees.Plant, s: Vector3i, exact := true) -> Vector4:
 
 
 # ---------------------------------------------------------------- what is seen and heard
-func _play(sound: String, at: Vector3, volume: float) -> void:
+func _play(sound: String, at: Vector3, volume: float, rate := 1.0) -> void:
 	var audio := _world.module(&"audio")
 	if audio:
-		audio.play(sound, at, volume)
+		audio.play(sound, at, volume, 0.0, null, rate)
 
 
 func _particles(spec: Dictionary) -> void:
@@ -254,7 +254,7 @@ func _go(t: Trees.Plant, s: Vector3i, was: int, v: float, arm: float) -> void:
 		if wide >= BREAKS:                # a trunk breaks at once; only the way down takes time
 			m.at.z = m.to.z
 			m.at.w = m.to.w
-		_play("tree_crack" if wide >= BREAKS else "tree_snap", t.over(m.to.z), clampf(0.3 + 2.2 * wide, 0.3, 1.0))
+		_play("tree_crack" if wide >= BREAKS else "tree_snap", t.over(m.to.z), clampf(0.3 + 2.2 * wide, 0.3, 1.0), clampf(1.25 - 0.9 * wide, 0.75, 1.2))
 		if wide >= BREAKS:
 			_chips(t, m.to.z, way)
 		_leaves(t, 40, 1.2)
@@ -264,7 +264,7 @@ func _go(t: Trees.Plant, s: Vector3i, was: int, v: float, arm: float) -> void:
 			_leaves(t, 24, 1.0)
 			_play("tree_snap", t.at + Vector3(0, 0.5, 0), 0.7)
 		elif wide >= BREAKS and s.x - was >= 2:
-			_play("tree_snap", t.at + Vector3(0, 1.5, 0), clampf(0.3 + wide, 0.3, 0.8))
+			_play("tree_snap", t.at + Vector3(0, 1.5, 0), clampf(0.3 + wide, 0.3, 0.8), 0.85)
 			_leaves(t, 12, 0.6)
 	_settle(t, s.x)
 	_bodies_wait = 0.0
@@ -282,7 +282,7 @@ func _land(t: Trees.Plant, m: Motion) -> void:
 				"size": [0.5, 1.9], "life": [1.0, 2.0], "drag": 1.8})
 	_leaves(t, 60, 2.4)
 	if wide >= BUSH:
-		_play("tree_fall" if wide >= BREAKS else "tree_snap", t.at + Vector3(d.x * 0.5 * t.h, 0.5, d.y * 0.5 * t.h), clampf(0.35 + 1.8 * wide, 0.35, 1.0))
+		_play("tree_fall" if wide >= BREAKS else "tree_snap", t.at + Vector3(d.x * 0.5 * t.h, 0.5, d.y * 0.5 * t.h), clampf(0.35 + 1.8 * wide, 0.35, 1.0), clampf(1.2 - 0.8 * wide, 0.8, 1.15))
 
 
 func _move(t: Trees.Plant, m: Motion, delta: float) -> void:
@@ -443,7 +443,7 @@ func _press(id: int, kind: int, own: bool, at: Vector3, side: Vector2, velocity:
 			if wide < BUSH and wide > 0.025 and not _under.has(key):
 				_under[key] = true
 				_leaves(t, 14, 1.0)
-				_play("tree_snap", t.at + Vector3(0, 0.4, 0), 0.35)
+				_play("tree_snap", t.at + Vector3(0, 0.4, 0), 0.35, 1.25)
 				if own:
 					var a := mini(FELLED - 1, pressed(kind, s.x))
 					if a > s.x:

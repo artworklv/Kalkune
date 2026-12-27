@@ -48,6 +48,11 @@ static var gear: Array = data.gear
 static var _stats: Dictionary[String, Stats] = {}
 
 
+## The size of the stain of blood that gun `w` leaves.
+static func blood(w: int) -> float:
+	return guns[w].get("blood", 0.35) if w >= 0 and w < guns.size() else 0.35
+
+
 static func number(id: String) -> int:
 	return guns.find_custom(func(g: Dictionary) -> bool: return g.id == id)
 

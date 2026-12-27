@@ -135,8 +135,10 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   `siege.show_state`, `siege.show_bosses`, `siege.show_raid`. The comment above each function in `game/hud/hud.gd` gives
   its fields. The HUD draws only when a value changes, so a module may call it each frame.
 - **Sounds**: `audio.gd` has a function for each kind of event: `shot`, `foley`, `impact`, `ricochet`, `flyby`, `blast`,
-  `deafen`, `submerge`, `loop` (a sound that stays, give it back with `release`), `walker(own)` (the steps of one body).
-  `audio.play` takes a name of `game/audio/mix.json`. `load_siege()` loads the sounds of the zombies.
+  `deafen`, `submerge`, `loop` (a sound that moves: `move`, `rate`, `gain`, `stop`), `voice` (a sound of the place), `walker(own)` (the steps of
+  one body). `audio.play` takes a name of `game/audio/mix.json`. `load_siege()` loads the sounds of the zombies.
+- **What is heard**: the page plays all sounds (`web/src/audio.js`), not the engine: do not add an `AudioStreamPlayer`. `tools/hear.mjs` records
+  this game and the old one at the same places and measures the echo, the levels and "indoors or not".
 - **`usable(from: Vector3, to: Vector3) -> Dictionary`** of any module: the thing in front of the eye that the use key uses, `{}` =
   nothing. `dist` (m) is necessary; `parts` and `text` are for the hint, `use: Callable` is what the key does. `main.gd` takes the nearest one.
 - The map asks these functions when a module has them: `players.plan_dots()`, `plan_marks(z)`, `map_marks()` ({kind, x, z, name}; the kinds
