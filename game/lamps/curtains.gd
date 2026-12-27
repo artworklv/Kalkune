@@ -252,7 +252,7 @@ func aim(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 		return {}
 	if not _world.ray(from, from + way * (dist - 0.01), Site.LAYER_PANES).is_empty():
 		return {}
-	return {"kind": "curtain", "i": best.i, "dist": dist, "on": best.a == 1, "parts": [{"icon": "curtain"}, _lamps.text("curtain.%s.%s" % [best.kind, "close" if best.a else "open"])], "use": use.bind(best.i)}
+	return {"kind": "curtain", "i": best.i, "dist": dist, "on": best.a == 1, "parts": [{"icon": "curtain"}], "text": _lamps.text("curtain.%s.%s" % [best.kind, "close" if best.a else "open"]), "use": use.bind(best.i)}
 
 
 ## The point to aim at for curtain `i`: the middle of its cloth at the height of the eye, or of what shows of an open one.
