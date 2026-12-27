@@ -748,8 +748,8 @@ func _swim_tilt(delta: float, st: State, along: bool, speed: float) -> void:
 
 
 func _move_legs(delta: float, open: bool) -> void:
-	var legs: Variant = _gun_places.get("legs")
-	if not legs is Dictionary:
+	var legs: Dictionary = _gun_places.get("legs", {})
+	if legs.is_empty():
 		return
 	var to := move_toward(_legs_t, 1.0 if open else 0.0, delta / LEGS_TIME)
 	if to == _legs_t:
