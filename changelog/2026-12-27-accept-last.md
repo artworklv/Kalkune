@@ -1,6 +1,6 @@
 # Acceptance, the last part: the memory of a long evening, the first hole, the rows that were open
 
-Date: 2026-12-27. Pull request: [#32](https://github.com/edgarMeinart/Kalkune/pull/32)
+Date: 2026-12-27. Pull requests: [#32](https://github.com/edgarMeinart/Kalkune/pull/32), [#33](https://github.com/edgarMeinart/Kalkune/pull/33)
 
 ## What changes for the player
 
@@ -78,7 +78,16 @@ The page of the shooter breaks a pane at once, as the old game does (`game.js`: 
 
 ## Siege
 
-The run of all ten waves in one go is not finished yet; its result comes into this page with a later commit. One run of 17 minutes had waves 1 to 6 and wave 7 up to its last zombie.
+One run from wave 1 to wave 10 without a stop, 10 minutes and 18 seconds, started with the button of the pause page. **The zombies had 0.04 of their health and the bosses 0.06**, the breaks were short, the player had the M249 and 62 lives, and commands of the page brought him to the dead instead of waiting for them. So this proves the course of the siege, not how hard it is.
+
+| Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Zombies | 13 | 18 | 23 | 28 | 37 | 44 | 47 | 56 | 66 | 72 |
+| Seconds | 10 | 23 | 48 | 45 | 61 | 44 | 59 | 74 | 95 | 98 |
+
+Bosses: the Brute in waves 3 and 10, the Siren in 6 and 10, the Glutton in 9. The player died three times (62 lives became 59). The end: "You held out", 404 killed, 48 heads, +1500 Ls (1050 Ls at the start, 15,525 at the end), a crate with F, the line of Lyokha on the radio, the newspaper. The page had 1.64 GB before and 2.09 GB after it, the JS heap 67 and 67 MB. A run of 18 minutes with all repairs, in which the script did not find the last three of wave 5, stood at 2.0 to 2.1 GB for its last 14 minutes.
+
+![Waves 1, 7, 8, 9, 10, the Brute, the end](img/2026-12-27-accept-last/siege.webp)
 
 
 ![A charge at the fence and the rails, the journey](img/2026-12-27-accept-last/rows.webp)
