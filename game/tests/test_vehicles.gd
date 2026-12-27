@@ -476,6 +476,102 @@ func test_key_e_the_wheel_of_the_seats_and_the_views() -> bool:
 	return true
 
 
+# ---- the camera behind the vehicle
+
+var _built: Array[Node] = []
+
+
+func _block(box: AABB, layer := 1) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.add_child(Chassis._box(box))
+	_world.add_child(body)
+	_built.append(body)
+
+
+func _clear() -> void:
+	for node in _built:
+		node.free()
+	_built.clear()
+
+
+func test_the_camera_behind_a_car_stays_out_of_solid_things() -> bool:
+	await _join()
+	var seats: VehicleSeats = _v.seats
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(1.2)
+	while _v.seat_state().view != "tp":
+		_press(&"camera")
+	await _pass(3.0)                          # the camera turned behind the car: +z
+	var camera: Camera3D = _world.player.camera
+	var whole := camera.global_position.z
+	t.check(whole > 6.0, "nothing behind the car: the camera is %.2f m behind it" % whole)
+	_block(AABB(Vector3(-3, 0, 4.0), Vector3(6, 3, 0.2)))
+	await _pass(0.05)
+	t.check(camera.global_position.z < 3.9 and camera.global_position.z > 3.0, "a wall 4 m behind: at once before it (%.2f)" % camera.global_position.z)
+	_clear()
+	await _pass(0.1)
+	t.check(camera.global_position.z < 4.2, "the wall is gone: no jump back (%.2f)" % camera.global_position.z)
+	var last := camera.global_position.z
+	var step := 0.0
+	for i in 180:
+		await (t as SceneTree).process_frame
+		step = maxf(step, camera.global_position.z - last)
+		last = camera.global_position.z
+	await _pass(2.0)
+	t.check(step < 0.7 and absf(camera.global_position.z - whole) < 0.1, "it goes back softly (%.2f m in the largest step) to its place (%.2f)" % [step, camera.global_position.z])
+	# a post, a wire, a rail and a mesh gate do not move it
+	_block(AABB(Vector3(-0.05, 0, 3.0), Vector3(0.1, 4, 0.1)))
+	_block(AABB(Vector3(-4, 1.75, 4.0), Vector3(8, 0.02, 0.02)))
+	_block(AABB(Vector3(-4, 1.95, 5.0), Vector3(8, 0.12, 0.06)))
+	_block(AABB(Vector3(-2, 0, 5.8), Vector3(4, 3, 0.1)), 2)
+	_built[-1].set_meta("gate", 1)
+	await _pass(0.1)
+	t.check(absf(camera.global_position.z - whole) < 0.1, "a post, a wire, a rail and a gate of a fence do not move it (%.2f)" % camera.global_position.z)
+	_block(AABB(Vector3(-3, 0, 4.4), Vector3(6, 3, 0.2)))
+	await _pass(0.05)
+	t.check(camera.global_position.z < 4.3 and camera.global_position.z > 3.0, "a wall behind the post counts (%.2f)" % camera.global_position.z)
+	_clear()
+	# the end of a wall is as narrow as a post, but deep
+	_block(AABB(Vector3(-0.12, 0, 4.0), Vector3(0.24, 3, 8)))
+	await _pass(0.05)
+	t.check(camera.global_position.z < 3.9, "the narrow end of a wall counts (%.2f)" % camera.global_position.z)
+	_clear()
+	# a window: its pane has its own layer
+	_block(AABB(Vector3(-3, 0, 4.0), Vector3(6, 3, 0.02)), Site.LAYER_PANES)
+	await _pass(0.05)
+	t.check(camera.global_position.z < 3.9, "a pane counts (%.2f)" % camera.global_position.z)
+	_clear()
+	_block(AABB(Vector3(-3, 2.6, 4.0), Vector3(6, 0.2, 8)))      # the ceiling behind an open door
+	seats._boom.indoors = func(at: Vector3) -> bool: return at.z > 4.0
+	await _pass(0.05)
+	t.check(camera.global_position.z < 3.9, "it does not go into a room by an open door (%.2f)" % camera.global_position.z)
+	seats._boom.indoors = seats._indoors
+	_clear()
+	# a hill behind the car
+	_block(AABB(Vector3(-8, 0, 5.0), Vector3(16, 1.9, 20)))
+	await _pass(0.05)
+	var at := camera.global_position
+	t.check(at.z < 5.0 or at.y > 1.9 + 0.15, "it stays over the ground (%s)" % at)
+	_clear()
+	# another car behind this one
+	_v.list[1].body.put(Transform3D(Basis.IDENTITY, Vector3(0, 0.6, 5.2)))
+	await _pass(0.1)
+	var ball := PhysicsShapeQueryParameters3D.new()
+	ball.shape = SphereShape3D.new()
+	ball.shape.radius = 0.15
+	ball.transform.origin = camera.global_position
+	ball.collision_mask = Chassis.LAYER
+	t.check(camera.global_position.z < whole - 0.5 and _world.get_world_3d().direct_space_state.intersect_shape(ball).is_empty(), "it is not in another car (%s)" % camera.global_position)
+	_v.list[1].body.put(Transform3D(Basis.IDENTITY, Vector3(20, 0.6, 0)))
+	while _v.seat_state().view != "fp":       # the next seat begins with the last view
+		_press(&"camera")
+		await _pass(0.05)
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 0})
+	await _pass(0.2)
+	return true
+
+
 class Fog extends Node:
 	var chokes := true
 

@@ -9,6 +9,9 @@ varying flat float wx_part;
 #include "res://world/texels.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#ifdef LAYER_SHRUB
+#include "res://plants/veil.gdshaderinc"
+#endif
 
 const int KEEP = 524288;
 const int ROOM_PAIRS = 256;          // rooms in a row of `rooms`, two texels for each
@@ -195,6 +198,7 @@ void fragment() {
 #ifdef LAYER_SHRUB
 	float cover = 0.0;
 	if (dug(game_at, 1.2, cover)) discard;
+	if (!IN_SHADOW_PASS && dither(FRAGCOORD.xy) < veil(VERTEX)) discard;
 #endif
 #ifdef CUT
 	if (part < float(KEEP)) {
