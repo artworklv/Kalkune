@@ -86,8 +86,7 @@ func build(pack: Pack) -> void:
 		if keep.has(_textures.size()):
 			keep[_textures.size()] = image
 		_textures.append(ImageTexture.create_from_image(image))
-		if _textures.size() % 24 == 0:
-			await get_tree().process_frame
+		await Pace.rest(get_tree())
 	for m: Dictionary in pack.doc.materials:
 		if m.name in SHARED:
 			shared_images[m.name] = [keep.get(int(m.map.image)) if m.map != null else null, keep.get(int(m.normal.image)) if m.normal != null else null]
@@ -118,8 +117,7 @@ func build(pack: Pack) -> void:
 		if m.alpha != "MASK":      # `casters` below
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
-		if i % 128 == 127:
-			await get_tree().process_frame
+		await Pace.rest(get_tree())
 	define("k16_shadow", Color.WHITE, 1.0)
 	for c: Dictionary in pack.doc.casters:
 		var node := MeshInstance3D.new()
@@ -136,15 +134,17 @@ func build(pack: Pack) -> void:
 		if own.size() > 1:
 			_wardrobe.get_or_add(int(c.house), []).append([node, own[0], own[1]])
 		add_child(node)
+		await Pace.rest(get_tree())
 	for c: Dictionary in pack.doc.collision:
 		_solid(pack, c)
-		if solids.size() % 1024 == 0:
-			await get_tree().process_frame
+		if solids.size() % 64 == 0:
+			await Pace.rest(get_tree())
 	for l: Dictionary in pack.doc.lawn:
 		l.faces = pack.vec3(l.faces)
 		if l.has("colors"):
 			l.colors = pack.colors(l.colors)
 		lawn.append(l)
+		await Pace.rest(get_tree())
 
 func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	var a := []
