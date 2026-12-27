@@ -48,9 +48,20 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   A picture that is made only once must wait for `await Shaders.settle(get_tree())` before it counts.
 - A module with new materials has `func warm_up() -> void`: it shows a grain of each before the eye and removes it after
   `Shaders.settle`. `Shaders.grains(self, camera, materials, instanced)` does this. A mesh and a MultiMesh are two programs.
-- Each new shader costs 5 to 8 programs at the first visit: use a uniform in place of a new shader when the render modes are the same.
+- Each new shader costs about 4 programs at the first visit: use a uniform in place of a new shader when the render modes are the same.
+- `web/src/passes.js` makes one program of the variants that the engine has for each light pass, for the shadow and for a MultiMesh.
+  It edits the text of the shader of Godot 4.7; when a place in the text is missing (another engine version) the variant stays alone.
+- `programs.bin` in the web build has the texts of the programs that the first picture needs. The driver makes them while the world is
+  built. It is a head start and no more: a program that is not in it, or has another text, compiles as before, and nothing waits for
+  a text that no draw call uses. `tools/programs.mjs` makes it (it opens the build with `?collect`, SwiftShader is enough), and
+  `tools/build.sh` calls it on GitHub from the same build, or stops. On a computer of a developer: `tools/build.sh --programs <profile>`.
+  With `?debug` the log has a line `programs:`: how many are in the file, how many of them no draw call used, how many it does not have.
+- A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
+- `?plainshaders` in the address = the page without `shaders.js` and `glState.js`, to look for the cause of a fault in a browser.
 - Visual layer 1 << 16 (`Site.SEEN_OUTSIDE`): lamps with a shadow leave it out; such a shader has `#define NO_REAL_LAMPS`.
-- `tools/speed.mjs` measures the frame time in the same places here and in the old game.
+- `tools/speed.mjs` measures the frame time in the same places here and in the old game, `tools/visits.mjs` the first and the return
+  visit. Both give no number and fail when the world is not in the picture (`tools/picture.mjs`: refused draw calls, draw calls and
+  triangles, the stored pictures of `tools/pictures.json`).
 
 ## Rules of the light
 
