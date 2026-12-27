@@ -10,7 +10,9 @@ signal grade(gray: float, flash: float)              ## the picture of the death
 
 const RAGDOLLS := 8                 ## at most so many bodies move at the same time
 const FRESH := 0.5                  ## s: a hit or a blast this long before a death pushes the body
-const CARS := {200: "boom", 201: "car", 202: "water"}      ## kill.w of the server
+const DROWNED := 202                ## kill.w of the server
+const NOBODY: Dictionary[int, String] = {200: "car.blast", 201: "car.name"}      ## the name of what killed without a player, beside the zombies
+const FALL := 0.5                   ## s from the death to the sound of the body on the ground
 
 var list: Dictionary[int, RemotePlayer] = {}
 var bodies := Bodies.new()
@@ -387,6 +389,11 @@ func _on_event(ev: Dictionary) -> void:
 			_on_kill(int(ev.by), int(ev.id), int(ev.w))
 		"hurt":
 			_on_hurt(int(ev.by), float(ev.dmg))
+		"rebuild":
+			var hud := _world.module(&"hud")
+			if int(ev.get("h", 0)) == 0 and hud:
+				hud.feed([name_of(int(ev.get("by", 0))), &"reload", &"house"])
+				hud.note([&"reload", &"house"])
 		"knock":
 			_world.player.velocity += Vector3(ev.v[0], ev.v[1], ev.v[2])
 		"cboom":
@@ -466,11 +473,13 @@ func _on_kill(by: int, id: int, w: int) -> void:
 	var audio := _world.module(&"audio")
 	_feed(by, id, w)
 	killed.emit(by, id, w)
+	if audio and by == _net.my_id and id != by:
+		audio.play("ui_kill")
 	if id == _net.my_id:
 		if audio:
-			audio.play("choke" if w == 202 else "death")
-			if w != 202:
-				audio.play("body_fall", null, 1.0)
+			audio.play("choke" if w == DROWNED else "death")
+			if w != DROWNED:
+				audio.play("body_fall", null, 1.0, FALL)
 		_start_flight(by, w)
 		_net.alive = false
 		_world.player.active = false
@@ -487,9 +496,9 @@ func _on_kill(by: int, id: int, w: int) -> void:
 	p.tag.visible = false
 	p.title.visible = false
 	if audio:
-		audio.play("bubbles" if w == 202 else "death", p.position + Vector3.UP)
-		if w != 202 and p.seat.is_empty():
-			audio.play("body_fall", p.position)
+		audio.play("bubbles" if w == DROWNED else "death", p.position + Vector3.UP)
+		if w != DROWNED and p.seat.is_empty():
+			audio.play("body_fall", p.position, 1.0, FALL)
 	# in a car: the body stays in the seat until the server frees it
 	if p.actor and p.seat.is_empty():
 		_fall(p.actor, p.last_hit)
@@ -497,13 +506,12 @@ func _on_kill(by: int, id: int, w: int) -> void:
 
 func _feed(by: int, id: int, w: int) -> void:
 	var hud := _world.module(&"hud")
-	if hud == null or not hud.has_method("feed"):
+	if hud == null:
 		return
-	var cause: Dictionary = {"gun": w} if w < Guns.list.size() else {"icon": CARS.get(w, "skull")}
-	var alone := by == id or w == 202
+	var cause: Dictionary = hud.cause(w)
 	var parts := []
-	if not alone and by:
-		parts.append(name_of(by))
+	if by != id and w != DROWNED:
+		parts.append(name_of(by) if by else {"text": I18n.text(NOBODY[w])} if NOBODY.has(w) else cause)
 	parts.append(cause if by else {"icon": "skull"})
 	parts.append(name_of(id))
 	hud.feed(parts)
@@ -539,8 +547,16 @@ func _on_hurt(by: int, damage: float) -> void:
 		player.punch.y += k
 	hurt.emit(by, damage, way)
 	var audio := _world.module(&"audio")
-	if audio and not player.under:
-		audio.play("hurt")
+	if audio == null:
+		return
+	if by == _net.my_id and player.under:      # he drowns
+		audio.play("choke")
+		return
+	var weapons := _world.module(&"weapons")      # its armor is still the one before this hit: `inv` comes later
+	audio.impact("armor" if weapons and weapons.armor > 0 else "flesh", null)
+	if by == 0:
+		audio.play("z_claw")
+	audio.play("hurt")
 
 
 # ---------------------------------------------------------------- the own death

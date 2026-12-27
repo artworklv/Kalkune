@@ -1341,7 +1341,7 @@ func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 	flash(kind, at - way * 0.25, 1.0, [at + way * 0.7])
 	sound(&"blast", ["rocket" if kind == "heat" else "c4", at, mine])
 	if hole > 0.0 or ground in Soil.HARD:
-		sound(&"play", ["wall_debris", at])
+		sound(&"play", ["wall_debris", at, 1.0, 0.3])
 	var radius: float = rockets.rule.radius if kind == "heat" else Arsenal.guns[Arsenal.C4].range
 	for title: StringName in [&"plants", &"vehicles", &"zombies"]:
 		var module := world.module(title)
@@ -1519,8 +1519,9 @@ func _on_event(ev: Dictionary) -> void:
 				if int(ev.by) == my_id():
 					note([{"icon": "c4", "cls": "ban"}, {"icon": "check"}])
 				elif c.own and int(ev.by):
-					note([{"icon": "c4", "cls": "ban"}])
-				sound(&"play", ["weapon_switch", c.node.global_position])
+					var players := world.module(&"players")
+					note([players.name_of(int(ev.by)) if players else "", {"icon": "c4", "cls": "ban"}])
+				sound(&"play", ["weapon_switch", null if int(ev.by) == my_id() else c.node.global_position])
 			charges.remove(int(ev.id))
 		"rebuild":
 			charges.clear()
