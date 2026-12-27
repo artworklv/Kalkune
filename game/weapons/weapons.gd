@@ -379,6 +379,8 @@ func fire_mode(w := -1) -> String:
 
 ## For the checks in a browser (net/debug.gd).
 func stats() -> Dictionary:
+	if charges == null:            # a check can ask before the setup
+		return {}
 	var fx := world.module(&"fx")
 	return {"gun": gun_state(), "hp": hp, "charges": charges.all.size(), "marks": fx.marks.count if fx else 0}
 
