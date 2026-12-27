@@ -57,6 +57,8 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   `tools/build.sh` calls it on GitHub from the same build, or stops. On a computer of a developer: `tools/build.sh --programs <profile>`.
   With `?debug` the log has a line `programs:`: how many are in the file, how many of them no draw call used, how many it does not have.
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
+- A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
+  use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
 - `?plainshaders` in the address = the page without `shaders.js` and `glState.js`, to look for the cause of a fault in a browser.
 - Visual layer 1 << 16 (`Site.SEEN_OUTSIDE`): lamps with a shadow leave it out; such a shader has `#define NO_REAL_LAMPS`.
 - `tools/speed.mjs` measures the frame time in the same places here and in the old game, `tools/visits.mjs` the first and the return

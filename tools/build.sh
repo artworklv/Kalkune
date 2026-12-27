@@ -9,6 +9,7 @@ godot --headless --path game --export-release Web ../build/web/index.html
 test -s build/web/index.pck
 mkdir build/web/models
 tar -C models --exclude=data.tar.gz -cf - . | tar -C build/web/models -xf -
+tools/sounds.mjs build/web/models/sfx
 # The texts of the shaders for a short first visit, from this same build and never from another one: the directory is new. The build
 # of the live page fails without them. On a computer of a developer it needs a browser, so only with `--programs <profile>`.
 if [[ "${1:-}" == --programs ]]; then

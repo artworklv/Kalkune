@@ -1,23 +1,35 @@
+// A plain script in the head, before the engine begins: a module would come after its first downloads.
 // The page side of game/core/files.gd: `kalkune.load(url, how, done)` with done(bytes | null, error); `progress()` = the
 // part 0..1 of all bytes asked for that is here; `task(file, message, done)`: a worker file with a state of its own (one
 // worker for each file), `message` = JSON; it answers { id, bytes, error }. `page(lang, title, lost, reload)`: the texts of the
 // page itself; `lost` and `reload` stand there when the graphics card restarted, because the engine cannot draw then.
 // Of game/territory/files.gd: `kalkune.tile(name, done)` gives a number for `kalkune.drop(number)`.
 // The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
+import { createGet, patient } from './again.js';
+import { createEarly, steady } from './crew.js';
 import { pageLink } from './link.js';
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
 import { pack, recall } from './shaderStore.js';
+import { createSounds } from './sounds.js';
 
 const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2, SOUND_HZ = 44100;
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
 // ?tiles=<address> takes the streamed files of another host
 const host = new URLSearchParams(location.search).get('tiles') ?? undefined;
-let last = 0, home = null, decoder = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload' };
+let last = 0, home = null, decoder = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload', failed: 'Loading failed: {why}. Reload the page (F5).' };
+
+const get = createGet({ fetch: window.fetch.bind(window) }), soundOf = createSounds({ dir: new URL('models/sfx', document.baseURI).href, get });
+const make = (file) => steady(new URL(file, document.baseURI), (url) => new Worker(url, { type: 'module' }), { lost: (url) => stop(words.failed.replace('{why}', url.pathname.split('/').pop())) });
+let started = false;      // the game runs: a file that comes late is no fault, the workers ask until it is here
+
+// the engine loads itself with these
+window.fetch = patient(window.fetch.bind(window));
 
 function worker(file = 'unpackWorker.js') {
-  const w = new Worker(new URL(file, document.baseURI), { type: 'module' });
-  w.onmessage = ({ data: { id, bytes, error, url, got, total } }) => {
+  const w = make(file);
+  w.onmessage = ({ data: { id, bytes, error, url, got, total, here } }) => {
+    if (here) { early.go(); return; }
     if (url) { sizes.set(url, [Math.min(got, total), total]); return; }
     const done = waiting.get(id);
     if (!waiting.delete(id)) return;
@@ -26,20 +38,43 @@ function worker(file = 'unpackWorker.js') {
   return w;
 }
 
+// `key` = 'how url' for a file, 'tile name' for a pack of the territory
+const early = createEarly((key, done) => {
+  const at = key.indexOf(' '), how = key.slice(0, at), what = key.slice(at + 1);
+  if (how === 'tile') askTile(what, done); else ask(what, how, done);
+});
+function ask(url, how, done) {
+  if (workers.length < WORKERS) workers.push(worker());
+  waiting.set(++last, done);
+  workers[last % workers.length].postMessage({ id: last, url: new URL(url, document.baseURI).href, how, patient: started });
+}
+function askTile(name, done) {
+  if (tiles.length < TILE_WORKERS) tiles.push(worker('tileWorker.js'));
+  waiting.set(++last, done);
+  tiles[last % tiles.length].postMessage({ id: last, name, models: new URL('models', document.baseURI).href, host });
+}
+
 // before the listener of the engine, which only has an English alert()
 window.addEventListener('webglcontextlost', (e) => {
   if (e.target.id !== 'canvas') return;
   e.preventDefault();
   e.stopImmediatePropagation();
+  stop(words.lost);
+}, true);
+
+/** Nothing goes on without a reload. */
+function stop(text) {
+  if (document.getElementById('stop')) return;
   document.exitPointerLock?.();
   const box = document.body.appendChild(document.createElement('div')), button = document.createElement('button');
-  box.style.cssText = 'position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;background:#17110d;color:#ecd9ae;font:600 28px sans-serif';
+  box.id = 'stop';
+  box.style.cssText = 'position:fixed;z-index:9;text-align:center;padding:24px;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;background:#17110d;color:#ecd9ae;font:600 28px sans-serif';
   button.style.cssText = 'padding:10px 28px;font:inherit;color:#17110d;background:#d9b45f;border:0;cursor:pointer';
   button.textContent = words.reload;
   button.onclick = () => location.reload();
-  box.append(words.lost, button);
+  box.append(text, button);
   button.focus();
-}, true);
+}
 
 // The browser refuses the pointer for a second after Esc and in a page without the focus. The menu sees that and stays, so
 // the refusal is no error.
@@ -55,7 +90,7 @@ const programs = plain ? null : install(WebGL2RenderingContext.prototype, collec
 
 window.kalkune = {
   // of game/net/link.gd: the worker starts now, a page that stands still later cannot start one
-  link: pageLink(new Worker(new URL('linkWorker.js', document.baseURI), { type: 'module' })),
+  link: pageLink(make('linkWorker.js')),
   /** The programs of the graphics card that a picture waits for. */
   shaders: () => programs?.waiting() ?? 0,
   /** With ?collect: the file programs.bin as base64. */
@@ -67,15 +102,19 @@ window.kalkune = {
   },
   load(url, how, done) {
     if (how === 'site') {
-      home ??= worker('unpackWorker.js');
+      home ??= worker();
       waiting.set(++last, done);
       home.postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
       return;
     }
-    if (workers.length < WORKERS) workers.push(worker('unpackWorker.js'));
-    waiting.set(++last, done);
-    workers[last % workers.length].postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
+    if (!early.take(`${how} ${url}`, done)) ask(url, how, done);
   },
+  /** JSON of ['how url' or 'tile name', …]: the files of the start, in the order in which the game needs them. */
+  begin(list) { early.begin(JSON.parse(list)); },
+  /** The first picture is there. */
+  started() { started = true; },
+  /** A file that the game cannot start without did not come. */
+  stop,
   task(file, message, done) {
     if (!own.has(file)) own.set(file, worker(file));
     waiting.set(++last, done);
@@ -83,7 +122,7 @@ window.kalkune = {
   },
   // a sound file as 16-bit samples with SOUND_HZ in a second: Godot mixes these without a decoder
   sound(url, done) {
-    fetch(new URL(url, document.baseURI)).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); })
+    soundOf(url.split('/').pop())
       .then((file) => (decoder ??= new OfflineAudioContext(1, 1, SOUND_HZ)).decodeAudioData(file))
       .then((sound) => {
         const from = sound.getChannelData(0), to = new Int16Array(from.length);
@@ -91,10 +130,10 @@ window.kalkune = {
         done(to.buffer, '');
       }).catch((e) => done(null, String(e?.message ?? e)));
   },
-  page(lang, title, lost, reload) {
+  page(lang, title, lost, reload, failed) {
     document.documentElement.lang = lang;
     document.title = title;
-    words = { lost, reload };
+    words = { lost, reload, failed };
   },
   progress() {
     let got = 0, total = 0;
@@ -102,9 +141,8 @@ window.kalkune = {
     return total ? got / total : 0;
   },
   tile(name, done) {
-    if (tiles.length < TILE_WORKERS) tiles.push(worker('tileWorker.js'));
-    waiting.set(++last, done);
-    tiles[last % tiles.length].postMessage({ id: last, name, models: new URL('models', document.baseURI).href, host });
+    if (early.take(`tile ${name}`, done)) return 0;
+    askTile(name, done);
     return last;
   },
   /** A part of a pack: the game copies only what it needs now, 37 MB in one frame stop the picture. */

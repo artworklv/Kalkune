@@ -78,4 +78,6 @@ func fetch(name: String) -> Pack:
 	_early.erase(name)
 	if got[1]:
 		push_warning("territory: %s: %s" % [name, got[1]])
+		if not Files.started:
+			Files.stop(name)
 	return got[0]

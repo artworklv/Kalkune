@@ -4,6 +4,11 @@ extends Node3D
 const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", &"fx", &"territory", &"plants", &"destruction", &"glass",
 	&"players", &"weapons", &"vehicles", &"garages", &"zombies", &"folk", &"people", &"ambush", &"hud", &"map", &"menu"]
 
+## The files of the start in the order in which the modules take them (Files.prepare).
+const EARLY: Array[String] = ["raw models/drive-wear.webp", "flat models/lights.glb", "raw models/town_meta.json", "raw models/detail.json", "tile parts", "tile far", "tile site",
+	"flat models/trees.glb", "raw models/anims_meta.json", "body models/chars_m.glb", "body models/chars_f.glb", "flat models/weapons.glb", "flat models/attachments.glb",
+	"flat models/arsenal.glb", "flat models/c4.glb", "raw models/weapon_anims.json", "flat models/car.glb"]
+
 @onready var player: Player = $Player
 @onready var hint: Label = $Hud/Hint
 
@@ -68,6 +73,7 @@ func _ready() -> void:
 			var from := Time.get_ticks_msec()
 			await node.setup(world)
 			print("%s: %d ms" % [MODULES[i], Time.get_ticks_msec() - from])
+	Files.start()
 	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
@@ -106,6 +112,7 @@ func _download() -> void:
 	_downloading = true
 	for how: String in [Files.NOISE, Files.LAMPS, Files.CURTAINS, Files.PLANTS]:      # the workers begin while the site is built
 		Files.begin.call_deferred("models", how)
+	Files.prepare(EARLY)
 	_file = await Files.fetch("models", Files.SITE)
 	_downloading = false
 	_downloaded.emit()

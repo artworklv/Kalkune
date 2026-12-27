@@ -52,13 +52,14 @@ class Work {
     this.step = NOTED; this.program = null; this.parts = null; this.owners = new Set();
     this.fixed = new Map();      // values that are the same for all owners: the units of the textures
     this.binds = new Map();      // name of a block -> its place
+    this.last = null;            // the state whose values it has
     this.now = new Map();        // name -> the value that the driver has
   }
 }
 
 /** The place of a uniform in a program of the engine. */
 class Place {
-  constructor(state, name) { this.state = state; this.name = name; this.set = null; this.v = null; this.fresh = false; this.real = undefined; }
+  constructor(state, name) { this.state = state; this.name = name; this.set = null; this.v = null; this.fresh = false; this.real = undefined; this.sampler = undefined; }
 }
 
 /**
@@ -247,19 +248,29 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     }
     if (w.shared) {
       bind(c, w.program);
-      for (const place of s.used) {
-        const has = w.now.get(place.name);
+      // the same program of the engine as at the last draw call: only what changed since then
+      const list = w.last === s ? s.changed : s.used;
+      for (let i = 0; i < list.length; i++) {
+        const place = list[i], has = w.now.get(place.name);
         if (has === place && !place.fresh) continue;
         w.now.set(place.name, place);
-        if (has && has !== place && !place.fresh && !has.fresh && same(has, place)) continue;
+        const known = has && has !== place && !has.fresh && same(has, place);
         place.fresh = false;
+        if (known) continue;
         const real = place.real === undefined ? (place.real = placeOf(c, w, place.name)) : place.real;
         if (real) gl[place.set].call(c, real, ...place.v);
       }
+      s.changed.length = 0;
+      w.last = s;
     }
     return true;
   }
-  const same = (a, b) => a.set === b.set && a.v.length === b.v.length && a.v.every((x, i) => typeof x !== 'object' && x === b.v[i]);
+  const same = (a, b) => a.set === b.set && a.v.length === b.v.length && a.v.every((x, i) => (typeof x === 'object' ? equal(x, b.v[i]) : x === b.v[i]));
+  function equal(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
 
   P.createShader = function (type) {
     if (early) begin(this);
@@ -274,7 +285,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   };
   P.attachShader = function (p, shader) {
     let s = states.get(p);
-    if (!s) states.set(p, s = { vertex: '', fragment: '', places: new Map(), used: [], list: null, blocks: null, feedback: false, work: null });
+    if (!s) states.set(p, s = { vertex: '', fragment: '', places: new Map(), used: [], changed: [], list: null, blocks: null, feedback: false, work: null });
     const { type, text } = texts.get(shader);
     if (type === this.VERTEX_SHADER) s.vertex = text;
     else s.fragment = LIGHTLESS.test(text) ? text.replace(SWITCH, 'm_ONLY_DEPTH=true') : text;
@@ -308,7 +319,8 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     let place = s.places.get(name);
     if (!place) s.places.set(name, place = new Place(s, name));
     if (!place.set) s.used.push(place);
-    place.set = set; place.v = v; place.fresh = true;
+    place.set = set; place.v = v;
+    if (!place.fresh) { place.fresh = true; s.changed.push(place); }
     return place;
   }
 
@@ -360,6 +372,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (s?.work) {
       const w = s.work;
       w.owners.delete(p);
+      if (w.last === s) w.last = null;
       if (w.shared) {
         if (!w.owners.size) wanted.delete(w);
         for (const [name, place] of w.now) if (place.state === s) w.now.delete(name);
@@ -378,39 +391,65 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (s && (s.work.shared || s.work.step !== READY)) return;      // at the draw call
     bind(this, p);
   };
+  // 30 000 of these calls are in a frame: no new array and no call of the driver for a value that is there already
+  const isSampler = (place, w) => {
+    const type = w.types ??= new Map(w.list.map((u) => [u.name.replace('[0]', ''), u.type]));
+    return !!type.get(place.name.replace(/\[\d+\]$/, ''))?.includes('sampler');
+  };
+  function unit(c, w, name, k, at) {
+    // the shadows of the sun and of a lamp have one unit in the engine: here the cube has the next one (glState.js)
+    if (name === 'omni_shadow_texture') at = (units ||= gl.getParameter.call(c, MAX_UNITS)) - 4;
+    const was = w.fixed.get(name)?.[1];
+    if (was === at || (ArrayBuffer.isView(at) && was?.join() === at.join())) return;
+    w.fixed.set(name, [k, at]);
+    if (w.step !== READY) return;
+    const before = bound;
+    bind(c, w.program);
+    gl[k].call(c, placeOf(c, w, name), at);
+    bind(c, before);
+  }
+  function changed(place, k) {
+    const s = place.state;
+    if (!place.set) s.used.push(place);
+    place.set = k;
+    if (!place.fresh) { place.fresh = true; s.changed.push(place); }
+  }
   for (const k of Object.keys(gl)) {
-    if (!/^uniform(Matrix)?\d/.test(k)) continue;
-    P[k] = function (place, ...v) {
-      if (!(place instanceof Place)) return gl[k].call(this, place, ...v);
-      const { state: s, name } = place, w = s.work;
-      if (!w.shared && w.step === READY) return place.real && gl[k].call(this, place.real, ...v);
-      // the memory of the engine changes later: a copy, into the same array when it has the size
-      const heap = v.findIndex((x) => ArrayBuffer.isView(x));
-      if (heap >= 0) {
-        const from = v[heap + 1] ?? 0, n = v[heap + 2] || v[heap].length - from, old = place.v?.[heap];
-        const copy = old?.length === n ? old : new v[heap].constructor(n);
-        for (let i = 0; i < n; i++) copy[i] = v[heap][from + i];
-        v.splice(heap, 3, copy);
-      }
-      if (w.shared) {
-        const type = w.types ??= new Map(w.list.map((u) => [u.name.replace('[0]', ''), u.type]));
-        if (type.get(name.replace(/\[\d+\]$/, ''))?.includes('sampler')) {
-          // the shadows of the sun and of a lamp have one unit in the engine: here the cube has the next one (glState.js)
-          if (name === 'omni_shadow_texture') v = [(units ||= gl.getParameter.call(this, MAX_UNITS)) - 4];
-          if (w.fixed.get(name)?.every((x, i) => x === [k, ...v][i])) return;
-          w.fixed.set(name, [k, ...v]);
-          if (w.step === READY) {
-            const before = bound;
-            bind(this, w.program);
-            gl[k].call(this, placeOf(this, w, name), ...v);
-            bind(this, before);
-          }
-          return;
+    const [, matrix, size, kind] = /^uniform(Matrix)?(\d)(?:x\d)?(f|i|ui)v?$/.exec(k) ?? [];
+    if (!size) continue;
+    if (k.endsWith('v')) {
+      // (place, [transpose,] memory, from, n): the memory of the engine changes later, so the values are copied
+      P[k] = function (place, ...v) {
+        if (!(place instanceof Place)) return gl[k].call(this, place, ...v);
+        const w = place.state.work;
+        if (!w.shared && w.step === READY) return place.real && gl[k].call(this, place.real, ...v);
+        const at = matrix ? 1 : 0, heap = v[at], from = v[at + 1] ?? 0, n = v[at + 2] || heap.length - from;
+        if (w.shared && (place.sampler ??= isSampler(place, w))) { unit(this, w, place.name, k, heap.slice(from, from + n)); return; }
+        let copy = place.set === k ? place.v[at] : null, i = 0;
+        if (copy?.length === n) {
+          while (i < n && copy[i] === heap[from + i]) i++;
+          if (i === n && (!matrix || place.v[0] === v[0])) return;
+        } else {
+          copy = new heap.constructor(n);
+          place.v = matrix ? [v[0], copy] : [copy];
         }
-      }
-      if (!place.set) s.used.push(place);
-      place.set = k; place.v = v; place.fresh = true;
-    };
+        if (matrix) place.v[0] = v[0];
+        for (; i < n; i++) copy[i] = heap[from + i];
+        changed(place, k);
+      };
+    } else {
+      const n = +size;
+      P[k] = function (place, a, b, c, d) {
+        if (!(place instanceof Place)) return gl[k].call(this, place, a, b, c, d);
+        const w = place.state.work;
+        if (!w.shared && w.step === READY) return place.real && gl[k].call(this, place.real, a, b, c, d);
+        if (w.shared && (place.sampler ??= isSampler(place, w))) { unit(this, w, place.name, k, a); return; }
+        const v = place.v;
+        if (place.set === k && v[0] === a && (n < 2 || v[1] === b) && (n < 3 || v[2] === c) && (n < 4 || v[3] === d)) return;
+        if (place.set === k) { v[0] = a; if (n > 1) v[1] = b; if (n > 2) v[2] = c; if (n > 3) v[3] = d; } else place.v = [a, b, c, d].slice(0, n);
+        changed(place, k);
+      };
+    }
   }
   for (const k of ['drawArraysInstanced', 'drawElementsInstanced']) P[k] = function (...a) { if (mayDraw(this)) gl[k].apply(this, a); };
   for (const k of ['drawArrays', 'drawElements', 'drawRangeElements']) {
