@@ -121,3 +121,11 @@ func test_crouch_and_prone_change_the_height() -> bool:
 	_player.toggle_prone()
 	t.check(not _player.prone, "stands again")
 	return true
+
+
+func test_the_quarter_has_the_pictures_of_its_walls_and_roofs() -> bool:
+	await _start()
+	for title: String in ["k16_kv_sheet_grey", "k16_kv_slate", "k16_kv_plaster_white", "k16_kv_brick_red", "k16_kv_brick_white", "k16_kv_felt", "k16_kv_concrete"]:
+		var picture: Texture2D = _site.material(title, Site.QUARTER).get_shader_parameter("albedo_map")
+		t.check(picture != null and picture.get_width() > 16, "%s has the picture of the material that it shares" % title)
+	return true
