@@ -68,6 +68,11 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   visit. Both give no number and fail when the world is not in the picture (`tools/picture.mjs`: refused draw calls, draw calls and
   triangles, the stored pictures of `tools/pictures.json`).
 
+- Leaves near the eye fade by a dither, and the crowns before the vehicle that the camera looks at from outside open:
+  `plants/veil.gdshaderinc`. A new shader of leaves calls `veil(place in the view)` in the pictures and never in a shadow map.
+- The camera behind a vehicle goes along `CameraBoom` (`game/vehicles/boom.gd`): walls, doors, panes, the ground and vehicles stop it;
+  posts, wires, rails, trunks and the things of the streets do not.
+
 ## Rules of the light
 
 - Compatibility adds a light with a shadow after the conversion to sRGB. `world/light.gdshaderinc` corrects this, but the shader
