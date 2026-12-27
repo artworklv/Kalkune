@@ -133,6 +133,11 @@ void vertex() {
 	// the board behind a window goes when the interior is there
 	if (more.w == -2.0 && texelFetch(rooms, room_texel(part) + ivec2(1, 0), 0).a < 0.0) VERTEX = vec3(0.0);
 #endif
+#ifdef LAYER_DECAL
+	// a decal lies in the plane of the road: drawn a little nearer to the camera, at the same place of the picture, it does not flicker
+	float away = distance(game_at, CAMERA_POSITION_WORLD);
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(mix(game_at, CAMERA_POSITION_WORLD, min(0.004 + 0.01 / max(away, 0.1), 0.05)), 1.0);
+#endif
 }
 
 void fragment() {
