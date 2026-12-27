@@ -37,6 +37,7 @@ func _init(models: GunModels) -> void:
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_camera.near = 0.01
 	_camera.far = 10.0
+	_camera.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF      # a SubViewport turns it on again
 	_stage.add_child(_camera)
 	add_child(_stage)
 

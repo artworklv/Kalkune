@@ -7,6 +7,7 @@ import { borderOf, onBorder } from './border.js';
 import { cityOwns, fenceInRiver, hidesCity, nearCity, onBridge, withoutCity } from './citySide.js';
 import { trisOf } from './cuts.js';
 import { layerOf, numberOf } from './materials.js';
+import { openHedges } from './hedges.js';
 import { packHouses } from './houses.js';
 import { readTile } from './readTile.js';
 import { scraps } from './roadEdge.js';
@@ -373,7 +374,11 @@ export async function buildTile(msg, get) {
   // what falls: the walls of the generator for it go, each thing gets its own
   const lists = [[extras.inst, null], [detail?.inst, detail?.brk]];
   const things = thingsOf(lists), own = ownWalls(lists);
-  for (const m of meshes) if (m.name.startsWith('col__st_')) dropTriangles(m, (t) => own(m.pos, m.idx[t], m.idx[t + 1], m.idx[t + 2]));
+  for (const m of meshes) {
+    if (!m.name.startsWith('col__st_')) continue;
+    dropTriangles(m, (t) => own(m.pos, m.idx[t], m.idx[t + 1], m.idx[t + 2]));
+    if (m.material === 'k16_dt_st_metal') openHedges(m, extras.trees ?? []);
+  }
   const pack = createPack(), ground = solids(pack, meshes, tile);
   // The other bank of the Daugava belongs to the city: the meshes there stay solid, but are not drawn. The parts go, and so
   // does the wood outside the fence that would stand in the view.
