@@ -462,11 +462,11 @@ func _shine(s: Spot, delta: float) -> void:
 		s.hidden = s.horizon > s.at.y + 1.0
 	s.power = minf(3.0, s.power * exp(-delta / 0.3))
 	var d := s.at.distance_to(_eye)
-	var k := minf(1.0, s.power) * _night * (1.0 + 0.6 * _cover) * (1.0 - smoothstep(0.75 * _glow_sight, _glow_sight, d))
+	var k := minf(1.0, s.power) * _night * (1.0 + 0.6 * _cover) * (1.0 - smoothstep(0.5 * _glow_sight, _glow_sight, d))
 	if k > 0.01 and d >= LIVE:
 		# over the roofs and the hills that hide the place
 		var at := Vector3(s.at.x, maxf(s.at.y + 30.0 + 20.0 * _cover, minf(s.horizon, _eye.y + 0.6 * d)), s.at.z)
-		sparks.draw(at, at, BattleSparks.GLOW, lerpf(100.0, 200.0, minf(1.0, s.power)), 0.0, BattleSparks.ORANGE * (0.5 * k))
+		sparks.draw(at, at, BattleSparks.GLOW, lerpf(160.0, 300.0, minf(1.0, s.power)), 0.0, BattleSparks.ORANGE * (0.5 * k))
 
 
 func _turn(f: Fight) -> void:
@@ -641,8 +641,8 @@ func _smoke(f: Fight, age: float, delta: float) -> void:
 	for i in some if low < 1.0 else 0:
 		var gone := lerpf(low, 1.0, float(i) / some)
 		var at := foot + v * life * gone
-		fx.particles({"n": 1, "p": _eye + (at - _eye) * k, "v": v * k, "jitter": 1.5 * k, "tile": fx.SMOKE_BOOK, "color": 0x4a4744, "alpha": 0.55 * (1.0 - smoothstep(0.6 * _glow_sight, _glow_sight, at.distance_to(_eye))),
-			"size": [(4.0 + 12.0 * gone) * k, 18.0 * k], "life": life * (1.0 - gone) + 1.0, "drag": 0.0})
+		at += Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+		fx.smoke(_eye + (at - _eye) * k, v * k, life * (1.0 - gone) + 1.0, (4.0 + 12.0 * gone) * k, 18.0 * k, Color(0.035, 0.033, 0.031), 0.6 * (1.0 - smoothstep(0.4 * _glow_sight, 1.1 * _glow_sight, foot.distance_to(_eye))))
 
 
 # ---------------------------------------------------------------- for the tests

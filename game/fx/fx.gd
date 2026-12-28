@@ -207,6 +207,12 @@ func _cloud(set_: FxParticles, p: Vector3, v: Vector3, life: float, s0: float, s
 		Vector3(drag, -lift / 9.81, 0.0), Color(turn, from, -1.0 if randf() < 0.5 else 1.0, alpha))
 
 
+## One cloud of smoke that the fog of the world does not hide: a column that is seen from far away. `color` is linear, the light of the day comes to it.
+func smoke(p: Vector3, v: Vector3, life: float, from: float, to: float, color: Color, alpha: float) -> void:
+	if marks:
+		_cloud(_smoke, p, v, life, from, to, color, color, alpha, 0.0, 0.0, 1)
+
+
 ## The height of the floor under `p`, −INF = none.
 func floor_under(p: Vector3, most := 6.0) -> float:
 	var hit := world.ray(p, p + Vector3.DOWN * most, Site.LAYER_WORLD)
