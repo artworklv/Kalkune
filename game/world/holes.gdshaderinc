@@ -152,6 +152,7 @@ bool holed(vec3 at, vec3 normal, vec2 cell, bool fallen, inout float soot, inout
 		if (crater_on < 0.5 && !hole_on) return false;
 		p = hole_place(at);
 		if (crater_on > 0.5 && at.y < crater_at(at.xz).a + 0.45 && !hole_in(p.xz, 0.03) && dug(at, 0.45, cover)) return true;
+		if (normal.y < 0.5) cover = 0.0;      // thrown soil lies: the side of a curb or a porch keeps its colour
 		if (!hole_on) return false;
 		vec2 field = hole_distance(p);
 		// a broken-off balcony goes up to the facade (4 cm of margin for the filtered edges of its box); the facade stays

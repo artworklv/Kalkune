@@ -139,7 +139,7 @@ func _process(_delta: float) -> void:
 func _aim() -> void:
 	var from := player.camera.global_position
 	var to := from - player.camera.global_basis.z * Player.REACH
-	var hit := world.ray(from, to)
+	var hit := world.touch(from, to)
 	_aimed = hit.door if hit else -1
 	_other = {}
 	var nearest := from.distance_to(hit.position) if hit else Player.REACH

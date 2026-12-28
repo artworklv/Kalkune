@@ -39,6 +39,7 @@ func setup(world: World) -> void:
 	_dress_pond()
 	await get_tree().process_frame
 	_furnish(pack)
+	world.built.connect(_listen, CONNECT_ONE_SHOT)
 	if world.player:
 		world.player.collision_mask |= Trees.LAYER_TRUNKS
 	var environment := world.module(&"environment")
@@ -53,6 +54,21 @@ func setup(world: World) -> void:
 	var territory := world.module(&"territory")      # it started before: the tiles that are there already
 	if territory and territory.has_method("plants_ready"):
 		territory.plants_ready()
+
+
+## `destruction` starts after this module.
+func _listen() -> void:
+	var destruction := _world.module(&"destruction")
+	if destruction == null:
+		return
+	destruction.hole_made.connect(func(_house: int, at: Vector3, radius: float) -> void: _look_at_pieces(at, radius + 1.5))
+	destruction.crater_made.connect(func(_at: Vector3, _radius: float, _bowl: float, _kind: int) -> void:
+		trees.ground_changed()
+		grass.ground_changed())
+	destruction.restored.connect(func(_house: int) -> void:
+		_look_at_pieces(Vector3.ZERO, INF)
+		trees.ground_changed()
+		grass.ground_changed())
 
 
 func _on_event(ev: Dictionary) -> void:
@@ -147,10 +163,6 @@ func _furnish(pack: Pack) -> void:
 				body.add_child(node)
 				add_child(body)
 				_pieces.append(body)
-	var destruction := _world.module(&"destruction")
-	if destruction:
-		destruction.hole_made.connect(func(_house: int, at: Vector3, radius: float) -> void: _look_at_pieces(at, radius + 1.5))
-		destruction.restored.connect(func(_house: int) -> void: _look_at_pieces(Vector3.ZERO, INF))
 
 
 ## A hole takes the furniture that stands in it, a mended house has it again.
