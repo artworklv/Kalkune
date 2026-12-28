@@ -485,6 +485,7 @@ func _build_fixtures() -> void:
 					owner.parts.append(p)
 				var instance := MultiMeshInstance3D.new()
 				instance.multimesh = mm
+				instance.set_meta(&"part", "%d|%s" % [key.x, key])      # core/occlusion.gd
 				instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var mat_key := "%s|%s|%s" % [model, part, ""]
 				if not materials.has(mat_key):

@@ -16,6 +16,7 @@
 //
 // Several programs of the engine can share one of the driver (passes.js). Each keeps its own values of the uniforms.
 import { UNITS } from './glState.js';
+import { createOcclusion } from './occlusion.js';
 import { bodyOf, join, passOf } from './passes.js';
 
 const COMPLETED = 0x91B1, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
@@ -85,11 +86,15 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   const used = [], kept = [], missed = [];
   let left = firsts, due = 0, over = true;
   // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
-  const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2;
+  const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2, CULL = 0x0B44;
   // `suns`: this frame has a pass for the sun after that of a lamp; `together`: the last one had, so the pass of the lamp does both (passes.js)
   let suns = false, together = false;
   let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false;
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0;
+
+  // the boxes that ask what walls hide are drawn between the depth and the colours of a picture (occlusion.js): what the context has then
+  const occlusion = createOcclusion(gl);
+  let size = [0, 0], array = null, depth = 0x0203, cull = false, colors = [true, true, true, true];
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
 
@@ -255,6 +260,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       suns = true;
       if (together) return false;
     } else if (s.lights === 'lamp' && s.together !== together) note(s, 'k16_sun', 'uniform1i', [(s.together = together) ? 1 : 0]);
+    if (s.pass === 'colour' && occlusion.due(...size)) occlusion.draw(c, { program: bound, array, depth, cull, writes, colors });
     if (s.pass === 'depth' && w.step === READY && !collect && !depthFirst(s.shader)) { bare = frame; return false; }
     if (w.step !== READY) {
       if (w.wait) {
@@ -507,8 +513,12 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (fill) gl.depthMask.call(c, false);
   }
   P.depthMask = function (on) { writes = !!on; gl.depthMask.call(this, on); };
-  P.enable = function (what) { if (what === BLEND) blend = true; gl.enable.call(this, what); };
-  P.disable = function (what) { if (what === BLEND) blend = false; gl.disable.call(this, what); };
+  P.depthFunc = function (how) { depth = how; gl.depthFunc.call(this, how); };
+  P.colorMask = function (...on) { colors = on; gl.colorMask.apply(this, on); };
+  P.viewport = function (x, y, w, h) { size = [w, h]; gl.viewport.call(this, x, y, w, h); };
+  P.bindVertexArray = function (a) { array = a; gl.bindVertexArray.call(this, a); };
+  P.enable = function (what) { if (what === CULL) cull = true; if (what === BLEND) blend = true; gl.enable.call(this, what); };
+  P.disable = function (what) { if (what === CULL) cull = false; if (what === BLEND) blend = false; gl.disable.call(this, what); };
   for (const k of ['drawArraysInstanced', 'drawElementsInstanced']) P[k] = function (...a) { if (mayDraw(this)) draw(this, k, a); };
   for (const k of ['drawArrays', 'drawElements', 'drawRangeElements']) {
     P[k] = function (...a) {
@@ -529,7 +539,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (gl[k]) P[k] = function (i, ...v) { if (i >= 12) alone = false; gl[k].call(this, i, ...v); };
   }
   return {
-    counts,
+    counts, occlusion,
     /** The programs that a draw call asked for and that are not ready, and the draw calls that the last frame left for the next one. */
     waiting: () => wanted.size + due,
     /** How good programs.bin is: its programs, those that no draw call used until now, and the programs that it does not have. */

@@ -72,6 +72,7 @@ func _ready() -> void:
 			await node.setup(world)
 			print("%s: %d ms" % [MODULES[i], Time.get_ticks_msec() - from])
 	Files.start()
+	Occlusion.open(world)      # after `built`: the first picture needs the programs of all things
 	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
 
