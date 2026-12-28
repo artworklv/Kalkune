@@ -173,7 +173,6 @@ var _hit_clip := ""
 var _hit_t := 0.0
 var _hit_weight := 0.0
 var _extras: Array[Extra] = []
-var load_mesh: Node3D                   ## what both hands carry (`carry`)
 var phase := 0.0                        ## 0..1: where his quiet loops begin, so that no two people breathe together
 var far_sight := FAR                    ## m: farther away he is not drawn
 var _cover := 0.0                       ## 0 = upright .. 1 = hidden
@@ -381,17 +380,7 @@ func _step_held(delta: float, on: bool) -> void:
 	_held_arm.weight = over(0.999 * ease_in_out(_held_k))
 
 
-## Both hands carry `node` (its origin = its bottom middle, x along it); null = nothing. The caller frees it.
-func carry(node: Node3D) -> void:
-	if load_mesh and load_mesh.get_parent() == skeleton:
-		skeleton.remove_child(load_mesh)
-	load_mesh = node
-	if node:
-		skeleton.add_child(node)
-		node.transform = between_palms()
-
-
-## Where a sack lies between the palms, in the space of the skeleton.
+## Where a sack lies between the palms, in the space of the skeleton: its bottom middle, x along it.
 func between_palms() -> Transform3D:
 	var at: Array[Vector3] = []
 	for side: String in ["l", "r"]:
@@ -1119,8 +1108,6 @@ func _place_gun(p: float) -> void:
 			if run:
 				_gun_at = _gun_rest.interpolate_with(hand.affine_inverse() * _shot.clip.at(run, _shot.arms.time), _shot.w)
 		_gun_node.transform = hand * _gun_at if not _slung else bone_pose(bones.spine_03) * skeleton.get_bone_global_rest(bones.spine_03).affine_inverse() * SLING
-	if load_mesh:
-		load_mesh.transform = between_palms()
 	if _held:
 		_held.transform = hand * _held_rest
 	if _throw:

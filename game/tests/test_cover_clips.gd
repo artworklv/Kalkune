@@ -103,17 +103,17 @@ func test_he_comes_up_and_goes_down_on_the_spot() -> bool:
 func test_the_hands_stay_at_the_sack() -> bool:
 	for look: int in [0, 6]:
 		var a := await _actor(look, 9)
-		var sack := Node3D.new()
-		a.carry(sack)
+		var sack := Transform3D.IDENTITY
 		var st := _state({"task": &"SackCarry", "velocity": Vector3(0, 0, -1.6), "wall": NAN})
 		_base._run(a, st, 0.5)
 		var off := 0.0
 		for i in 80:
 			_base._run(a, st, FRAME)
+			sack = a.skeleton.global_transform * a.between_palms()
 			for side: String in ["l", "r"]:
-				var at: Vector3 = sack.global_transform.affine_inverse() * _palm(a, side)
+				var at: Vector3 = sack.affine_inverse() * _palm(a, side)
 				off = maxf(off, at.distance_to(CoverClips.GRIP * Vector3(1.0 if side == "l" else -1.0, 1, 1)))
-			t.check(sack.global_basis.y.y > 0.97, "the sack stays level")
+			t.check(sack.basis.y.y > 0.97, "the sack stays level")
 		t.check(off < 0.02, "look %d: a hand is %.3f m beside its place at the sack" % [look, off])
 		t.check(a._gun_node.visible and a._gun_node.global_position.z > 0.05, "his gun hangs on the back")
 		# it goes down to its height, and his feet stay
@@ -129,11 +129,10 @@ func test_the_hands_stay_at_the_sack() -> bool:
 				st.task_t += FRAME
 				_base._run(a, st, FRAME)
 				slides = maxf(slides, foot.distance_to(a.bone_world("ball_l").origin))
+				sack = a.skeleton.global_transform * a.between_palms()
 				if absf(st.task_t - CoverClips.PUT_DOWN + 0.05) < FRAME:
-					t.check(absf(sack.global_position.y - CoverClips.PUTS[i]) < 0.05, "the sack comes to %.1f m: %.2f" % [CoverClips.PUTS[i], sack.global_position.y])
+					t.check(absf(sack.origin.y - CoverClips.PUTS[i]) < 0.05, "the sack comes to %.1f m: %.2f" % [CoverClips.PUTS[i], sack.origin.y])
 			t.check(slides < 0.02, "his feet slide %.3f m" % slides)
-		a.carry(null)
-		sack.free()
 		a.free()
 	return true
 

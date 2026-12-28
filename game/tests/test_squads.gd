@@ -282,6 +282,87 @@ func test_the_body_follows_the_pose() -> bool:
 	return true
 
 
+## The sacks and the walls of a squad without the module `works`.
+class Walls extends Node:
+	class Piece:
+		var id := 7
+		var own := 2
+		var health := 200.0
+		var sacks := 24
+		var rows := 5
+		var place := Vector3.ZERO
+		var body: Node = null
+	var walls := WorksLayout.WALLS
+	var pieces := {7: Piece.new()}
+	var models: Sacks
+
+	func sacks() -> Sacks:
+		return models
+
+	func near(_at: Vector3, _r: float) -> Array:
+		return pieces.values()
+
+	func kind_of(_p: Object) -> Dictionary:
+		return walls.kinds[0]
+
+
+func test_a_worker_carries_builds_and_drops() -> bool:
+	await _start()
+	var walls := Walls.new()
+	walls.models = await Sacks.open(t as SceneTree)
+	_base._world.modules[&"works"] = walls
+	var point := Squads.points[SEC]
+	_base._world.player.position = point.crate + Vector3(0, 0, 8)
+	_base._world.player.camera.global_position = point.crate + Vector3(0, 2, 8)
+	var at := [point.crate.x, 0, point.crate.z]
+	# a page that comes now: he has the sack already
+	_base._tell(_welcome([_person(60003, {"pose": [3, 3], "p": at}), _person(60001, {"p": at})]))
+	for i in 60:
+		_base._run(0.05)
+		await (t as SceneTree).process_frame
+	var store: SquadStore = _folk.squads.stores[SEC]
+	var n: Survivor = _folk.all[60003]
+	t.equal(store.hands.size(), 1, "a late page sees the sack in his hands")
+	t.check(store.hands[0].origin.distance_to(n.position + Vector3(0, 0.86, 0)) < 0.5, "it is between his hands: %s" % (store.hands[0].origin - n.position))
+	t.equal(store._sacks.multimesh.instance_count, 13, "12 lie on the cart")
+	# he puts it down: gone at the moment when the server adds it
+	_base._audio.played.clear()
+	_base._tell({"t": "fpose", "l": [[60003, 4, 3]]})
+	_base._run(1.0)
+	t.equal([store.hands.size(), n.high], [1, 2], "still in his hands, it goes on top")
+	_base._run(0.25)
+	t.equal([store.hands.size(), store.fallen()], [0, 0], "the wall has it")
+	t.check("land" in _base._audio.played, "a sound: %s" % [_base._audio.played])
+	# in danger he lets the next one fall
+	_base._tell({"t": "fpose", "l": [[60003, 0, 3]]})
+	_base._run(0.5)
+	_base._tell({"t": "fpose", "l": [[60003, 3, 3]]})
+	_base._run(1.5)
+	_base._tell({"t": "fpose", "l": [[60003, 0, 3]]})
+	_base._run(0.3)
+	t.equal([store.hands.size(), store.fallen(), n.actor._base_key.begins_with("Sack")], [0, 1, false], "the sack lies on the ground, his gun is in the hands after 0.3 s")
+	store._fallen[0][1] = 0
+	_base._run(0.1)
+	t.equal(store.fallen(), 0, "after 30 s it is gone")
+	# a car stands on his way
+	var car := _wall(n.position + Vector3(1.5, 0.7, 0), Vector3(1.0, 1.4, 4.0), Chassis.LAYER)
+	await (t as SceneTree).physics_frame
+	_base._net.sent.clear()
+	for i in 20:
+		_base._tell({"t": "fmove", "f": [[60003, at[0] + 0.16 * i, 0, at[2], 0]]})
+		_base._run(0.1)
+		if _base._net.sent.is_empty():
+			t.check(n.position.x < car.position.x - 0.7, "he stands before it")
+	t.equal(_base._net.sent.filter(func(e: Dictionary) -> bool: return e.t == "fstuck"), [{"t": "fstuck", "f": 60003}] as Array[Dictionary], "the server hears once that he cannot go on")
+	car.free()
+	_base._net.closed.emit("net.offline")
+	t.equal(_folk.squads.stores.size(), 0, "without a link the cart goes")
+	_base._world.modules.erase(&"works")
+	walls.free()
+	_base._world.player.position = Vector3(0, 0, 30)
+	return true
+
+
 func test_end() -> bool:
 	if _base:
 		_folk.clear()

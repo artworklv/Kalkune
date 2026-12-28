@@ -13,6 +13,7 @@ const PEEK_COVER := 0.3            ## … and how far down he stays
 const SLOT := 0.6                  ## rad: farther aside the gun leaves the slot of the wall
 const LOWEST := 0.65               ## m: over a lower stump he stands
 const STEP_BACK := 0.5             ## m, when a zombie stands at his wall
+const GRIPS := 0.5                 ## s of SackLift: then he has the sack
 const INNER := 4                   ## posts from here on are behind the second row
 
 var id: int
@@ -39,6 +40,8 @@ var aim_for := 0.0                 ## s
 var gone_in := 0.0                 ## s that his dead body still lies
 var voice_in := randf_range(4.0, 10.0)
 var prey := ZombieBrain.Prey.new()
+var held := 0.0                    ## s that something in his way holds his body, though the server goes on
+var high := 1                      ## the sack that he puts down goes to this height: 0..2 of CoverClips.PUTS
 
 var _yaw := 0.0
 var _pose_at := 0.0                ## s since the pose began
@@ -53,7 +56,6 @@ var _check_in := 0.0
 var _rest := NAN                   ## the height of the wall for his gun
 var _rest_in := 0.0
 var _back := 0.0
-var _high := 1                     ## the sack that he puts down goes to this height: 0..2 of CoverClips.PUTS
 var _clips := false                ## his body has the clips of CoverClips
 var _luck := RandomNumberGenerator.new()
 var _st := Actor.State.new()
@@ -212,7 +214,7 @@ func _ride(delta: float, world: World, view: Actor.View) -> bool:
 ## His feet are on the ground of this page, once it is loaded; he looks where he goes or shoots.
 func _walk(delta: float, world: World) -> void:
 	var was := position
-	var k := 1.0 - exp(-9.0 * delta)
+	var k := 1.0 - exp(-9.0 * delta) if held <= 0.0 else 0.0
 	position.x += (goal.x - position.x) * k
 	position.z += (goal.z - position.z) * k
 	var moved := Vector2(position.x - was.x, position.z - was.z)
@@ -284,6 +286,15 @@ func _act(delta: float, world: World, view: Actor.View) -> void:
 	_look_round(delta, moves, view)
 
 
+## A sack is between his hands now.
+func has_sack() -> bool:
+	return _st.task != &"" and actor != null and (pose == Pose.CARRIES and _pose_at > GRIPS or pose == Pose.BUILDS and _pose_at < CoverClips.PUT_DOWN)
+
+
+func way() -> Vector3:
+	return Vector3(goal.x - position.x, 0, goal.z - position.z)
+
+
 func _task(moves: bool) -> StringName:
 	match pose:
 		Pose.CARRIES:
@@ -291,7 +302,7 @@ func _task(moves: bool) -> StringName:
 			return &"SackCarry" if moves else &"SackLift"
 		Pose.BUILDS:
 			_st.task_t = _pose_at
-			return CoverClips.NAMES[CoverClips.NAMES.find(&"SackPut0") + _high]
+			return CoverClips.NAMES[CoverClips.NAMES.find(&"SackPut0") + high]
 		Pose.LIFTS:
 			return &"LiftKneel"
 	return &""

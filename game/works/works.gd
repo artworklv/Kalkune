@@ -405,6 +405,11 @@ func sack_mesh() -> Mesh:
 	return _sacks.sack(WorksLayout.TIED, 0) if _sacks else null
 
 
+## The models, null while they load.
+func sacks() -> Sacks:
+	return _sacks
+
+
 ## The models come before the first piece: the player opened the wheel.
 func load_models() -> void:
 	if _sacks == null and not _loading:
