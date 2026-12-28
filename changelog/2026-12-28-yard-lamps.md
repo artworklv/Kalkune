@@ -21,6 +21,8 @@ The table of the lamps (`lamp_data`) has one more column. It is a map of the yar
 
 ## Measurement
 
+**Correction:** the build "before" always ran first or after the old game, and the port is slower then. So these differences are too large. All 4 pull requests together were [measured again](2026-12-28-mac-again.md).
+
 Mac with an M1 Pro, Chrome with Metal, window 1728 x 1000 at pixel ratio 2, no other browser on the computer. Both builds have the repair of [74](https://github.com/edgarMeinart/Kalkune/pull/74). Median time between two frames in ms, 2 rounds in turn:
 
 | Place | Before | After |

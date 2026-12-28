@@ -15,6 +15,8 @@ The engine takes the level of detail by the distance from the eye. The own body 
 
 ## Measurement
 
+**Correction:** the build "before" always ran first or after the old game, and the port is slower then. So these differences are too large. All 4 pull requests together were [measured again](2026-12-28-mac-again.md).
+
 Mac with an M1 Pro, Chrome with Metal, window 1728 x 1000 at pixel ratio 2, no other browser on the computer. Median time between two frames in ms. This is the second round, in which the computer kept its speed.
 
 | Place | Before | After | After, the view turns | Triangles before | Triangles after |
