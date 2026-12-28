@@ -162,15 +162,6 @@ func car_bodies() -> Array[Dictionary]:
 	return out
 
 
-## The places of those that hide or play dead.
-func lurkers() -> PackedVector3Array:
-	var out := PackedVector3Array()
-	for id in all:
-		if all[id].mode == Mode.HIDDEN or all[id].mode == Mode.DEAD:
-			out.append(all[id].draw)
-	return out
-
-
 ## The living bosses of the wave for the HUD: [{name, hp, max}].
 func bosses() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

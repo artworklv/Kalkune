@@ -10,7 +10,7 @@ const OLD := "k16.keys"          ## the keys that a player changed when each slo
 const MOVED: Dictionary[String, String] = {"KeyE": "KeyF", "KeyX": "KeyE", "KeyF": "KeyX"}
 const SLOTS: Array[String] = [
 	"KeyW", "KeyA", "KeyS", "KeyD", "Space", "ShiftLeft", "KeyC", "ControlLeft", "KeyZ", "KeyE", "KeyR", "KeyB", "KeyN", "KeyF", "KeyT",
-	"KeyI", "KeyM", "KeyP", "KeyV", "KeyQ", "KeyX", "KeyL", "KeyH", "KeyG", "KeyJ", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5",
+	"KeyI", "KeyM", "KeyP", "KeyV", "KeyQ", "KeyX", "KeyL", "KeyH", "KeyG", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5",
 ]
 ## The browser and the pause take these.
 const FIXED: Array[String] = ["Escape", "F5", "F11", "F12", "MetaLeft", "MetaRight"]
@@ -18,7 +18,7 @@ const ACTIONS: Dictionary[StringName, Array] = {
 	&"forward": ["KeyW"], &"back": ["KeyS"], &"left": ["KeyA"], &"right": ["KeyD"], &"jump": ["Space"], &"sprint": ["ShiftLeft"],
 	&"crouch": ["KeyC", "ControlLeft"], &"prone": ["KeyZ"], &"use": ["KeyE"], &"reload": ["KeyR"], &"fire_mode": ["KeyB"], &"device": ["KeyN"],
 	&"detonate": ["KeyF"], &"fuse": ["KeyT"], &"inventory": ["KeyI"], &"map": ["KeyM"], &"environment": ["KeyP"], &"sill": ["KeyV"],
-	&"peek_left": ["KeyQ"], &"peek_right": ["KeyX"], &"grenade": ["KeyG"], &"next_grenade": ["KeyH"], &"take_part": ["KeyJ"],
+	&"peek_left": ["KeyQ"], &"peek_right": ["KeyX"], &"grenade": ["KeyG"], &"next_grenade": ["KeyH"],
 	&"weapon_1": ["Digit1"], &"weapon_2": ["Digit2"], &"weapon_3": ["Digit3"], &"weapon_4": ["Digit4"], &"weapon_5": ["Digit5"],
 	&"brake": ["Space"], &"handbrake": ["ShiftLeft"], &"camera": ["KeyV"], &"lean": ["KeyQ"], &"lights": ["KeyL"], &"horn": ["KeyH"], &"vehicle_gun": ["KeyX"],
 	&"dive": ["KeyC", "ControlLeft"],

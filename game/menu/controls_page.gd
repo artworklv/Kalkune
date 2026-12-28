@@ -10,7 +10,7 @@ const TABS: Array[Array] = [["foot", "stand", "keys.foot"], ["car", "car", "keys
 const FOOT := {
 	"ShiftLeft": ["run", "run"], "Space": ["jump", "jump"], "KeyC": CROUCH, "ControlLeft": CROUCH, "KeyZ": ["prone", "prone"],
 	"KeyE": ["door", "use"], "KeyV": ["bipod", "sill"], "KeyQ": ["peekL", "peekL"], "KeyX": ["peekR", "peekR"], "KeyR": ["reload", "reload"], "KeyB": ["mode", "mode"],
-	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyJ": ["stand", "part"],
+	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"],
 }
 const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4"]
 const CAR := {

@@ -231,6 +231,13 @@ func test_a_helper_and_a_signal_rocket() -> bool:
 	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one({"st": "stand", "quest": null, "p": [1, 0, 0]})]})
 	_run(0.1)
 	t.equal(_folk.use_at(Vector3.ZERO).get("event"), {"t": "greet", "f": 60001}, "a word with one who helps at the house")
+	# one without a gun and without a mission: he stands in the yard where the server has him
+	_tell({"t": "folk", "list": [_one({"id": 60002, "name": "Anna", "w": 255, "st": "stand", "quest": null, "p": [-3, 2, 5]})]})
+	_run(0.2)
+	var calm: Survivor = _folk.all[60002]
+	t.check(calm.actor != null and not calm.actor.has_model() and calm.position.is_equal_approx(Vector3(-3, 0, 5)), "a person without a gun stands on the ground: %s" % calm.position)
+	t.check(not calm._st.prone and not calm._st.crouched and _folk.use_at(calm.position).get("text") == "call.greet", "upright, with a word for him")
+	_tell({"t": "fgone", "f": 60002, "why": "gone"})
 	_audio.played.clear()
 	_tell({"t": "flare", "p": [100, 0, 0]})
 	t.equal(_audio.played, ["call_flare"] as Array[String], "the pop")
