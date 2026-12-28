@@ -44,6 +44,7 @@ var armor := 0
 var money := 0
 var own := Arsenal.free_guns()
 var grenade_count: Array[int] = [1, 1, 1]
+var flares := -1                      ## hand flares; -1 = this server does not know them
 var kit: Dictionary = Arsenal.load_kit()
 var carried: Array[int] = Arsenal.carried(kit)
 var current := Arsenal.NONE         ## the gun in the hand; 255 = none
@@ -98,6 +99,7 @@ var _device := false
 var _torch := false
 var _fuse := 0
 var _nade := 0
+var _flare_at := INF                  ## when the own flare was struck; INF = none in the hand
 var _gripping := false
 var _soft := false
 var _detonator := 0.0
@@ -146,7 +148,7 @@ func setup(game: World) -> void:
 	hands.clip_event.connect(_on_clip)
 	throw_view = ThrowView.new(hands, _throw_data)
 	throw_view.released.connect(_launch)
-	throw_view.happened.connect(func(title: String) -> void: sound(&"throw_event", [title]))
+	throw_view.happened.connect(_on_throw_event)
 	shots = Shots.new(self)
 	rockets = Rockets.new(self)
 	charges = Charges.new(self)
@@ -407,7 +409,7 @@ func gun_state() -> Dictionary:
 
 
 func nades_state() -> Dictionary:
-	return {"counts": grenade_count, "k": _nade} if alive and seat().is_empty() else {}
+	return {"counts": grenade_count, "k": _nade, "flares": flares, "lit": _flare_at < INF} if alive and seat().is_empty() else {}
 
 
 func breath_state() -> float:
@@ -525,6 +527,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			select(wheel.picked())
 	elif event.is_action("grenade"):
 		grip(event.is_pressed())
+	elif event.is_action("flare"):
+		flare_key(event.is_pressed())
 	elif event.is_pressed():
 		_press(event)
 
@@ -1025,7 +1029,7 @@ func _on_clip(title: String) -> void:
 func select(w: int) -> void:
 	wheel.close()
 	if throw_view.active:
-		_drop_grip()                  # the grenade goes back to the vest
+		_drop_grip()                  # the grenade goes back to the vest, a burning flare to the ground
 		return
 	if not alive or not w in carried or ammo[w] < 0:
 		return
@@ -1166,6 +1170,7 @@ func _set_purse(ev: Dictionary) -> void:
 	money = int(ev.money)
 	own = int(ev.own)
 	grenade_count.assign(ev.gren)
+	flares = int(ev.get("flares", -1))
 	if Arsenal.sanitize(kit, own).k != kit.k:         # a gun that is not his leaves the kit
 		set_kit(kit, false)
 	var hud := world.module(&"hud")
@@ -1290,10 +1295,79 @@ func grip(down: bool) -> void:
 
 
 func _drop_grip(now := false) -> void:
+	if _flare_at < INF:
+		if not now:
+			throw_view.release(true)
+			return
+		_flare_leaves(view * Vector3(-0.2, -0.2, -0.4), Vector3.ZERO)
+		throw_view.cancel(true)
+		return
 	if throw_view.phase == "draw" or throw_view.phase == "hold":
 		_act("Unpin")
 	_gripping = false
 	throw_view.cancel(now)
+
+
+## The key of the hand flares: the first press lights one, the next one shows the way of the throw, and its end throws.
+func flare_key(down: bool) -> void:
+	if _flare_at < INF:
+		if throw_view.phase == "hold" and down:
+			_gripping = true
+		elif not down and _gripping:
+			_gripping = false
+			_soft = _aim_held
+			throw_view.release(_soft)
+		return
+	var player := world.player
+	if not down or flares < 0 or not alive or not _is_active() or page_open or throw_view.active or wheel.open or seat() or not models.has("gr_rdg2") or player.on_ladder or player.swims or player.mounted:
+		return
+	if flares == 0:
+		note([{"icon": "flare", "cls": "ban"}, {"icon": "shop"}], text("hud.noFlares"))
+		return
+	if _reload:
+		_reload = {}
+		hands.stop_reload()
+	_firing = false
+	_burst = 0
+	if throw_view.start(Grenades.FLARE):
+		_flare_at = _now
+
+
+func _on_throw_event(title: String) -> void:
+	sound(&"throw_event", [title])
+	if title == "pin" and _flare_at < INF:        # the cap strikes the flare
+		_flare_at = _now
+		tell({"t": "light"})
+		note([{"key": &"flare"}, {"icon": "flare"}, {"icon": "right"}], text("hud.throwFlare", {"key": Binds.action_label(&"flare")}))
+
+
+func _flare_leaves(from: Vector3, v: Vector3) -> void:
+	_flare_at = INF
+	_gripping = false
+	grenades.let_fly(from, v)
+	tell({"t": "throw", "k": Grenades.FLARE, "o": point(from), "v": point(v)})
+
+
+## The flare in the hand burnt out, or the server did not light it: the hand puts it away.
+func _watch_flare() -> void:
+	if _flare_at < INF and (not throw_view.active or throw_view.phase == "hold" and _now - _flare_at > 1.5 and grenades.in_hand() == null):
+		_flare_at = INF
+		_gripping = false
+		throw_view.cancel()
+
+
+## The burning flare in the hand of player `id`; null = his body does not show it.
+func flare_hand(id: int) -> Node3D:
+	var players := world.module(&"players")
+	var p: Object = players.get_player(id) if players else null
+	return p.actor.flare_in_hand() if p and p.actor and p.alive else null
+
+
+## The raised hand of player `id`, or `last` when he is not there.
+func hand_of(id: int, last: Vector3) -> Vector3:
+	var players := world.module(&"players")
+	var p: Object = players.get_player(id) if players else null
+	return p.position + Vector3(0, 1.7, 0) if p else last
 
 
 func next_grenade() -> void:
@@ -1327,13 +1401,18 @@ func _throw_line(p: Vector3, under: bool) -> Array[Vector3]:
 func _launch() -> void:
 	var camera := world.player.camera
 	var line := _throw_line(view * camera.global_transform.affine_inverse() * throw_view.point, _soft)
+	if _flare_at < INF:
+		_flare_leaves(line[0], line[1])
+		return
 	grenades.launch(_nade, line[0], line[1])
 	grenade_count[_nade] = maxi(0, grenade_count[_nade] - 1)
 	tell({"t": "throw", "k": _nade, "o": point(line[0]), "v": point(line[1])})
 
 
 func _move_throw(dt: float) -> void:
-	if throw_view.active and (not alive or page_open or not _is_active() or seat() or world.player.swims):
+	_watch_flare()
+	var stays := _flare_at < INF and throw_view.phase != "draw"      # a page does not put out the fire in the hand
+	if throw_view.active and (not alive or seat() or world.player.swims or not stays and (page_open or not _is_active())):
 		_drop_grip(true)
 	throw_view.update(dt)
 	grenades.step(dt)
@@ -1562,6 +1641,8 @@ func _on_event(ev: Dictionary) -> void:
 				charges.add(c)
 			for s: Dictionary in ev.get("smokes", []):
 				grenades.add_cloud(vec(s.p), s.left)
+			for f: Dictionary in ev.get("flares", []):
+				grenades.flare(f, false)
 		"profile":
 			if not _welcomed and ev.get("kit"):
 				set_kit(ev.kit)
@@ -1645,6 +1726,8 @@ func _on_event(ev: Dictionary) -> void:
 					note([{"icon": "vest"}, {"icon": "check"}], text("hud.vest"))
 				sound(&"play", ["armor_pickup", null if mine else _items[int(ev.id)].p])
 				_remove_item(int(ev.id))
+		"hflare":
+			_on_flare(ev)
 		"gren":
 			grenades.add(ev, int(ev.by) == my_id())
 		"gmove":
@@ -1744,6 +1827,15 @@ func _on_rico(ev: Dictionary) -> void:
 func _surface_at(p: Vector3, n: Vector3) -> Dictionary:
 	var hit := trace.reach(p + n * 0.1, -n, 0.3)
 	return hit if hit else {"position": p, "normal": n, "surface": "plaster", "node": null}
+
+
+func _on_flare(ev: Dictionary) -> void:
+	var by := int(ev.by)
+	grenades.flare(ev, by == my_id())
+	var players := world.module(&"players")
+	var p: Object = players.get_player(by) if players and by != my_id() else null
+	if p and p.actor and not ev.get("held", false):
+		p.actor.do_act("Over" if vec(ev.v) else "Unpin")
 
 
 func _on_grenade_end(ev: Dictionary) -> void:

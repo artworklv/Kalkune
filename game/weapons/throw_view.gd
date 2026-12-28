@@ -17,7 +17,7 @@ const UNDER := 0.25
 const STOW := 0.2
 const EARLY := 0.2                   ## s: the gun starts to come up before the end of the throw
 const GUN_GONE := 0.17               ## s: the gun is under the view
-const NAMES: Array[String] = ["f1", "rgd5", "rdg2"]
+const NAMES: Array[String] = ["f1", "rgd5", "rdg2", "flare"]
 const FINGERS: Array[String] = ["thumb_01", "thumb_02", "thumb_03", "index_01", "index_02", "index_03", "middle_01", "middle_02", "middle_03",
 	"ring_01", "ring_02", "ring_03", "pinky_01", "pinky_02", "pinky_03"]
 
@@ -25,6 +25,8 @@ const FINGERS: Array[String] = ["thumb_01", "thumb_02", "thumb_03", "index_01", 
 # (right), f = wrist → knuckles, p = out of the palm, e = the way of the elbow, g = the fingers: 0 as on the gun, 1 round
 # the thing, o = open. `gun`: the hand is on the gun. `ring`: at the ring, `pull` = so far from it.
 const HOLD := {"at": Vector3(-0.215, 0.015, -0.375), "f": Vector3(0.12, 0.86, -0.42), "p": Vector3(0.86, 0.02, 0.22), "e": Vector3(-0.7, -1, 0.15), "g": 1.0, "o": 0.0}
+## A burning flare stands upright in the fist, away from the face.
+const HOLD_FLARE := {"at": Vector3(-0.21, -0.1, -0.44), "f": Vector3(0.25, -0.1, -0.95), "p": Vector3(0.95, 0.0, 0.25), "e": Vector3(-0.5, -1, 0.1), "g": 1.0, "o": 0.0}
 const DRAW_L: Array[Array] = [
 	[0.0, {"gun": true}],
 	[0.13, {"at": Vector3(-0.27, -0.36, -0.28), "f": Vector3(0.25, -0.25, -0.95), "p": Vector3(0.95, 0.1, 0.2), "g": 0.7}],
@@ -119,7 +121,7 @@ func _init(hands: FirstPerson, data: Dictionary) -> void:
 	_data = data
 
 
-## Key down with grenade `kind` (0 F-1, 1 RGD-5, 2 RDG-2).
+## Key down with grenade `kind` (0 F-1, 1 RGD-5, 2 RDG-2, 3 a hand flare).
 func start(kind: int) -> bool:
 	if active:
 		return false
@@ -135,7 +137,7 @@ func start(kind: int) -> bool:
 		var node := GunModels.part(_nade, role)
 		if node:
 			_parts[role] = node
-	_hold = _body().hold["stick" if kind == 2 else "egg"]
+	_hold = _body().hold["stick" if kind >= 2 else "egg"]
 	var turn := 0.0
 	if _parts.has("lever"):       # the lever goes under the thumb
 		var c: Vector3 = _parts.lever.transform * (_parts.lever as MeshInstance3D).mesh.get_aabb().get_center()
@@ -150,9 +152,14 @@ func start(kind: int) -> bool:
 		for i in bones.get_bone_count():
 			_clean.append(bones.get_bone_pose(i))
 	_go("draw")
-	_keys_l = _ready_keys(DRAW_L, "l", _vec(_hold.p))
+	_keys_l = _ready_keys(DRAW_L if kind < 3 else DRAW_L.slice(0, -1) + ([[DRAW, HOLD_FLARE]] as Array[Array]), "l", _vec(_hold.p))
 	_keys_r = _ready_keys(DRAW_R, "r", _vec((_body().cap if _parts.has("cap") else _body().ring).p))
 	return true
+
+
+## The grenade in the hand, in the world; null = none.
+func held() -> Node3D:
+	return _nade if active and not _thrown else null
 
 
 ## Key up: the throw follows when the pin is out. `soft` = from below.

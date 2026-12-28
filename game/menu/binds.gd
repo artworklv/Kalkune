@@ -18,7 +18,7 @@ const ACTIONS: Dictionary[StringName, Array] = {
 	&"forward": ["KeyW"], &"back": ["KeyS"], &"left": ["KeyA"], &"right": ["KeyD"], &"jump": ["Space"], &"sprint": ["ShiftLeft"],
 	&"crouch": ["KeyC", "ControlLeft"], &"prone": ["KeyZ"], &"use": ["KeyE"], &"reload": ["KeyR"], &"fire_mode": ["KeyB"], &"device": ["KeyN"],
 	&"detonate": ["KeyF"], &"fuse": ["KeyT"], &"inventory": ["KeyI"], &"map": ["KeyM"], &"environment": ["KeyP"], &"sill": ["KeyV"],
-	&"peek_left": ["KeyQ"], &"peek_right": ["KeyX"], &"grenade": ["KeyG"], &"next_grenade": ["KeyH"],
+	&"peek_left": ["KeyQ"], &"peek_right": ["KeyX"], &"grenade": ["KeyG"], &"next_grenade": ["KeyH"], &"flare": ["KeyL"],
 	&"weapon_1": ["Digit1"], &"weapon_2": ["Digit2"], &"weapon_3": ["Digit3"], &"weapon_4": ["Digit4"], &"weapon_5": ["Digit5"],
 	&"brake": ["Space"], &"handbrake": ["ShiftLeft"], &"camera": ["KeyV"], &"lean": ["KeyQ"], &"lights": ["KeyL"], &"horn": ["KeyH"], &"vehicle_gun": ["KeyX"],
 	&"dive": ["KeyC", "ControlLeft"],

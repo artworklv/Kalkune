@@ -47,11 +47,11 @@ A lying player cannot look 57° down or up in the game: in his limits the fault 
 
 ## Pictures
 
-After, a survivor who kneels and shoots at a zombie 14 m away, from the view of the picture of the owner:
+Before (left) and after (right), from the web build. A survivor kneels and shoots at a zombie 14 m to the left on level ground. The view is that of the picture of the owner:
 
 ![](img/2026-12-29-survivor-aim/kneels.webp)
 
-After, another player: kneels and looks 29° down, lies and looks 29° up, shoots to the side and back out of a car:
+Another player: kneels and looks 29° down, lies and looks 29° up, shoots back out of the window of a car:
 
 ![](img/2026-12-29-survivor-aim/players.webp)
 

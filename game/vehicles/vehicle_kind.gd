@@ -8,6 +8,12 @@ const G := 9.81
 const NIBBLE := 0.03                   ## m of suspension length for 1 in a frame of the BTR
 const HULL_FLOOR := 0.28               ## m: the hulls of the car start here: a bump of the road meets the wheels, not the sills
 const BTR_MASS := 13600.0
+## A zombie before a vehicle, as the server (`Contact` in cars.rs). Below FALL_MIN (m/s) it is only pushed, from RUN_MIN it is hurt.
+const FALL_MIN := 2.0
+const RUN_MIN := 4.2
+enum Fall { DOWN, FOLD, BONNET, SPIN, WHEEL, THROW }
+## m/s that a body costs the car: from this speed so many
+const BODY_LOSS: Array[Vector2] = [Vector2(16.0, 2.6), Vector2(9.0, 2.0), Vector2(RUN_MIN, 1.4), Vector2(FALL_MIN, 0.6)]
 
 var id: int
 var hp: float
@@ -73,6 +79,7 @@ var jet_back := 0.0
 var floor_y: float
 var doors_of: Array[Array]             ## the doors of each seat
 var hit_dv: float                      ## m/s in one step: a crash
+var body_h: float                      ## m: so high a wheel climbs over a body that lies
 var shove: float                       ## kJ: the engine pushes over what needs less (things.gd); it costs only the weight of the thing …
 var shove_loss := INF                  ## m/s: … and no more than this
 var armour: bool
@@ -226,6 +233,7 @@ static func car(places: Dictionary[String, Vector3], shell: PackedVector3Array) 
 	k.floor_y = 0.24
 	k.doors_of = [["door_FL"], ["door_FR"], ["door_RL"], ["door_RL"], ["door_RR"]]
 	k.hit_dv = 3.0
+	k.body_h = 0.15
 	k.shove = 5                           # each light fence, a sign, a bin; no brick, no concrete, no lamp post
 	k.flames = 1
 	k.push = 1
@@ -346,6 +354,7 @@ static func btr(m: Dictionary) -> VehicleKind:
 		k.doors_of.append(["door_%s_up" % side, "door_%s_down" % side])
 	k.hit_dv = 0.18                       # a car that it rams hardly slows it
 	k.shove = INF
+	k.body_h = 0.1
 	k.shove_loss = 0.1
 	k.armour = true
 	k.flames = 2
@@ -379,6 +388,51 @@ static func btr(m: Dictionary) -> VehicleKind:
 
 static func vec(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
+
+
+## m/s that it loses when it knocks down a zombie at `speed`; `heavy`: 1, of a fat one or a boss more.
+func body_loss(speed: float, heavy: float) -> float:
+	if armour:
+		return 0.0
+	for row in BODY_LOSS:
+		if speed > row.x:
+			return row.y * heavy
+	return 0.0
+
+
+## The damage of the zombie that it hits at `speed`.
+func crush(speed: float, boss: bool, under_wheel: bool) -> float:
+	var plain := clampf((speed - RUN_MIN) * 13.5, 0.0, 225.0)
+	if boss:
+		return plain
+	if armour:
+		return maxf(plain, 350.0) if speed >= RUN_MIN else maxf(speed - 1.0, 0.0) * 60.0
+	return maxf(plain, 120.0) if under_wheel and speed >= 6.0 else plain
+
+
+## What the body does; `side`: its place on the bumper, −1 left to 1 right.
+static func fall_of(speed: float, side: float, under_wheel: bool) -> Fall:
+	if under_wheel:
+		return Fall.WHEEL
+	if speed <= RUN_MIN:
+		return Fall.DOWN
+	if absf(side) > 0.6:
+		return Fall.SPIN
+	return Fall.THROW if speed > 16.0 else Fall.BONNET if speed > 9.0 else Fall.FOLD
+
+
+## The velocity of a body that a vehicle with the velocity `way` hit.
+static func launch(fall: Fall, way: Vector3, side: float) -> Vector3:
+	match fall:
+		Fall.BONNET:
+			return way * 0.45 + Vector3(0, 2.5, 0)
+		Fall.SPIN:
+			return way * 0.4 + way.normalized().cross(Vector3.UP) * signf(side) * 3.0 + Vector3(0, 1, 0)
+		Fall.WHEEL:
+			return way * 0.15
+		Fall.THROW:
+			return way * 0.55 + Vector3(0, 3.2, 0)
+	return way * 0.55 + Vector3(0, 0.3, 0)
 
 
 ## The box round the vehicle.

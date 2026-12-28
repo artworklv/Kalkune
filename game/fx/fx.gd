@@ -16,6 +16,7 @@ const JET := 4.6
 const JET_DRAG := 6.0
 const MAX_ZAPS := 12
 const SKY := Vector3.UP
+const WIND := Vector2(0.45, 0.2)         ## m/s: the smoke of a hand flare drifts
 
 var world: World
 var marks: FxMarks
@@ -45,7 +46,7 @@ func setup(game: World) -> void:
 	marks = FxMarks.new(world, images["decals.png"], images["decals_n.png"], images["pits.webp"], images["pits_n.webp"])
 	soot = FxSoot.new(world, marks.flat_material(), Rect2(Mark.SCORCH % 4 * 0.25, Mark.SCORCH / 4 * 0.25, 0.25, 0.25))
 	rubble = FxRubble.new(world)
-	flashes = MuzzleFlash.new(false, 16)
+	flashes = MuzzleFlash.new(false, 32)
 	for node: Node in [marks, soot, rubble, flashes, _smoke, _mix, _add, _fire]:
 		add_child(node)
 	# `destruction` starts after this module
@@ -364,6 +365,26 @@ func gas(at: Vector3, way: Vector3, look: MuzzleFlash.Shot) -> void:
 	var grains := randi_range(0, 3) + (randi_range(3, 9) if look.second > 0.0 else 0) + (4 if look.form == MuzzleFlash.Form.CONE else 0)
 	if look.length > 0.0 and grains:
 		particles({"n": grains, "p": at + way * 0.04, "dir": way, "cone": 0.42, "speed": [9.0, 38.0], "tile": SPARK, "color": 0xff9a30, "alpha": 1.6, "size": 0.008, "size_jitter": 0.5, "life": [0.03, 0.11], "gravity": 1.0, "drag": 9.0, "stretch": 0.5, "additive": true})
+
+
+## A burning hand flare in this frame: its flame at `at` along `way`, `seconds` after it was lit. `near`: in the own hand.
+func torch(at: Vector3, way: Vector3, seconds: float, strength: float, near: bool) -> void:
+	if flashes:
+		flashes.torch(Transform3D(Basis.looking_at(way, Vector3.RIGHT if absf(way.y) > 0.99 else SKY), at), randf_range(0.27, 0.32), seconds, strength, near)
+
+
+## One puff of its smoke. The flame lights it, also at night: orange at the flame, then red, then dark.
+func flare_smoke(at: Vector3, way: Vector3, alpha: float) -> void:
+	if marks == null:
+		return
+	var k := 1.0 / maxf(0.08, ambient().r)
+	_cloud(_smoke, at + way * 0.2, way * randf_range(0.8, 1.5) + _any() * 0.15 + Vector3(WIND.x, 0.5, WIND.y), randf_range(3.0, 4.5), 0.14, randf_range(1.1, 1.9),
+		Color(randf_range(0.38, 0.6), 0.04, 0.003) * k, Color(randf_range(0.025, 0.05), 0.003, 0.002) * k, alpha, 0.7, 0.45, 1, 0.3)
+
+
+## Drops of burning slag.
+func flare_sparks(at: Vector3, way: Vector3, count: int) -> void:
+	particles({"n": count, "p": at + way * 0.03, "dir": way, "cone": 0.9, "speed": [0.8, 3.6], "tile": SPARK, "color": 0xff7a28, "alpha": 2.0, "size": 0.012, "size_jitter": 0.5, "life": [0.25, 0.8], "gravity": 1.0, "drag": 0.8, "stretch": 0.06, "additive": true})
 
 
 ## Smoke out of a hot barrel; `heat` 0..1.
