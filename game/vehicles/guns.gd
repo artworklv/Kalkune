@@ -86,6 +86,7 @@ var vehicles: Node
 var gun := 0                              ## 0 = KPVT, 1 = PKT
 var distance := 300.0                     ## m to the aim point
 var mark := {"x": 0.0, "y": 0.0, "on": false, "blocked": false}      ## −1..1 of the picture
+var since_use := INF                      ## s after the last shot, aim or change of the gun
 var flying: Array[Bullet] = []
 
 var _down := false
@@ -121,6 +122,7 @@ func trigger(on: bool) -> void:
 func next() -> void:
 	if mine():
 		gun = 1 - gun
+		since_use = 0.0
 		_dry = false
 		vehicles.sound("switch")
 
@@ -259,6 +261,7 @@ func update(dt: float) -> void:
 				v.arms[k] = GUNS[k].mag
 				v.arms_end[k] = 0.0
 	mark.on = false
+	since_use += dt
 	var v := mine()
 	if v == null:
 		_down = false
@@ -266,6 +269,15 @@ func update(dt: float) -> void:
 	var seats: VehicleSeats = vehicles.seats
 	var ready := seats.player.active and not seats.wheel.open and not seats.boarding() and seats._alive()
 	_down = _down and ready
+	if seats.view == "drone":                 # nothing there shows where the guns point
+		if _down:
+			_down = false
+			var hud: Node = vehicles.world.module(&"hud")
+			if hud:
+				hud.note([{"icon": "cam"}, {"icon": "fire", "cls": "ban"}], I18n.text("car.droneFire"))
+		return
+	if _down or seats.aim_held:
+		since_use = 0.0
 	if _down and v.arms_end[gun] == 0.0 and Time.get_ticks_usec() / 1e6 - _last[gun] >= GUNS[gun].cd:      # the clock of the computer, as weapons.gd
 		if v.arms[gun] > 0:
 			_fire(v, now)
