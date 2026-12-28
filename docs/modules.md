@@ -25,7 +25,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `garages` | `garages.js` | The 117 boxes: `boxes`, `box_at(p)`, `inside(p)`, `openness(box)`, `hides(at, eye)` (a car in a shut box is not drawn). The leaves of a gate turn together: `Site.gates`. It gives `lamps.set_sky(lamp, part)` the day in a box and hears `hole_made` and `restored` of `destruction`. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
 | `folk` | `folk.js` | The survivors, their shots, the signal rockets; see "Ambushes and survivors". |
-| `people` | `quests.js`, `shops.js`, `shopView.js` | People, talks, quests, dealers; see below. |
+| `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers; see below. |
 | `ambush` | `ambush.js` | The ambushes on the road; see "Ambushes and survivors". |
 | `hud` | `hud.js`, `glyphs.js`, `siegeHud.js` | `note(parts)`, `feed(parts)`, `hint(action, parts, text)`; more below. |
 | `map` | `worldMap.js`, `mapWorker.js`, `signs.js`, HUD places of `main.js` | `place_of(at) -> String`, `address_of(house, seen) -> String`, `indoors(at) -> bool`, `show_map(on)`, `open`, `world_shown`. |
@@ -103,7 +103,7 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   is `land.z` for the server), `blast(at, radius, own)` (throws the bodies of those who die of it). For the vehicles: `car_bodies() -> [{id, feet, velocity,
   crouched}]`; a car that hits one sends `zrun`. For the HUD: `state` (the last event `siege`), `bosses() -> [{name, hp, max}]`, `kills`, `heads`,
   signal `siege_changed(state)`; the module calls `hud.siege.show_state`, `show_bosses`, `show_raid`, `hud.title`, `hud.hit`. For the menu: `siege_can()
-  -> "start" | "stop" | ""`, `siege(on)`. For the quests: `lurkers()` (who hides). `set_shadows(on)`, `stats()`. `ZombieKinds.killer(w)` = the text key of
+  -> "start" | "stop" | ""`, `siege(on)`. `set_shadows(on)`, `stats()`. `ZombieKinds.killer(w)` = the text key of
   what killed a player.
 - **Bodies** (`horde.gd`): all bodies of one look at one level are one MultiMesh. A body is a row of the texture `state`
   (`skin.gdshaderinc`): the frames of two clips, the swing after a hit, the lost parts, the wounds, the moves of a dead body.
@@ -111,14 +111,17 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
 - **Ways** (`way_finder.gd`): the worker `waysWorker.js` searches. It gets each `CollisionShape3D` of layer 1 round the player by itself,
   also those that come later; a new shape on the same node or a new layer counts as a change, so no module must tell of a hole or a tile. A
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
-- **`people`**: `usable(from, to)` gives the use key for a quest, a crate, a survivor, a person or a dealer before the doors. `talking()`: the keys 1 to 3 and Enter
-  belong to the talk. `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server, `stats()`. The rules of the shop are static functions
-  of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
+- **`people`**: `usable(from, to)` gives the use key for a mission, a crate, a survivor or a dealer before the doors. The server says who takes part in
+  a mission (`mine`): who is within 60 m of its goal. `Quests.shown(feet)` = the order of the missions on the screen: the nearest own one, the nearest
+  other one, the rest by distance. The first 2 have a card. The view has at most 3 marks, those of wounded survivors first. A step that the page does
+  not know has its text and its mark, but no use key. The page ignores `npcs`, `talk` and `reveal` of a server that still has people of the yard;
+  who stands in the yard is a survivor of `folk`. `map_marks()`, `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server,
+  `stats()`. The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
 - `kalkune.debug({"call": [module, function, arguments]})` calls a function of a module, only with a server on this computer.
 
-- **The siege is anywhere**: `zombies.here()` = the horde is within `r` of `at` round the eye. The HUD, the titles, the death screen and the
-  people of the yard ask it. `light_lamp()`, `daze(k)` and `lured()` (the woman in the fog still weeps) are for `ambush`.
+- **The siege is anywhere**: `zombies.here()` = the horde is within `r` of `at` round the eye. The HUD, the titles and the death screen
+  ask it. `light_lamp()`, `daze(k)` and `lured()` (the woman in the fog still weeps) are for `ambush`.
 - **Victims**: a zombie with `target` hunts a survivor (`tgt`, `ztgt` of the server): `folk.prey(id)` gives him as a `ZombieBrain.Prey`, and it goes
   straight on. A zombie with `deep` wakes only by the server; `How.STAND` = it stands in the fog.
 - **Heights**: away from its ground grid the server knows only the height of a player. Zombies, survivors, things and a spawn look for
