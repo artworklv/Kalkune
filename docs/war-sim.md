@@ -60,7 +60,7 @@ The option `routes` adds the supply routes of #157. All variants use the same se
 
 The proposal also has the rule of the server for the rounds of a squad. `SQUAD` in the tool has its numbers.
 
-- A squad has 900 rounds and uses 20 for each zombie that it kills. The rounds of the turrets are separate.
+- A squad has 1500 rounds and uses 20 for each zombie that it kills. The rounds of the turrets are separate.
 - Without rounds, its sector loses 1.5 times as much in each step of a fight.
 - A free sector gets 20 rounds back in each step without a fight.
 

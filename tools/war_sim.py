@@ -36,7 +36,7 @@ VARIANTS = {
     "clock": {"clock": True},
     "both": {"levels": True, "clock": True},
 }
-SQUAD = {"rounds": 900, "back": 20, "empty": 1.5}      # #131: full rounds, back in a quiet step, the loss of a squad without rounds
+SQUAD = {"rounds": 1500, "back": 20, "empty": 1.5}      # #131: full rounds, back in a quiet step, the loss of a squad without rounds
 PROPOSAL = {"proposal": True, "squad": SQUAD}      # the section "proposal" of data/war.json instead of levels and clock
 
 # The model of the players. No issue defines it. "mid" is fitted to the first table of #92, not measured in play.
@@ -76,7 +76,7 @@ ASSUMPTIONS = [
     "Each step of a fight: turrets, wear of the turrets, players, then A and D at the same time, with the values at half of the step (as the server).",
     "The loss of D goes to the wall down to 35 %, then to people, then to the rest of the wall (#131).",
     "The rounds of the squad do not limit it in the tables and the old variants.",
-    "Proposal (#131): a squad has 900 rounds and uses 20 for each zombie that it kills. Without rounds its sector loses 1.5 times as much. It gets 20 rounds back in each quiet step of 20 s.",
+    "Proposal (#131): a squad has 1500 rounds and uses 20 for each zombie that it kills. Without rounds its sector loses 1.5 times as much. It gets 20 rounds back in each quiet step of 20 s.",
     "The 14 free sectors of #92 are the 14 with the shortest distance to Home. Then 7 front sectors are outside ring 1.",
     "Players at a fight take points from A and use the rule of #106 for the end. Lives are not in the model.",
     "One assault is live at one time. A second squad does not go to a second assault (#109).",
@@ -1274,7 +1274,7 @@ PARTS = {          # the proposal without one rule or one value, or with one rul
     "with the slower clock": {"clock": True},
     "with the levels": {"levels": True},
     "without the rounds of the squads": {"squad": None},
-    "with 1500 rounds for a squad": {"squad": SQUAD | {"rounds": 1500}},
+    "with 900 rounds for a squad": {"squad": SQUAD | {"rounds": 900}},
 }
 
 

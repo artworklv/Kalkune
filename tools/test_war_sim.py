@@ -108,9 +108,9 @@ class Squads(unittest.TestCase):
         quiet.ammo, fight.ammo, fight.st, fight.A = 100, 100, "threatened", 50.0
         w.step()
         self.assertEqual((quiet.ammo, fight.ammo), (120, 100))
-        quiet.ammo = 890
+        quiet.ammo = 1490
         w.step()
-        self.assertEqual(quiet.ammo, 900)
+        self.assertEqual(quiet.ammo, 1500)
 
 
 class Front(unittest.TestCase):

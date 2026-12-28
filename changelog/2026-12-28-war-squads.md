@@ -4,7 +4,7 @@ Date: 2026-12-28. Pull request: open. Issues: [131](https://github.com/edgarMein
 
 ## What changes
 
-Nothing changes for the player. `tools/war_sim.py` has the rule of the server for the rounds of a squad. A squad has 900 rounds and uses 20 for each zombie that it kills. Without rounds, its sector loses 1.5 times as much. A free sector gets 20 rounds back in each quiet step of 20 s.
+Nothing changes for the player. `tools/war_sim.py` has the rule of the server for the rounds of a squad. A squad has 1500 rounds and uses 20 for each zombie that it kills. Without rounds, its sector loses 1.5 times as much. A free sector gets 20 rounds back in each quiet step of 20 s.
 
 ## Files
 
@@ -36,5 +36,6 @@ No screenshots: the change is not visible.
 
 ## Known limits
 
-- The tool has 900 rounds, as the server. The proposal of 1500 is not approved.
+- The main agent decided the number 1500 from this simulation only. Players have not tested it.
+- The server had 900 rounds at b71cc79. It needs the same change.
 - The simulation does not know the health of each person, the bodies near a player and morale.
