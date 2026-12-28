@@ -591,6 +591,14 @@ func test_a_resident_looks_for_him() -> bool:
 	_world.player.position = at + Vector3(0, -30, 0)
 	await _run(4.5)
 	t.check(_net.of("zlost").size() > 0, "it lost him")
+	# it is at home again: the clock moves it, not this page
+	var p := z.draw
+	_net.event.emit({"t": "zown", "z": [[float(z.id), 0.0]]})
+	_net.event.emit({"t": "zactivity", "z": [[float(z.id), 0.0, [p.x, p.y, p.z], 1000.0, [p.x, p.y, p.z, p.x + 8.0, p.y, p.z, 7.0, 0.0]]]})
+	await _run(0.2)
+	_net.frames.clear()
+	await _run(1.2)
+	t.check(z.idles() and z.stroll != null and _net.frames.is_empty(), "no page moves it any more")
 	_reset()
 	return true
 

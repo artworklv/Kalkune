@@ -1017,7 +1017,15 @@ func _on_activity(ev: Dictionary) -> void:
 		z.noticed = 0.0
 		z.unseen = 0.0
 		z.attack = {}
-		if z.act == Act.LISTEN:
+		if z.act < Act.LISTEN:              # at home again: no page moves it
+			z.deep = true
+			z.own = 0
+			z.how = ZombieKinds.How.STAND
+			z.mode = Mode.HIDDEN
+			z.velocity = Vector3.ZERO
+			z.lift = 0.0
+			z.stroll = ZombieStroll.new(row[4]) if row.size() > 4 and row[4] else null
+		elif z.act == Act.LISTEN:
 			z.position = z.draw
 			z.stroll = null
 		elif z.act == Act.HUNT:
