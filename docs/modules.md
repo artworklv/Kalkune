@@ -27,6 +27,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `folk` | `folk.js` | The survivors, their shots, the signal rockets; see "Ambushes and survivors". |
 | `people` | `quests.js`, `shops.js`, `shopView.js` | People, talks, quests, dealers; see below. |
 | `ambush` | `ambush.js` | The ambushes on the road; see "Ambushes and survivors". |
+| `sectors` | new | The war for the sectors as the server tells it; see "The front" below. Without data of the server it is empty, and nothing of the front shows. |
 | `hud` | `hud.js`, `glyphs.js`, `siegeHud.js` | `note(parts)`, `feed(parts)`, `hint(action, parts, text)`; more below. |
 | `map` | `worldMap.js`, `mapWorker.js`, `signs.js`, HUD places of `main.js` | `place_of(at) -> String`, `address_of(house, seen) -> String`, `indoors(at) -> bool`, `show_map(on)`, `open`, `world_shown`. |
 | `menu` | `menu.js`, `start.js`, `binds.js`, `i18n.js`, `lang/` | Entry, options, keys, languages. `text(key, params) -> String`; more below. |
@@ -166,6 +167,18 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   their old names (`KeyE` = use; `Binds.MOVED`): the texts show `menu.key_label(action)`, never a letter.
 - `?debug` in the address starts without the menu, `?debug&menu` with it. A local server also gives the page
   `k16(code)` (`game/core/probe.gd`) and `kalkune.debug(command)` (`game/net/debug.gd`).
+
+## The front
+
+- `sectors` (`game/sectors/sectors.gd`) hears `welcome.sectors`, `welcome.war`, `sectors`, `sector` and `war`. Its first comment gives their form.
+- `rows` has a `Sector` for each id: the fixed data and the state. `row(id)`, `sector_at(at)`, `left(until)`, `front()` (the borders between
+  our land and theirs), `barred(sector)` (why nobody can take it), `urgent(own)`. Signals `changed(id)`, `war_changed`.
+- `now()` is a clock and not a sum of frames, so a hidden tab stays right. After a lost link it stands until the next `welcome`.
+- The event `siege` with `sec` is the live assault of a sector: it goes to its `fight`, and the block of the great siege does not show it.
+- `SectorWatch` selects one thing for the HUD, 10 times a second and at each news. `SectorHud` writes it. `SectorMarks` draws the holes and the strongpoint.
+- `FrontSigns` has the outlines, the pictograms and the palettes for the HUD and both maps. Take a colour of a state only from there.
+- `FrontView` draws the areas, the line, the arrows and the signs of the world map, and the line of the minimap.
+- Texts: `game/menu/lang/war.json`. Made events for a test: `game/tests/front_ground.gd`.
 
 ## Holes, craters, glass
 

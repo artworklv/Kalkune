@@ -6,19 +6,21 @@ extends Control
 
 const PATTERN := 16.0            ## px of the pattern
 const MOVE := 0.6                ## s: a new state comes in
+const FADES := 6.0               ## steps of a line that comes or goes: each one is a new mesh
 const BLINK := 2.0               ## s
 const APART := 26.0              ## px between the middles of two signs
 const CLOSE := 700.0             ## m: signs farther from each other never touch
 const NAMES := 0.3               ## px for a metre: the names of the sectors show
 const NEAR := 18.0               ## px: the cursor is at a sign
 const LIGHT := Color("fff3cf")
-const REBUILD := 0.04            ## of the scale: a mesh of another scale is made again
+const REBUILD := 0.1             ## of the scale: a mesh of another scale is made again
 
 ## The front line as one mesh.
 class Line:
 	extends RefCounted
 	const ACROSS: Array[Array] = [[-4.4, LIGHT, 0.0], [-3.5, LIGHT, 1.0], [-2.5, LIGHT, 1.0], [-1.9, FrontSigns.DARK, 1.0], [1.9, FrontSigns.DARK, 1.0], [2.5, LIGHT, 1.0], [3.5, LIGHT, 1.0], [4.4, LIGHT, 0.0]]
-	const STEP := 24.0
+	const STEP := 24.0                      ## px between two teeth, or
+	const STEP_M := 14.0                    ## m when these are more: from near there are not thousands
 	const TOOTH := Vector2(6.0, 11.0)      ## half of its base, its height
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
@@ -29,7 +31,6 @@ class Line:
 	func draw(on: CanvasItem, origin: Vector2, s: float, unit: float, borders: Array[Array], version: int) -> void:
 		if version != _version or absf(s / _s - 1.0) > REBUILD:
 			_version = version
-			_s = s
 			build(borders, s, unit)
 		if index.is_empty():
 			return
@@ -39,6 +40,7 @@ class Line:
 
 	## `borders` = [the seed of the free side, points, strength 0..1].
 	func build(borders: Array[Array], s: float, unit: float) -> void:
+		_s = s
 		points.clear()
 		colors.clear()
 		index.clear()
@@ -54,7 +56,7 @@ class Line:
 		if over.dot(p - free) < 0.0:      # to the held side
 			over = -over
 		if teeth:
-			var n := maxi(1, floori(p.distance_to(q) / (STEP * unit)))
+			var n := maxi(1, floori(p.distance_to(q) / maxf(STEP * unit, STEP_M * _s)))
 			for grow: Array in [[1.8, LIGHT], [0.0, FrontSigns.DARK]]:
 				for i in n:
 					var at := p.lerp(q, (i + 0.5) / n)
@@ -81,6 +83,7 @@ class Look:
 	var count := 0
 	var from := Color.TRANSPARENT
 	var to := Color.TRANSPARENT
+	var now := Color.TRANSPARENT
 	var ink_from := Color.TRANSPARENT      ## of the pattern
 	var ink_to := Color.TRANSPARENT
 	var st := ""
@@ -103,8 +106,11 @@ var _weights: Array[float] = []    ## of each border: 1 = the front line lies th
 var _seeds: Array[Vector2] = []    ## of its free side
 var _borders: Array[Array] = []
 var _version := 0
-var _moving := true
+var _moving := true                ## the areas
 var _last := 0
+var _blinks: Array[Look] = []
+var _line_moves := true
+var _line_last := 0
 var _line := Line.new()
 var _mini := Line.new()
 var _origin := Vector2.ZERO
@@ -127,7 +133,11 @@ func open(sectors: Sectors) -> void:
 	_sectors = sectors
 	card.sectors = sectors
 	sectors.war_changed.connect(_make)
-	sectors.changed.connect(func(_id: String) -> void: _moving = true)
+	sectors.changed.connect(func(_id: String) -> void:
+		if not _line_moves:      # it stood till now
+			_line_last = Time.get_ticks_msec()
+		_moving = true
+		_line_moves = true)
 
 
 ## There are sectors to show.
@@ -164,55 +174,23 @@ func _make() -> void:
 		_weights.append(0.0)
 		_seeds.append(Vector2.ZERO)
 	_last = 0                        # no way from the old picture to this one
+	_line_last = 0
 	_moving = true
+	_line_moves = true
 	_advance()
 
 
-## The colours, the patterns and the front line go on their way to the present state.
-func _advance() -> void:
-	var now := Time.get_ticks_msec()
-	var dt := (now - _last) / 1000.0
-	var jump := _last == 0 or dt > 1.0
-	_last = now
-	var blinks := false
-	for id in _looks:
-		var s := _sectors.rows[id]
-		blinks = blinks or s.st == "threatened"
-	if not _moving and not blinks:
+## The front line goes on its way to the present borders. The minimap needs only this.
+func _advance_line() -> void:
+	if not _line_moves:
 		return
-	_moving = false
-	var bright := 1.0 + 0.4 * sin(now / 1000.0 * TAU / BLINK) if not Options.opts.still else 1.0
-	_ink_index.clear()
-	var at := 0
-	for id in _looks:
-		var look := _looks[id]
-		var st := _sectors.rows[id].st
-		var part := minf(1.0, (now - look.began) / 1000.0 / MOVE)
-		if look.st != st:
-			look.from = look.from.lerp(look.to, part)
-			look.ink_from = look.ink_from.lerp(look.ink_to, part)
-			look.st = st
-			look.began = now
-			_uv_scale = 0.0
-			look.to = FrontSigns.area(st)
-			look.ink_to = Color(FrontSigns.color("held").darkened(0.55), FrontSigns.ink()) if st == "held" else FrontSigns.color("free").lightened(0.35) if st == "contested" else Color(look.ink_from, 0.0)
-			part = 0.0
-		if jump:
-			look.began = 0
-			part = 1.0
-		_moving = _moving or part < 1.0
-		var c := look.from.lerp(look.to, part)
-		if st == "threatened":
-			c.a *= bright
-		var ink := look.ink_from.lerp(look.ink_to, part)
-		for i in range(look.first, look.first + look.count):
-			_colors[i] = c
-			_inks[i] = ink
-		var many := (look.count - 2) * 3
-		if ink.a > 0.0:
-			_ink_index.append_array(_index.slice(at, at + many))
-		at += many
-	var lines := false
+	var now := Time.get_ticks_msec()
+	var dt := (now - _line_last) / 1000.0
+	var jump := _line_last == 0 or dt > 1.0
+	_line_last = now
+	_line_moves = false
+	var was := _borders.map(func(b: Array) -> float: return b[2])
+	_borders.clear()
 	for i in _weights.size():
 		var e := _sectors.edges[i]
 		var a := _sectors.rows[e[0]]
@@ -222,16 +200,57 @@ func _advance() -> void:
 			_seeds[i] = a.seed if a.ours() else b.seed
 		if _weights[i] != want:
 			_weights[i] = want if jump else move_toward(_weights[i], want, dt / MOVE)
-			_moving = _moving or _weights[i] != want
-			lines = true
-		elif jump:
-			lines = true
-	if lines:
+			_line_moves = _line_moves or _weights[i] != want
+		if _weights[i] > 0.0:
+			_borders.append([_seeds[i], e[2], ceilf(_weights[i] * FADES) / FADES])
+	if was != _borders.map(func(b: Array) -> float: return b[2]) or jump or not _line_moves:
 		_version += 1
-		_borders.clear()
-		for i in _weights.size():
-			if _weights[i] > 0.0:
-				_borders.append([_seeds[i], _sectors.edges[i][2], _weights[i]])
+
+
+## The colours and the patterns go on their way to the present states; a warned sector blinks.
+func _advance() -> void:
+	_advance_line()
+	var now := Time.get_ticks_msec()
+	var jump := _last == 0 or now - _last > 1000
+	_last = now
+	if _moving:
+		_moving = false
+		_blinks.clear()
+		_ink_index.clear()
+		var at := 0
+		for id in _looks:
+			var look := _looks[id]
+			var st := _sectors.rows[id].st
+			var part := minf(1.0, (now - look.began) / 1000.0 / MOVE)
+			if look.st != st:
+				look.from = look.from.lerp(look.to, part)
+				look.ink_from = look.ink_from.lerp(look.ink_to, part)
+				look.st = st
+				look.began = now
+				_uv_scale = 0.0
+				look.to = FrontSigns.area(st)
+				look.ink_to = Color(FrontSigns.color("held").darkened(0.55), FrontSigns.ink()) if st == "held" else FrontSigns.color("free").lightened(0.35) if st == "contested" else Color(look.ink_from, 0.0)
+				part = 0.0
+			if jump:
+				look.began = 0
+				part = 1.0
+			_moving = _moving or part < 1.0
+			var ink := look.ink_from.lerp(look.ink_to, part)
+			look.now = look.from.lerp(look.to, part)
+			for i in range(look.first, look.first + look.count):
+				_colors[i] = look.now
+				_inks[i] = ink
+			if st == "threatened":
+				_blinks.append(look)
+			var many := (look.count - 2) * 3
+			if ink.a > 0.0:
+				_ink_index.append_array(_index.slice(at, at + many))
+			at += many
+	if _blinks and not Options.opts.still:
+		var bright := 1.0 + 0.4 * sin(now / 1000.0 * TAU / BLINK)
+		for look in _blinks:
+			for i in range(look.first, look.first + look.count):
+				_colors[i].a = look.now.a * bright
 
 
 ## The options have other colours.
@@ -453,7 +472,7 @@ func point(map: WorldMap, cursor: Vector2) -> void:
 
 func draw_mini_line(on: CanvasItem, origin: Vector2, s: float) -> void:
 	if shown():
-		_advance()
+		_advance_line()
 		_mini.draw(on, origin, s, 1.7, _borders, _version)
 
 

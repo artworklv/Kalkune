@@ -15,6 +15,7 @@ const FIGHTS: Array[String] = ["assault", "contested", "threatened"]      ## the
 const WAY := 1.3                   ## the way on the roads against the straight line
 const WALK := 5.0                  ## m/s
 const DRIVE := 12.0                ## m/s in a car (a guess)
+const LOOK := 100                  ## ms between two looks for the HUD; news of the server come at once
 const RIM := 3                     ## marks at the rim of the minimap
 const GUARDS := 30.0               ## m round the strongpoint: a survivor there stands in the defence
 
@@ -57,6 +58,9 @@ var lost_at := -1                   ## ms: the link broke, the clocks stand; −
 var clock: Callable = Time.get_ticks_msec
 var watch := SectorWatch.new()
 
+var _news := true                  ## of the server since the last look of `watch`
+var _next_look := 0                ## ms
+var _shown := {}
 var _world: World
 var _net: Node
 
@@ -74,6 +78,7 @@ func setup(world: World) -> void:
 # ---------------------------------------------------------------- the server
 
 func take(ev: Dictionary) -> void:
+	_news = true
 	match ev.t:
 		"welcome":
 			rows.clear()
@@ -262,12 +267,24 @@ func _process(_delta: float) -> void:
 		return
 	var block: SectorHud = hud.sector
 	var feet := _world.player.position
-	var shown := {}
-	if lost_at < 0 or clock.call() - lost_at < 5000:
-		var great: bool = hud.siege.visible
-		shown = watch.look(self, feet, great, Options.opts.farWarn)
-		if shown.get("kind") == "assault":
-			shown.people = _guards(rows[shown.id])
+	var t: int = clock.call()
+	if _news or t >= _next_look:
+		_news = false
+		_next_look = t + LOOK
+		_look(hud, block, feet, t)
+	if block.visible:
+		block.turn(feet, _world.player.camera.global_rotation.y)
+		block.marks.show_points(_shown.get("points", []), _world.player.camera)
+	elif block.marks.visible:
+		block.marks.visible = false
+
+
+func _look(hud: Node, block: SectorHud, feet: Vector3, t: int) -> void:
+	_shown = {}
+	if lost_at < 0 or t - lost_at < 5000:
+		_shown = watch.look(self, feet, hud.siege.visible, Options.opts.farWarn)
+		if _shown.get("kind") == "assault":
+			_shown.people = _guards(rows[_shown.id])
 	for said in watch.said:
 		if said.has("sound"):
 			var audio := _world.module(&"audio")
@@ -276,9 +293,9 @@ func _process(_delta: float) -> void:
 		else:
 			hud.title(I18n.text(said.title), said.mood, rows[said.id].name if said.id else "")
 	watch.said.clear()
+	if hud.away():
+		_shown = {}
 	var vehicles := _world.module(&"vehicles")
 	var seats: Object = vehicles.get("seats") if vehicles else null
 	block.narrow = seats != null and vehicles.seated() and seats.view != "fp"
-	block.show_state({} if hud.away() else shown)
-	block.turn(feet, _world.player.camera.global_rotation.y)
-	block.marks.show_points(shown.get("points", []) if not hud.away() else [], _world.player.camera)
+	block.show_state(_shown)
