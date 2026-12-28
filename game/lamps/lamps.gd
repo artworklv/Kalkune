@@ -9,6 +9,8 @@ const POOL := 3
 const REAL_REACH := 14.0
 const KEEP := 1.5
 const FADE_S := 0.3
+const RAYS := 3                           ## in a frame, to find the lamps whose light is in the view (`_look_for_light`)
+const SEEN_S := 4.0                       ## a lamp keeps its shadow for so long after a ray found its light
 const COLUMNS := 10                       ## of lamp_data (lamplight.gdshaderinc)
 ## The last column is a map: which lamps of the yard reach a square of 8 m. The same numbers are in lamplight.gdshaderinc.
 const YARD_AT := Vector2(-24, -260)
@@ -85,6 +87,7 @@ class Lamp:
 	var hold := 0.0
 	var warm := -1.0
 	var score := 0.0
+	var seen := -INF            ## ms: when a ray found a point in its light (`_look_for_light`)
 	var out_index := -1
 	var parts: Array[Part] = []
 
@@ -154,6 +157,7 @@ class Flash:
 	var dead := false
 	var level := 0.0
 	var score := 0.0
+	var seen := -INF            ## ms: when a ray found a point in its light (`_look_for_light`)
 	var color := Vector3.ZERO
 	func end() -> void:
 		dead = true
@@ -183,6 +187,8 @@ var _road: Array = []
 var _anim: Dictionary[Lamp, bool] = {}
 var _swinging: Dictionary[StairPanel, bool] = {}
 var _slots: Array[Dictionary] = []
+var _reach: Array[Lamp] = []              ## the lit lamps near the eye that could get a shadow
+var _rays := 0
 var _flashes: Array[Flash] = []
 var _hour := 0.0
 var _slow := 0.0
@@ -795,7 +801,7 @@ func _build_real() -> void:
 ## storey count, on the stairs also those of the next ones.
 func _assign(eye: Vector3) -> void:
 	var here := lamp_at(eye)
-	var storey := {}
+	_reach.clear()
 	var list: Array[Lamp] = []
 	for h in _houses.size():
 		if _away(h) > REAL_REACH:
@@ -809,6 +815,9 @@ func _assign(eye: Vector3) -> void:
 				if d > REAL_REACH:
 					continue
 				if not l.out and not here.has(l.i) and absf(l.pos.y - 1.0 - eye.y) > (3.6 if l.stair else 1.7):
+					continue
+				_reach.append(l)
+				if not here.has(l.i) and Time.get_ticks_msec() - l.seen > 1000.0 * SEEN_S:
 					continue
 				l.score = d - (100.0 if here.has(l.i) else 0.0) - (KEEP if l.slot else 0.0)
 				list.append(l)
@@ -826,6 +835,28 @@ func _assign(eye: Vector3) -> void:
 				s.want = l
 				l.slot = true
 				break
+
+
+## Each lamp with a shadow costs a pass over all things near it, also when its light is behind a wall. So a lamp of another room gets its shadow
+## only when a ray from the eye ends at a point that its light reaches: through an open door, a window or a hole. Without a shadow it
+## shines in its own room as before. Every second ray goes into the view, the others go to all sides, for the next turn.
+func _look_for_light(camera: Camera3D) -> void:
+	if camera == null or _reach.is_empty():
+		return
+	var eye := camera.global_position
+	var now := Time.get_ticks_msec()
+	for k in RAYS:
+		_rays += 1
+		var a := fposmod(_rays * 0.7548777, 1.0)      # points that fill a square evenly
+		var b := fposmod(_rays * 0.5698403, 1.0)
+		var way := camera.project_ray_normal(Vector2(a, b) * get_viewport().get_visible_rect().size) if _rays % 2 else Vector3(sqrt(1.0 - (2.0 * b - 1.0) ** 2) * cos(TAU * a), 2.0 * b - 1.0, sqrt(1.0 - (2.0 * b - 1.0) ** 2) * sin(TAU * a))
+		var hit := _world.ray(eye, eye + way * 2.0 * REAL_REACH)
+		if hit.is_empty():
+			continue
+		var at: Vector3 = hit.position + hit.normal * 0.05
+		for l in _reach:
+			if now - l.seen > 500.0 and at.distance_to(l.pos) < l.def.range and _world.ray(at, l.pos.move_toward(at, 0.15)).is_empty():
+				l.seen = now
 
 
 func _move_slots(delta: float) -> void:
@@ -1430,6 +1461,7 @@ func _process(delta: float) -> void:
 		if _programs_waited and not waits:
 			Shaders.renew_shadows(get_tree())
 		_programs_waited = waits
+	_look_for_light(camera)
 	_move_slots(delta)
 	var glow := _short_lights(delta, eye)
 	_send()

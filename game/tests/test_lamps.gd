@@ -139,6 +139,28 @@ func test_no_light_goes_through_a_wall() -> bool:
 	return true
 
 
+func test_only_a_lamp_whose_light_is_in_the_view_has_a_shadow() -> bool:
+	await _start()
+	_fresh(21.0)
+	var camera := _world.player.camera
+	var eye := Vector3(0.7, 1.6, 5)
+	camera.global_position = eye
+	if not _l.units[2].on:
+		_l.use_switch(2)
+	var near: Object = _l.lamps[8]      # in the next room, 5 m away, behind a wall
+	for i in 240:
+		_l._look_for_light(camera)
+		_l._assign(eye)
+	t.check(_l.lamps[4].slot, "the lamp of the room")
+	t.check(_l._reach.has(near) and not near.slot, "not the lamp behind the wall")
+	camera.global_position = near.pos - Vector3(0, 0.8, 0)
+	for i in 240:
+		_l._look_for_light(camera)
+		_l._assign(eye)
+	t.check(near.slot, "a ray found its light")
+	return true
+
+
 func test_a_curtain_goes_to_the_side_and_back() -> bool:
 	await _start()
 	var c: Node = _l.curtains
