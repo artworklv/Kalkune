@@ -624,6 +624,87 @@ func test_key_e_the_wheel_of_the_seats_and_the_views() -> bool:
 	return true
 
 
+# ---- the firing ports of the BTR
+
+## He leaves the BTR: the next test begins on foot.
+func _out_of_btr() -> void:
+	for s in 8:
+		if _v.list[2].seats[s]:
+			_net.event.emit({"t": "seat", "c": 2, "s": s, "id": 0})
+	await _pass(0.6)
+
+
+## The own player in seat `s` of the BTR.
+func _in_btr(s: int) -> Vehicle:
+	await _join()
+	_world.player.place(Vector3(40.0, 0.0, 5.0), 0.0)
+	_net.event.emit({"t": "seat", "c": 2, "s": s, "id": 7})
+	await _pass(1.4)
+	return _v.list[2]
+
+
+func test_the_lean_key_puts_the_gun_into_the_port_of_the_seat() -> bool:
+	var btr := await _in_btr(3)
+	var seats: VehicleSeats = _v.seats
+	var port := btr.kind.ports[3]
+	t.check(not _v.seat_state().port and seats.aim_state().btr, "he sits down without a gun")
+	_press(&"lean")
+	t.check(seats.eye_moves(), "the eye is on its way: no shot")
+	await _pass(0.5)
+	t.check(_v.seat_state().port and _net.lean and not seats.eye_moves(), "Q: the gun is in the port, the server knows it")
+	t.check(_world.player.camera.global_position.distance_to(btr.transform * port.eye) < 0.02, "his eye is at the port")
+	var turned := func() -> float: return rad_to_deg(wrapf(_v.yaw_of(btr) - _world.player.yaw, -PI, PI))
+	for case: Array in [[-3.0, 60.0], [6.0, 25.0]]:
+		_world.player.look(case[0], 0.0)
+		await _pass(0.05)
+		t.check(absf(turned.call() - case[1]) < 0.5, "the look stops %.0f degrees to the right of the front: %.1f" % [case[1], turned.call()])
+	_world.player.look(0.0, 3.0)
+	await _pass(0.05)
+	t.check(absf(rad_to_deg(_world.player.pitch) - 30.0) < 0.5, "and 30 degrees up: %.1f" % rad_to_deg(_world.player.pitch))
+	var out: Vector3 = seats.in_port(btr.basis.orthonormalized() * Vector3.FORWARD)
+	t.check(absf(rad_to_deg(atan2(out.x, -out.z)) - 25.0) < 0.1, "the spread of a gun takes no bullet out of the angle")
+	_press(&"camera")
+	await _pass(0.5)
+	t.check(not _v.seat_state().port and _v.seat_state().view == "tp" and not _net.lean, "V takes the gun out of the port")
+	for s: int in [0, 2]:
+		await _in_btr(s)
+		_press(&"lean")
+		await _pass(0.5)
+		t.check(not _v.seat_state().port, "seat %d has no port" % s)
+	await _out_of_btr()
+	return true
+
+
+func test_the_ports_lie_on_the_hull_and_look_out_of_it() -> bool:
+	var btr := await _in_btr(3)
+	for s: int in btr.kind.ports:
+		var port := btr.kind.ports[s]
+		t.check(signf(port.at.x) == signf(btr.kind.exits[s].x), "the port of seat %d is on its side" % s)
+		var blocked := 0
+		for i in 9:
+			for k in 6:
+				var look := port.held(port.middle + port.half * (i / 4.0 - 1.0), lerpf(port.pitch.x, port.pitch.y, k / 5.0))
+				var way := btr.basis.orthonormalized() * (Basis.from_euler(Vector3(look.y, look.x, 0)) * Vector3.FORWARD)
+				blocked += int(not btr.ray(btr.eye(s, true), way, 6.0).is_empty())
+		t.equal(blocked, 0, "no bullet of seat %d meets the own hull" % s)
+		var gun: Dictionary = _v.port_gun(2, s, _v.yaw_of(btr) + port.middle, 0.15)
+		t.check(gun.at.distance_to(btr.transform * port.at) < 0.001 and btr.ray(gun.at + gun.way * Actor.PORT_OUT, gun.way, 3.0).is_empty(), "the others see the barrel of seat %d outside" % s)
+	await _out_of_btr()
+	return true
+
+
+func test_shots_through_a_port_make_smoke_in_the_hull() -> bool:
+	var btr := await _in_btr(3)
+	for i in 30:
+		_v.port_shot(2, true)
+	var full := btr.fumes
+	t.check(full > 0.5, "a magazine: %.2f" % full)
+	await _pass(1.0)
+	t.check(btr.fumes < full and btr.fumes > 0.5 * full, "it goes away slowly")
+	await _out_of_btr()
+	return true
+
+
 # ---- the camera behind the vehicle
 
 var _built: Array[Node] = []

@@ -108,7 +108,8 @@ static func seat_state(vehicles: Node, st: Actor.State, c: int, s: int, leans: b
 	st.position = at.origin
 	st.car = at.basis.get_rotation_quaternion()
 	st.ankles.assign(vehicles.foot_points(c, s))
-	st.rel_yaw = wrapf(turn - vehicles.pose(c).basis.get_euler().y - vehicles.facing(c, s), -PI, PI)
+	st.rel_yaw = wrapf(turn - vehicles.pose(c).basis.get_euler().y - vehicles.facing(c, s, leans), -PI, PI)
+	st.port = vehicles.port_gun(c, s, turn, st.pitch) if leans and not dead and vehicles.kind(c) == 1 else {}
 	st.seat_dead = dead
 
 

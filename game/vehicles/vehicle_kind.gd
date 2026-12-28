@@ -4,10 +4,37 @@ extends RefCounted
 ## common code. All places are in the frame of the vehicle: forward −Z, up +Y, right +X, the origin on the ground midway
 ## between the first and the last axle.
 
+## A firing port with the seat behind it.
+class Port:
+	var at: Vector3                    ## the middle of its ball
+	var eye: Vector3                   ## before the plate: what the shooter sees through the glass
+	var middle: float                  ## rad against the front of the hull, + = left: the middle of its angle, and half of it
+	var half: float
+	var pitch: Vector2                 ## how far the gun goes down and up
+
+	## The way of a look (yaw against the hull, pitch) that the ball allows.
+	func held(yaw: float, up: float) -> Vector2:
+		return Vector2(clampf(yaw, middle - half, middle + half), clampf(up, pitch.x, pitch.y))
+
 const G := 9.81
 const NIBBLE := 0.03                   ## m of suspension length for 1 in a frame of the BTR
 const HULL_FLOOR := 0.28               ## m: the hulls of the car start here: a bump of the road meets the wheels, not the sills
 const BTR_MASS := 13600.0
+
+## The ports of the BTR-80, by seat: x, y, z of the ball and the angle of the gun from the front of the hull to the right, how far it
+## goes down and up (degrees).
+## Places: the model (`PORTS` of blender/build_btr.py). Angles: figure 5.31 of the Soviet manual. `PORTS` in cars.rs of the server is the
+## same table. The ports in the right cheek and in the left door have no seat of the game behind them.
+const PORTS: Dictionary[int, Array] = {
+	1: [0.663, 1.591, -2.926, -10.0, 30.0, -15.0, 35.0],
+	3: [1.169, 1.562, -1.195, 25.0, 60.0, -20.0, 30.0],
+	4: [-1.169, 1.562, -1.195, -68.0, -28.0, -20.0, 30.0],
+	5: [1.148, 1.590, -0.478, 55.0, 90.0, -20.0, 30.0],
+	6: [-1.148, 1.590, -0.478, -95.0, -45.0, -20.0, 30.0],
+	7: [1.215, 1.501, 0.031, 55.0, 85.0, -20.0, 30.0],
+}
+const PORT_BACK := 1.10                ## m: the seat of the shooter behind the ball
+const PORT_HIPS := 1.0
 
 var id: int
 var hp: float
@@ -85,6 +112,7 @@ var seats: Array[Vector3]
 var seat_yaw: Array[float]
 var eyes: Array[Vector3]
 var leans: Dictionary[int, Vector3]
+var ports: Dictionary[int, Port]       ## by seat
 var exits: Array[Vector3]              ## [] = `exit_l`, `exit_r`
 var exit_l: Vector3
 var exit_r: Vector3
@@ -355,6 +383,15 @@ static func btr(m: Dictionary) -> VehicleKind:
 		# the two at the front lean to their windows: they see more of the road
 		k.eyes.append(vec(m.eyes[s]) - Vector3(0, 0, 0.2 if s < 2 else 0.0))
 		k.exits.append(vec(m.exits[s]))
+	for s in PORTS:
+		var row := PORTS[s]
+		var port := Port.new()
+		port.at = Vector3(row[0], row[1], row[2])
+		port.eye = port.at + (Vector3(0, 0.105, -0.058) if s == 1 else Vector3(0.096 * signf(row[0]), 0.073, 0))      # along the normal of the plate
+		port.middle = -deg_to_rad((row[3] + row[4]) / 2.0)
+		port.half = deg_to_rad((row[4] - row[3]) / 2.0)
+		port.pitch = Vector2(deg_to_rad(row[5]), deg_to_rad(row[6]))
+		k.ports[s] = port
 	# the smoke and the fire come out of the engine deck
 	k.engine_at = Vector3(m.points.engine[0], 1.95, m.points.engine[2])
 	k.fuel_at = vec(m.points.fuel)

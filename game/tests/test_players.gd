@@ -60,7 +60,7 @@ class Vehicles extends Node:
 	func exit_point(_c: int, s: int) -> Vector3:
 		return Vector3(1.25 * Ride.side_of(s), 0, 0)
 
-	func facing(_c: int, _s: int) -> float:
+	func facing(_c: int, _s: int, _lean := false) -> float:
 		return 0.0
 
 	func seat_pose(_c: int, s: int, _leans: bool) -> Transform3D:

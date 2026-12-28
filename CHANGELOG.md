@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- The commander and the troops of the BTR-80 fire their own guns through the firing ports. The lean key (Q) puts the gun into the port of the seat. The places and the angles follow the Soviet manual. The others see the barrel and the flash. [Details](changelog/2026-12-29-btr-ports.md)
+
 ## 2026-12-28
 
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)
