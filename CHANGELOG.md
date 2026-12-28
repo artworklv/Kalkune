@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- The page can show the war for the sectors on both maps and in the HUD: the front line, attacks, warnings and safe land. Each sector has a card, and you can choose the colours. Nothing shows until the server sends the war. [Details](changelog/2026-12-28-front-map.md)
 - The view from behind and the drone view of a car have no white dot any more. A passenger keeps it while he aims or fires. The gunner of the BTR sees the X of a hit in the sight. The guns of the BTR do not fire from the drone view. [Details](changelog/2026-12-28-aim-marks.md)
 - For developers: `data/sectors.json` has the 29 sectors of the war with their borders, links, strongpoints and 608 checked places where the dead can climb out. A tool makes the list from the map of the game. Nothing changes in the game yet. [Details](changelog/2026-12-28-sector-list.md)
 - The first page moves: parallax with the mouse, smoke at the horizon and a flare that burns. The browser tab has the name of the game also at a return visit. [Details](changelog/2026-12-28-parallax.md)
