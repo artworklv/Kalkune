@@ -18,14 +18,38 @@ class Audio extends Node:
 	func far(title: String, _at: Vector3, volume: float, hidden := false, _rate := 1.0) -> void:
 		heard.append([title, net.time, volume, hidden])
 
+	var loops: Array[Loop] = []
+
 	func voice(_title: String, _at: Variant, _more: Dictionary) -> Object:
-		return null
+		loops.append(Loop.new())
+		return loops[-1]
 
 	func load_siege() -> void:
 		pass
 
+	func shot(w: int, at: Vector3) -> void:
+		heard.append(["gun %d" % w, net.time, 0.0, false, at])
+
 class Zombies extends Node:
 	var all: Dictionary[int, Zombie] = {}
+
+class Loop extends RefCounted:
+	var stopped := false
+
+	func set_mix(_volume: float, _cut := 0.0, _s := 0.5) -> void:
+		pass
+
+	func move(_to: Vector3, _s := 1.0) -> void:
+		pass
+
+	func stop(_fade := 0.5) -> void:
+		stopped = true
+
+class Folk extends Node:
+	var all: Dictionary[int, Survivor] = {}
+
+class People extends Node:
+	var quests := Quests.new()
 
 var t: Object
 var _net: Net
@@ -113,7 +137,7 @@ func test_a_thousand_steps_have_the_numbers_of_the_server() -> bool:
 		var ev := _step({"step": i, "seed": rng.randi(), "z": [z, rng.randi_range(0, z)], "men": men, "rounds": rng.randi_range(0, 400) if men else 0})
 		if end:
 			ev.end = end
-		var b := FarBattle.new(ev)
+		var b := FarBattle.whole(ev)
 		var shots := b.events.filter(func(e: FarBattle.Event) -> bool: return e.kind == FarBattle.SHOT)
 		var falls := b.events.filter(func(e: FarBattle.Event) -> bool: return e.kind == FarBattle.KILL)
 		var nades := b.events.filter(func(e: FarBattle.Event) -> bool: return e.kind == FarBattle.GRENADE)
@@ -206,6 +230,49 @@ func test_a_lost_link_plays_the_step_to_its_end() -> bool:
 	for i in 30:
 		_battles._process(FRAME)
 	t.equal([_battles.fights.size(), _audio.heard.size()], [0, 0], "after the step the battle is quiet")
+	_close()
+	return true
+
+
+## 0.3 s after the end of a step the next one comes: the way from the server is long.
+func test_a_slow_link_does_not_break_the_horde() -> bool:
+	_open(500.0)
+	_net.event.emit(_step({"z": [30, 25]}))
+	_run(20.3)
+	var before := _figures()
+	_net.event.emit(_step({"step": 4, "at": 5020.0, "z": [25, 20]}))
+	_run(2.0)
+	t.check(before >= 18 and _fight().shown == 1.0 and _fight().now.step == 4, "the figures stay: %d" % before)
+	t.equal([_audio.loops.size(), _audio.loops[0].stopped], [1, false], "one loop goes on")
+	# three battles that are nearer take its place
+	for id in ["tower", "home", "strad"]:
+		_sectors.row(id).sp = _camera.position + Vector3(0, 0, 300)
+		_net.event.emit(_step({"sec": id, "at": 5022.0}))
+	_run(0.5)
+	t.check(_audio.loops[0].stopped and _fight().horde == null, "the fourth battle is silent")
+	_battles._frame_at = Time.get_ticks_msec() - 5000
+	_net.event.emit({"t": "other"})
+	t.check(_audio.loops.all(func(x: Loop) -> bool: return x.stopped), "a hidden tab has no loop")
+	_close()
+	return true
+
+
+func test_a_call_for_help_is_heard_before_the_fight() -> bool:
+	for wanted: Array in [[600.0, "reach", true], [80.0, "reach", false], [600.0, "fight", false], [1500.0, "reach", false]]:
+		_open(1000.0)
+		var folk := Folk.new()
+		var people := People.new()
+		_world.modules[&"folk"] = folk
+		_world.modules[&"people"] = people
+		_world.add_child(folk)
+		_world.add_child(people)
+		people.quests.list[7] = Quests.Quest.new()
+		people.quests.list[7].data = {"id": 7, "step": {"type": wanted[1]}}
+		folk.all[60001] = Survivor.new({"id": 60001, "p": [0, 0, 0]})
+		folk.all[60001].take({"name": "Anna", "look": 0, "w": 1, "st": "stand", "hp": 160, "quest": 7, "p": [_camera.position.x + wanted[0], 0, _camera.position.z]}, true)
+		_run(24.0)
+		var guns := _audio.heard.filter(func(x: Array) -> bool: return x[0] == "gun 1").size()
+		t.check(guns >= 6 and guns <= 12 if wanted[2] else guns == 0, "%d m, step %s: %d shots in 24 s" % [wanted[0], wanted[1], guns])
 	_close()
 	return true
 
@@ -305,6 +372,13 @@ func test_the_map_does_not_tell_the_end_early() -> bool:
 	t.equal([_sectors.row("manor").st, _sectors.row("tower").st], ["assault", "held"], "the picture of the fight goes on, another sector does not wait")
 	_run(1.1)
 	t.equal([_sectors.row("manor").st, _sectors.row("manor").strength], ["held", 40], "after the last step the row is there")
+	# the picture of the last step is cut
+	Ground.row(_sectors, "manor", "assault", {"S": 50, "D": 20})
+	_net.event.emit(_step({"end": "lost", "at": _net.time}))
+	Ground.row(_sectors, "manor", "held", {"S": 45, "D": 0})
+	_net.event.emit({"t": "battleoff", "sec": "manor", "why": "off"})
+	_run(0.05)
+	t.equal([_sectors.row("manor").st, _sectors.row("manor").strength], ["held", 45], "without its picture the end shows at once")
 	# who joins in the last step
 	var ev := Ground.welcome()
 	ev.war.battles = [_step({"end": "held", "at": 6000.0})]

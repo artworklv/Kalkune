@@ -17,6 +17,9 @@ func take(ev: Dictionary) -> void:
 					_note(b)
 		"battle":
 			_note(ev)
+		"battleoff":
+			if _ends.has(ev.sec):          # nothing of it shows any more
+				_ends[ev.sec] = -INF
 		"war":
 			if ev.get("rows"):             # a new war
 				_ends.clear()
@@ -26,8 +29,9 @@ func take(ev: Dictionary) -> void:
 func _note(b: Dictionary) -> void:
 	if b.get("end"):
 		_ends[b.sec] = float(b.at) + float(b.s)
-	else:
+	else:                              # a new fight: what the old one left is no news now
 		_ends.erase(b.sec)
+		_rows.erase(b.sec)
 
 
 ## The event `sector` waits: the page still shows the fight. `time` = the clock of the server, INF = not known yet.

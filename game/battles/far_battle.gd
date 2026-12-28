@@ -13,6 +13,7 @@ const FOR_ONE := 20                ## rounds for a zombie, where no zombie falls
 const TRACER := 5                  ## one round in so many is a tracer
 const GUNS := 4                    ## places that shoot
 const FOUGHT := 0.7                ## the part of the last step that has the fight; the rest is its end
+const PART := 40                   ## rounds that `prepare` makes in one frame
 const LAST := 5                    ## single rounds after it
 
 class Event:
@@ -37,6 +38,14 @@ var rounds: int
 var end: String                    ## held, lost, "" = the fight goes on
 var events: Array[Event] = []
 var kills := PackedFloat64Array()  ## when each zombie falls, s
+var ready := false                 ## the list is complete and in its order
+
+var _over: float                   ## the end of the fight in this step, s
+var _last: int                     ## single rounds after it
+var _targets := 0
+var _target := 0                   ## the next one that gets its rounds
+var _number := 0
+var _before := 0.0
 
 
 func _init(ev: Dictionary) -> void:
@@ -51,7 +60,20 @@ func _init(ev: Dictionary) -> void:
 	men = int(ev.men)
 	rounds = int(ev.rounds) if men > 0 else 0
 	end = str(ev.end) if ev.get("end") else ""
-	_make()
+	_over = s * FOUGHT if end else s
+	var fallen := maxi(0, z[0] - z[1])
+	for i in fallen:
+		kills.append(_over * (i + 0.5 + 0.8 * (_random(i) - 0.5)) / fallen)
+	_last = mini(LAST, rounds / 10) if end == "held" else 0
+	_targets = kills.size() if kills else ceili((rounds - _last) / float(FOR_ONE))
+
+
+## The complete list at once.
+static func whole(ev: Dictionary) -> FarBattle:
+	var out := FarBattle.new(ev)
+	while not out.ready:
+		out.prepare()
+	return out
 
 
 # ---------------------------------------------------------------- the twins of the server
@@ -120,11 +142,63 @@ func _add(t: float, kind: int, k := 0, n := 0) -> Event:
 	return e
 
 
-func _make() -> void:
-	var over := s * FOUGHT if end else s
-	var fallen := maxi(0, z[0] - z[1])
-	for i in fallen:
-		kills.append(over * (i + 0.5 + 0.8 * (_random(i) - 0.5)) / fallen)
+## A part of the work, for one frame: hundreds of events in one are 2 ms.
+func prepare() -> void:
+	if ready:
+		return
+	var enough := _number + PART
+	while _target < _targets and _number < enough:
+		_aim_at(_target)
+		_target += 1
+	if _target < _targets:
+		return
+	_add_rest()
+	# by time, kind and the order in which they were made
+	var keys := PackedInt64Array()
+	for i in events.size():
+		keys.append(int(events[i].at * 1e5) << 24 | events[i].kind << 16 | i)
+	keys.sort()
+	var sorted: Array[Event] = []
+	for key in keys:
+		sorted.append(events[key & 0xFFFF])
+	events = sorted
+	ready = true
+
+
+## The rounds of the squad for one zombie: bursts of 3 to 5 before it falls.
+func _aim_at(i: int) -> void:
+	var all := rounds - _last
+	var t := kills[i] if kills else _over * (i + 1.0) / _targets
+	var k := maxi(0, z[0] - i - 1) if z[0] - i <= FIGURES else int(_random(2000 + i) * FIGURES)
+	var sizes: Array[int] = []
+	var some := all * (i + 1) / _targets - all * i / _targets
+	while some > 0:
+		var n := some if some <= 5 else 3 + int(_random(4000 + _number + some) * 3.0)
+		if some - n in [1, 2]:
+			n = some - 3
+		sizes.append(n)
+		some -= n
+	var begin := maxf(_before, t - LEAD)
+	for j in sizes.size():
+		var room := maxf(0.0, t - begin - ROUND * sizes[j])
+		var at_ := begin + room * (j + _random(5000 + _number)) / sizes.size()
+		var gun := int(_random(6000 + _number) * mini(GUNS, men))
+		for r in sizes[j]:
+			_shot(minf(at_ + r * ROUND, t), k, gun, r == 0)
+	_before = t
+
+
+func _shot(t: float, k: int, gun: int, first: bool) -> void:
+	var e := _add(t, SHOT, k, _number)
+	e.gun = gun
+	e.first = first
+	_number += 1
+
+
+func _add_rest() -> void:
+	for i in _last:
+		_shot(_over + 0.5 + 0.9 * i + 0.6 * _random(7000 + i), 0, int(_random(7100 + i) * mini(GUNS, men)), true)
+	for i in kills.size():
 		# the last figure of those who are left falls
 		var n := z[0] - i
 		var k := n - 1 if n <= FIGURES else int(_random(2000 + i) * FIGURES)
@@ -133,58 +207,19 @@ func _make() -> void:
 			_add(kills[i], DEATH, k)
 		if n % 10 == 0 and rounds > 0:      # one grenade for ten zombies: it is a part of the ten
 			_add(kills[i], GRENADE, k)
-	_shoot(over)
 	var lost := maxi(0, d[0] - d[1])
 	if z[0] > 0:
 		for i in mini(4, ceili(lost / 4.0)):
-			_add(over * _random(3000 + i), ATTACK, int(_random(3100 + i) * mini(FIGURES, z[0])), i)
+			_add(_over * _random(3000 + i), ATTACK, int(_random(3100 + i) * mini(FIGURES, z[0])), i)
 	if men > 0:
 		for i in mini(2, ceili(lost / 6.0)):
-			_add(over * _random(3200 + i), SHOUT, 0, i)
+			_add(_over * _random(3200 + i), SHOUT, 0, i)
 	if step <= 1:
 		_add(2.0, HOWL, 0, 0)
 		_add(4.5, CRY, 0, 1)
 	elif _random(3300) < 0.6 and z[1] > 0:
-		_add(over * _random(3301), CRY, int(_random(3302) * mini(FIGURES, z[1])), 2)
+		_add(_over * _random(3301), CRY, int(_random(3302) * mini(FIGURES, z[1])), 2)
 	if end == "held":
-		_add(over + 0.9 * (s - over), CROWS)
+		_add(_over + 0.9 * (s - _over), CROWS)
 	elif end:
-		_add(over + 0.7 * (s - over), HOWL)
-	events.sort_custom(func(a: Event, b: Event) -> bool: return a.at < b.at if a.at != b.at else a.kind < b.kind if a.kind != b.kind else a.n < b.n)
-
-
-## The rounds of the squad: bursts of 3 to 5 before each zombie that falls.
-func _shoot(over: float) -> void:
-	if rounds <= 0:
-		return
-	var last := mini(LAST, rounds / 10) if end == "held" else 0
-	var number := 0
-	var targets := kills.size() if kills else ceili((rounds - last) / float(FOR_ONE))
-	var before := 0.0
-	for i in targets:
-		var t := kills[i] if kills else over * (i + 1.0) / targets
-		var k := z[0] - i - 1 if z[0] - i <= FIGURES else int(_random(2000 + i) * FIGURES)
-		var sizes: Array[int] = []
-		var some := (rounds - last) * (i + 1) / targets - (rounds - last) * i / targets
-		while some > 0:
-			var n := some if some <= 5 else 3 + int(_random(4000 + number + some) * 3.0)
-			if some - n in [1, 2]:
-				n = some - 3
-			sizes.append(n)
-			some -= n
-		var begin := maxf(before, t - LEAD)
-		for j in sizes.size():
-			var room := maxf(0.0, t - begin - ROUND * sizes[j])
-			var at_ := begin + room * (j + _random(5000 + number)) / sizes.size()
-			var gun := int(_random(6000 + number) * mini(GUNS, men))
-			for r in sizes[j]:
-				var e := _add(minf(at_ + r * ROUND, t), SHOT, maxi(0, k), number)
-				e.gun = gun
-				e.first = r == 0
-				number += 1
-		before = t
-	for i in last:
-		var e := _add(over + 0.5 + 0.9 * i + 0.6 * _random(7000 + i), SHOT, 0, number)
-		e.gun = int(_random(7100 + i) * mini(GUNS, men))
-		e.first = true
-		number += 1
+		_add(_over + 0.7 * (s - _over), HOWL)

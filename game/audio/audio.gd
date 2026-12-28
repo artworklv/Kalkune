@@ -191,6 +191,8 @@ func play(title: String, at: Variant = null, level := 1.0, delay := 0.0, to: Var
 ## A sound of a battle far away: `heard` = its volume at the ears, `hidden` = a hill or a house is between. Of all of them the page plays
 ## the 8 loudest at one time.
 func far(title: String, at: Vector3, heard: float, hidden := false, rate := 1.0) -> void:
+	if heard <= 0.0:
+		return
 	if not _takes.has(title):
 		if _late.search(title):
 			load_siege()
@@ -283,17 +285,20 @@ func shot(w: int, at: Variant = null, quiet := false) -> void:
 		play(muffled, at)
 	else:
 		var near := 1.0 - smoothstep(NEAR_END[0], NEAR_END[1], d)
-		var far := smoothstep(FAR_START[0], FAR_START[1], d)
+		var distant := smoothstep(FAR_START[0], FAR_START[1], d)
 		if near > 0.0:
 			play(layers.near, at, near, 0.0, null, layers.rate)
 			if layers.get("clank"):
 				play("lmg_clank", at, near * layers.clank)
 		if layers.mid != layers.near:
-			play(layers.mid, at, maxf(0.0, 1.0 - near - far), 0.0, null, layers.rate)
+			play(layers.mid, at, maxf(0.0, 1.0 - near - distant), 0.0, null, layers.rate)
 		elif near < 1.0:
-			play(layers.near, at, 1.0 - near - far, 0.0, null, layers.rate)
-		if far > 0.0:
-			play(layers.far, at, far * layers.farGain, 0.0, null, layers.farRate)
+			play(layers.near, at, 1.0 - near - distant, 0.0, null, layers.rate)
+		if d > FAR_START[1]:                  # from here on it falls slowly: a fight is heard from a kilometre
+			var row: Array = _t.mix[layers.far]
+			far(layers.far, at, row[0] * row[1] / d * (d / FAR_START[1]) ** 0.7 * layers.farGain * (1.0 - smoothstep(0.85 * row[2], row[2], d)), false, layers.farRate)
+		elif distant > 0.0:
+			play(layers.far, at, distant * layers.farGain, 0.0, null, layers.farRate)
 	if d < 5.0:
 		deafen((QUIET_EXPOSE if muffled else float(layers.expose)) * 0.6 * (1.0 - d / 5.0), d / SPEED, SHOT_DEAF_MAX)
 

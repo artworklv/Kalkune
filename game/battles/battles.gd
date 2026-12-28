@@ -5,6 +5,7 @@ extends Node3D
 ## blasts of players far away get the same light, and a zombie that is too far for its body is a card.
 
 const LIVE := 250.0                ## m from the strongpoint, as `AREA` of the server
+const FLAME := 220.0               ## m: nearer a survivor shows the flame of his gun himself
 const WAIT := 1.5                  ## s: so long the figures stay within that, until the server tells that the fight is live
 const CARDS := Vector2(570.0, 620.0)      ## m: the cards fade out
 const BODY := 214.0                ## m: nearer a zombie has its body (`ZombieHorde.FAR` is 220)
@@ -29,6 +30,11 @@ const SOUNDS: Dictionary[String, Array] = {
 	"amb_howl": [250, 1200, 0.04], "amb_crows": [250, 900, 0.02], "z_death": [250, 700, 0.014], "z_death_f": [250, 700, 0.014], "z_attack": [250, 700, 0.014],
 	"call_shout_m": [250, 500, 0.014], "call_shout_f": [250, 500, 0.014],
 }
+const SLOW := 0.6                  ## s after a step in which the next one can still come over a slow link
+## The survivors of a call for help shoot until somebody comes: each of them once in so many s.
+const CALL := 8.0
+const CALL_NEAR := 110.0           ## m: from here on the server lets them fight
+const CALL_FAR := 1300.0
 const HORDE := [250.0, 900.0, 0.03]
 
 ## A place that shines: what hides it, and the light of the last moment.
@@ -113,6 +119,8 @@ var _sight := FAR                    ## m: how far tracers and flashes are seen 
 var _glow_sight := FAR
 var _haze := 1.0                     ## the glow in thick fog is weak
 var _shots := 0
+var _called: Dictionary[int, int] = {}      ## survivor of a call -> his last round
+var _frame_at := 0                   ## ms
 
 
 func setup(world: World) -> void:
@@ -141,6 +149,9 @@ func clock() -> float:
 
 
 func _on_event(ev: Dictionary) -> void:
+	if Time.get_ticks_msec() - _frame_at > 2000:      # a hidden tab: nothing changes the volume of a loop
+		for id in fights:
+			_hush(fights[id])
 	match ev.t:
 		"welcome":
 			_clear()
@@ -252,6 +263,36 @@ func _hush(f: Fight) -> void:
 		f.horde = null
 
 
+## The survivors of a call shoot by the clock of the server, so all pages hear the same.
+func _hear_calls(time: float) -> void:
+	var folk := _world.module(&"folk")
+	var people := _world.module(&"people")
+	var audio := _world.module(&"audio")
+	if folk == null or people == null or folk.all.is_empty():
+		_called.clear()
+		return
+	for id: int in folk.all:
+		var n: Survivor = folk.all[id]
+		var call: Quests.Quest = people.quests.list.get(n.quest) if n.quest else null
+		if call == null or call.over > 0.0 or call.step.get("type") != "reach" or n.state in ["down", "dead", "ride", "follow"]:
+			_called.erase(id)
+			continue
+		var t := time + CALL * FarBattle.part(id, 0, 0)
+		var turn := floori(t / CALL)
+		# three rounds of his turn, 0.35 s apart
+		var number := turn * 3 + clampi(floori((t - turn * CALL - (CALL - 1.5) * FarBattle.part(id, turn, 1)) / 0.35), -1, 2)
+		var was: int = _called.get(id, number)
+		_called[id] = number
+		var d := n.position.distance_to(_eye)
+		if number <= was or number - was > 1 or d < CALL_NEAR or d > CALL_FAR:
+			continue
+		var from := n.position + Vector3(0, 1.6, 0)
+		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * FarBattle.part(id, turn, 2))
+		if audio:
+			audio.shot(n.weapon, from)
+		far_shot(from, from + way * 30.0 + Vector3.UP * 4.0)
+
+
 # ---------------------------------------------------------------- shots and blasts of players and survivors
 
 func _spot(at: Vector3) -> Spot:
@@ -268,7 +309,7 @@ func _spot(at: Vector3) -> Spot:
 ## A shot that is too far for the flame of a gun.
 func far_shot(from: Vector3, to: Vector3) -> void:
 	var d := from.distance_to(_eye)
-	if d < LIVE or d > FAR or not is_finite(clock()):
+	if d < FLAME or d > FAR or not is_finite(clock()):
 		return
 	var spot := _spot(from)
 	_shots += 1
@@ -412,19 +453,22 @@ func _process(delta: float) -> void:
 	var sectors := _world.module(&"sectors")
 	if sectors:
 		sectors.tell_due()
+	_frame_at = Time.get_ticks_msec()
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	_eye = camera.global_position
+	var time := clock()
+	if is_finite(time):
+		_hear_calls(time)
 	var zombies := _world.module(&"zombies")
-	if fights.is_empty() and spots.is_empty() and _leavers.is_empty() and _fallen.is_empty() and _cards.is_empty() and (zombies == null or zombies.all.is_empty()):
+	_zoom = maxf(1.0, tan(deg_to_rad(37.5)) / tan(deg_to_rad(camera.fov) / 2.0))
+	if fights.is_empty() and spots.is_empty() and _leavers.is_empty() and _fallen.is_empty() and _cards.is_empty() and not _any_far(zombies):
 		if sparks.visible or figures.visible:
 			sparks.visible = false
 			figures.visible = false
 		return
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		return
-	var time := clock()
-	_eye = camera.global_position
 	_right = camera.global_basis.x
-	_zoom = maxf(1.0, tan(deg_to_rad(37.5)) / tan(deg_to_rad(camera.fov) / 2.0))
 	_weather()
 	sparks.begin()
 	figures.begin()
@@ -443,6 +487,14 @@ func _process(delta: float) -> void:
 			spots.remove_at(i)
 	sparks.finish()
 	figures.finish()
+
+
+func _any_far(zombies: Node) -> bool:
+	if zombies:
+		for id: int in zombies.all:
+			if zombies.all[id].draw.distance_to(_eye) > BODY * _zoom:
+				return true
+	return false
 
 
 func _weather() -> void:
@@ -496,18 +548,26 @@ func _turn(f: Fight) -> void:
 func _step(f: Fight, n: int, time: float, delta: float) -> void:
 	if f.next and time >= f.next.at:
 		_turn(f)
+	if not f.now.ready:
+		f.now.prepare()
+	elif f.next:
+		f.next.prepare()
 	var t := time - f.now.at
 	var d := f.flat(f.sp).distance_to(f.flat(_eye))
 	f.near = f.near + delta if d < LIVE else 0.0
-	var over := t > f.now.s or f.gone
+	var over := t > f.now.s + (0.0 if f.now.end else SLOW) or f.gone
 	var full := n == 0
-	var shows := full and not over and f.near < WAIT and t < f.now.s * (0.9 if f.now.end else 1.0)
+	var shows := full and not over and f.near < WAIT and not (f.now.end and t > 0.9 * f.now.s)
 	f.shown = move_toward(f.shown, 1.0 if shows else 0.0, delta / FADE)
 	if over:
 		_hear_horde(f, INF, 0)
 		if f.shown <= 0.0 and (f.gone or t > f.now.s + 1.5):
 			fights.erase(f.now.sector)
 			return
+	if n >= MOST:
+		_hear_horde(f, INF, 0)
+	if not f.now.ready:
+		return
 	# the events since the last frame
 	var events := f.now.events
 	if t - f.last > SKIP:
