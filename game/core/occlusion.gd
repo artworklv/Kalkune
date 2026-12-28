@@ -247,6 +247,9 @@ func _opens(eye: Vector3) -> bool:
 	var lamps := _world.module(&"lamps")
 	if lamps and lamps.curtains.move():
 		return true
+	var territory := _world.module(&"territory")
+	if territory and territory.things.turns_near(eye, DOOR_NEAR):
+		return true
 	for door: Site.Door in _world.site.turning():
 		if door.closed.origin.distance_squared_to(eye) < DOOR_NEAR * DOOR_NEAR:
 			return true

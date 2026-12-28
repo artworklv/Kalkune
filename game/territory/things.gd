@@ -387,6 +387,11 @@ func use(leaf: Leaf) -> void:
 	gate_used.emit(leaf.id, open)
 
 
+## A door or a gate turns nearer than `reach`.
+func turns_near(at: Vector3, reach: float) -> bool:
+	return _moving.any(func(leaf: Leaf) -> bool: return leaf.hinge.distance_squared_to(at) < reach * reach)
+
+
 func set_gate(id: int, open: bool) -> void:
 	gates[id] = 1 if open else 0
 	var at := _find(id)
