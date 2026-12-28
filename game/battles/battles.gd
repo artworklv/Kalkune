@@ -77,6 +77,8 @@ class Card:
 	var k: int
 	var alpha := 0.0
 	var right := true
+	var born := 0                  ## ms
+	var figure := false            ## it was a figure of the numbers
 
 class Fallen:
 	extends RefCounted
@@ -563,7 +565,11 @@ func _draw_leavers(time: float, delta: float, zombies: Node) -> void:
 		for id: int in zombies.all:
 			var z: Zombie = zombies.all[id]
 			var d := Vector2(z.draw.x - at.x, z.draw.z - at.z).length_squared()
-			if d < least and not _cards.has(id) and (z.body or z.draw.distance_to(_eye) > BODY * _zoom):
+			if d >= least or z.body == null and z.draw.distance_to(_eye) <= BODY * _zoom:
+				continue
+			# the server tells of its zombies before it ends the numbers
+			var card: Card = _cards.get(id)
+			if card == null or not card.figure and Time.get_ticks_msec() - card.born < 2000:
 				best = id
 				least = d
 		if best:
@@ -572,6 +578,7 @@ func _draw_leavers(time: float, delta: float, zombies: Node) -> void:
 			card.at = zombies.all[best].draw
 			card.alpha = one.alpha
 			card.right = right
+			card.figure = true
 			_cards[best] = card
 			_leavers.remove_at(i)
 
@@ -591,6 +598,7 @@ func _draw_zombies(delta: float, zombies: Node) -> void:
 			card = Card.new()
 			card.k = id % 60
 			card.at = z.draw
+			card.born = Time.get_ticks_msec()
 			_cards[id] = card
 		card.alpha = move_toward(card.alpha, 1.0 if far else 0.0, delta / FADE)
 		var side := (z.draw - card.at).dot(_right)

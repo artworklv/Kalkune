@@ -266,9 +266,13 @@ func test_a_figure_becomes_a_zombie_without_a_jump() -> bool:
 		was.append(f.figure(k, _net.time))
 	_go(248.0)
 	_run(0.2)
+	# the first zombie comes before the end of the numbers
+	var early: Vector4 = f.figure(0, _net.time)
+	_zombies.all[1] = _zombie(1, Vector3(early.x, 0, early.y))
+	_run(0.05)
 	_net.event.emit({"t": "battleoff", "sec": "manor", "why": "live"})
 	_run(0.1)
-	t.check(_figures() >= left, "the cards stay until the zombies are there: %d of %d" % [_figures(), left])
+	t.equal(_figures(), left + _battles._fallen.size(), "the cards stay until the zombies are there, one for each")
 	var worst := 0.0
 	for k in left:
 		var p: Vector4 = f.figure(k, _net.time)
