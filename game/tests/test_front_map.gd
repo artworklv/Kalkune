@@ -53,7 +53,11 @@ func test_no_sectors_no_front() -> bool:
 		pictures.append(map.texts.duplicate())
 		t.check(not map.front.visible and not map.front.card.visible and map.front.hot == null, "nothing of the war")
 		map.free()
-	t.check(pictures[0].size() > 3 and pictures[0] == pictures[1], "the names stand where they stood")
+	t.equal(pictures[1].map(func(n: Array) -> String: return n[0]), pictures[0].map(func(n: Array) -> String: return n[0]), "the same names")
+	var far := 0.0      # the view glides into its limits with the time of a frame: parts of a pixel
+	for i in mini(pictures[0].size(), pictures[1].size()):
+		far = maxf(far, pictures[0][i][1].position.distance_to(pictures[1][i][1].position))
+	t.check(pictures[0].size() > 3 and far < 1.0, "%d names stand where they stood: %.2f px" % [pictures[0].size(), far])
 	s.free()
 	return true
 

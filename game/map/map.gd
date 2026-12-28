@@ -284,7 +284,7 @@ func _fill_panels() -> void:
 			if world_map.front.knows_safe():
 				var safe := Control.new()
 				safe.draw.connect(func() -> void: FrontSigns.sign(safe, "free", Vector2(16, 16), 12.0, 100, false, true))
-				_legend_row(safe, "war.safe")
+				_legend_row(safe, "war.safeLand")
 			var line := Control.new()
 			line.draw.connect(func() -> void: FrontView.draw_sample(line))
 			_legend_row(line, "war.line")
