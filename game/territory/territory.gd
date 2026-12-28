@@ -944,6 +944,7 @@ func _connect_net() -> void:
 		return
 	net.event.connect(_on_event)
 	things.fell_here.connect(func(list: Array, speed: float) -> void: _send({"t": "tfell", "f": list, "v": clampi(roundi(speed), 0, 255)}))      # the server reads whole numbers only
+	things.loose.moved_here.connect(func(rows: Array) -> void: _send({"t": "tmove", "m": rows}))
 	things.gate_used.connect(func(id: int, open: bool) -> void: _send({"t": "tset", "k": "gate", "i": id, "v": 1 if open else 0}))
 	houses.door_used.connect(func(key: int, angle: float) -> void: _send({"t": "tset", "k": "door", "i": key, "v": angle}))
 	houses.switch_used.connect(func(key: int, on: bool) -> void: _send({"t": "tset", "k": "sw", "i": key, "v": 1 if on else 0}))
@@ -977,6 +978,11 @@ func _on_event(ev: Dictionary) -> void:
 			houses.mend_parts(ev.get("g", []), ev.get("l", []))
 		"tfell":
 			things.fall(ev.f, float(ev.get("v", 5.0)))
+		"tmove":
+			things.loose.take(ev.m)
+		"thome":
+			for id: Variant in ev.i:
+				things.loose.reset(int(id))
 		"tstand":
 			for id: Variant in ev.i:
 				things.up(int(id))
