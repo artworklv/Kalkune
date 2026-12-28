@@ -226,6 +226,13 @@ export function createDestruction(meta, kv, bodies) {
       collect(pack, out);
       return out;
     },
+    /** The hole of a burrow of the dead: `at` = [x, y, z], `r` = its radius; without `at` it is closed. */
+    burrow(q, pack) {
+      const out = {}, b = q.at ? terrain.burrow(q.id, ...q.at, q.r) : terrain.heal(q.id);
+      if (b) touch([b[0] - 1, -1e4, b[1] - 1, b[2] + 1, 1e4, b[3] + 1]);
+      collect(pack, out);
+      return out;
+    },
     /** The house `house` stands again (-1 = all); without `craters` (those that stay) the craters go that are nearest to it. */
     restore(q, pack) {
       const list = q.house < 0 ? insts : [insts[q.house]];

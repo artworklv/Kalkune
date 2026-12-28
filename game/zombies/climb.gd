@@ -116,6 +116,11 @@ func _show(t: float) -> void:
 		out = lerpf(s.root[i], s.root[mini(i + 1, s.root.size() - 1)], f - i)
 
 
+## s from `up` until it pushes the crust away: after the hand, or in the jump.
+func crust() -> float:
+	return begins + (steps[1].from - 0.1 if steps[0].phase == Phase.HAND else 0.12 if steps[0].phase == Phase.HAUL else 0.5) / rate
+
+
 ## Its last place, m from the hole.
 func reach() -> float:
 	for s in steps:

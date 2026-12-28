@@ -1,11 +1,20 @@
 class_name ZombieBurrows
-extends MultiMeshInstance3D
+extends Node3D
 ## The holes of an assault and of a held sector, as the server tells them: `burrow {b: [{id, p, r, g, st, at}]}`. A `sign` swells, an `open`
-## one is dark and its dust rises also while nobody climbs, a `closed` one is loose soil that sinks. All of them are one draw call.
+## one is a real hole in the ground (module `destruction`) with a loose rim, a `closed` one is loose soil that sinks. The soil of
+## all of them is one material: a fine mesh near the eye, a coarse one farther away.
 
 signal refuses(id: int)            ## this page sees that nobody can climb out there
 
 const MOST := 64
+const RIM_OF := 0.55 / 0.7          ## the rim of a hole against its radius on the server
+const FINE := 25.0                 ## m
+const PLATES := 14
+const CLODS := 12.0                ## pieces that fly off a break
+## The dust by the kind of the ground.
+const DUST: Array[int] = [0x5a4a38, 0x6a6a6a, 0x77726a, 0x85807a, 0x85807a, 0x7a7468, 0xa58c62]
+const READY := 2.0                 ## s before the break: the worker makes the hole
+const CRUST := 1.1                 ## s after the break when the plates go (burrow.gdshader)
 const SEEN := 220.0                ## m: farther away a hole is some pixels
 const NEAR := 120.0                ## m: the player of this page can be the one who looks at the ground
 const SIGN_S := 3.0                ## the longest sign
@@ -40,10 +49,16 @@ class Burrow:
 	var swell := 0.0
 	var open := 0.0
 	var dust_in := 0.0
+	var since := 0.0               ## s since the break
+	var crust := CRUST             ## s after the break when its crust goes: the first zombie pushes it
+	var cut := false               ## `destruction` makes its hole …
+	var opened := false            ## … and the ground is open
 	var hit := -1.0                ## s since a blast in it, −1 = none
 
 var all: Dictionary[int, Burrow] = {}
 var material := ShaderMaterial.new()
+var _near := MultiMesh.new()
+var _far := MultiMesh.new()
 
 var _world: World
 var _effects: ZombieEffects
@@ -58,36 +73,110 @@ func _init(world: World, effects: ZombieEffects) -> void:
 	_effects = effects
 	material.shader = preload("res://zombies/burrow.gdshader")
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	multimesh = MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = true
-	multimesh.mesh = _disc()
-	multimesh.instance_count = MOST
-	multimesh.visible_instance_count = 0
-	multimesh.custom_aabb = AABB(Vector3.ONE * -16384.0, Vector3.ONE * 32768.0)
-	material_override = material
+	var shapes := _plates()
+	for row: Array in [[_near, soil(shapes, [0.0, 0.3, 0.6, 0.8, 0.9, 0.97, 1.0, 1.08, 1.22, 1.38, 1.55, 1.8, 2.1, 2.4], 34, true)], [_far, soil(shapes, [0.0, 0.7, 0.95, 1.0, 1.4, 1.8, 2.4], 14, false)]]:
+		var m: MultiMesh = row[0]
+		m.transform_format = MultiMesh.TRANSFORM_3D
+		m.use_custom_data = true
+		m.mesh = row[1]
+		m.instance_count = MOST
+		m.visible_instance_count = 0
+		m.custom_aabb = AABB(Vector3.ONE * -16384.0, Vector3.ONE * 32768.0)
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = m
+		node.material_override = material
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
 	visible = false
 
 
-## A flat disc of rings, 1 = the edge of the hole; the shader lifts it.
-static func _disc() -> ArrayMesh:
-	const RINGS: Array[float] = [0.0, 0.3, 0.55, 0.75, 0.9, 1.0, 1.1, 1.22, 1.38, 1.6, 1.9]
-	const SIDES := 30
+## The crust: a round piece in 14 plates, each the ground that is nearest to its middle. [{middle, ring: PackedVector2Array}]
+static func _plates() -> Array[Dictionary]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 119
+	var middles: Array[Vector2] = []
+	for i in PLATES:
+		var inner := i < 5
+		var a := TAU * (i / 5.0 if inner else (i - 5 + 0.3) / 9.0) + rng.randf_range(-0.18, 0.18)
+		middles.append(Vector2.from_angle(a) * ((0.52 if inner else 1.28) + rng.randf_range(-0.1, 0.1)))
+	var out: Array[Dictionary] = []
+	for i in PLATES:
+		var ring := PackedVector2Array()
+		for k in 18:
+			ring.append(Vector2.from_angle(TAU * k / 18.0) * (1.72 + 0.1 * sin(k * 2.7)))
+		for j in PLATES:
+			if j == i:
+				continue
+			var way := (middles[j] - middles[i]).normalized()
+			var edge := ((middles[i] + middles[j]) / 2.0).dot(way) - 0.018
+			var cut := PackedVector2Array()
+			for k in ring.size():
+				var p := ring[k]
+				var q := ring[(k + 1) % ring.size()]
+				var dp := p.dot(way) - edge
+				var dq := q.dot(way) - edge
+				if dp <= 0.0:
+					cut.append(p)
+				if dp * dq < 0.0:
+					cut.append(p.lerp(q, dp / (dp - dq)))
+			ring = cut
+		out.append({"middle": middles[i], "ring": ring})
+	return out
+
+
+## The soil as rings (1 = the rim) and the plates on it; UV = the middle of the plate, UV2 = (its number, 0 = the soil; 1 = its top, 2 = its side).
+static func soil(plates: Array[Dictionary], rings: Array, sides: int, thick: bool) -> ArrayMesh:
 	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
 	var faces := PackedInt32Array()
-	for r in RINGS:
-		for i in SIDES:
-			var a := TAU * i / SIDES
-			points.append(Vector3(cos(a) * r, 0, sin(a) * r))
-	for k in RINGS.size() - 1:
-		for i in SIDES:
-			var a := k * SIDES + i
-			var b := k * SIDES + (i + 1) % SIDES
-			faces.append_array([a, a + SIDES, b, b, a + SIDES, b + SIDES])
+	var add := func(p: Vector3, n: Vector3, middle: Vector2, what: Vector2) -> void:
+		points.append(p)
+		normals.append(n)
+		uv.append(middle)
+		uv2.append(what)
+	for r: float in rings:
+		for i in sides:
+			add.call(Vector3(cos(TAU * i / sides) * r, 0, sin(TAU * i / sides) * r), Vector3.UP, Vector2.ZERO, Vector2.ZERO)
+	for k in rings.size() - 1:
+		for i in sides:
+			var a := k * sides + i
+			var b := k * sides + (i + 1) % sides
+			if k > 0:
+				faces.append_array([a, b, a + sides])
+			faces.append_array([b, b + sides, a + sides])
+	for i in plates.size():
+		var ring: PackedVector2Array = plates[i].ring
+		var middle: Vector2 = plates[i].middle
+		if not thick:             # far away 6 corners are enough
+			var few := PackedVector2Array()
+			for k in mini(6, ring.size()):
+				few.append(ring[k * ring.size() / mini(6, ring.size())])
+			ring = few
+		var first := points.size()
+		for p in ring:
+			add.call(Vector3(p.x, 0.0, p.y), Vector3.UP, middle, Vector2(i + 1, 1))
+		for k in range(1, ring.size() - 1):
+			faces.append_array([first, first + k, first + k + 1])
+		if not thick:
+			continue
+		for k in ring.size():
+			var p := ring[k]
+			var q := ring[(k + 1) % ring.size()]
+			var side := (q - p).orthogonal().normalized()
+			if side.dot(p - middle) < 0.0:
+				side = -side
+			first = points.size()
+			for corner: Vector3 in [Vector3(p.x, 0, p.y), Vector3(q.x, 0, q.y), Vector3(p.x, -1, p.y), Vector3(q.x, -1, q.y)]:
+				add.call(corner, Vector3(side.x, 0, side.y), middle, Vector2(i + 1, 2))
+			faces.append_array([first, first + 1, first + 2, first + 1, first + 3, first + 2])
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = points
+	data[Mesh.ARRAY_NORMAL] = normals
+	data[Mesh.ARRAY_TEX_UV] = uv
+	data[Mesh.ARRAY_TEX_UV2] = uv2
 	data[Mesh.ARRAY_INDEX] = faces
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
@@ -120,9 +209,10 @@ func take(list: Array, first := false) -> void:
 		if b.st == "open":
 			b.broke = true
 			b.checked = true
+			b.swell = 1.0
+			b.open = 1.0
 			if first:
-				b.swell = 1.0
-				b.open = 1.0
+				b.since = 60.0
 			else:
 				_burst(b, 1.0)
 		elif b.st == "closed" and b.broke:
@@ -130,6 +220,8 @@ func take(list: Array, first := false) -> void:
 
 
 func clear() -> void:
+	for id in all:
+		_heal(all[id])
 	all.clear()
 	_draw()
 
@@ -146,6 +238,23 @@ func blast(at: Vector3) -> void:
 			b.hit = 0.0
 
 
+## The driver makes the program at its first picture, for each form of a mesh: both stand far before the camera for 2 frames.
+func warm_up() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	for m: MultiMesh in [_near, _far]:
+		m.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.01), camera.global_transform * Vector3(0, 0, -20)))
+		m.set_instance_custom_data(0, Color(1, 3, 0, 0.5))
+		m.visible_instance_count = 1
+	visible = true
+	for child: Node3D in get_children():
+		child.visible = true
+	for i in 2:
+		await get_tree().process_frame
+	_draw()
+
+
 ## How the zombie `z` starts: its hole broke for it, or was open.
 func start_of(z: Zombie) -> ZombieClimb.Start:
 	var b: Burrow = all.get(z.burrow)
@@ -154,6 +263,35 @@ func start_of(z: Zombie) -> ZombieClimb.Start:
 	if z.up - b.opens > ZombieClimb.FIRST:
 		return ZombieClimb.Start.LATER
 	return ZombieClimb.Start.LEADER if z.leads else ZombieClimb.Start.FIRST
+
+
+## The first zombie of the hole `id` breaks the crust `s` after the ground opened.
+func break_crust(id: int, s: float) -> void:
+	if all.has(id):
+		all[id].crust = s
+
+
+# ---------------------------------------------------------------- the hole in the ground
+
+## The real hole: asked for before the break, there at the break. A page that comes late gets it at once.
+func _dig(b: Burrow, left: float) -> void:
+	if not b.stands or b.st == "closed" or b.st == "sign" and left > READY:
+		return
+	var destruction := _world.module(&"destruction")
+	if destruction == null or not destruction.has_method("prepare_burrow"):
+		return
+	if not b.cut:
+		b.cut = destruction.prepare_burrow(b.id, b.place.origin, b.radius)
+	if b.cut and b.st == "open" and not b.opened:
+		b.opened = true
+		destruction.open_burrow(b.id)
+
+
+func _heal(b: Burrow) -> void:
+	if b.cut:
+		b.cut = false
+		b.opened = false
+		_world.module(&"destruction").close_burrow(b.id)
 
 
 # ---------------------------------------------------------------- the ground of this page
@@ -221,10 +359,13 @@ func step(delta: float, now: float) -> void:
 		b.age += delta
 		var d := b.at.distance_to(ears)
 		var left := maxf(0.0, b.opens - now) if is_finite(now) else 0.0
+		if b.broke:
+			b.since = maxf(now - b.opens, 0.0) if is_finite(now) else b.since + delta
 		b.look_in -= delta
 		if d < SEEN and b.look_in <= 0.0 and (not b.stands or b.st == "sign" and not b.checked):
 			b.look_in = LOOK if left > LOOK + LATE else 0.2
 			_look(b, left)
+		_dig(b, left)
 		match b.st:
 			"sign":
 				b.swell = move_toward(b.swell, clampf(1.0 - left / SIGN_S, 0.15, 1.0), delta)
@@ -234,8 +375,6 @@ func step(delta: float, now: float) -> void:
 					_effects.quake(b.place.origin, 0.05)
 					_crumbs(b, 3, 1.2)
 			"open":
-				b.swell = move_toward(b.swell, 1.0, delta * 3.0)
-				b.open = move_toward(b.open, 1.0, delta * 3.0)
 				b.dust_in -= delta
 				if b.dust_in <= 0.0 and d < NEAR:
 					b.dust_in = randf_range(0.5, 0.9)
@@ -247,6 +386,8 @@ func step(delta: float, now: float) -> void:
 						_stays(b, d)
 			"closed":
 				b.open = move_toward(b.open, 0.0, delta / FALLS)
+				if b.open <= 0.0:
+					_heal(b)
 				if not b.broke:             # the sign moved to another place
 					b.swell = move_toward(b.swell, 0.0, delta * 2.0)
 				elif b.age > LIES:
@@ -272,30 +413,44 @@ func _crumbs(b: Burrow, n: int, speed: float) -> void:
 
 
 func _burst(b: Burrow, k: float) -> void:
-	if b.at.distance_to(_effects.ears()) > SEEN:
+	var far := b.at.distance_to(_effects.ears())
+	if far > SEEN:
 		return
 	_effects.sound("z_dig", b.place.origin, k)
-	_effects.quake(b.place.origin, 0.2 * k)
+	_effects.quake(b.place.origin, (0.5 if b.radius > 1.0 else 0.2) * k)
 	_crumbs(b, roundi(22 * k), 4.0)
-	_effects.particles({"n": 8, "p": b.place.origin, "jitter": b.radius * 0.6, "spread": 0.8, "tile": ZombieEffects.Tile.SMOKE, "color": 0x5a4a38, "alpha": 0.5, "size": [0.3, 1.5], "life": 1.6, "drag": 2.0})
+	# at the height of a head the dust is thin and soon gone: who climbs is a fair target
+	_effects.particles({"n": 8, "p": b.place.origin, "jitter": b.radius * 0.6, "spread": 0.8, "tile": ZombieEffects.Tile.SMOKE, "color": DUST[b.kind], "alpha": 0.45, "size": [0.3, 1.5], "life": 1.2, "drag": 2.0})
+	var destruction := _world.module(&"destruction")
+	if far < FINE and destruction and destruction.get("debris"):
+		var thrown: Dictionary = destruction.debris.THROWN[b.kind]
+		destruction.debris.eject({"up": 0.15, "pieces": [thrown.pieces[0]]}, b.place.origin, CLODS * k / thrown.pieces[0][1], b.radius, b.place.basis.y)
 
 
 func _draw() -> void:
-	var n := 0
+	var counts := [0, 0]
 	var bare: Array[Vector3] = []
+	var eye := _effects.ears()
 	for id in all:
 		var b := all[id]
 		if b.swell <= 0.0 or not b.stands:
 			continue
-		multimesh.set_instance_transform(n, Transform3D(b.place.basis.scaled_local(Vector3(b.radius, 1.0, b.radius)), b.place.origin))
-		multimesh.set_instance_custom_data(n, Color(b.swell, b.open, fposmod(b.id * 0.618, 1.0), b.kind + (0.5 if b.broke else 0.0)))
-		n += 1
+		var rim := b.radius * RIM_OF
+		var coarse := int(b.at.distance_to(eye) > FINE)
+		var to: MultiMesh = _far if coarse else _near
+		var seed_of := fposmod(b.id * 0.618, 1.0) * 0.99
+		to.set_instance_transform(counts[coarse], Transform3D(b.place.basis.scaled_local(Vector3(rim, 1.0, rim)), b.place.origin))
+		to.set_instance_custom_data(counts[coarse], Color(b.open, maxf(0.0, b.since - b.crust + CRUST), seed_of + floorf((1.0 - b.swell) * 100.0), b.kind + 0.5) if b.broke else Color(b.swell, 0.0, seed_of, b.kind))
+		counts[coarse] += 1
 		if b.broke:
-			bare.append(Vector3(b.place.origin.x, b.place.origin.z, b.radius * 1.15))
+			bare.append(Vector3(b.place.origin.x, b.place.origin.z, b.radius * 1.5))
 	if bare != _bare:
 		_bare = bare
 		var plants := _world.module(&"plants")
 		if plants:
 			plants.set_bare(bare.duplicate())
-	multimesh.visible_instance_count = n
-	visible = n > 0
+	_near.visible_instance_count = counts[0]
+	_far.visible_instance_count = counts[1]
+	get_child(0).visible = counts[0] > 0
+	get_child(1).visible = counts[1] > 0
+	visible = counts[0] + counts[1] > 0

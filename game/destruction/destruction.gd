@@ -65,6 +65,8 @@ var _todo: Array[Callable] = []       ## what the answers of the worker still ha
 var _holes: Array[Vector4] = []       ## game coordinates, in the order of the server
 var _craters: Array[Dictionary] = []
 var _waiting: Array[Vector4] = []     ## craters in ground that is not loaded
+var _burrows: Dictionary[int, Vector4] = {}      ## the holes of the dead: they can close, so they are not in the list of the craters
+var _held: Dictionary[int, Callable] = {}        ## their answers, which wait for the break
 var _map: Texture2DArray
 var _kinds: Texture2DArray
 var _pages: Dictionary[Vector2i, PackedByteArray] = {}
@@ -199,6 +201,34 @@ func restore(house := -1) -> void:
 	_run({"op": "restore", "house": house}, false)
 
 
+## The hole of the burrow `id` is made ready; the ground opens with `open_burrow`. False = the ground is not loaded there.
+func prepare_burrow(id: int, at: Vector3, radius: float) -> bool:
+	var c := Vector4(at.x, at.y, at.z, radius)
+	if not ready_now or not _can_dig(c):
+		return false
+	_burrows[id] = c
+	_ground_of(c)
+	_run({"op": "burrow", "id": id, "at": [at.x, at.y, at.z], "r": radius}, false)
+	return true
+
+
+func open_burrow(id: int) -> void:
+	var apply: Callable = _held.get(id, Callable())
+	if apply.is_valid():
+		_held.erase(id)
+		apply.call()
+	elif _burrows.has(id):
+		_held[id] = Callable()         # its answer comes later, and waits no more
+
+
+## The ground over the burrow is whole again, with the craters beside it.
+func close_burrow(id: int) -> void:
+	if _burrows.erase(id):
+		open_burrow(id)
+		_held.erase(id)
+		_run({"op": "burrow", "id": id}, false)
+
+
 ## A point in a hole of a house, or where a balcony was.
 func in_hole(at: Vector3) -> bool:
 	return sdf(at) < 0.0
@@ -324,6 +354,21 @@ func _run(question: Dictionary, fresh: bool) -> void:
 	if pack == null:
 		return
 	stats.worker = pack.doc.ms
+	var id: int = question.id if question.op == "burrow" and question.has("at") else -1
+	var apply := _apply.bind(pack, question, fresh, began)
+	if id >= 0 and _burrows.has(id) and not _held.has(id):
+		_held[id] = apply
+		return
+	_held.erase(id)
+	# the answers change the same squares: what waits goes first, the soil over it hides the hole
+	for other: int in _held.keys():
+		if _held[other].is_valid():
+			_held[other].call()
+			_held.erase(other)
+	apply.call()
+
+
+func _apply(pack: Pack, question: Dictionary, fresh: bool, began: int) -> void:
 	var doc := pack.doc
 	_todo.append(_apply_now.bind(pack))
 	for f: Dictionary in doc.get("fields", []):
@@ -379,7 +424,7 @@ func _apply_now(pack: Pack) -> void:
 		fresh = [doc.crater]
 	for c: Dictionary in fresh:
 		_craters.append({"at": Vector3(c.at[0], c.at[1], c.at[2]), "radius": c.r, "bowl": c.A, "kind": int(c.kind)})
-	RenderingServer.global_shader_parameter_set(&"crater_on", 0.0 if _craters.is_empty() else 1.0)
+	RenderingServer.global_shader_parameter_set(&"crater_on", 0.0 if _craters.is_empty() and _burrows.is_empty() else 1.0)
 
 
 func _announce(question: Dictionary, doc: Dictionary, fresh: bool, began: int) -> void:
@@ -392,7 +437,7 @@ func _announce(question: Dictionary, doc: Dictionary, fresh: bool, began: int) -
 	if question.op == "state":
 		for h in _holes:
 			_todo.append(_tell_hole.bind(Vector3(h.x, h.y, h.z), h.w, false))
-	elif fresh and not doc.houses.is_empty():
+	elif fresh and not doc.get("houses", []).is_empty():
 		_tell_hole(Vector3(question.hole[0], question.hole[1], question.hole[2]), float(question.hole[3]), true)
 	for c: Dictionary in doc.get("craters", []) if doc.get("crater") == null else [doc.crater]:
 		crater_made.emit(Vector3(c.at[0], c.at[1], c.at[2]), float(c.r), float(c.A), int(c.kind))
@@ -665,6 +710,9 @@ func _on_tile(_key: String, rect: Rect2) -> void:
 		var at := Vector2(c.at.x, c.at.z)
 		if rect.grow(_reach(c.radius)).has_point(at):
 			_ground_of(Vector4(c.at.x, c.at.y, c.at.z, c.radius))
+	for c: Vector4 in _burrows.values():
+		if rect.grow(_reach(c.w)).has_point(Vector2(c.x, c.z)):
+			_ground_of(c)
 	var list := _waiting
 	_waiting = []
 	for c in list:

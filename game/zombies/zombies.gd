@@ -12,6 +12,7 @@ const MOST_SENT := 50
 const FRESH := 0.6                ## s: a hit or a blast this long before a death pushes the body
 const NAMED := 200.0              ## m²: nearer than this the name of a zombie shows
 const HERE := 250.0               ## m from the middle of a siege, as the server counts who takes part
+const SOIL := Vector2(0.9, 0.35)  ## on a body that climbs, and for the rest of its life
 const IDLE := {"st": "idle", "wave": 0, "waves": 10, "left": 0, "total": 0, "lives": 0, "next": 0, "boss": []}
 
 signal siege_changed(state: Dictionary)
@@ -94,6 +95,7 @@ func warm_up() -> void:
 		return m
 	await Shaders.grains(self, _world.player.camera, [made.call(preload("res://zombies/gore.gdshader")), made.call(preload("res://people/plain.gdshader"))],
 		[made.call(preload("res://zombies/body.gdshader")), made.call(preload("res://zombies/stump.gdshader")), burrows.material])
+	await burrows.warm_up()
 
 
 func _near_own() -> bool:
@@ -281,22 +283,40 @@ func _climb(z: Zombie, delta: float) -> void:
 	z.velocity = Vector3.ZERO
 	if z.body:
 		z.body.pose(c.clip, c.time)
+		_soil_falls(z, delta)
 	if not climbs and _mine(z):
 		_stand_up(z)
 		z.cooldown = maxf(z.cooldown, 0.5 if z.kind.has("run") else 0.3)
 		brain.set_mode(z, Mode.WALK)
 
 
+## Soil lies on it and runs off, most of it when it shakes.
+func _soil_falls(z: Zombie, delta: float) -> void:
+	var c := z.climb
+	z.body.soil = lerpf(SOIL.x, SOIL.y, c.time / c.steps[-1].length) if c.clip == "Shake" else SOIL.x if c.phase < ZombieClimb.Phase.STANDS else SOIL.y
+	z.soil_in -= delta
+	if z.soil_in > 0.0 or z.draw.distance_to(_effects.ears()) > ZombieBurrows.FINE:
+		return
+	z.soil_in = 0.125
+	for bone: String in ["lowerarm_l", "lowerarm_r", "head"]:
+		var at := z.body.joint(bone)
+		if at.y > z.hole.origin.y:
+			_effects.particles({"n": 1, "p": at, "jitter": 0.12, "dir": Vector3.DOWN, "cone": 0.7, "speed": [0.1, 0.7], "tile": ZombieEffects.Tile.CHIP, "color": 0x3b2c1d, "size": 0.03, "life": 0.8, "gravity": 1.0, "drag": 0.3, "hold": true, "floor": z.hole.origin.y})
+
+
 ## The climb is over.
 func _stand_up(z: Zombie) -> void:
 	z.climb = null
 	if z.body:
+		z.body.soil = SOIL.y
 		z.body.lean = Basis.IDENTITY
 		z.body.stop()
 
 
 func _start_climb(z: Zombie) -> void:
 	z.climb = ZombieClimb.new(z.kind.id, z.id, z.look, burrows.start_of(z))
+	if z.burrow and burrows.start_of(z) <= ZombieClimb.Start.FIRST:
+		burrows.break_crust(z.burrow, z.climb.crust())
 	z.shown = Mode.RISE
 	z.hole = Transform3D(Basis.IDENTITY, z.position)
 	if z.burrow == 0 and _climbed(z) < 1.0:

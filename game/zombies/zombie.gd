@@ -24,6 +24,7 @@ var up := 0.0                        ## the time of the server when its climb st
 var leads := false                   ## the first hand of a wave
 var climb: ZombieClimb               ## how it comes out of the ground, null = it is out
 var since := 0.0                     ## s of the climb, of one without `up`
+var soil_in := 0.0                   ## s to the next crumbs that fall off
 var hole: Transform3D                ## the middle of its hole on the ground of this page
 var mode := ZombieKinds.Mode.WALK
 var shown := -1                      ## the mode whose clips run
