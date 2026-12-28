@@ -27,6 +27,7 @@ STEP = 20
 HOUR = 3600
 DAY = 24 * HOUR
 MASK = (1 << 64) - 1
+GROUP_S = 600           # players count as a group for the night after this time together
 OLD_VISIT_S = 300       # #113 before the rule of the two clocks. The variants without this rule use it
 
 VARIANTS = {
@@ -94,9 +95,10 @@ ASSUMPTIONS = [
     "#92 does not give the defence of the front sectors without turrets beside the 4 armed ones. Here it is D 50.",
     "A victory needs 29 free sectors for 10 min (#113). The run of a campaign ends there.",
     "The last stand is a chance of 60 %.",
-    "Proposal: a place that is free for 20 h and has a road to safe land becomes safe. Home and ring 1 are safe from the start.",
+    "Proposal: a place is safe when it was free for 20 h without a fight and with a road over free places to Home, and the road is there now. Home and ring 1 are safe from the start.",
     "Proposal: safe land can fall while somebody plays. It is safe again 20 h after the players free it.",
     "Proposal: the first warning of an evening uses the rest of the gap of the last evening. In the first 5 min nothing starts. A pause below 10 min does not end a visit.",
+    "Proposal: players count as a group after 10 min together.",
     "Proposal: the group is the largest number of players at one time in the last 3 days.",
     "Proposal: the final operation takes 25 min. The chance is that of a level 5 sector. After a defeat only the gate falls (#162).",
 ]
@@ -165,7 +167,7 @@ class Rng:
 
 class Row:
     __slots__ = ("st", "S", "people", "wall", "turrets", "calm", "level", "wins",
-                 "A", "source", "steps", "counts", "armed", "since", "safe")
+                 "A", "source", "steps", "counts", "armed", "kept", "safe")
 
     def __init__(self):
         self.st = "held"       # free, threatened, assault, held, contested
@@ -181,8 +183,8 @@ class Row:
         self.steps = 0
         self.counts = False    # this fight can count for the next level
         self.armed = False     # the players armed it before they left
-        self.since = 0         # free since this second
-        self.safe = False      # the players kept it long enough: nothing attacks it on an empty server
+        self.kept = 0          # seconds that it was free, without a fight and with a road to Home
+        self.safe = False      # kept long enough, and the road is there: nothing attacks it on an empty server
 
     @property
     def D(self):
@@ -298,6 +300,8 @@ class War:
         self.rounds = {}
         self.losses = []               # [time, sector, cause, armed]
         self.groups = []               # [last second, players] of the groups of the last days
+        self.stale = True              # the map changed: safe land needs a new look
+        self.together = [0, 0]         # the players of this visit and their seconds with this number
         self.present = 0               # seconds of the present visit
         self.seen = 0                  # the last second with a player
         self.grace_s = 0               # the grace that this visit earned
@@ -313,7 +317,7 @@ class War:
 
     _PLAIN = ("variant", "skill", "arm", "answer", "left", "t", "wait", "day_wait", "last", "visit", "away", "empty_gap", "quiet", "stand", "all_free", "won",
               "stock", "p", "end", "squads", "plan", "guns", "wrecks", "lost_last", "gained", "repelled", "tries", "assaults",
-              "met", "met_held", "dead", "ls", "stands", "boxes", "sent_boxes", "rounds", "losses", "top_levels", "hours", "groups", "present",
+              "met", "met_held", "dead", "ls", "stands", "boxes", "sent_boxes", "rounds", "losses", "top_levels", "hours", "groups", "stale", "together", "present",
               "grace_s", "seen", "final", "finals", "met_there")
 
     def save(self):
@@ -358,6 +362,7 @@ class War:
 
     def changed(self):
         self._routes = self._count = None
+        self.stale = True
 
     def routes(self):
         """The sectors with a way by road to Home through free sectors (#157)."""
@@ -389,8 +394,9 @@ class War:
         r = self.rules
         if self.t % HOUR == 0:
             self.hours.append(self.free_count())
-        if self.plan_of("keep_h") and self.t % 600 == 0:
+        if self.plan_of("keep_h") and (self.stale or self.t % 600 == 0):
             self._keep()
+            self.stale = False
         self._presence(p)
         if self.squads:
             self._squads(p)
@@ -413,6 +419,8 @@ class War:
                 if row.S < cap:
                     row.S = min(cap, row.S + s_step)
             elif row.st == "free":
+                if i in self.routes():
+                    row.kept += STEP
                 if row.people + row.wall < d_max:
                     cut_off = isolated and i not in self.routes()
                     if row.people < r.people_first:
@@ -442,10 +450,14 @@ class War:
         rule = self.rules.data["empty"]
         minimum = rule["visit_s"] if self.plan_of("two_clocks") else OLD_VISIT_S
         if p:
-            if self.groups and self.groups[-1][1] == p:
-                self.groups[-1][0] = self.t
-            else:
-                self.groups.append([self.t, p])
+            if self.together[0] != p:
+                self.together = [p, 0]
+            self.together[1] += STEP
+            if self.together[1] >= GROUP_S:
+                if self.groups and self.groups[-1][1] == p:
+                    self.groups[-1][0] = self.t
+                else:
+                    self.groups.append([self.t, p])
             self.present += STEP
             self.seen = self.t
             if self.visit is None:
@@ -459,7 +471,7 @@ class War:
             # with two clocks a short pause does not end the visit
             if self.visit is not None and not self.away:
                 self.grace_s = min(rule["grace_min"] * 60, self.present) if self.plan_of("two_clocks") else rule["grace_min"] * 60
-            self.visit, self.present = None, 0
+            self.visit, self.present, self.together = None, 0, [0, 0]
             if not self.away and self.t - self.last >= self.rules.data["front"]["active_s"]:
                 self.away = True
                 self.empty_gap = False
@@ -640,7 +652,7 @@ class War:
         self.wrecks += [g[0] for g in row.turrets]
         row.st, row.S = "held", min(high, max(low, row.A))
         row.people = row.wall = row.A = 0.0
-        row.turrets, row.level, row.wins, row.armed, row.safe = [], 0, 0, False, False
+        row.turrets, row.level, row.wins, row.armed, row.kept, row.safe = [], 0, 0, False, 0, False
         self.lost_last = i
         self.changed()
 
@@ -648,21 +660,17 @@ class War:
         row = self.rows[i]
         row.st, row.S, row.people, row.wall = "free", 0.0, people, wall
         row.calm = self.t + self.rules.data["front"]["calm_s"]
-        row.level, row.wins, row.since = 1, 0, self.t
+        row.level, row.wins, row.kept = 1, 0, 0
         self.changed()
         for other in self.rows:
             if other.st == "threatened" and other.source == i:
                 other.st, other.A = "free", 0.0    # the attack has no base
 
     def _keep(self):
-        """A place that stays free for some hours and has a road to safe land becomes safe."""
-        todo = True
-        while todo:
-            todo = False
-            for i, row in enumerate(self.rows):
-                if row.free and not self.safe_land(i) and self.t - row.since >= self.plan_of("keep_h") * HOUR and any(
-                        self.safe_land(k) for k in self.rules.roads[i]):
-                    row.safe = todo = True
+        """A place is safe while the players kept it long enough and it has a road over free places to Home."""
+        need = self.plan_of("keep_h") * HOUR
+        for i, row in enumerate(self.rows):
+            row.safe = row.kept >= need and i in self.routes() and row.free and self.rules.sectors[i]["ring"] > 1
 
     def _final_gate(self):
         """The gate of the final operation: enough safe places and a road from Home to a gate."""

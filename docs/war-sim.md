@@ -48,10 +48,10 @@ The option `routes` adds the supply routes of #157. All variants use the same se
 | Key | Rule |
 | --- | --- |
 | `two_clocks` | The clock of the evening runs only while somebody plays. The clock of the night runs only while nobody plays. A visit of 30 min or more (`empty.visit_s`) gives a new grace. The grace is as long as the visit, at most 60 min. |
-| `keep_h` | A place that stays free for 20 h and has a road to safe land becomes safe. Nothing attacks safe land while nobody plays. |
+| `keep_h` | A place is safe when it was free for 20 h without a fight and with a road to Home over free places. Without the road it is not safe, and its time stands still. A loss sets the time to 0. Nothing attacks safe land while nobody plays. |
 | `calm_safe_land` | Safe land does not make the attacks faster. |
 | `night_gap_min` | The gap between attacks on an empty server, by the size of the group. |
-| `group_days` | The group is the largest one of these days. |
+| `group_days` | The group is the largest one of these days. Players count as a group after 10 min together. |
 | `final_safe` | The final operation opens at this number of safe places and a road from Home to a gate. |
 | `f_base` | Replaces `front.f.base`. A larger value gives more attacks in the evening. |
 | `send` | Replaces `front.send` and `front.gate_send_empty`: the part of its strength that a held place sends. |

@@ -302,6 +302,8 @@ class Proposal(unittest.TestCase):
             w.rows[sid(name)].st = "held"
         w.changed()
         w.t = int(hours * HOUR)
+        for row in w.rows:
+            row.kept = w.t if row.free else 0
         w._keep()
         return w
 
@@ -313,6 +315,30 @@ class Proposal(unittest.TestCase):
         w = self.kept(20, "manor", "tirgonu")
         self.assertFalse(w.rows[sid("sidings")].safe)       # no road
         self.assertFalse(w.rows[sid("transporta")].safe)
+
+    def test_a_place_without_its_road_is_not_safe_and_its_time_stands_still(self):
+        w = self.kept(20)
+        i, middle = sid("sidings"), sid("manor")
+        w.last, w.away = w.t, False                          # nothing attacks
+        for k in (middle, sid("tirgonu")):
+            w._lose(k, w.rows[k], None)
+        w._keep()
+        cut = [k for k in range(RULES.n) if w.rows[k].free and k not in w.routes()]
+        self.assertIn(i, cut)
+        self.assertFalse(any(w.rows[k].safe for k in cut))
+        w.step()
+        self.assertEqual(w.rows[i].kept, 20 * HOUR)
+        w._free(middle, 60.0, 20.0)
+        w._keep()
+        self.assertTrue(w.rows[i].safe)                      # the free road is enough
+        self.assertFalse(w.rows[middle].safe)
+
+    def test_a_fight_stops_the_time_of_a_place(self):
+        w = self.kept(10)
+        row = w.rows[sid("strad")]
+        row.st, row.A = "threatened", 50.0
+        w.step()
+        self.assertEqual(row.kept, 10 * HOUR)
 
     def test_the_horde_leaves_safe_land_alone_only_while_nobody_plays(self):
         w = self.kept(20)
@@ -340,6 +366,14 @@ class Proposal(unittest.TestCase):
         self.assertEqual(w.group(), 4)
         w.groups = [[10 * HOUR, 2]]                          # nobody for days: the last group counts
         self.assertEqual(w.group(), 2)
+
+    def test_a_group_counts_after_10_min_together(self):
+        for minutes, group in ((9, 2), (11, 8)):
+            w = war(PROPOSAL)
+            w.groups = [[0, 2]]
+            for _ in range(minutes * 60 // STEP):
+                w.step(8)
+            self.assertEqual(w.group(), group)
 
     def test_a_short_visit_does_not_end_the_absence(self):
         for minutes, last in ((29, 0), (31, 131 * 60)):
@@ -388,11 +422,15 @@ class Proposal(unittest.TestCase):
         w = War(RULES, 1, PROPOSAL)
         set_free(w, RULES.by_distance[:22])
         w.t = 20 * HOUR
+        for row in w.rows:
+            row.kept = w.t if row.free else 0
         w._keep()
         self.assertIsNone(w._final_gate())
         w = War(RULES, 1, PROPOSAL)
         set_free(w, RULES.by_distance[:24])
         w.t = 20 * HOUR
+        for row in w.rows:
+            row.kept = w.t if row.free else 0
         w._keep()
         self.assertTrue(RULES.sectors[w._final_gate()]["gate"])
         for i, row in enumerate(w.rows):
