@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-28
 
 - Far houses have their own colours in place of one pale sand, the lawn does not go away when a street loads late, a hole takes the furniture and a crater the trees, corners are darker, and without the option for shadows the sun stays out of the rooms. [Details](changelog/2026-12-28-boxes-world.md)
+- Your own shadow costs less in a room and on the stairs: its body has fewer triangles, as in the old game, and it rests when you stand still. [Details](changelog/2026-12-28-own-shadow.md)
 - The yard and the streets at night need 4 to 20 ms less for a frame on a Mac: a pixel asks only the lamps that reach it, not all lamps of the yard. The picture is the same. [Details](changelog/2026-12-28-yard-lamps.md)
 - Rooms, stairs and the yard at night need up to a third less time for a frame on a Mac: a pixel that the light of a lamp does not reach ends early. The picture is the same. [Details](changelog/2026-12-28-lamp-pixels.md)
 - A diver in the lake sees no upright stripes on the surface over him. [Details](changelog/2026-12-28-lake-from-below.md)
