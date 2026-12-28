@@ -34,6 +34,7 @@ var _middle := Vector2.INF
 var _base := 0.0                      # the height (m) round which the map was drawn: it holds only what is near it
 var _dirty := true
 var _bake_frames := 0
+var _picture: Node                    # the module `environment`
 var _drawn := false                   # one map was drawn with all its programs: from now on a new one needs one frame
 var _eye := Vector3.INF
 var _way := Vector3.ZERO
@@ -61,6 +62,7 @@ func setup(world: World, pack: Pack) -> void:
 	_map.add_child(_eye_down)
 	add_child(_map)
 	var environment := world.module(&"environment")
+	_picture = environment
 	if environment:
 		environment.feed(_map)      # `baked` and the map of the same frame belong together
 	_ground = ShaderMaterial.new()
@@ -236,7 +238,9 @@ func _height(cell: Vector2i, eye: Vector3) -> float:
 
 
 func _process(_delta: float) -> void:
-	if _bake_frames > 0 and (_drawn or Shaders.waiting() == 0):      # a draw call without its program is left out: the map would stay empty
+	if _bake_frames > 0 and _picture and _picture.rests():
+		_bake_frames = 2 if _drawn else 3      # nothing is drawn under the world map: from its end on
+	elif _bake_frames > 0 and (_drawn or Shaders.waiting() == 0):      # a draw call without its program is left out: the map would stay empty
 		_bake_frames -= 1
 		if _bake_frames == 0:
 			_map.render_target_update_mode = SubViewport.UPDATE_DISABLED

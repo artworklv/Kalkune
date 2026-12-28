@@ -352,6 +352,9 @@ func setup(at: World) -> void:
 			_seen = ""
 			_bar.remove_meta("wide")      # the unit has another word
 			_fill_panels())
+	var environment := world.module(&"environment")
+	if environment:      # each way to take the map away ends here, also a page that hides its layer
+		world_map.visibility_changed.connect(func() -> void: environment.cover(world_map.is_visible_in_tree()))
 	get_viewport().size_changed.connect(_fit)
 	_fill_panels()
 	var signs := RoadSigns.new()
@@ -463,8 +466,6 @@ func _update() -> void:
 		world_map.reopen()
 	elif not world_shown:
 		world.player.blind.erase(&"map")
-	if was != world_shown:
-		get_viewport().disable_3d = world_shown      # the world map covers the window: no 3D picture under it
 	_layer.visible = open
 	world_map.visible = world_shown
 	_panels.visible = world_shown
@@ -644,10 +645,6 @@ func _process(delta: float) -> void:
 	if open and menu and menu.open_page and not menu._running:
 		show_map(false)
 	_layer.visible = open and plays
-	if world_shown and not plays and get_viewport().disable_3d:
-		get_viewport().disable_3d = false
-	elif world_shown and plays and not get_viewport().disable_3d:
-		get_viewport().disable_3d = true
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = TICK
