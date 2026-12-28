@@ -34,6 +34,10 @@ void vertex() {
 
 void fragment() {
 	vec4 texel = NEAR_TEXELS(albedo_map, UV);
+#ifdef ARMS
+	// a sleeve is open at the shoulder, beside the eye: its inside is plain cloth in a dim light, not the black straps of the outside
+	if (!FRONT_FACING) texel.rgb = textureLod(albedo_map, UV, 6.0).rgb;
+#endif
 	float roughness = rough, metallic = metal;
 #ifdef HAS_ORM
 	vec4 orm = NEAR_TEXELS(orm_map, UV);
@@ -56,6 +60,9 @@ void fragment() {
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
 	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * NORMAL, to_game * VIEW, color, roughness, metallic, sky);
 	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
+#ifdef ARMS
+	if (!FRONT_FACING) IRRADIANCE.rgb = env_ambient(vec3(0.0, 1.0, 0.0), wx_part) * sky * 1.6;
+#endif
 #ifdef HAIR
 	if (texel.a < 0.02) discard;
 	ALPHA = texel.a;

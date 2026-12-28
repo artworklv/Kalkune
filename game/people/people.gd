@@ -63,6 +63,7 @@ func setup(world: World) -> void:
 	var menu := world.module(&"menu")
 	if menu and menu.has_signal("language_changed"):
 		menu.language_changed.connect(_on_language)
+		menu.options_changed.connect(page.fit)
 	if world.has_signal(&"built"):
 		world.built.connect(func() -> void:
 			shops.load_models()

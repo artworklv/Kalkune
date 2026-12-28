@@ -5,6 +5,9 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-28
 
 - A flat at night needs 23 ms for a frame on a Mac, before 30 ms: a lamp behind a wall has no shadow map any more. The window of the stairs mirrors the lamp again, as in the old game. [Details](changelog/2026-12-28-seen-lamps.md)
+- In a small window you can read the loadout, the arms dealer and the talks, and all letters are sharp. The large map has no black squares at its first opening, the loading page tells how far the graphics are, and the signal rocket is as bright as in the old game. [Details](changelog/2026-12-28-boxes-life.md)
+- The game was looked at on a Mac beside our Linux computer at 17 places: the pictures are the same. A first visit takes 34 to 42 s there, a return visit 20 to 22 s. [Details](changelog/2026-12-28-mac.md)
+- After your death the camera does not show your own face and sleeves from inside. Sleeves keep their shape at the elbow in each reload, fingers do not go through the magazine of the AS Val, skin does not come out through a skirt, and the names over the players are bold. [Details](changelog/2026-12-28-bodies-hands.md)
 - Far houses have their own colours in place of one pale sand, the lawn does not go away when a street loads late, a hole takes the furniture and a crater the trees, corners are darker, and without the option for shadows the sun stays out of the rooms. [Details](changelog/2026-12-28-boxes-world.md)
 - The night needs 6 to 15 ms less for a frame on a Mac: the light of the moon comes in the same pass as that of a lamp. The picture is the same. [Details](changelog/2026-12-28-moon-pass.md)
 - Your own shadow costs less in a room and on the stairs: its body has fewer triangles, as in the old game, and it rests when you stand still. [Details](changelog/2026-12-28-own-shadow.md)

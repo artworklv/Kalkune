@@ -129,6 +129,9 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   `menu.key_label(action)` is the text for the screen.
 - **Options**: `Options.opts` (volume, sensitivity, HUD) with `menu.options_changed`, `Options.gfx` (graphics) with
   `menu.graphics_changed`.
+- **Small windows**: the canvas has 1080 px in the height of each window. A page over the whole window calls `Stage.fit_page(page, least)`:
+  its px are those of the page of the browser. A part of the HUD has the scale `menu.hud_scale`. `Stage.sharpen(node, k)` makes the letters
+  for the page that shows; the menu does it for its pages and for the HUD.
 - **The mouse**: a page of a module calls `menu.take_mouse(self)` and later `menu.give_back(self)`; the menu then keeps the
   player still and catches the mouse again.
 - **Parts** of a line of the HUD (`note`, `feed`, `hint`): a String is a text, a StringName is a pictogram, `{icon, cls}`,

@@ -8,7 +8,9 @@ const GROUPS: Array[Array] = [["pistol", "kit.pistols"], ["rifle", "kit.rifles"]
 const PAINTS: Dictionary[String, Color] = {"stock": Color("4a433d"), "black": Color("16181a"), "sand": Color("b99f74"), "olive": Color("5b6440"), "winter": Color("dfe5e8"), "gold": Color("d9a526")}
 const LINES: Array[String] = ["stat.dmg", "stat.ads", "stat.hip", "stat.kick", "stat.adsTime", "stat.mag", "stat.reload", "stat.noise"]
 const MORE_IS_BETTER: Array[bool] = [true, true, true, false, false, true, false, false]
-const SIDE := 330.0
+const SIDE := 330.0            ## px of a column, at most this part of the page
+const SIDE_PART := 0.3
+const LEAST := Vector2(960, 480)
 const FOOT := 64.0
 
 var open := false
@@ -35,11 +37,11 @@ var _zoom := 1.0
 var _idle := 0.0
 var _drag := false
 var _covered: Array[CanvasLayer] = []
+var _columns: Array[VBoxContainer] = []
 
 
 func _init(weapons: Combat) -> void:
 	combat = weapons
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_force_pass_scroll_events = false      # a list at its end does not give the wheel to the game
@@ -73,8 +75,6 @@ func _init(weapons: Combat) -> void:
 func _column(box: VBoxContainer, under: VBoxContainer, right: bool) -> ScrollContainer:
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE if right else Control.PRESET_LEFT_WIDE)
-	column.offset_left = -SIDE - 16.0 if right else 16.0
-	column.offset_right = -16.0 if right else SIDE + 16.0
 	column.offset_top = 16.0
 	column.offset_bottom = -FOOT - 8.0
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -87,7 +87,24 @@ func _column(box: VBoxContainer, under: VBoxContainer, right: bool) -> ScrollCon
 	column.add_child(scroll)
 	column.add_child(under)
 	add_child(column)
+	_columns.append(column)
 	return scroll
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(fit)
+	fit()
+
+
+func fit() -> void:
+	Stage.fit_page(self, LEAST)
+	var side := minf(SIDE, SIDE_PART * size.x)
+	_columns[0].offset_left = 16.0
+	_columns[0].offset_right = side + 16.0
+	_columns[1].offset_left = -side - 16.0
+	_columns[1].offset_right = -16.0
+	if open:
+		Stage.sharpen(self, scale.x)
 
 
 func toggle() -> void:
@@ -117,6 +134,7 @@ func _start() -> void:
 	combat._aim_held = false
 	combat._show_hands()
 	select(shown)
+	fit()
 	combat.sound(&"play", ["ui_click"])
 
 
@@ -544,7 +562,7 @@ func _draw_line() -> void:
 		if p.slot != _slot or not _rows.has(_slot):
 			continue
 		var row := _rows[_slot]
-		_stage.draw_dashed_line(p.button.position + Vector2(8, 8), Vector2(row.global_position.x, row.global_position.y + row.size.y / 2.0), Color(PageLook.BRASS, 0.8), 1.5, 5.0)
+		_stage.draw_dashed_line(p.button.position + Vector2(8, 8), _stage.get_global_transform().affine_inverse() * (row.get_global_transform() * Vector2(0, row.size.y / 2.0)), Color(PageLook.BRASS, 0.8), 1.5, 5.0)
 
 
 func _on_stage(event: InputEvent) -> void:

@@ -251,6 +251,7 @@ func pause(page := "menu") -> void:
 func _show_game() -> void:
 	_root.visible = false
 	open_page = ""
+	_sharpen()
 	_capturing = 0.0
 	world.player.active = true
 	_start.say("")
@@ -266,7 +267,7 @@ func _release_keys() -> void:
 
 func _process(delta: float) -> void:
 	_measure()
-	if _loading and world and OS.has_feature("web"):
+	if _loading and _part < 0.6 and world and OS.has_feature("web"):      # after it main.gd tells of the building and the shaders
 		var part: float = JavaScriptBridge.get_interface("kalkune").progress()
 		progress(0.6 * part, "load.model" if part < 1.0 else "load.world", {"n": floori(100.0 * part)})
 	if not _running:
@@ -326,6 +327,7 @@ func show_page(id: String, tab := "") -> void:
 	if open_page == "menu" and id != "menu":
 		_opener = from
 	open_page = id
+	_sharpen()
 	_root.visible = true
 	_ground.mouse_filter = Control.MOUSE_FILTER_STOP
 	_controls.capture = ""
@@ -374,6 +376,13 @@ func fit() -> void:
 	var css := contain * _canvas_scale() / maxf(1.0, DisplayServer.screen_get_scale())
 	hud_scale = Options.opts.hud / 100.0 * clampf(css, 0.7, 1.6) / maxf(css, 0.01) * contain
 	_ground.queue_redraw()
+	_sharpen()
+
+
+## Letters for the page that shows, or for the HUD. A page of another module does it by itself (`take_mouse`).
+func _sharpen() -> void:
+	if is_inside_tree() and _holders.is_empty():
+		Stage.sharpen(self, _pages[open_page].scale.x if open_page else hud_scale)
 
 
 func _canvas_scale() -> float:
@@ -444,8 +453,7 @@ func _on_play(name: String, code: String) -> void:
 		_choose({"name": "", "look": _start.look, "access": {}})
 		return
 	if name == "":
-		_start.say("menu.noName", {}, true)
-		_start.name_input.grab_focus()
+		_start.refuse_name()
 		return
 	var profile := _profile()
 	if not (profile and profile.on) and code != "" and code.length() < CODE_MIN:
