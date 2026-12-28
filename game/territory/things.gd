@@ -766,12 +766,14 @@ func drive(at: Transform3D, velocity: Vector3, kind: VehicleKind, size: Vector4,
 	side = side.normalized()
 	var along := Vector2(-side.y, side.x)
 	var car := Vector2(at.origin.x + velocity.x * delta * 1.5, at.origin.z + velocity.z * delta * 1.5)
+	var wide := Vector2(size.x, size.y).length() + 0.1
 	for t in near(car.x, car.y, size.y + 0.46):
 		var l: Layer = t[0]
 		var n: int = t[1]
-		if _down(l, n):
+		var o := n * 14
+		if Vector2(l.rows[o + 2], l.rows[o + 4]).distance_squared_to(car) > (wide + l.rows[o + 7]) ** 2 or _down(l, n):
 			continue
-		if int(l.rows[n * 14 + 1]) == LOOSE:
+		if int(l.rows[o + 1]) == LOOSE:
 			if _meets_loose(l, n, at, car, side, size, velocity):
 				loose.wake(l, n)
 			continue
