@@ -47,6 +47,7 @@ signal ticked(quest: Quest)                    ## a second of its step is over
 var list: Dictionary[int, Quest] = {}
 var crates: Dictionary[int, Vector3] = {}
 var car_at := func(_c: int) -> Vector3: return Vector3.INF      ## the place of a car, INF = there is none
+var first := 0                   ## the first call for help of a new player (first_steps.gd): it always has a card
 
 
 static func point(p: Variant) -> Vector3:
@@ -119,7 +120,7 @@ func step(delta: float) -> void:
 # ---------------------------------------------------------------- what the screen shows
 
 ## All missions, first who has the first right to the screen of a player at `feet`: the nearest own one, the nearest other one, then
-## the rest by distance. The first CARDS have a card.
+## the rest by distance. The first CARDS have a card, and `first` is one of them.
 func shown(feet: Vector3) -> Array[Quest]:
 	var far: Dictionary[int, float] = {}
 	var out: Array[Quest] = []
@@ -132,6 +133,9 @@ func shown(feet: Vector3) -> Array[Quest]:
 		var i := out.find_custom(func(q: Quest) -> bool: return q.mine == mine)
 		if i > 0:
 			out.push_front(out.pop_at(i))
+	var call := out.find_custom(func(q: Quest) -> bool: return q.id == first)
+	if call >= CARDS:
+		out.insert(CARDS - 1, out.pop_at(call))
 	return out
 
 

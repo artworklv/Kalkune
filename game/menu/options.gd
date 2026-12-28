@@ -6,7 +6,7 @@ extends RefCounted
 const OPTS_KEY := "k16.opts"
 const GFX_KEY := "k16.gfx"
 ## Percent: volume, sens, adsSens, hud. crouchToggle, aimToggle: press in place of hold.
-const OPTS := {"volume": 100, "sens": 100, "adsSens": 100, "invertY": false, "crouchToggle": false, "aimToggle": false, "hud": 100, "minimap": true, "perf": false}
+const OPTS := {"volume": 100, "sens": 100, "adsSens": 100, "invertY": false, "crouchToggle": false, "aimToggle": false, "hud": 100, "minimap": true, "hints": true, "perf": false}
 ## Off by default: the bloom, the light shafts and the anti-aliasing.
 const GFX := {"ao": true, "shadows": true, "bump": true, "bloom": false, "rays": false, "dof": true, "lod": true, "grass": true, "trees3d": true, "aa": false,
 	"fxaa": false, "ssr": false, "scale": 100, "dynres": true}

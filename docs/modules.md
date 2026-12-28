@@ -25,7 +25,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `garages` | `garages.js` | The 117 boxes: `boxes`, `box_at(p)`, `inside(p)`, `openness(box)`, `hides(at, eye)` (a car in a shut box is not drawn). The leaves of a gate turn together: `Site.gates`. It gives `lamps.set_sky(lamp, part)` the day in a box and hears `hole_made` and `restored` of `destruction`. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
 | `folk` | `folk.js` | The survivors, their shots, the signal rockets; see "Ambushes and survivors". |
-| `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers; see below. |
+| `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers, the war report, the lines for a new player; see below. |
 | `ambush` | `ambush.js` | The ambushes on the road; see "Ambushes and survivors". |
 | `hud` | `hud.js`, `glyphs.js`, `siegeHud.js` | `note(parts)`, `feed(parts)`, `hint(action, parts, text)`; more below. |
 | `map` | `worldMap.js`, `mapWorker.js`, `signs.js`, HUD places of `main.js` | `place_of(at) -> String`, `address_of(house, seen) -> String`, `indoors(at) -> bool`, `show_map(on)`, `open`, `world_shown`. |
@@ -116,8 +116,13 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   other one, the rest by distance. The first 2 have a card. The view has at most 3 marks, those of wounded survivors first. A step that the page does
   not know has its text and its mark, but no use key. The page ignores `npcs`, `talk` and `reveal` of a server that still has people of the yard;
   who stands in the yard is a survivor of `folk`. `map_marks()`, `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server,
-  `stats()`. The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
+  `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab or a menu.
+  The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
+- **The first steps** (`game/people/first_steps.gd`): the title with the goal and six short lines for who needs them. The server does not tell who
+  is new: the browser keeps in `k16.hints` what the player saw or did himself, and that never comes again. The rules look 4 times in a second at
+  what the page has already (zombies, `raid`, `quest`, `purse`, the gun, the car, the map). `Quests.first` = his first call for help: it always has
+  a card. The option `hints` (page Screen) switches the lines off.
 - `kalkune.debug({"call": [module, function, arguments]})` calls a function of a module, only with a server on this computer.
 
 - **The siege is anywhere**: `zombies.here()` = the horde is within `r` of `at` round the eye. The HUD, the titles and the death screen
@@ -150,10 +155,10 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   for the page that shows; the menu does it for its pages and for the HUD.
 - **The mouse**: a page of a module calls `menu.take_mouse(self)` and later `menu.give_back(self)`; the menu then keeps the
   player still and catches the mouse again.
-- **Parts** of a line of the HUD (`note`, `feed`, `hint`): a String is a text, a StringName is a pictogram, `{icon, cls}`,
+- **Parts** of a line of the HUD (`note`, `tip`, `feed`, `hint`): a String is a text, a StringName is a pictogram, `{icon, cls}`,
   `{gun, cls}`, `{key: action}`, `{text, cls}` or a Control. `cls` has the words `ban`, `bad`, `dim`, `off`.
 - **HUD states**: `body`, `gun`, `nades`, `slots`, `purse`, `acts`, `car`, `crew`, `sight`, `breath`, `air`, `dead`, `title`,
-  `siege.show_state`, `siege.show_bosses`, `siege.show_raid`. The comment above each function in `game/hud/hud.gd` gives
+  `tip` (one line of advice until the next call), `siege.show_state`, `siege.show_bosses`, `siege.show_raid`. The comment above each function in `game/hud/hud.gd` gives
   its fields. The HUD draws only when a value changes, so a module may call it each frame.
 - **Marks**: only `aim_marks` in `game/hud/hud.gd` decides if the dot, the ring of the BTR and the X of a hit show. `seats.aim_state()` gives it the seat.
 - **Sounds**: `audio.gd` has a function for each kind of event: `shot`, `foley`, `impact`, `ricochet`, `flyby`, `blast`,
