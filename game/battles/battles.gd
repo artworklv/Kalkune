@@ -393,7 +393,12 @@ func _hear_horde(f: Fight, d: float, n: int) -> void:
 # ---------------------------------------------------------------- the frame
 
 func _process(delta: float) -> void:
-	var zombies := _world.module(&"zombies") if _world else null
+	if _world == null:
+		return
+	var sectors := _world.module(&"sectors")
+	if sectors:
+		sectors.tell_due()
+	var zombies := _world.module(&"zombies")
 	if fights.is_empty() and spots.is_empty() and _leavers.is_empty() and _fallen.is_empty() and _cards.is_empty() and (zombies == null or zombies.all.is_empty()):
 		if sparks.visible or figures.visible:
 			sparks.visible = false

@@ -80,7 +80,6 @@ func _run(s: float) -> void:
 	for i in roundi(s / FRAME):
 		_net.time += FRAME
 		_battles._process(FRAME)
-		_sectors._process(FRAME)
 
 
 func _fight() -> Object:

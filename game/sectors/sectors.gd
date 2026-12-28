@@ -57,11 +57,11 @@ var rows: Dictionary[String, Sector] = {}
 var edges: Array[Array] = []        ## [id, id, PackedVector2Array]: the border of two sectors
 var number := 0                     ## of the war
 var peace_until := 0                ## ms; 0 = war
+var fights := BattleNews.new()      ## the result of a fight waits for the end of its picture
 var stand_until := 0                ## ms: the last stand at home begins; 0 = none
 var lost_at := -1                   ## ms: the link broke, the clocks stand; −1 = there is news
 var clock: Callable = Time.get_ticks_msec
 var watch := SectorWatch.new()
-var fights := BattleNews.new()      ## the result of a fight waits for the end of its picture
 
 var _news := true                  ## of the server since the last look of `watch`
 var _next_look := 0                ## ms
@@ -179,6 +179,17 @@ func _take_war(war: Dictionary) -> void:
 			_take_stage(s, stages.get(s.id))
 
 
+func _server_time() -> float:
+	var time: Variant = _net.get("time") if _net else null
+	return time if time is float else INF
+
+
+## Each frame, from `battles`: the rows whose fight is over now.
+func tell_due() -> void:
+	for ev in fights.due(_server_time()):
+		take(ev)
+
+
 func _take_row(row: Array) -> Sector:
 	var s: Sector = rows.get(row[0])
 	if s == null:
@@ -285,14 +296,7 @@ func _guards(s: Sector) -> int:
 
 # ---------------------------------------------------------------- each frame: the block of the HUD, the titles, the sounds
 
-func _server_time() -> float:
-	var time: Variant = _net.get("time") if _net else null
-	return time if time is float else INF
-
-
 func _process(_delta: float) -> void:
-	for ev in fights.due(_server_time()):
-		take(ev)
 	var hud := _world.module(&"hud") if _world else null
 	if hud == null or hud.get("sector") == null:
 		return
