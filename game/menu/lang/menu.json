@@ -1,6 +1,7 @@
 {
  "en": {
   "page.title": "Kalkūnes iela 16 — first person",
+  "menu.goal": "Hold Kalkūni",
   "menu.play": "Play",
   "menu.spectate": "Spectate",
   "menu.resume": "Continue",
@@ -85,6 +86,7 @@
  },
  "lv": {
   "page.title": "Kalkūnes iela 16 — pirmās personas spēle",
+  "menu.goal": "Noturi Kalkūnus",
   "menu.play": "Spēlēt",
   "menu.spectate": "Vērot",
   "menu.resume": "Turpināt",
@@ -169,6 +171,7 @@
  },
  "ru": {
   "page.title": "Kalkūnes iela 16 — от первого лица",
+  "menu.goal": "Удержите Калкуны",
   "menu.play": "Играть",
   "menu.spectate": "Наблюдать",
   "menu.resume": "Продолжить",

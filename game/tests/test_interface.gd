@@ -122,6 +122,48 @@ func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
 	return true
 
 
+func test_the_first_page_changes_the_language_at_any_time() -> bool:
+	await _start()
+	_menu._running = false
+	_menu.show_page("menu")
+	var page: StartPage = _menu._start
+	_menu._show_profile()
+	page.say("load.model", {"n": 40})
+	var told := [0]
+	var count := func() -> void: told[0] += 1
+	_menu.language_changed.connect(count)
+	for b: WordButton in page._switch.get_children():
+		var l: String = b.get_meta("language")
+		b.pressed.emit()
+		await (t as SceneTree).process_frame
+		t.equal([I18n.language, Prefs.text(I18n.KEY)], [l, l], "%s is chosen and kept" % l)
+		t.equal(page._switch.get_children().filter(func(n: WordButton) -> bool: return n.chosen), [b], "%s has the line" % l)
+		t.check(_menu._settings._languages[l].chosen, "%s in the settings too" % l)
+		t.equal(page._status.text, I18n.text("load.model", {"n": 40}), "the progress in %s" % l)
+		t.check(page._look_name.text == I18n.named(page.looks[page.look]), "the look in %s" % l)
+	t.equal(told[0], 3, "the other modules hear of each language")
+	_menu.language_changed.disconnect(count)
+	page._choose_language("en")
+	page.say("")
+	_menu.resume()
+	return true
+
+
+func test_each_look_has_its_picture() -> bool:
+	await _start()
+	var page: StartPage = _menu._start
+	var kept := page.look
+	t.equal(page.looks.size(), StartPage.LOOKS, "a picture for each look of chars_meta.json")
+	page.look = 0
+	page.look -= 1
+	t.equal(page.look, StartPage.LOOKS - 1, "before the first is the last")
+	t.check(page._face.texture != null and page._look_name.text != "", "its picture and name")
+	page.look += 1
+	t.equal(page.look, 0, "after the last is the first")
+	page.look = kept
+	return true
+
+
 func test_an_unfinished_page_asks_no_name_and_says_so() -> bool:
 	await _start()
 	var net: Node = load("res://net/net.gd").new()
