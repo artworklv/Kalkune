@@ -147,7 +147,6 @@ func setup(world: World) -> void:
 ## picture stood still for seconds at the first lamp of the evening. So one mesh of each shader is drawn now, with a lamp.
 func warm_up() -> void:
 	Shaders.view = view
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var lamp := OmniLight3D.new()
 	lamp.shadow_enabled = true
 	lamp.light_energy = 0.0001

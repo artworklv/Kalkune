@@ -107,6 +107,7 @@ func setup(world: World, pack: Pack) -> void:
 	kinds = pack.doc.kinds
 	var glb := Glb.open(await Files.fetch("models/trees.glb", Files.FLAT))
 	var maps: Dictionary[String, Texture2D] = {}
+	await glb.unpack(get_tree())
 	for i in glb.doc.materials.size():
 		var m := glb.material(i)
 		maps[m.resource_name] = m.albedo_texture

@@ -20,10 +20,10 @@ void vertex() {
 	Body body = body_of(int(INSTANCE_CUSTOM.x + 0.5));
 	ivec4 bone = ivec4(CUSTOM0 + 0.5);
 	vec4 weight = CUSTOM1 / max(dot(CUSTOM1, vec4(1.0)), 0.001);
-	mat4 m = bone_of(body, bone.x) * weight.x;
-	if (weight.y > 0.0) m += bone_of(body, bone.y) * weight.y;
-	if (weight.z > 0.0) m += bone_of(body, bone.z) * weight.z;
-	if (weight.w > 0.0) m += bone_of(body, bone.w) * weight.w;
+	mat4 m = mat4(0.0);
+	for (int i = 0; i < 4; i++) {      // a loop: 4 calls are 4 copies for the driver, 0.6 s of work
+		if (weight[i] > 0.0) m += bone_of(body, bone[i]) * weight[i];
+	}
 	rest_at = VERTEX;
 	body_row = body.row;
 	VERTEX = (m * vec4(VERTEX, 1.0)).xyz;

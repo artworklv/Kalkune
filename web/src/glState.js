@@ -11,13 +11,13 @@
 // The KTX2 loader of the engine takes ASTC for a texture with alpha where the card has it (a Mac, a phone) and calls the format "HDR",
 // because its texels are linear. Without the HDR extension the engine then unpacks it to half floats: 8 bytes a texel in place of 1.
 // The blocks are plain LDR blocks with the same GL format, so a card with ASTC can take them: the engine hears that it has HDR too.
-const TEXTURE = 0x84C0, SCISSOR = 0x0C11, FRAMEBUFFER = 0x8D40, DRAW = 0x8CA9, BOUND = 0x8CA6, CUBE = 0x8513, MAX_UNITS = 0x8872;
+const COMPLETE = 0x8CD5, TEXTURE = 0x84C0, SCISSOR = 0x0C11, FRAMEBUFFER = 0x8D40, DRAW = 0x8CA9, BOUND = 0x8CA6, CUBE = 0x8513, MAX_UNITS = 0x8872, ARRAY = 0x8892, ARRAY_BOUND = 0x8894, FEEDBACK = 0x8C8E;
 /** The units that the engine divides. */
 export const UNITS = 32;
 
 /** Puts the filter into the WebGL functions of `P` (WebGL2RenderingContext.prototype) for the first context that uses them. */
 export function install(P) {
-  const gl = {}, units = [];
+  const gl = {}, units = [], blank = new WeakSet();
   let unit = 0, real = 0, scissor = false, target = null, home = null;
   // the page has one context for the game; another one (a small canvas of a tool) goes past this filter
   const mine = (c) => (home ??= c) === c;
@@ -52,9 +52,31 @@ export function install(P) {
   wrap('disable', (f) => function (what) { if (what === SCISSOR && mine(this)) scissor = false; f.call(this, what); });
   wrap('bindFramebuffer', (f) => function (at, buffer) { if ((at === FRAMEBUFFER || at === DRAW) && mine(this)) target = buffer ?? null; f.call(this, at, buffer); });
   wrap('deleteFramebuffer', (f) => function (buffer) { if (buffer === target && mine(this)) target = null; f.call(this, buffer); });
+  // the engine asks for each new framebuffer, only to tell a fault, and waits until the graphics process has done all calls before it: 8 s of the loading
+  wrap('checkFramebufferStatus', (f) => function (at) { return mine(this) ? COMPLETE : f.call(this, at); });
+  // the engine reads the places of a new MultiMesh back that nobody has written: zeros, and the same wait
+  wrap('bufferData', (f) => function (at, ...a) {
+    if (at === ARRAY && mine(this)) { const b = gl.getParameter.call(this, ARRAY_BOUND); if (b) blank[typeof a[0] === 'number' || !a[0] ? 'add' : 'delete'](b); }
+    f.call(this, at, ...a);
+  });
+  wrap('bufferSubData', (f) => function (at, ...a) {
+    if (at === ARRAY && mine(this)) blank.delete(gl.getParameter.call(this, ARRAY_BOUND));
+    f.call(this, at, ...a);
+  });
+  wrap('copyBufferSubData', (f) => function (from, to, ...a) { blank.delete(gl.getParameter.call(this, to === ARRAY ? ARRAY_BOUND : to)); f.call(this, from, to, ...a); });
+  wrap('bindBufferBase', (f) => function (at, i, b) { if (at === FEEDBACK && b) blank.delete(b); f.call(this, at, i, b); });
+  wrap('getBufferSubData', (f) => function (at, from, to, start = 0, n = 0) {
+    if (at === ARRAY && mine(this) && blank.has(gl.getParameter.call(this, ARRAY_BOUND))) {
+      const size = to.BYTES_PER_ELEMENT ?? 1;
+      new Uint8Array(to.buffer, to.byteOffset + start * size, n ? n * size : to.byteLength - start * size).fill(0);
+    } else f.call(this, at, from, to, start, n);
+  });
   wrap('getSupportedExtensions', (f) => function () {
-    const names = f.call(this);
-    return mine(this) && names?.includes('WEBGL_compressed_texture_astc') ? [...names, 'KHR_texture_compression_astc_hdr'] : names;
+    let names = f.call(this);
+    if (!mine(this) || !names) return names;
+    // the engine takes each extension of this list. With this one the browser of Linux ends all programs that are complete in one go: shaders.js
+    names = names.filter((n) => n !== 'KHR_parallel_shader_compile');
+    return names.includes('WEBGL_compressed_texture_astc') ? [...names, 'KHR_texture_compression_astc_hdr'] : names;
   });
   wrap('getParameter', (f) => function (what) {
     if (mine(this)) {

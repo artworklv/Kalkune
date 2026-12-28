@@ -71,6 +71,7 @@ func _work() -> void:
 			await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		_stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		await Shaders.quiet(get_tree())
 		var image := _stage.get_texture().get_image()
 		if image and not image.is_empty():
 			image.convert(Image.FORMAT_RGBA8)

@@ -18,12 +18,16 @@ var _aimed := -1                    ## the door on the view
 var _other := {}                    ## another thing on the view (`usable` of a module)
 var _file := PackedByteArray()      ## the site, as the worker made it
 var _downloading := false
+var _scripts: Array[Script] = []       ## the modules, read before they are needed
 
 signal _downloaded
 
 
 func _ready() -> void:
 	hint.text = ""
+	var fps := Engine.max_fps
+	if OS.has_feature("web"):
+		Engine.max_fps = Shaders.FPS
 	get_tree().root.disable_3d = true      # each frame with half of the world costs its shaders
 	world = World.new()
 	world.name = "World3D"
@@ -37,6 +41,7 @@ func _ready() -> void:
 		menu.open(world)
 		if not (OS.has_feature("web") and JavaScriptBridge.eval("!!navigator.connection?.saveData", true)):
 			_download()
+		_read_scripts()
 		await menu.chosen
 	var pack := Pack.open(await _site_file())
 	while pack == null:
@@ -71,6 +76,7 @@ func _ready() -> void:
 			var from := Time.get_ticks_msec()
 			await node.setup(world)
 			print("%s: %d ms" % [MODULES[i], Time.get_ticks_msec() - from])
+	Engine.max_fps = fps
 	Files.start()
 	Occlusion.open(world)      # after `built`: the first picture needs the programs of all things
 	Probe.open(world)
@@ -81,10 +87,13 @@ func _ready() -> void:
 ## `warm_up()` shows a grain of each of its materials until `Shaders.settle`.
 func _warm_up(menu: Node) -> void:
 	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
+	Shaders.hold()
 	for node: Node in world.modules.values():
 		if node.has_method("warm_up"):
-			node.warm_up()
 			await Pace.rest(get_tree())
+			node.warm_up()
+	await get_tree().process_frame
+	Shaders.reveal(get_tree(), world)
 	await Shaders.settle(get_tree(), func(part: float) -> void:
 		if menu:
 			menu.progress(0.8 + 0.2 * part, "load.shaders", {"n": floori(100.0 * part)}))
@@ -105,6 +114,15 @@ func _make(title: StringName) -> Node:
 		world.modules[title] = node
 		world.add_child(node)
 	return world.module(title)
+
+
+## The scripts of all modules, one in a step, while the site downloads: the engine needs 2 s to read them.
+func _read_scripts() -> void:
+	for title in MODULES:
+		for file in ResourceLoader.list_directory("res://%s" % title):
+			if file.ends_with(".gd"):
+				_scripts.append(load("res://%s/%s" % [title, file]))
+				await Pace.rest(get_tree())
 
 
 func _download() -> void:

@@ -50,6 +50,15 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   A picture that is made only once must wait for `await Shaders.settle(get_tree())` before it counts.
 - A module with new materials has `func warm_up() -> void`: it shows a grain of each before the eye and removes it after
   `Shaders.settle`. `Shaders.grains(self, camera, materials, instanced)` does this. A mesh and a MultiMesh are two programs.
+- Every call to WebGL that needs an answer waits until the graphics process has done all calls before it, and the end of a program is up to 0.3 s of
+  its work. So `shaders.js` ends one heavy program at a time, `glState.js` answers what it knows itself, and nobody may take
+  `KHR_parallel_shader_compile` on Linux. A module that reads a picture or a mesh back calls `await Shaders.quiet(get_tree())` first.
+- The first draw call of a program costs the driver time again (15 ms with NVIDIA, 0.2 s on a Mac). A frame measures it and leaves the rest for the
+  next one: 100 ms while the page loads, 20 ms in the game (`BUDGET` in `shaders.js`). On a Mac the first draw calls come after all programs are made.
+- `Shaders.reveal` shows the world of the first picture 2 shaders a frame. `main.gd` reads the scripts of the modules while the site downloads:
+  a new module needs nothing for this. A file with large textures calls `await glb.unpack(get_tree())` before its materials.
+- A loop with a constant end in a shader stays a loop (`steady` in `passes.js`): the driver of NVIDIA copied its body before. The same function
+  called 4 times in a row is 4 copies too: write a loop.
 - Each new shader costs about 4 programs at the first visit: use a uniform in place of a new shader when the render modes are the same.
 - `web/src/passes.js` makes one program of the variants that the engine has for each light pass, for the shadow and for a MultiMesh.
   It edits the text of the shader of Godot 4.7; when a place in the text is missing (another engine version) the variant stays alone.
@@ -71,7 +80,7 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   A new way to look through a wall at once (a door, a hole) must hold it: `_opens` and `_hold`. `Occlusion.enabled = false` draws all.
 - Visual layer 1 << 16 (`Site.SEEN_OUTSIDE`): lamps with a shadow leave it out; such a shader has `#define NO_REAL_LAMPS`.
 - `tools/speed.mjs` measures the frame time in the same places here and in the old game, `tools/visits.mjs` the first and the return
-  visit. Both give no number and fail when the world is not in the picture (`tools/picture.mjs`: refused draw calls, draw calls and
+  visit (`--calls` names the WebGL call that waited in each frame over 0.5 s). Both give no number and fail when the world is not in the picture (`tools/picture.mjs`: refused draw calls, draw calls and
   triangles, the stored pictures of `tools/pictures.json`).
 
 - Leaves near the eye fade by a dither, and the crowns before the vehicle that the camera looks at from outside open:
