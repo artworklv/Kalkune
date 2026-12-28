@@ -399,20 +399,47 @@ func test_the_own_death_flies_to_the_respawn() -> bool:
 	_net.event.emit({"t": "next", "p": [40.0, 0.0, -30.0], "yaw": 1.0})
 	var gone := []
 	_players.died.connect(func(by: int, w: int, _s: float) -> void: gone.append([by, w]))
+	player.camera.position.y = DeathFlight.EYE
 	_net.event.emit({"t": "kill", "by": 1.0, "id": 1.0, "w": 4.0})
 	_net.event.emit({"t": "next", "p": [40.0, 0.0, -30.0], "yaw": 1.0})
 	t.equal(gone, [[1, 4]], "died")
 	t.check(not _net.alive and not player.active, "he moves no more")
 	var camera := (t as SceneTree).root.get_camera_3d()
 	t.check(camera != player.camera, "the view leaves the body")
+	t.check(_players._corpse.shadow_only, "the eye does not see its own head from inside")
 	var top := 0.0
 	for i in 50:
 		_players._process(0.1)
 		top = maxf(top, camera.position.y)
+		if i == 9:
+			t.check(not _players._corpse.shadow_only, "the body is there when the camera is over it")
 	t.check(top > 50.0, "over the roofs: %.0f m" % top)
 	t.check(camera.position.distance_to(Vector3(40, 1.63, -30)) < 0.6, "down into the eyes of the new body: %s" % camera.position)
 	_net.event.emit({"t": "spawn", "id": 1.0, "p": [40.0, 0.0, -30.0], "yaw": 1.0})
 	t.check((t as SceneTree).root.get_camera_3d() == player.camera and player.active, "he lives again")
+	return true
+
+
+func test_the_own_shadow_rests_when_he_stands_still() -> bool:
+	await _start()
+	_net.event.emit({"t": "spawn", "id": 1.0, "p": [0.0, 0.0, 6.0], "yaw": 0.5})
+	_world.player.on_floor = true
+	var pass_time := func(seconds: float) -> void:
+		for i in int(seconds / FRAME):
+			_players._process(FRAME)
+	pass_time.call(4.0)
+	var body: Actor = _players._shadow
+	var still := body.bone_world("hand_l")
+	pass_time.call(0.7)
+	t.check(body.bone_world("hand_l") == still, "no part of the body moves")
+	_players.act("Use")
+	pass_time.call(0.3)
+	t.check(body.bone_world("hand_l").origin.distance_to(still.origin) > 0.02, "the shadow uses a door too")
+	pass_time.call(4.0)
+	still = body.bone_world("head")
+	_world.player.yaw += 1.2
+	pass_time.call(0.5)
+	t.check(not body.bone_world("head").is_equal_approx(still), "it turns with him")
 	return true
 
 
@@ -426,6 +453,25 @@ func test_the_arms_hold_the_gun_of_the_clip() -> bool:
 	t.check(hand.distance_to(Vector3(aim.pos[0], aim.pos[1], aim.pos[2])) < 0.35, "the hand is at the gun: %s" % hand)
 	arms.pose("ak74m", 0.0, 1.0, "reload", 0.8, 1.0)
 	t.check(arms.bone_pose(arms.bones.hand_l).origin.distance_to(hand) > 0.05 and arms.meshes.size() == 2, "the clip moves the arms")
+	arms.pose("pkp", 0.0, 0.0, "", 0.0, 0.0)
+	var length := arms.body.library.get_animation("FP_pkp_reload_empty").length
+	var most := 0.0
+	var plain := Puppet.new(arms.body, [])
+	_world.add_child(plain)
+	plain.play("Idle_lower", false, 1.0).speed = 0.0
+	var same := plain.play("FP_pkp_reload_empty", true, 1.0)
+	same.speed = 0.0
+	var moved := 0.0
+	for i in 60:
+		same.time = length * i / 60.0
+		plain.advance(0.0)
+		arms.pose("pkp", 0.0, 0.0, "reload_empty", same.time, 1.0)
+		var low := arms.bones.lowerarm_l
+		most = maxf(most, absf(Puppet._about_y(arms.skeleton.get_bone_rest(low).basis.get_rotation_quaternion().inverse() * arms.skeleton.get_bone_pose_rotation(low))))
+		moved = maxf(moved, arms.bone_pose(arms.bones.hand_l).origin.distance_to(plain.bone_pose(plain.bones.hand_l).origin))
+	t.check(most <= Puppet.ROLL_MOST, "the sleeve does not close at the elbow: %.2f rad" % most)
+	t.check(moved < 0.001, "the hand stays where the clip has it: %.4f m" % moved)
+	plain.free()
 	arms.pose("", 0.0, 0.0, "", 0.0, 0.0)
 	arms.free()
 	_end()

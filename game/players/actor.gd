@@ -195,6 +195,8 @@ func _init(world: World, bodies: Bodies, guns: Guns, which: int, shadow := false
 	for title in meshes:
 		if title.begins_with("vest"):
 			meshes[title].visible = false
+		if shadow_only:
+			meshes[title].mesh = Bodies.coarse(from, title)
 	set_shadows(true)
 	_set_base("Idle", 1.0)
 
@@ -202,7 +204,7 @@ func _init(world: World, bodies: Bodies, guns: Guns, which: int, shadow := false
 ## Does the body cast a shadow, with all that it holds? That of the own player does nothing else.
 func set_shadows(on: bool) -> void:
 	_cast = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow_only else GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for m: GeometryInstance3D in skeleton.find_children("*", "GeometryInstance3D", true, false):
+	for m: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):      # also the gun that fell
 		m.cast_shadow = _cast
 
 
@@ -459,6 +461,11 @@ func _step_throw(delta: float) -> void:
 
 
 # ---------------------------------------------------------------- the frame
+
+## No clip runs but that of the stance.
+func rests() -> bool:
+	return _extras.is_empty() and _leaving.is_empty() and _throw.is_empty() and _shot == null
+
 
 func update(delta: float, st: State, view: View) -> void:
 	if not alive:
@@ -941,6 +948,8 @@ func _animate(delta: float, far: float, full: bool) -> void:
 		_carry.weight = over(k)
 		_carry.time = fposmod(_base.time, _carry.length)
 	advance(step)
+	if gun:
+		share_twist()
 	_post_pose(step)
 	_place_gun(p)
 

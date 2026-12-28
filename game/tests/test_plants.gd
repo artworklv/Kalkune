@@ -3,6 +3,22 @@ extends RefCounted
 
 const Stage := preload("res://tests/stage.gd")
 const Falls := preload("res://plants/tree_fall.gd")
+class Holes:
+	extends Node3D
+	signal hole_made(house: int, at: Vector3, radius: float)
+	signal crater_made(at: Vector3, radius: float, bowl: float, kind: int)
+	signal restored(house: int)
+	var at := Vector3.INF
+
+	func in_hole(p: Vector3) -> bool:
+		return p.distance_to(at) < 1.5
+
+	func sdf(p: Vector3) -> float:
+		return minf(1.0, p.distance_to(at) - 1.5)
+
+	func dug(_x: float, _z: float) -> bool:
+		return false
+
 var t: Object
 var _world: World
 var _p: Node
@@ -179,5 +195,21 @@ func test_water_and_furniture() -> bool:
 	t.equal(_p.water_depth(Vector3(24, -3, -9)), 0.0, "no water in the yard")
 	var hit := _world.ray(Vector3(21.843, 0.3, -97.939), Vector3(21.843, -0.95, -97.939))      # the first chair of furniture.json
 	t.equal(hit.get("surface"), "wood", "the chair in house 12")
+	var holes := Holes.new()
+	_world.modules[&"destruction"] = holes
+	_world.add_child(holes)
+	_world.built.emit()                   # `destruction` starts after `plants`, so the page has it only now
+	var gone := func() -> bool:
+		for i in 4:
+			await (t as SceneTree).physics_frame
+		return _world.ray(Vector3(21.843, 0.3, -97.939), Vector3(21.843, -0.95, -97.939)).get("surface") != "wood"
+	holes.at = hit.position
+	holes.hole_made.emit(7, hit.position, 1.5)
+	t.check(await gone.call(), "a hole takes the chair")
+	holes.at = Vector3.INF
+	holes.restored.emit(-1)
+	t.check(not await gone.call(), "the restored house has it again")
+	_world.modules.erase(&"destruction")
+	holes.free()
 	Stage.close()                         # the next suites have their own site
 	return true

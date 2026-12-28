@@ -133,10 +133,10 @@ func blast(at: Vector3, hole: float, crater: float, kind: StringName, _jet := Ve
 	var surface := surface_near(at)
 	if dug_kind != NONE:
 		debris.eject(debris.THROWN[dug_kind], at, power, crater, Vector3.UP)
-	elif house == NONE and not surface.is_empty():
+	elif hole <= 0.0 and not surface.is_empty():
 		debris.eject(debris.CHIPPED.get(surface.surface, debris.CHIPPED["plaster"]), at, power, 0.4 * power, surface.normal)
-	if house != NONE:
-		debris.burst(at, power, hole, houses[house].share, surface.get("surface", ""), house)
+	if hole > 0.0:      # NONE = a detailed house of the territory: `territory` has its holes
+		debris.burst(at, power, hole, houses[house].share if house != NONE else 1.0, surface.get("surface", ""), house)
 	quake(at, power)
 	var question := {"op": "blast", "hole": null, "crater": null}
 	if hole > 0.0:

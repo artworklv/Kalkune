@@ -22,6 +22,7 @@ const DRY_S := 180.0
 const SUN_STEP := 0.05                    ## degrees: the shadows keep still between two steps
 const SUN_STEP_RUSH := 0.6
 const SHADOW_FAR := 100.0
+const SHADOW_NEAR := 40.0                   ## without the option for shadows: it costs 1.3 ms of a frame, the rooms in the sun would look wrong
 const SHADOW_FADE := 0.7
 const BOOST := 8.0                        ## the picture is stored brighter: its sRGB code has no value below 0.0008
 const DROPS := 16000
@@ -314,7 +315,7 @@ func refresh(real: float) -> void:
 		power = 0.09 * (1.0 - _now.cover) * smoothstep(0.0, deg_to_rad(10), asin(to_moon.y)) * smoothstep(deg_to_rad(4), deg_to_rad(8), -el)
 	# The light never goes away, also when it gives nothing (dusk, a cloudy night): without it each material needs another program, and
 	# the world was black until the driver had made them. Its shadow then has nothing in it.
-	sun.directional_shadow_max_distance = SHADOW_FAR if power > 0.0005 else 1.0
+	sun.directional_shadow_max_distance = (SHADOW_FAR if graphics.shadows else SHADOW_NEAR) if power > 0.0005 else 1.0
 	sun.light_color = color.linear_to_srgb()
 	sun.light_energy = power / PI
 	if _shadow_dir == Vector3.ZERO or dir.angle_to(_shadow_dir) > deg_to_rad(SUN_STEP_RUSH if rushing else SUN_STEP):
@@ -522,8 +523,9 @@ func _build_sky() -> void:
 	environment.tonemap_exposure = BOOST
 	environment.fog_enabled = true
 	environment.fog_sky_affect = 0.0
-	environment.ssao_radius = 1.0
-	environment.ssao_intensity = 1.0
+	# beside the old game (GTAO, 0.5 m): the numbers of this method that darken a corner and the foot of a post as much, without an outline
+	environment.ssao_radius = 2.5
+	environment.ssao_intensity = 3.5
 	environment.glow_intensity = 0.3
 	environment.glow_bloom = 0.0
 	environment.glow_hdr_threshold = 2.4      # the code of the light 1.0 x BOOST
@@ -535,6 +537,7 @@ func _build_sky() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL      # one map, as in the old game: each split draws all houses again
 	sun.directional_shadow_max_distance = SHADOW_FAR
 	sun.directional_shadow_fade_start = SHADOW_FADE
+	sun.shadow_enabled = true
 	sun.shadow_normal_bias = 1.0
 	sun.shadow_bias = 0.04
 	sun.light_specular = 1.0
@@ -735,8 +738,10 @@ func set_graphics(options: Dictionary) -> void:
 	graphics.merge(options, true)
 	environment.ssao_enabled = graphics.ao
 	environment.glow_enabled = graphics.bloom
-	sun.shadow_enabled = graphics.shadows
-	sun.light_specular = 1.0 if graphics.shadows else 0.5      # light.gdshaderinc
+	# the walls near the eye always keep the sun out of the rooms (`SHADOW_NEAR`): without the option it lit them. People and zombies cast by choice
+	for node: Node in _world.modules.values():
+		if node.has_method("set_shadows"):
+			node.set_shadows(graphics.shadows)
 	view.msaa_3d = Viewport.MSAA_4X if graphics.aa else Viewport.MSAA_DISABLED
 	view.mesh_lod_threshold = 1.0 if graphics.lod else 0.0
 	_final.set_shader_parameter("fxaa", graphics.fxaa)

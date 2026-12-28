@@ -223,12 +223,8 @@ func aimed_door() -> int:
 	if seat or not can_act():
 		return -1
 	var eye := camera.global_position
-	var q := PhysicsRayQueryParameters3D.create(eye, eye - camera.global_basis.z * REACH, Site.LAYER_WORLD | Site.LAYER_DOORS)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit and hit.collider.get_meta("see_through", false):      # a hand reaches through the wire of a fence
-		q.exclude = [hit.rid]
-		hit = get_world_3d().direct_space_state.intersect_ray(q)
-	return hit.collider.get_meta("door", -1) if hit else -1
+	var hit := world.touch(eye, eye - camera.global_basis.z * REACH)
+	return hit.door if hit else -1
 
 
 func _unhandled_input(event: InputEvent) -> void:
