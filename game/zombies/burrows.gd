@@ -96,6 +96,8 @@ static func _disc() -> ArrayMesh:
 
 ## `first` = the list of a join: what is over does not show again.
 func take(list: Array, first := false) -> void:
+	if list:
+		_effects.load_sounds()
 	for e: Dictionary in list:
 		var b: Burrow = all.get(int(e.id))
 		if b == null:
@@ -132,7 +134,7 @@ func clear() -> void:
 
 
 func stats() -> Array:
-	return all.values().map(func(b: Burrow) -> Array: return [b.id, b.st, ZombieBrain.rounded(b.place.origin), snappedf(b.open, 0.01), b.stands, b.refused])
+	return all.values().map(func(b: Burrow) -> Array: return [b.id, b.st, ZombieBrain.rounded(b.place.origin), snappedf(b.open, 0.01), b.checked, b.refused])
 
 
 ## The answer of the server comes in the same moment as the blast: a hole that stays open after it is the last one.

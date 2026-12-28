@@ -297,6 +297,10 @@ func _guards(s: Sector) -> int:
 	return stand if known else -1
 
 
+func stats() -> Dictionary:
+	return {"here": watch.here, "shown": _shown, "stages": rows.values().filter(func(s: Sector) -> bool: return not s.stage.is_empty()).map(func(s: Sector) -> Array: return [s.id, s.stage])}
+
+
 # ---------------------------------------------------------------- the work for a sector
 
 func _sound(title: String, at: Variant, level := 1.0) -> void:

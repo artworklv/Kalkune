@@ -26,11 +26,10 @@ class Net extends Node:
 		sent.append(ev)
 
 class Zombies extends Node:
-	var state := {"st": "idle"}
 	var all: Dictionary[int, Zombie] = {}
 
-	func here() -> bool:
-		return true
+	func fight() -> Dictionary:
+		return {"st": "idle"}
 
 class Audio extends Node:
 	var played: Array[String] = []
