@@ -739,7 +739,7 @@ func draw_mini(on: CanvasItem, side: float, half: float, under: Callable) -> voi
 	on.draw_set_transform(middle - own * s, 0, Vector2(s, s))
 	under.call(on, s)
 	on.draw_set_transform(Vector2.ZERO)
-	front.draw_mini_line(on, middle - own * s, s)
+	front.draw_mini_line(on, middle - own * s, s, side)
 
 
 ## The signs of the minimap over the shade of its rim.

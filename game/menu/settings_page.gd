@@ -17,6 +17,7 @@ const TABS: Array[Array] = [["gfx", "", "set.gfx"], ["sound", "", "set.sound"], 
 const MS_MAX := 20.0         ## ms of a frame at the right end of the meter
 
 var set_tab: Callable
+var _front_tab: Control
 var _pages: Dictionary[String, Control] = {}
 var _breakers: Dictionary[String, Breaker] = {}
 var _scale: HSlider
@@ -75,9 +76,18 @@ func _init() -> void:
 	set_tab = Stage.tabs(tabs, TABS, func(id: String) -> void:
 		for other in _pages:
 			_pages[other].visible = other == id)
+	_front_tab = tabs.get_child(TABS.find_custom(func(t: Array) -> bool: return t[0] == "front"))
+	show_front(false)
 	set_tab.call("gfx")
 	_mark_language()
 	sync()
+
+
+## The tab of the front is there only while the server has one.
+func show_front(on: bool) -> void:
+	_front_tab.visible = on
+	if not on and _pages.front.visible:
+		set_tab.call("gfx")
 
 
 func _mark_language() -> void:

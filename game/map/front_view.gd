@@ -7,6 +7,7 @@ extends Control
 const PATTERN := 16.0            ## px of the pattern
 const MOVE := 0.6                ## s: a new state comes in
 const FADES := 6.0               ## steps of a line that comes or goes: each one is a new mesh
+const MINI_MORE := 40.0          ## m round the minimap: its line is made again when the player leaves them
 const BLINK := 2.0               ## s
 const APART := 26.0              ## px between the middles of two signs
 const CLOSE := 700.0             ## m: signs farther from each other never touch
@@ -118,6 +119,10 @@ var _line_moves := true
 var _line_last := 0
 var _line := Line.new()
 var _mini := Line.new()
+var _near: Array[Array] = []       ## the borders of the minimap
+var _near_area := Rect2()          ## game metres
+var _near_from := -1               ## the _version that they come from
+var _near_version := 0
 var _origin := Vector2.ZERO
 var _scale := 1.0
 var _shown := false
@@ -211,7 +216,7 @@ func _advance_line() -> void:
 	var jump := _line_last == 0 or dt > 1.0
 	_line_last = now
 	_line_moves = false
-	var was := _borders.map(func(b: Array) -> float: return b[2])
+	var was := _borders.duplicate()
 	_borders.clear()
 	for i in _weights.size():
 		var e := _sectors.edges[i]
@@ -225,7 +230,7 @@ func _advance_line() -> void:
 			_line_moves = _line_moves or _weights[i] != want
 		if _weights[i] > 0.0:
 			_borders.append([_seeds[i], e[2], ceilf(_weights[i] * FADES) / FADES])
-	if was != _borders.map(func(b: Array) -> float: return b[2]) or jump or not _line_moves:
+	if was != _borders:
 		_version += 1
 
 
@@ -559,10 +564,27 @@ func point(map: WorldMap, cursor: Vector2) -> void:
 
 # ---------------------------------------------------------------- the minimap
 
-func draw_mini_line(on: CanvasItem, origin: Vector2, s: float) -> void:
-	if shown():
-		_advance_line()
-		_mini.draw(on, origin, s, 1.7, _borders, _version)
+## `side` = px of its square. The mesh has only the borders near the player: the canvas gets all of it again in each picture.
+func draw_mini_line(on: CanvasItem, origin: Vector2, s: float, side: float) -> void:
+	if not shown():
+		return
+	_advance_line()
+	var window := Rect2(-origin / s, Vector2(side, side) / s)
+	if _near_from != _version or not _near_area.encloses(window):
+		_near_from = _version
+		_near_area = window.grow(MINI_MORE)
+		var was := _near
+		_near = _borders.filter(func(b: Array) -> bool: return _box(b[1]).intersects(_near_area))
+		if was != _near:
+			_near_version += 1
+	_mini.draw(on, origin, s, 1.7, _near, _near_version)
+
+
+static func _box(points: PackedVector2Array) -> Rect2:
+	var out := Rect2(points[0], Vector2.ZERO)
+	for p in points:
+		out = out.expand(p)
+	return out.grow(20.0)      # the teeth
 
 
 func draw_mini_signs(on: CanvasItem, own: Vector2, middle: Vector2, s: float, edge: float, unit: float) -> void:

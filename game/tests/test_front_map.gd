@@ -219,6 +219,61 @@ func test_the_line_and_the_colours_come_in_softly() -> bool:
 	return true
 
 
+func test_the_line_is_made_again_only_when_a_border_changes() -> bool:
+	var s := Ground.open()
+	var map := _open(Vector2(1280, 720), s)
+	await _look(map, 0.5, Vector2.ZERO)
+	var front := map.front
+	var was := front._version
+	for defence in [10, 20, 30]:
+		Ground.row(s, "brick", "free", {"D": defence})
+		front._advance_line()
+	t.equal(front._version, was, "another defence")
+	Ground.row(s, "manor", "threatened", {"left": 60, "src": "sidings"})
+	front._advance_line()
+	t.equal(front._version, was, "a warning: the land is still ours")
+	Ground.row(s, "manor", "held")
+	front._line_last = 0
+	front._advance_line()
+	t.check(front._version > was, "lost land")
+	was = front._version
+	Ground.row(s, "manor", "free")      # both sides of its border to the sidings change in one step
+	Ground.row(s, "sidings", "free")
+	Ground.row(s, "manor", "held")
+	front._line_last = 0
+	front._advance_line()
+	t.check(front._version > was, "the same border, the other side is free")
+	map.free()
+	s.free()
+	return true
+
+
+func test_the_line_of_the_minimap_has_only_the_near_borders() -> bool:
+	var s := Ground.open()
+	var map := _open(Vector2(1280, 720), s)
+	await _look(map, 0.5, Vector2.ZERO)
+	var paper := Control.new()
+	map.add_child(paper)
+	var front := map.front
+	var at := [Vector2.ZERO]
+	paper.draw.connect(func() -> void: front.draw_mini_line(paper, Vector2(216, 216) - at[0] * 3.6, 3.6, 432.0))
+	for id: String in ["home", "manor", "strad", "lake", "home"]:
+		at[0] = s.row(id).at()
+		paper.queue_redraw()
+		await (t as SceneTree).process_frame
+		await (t as SceneTree).process_frame
+		var window := Rect2(at[0] - Vector2(60, 60), Vector2(120, 120))
+		for b in front.borders():
+			var hits := false
+			for i in 41:
+				hits = hits or window.has_point((b[1][0] as Vector2).lerp(b[1][-1], i / 40.0))
+			t.check(not hits or b in front._near, "%s: a border in the window is there" % id)
+		t.check(front._near.size() < front.borders().size() / 2, "%s: %d of %d borders" % [id, front._near.size(), front.borders().size()])
+	map.free()
+	s.free()
+	return true
+
+
 func test_the_rim_of_the_minimap() -> bool:
 	var s := Ground.open()
 	var own := s.row("home").at()
