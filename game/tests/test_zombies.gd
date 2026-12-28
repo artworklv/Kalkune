@@ -518,6 +518,31 @@ func test_the_climb_file_fits_the_clips() -> bool:
 	return true
 
 
+## build_clips.py leaves out the clips that a skeleton never plays: no kind may miss one.
+func test_no_kind_misses_a_clip() -> bool:
+	await _start()
+	for k in ZombieKinds.KINDS.size():
+		var kind := ZombieKinds.KINDS[k]
+		var need: Array = ["Idle1", "Idle2", "Bash", "Stagger", "LieBack", "GetUpBack", "Crawl", "CrawlIdle", "CrawlAttack", "FallCrawl"] + kind.attacks + kind.walk
+		if not kind.has("boss"):
+			need += ["Bite", "Leap", "LeapLand"]
+		if not kind.has("boss") and k != ZombieKinds.FAT:
+			need += ["Hide", "Eat"]
+		for add: Array in [["scream", "Scream"], ["spit", "Spit"], ["charge", "Charge"], ["charge", "Roar"]]:
+			if kind.has(add[0]):
+				need.append(add[1])
+		if k in [ZombieKinds.SCREAMER, ZombieKinds.SIREN]:
+			need.append("Weep")
+		if k == ZombieKinds.SIREN:
+			need.append("SirenRun")
+		for look in 6:
+			var body: ZombieBody = _zombies.horde.create(k, look)
+			for clip: String in need:
+				t.check(body.has(clip), "%s: the clip %s" % [body.look.id, clip])
+			_zombies.horde.dispose(body)
+	return true
+
+
 ## A server of protocol 19 tells the stops, the lost arm and the first hand; the page does not guess.
 func test_the_server_tells_the_climb() -> bool:
 	await _start()

@@ -41,37 +41,37 @@
    "sha256": "562b71300faeeadb97a64f55a35b514f8521a06f01be56773b933fa5611cfbe9",
    "size": 3875976
   },
-  "climb_avg.glb": {
-   "sha256": "c6748217c34372566843d8d88a002b0c5b682906406ededde6d8abef61723e54",
-   "size": 162772
+  "clips_avg.bin": {
+   "sha256": "8f8ec498b342796b8612bf80f32db6101f77f81dbe8fc16f6854f5ec21177b61",
+   "size": 55562
   },
-  "climb_brute.glb": {
-   "sha256": "cd019d08845700ad48af629dde6d2850ab2003623c8273ef2e5b74123ccf5f91",
-   "size": 67540
+  "clips_brute.bin": {
+   "sha256": "202eb71b5470456aafd99eaa31c3e2b890680b4f1ca55b34704195ad8c888953",
+   "size": 23711
   },
-  "climb_fat.glb": {
-   "sha256": "d254ebd48720a19fcceafd0b6d48efe2a310a252a7915f3c9ded8e1ddadf7b55",
-   "size": 93224
+  "clips_fat.bin": {
+   "sha256": "8f6469f189e13eeaef768e3d61877d24394d54c6f9231d65ce3e818fe85eb783",
+   "size": 31208
   },
-  "climb_fem.glb": {
-   "sha256": "725de9fdce6ac8b2ef04cd0b70aa63d54b4292f939b2a6fdba6e4f0cbe8c745d",
-   "size": 180800
+  "clips_fem.bin": {
+   "sha256": "34a363aab37ed5c230b25049baa0fc4f48444ca2f9add6d374e0e3524427dfe2",
+   "size": 62786
   },
-  "climb_glutton.glb": {
-   "sha256": "9f5e1ca6f33fee6cddc28de0fd418976a4bbac1729241a47f01588b2e256fe4d",
-   "size": 67832
+  "clips_glutton.bin": {
+   "sha256": "0a9cb66aca1488ca55c91cf1c86e0b56528271e0ccea543c30cf0677d43602b1",
+   "size": 23479
   },
-  "climb_siren.glb": {
-   "sha256": "e5b2bc0aa3ec40cb9d0374d5d725e026972c91fc059142e9329366cf2ef7e57b",
-   "size": 25604
+  "clips_siren.bin": {
+   "sha256": "5436950b9d5f7ad7d3c6c4ee131276a11e996feac29b04f83382d95bfef4ba56",
+   "size": 4473
   },
-  "climb_thin.glb": {
-   "sha256": "2e286d27b1e4cf3b6a6d4a144e1ffb830c626678331c50364413954ef5392137",
-   "size": 45288
+  "clips_thin.bin": {
+   "sha256": "ae629cfbbb9241d71a49bd7d6247a4e437d03ceaf86a5f975560ebd487935ab5",
+   "size": 13072
   },
   "data.tar.gz": {
-   "sha256": "e5633aceff9b96a84fde10a37b5576f4327403d7294298ffea4d7b476c43ee06",
-   "size": 34262806
+   "sha256": "99449a6bd4e25ff0b14d342349a296ec0a25a9b08acabe710fb670ea58d5c190",
+   "size": 34262796
   },
   "detail_parts.glb": {
    "sha256": "911692d88c8c3391477c8f3cb44dc5e8dca1f7b0cba204c9f049366f13cd0728",

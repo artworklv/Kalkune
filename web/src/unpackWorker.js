@@ -21,8 +21,8 @@ let destruction = null;
 const MAKE = {
   flat: async (url) => flattenGlb(await buffer(url)),
   scene: async (url) => unpackGlb(await buffer(url)),
-  // `url` = zombies_<rig>.glb: the climb of climb_<rig>.glb belongs to it
-  rig: async (url) => buildRig(...await Promise.all([buffer(url), buffer(url.replace('zombies_', 'climb_'))])),
+  // `url` = zombies_<rig>.glb: the clips of clips_<rig>.bin belong to it
+  rig: async (url) => buildRig(...await Promise.all([buffer(url), buffer(url.replace(/zombies_(\w+)\.glb/, 'clips_$1.bin'))])),
   raw: buffer,
   noise: async () => weatherNoise(),
   lamps: async (url) => buildLamps(await json(`${url}/k16_meta.json`), await json(`${url}/kvartal.json`)),

@@ -49,14 +49,38 @@ function sample({ times, values, n }, t) {
   return out;
 }
 
+/** clips_<rig>.bin (blender/zombies/clipfile.py of the old game has its form): the differences of frames as numbers again. */
+async function readClips(data) {
+  const n = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, n)));
+  const raw = new Uint8Array(await new Response(new Blob([new Uint8Array(data, 4 + n)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const { bones } = head, high = raw.length / 2;
+  let at = 0;
+  const run = (rows, scale) => {      // one number of all frames
+    const out = new Float32Array(rows);
+    for (let f = 0, v = 0; f < rows; f++, at++) out[f] = (v += (raw[at] | raw[high + at] << 8) << 16 >> 16) / scale;
+    return out;
+  };
+  const track = (n, times, scale) => {
+    const parts = Array.from({ length: n }, () => run(times.length, scale)), values = new Float32Array(n * times.length);
+    parts.forEach((p, i) => p.forEach((v, f) => { values[n * f + i] = v; }));
+    return { times, values, n };
+  };
+  const clips = head.clips.map(({ name, rows, fps, ...info }) => {
+    const times = Float32Array.from({ length: rows }, (_, f) => f / fps), tracks = Object.fromEntries(bones.map((b) => [b, { rotation: track(4, times, 8191) }]));
+    tracks.pelvis.translation = track(3, times, 8192);
+    return { name, fps, frames: rows, dur: (rows - 1) / fps, tracks, info };
+  });
+  return { ...head, clips };
+}
+
 /**
  * @param {ArrayBuffer} data zombies_<rig>.glb
- * @param {ArrayBuffer} [climb] climb_<rig>.glb: the pieces of the climb, bones and tracks only; they replace `DigOut`
+ * @param {ArrayBuffer} [more] clips_<rig>.bin: more clips, and the names of those in `data` that go out or need only 15 rows a second
  * @returns {Promise<ArrayBuffer>} a pack: { bones: [name], info: [bits for the shader], rest: run (16 floats for each bone), rows, matrices: run (half
- *   floats, RGBA, 3 texels for each bone), poses: run (12 floats for each bone of LARGE), clips: { name: [first row, frames, seconds] },
- *   hits: { name: [first row, frames, seconds] }, meshes: { name: { pos, nor, tan, uv, bones, weights, idx, material } }, materials, images }
+ *   floats, RGBA, 3 texels for each bone), poses: run (12 floats for each bone of LARGE), clips: { name: [first row, frames, seconds, frames a second] },
+ *   more: { name: {what clips_<rig>.bin says of a clip} }, hits: { name: [first row, frames, seconds] }, meshes: { name: { pos, nor, tan, uv, bones, weights, idx, material } }, materials, images }
  */
-export async function buildRig(data, climb) {
+export async function buildRig(data, more) {
   const src = open(await unpackGlb(data)), pack = createPack(), { doc } = src, skin = doc.skins[0], count = skin.joints.length;
   const names = skin.joints.map((j) => doc.nodes[j].name), parent = new Map();
   doc.nodes.forEach((n, i) => n.children?.forEach((c) => parent.set(c, i)));
@@ -67,23 +91,21 @@ export async function buildRig(data, climb) {
 
   const inverseBind = src.read(skin.inverseBindMatrices), bind = names.map((_, i) => inverse(inverseBind.slice(16 * i, 16 * i + 16)));
   const local = skin.joints.map((j) => ({ rotation: doc.nodes[j].rotation ?? [0, 0, 0, 1], translation: doc.nodes[j].translation ?? [0, 0, 0] }));
-  const clipsOf = (src) => {
-    const { doc } = src, read = new Map(), values = (i) => { if (!read.has(i)) read.set(i, src.read(i)); return read.get(i); };
-    return doc.animations.map((a) => {
-      const tracks = names.map(() => ({}));
-      let dur = 0;
-      for (const { sampler, target } of a.channels) {
-        const bone = names.indexOf(doc.nodes[target.node].name), s = a.samplers[sampler];
-        if (bone < 0 || target.path === 'scale') continue;      // a torn limb is a matter of the shader: no clip sets a scale
-        const times = values(s.input);
-        dur = Math.max(dur, times.at(-1));
-        tracks[bone][target.path] = { times, values: values(s.output), n: target.path === 'rotation' ? 4 : 3 };
-      }
-      return { name: a.name, tracks, dur, frames: Math.round(dur * FPS) + 1 };
-    });
-  };
-  const clips = clipsOf(src);
-  if (climb) clips.splice(clips.findIndex((c) => c.name === 'DigOut'), 1, ...clipsOf(open(await unpackGlb(climb))));
+  const { out, slow, clips: added } = more ? await readClips(more) : { out: [], slow: [], clips: [] };
+  const read = new Map(), values = (i) => { if (!read.has(i)) read.set(i, src.read(i)); return read.get(i); };
+  const clips = doc.animations.filter((a) => !out.includes(a.name)).map((a) => {
+    const tracks = names.map(() => ({})), fps = slow.includes(a.name) ? FPS / 2 : FPS;
+    let dur = 0;
+    for (const { sampler, target } of a.channels) {
+      const bone = names.indexOf(doc.nodes[target.node].name), s = a.samplers[sampler];
+      if (bone < 0 || target.path === 'scale') continue;      // a torn limb is a matter of the shader: no clip sets a scale
+      const times = values(s.input);
+      dur = Math.max(dur, times.at(-1));
+      tracks[bone][target.path] = { times, values: values(s.output), n: target.path === 'rotation' ? 4 : 3 };
+    }
+    return { name: a.name, tracks, dur, fps, frames: Math.ceil(dur * fps - 0.01) + 1 };
+  });
+  clips.push(...added.map((c) => ({ ...c, tracks: names.map((n) => c.tracks[n] ?? {}) })));
   /** The matrices bone × inverse bind at the time `t`; `only(bone)` = the bones that move, the others stay at the time 0. */
   const pose = (clip, t, only = () => true) => {
     const at = new Array(count);
@@ -108,9 +130,9 @@ export async function buildRig(data, climb) {
   const table = {}, additive = {};
   let row = 0;
   for (const c of plain) {
-    table[c.name] = [row, c.frames, c.dur];
+    table[c.name] = [row, c.frames, c.dur, c.fps];
     for (let f = 0; f < c.frames; f++, row++) {
-      const at = pose(c, f / FPS);
+      const at = pose(c, f / c.fps);
       const skins = at.map((m, i) => multiply(m, Array.from(inverseBind.subarray(16 * i, 16 * i + 16))));
       skins.forEach((m, i) => write(row, i, m));
       large.forEach((b, k) => { const m = skins[b]; poses.set([m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10], m[12], m[13], m[14]], 12 * (row * LARGE.length + k)); });
@@ -136,7 +158,7 @@ export async function buildRig(data, climb) {
   }
   const image = (t) => doc.textures[t.index].extensions?.KHR_texture_basisu?.source ?? doc.textures[t.index].source;
   return pack.finish({
-    bones: names, rows, clips: table, hits: additive, meshes,
+    bones: names, rows, clips: table, more: Object.fromEntries(added.map((c) => [c.name, c.info])), hits: additive, meshes,
     info: names.map((n, i) => PARTS.indexOf(partOf(n)) | (under(i, 'spine_01') ? 16 : 0) | (under(i, 'spine_03') ? 32 : 0) | (CUTS.findIndex((c) => under(i, c)) + 1) << 6),
     rest: pack.add(new Float32Array(bind.flat())), matrices: pack.add(matrices), poses: pack.add(poses),
     materials: doc.materials.map((m) => ({ albedo: image(m.pbrMetallicRoughness.baseColorTexture), orm: image(m.pbrMetallicRoughness.metallicRoughnessTexture), normal: image(m.normalTexture), glow: image(m.emissiveTexture), strength: m.emissiveFactor[0], cutoff: m.alphaCutoff ?? 0.5 })),

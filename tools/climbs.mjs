@@ -88,8 +88,14 @@ async function scene(s) {
   if (s.zoom) await gd('module("weapons").hold_aim(false)');
   console.log(s.name, state);
 }
-/** 48 zombies before the eye, without and with 6 open holes, by turns. */
+/** The first break of a visit: no frame may wait for a program. Then 48 zombies before the eye, without and with 6 open holes, by turns. */
 async function cost() {
+  await look(GRASS, await floor(...GRASS), { far: 5, side: 0.3 });
+  await Bun.sleep(3000);
+  const calm = await page.frames(300), first = await burrow(GRASS, { kind: 'walker', ground: 0, yaw: Math.PI, lead: 2.2 });
+  let worst = [];
+  while ((await now()) < first.at + 4) { const f = await page.frames(100); worst = worst.concat(f.slice(-2)); }
+  console.log('first break: the longest frames', worst.sort((a, b) => b - a).slice(0, 5).map((v) => v.toFixed(1)).join(' '), 'ms; before it', calm.slice(-3).map((v) => v.toFixed(1)).join(' '), 'ms');
   const at = [44, 20], y = await floor(...at), mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
   await gd(`module("environment").set_env({"hour":12.0,"rate":0.0,"weather":"clear"}, true, false)`);
   await look(at, y, { far: 14, side: 0.3 });
@@ -108,6 +114,5 @@ async function cost() {
   }
   for (const [k, l] of Object.entries(rows)) { l.sort((a, b) => a - b); console.log(k.padEnd(8), 'median', l[l.length >> 1].toFixed(2), 'ms; all', l.map((v) => v.toFixed(2)).join(' ')); }
   await page.shot(join(o.out, 'cost.png'));
-  const d = await gd(`module("destruction").stats`);
-  console.log('destruction', d);
+  console.log('destruction', await gd(`module("destruction").stats`));
 }

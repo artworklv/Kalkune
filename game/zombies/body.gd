@@ -12,6 +12,7 @@ class Act:
 	var row: int
 	var rows: int
 	var length: float
+	var fps: float               ## rows a second
 	var time := 0.0
 	var rate := 1.0
 	var once := false
@@ -90,6 +91,7 @@ func _start(clip: String, fade: float) -> Act:
 	a.row = int(run[0])
 	a.rows = int(run[1])
 	a.length = run[2]
+	a.fps = run[3]
 	_set_goal(a, 1.0, fade)
 	_acts.append(a)
 	return a
@@ -182,11 +184,11 @@ func mix() -> PackedFloat32Array:
 			b = x
 	if a == null:
 		a = _start("Idle1", 0.0)
-	var f := a.time * ZombieRig.FPS
+	var f := a.time * a.fps
 	var i := mini(int(f), a.rows - 1)
 	var out := PackedFloat32Array([a.row + i, a.row + mini(i + 1, a.rows - 1), f - i, 0.0, 0.0, 0.0, 0.0, 0.0])
 	if b and b.weight > 0.001:
-		f = b.time * ZombieRig.FPS
+		f = b.time * b.fps
 		i = mini(int(f), b.rows - 1)
 		out[3] = b.weight / (a.weight + b.weight)
 		out[4] = b.row + i
