@@ -5,15 +5,16 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-28
 
 - The first page of the game after the start of the browser is as fast as the next one on a Mac: 23 ms for a frame in a flat at night, before 28 ms, and 28 ms in the yard at noon, before 33 ms. The picture is the same. [Details](changelog/2026-12-28-first-page.md)
+- The frame time on a Mac was measured again in a mixed order: a flat at night went from 40 to 30 ms, the stairs from 46 to 38 ms, the yard at night from 83 to 43 ms. The first page after the start of the browser is slower. [Details](changelog/2026-12-28-mac-again.md)
 - A flat at night needs 23 ms for a frame on a Mac, before 30 ms: a lamp behind a wall has no shadow map any more. The window of the stairs mirrors the lamp again, as in the old game. [Details](changelog/2026-12-28-seen-lamps.md)
 - In a small window you can read the loadout, the arms dealer and the talks, and all letters are sharp. The large map has no black squares at its first opening, the loading page tells how far the graphics are, and the signal rocket is as bright as in the old game. [Details](changelog/2026-12-28-boxes-life.md)
 - The game was looked at on a Mac beside our Linux computer at 17 places: the pictures are the same. A first visit takes 34 to 42 s there, a return visit 20 to 22 s. [Details](changelog/2026-12-28-mac.md)
 - After your death the camera does not show your own face and sleeves from inside. Sleeves keep their shape at the elbow in each reload, fingers do not go through the magazine of the AS Val, skin does not come out through a skirt, and the names over the players are bold. [Details](changelog/2026-12-28-bodies-hands.md)
 - Far houses have their own colours in place of one pale sand, the lawn does not go away when a street loads late, a hole takes the furniture and a crater the trees, corners are darker, and without the option for shadows the sun stays out of the rooms. [Details](changelog/2026-12-28-boxes-world.md)
-- The night needs 6 to 15 ms less for a frame on a Mac: the light of the moon comes in the same pass as that of a lamp. The picture is the same. [Details](changelog/2026-12-28-moon-pass.md)
+- The night needs less time for a frame on a Mac: the light of the moon comes in the same pass as that of a lamp. The picture is the same. [Details](changelog/2026-12-28-moon-pass.md)
 - Your own shadow costs less in a room and on the stairs: its body has fewer triangles, as in the old game, and it rests when you stand still. [Details](changelog/2026-12-28-own-shadow.md)
-- The yard and the streets at night need 4 to 20 ms less for a frame on a Mac: a pixel asks only the lamps that reach it, not all lamps of the yard. The picture is the same. [Details](changelog/2026-12-28-yard-lamps.md)
-- Rooms, stairs and the yard at night need up to a third less time for a frame on a Mac: a pixel that the light of a lamp does not reach ends early. The picture is the same. [Details](changelog/2026-12-28-lamp-pixels.md)
+- The yard and the streets at night need less time for a frame on a Mac: a pixel asks only the lamps that reach it, not all lamps of the yard. The picture is the same. [Details](changelog/2026-12-28-yard-lamps.md)
+- Rooms, stairs and the yard at night need less time for a frame on a Mac: a pixel that the light of a lamp does not reach ends early. The picture is the same. [Details](changelog/2026-12-28-lamp-pixels.md)
 - A diver in the lake sees no upright stripes on the surface over him. [Details](changelog/2026-12-28-lake-from-below.md)
 - **The page joins the game server.** Zombies, quests, the people of the yard, calls for help and other players are on the live page now. Players of the three.js page and of this page play together. [Details](changelog/2026-12-28-server.md)
 
