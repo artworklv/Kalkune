@@ -19,6 +19,11 @@ class Paper:
 		texts.append([s, Rect2(at - Vector2(w, px * 0.8) / 2.0, Vector2(w, px * 0.8))])
 		super(on, s, at, px, color, bold, space, angle, halo, edge)
 
+	func captions(on: CanvasItem, list: Array[WorldMap.Caption], color: Color, halo: int, edge: Color) -> void:
+		for c in list:
+			texts.append([c.text, Rect2(c.at - Vector2(c.wide, 14.0) / 2.0, Vector2(c.wide, 14.0))])
+		super(on, list, color, halo, edge)
+
 
 func _open(area: Vector2, s: Sectors) -> Paper:
 	var map := Paper.new()
@@ -53,7 +58,11 @@ func test_no_sectors_no_front() -> bool:
 		pictures.append(map.texts.duplicate())
 		t.check(not map.front.visible and not map.front.card.visible and map.front.hot == null, "nothing of the war")
 		map.free()
-	t.check(pictures[0].size() > 3 and pictures[0] == pictures[1], "the names stand where they stood")
+	t.equal(pictures[1].map(func(n: Array) -> String: return n[0]), pictures[0].map(func(n: Array) -> String: return n[0]), "the same names")
+	var far := 0.0      # the view glides into its limits with the time of a frame: parts of a pixel
+	for i in mini(pictures[0].size(), pictures[1].size()):
+		far = maxf(far, pictures[0][i][1].position.distance_to(pictures[1][i][1].position))
+	t.check(pictures[0].size() > 3 and far < 1.0, "%d names stand where they stood: %.2f px" % [pictures[0].size(), far])
 	s.free()
 	return true
 

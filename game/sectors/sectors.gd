@@ -394,7 +394,8 @@ func _look(hud: Node, block: SectorHud, feet: Vector3, t: int) -> void:
 		elif not said.get("near", false) or watch.takes_part(rows[said.id], Vector2(feet.x, feet.z)):
 			hud.title(I18n.text(said.title), said.mood, I18n.text(said.sub) if said.has("sub") else rows[said.id].name if said.id else "")
 	watch.said.clear()
-	if hud.away():
+	var map := _world.module(&"map")
+	if hud.away() or map and map.get("world_shown"):
 		_shown = {}
 	var vehicles := _world.module(&"vehicles")
 	var seats: Object = vehicles.get("seats") if vehicles else null
