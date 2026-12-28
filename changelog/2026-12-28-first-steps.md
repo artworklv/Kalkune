@@ -60,7 +60,7 @@ A line shows for 5 s, one time. It never shows after the player did the action h
   - two missions and a call for help in `welcome.quests`
   - the first call for help behind two nearer missions
   - a mission without `by` and `all`
-- `tools/check.sh` after the merge of `origin/main` with #104 and the simulation of the war: @@N@@
+- `tools/check.sh` after the merge of `origin/main` with #104 and the simulation of the war: exit 0, no test failed.
 - **The first 5 min in the web build**, two times, each with an empty browser and a private server of `feat/missions`. The script turned the view. The mouse and the keys were real.
 
 | Event | Game 1 | Game 2 |
