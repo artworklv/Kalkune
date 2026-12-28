@@ -11,10 +11,12 @@ uniform float aim = 0.0;                  // 0..1: down the sights
 uniform vec2 sharp = vec2(0.1, 0.4);      // the radius where the blur begins and where it is full
 uniform bool fxaa = false;
 
-// exact inverse of the code of the renderer, also far above 1
+// exact inverse of the code of the renderer, also far above 1. A pixel that is no number is black: its exponent has all bits. Not isnan():
+// Chrome on a Mac then turns off the fast mathematics of the whole program (tools/fastMath.mjs).
 vec3 read(vec2 uv) {
-	vec3 s = textureLod(view, uv, 0.0).rgb, c = pow((max(s, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)) * step(vec3(1e-6), s);
-	return (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : clamp(c / BOOST, vec3(0.0), vec3(1000.0));
+	vec3 s = textureLod(view, uv, 0.0).rgb;
+	if (any(equal(floatBitsToUint(s) & uvec3(0x7F800000u), uvec3(0x7F800000u)))) return vec3(0.0);
+	return min(pow((max(s, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)) * step(vec3(1e-6), s) / BOOST, vec3(1000.0));
 }
 float luma(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return sqrt(l / (1.0 + l)); }
 float noise(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }

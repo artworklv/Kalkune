@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- The first page of the game after the start of the browser is as fast as the next one on a Mac: 23 ms for a frame in a flat at night, before 28 ms, and 28 ms in the yard at noon, before 33 ms. The picture is the same. [Details](changelog/2026-12-28-first-page.md)
 - The frame time on a Mac was measured again in a mixed order: a flat at night went from 40 to 30 ms, the stairs from 46 to 38 ms, the yard at night from 83 to 43 ms. The first page after the start of the browser is slower. [Details](changelog/2026-12-28-mac-again.md)
 - A flat at night needs 23 ms for a frame on a Mac, before 30 ms: a lamp behind a wall has no shadow map any more. The window of the stairs mirrors the lamp again, as in the old game. [Details](changelog/2026-12-28-seen-lamps.md)
 - In a small window you can read the loadout, the arms dealer and the talks, and all letters are sharp. The large map has no black squares at its first opening, the loading page tells how far the graphics are, and the signal rocket is as bright as in the old game. [Details](changelog/2026-12-28-boxes-life.md)
