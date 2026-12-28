@@ -25,6 +25,7 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 
 var world: World
 var siege := SiegeHud.new()
+var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
 var _layer := CanvasLayer.new()
@@ -122,6 +123,8 @@ func _init() -> void:
 	_dock(_breath, Vector2(0.5, 0.5), Vector2.ZERO, Vector2(0.5, 0.5))
 	_dock(_air, Vector2(0.5, 1), Vector2(0, -60), Vector2(0.5, 1))
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
+	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
+	_view.add_child(sector.marks)
 	_title.gap = 10
 	_title.centre = true
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))

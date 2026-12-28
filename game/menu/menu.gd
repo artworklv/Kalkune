@@ -150,6 +150,9 @@ func setup(at: World) -> void:
 	var net := _net()
 	if net:
 		net.mode_changed.connect(_on_mode)
+	var sectors := world.module(&"sectors") as Sectors
+	if sectors:
+		sectors.war_changed.connect(func() -> void: _settings.show_front(not sectors.rows.is_empty()))
 	_apply_opts()
 	_apply_gfx()
 	Prefs.put(LOADING_KEY, "")

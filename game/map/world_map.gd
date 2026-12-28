@@ -65,6 +65,7 @@ var marks: Array = []               ## {kind, x, z}, with `name` when it has one
 var scale_now := 1.0                ## px for a metre
 var hover := {}
 var crowd := PackedVector2Array()
+var front := FrontView.new()        ## the war for the sectors, on layer 1
 
 var _data := {}
 var _tiles: Dictionary[Vector3i, Tile] = {}
@@ -84,24 +85,32 @@ var _speed := Vector2.ZERO
 var _last_ms := 0
 var _icons: Array[Dictionary] = []
 var _heat := ColorRect.new()
-var _top := Control.new()           ## what lies over the heat
+var _top := Control.new()           ## what lies over the heat: names and icons
+var _ahead := Control.new()         ## the way, the player, the cursor
 
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	clip_contents = true
+	front.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(front)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://map/heat.gdshader")
 	_heat.material = m
 	_heat.mouse_filter = MOUSE_FILTER_IGNORE
 	_heat.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(_heat)
-	_top.mouse_filter = MOUSE_FILTER_IGNORE
-	_top.set_anchors_preset(PRESET_FULL_RECT)
-	_top.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for n: Control in [_top, _ahead]:
+		n.mouse_filter = MOUSE_FILTER_IGNORE
+		n.set_anchors_preset(PRESET_FULL_RECT)
+		n.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_top.draw.connect(_draw_top)
+	_ahead.draw.connect(_draw_ahead)
 	add_child(_top)
+	add_child(front.titles)
+	add_child(_ahead)
+	add_child(front.card)
 
 
 ## The detailed houses with their names, and the worker with its data.
@@ -294,6 +303,38 @@ func text(on: CanvasItem, s: String, at: Vector2, px: float, color := Glyphs.CRE
 	on.draw_set_transform(Vector2.ZERO)
 
 
+## A bold text that stays the same for many pictures: its letters are set only when it changes.
+class Caption:
+	extends RefCounted
+	var text := ""
+	var at := Vector2.ZERO          ## its middle
+	var wide := 0.0
+	var _line := TextLine.new()
+	var _corner := Vector2.ZERO     ## of the line from its middle
+
+	## True = it is another text now.
+	func write(to: String, px: int) -> bool:
+		if to == text:
+			return false
+		text = to
+		var font := WorldMap._spaced(true, 0.0)
+		_line.clear()
+		_line.add_string(to, font, px)
+		wide = WorldMap._width(to, px, true)
+		_corner = Vector2(-wide / 2.0, (font.get_ascent(px) - font.get_descent(px)) / 2.0 - _line.get_line_ascent())
+		return true
+
+
+## Texts of one size and colour: first all edges, then all letters. Each of the two lies in one picture, so many texts are few draw calls.
+func captions(on: CanvasItem, list: Array[Caption], color: Color, halo: int, edge: Color) -> void:
+	var item := on.get_canvas_item()
+	var over := _over()
+	for c in list:
+		c._line.draw_outline(item, c.at + c._corner, halo, edge, over)
+	for c in list:
+		c._line.draw(item, c.at + c._corner, color, over)
+
+
 static var _fonts: Dictionary[Vector2i, FontVariation] = {}
 
 
@@ -477,6 +518,8 @@ func release() -> void:
 		way = {}
 	elif hover:
 		way = {"x": hover.x, "z": hover.z, "name": hover.name}
+	elif front.hot:
+		way = {"x": front.hot.sp.x, "z": front.hot.sp.z, "name": front.hot.name}
 	else:
 		var p := _view + (_cursor - size / 2.0) / scale_now
 		way = {"x": p.x, "z": p.y, "name": ""}
@@ -508,8 +551,10 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("radius", maxf(90.0 * scale_now, 30.0))
 		m.set_shader_parameter("area", size)
 	blips()
+	front.step(self, layer == 1)
 	queue_redraw()
 	_top.queue_redraw()
+	_ahead.queue_redraw()
 
 
 func _notification(what: int) -> void:
@@ -545,16 +590,36 @@ func _draw_top() -> void:
 	if not ready_to_draw and _tiles.is_empty():
 		text(on, I18n.text("map.failed" if failed else "map.loading"), size / 2.0, 30, Glyphs.CREAM, true)
 	hover = {}
-	var r := clampf(9.0 + 3.4 * log(scale_now / 0.25 + 1.0) / log(2.0), 10.0, 17.0)
+	var r := _icon_px()
 	var best := NEAR
 	for b in icons:
 		var d := to_px(b.x, b.z).distance_to(_cursor)
 		if d < best and _cursor_shown and not _dragged:
 			best = d
 			hover = b
+	front.point(self, _cursor if _cursor_shown and not _dragged and not hover else Vector2.INF)
 	for b in icons:
 		if b != hover:
 			blip(on, b.kind, to_px(b.x, b.z), 0.82 * r if b.kind == "car" else r)
+
+
+func _way_text() -> String:
+	return metres(Vector2(way.x - me.x, way.z - me.z).length())
+
+
+## Where its distance stands: over the pin when a sector has its time and its name below.
+func _way_side() -> Vector2:
+	return Vector2(0, -46 if front.shown() and layer == 1 else 28)
+
+
+## Half of the side of an icon.
+func _icon_px() -> float:
+	return clampf(9.0 + 3.4 * log(scale_now / 0.25 + 1.0) / log(2.0), 10.0, 17.0)
+
+
+func _draw_ahead() -> void:
+	var on := _ahead
+	var own := to_px(me.x, me.z)
 	if way:
 		var at := to_px(way.x, way.z)
 		var step := (at - own).normalized() * 11.0
@@ -562,10 +627,11 @@ func _draw_top() -> void:
 			on.draw_circle(own + step * i, 3.0, Color(10 / 255.0, 14 / 255.0, 10 / 255.0, 0.55))
 			on.draw_circle(own + step * i, 1.8, Glyphs.BRASS)
 		pin(on, at, 11.0)
-		text(on, metres(Vector2(way.x - me.x, way.z - me.z).length()), at + Vector2(0, 28), 20, Color("ffe2a0"), true, 0, 0, 4)
+		text(on, _way_text(), at + _way_side(), 20, Color("ffe2a0"), true, 0, 0, 4)
 	arrow(on, own, me.y, 13.0)
 	if hover:
 		var at := to_px(hover.x, hover.z)
+		var r := _icon_px()
 		blip(on, hover.kind, at, r, true)
 		_plate(on, at - Vector2(0, r + 28), hover.name, metres(Vector2(hover.x - me.x, hover.z - me.z).length()))
 	if _cursor_shown:
@@ -588,11 +654,19 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 		var n := absf(sin(angle))
 		var box := Vector2(w * c + h * n, w * n + h * c)
 		var r := Rect2(at - box / 2.0, box)
-		if not window.intersects(r) or used.any(func(u: Rect2) -> bool: return u.intersects(r)):
+		if not window.intersects(r):
 			return false
+		for u in used:
+			if u.intersects(r):
+				return false
 		used.append(r)
 		return true
 	var dim := 0.6 if calm else 1.0
+	front.reserve(used)
+	if way and front.shown():
+		var w := _width(_way_text(), 20, true) + 8.0
+		used.append(Rect2(to_px(way.x, way.z) + Vector2(-w / 2.0, -58), Vector2(w, 58)))
+	var drawn: Array[String] = []
 	# the settlements: large and wide from far, a quiet name from near
 	var far := clampf((3.2 - s) / 1.6, 0.25, 1.0)
 	for p: Dictionary in _data.places:
@@ -602,8 +676,12 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 		var space := px * 0.24
 		var name: String = String(p.name).to_upper()
 		var at := to_px(p.x, p.z)
-		if free.call(at, _width(name, px, true, space) + 14.0, px + 8.0):
-			text(on, name, at, px, Color(Glyphs.CREAM, 0.95 * far * dim), true, space, 0, 4.5, Color(12 / 255.0, 18 / 255.0, 13 / 255.0, 0.6))
+		for by: float in front.shifts():
+			if free.call(at + Vector2(0, by), _width(name, px, true, space) + 14.0, px + 8.0):
+				text(on, name, at + Vector2(0, by), px, Color(Glyphs.CREAM, 0.95 * far * dim), true, space, 0, 4.5, Color(12 / 255.0, 18 / 255.0, 13 / 255.0, 0.6))
+				drawn.append(p.name)
+				break
+	front.place_names(free, drawn)
 	for w: Dictionary in _data.waters:
 		var at := to_px(w.x, w.z)
 		if w.room * s > 20.0 and free.call(at, _width(w.name, 17, false, 2.2), 21.0):
@@ -611,7 +689,7 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 	for p: Dictionary in _data.spots:
 		var at := to_px(p.x, p.z)
 		var name := I18n.named(p.name)
-		if s > 0.3 and free.call(at, _width(name, 17, true, 1), 22.0):
+		if s > 0.3 and not front.names(name) and free.call(at, _width(name, 17, true, 1), 22.0):
 			text(on, name, at, 17, Color(Color("e9c98a"), dim), true, 1)
 	if s > 0.62:      # the detailed houses: a number on a plate
 		for h in houses:
@@ -661,6 +739,7 @@ func draw_mini(on: CanvasItem, side: float, half: float, under: Callable) -> voi
 	on.draw_set_transform(middle - own * s, 0, Vector2(s, s))
 	under.call(on, s)
 	on.draw_set_transform(Vector2.ZERO)
+	front.draw_mini_line(on, middle - own * s, s, side)
 
 
 ## The signs of the minimap over the shade of its rim.
@@ -686,6 +765,7 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 			if out and not kind in ["sos", "goal"] and (kind in ["car", "fog"] or i < near.size() - 1 or near[i][0] > 600.0):
 				continue
 			blip(on, kind, middle + by.limit_length(edge), (7.5 if out else 8.0 if kind == "car" else 10.0) * u)
+	front.draw_mini_signs(on, own, middle, s, edge, u)
 	if way:
 		var by := (Vector2(way.x, way.z) - own) * s
 		if by.length() > edge:
