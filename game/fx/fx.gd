@@ -379,7 +379,7 @@ func flare_smoke(at: Vector3, way: Vector3, alpha: float) -> void:
 		return
 	var k := 1.0 / maxf(0.08, ambient().r)
 	_cloud(_smoke, at + way * 0.2, way * randf_range(0.8, 1.5) + _any() * 0.15 + Vector3(WIND.x, 0.5, WIND.y), randf_range(3.0, 4.5), 0.14, randf_range(1.1, 1.9),
-		Color(randf_range(0.8, 1.2), 0.075, 0.006) * k, Color(randf_range(0.1, 0.17), 0.006, 0.004) * k, alpha, 0.7, 0.45, 1, 0.3)
+		Color(randf_range(0.38, 0.6), 0.04, 0.003) * k, Color(randf_range(0.025, 0.05), 0.003, 0.002) * k, alpha, 0.7, 0.45, 1, 0.3)
 
 
 ## Drops of burning slag.
