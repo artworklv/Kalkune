@@ -56,7 +56,7 @@ func pose(gun: String, idle_t: float, still: float, clip: String, clip_t: float,
 		_idle.time = idle_t
 		_idle.weight = (1.0 - part) * (1.0 - still)
 	advance(0.0)
-	share_twist()
+	share_twist(part == 0.0)
 	if OPENS.has(gun) and clip.begins_with("reload"):
 		for finger in FINGERS:
 			var bone := bones[finger]

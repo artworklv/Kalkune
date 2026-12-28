@@ -472,6 +472,8 @@ func test_the_arms_hold_the_gun_of_the_clip() -> bool:
 	t.check(most <= Puppet.ROLL_MOST, "the sleeve does not close at the elbow: %.2f rad" % most)
 	t.check(moved < 0.001, "the hand stays where the clip has it: %.4f m" % moved)
 	plain.free()
+	arms.pose("pkp", 0.0, 0.0, "", 0.0, 0.0)
+	t.check(absf(arms._rolls.l) < 1.7, "no half turn stays in the sleeve after the reload: %.2f rad" % arms._rolls.l)
 	arms.pose("", 0.0, 0.0, "", 0.0, 0.0)
 	arms.free()
 	_end()

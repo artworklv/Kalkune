@@ -29,6 +29,7 @@ class Mix extends AnimationRootNode:
 		return 1e6
 
 const ROLL_MOST := 2.1      ## rad: a sleeve that is turned more at one joint closes
+const ROLL_REST := 1.7      ## … when no clip moves the arms: the wrong half turn of a clip must not stay
 const BOUNDS := AABB(Vector3(-1.6, -0.7, -1.6), Vector3(3.2, 3.2, 3.2))      ## each pose is in it
 
 var body: Bodies.Body
@@ -129,7 +130,9 @@ func turn(bone: int, q: Quaternion) -> void:
 
 ## The clips turn a forearm by up to half a turn against the upper arm, and the hand back by as much: the sleeve then
 ## closes at the elbow. Here the elbow and the wrist take half of the turn each; both joints and the hand stay in place.
-func share_twist() -> void:
+## `rests`: no clip moves the arms.
+func share_twist(rests: bool) -> void:
+	var most := ROLL_REST if rests else ROLL_MOST
 	for side in _rolls:
 		var low := bones["lowerarm_" + side]
 		var hand := bones["hand_" + side]
@@ -139,7 +142,7 @@ func share_twist() -> void:
 		var roll := wrapf(now + _about_y(palm * skeleton.get_bone_rest(hand).basis.get_rotation_quaternion().inverse()), -PI, PI) / 2.0
 		# half a turn more shares it too: the one near the last frame, or the forearm jumps
 		var other := roll - signf(roll) * PI
-		if absf(other) < ROLL_MOST and absf(angle_difference(_rolls[side], other)) < absf(angle_difference(_rolls[side], roll)):
+		if absf(other) < most and absf(angle_difference(_rolls[side], other)) < absf(angle_difference(_rolls[side], roll)):
 			roll = other
 		_rolls[side] = roll
 		skeleton.set_bone_pose_rotation(low, arm * Quaternion(Vector3.UP, roll - now))
