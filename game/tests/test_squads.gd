@@ -363,6 +363,25 @@ func test_a_worker_carries_builds_and_drops() -> bool:
 	return true
 
 
+## The sign over a wounded person tells how long he has, also on a page that came later.
+func test_the_sign_has_the_time_that_is_left() -> bool:
+	await _start()
+	_base._world.player.position = Vector3(0, 0, 10)
+	_base._net.alive = true
+	_base._tell(_welcome([_person(60001, {"st": "down", "hp": 0, "left": 23.4})]))
+	var began := Time.get_ticks_msec()
+	_base._run(0.1)
+	var mark: Array = _base._people._marks()[0]
+	t.check(absf(mark[3] - 23.4) < 0.5, "a late page: %.1f s" % mark[3])
+	while Time.get_ticks_msec() - began < 1200:
+		await (t as SceneTree).process_frame
+	mark = _base._people._marks()[0]
+	t.check(absf(mark[3] - 23.4 + (Time.get_ticks_msec() - began) / 1000.0) < 0.1, "it runs with the clock and not with the frames: %.1f s" % mark[3])
+	_base._tell({"t": "folk", "list": [_person(60001, {"hp": 80})]})
+	t.equal([_folk.wounded().size(), _folk.all[60001].left()], [0, 0.0], "somebody lifted him")
+	return true
+
+
 func test_end() -> bool:
 	if _base:
 		_folk.clear()

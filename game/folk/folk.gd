@@ -129,11 +129,11 @@ func use_at(feet: Vector3) -> Dictionary:
 
 
 ## Those who lie wounded near the player: marks on the screen.
-func wounded() -> PackedVector3Array:
-	var out := PackedVector3Array()
+func wounded() -> Array[Survivor]:
+	var out: Array[Survivor] = []
 	for id in all:
 		if all[id].state == "down" and _away(all[id]) < 90.0:
-			out.append(all[id].position)
+			out.append(all[id])
 	return out
 
 
@@ -221,6 +221,8 @@ func _on_event(ev: Dictionary) -> void:
 					_effects.sound("z_claw", n.position, 0.8)
 				n.hp = ev.hp
 		"fgone":
+			if n and ev.why == "dead" and n.sec:
+				squads.fell(n)
 			if n and ev.why == "dead" and n.actor:
 				n.state = "dead"
 				n.gone_in = FALLEN

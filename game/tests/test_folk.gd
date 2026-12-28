@@ -52,9 +52,13 @@ class Audio extends Node:
 
 class Hud extends Node:
 	var notes: Array = []
+	var lines: Array = []
 
 	func note(parts: Array, _words := "") -> void:
 		notes.append(parts)
+
+	func feed(parts: Array) -> void:
+		lines.append(parts)
 
 ## A car that stands at 20 m and looks to −z.
 class Vehicles extends Node:

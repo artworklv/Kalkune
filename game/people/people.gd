@@ -392,8 +392,8 @@ func _marks() -> Array[Array]:
 	var feet := _world.player.position
 	var folk := _world.module(&"folk")
 	if folk:
-		for at: Vector3 in folk.wounded():
-			out.append([at + Vector3(0, 0.9, 0), Color("d8492e")])
+		for n: Survivor in folk.wounded():
+			out.append([n.position + Vector3(0, 0.9, 0), Color("d8492e"), false, n.left()])
 		out.sort_custom(func(a: Array, b: Array) -> bool: return feet.distance_squared_to(a[0]) < feet.distance_squared_to(b[0]))
 	var goals: Array[Array] = []
 	for q in _shown:

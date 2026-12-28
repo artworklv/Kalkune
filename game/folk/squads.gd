@@ -17,6 +17,7 @@ static var data: Dictionary = (load("res://folk/strongpoints.json") as JSON).dat
 static var points: Dictionary[String, Point] = {}
 
 const SHOWS := 120.0               ## m to a strongpoint: from here on it has its cart
+const NEWS := 250.0                ## m
 const STUCK := 1.0                 ## s that a body cannot go on, then the server hears it
 const AGAIN := 3.0                 ## s before the next word about him; until then he goes on
 const AHEAD := 0.7                 ## m
@@ -93,6 +94,23 @@ func step(delta: float) -> void:
 		for n in of(sec):
 			_step_worker(n, store, delta)
 		store.step()
+
+
+func _hud() -> Node:
+	return _world.module(&"hud")
+
+
+## The name of a sector in the language of the player.
+func name_of(sec: String) -> String:
+	var sectors := _world.module(&"sectors")
+	var row: Sectors.Sector = sectors.row(sec) if sectors else null
+	return row.name if row else sec
+
+
+## The line of news about a dead person, for those who fight there.
+func fell(n: Survivor) -> void:
+	if _hud() and n.position.distance_to(_world.player.position) < NEWS:
+		_hud().feed([&"skull", n.name, name_of(n.sec)])
 
 
 # ---------------------------------------------------------------- the work at the wall
