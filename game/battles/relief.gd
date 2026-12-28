@@ -41,6 +41,19 @@ func add_houses(tree: SceneTree, houses: Array) -> void:
 				_roofs[k * _nx + j] = maxf(_roofs.get(k * _nx + j, -INF), one.y[1])
 
 
+## A house of the site, `height` m over the ground: it is not in the list of the town.
+func add_ring(ring: Array, height: float) -> void:
+	var flat := PackedVector2Array(ring.map(func(p: Array) -> Vector2: return Vector2(p[0], p[1])))
+	var box := Rect2(flat[0], Vector2.ZERO)
+	for p in flat:
+		box = box.expand(p)
+	for k in range(floori((box.position.y - _z) / _cell), ceili((box.end.y - _z) / _cell) + 1):
+		for j in range(floori((box.position.x - _x) / _cell), ceili((box.end.x - _x) / _cell) + 1):
+			var p := Vector2(_x + j * _cell, _z + k * _cell)
+			if Geometry2D.is_point_in_polygon(p, flat):
+				_roofs[k * _nx + j] = maxf(_roofs.get(k * _nx + j, -INF), at(p.x, p.y) + height)
+
+
 ## The ground; NAN outside the map.
 func at(x: float, z: float) -> float:
 	var j := roundi((x - _x) / _cell)

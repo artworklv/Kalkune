@@ -76,6 +76,8 @@ class Walk:
 	var walk: float                ## s to the wall
 	var turn: float                ## s until it starts again
 	var ahead: float
+	var ground := 0.0              ## the height under it, when the page looked last
+	var looked := -INF
 
 	func _init(k: int, seed_: int, from_x: float, from_z: float, sp_x: float, sp_z: float) -> void:
 		x = from_x + 10.0 * FarBattle.part(seed_, k, 0) - 5.0

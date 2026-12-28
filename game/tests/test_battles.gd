@@ -263,11 +263,11 @@ func test_a_figure_becomes_a_zombie_without_a_jump() -> bool:
 	var left: int = f.now.left(8.0)
 	var was: Array[Vector4] = []
 	for k in left:
-		was.append(f.figure(k, _net.time))
+		was.append(f.walk(k).at(_net.time))
 	_go(248.0)
 	_run(0.2)
 	# the first zombie comes before the end of the numbers
-	var early: Vector4 = f.figure(0, _net.time)
+	var early: Vector4 = f.walk(0).at(_net.time)
 	_zombies.all[1] = _zombie(1, Vector3(early.x, 0, early.y))
 	_run(0.05)
 	_net.event.emit({"t": "battleoff", "sec": "manor", "why": "live"})
@@ -275,7 +275,7 @@ func test_a_figure_becomes_a_zombie_without_a_jump() -> bool:
 	t.equal(_figures(), left + _battles._fallen.size(), "the cards stay until the zombies are there, one for each")
 	var worst := 0.0
 	for k in left:
-		var p: Vector4 = f.figure(k, _net.time)
+		var p: Vector4 = f.walk(k).at(_net.time)
 		worst = maxf(worst, Vector2(p.x - was[k].x, p.y - was[k].y).length() if p.z > was[k].z else 0.0)
 		_zombies.all[k + 1] = _zombie(k + 1, Vector3(p.x, 0, p.y))
 	t.check(worst < 2.0, "nobody jumps: %f m" % worst)
@@ -330,6 +330,8 @@ func test_a_hill_hides_the_battle() -> bool:
 	var low := r.hidden_below(Vector3(0, 2, 0), Vector3(700, 3, 0))
 	t.check(absf(low - 51.0) < 2.0, "behind the ridge the eye sees from %f m" % low)
 	t.check(r.hidden_below(Vector3(0, 2, 0), Vector3(300, 3, 0)) < 3.0, "before it all")
+	r.add_ring([[90.0, -20.0], [120.0, -20.0], [120.0, 20.0], [90.0, 20.0]], 15.0)
+	t.check(absf(r.hidden_below(Vector3(0, 2, 0), Vector3(200, 3, 0)) - 30.3) < 0.1, "a house of 15 m at 92 m: %f" % r.hidden_below(Vector3(0, 2, 0), Vector3(200, 3, 0)))
 	return true
 
 

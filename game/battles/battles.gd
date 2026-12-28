@@ -62,10 +62,10 @@ class Fight:
 	func flat(p: Vector3) -> Vector2:
 		return Vector2(p.x, p.z)
 
-	func figure(k: int, t: float) -> Vector4:
+	func walk(k: int) -> FarBattle.Walk:
 		while walks.size() <= k:
 			walks.append(FarBattle.Walk.new(walks.size(), now.seed, from.x, from.z, sp.x, sp.z))      # the server has the same 32 bits
-		return walks[k].at(t)
+		return walks[k]
 
 ## A figure whose fight is live now: it waits for its zombie.
 class Leaver:
@@ -238,6 +238,11 @@ func _load() -> void:
 	relief = BattleRelief.new(PackedByteArray())
 	var bytes: PackedByteArray = await Files.fetch("models/town_relief.bin")
 	relief = BattleRelief.new(bytes)
+	var map := _world.module(&"map")
+	if map:
+		for h in map.world_map.houses:
+			for ring: Array in h.rings:
+				relief.add_ring(ring, h.height)
 	relief.add_houses(get_tree(), territory.meta.houses)
 
 
@@ -290,7 +295,7 @@ func ground(x: float, z: float, other: float) -> float:
 
 
 func _foot(f: Fight, k: int, time: float) -> Vector3:
-	var p := f.figure(k, time)
+	var p := f.walk(k).at(time)
 	return Vector3(p.x, ground(p.x, p.y, f.sp.y), p.y)
 
 
@@ -535,8 +540,12 @@ func _range(at: Vector3) -> float:
 
 
 func _draw_figure(f: Fight, k: int, time: float, alpha: float, right: bool) -> Vector3:
-	var p := f.figure(k, time)
-	var at := Vector3(p.x, ground(p.x, p.y, f.sp.y), p.y)
+	var walk := f.walk(k)
+	var p := walk.at(time)
+	if time > walk.looked + 0.25 or p.z < 0.5:      # the ground under who walks changes slowly
+		walk.looked = time
+		walk.ground = ground(p.x, p.y, f.sp.y)
+	var at := Vector3(p.x, walk.ground, p.y)
 	# it goes away at the wall and comes again at the breach place
 	figures.draw(at, k, time, alpha * _range(at) * clampf(minf(p.z, p.w) / FADE, 0.0, 1.0), right)
 	return at
