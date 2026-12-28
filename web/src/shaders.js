@@ -86,6 +86,8 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   let left = firsts, due = 0, over = true;
   // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
   const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2;
+  // `suns`: this frame has a pass for the sun after that of a lamp; `together`: the last one had, so the pass of the lamp does both (passes.js)
+  let suns = false, together = false;
   let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false;
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0;
 
@@ -243,10 +245,16 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (over) {
       over = false;
       frame++;
+      together = suns;
+      suns = false;
       left = firsts;
       due = 0;
       timer(() => { over = true; }, 0);
     }
+    if (s.lights === 'sun') {
+      suns = true;
+      if (together) return false;
+    } else if (s.lights === 'lamp' && s.together !== together) note(s, 'k16_sun', 'uniform1i', [(s.together = together) ? 1 : 0]);
     if (s.pass === 'depth' && w.step === READY && !collect && !depthFirst(s.shader)) { bare = frame; return false; }
     if (w.step !== READY) {
       if (w.wait) {
@@ -342,6 +350,8 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (shared) {
       const w = s.work = work(this, shared.vertex, shared.fragment);
       for (const [name, on] of Object.entries(shared.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);
+      const { k16_base: base, k16_omni: omni } = shared.flags;
+      s.lights = base === undefined ? '' : base && omni ? 'lamp' : !base && !omni ? 'sun' : '';
       s.list = w.list;
       s.blocks = w.blocks;
     } else {
