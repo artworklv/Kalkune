@@ -5,7 +5,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const FLAGS = ['--headless=new', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows',
-  '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required'];
+  '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required', '--mute-audio'];      // a test plays nothing aloud; the page measures its sounds as before
 
 const CODES = { ShiftLeft: 16, ControlLeft: 17, AltLeft: 18, Space: 32, Escape: 27, Enter: 13, Backspace: 8, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
 /** The name, the number and the text of a key by its code (`KeyW`, `Digit1`, `Enter`): a menu takes a key by its name. */
