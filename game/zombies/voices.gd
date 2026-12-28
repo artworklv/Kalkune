@@ -85,18 +85,26 @@ func gone(id: int, fade := 0.5) -> void:
 
 
 ## The horde far away and the music. `active`: a siege runs; `wave`: they attack.
-func ambience(delta: float, all: Dictionary[int, Zombie], active: bool, wave: bool, fed_at: Vector3) -> void:
+func ambience(delta: float, all: Dictionary[int, Zombie], active: bool, wave: bool, fed_at: Vector3, feeds := Callable()) -> void:
 	_budget = minf(MOST, _budget + MOST * delta)
 	var far := 0
 	var eats := false
+	var near := 900.0
 	var ears := _effects.ears()
 	for id in all:
 		var z := all[id]
 		eats = eats or z.mode == Mode.EAT
-		if z.mode != Mode.HIDDEN and z.mode != Mode.DEAD and z.draw.distance_squared_to(ears) > 900.0:
+		var d := z.draw.distance_squared_to(ears)
+		if d < near and z.act == ZombieKinds.Act.FEED and feeds.is_valid() and feeds.call(z):      # the nearest group that feeds
+			near = d
+			eats = true
+			fed_at = z.draw
+		if z.mode != Mode.HIDDEN and z.mode != Mode.DEAD and d > 900.0:
 			far += 1
 	if eats and _eating == null:
 		_eating = _effects.voice("z_eat_loop", fed_at, {"loop": true, "fade": 0.4})
+	elif eats and _eating:
+		_eating.move(fed_at, 0.1)
 	elif not eats and _eating:
 		_stop(_eating, 0.4)
 		_eating = null

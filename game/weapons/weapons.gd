@@ -1090,6 +1090,11 @@ func toggle_device() -> void:
 	sound(&"play", ["light_click"])
 
 
+## The own torch is on (not the laser).
+func torch_on() -> bool:
+	return _torch and alive
+
+
 ## The lamp on the chest goes on in the dark if no light is on: a wave of the siege begins.
 func light_torch() -> void:
 	var environment := world.module(&"environment")
