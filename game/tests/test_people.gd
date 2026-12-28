@@ -354,9 +354,13 @@ func test_the_war_report() -> bool:
 	return true
 
 
+## High over the houses that other tests left in the world.
+const HIGH := 500.0
+
+
 ## A walker at `far` m from the player.
 func _zombie(id: int, far: float) -> Zombie:
-	return Zombie.new({"id": float(id), "k": 0.0, "p": [far, 0.0, 0.0], "yaw": 0.0, "v": 1.0, "hp": 100.0, "max": 100.0, "own": 1.0, "how": 0.0, "lost": 0.0})
+	return Zombie.new({"id": float(id), "k": 0.0, "p": [far, HIGH, 0.0], "yaw": 0.0, "v": 1.0, "hp": 100.0, "max": 100.0, "own": 1.0, "how": 0.0, "lost": 0.0})
 
 
 func _pass(seconds: float) -> void:
@@ -375,6 +379,7 @@ func test_the_first_steps() -> bool:
 	_net.seated = false
 	_weapons.since_shot = INF
 	_welcome()
+	_world.player.position.y = HIGH
 	_pass(20.0)
 	t.equal([hud.titles, hud.tips], [[I18n.text("hint.goal")] as Array[String], [] as Array[String]], "the goal, and no line without a cause")
 	# the first group digs out far away
@@ -401,7 +406,7 @@ func test_the_first_steps() -> bool:
 	var box := CollisionShape3D.new()
 	box.shape = BoxShape3D.new()
 	box.shape.size = Vector3(1, 12, 12)
-	wall.position = Vector3(20, 0, 0)
+	wall.position = Vector3(20, HIGH, 0)
 	wall.add_child(box)
 	_world.add_child(wall)
 	await (t as SceneTree).physics_frame
@@ -434,8 +439,8 @@ func test_the_first_steps() -> bool:
 	_pass(8.0)
 	# the second group: it comes, it is dead
 	_tell({"t": "purse", "money": 1200, "own": 0b11000111111, "gren": [1, 1, 1], "gain": 25})
-	_tell({"t": "raid", "id": 1, "p": [97, 0, 0], "n": 5, "left": 10})
-	_tell({"t": "raid", "id": 1, "p": [97, 0, 0], "n": 5, "left": 0})
+	_tell({"t": "raid", "id": 1, "p": [97, HIGH, 0], "n": 5, "left": 10})
+	_tell({"t": "raid", "id": 1, "p": [97, HIGH, 0], "n": 5, "left": 0})
 	_pass(3.0)
 	t.equal(hud.now, "", "they are not here yet")
 	zombies.all[2] = _zombie(2, 97.0)
@@ -449,7 +454,7 @@ func test_the_first_steps() -> bool:
 	_pass(45.0)
 	t.equal(steps.marks().size(), 0, "... but not for ever")
 	# the first call, 700 m away
-	_tell(_quest({"type": "reach", "text": "Go there", "p": [700, 0, 0]}, {"kind": "rescue", "mine": false}))
+	_tell(_quest({"type": "reach", "text": "Go there", "p": [700, HIGH, 0]}, {"kind": "rescue", "mine": false}))
 	_pass(20.0)
 	t.equal(hud.now, "", "he stands")
 	_world.player.velocity = Vector3(4, 0, 0)
@@ -466,6 +471,7 @@ func test_the_first_steps() -> bool:
 	_forget()
 	hud.tips.clear()
 	_welcome()
+	_world.player.position.y = HIGH
 	_weapons.since_shot = 0.1
 	_net.seated = true
 	_weapons.gun = {"w": 1, "n": 12, "max": 30, "reload": 0.4, "c4": false}
@@ -478,7 +484,7 @@ func test_the_first_steps() -> bool:
 	zombies.all[3] = _zombie(3, 20.0)
 	for i in 12:
 		_tell({"t": "zhurt", "z": 3, "hp": 50, "part": 0, "by": 1, "lost": 0, "cut": 0})
-	_tell(_quest({"type": "reach", "text": "Go there", "p": [700, 0, 0]}, {"kind": "rescue", "mine": false}))
+	_tell(_quest({"type": "reach", "text": "Go there", "p": [700, HIGH, 0]}, {"kind": "rescue", "mine": false}))
 	_pass(10.0)
 	zombies.all.clear()
 	_world.player.velocity = Vector3(4, 0, 0)

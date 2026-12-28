@@ -27,7 +27,7 @@ A line shows for 5 s, one time. It never shows after the player did the action h
 
 - "Buy a gun" also marks the nearest dealer in green for 60 s.
 - The last three lines wait until no zombie is within 40 m.
-- **In the rain** a zombie at 55 m is a grey spot in the fog. So the nearest zombie that no wall hides gets a red mark after 6 s without a shot, up to 60 m away. The mark stays over his head and does not hide him.
+- **In the rain** a zombie at 50 m or more is a grey spot in the fog. So the nearest zombie that no wall hides gets a red mark after 6 s without a shot, up to 60 m away. The mark stays over his head and does not hide him.
 
 ## How it works
 
@@ -43,9 +43,17 @@ A line shows for 5 s, one time. It never shows after the player did the action h
 
 ## Checks
 
-- New tests: each line shows once and not again after a new visit; no line after the own action; the option; at most 8 words in each language; a zombie behind a wall or one that hides gets no mark.
-- New tests: 12 s of the war report, a hidden tab, a menu; two missions and a call for help in `welcome.quests`; the first call for help behind two nearer missions; a mission without `by` and `all`.
-- `tools/check.sh`: @@N@@
+- New tests of the lines:
+  - each line shows once, and not again after a new visit
+  - no line comes after the own action, and none with the option off
+  - a text has at most 8 words in each language
+  - a zombie that hides or stands behind a wall gets no mark
+- New tests of the war report and the cards:
+  - 12 s of the screen, a hidden tab, a menu
+  - two missions and a call for help in `welcome.quests`
+  - the first call for help behind two nearer missions
+  - a mission without `by` and `all`
+- `tools/check.sh`: 4614 Godot tests and 112 tests of the workers passed, 0 failed.
 - **The first 5 min in the web build**, two times, each with an empty browser and a private server of `feat/missions`. The script turned the view. The mouse and the keys were real.
 
 | Event | Game 1 | Game 2 |
@@ -63,8 +71,8 @@ A line shows for 5 s, one time. It never shows after the player did the action h
 
 - In game 2 a mission came nearer than the call for help at 4:00. Both had a card.
 - The mark in game 1 was one version older: it could show a zombie behind a house. Now a wall stops it.
-- Rain, three zombies of the test 55 to 59 m away: the mark came after 6 s, the line at 40 m.
-- War report: a player came back after 11 min to a server where a bot won a mission and a call for help. The paper had two lines of the server. It lost 0.0 s of its time while the tab was hidden for 15 s, and 0.0 s under a menu for 6 s.
+- Rain, three zombies of the test 54 to 59 m away: the mark came after 6 s, the line at 40 m.
+- War report: a player came back after more than 10 min to a server where a bot won a mission and a call for help. The paper had two lines of the server. It lost 0.0 s of its time while the tab was hidden for 15 s, and 0.0 s under a menu for 6 s.
 - The page of this change on the server of today (`origin/main`, which still sends `npcs`): cards, marks and lines work, 0 faults of the scripts.
 - One look at the rules with 24 zombies on the site: 0.017 ms (median of 200, without graphics), 4 times in a second.
 
@@ -91,12 +99,12 @@ The six lines in the game of a new player.
 ![Take a car](img/2026-12-28-first-steps/car.webp)
 ![Map](img/2026-12-28-first-steps/map.webp)
 
-The second group is announced, and the first call for help has its card and its mark.
+The countdown to the second group, and the first call for help has its card and its mark.
 
 ![The second group](img/2026-12-28-first-steps/raid.webp)
 ![The call for help](img/2026-12-28-first-steps/call.webp)
 
-Rain, zombies 50 to 59 m away: before the mark and with it. The lower row shows the same place 2 times larger.
+Rain, the nearest zombie 50 to 54 m away: before the mark and with it. The lower row shows the same place 2 times larger.
 
 ![Rain](img/2026-12-28-first-steps/rain.webp)
 
@@ -109,7 +117,7 @@ Two missions and a call for help at 1920 × 1080 and at 1280 × 720: two cards, 
 ![1920 × 1080](img/2026-12-28-first-steps/three-1080.webp)
 ![1280 × 720](img/2026-12-28-first-steps/three-720.webp)
 
-The same for a new player in 3 languages at 1280 × 720: the call for help has the second card, also when another mission is nearer.
+The same for a new player in 3 languages at 1280 × 720. The call for help has the second card, also when another mission is nearer.
 
 ![Three languages](img/2026-12-28-first-steps/languages.webp)
 
