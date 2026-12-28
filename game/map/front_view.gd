@@ -1,0 +1,474 @@
+class_name FrontView
+extends Control
+## The war on the world map and on the minimap: the areas with their patterns, the front line, the arrows of the attacks, the signs and
+## the names of the sectors. It lies between the ground and the heat; `WorldMap` calls the other parts in the order of its layers.
+## All numbers are px of the page. The meshes are made for one scale and move with the view.
+
+const PATTERN := 16.0            ## px of the pattern
+const MOVE := 0.6                ## s: a new state comes in
+const BLINK := 2.0               ## s
+const APART := 26.0              ## px between the middles of two signs
+const CLOSE := 700.0             ## m: signs farther from each other never touch
+const NAMES := 0.3               ## px for a metre: the names of the sectors show
+const NEAR := 18.0               ## px: the cursor is at a sign
+const LIGHT := Color("fff3cf")
+const REBUILD := 0.04            ## of the scale: a mesh of another scale is made again
+
+## The front line as one mesh.
+class Line:
+	extends RefCounted
+	const ACROSS: Array[Array] = [[-4.4, LIGHT, 0.0], [-3.5, LIGHT, 1.0], [-2.5, LIGHT, 1.0], [-1.9, FrontSigns.DARK, 1.0], [1.9, FrontSigns.DARK, 1.0], [2.5, LIGHT, 1.0], [3.5, LIGHT, 1.0], [4.4, LIGHT, 0.0]]
+	const STEP := 24.0
+	const TOOTH := Vector2(6.0, 11.0)      ## half of its base, its height
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var index := PackedInt32Array()
+	var _s := 0.0
+	var _version := -1
+
+	func draw(on: CanvasItem, origin: Vector2, s: float, unit: float, borders: Array[Array], version: int) -> void:
+		if version != _version or absf(s / _s - 1.0) > REBUILD:
+			_version = version
+			_s = s
+			build(borders, s, unit)
+		if index.is_empty():
+			return
+		on.draw_set_transform(origin, 0, Vector2.ONE * s / _s)
+		RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), index, points, colors)
+		on.draw_set_transform(Vector2.ZERO)
+
+	## `borders` = [the seed of the free side, points, strength 0..1].
+	func build(borders: Array[Array], s: float, unit: float) -> void:
+		points.clear()
+		colors.clear()
+		index.clear()
+		for pass_ in 2:      # the teeth lie under the line
+			for b in borders:
+				var line: PackedVector2Array = b[1]
+				for i in line.size() - 1:
+					_side(line[i] * s, line[i + 1] * s, b[0] * s, b[2], unit, pass_ == 0)
+
+	func _side(p: Vector2, q: Vector2, free: Vector2, part: float, unit: float, teeth: bool) -> void:
+		var along := p.direction_to(q)
+		var over := along.orthogonal()
+		if over.dot(p - free) < 0.0:      # to the held side
+			over = -over
+		if teeth:
+			var n := maxi(1, floori(p.distance_to(q) / (STEP * unit)))
+			for grow: Array in [[1.8, LIGHT], [0.0, FrontSigns.DARK]]:
+				for i in n:
+					var at := p.lerp(q, (i + 0.5) / n)
+					var half: float = (TOOTH.x + grow[0]) * unit
+					var first := points.size()
+					points.append_array([at - along * half, at + along * half, at + over * (TOOTH.y + 1.5 * grow[0]) * unit])
+					for k in 3:
+						colors.append(Color(grow[1], part))
+					index.append_array([first, first + 1, first + 2])
+			return
+		var first := points.size()
+		for a in ACROSS:
+			for at: Vector2 in [p - along * 1.5 * unit, q + along * 1.5 * unit]:
+				points.append(at + over * float(a[0]) * unit)
+				colors.append(Color(a[1], a[2] * part))
+		for i in ACROSS.size() - 1:
+			var k := first + 2 * i
+			index.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2])
+
+## How a sector looks now, on its way to a new state.
+class Look:
+	extends RefCounted
+	var first := 0                 ## its vertices
+	var count := 0
+	var from := Color.TRANSPARENT
+	var to := Color.TRANSPARENT
+	var ink_from := Color.TRANSPARENT      ## of the pattern
+	var ink_to := Color.TRANSPARENT
+	var st := ""
+	var began := 0
+	var close: Array[String] = []  ## the sectors whose signs can touch this one
+
+var card := FrontCard.new()
+var hot: Sectors.Sector            ## the cursor is at its sign
+
+var _sectors: Sectors
+var _looks: Dictionary[String, Look] = {}
+var _points := PackedVector2Array()
+var _index := PackedInt32Array()
+var _colors := PackedColorArray()
+var _inks := PackedColorArray()
+var _ink_index := PackedInt32Array()
+var _uv := PackedVector2Array()
+var _uv_scale := 0.0
+var _weights: Array[float] = []    ## of each border: 1 = the front line lies there
+var _seeds: Array[Vector2] = []    ## of its free side
+var _borders: Array[Array] = []
+var _version := 0
+var _moving := true
+var _last := 0
+var _line := Line.new()
+var _mini := Line.new()
+var _origin := Vector2.ZERO
+var _scale := 1.0
+var _shown := false
+var _spots: Dictionary[String, Vector2] = {}      ## px of a sign from its strongpoint, for the scale _spots_scale
+var _spots_scale := 0.0
+var _at: Dictionary[String, Vector2] = {}         ## px of each sign in this picture
+
+static var _hatch: ImageTexture
+
+
+func _init() -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_repeat = TEXTURE_REPEAT_ENABLED
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+func open(sectors: Sectors) -> void:
+	_sectors = sectors
+	card.sectors = sectors
+	sectors.war_changed.connect(_make)
+	sectors.changed.connect(func(_id: String) -> void: _moving = true)
+
+
+## There are sectors to show.
+func shown() -> bool:
+	return _sectors != null and not _sectors.rows.is_empty()
+
+
+# ---------------------------------------------------------------- the meshes
+
+func _make() -> void:
+	_looks.clear()
+	_points.clear()
+	_index.clear()
+	_weights.clear()
+	_seeds.clear()
+	_spots_scale = 0.0
+	_uv_scale = 0.0
+	hot = null
+	for id in _sectors.rows:
+		var s := _sectors.rows[id]
+		var look := Look.new()
+		look.first = _points.size()
+		look.count = s.poly.size()
+		for i in Geometry2D.triangulate_polygon(s.poly):
+			_index.append(look.first + i)
+		_points.append_array(s.poly)
+		for other in _sectors.rows:
+			if other > id and _sectors.rows[other].at().distance_to(s.at()) < CLOSE:
+				look.close.append(other)
+		_looks[id] = look
+	_colors.resize(_points.size())
+	_inks.resize(_points.size())
+	for e in _sectors.edges:
+		_weights.append(0.0)
+		_seeds.append(Vector2.ZERO)
+	_last = 0                        # no way from the old picture to this one
+	_moving = true
+	_advance()
+
+
+## The colours, the patterns and the front line go on their way to the present state.
+func _advance() -> void:
+	var now := Time.get_ticks_msec()
+	var dt := (now - _last) / 1000.0
+	var jump := _last == 0 or dt > 1.0
+	_last = now
+	var blinks := false
+	for id in _looks:
+		var s := _sectors.rows[id]
+		blinks = blinks or s.st == "threatened"
+	if not _moving and not blinks:
+		return
+	_moving = false
+	var bright := 1.0 + 0.4 * sin(now / 1000.0 * TAU / BLINK) if not Options.opts.still else 1.0
+	_ink_index.clear()
+	var at := 0
+	for id in _looks:
+		var look := _looks[id]
+		var st := _sectors.rows[id].st
+		var part := minf(1.0, (now - look.began) / 1000.0 / MOVE)
+		if look.st != st:
+			look.from = look.from.lerp(look.to, part)
+			look.ink_from = look.ink_from.lerp(look.ink_to, part)
+			look.st = st
+			look.began = now
+			_uv_scale = 0.0
+			look.to = FrontSigns.area(st)
+			look.ink_to = Color(FrontSigns.color("held"), FrontSigns.ink()) if st == "held" else Color(FrontSigns.color("free"), 1.0) if st == "contested" else Color(look.ink_from, 0.0)
+			part = 0.0
+		if jump:
+			look.began = 0
+			part = 1.0
+		_moving = _moving or part < 1.0
+		var c := look.from.lerp(look.to, part)
+		if st == "threatened":
+			c.a *= bright
+		var ink := look.ink_from.lerp(look.ink_to, part)
+		for i in range(look.first, look.first + look.count):
+			_colors[i] = c
+			_inks[i] = ink
+		var many := (look.count - 2) * 3
+		if ink.a > 0.0:
+			_ink_index.append_array(_index.slice(at, at + many))
+		at += many
+	var lines := false
+	for i in _weights.size():
+		var e := _sectors.edges[i]
+		var a := _sectors.rows[e[0]]
+		var b := _sectors.rows[e[1]]
+		var want := float(a.ours() != b.ours())
+		if want > 0.0:
+			_seeds[i] = a.seed if a.ours() else b.seed
+		if _weights[i] != want:
+			_weights[i] = want if jump else move_toward(_weights[i], want, dt / MOVE)
+			_moving = _moving or _weights[i] != want
+			lines = true
+		elif jump:
+			lines = true
+	if lines:
+		_version += 1
+		_borders.clear()
+		for i in _weights.size():
+			if _weights[i] > 0.0:
+				_borders.append([_seeds[i], _sectors.edges[i][2], _weights[i]])
+
+
+## The options have other colours.
+func recolor() -> void:
+	if shown():
+		for look: Look in _looks.values():
+			look.st = ""
+		_last = 0
+		_moving = true
+
+
+## The borders of the front line that show now: [the seed of the free side, points, strength].
+func borders() -> Array[Array]:
+	return _borders
+
+
+## One picture of the world map.
+func step(map: WorldMap, on: bool) -> void:
+	_shown = on and shown()
+	visible = _shown
+	if not _shown:
+		hot = null
+		card.visible = false
+		return
+	_advance()
+	_scale = map.scale_now
+	_origin = map.to_px(0, 0)
+	_place()
+	queue_redraw()
+
+
+## Signs that touch move apart, also when the view does not move them: their distance in px counts.
+func _place() -> void:
+	if _spots_scale != _scale:
+		_spots_scale = _scale
+		for id in _looks:
+			_spots[id] = _sectors.rows[id].at() * _scale
+		for pass_ in 6:
+			var moved := false
+			for id in _looks:
+				for other in _looks[id].close:
+					var way := _spots[other] - _spots[id]
+					var d := way.length()
+					if d < APART - 0.01:
+						var push := (way / d if d > 0.01 else Vector2.RIGHT) * (APART - d) / 2.0
+						_spots[id] -= push
+						_spots[other] += push
+						moved = true
+			if not moved:
+				break
+	for id in _looks:
+		_at[id] = _spots[id] + _origin
+
+
+static func hatch() -> ImageTexture:
+	if _hatch == null:
+		var side := 32
+		var image := Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
+		for y in side:
+			for x in side:
+				var d := absf(fposmod(x + y, side) - side / 2.0)
+				image.set_pixel(x, y, Color(1, 1, 1, clampf(5.5 - d, 0.0, 1.0)))
+		image.generate_mipmaps()
+		_hatch = ImageTexture.create_from_image(image)
+	return _hatch
+
+
+func _draw() -> void:
+	if not _shown:
+		return
+	if _uv_scale == 0.0 or absf(_scale / _uv_scale - 1.0) > REBUILD:
+		_uv_scale = _scale
+		_uv = Transform2D(0, Vector2.ONE * _scale / PATTERN, 0, Vector2.ZERO) * _points
+		for id in _looks:      # the stripes of a contested sector go the other way
+			if _sectors.rows[id].st == "contested":
+				for i in range(_looks[id].first, _looks[id].first + _looks[id].count):
+					_uv[i].x = -_uv[i].x
+	draw_set_transform(_origin, 0, Vector2.ONE * _scale)
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _index, _points, _colors)
+	if _ink_index:
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _ink_index, _points, _inks, _uv, PackedInt32Array(), PackedFloat32Array(), hatch().get_rid())
+	draw_set_transform(Vector2.ZERO)
+	_line.draw(self, _origin, _scale, 1.0, _borders, _version)
+	for id in _looks:
+		var s := _sectors.rows[id]
+		if s.st in ["threatened", "assault"]:
+			_arrow(source_of(s) * _scale + _origin if s.src == "" else _at.get(s.src, _at[id]), _at[id], FrontSigns.color(s.st))
+
+
+## Where an attack begins: the strongpoint of its source, or the fence of a gate.
+func source_of(s: Sectors.Sector) -> Vector2:
+	var from := _sectors.row(s.src)
+	if from:
+		return from.at()
+	var best := s.at()
+	var least := INF
+	for i in s.poly.size():
+		var p := s.poly[i]
+		var q := s.poly[(i + 1) % s.poly.size()]
+		var middle := (p + q) / 2.0
+		if _sectors.edges.any(func(e: Array) -> bool: return (e[0] == s.id or e[1] == s.id) and Geometry2D.get_closest_point_to_segment(middle, e[2][0], e[2][-1]).distance_to(middle) < 2.0):
+			continue
+		var at := Geometry2D.get_closest_point_to_segment(s.at(), p, q)
+		if at.distance_to(s.at()) < least:
+			least = at.distance_to(s.at())
+			best = at
+	return best
+
+
+func _arrow(from: Vector2, to: Vector2, color: Color) -> void:
+	var way := from.direction_to(to)
+	var end := from.distance_to(to) - 19.0
+	if end < 26.0:
+		return
+	var dashes := PackedVector2Array()
+	var x := 17.0
+	while x < end - 12.0:
+		dashes.append_array([from + way * x, from + way * minf(x + 11.0, end - 10.0)])
+		x += 18.0
+	var side := way.orthogonal()
+	var head := func(grow: float) -> PackedVector2Array:
+		return PackedVector2Array([from + way * (end + 1.6 * grow), from + way * (end - 15.0 - grow) + side * (9.0 + 1.6 * grow), from + way * (end - 15.0 - grow) - side * (9.0 + 1.6 * grow)])
+	if dashes:
+		draw_multiline(dashes, Color(FrontSigns.DARK, 0.9), 8.0)
+	draw_colored_polygon(head.call(2.0), Color(FrontSigns.DARK, 0.9))
+	if dashes:
+		draw_multiline(dashes, color, 4.0)
+	draw_colored_polygon(head.call(0.0), color)
+
+
+# ---------------------------------------------------------------- the parts over the map
+
+func _radius() -> float:
+	return clampf(10.0 + 3.0 * log(_scale / 0.12) / log(4.0), 10.0, 17.0)
+
+
+static func _count(s: Sectors, x: Sectors.Sector) -> String:
+	return Sectors.minutes(s.left(x.until)) if x.st == "threatened" else "%d" % x.level if x.st == "held" else ""
+
+
+## The places of the signs and their numbers, before the names look for free ones.
+func reserve(used: Array[Rect2]) -> void:
+	if not _shown:
+		return
+	var r := _radius()
+	for id in _looks:
+		var side := Vector2(r, r) * 1.2
+		used.append(Rect2(_at[id] - side, side * 2.0))
+		var note := _count(_sectors, _sectors.rows[id])
+		if note:
+			var w := WorldMap._width(note, 17, true) + 6.0
+			used.append(Rect2(_at[id] + (Vector2(-w / 2.0, r + 2.0) if note.length() > 1 else Vector2(r + 1.0, -9.0)), Vector2(w, 20)))
+
+
+## A settlement looks for a free place beside the signs.
+func shifts() -> Array:
+	return [0.0, -30.0, 30.0, -52.0, 52.0] if _shown else [0.0]
+
+
+## A sector has this name.
+func names(name: String) -> bool:
+	return _shown and _sectors.rows.values().any(func(s: Sectors.Sector) -> bool: return s.name == name)
+
+
+## `drawn` = the settlements in the picture: a sector with the same name keeps only its sign.
+func draw_names(on: CanvasItem, map: WorldMap, free: Callable, drawn: Array[String]) -> void:
+	if not _shown or _scale < NAMES:
+		return
+	var taken := drawn.map(func(name: String) -> String: return name.to_lower().replace("š", "sh"))
+	var r := _radius()
+	for id in _looks:
+		var s := _sectors.rows[id]
+		if id in taken or s.name in drawn:
+			continue
+		var w := WorldMap._width(s.name, 18, true) + 8.0
+		var aside := r + 6.0 + w / 2.0
+		for by: Vector2 in [Vector2(0, r + (33.0 if s.st == "threatened" else 14.0)), Vector2(0, -r - 14.0), Vector2(aside + 9.0, 0), Vector2(-aside, 0)]:
+			if free.call(_at[id] + by, w, 22.0):
+				map.text(on, s.name, _at[id] + by, 18, Color("f6f3e6"), true, 0, 0, 5, Color(FrontSigns.DARK, 0.9))
+				break
+
+
+func draw_signs(on: CanvasItem, map: WorldMap) -> void:
+	if not _shown:
+		return
+	var r := _radius()
+	for id in _looks:
+		FrontSigns.sign(on, _sectors.rows[id].st, _at[id], r, _sectors.rows[id].defence, hot == _sectors.rows[id])
+	for id in _looks:      # the texts together: they lie in one picture too
+		var note := _count(_sectors, _sectors.rows[id])
+		if note:
+			map.text(on, note, _at[id] + (Vector2(0, r + 12.0) if note.length() > 1 else Vector2(r + 7.0, 1.0)), 17, Color("fff7d8"), true, 0, 0, 5, Color(FrontSigns.DARK, 0.95))
+	if _sectors.lost_at >= 0:
+		map.text(on, I18n.text("war.noNews"), Vector2(size.x / 2.0, 92.0), 20, Color("c9c9c4"), true, 0, 0, 5)
+
+
+## The cursor of the map, INF = none: the sign under it and the card.
+func point(map: WorldMap, cursor: Vector2) -> void:
+	hot = null
+	if not _shown or not cursor.is_finite():
+		card.visible = false
+		return
+	var least := NEAR
+	for id in _looks:
+		var d := _at[id].distance_to(cursor)
+		if d < least:
+			least = d
+			hot = _sectors.rows[id]
+	var at := (cursor - _origin) / _scale
+	var s := hot
+	if s == null:
+		s = _sectors.row(_sectors.sector_at(Vector3(at.x, 0, at.y)))
+		if not Geometry2D.is_point_in_polygon(at, s.poly):
+			s = null
+	card.show_sector(s, Vector2(map.me.x, map.me.z), cursor, size)
+
+
+# ---------------------------------------------------------------- the minimap
+
+func draw_mini_line(on: CanvasItem, origin: Vector2, s: float) -> void:
+	if shown():
+		_advance()
+		_mini.draw(on, origin, s, 1.7, _borders, _version)
+
+
+func draw_mini_signs(on: CanvasItem, own: Vector2, middle: Vector2, s: float, edge: float, unit: float) -> void:
+	if not shown():
+		return
+	var list := _sectors.urgent(own)
+	list.reverse()      # the nearest one lies on top
+	for x in list:
+		FrontSigns.sign(on, x.st, middle + ((x.at() - own) * s).limit_length(edge), 10.0 * unit, x.defence)
+
+
+## The front line in the legend.
+static func draw_sample(on: CanvasItem) -> void:
+	var line := Line.new()
+	var border: Array[Array] = [[Vector2(16, 40), PackedVector2Array([Vector2(2, 20), Vector2(30, 20)]), 1.0]]
+	line.build(border, 1.0, 1.0)
+	RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), line.index, line.points, line.colors)

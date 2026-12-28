@@ -37,7 +37,7 @@ var _clock: Array[HBoxContainer] = []
 var _panels := Control.new()
 var _tabs := HBoxContainer.new()
 var _legend := PanelContainer.new()
-var _legend_rows := VBoxContainer.new()
+var _legend_rows := GridContainer.new()
 var _heat_bar := PanelContainer.new()
 var _keys := HBoxContainer.new()
 var _scale_text: Label
@@ -196,7 +196,8 @@ func _build_panels() -> void:
 	for side: Array in [[SIDE_LEFT, 18], [SIDE_RIGHT, 26], [SIDE_TOP, 18], [SIDE_BOTTOM, 18]]:
 		dark.set_content_margin(side[0], side[1])
 	_legend.add_theme_stylebox_override("panel", dark)
-	_legend_rows.add_theme_constant_override("separation", 6)
+	_legend_rows.add_theme_constant_override("v_separation", 6)
+	_legend_rows.add_theme_constant_override("h_separation", 30)
 	_legend.add_child(_legend_rows)
 	_panels.add_child(_legend)
 	var plain := Stage.flat(Color(16 / 255.0, 28 / 255.0, 20 / 255.0, 0.78))
@@ -269,7 +270,16 @@ func _fill_panels() -> void:
 	var view := Vector2(32, 32)
 	_legend_row(Glyphs.svg("<path d=\"M16 3L25 27 16 22 7 27z\" fill=\"#e0452b\" stroke=\"#fff\" stroke-width=\"2.6\" stroke-linejoin=\"round\"/>", view), "map.you")
 	_legend_row(Glyphs.svg("<path d=\"M16 31C13 23 6 20 6 11a10 10 0 0 1 20 0C26 20 19 23 16 31z\" fill=\"#e0b45a\"/><circle cx=\"16\" cy=\"11\" r=\"4\" fill=\"#101a13\"/>", view), "map.way")
+	_legend_rows.columns = 2 if world_map.layer == 1 and world_map.front.shown() else 1
 	if world_map.layer == 1:
+		if world_map.front.shown():
+			for st in FrontSigns.SHAPES:
+				var sign := Control.new()
+				sign.draw.connect(func() -> void: FrontSigns.sign(sign, st, Vector2(16, 16), 12.0))
+				_legend_row(sign, "war.st.%s" % st)
+			var line := Control.new()
+			line.draw.connect(func() -> void: FrontView.draw_sample(line))
+			_legend_row(line, "war.line")
 		for kind in WorldMap.KINDS:
 			if kind == "shop" and world_map.shops.is_empty():
 				continue
@@ -320,9 +330,16 @@ func setup(at: World) -> void:
 	world_map.shops = (load("res://map/shops.json") as JSON).data
 	for n: PlanView in [_plan, _mini_plan]:
 		n.setup(places, _draw_marks)
+	var sectors := world.module(&"sectors") as Sectors
+	if sectors:
+		world_map.front.open(sectors)
+		sectors.war_changed.connect(_fill_panels)
 	var menu := world.module(&"menu")
 	if menu:
 		menu.options_changed.connect(_fit)
+		menu.options_changed.connect(func() -> void:
+			world_map.front.recolor()
+			_fill_panels())
 		menu.language_changed.connect(func() -> void:
 			_seen = ""
 			_fill_panels())

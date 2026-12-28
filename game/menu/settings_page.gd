@@ -13,7 +13,7 @@ const BREAKERS: Array[Array] = [
 	["aa", "edge"], ["fxaa", "edge"], ["dynres", "gauge"], ["ao", "ao"], ["shadows", "shadow"], ["bump", "bump"], ["lod", "far"],
 	["grass", "grass"], ["trees3d", "tree"], ["ssr", "puddle"], ["bloom", "glow"], ["rays", "rays"], ["dof", "blur"],
 ]
-const TABS: Array[Array] = [["gfx", "", "set.gfx"], ["sound", "", "set.sound"], ["mouse", "", "set.mouse"], ["screen", "", "set.screen"], ["lang", "", "menu.language"], ["profile", "", "profile.title"]]
+const TABS: Array[Array] = [["gfx", "", "set.gfx"], ["sound", "", "set.sound"], ["mouse", "", "set.mouse"], ["screen", "", "set.screen"], ["front", "", "war.tab"], ["lang", "", "menu.language"], ["profile", "", "profile.title"]]
 const MS_MAX := 20.0         ## ms of a frame at the right end of the meter
 
 var set_tab: Callable
@@ -60,6 +60,9 @@ func _init() -> void:
 	_slider(_pages.screen, "set.hud", "hud", 80, 160, 10)
 	_check(_pages.screen, "set.minimap", "minimap")
 	_check(_pages.screen, "set.perf", "perf")
+	var front := FrontOptions.new()
+	front.changed.connect(options_changed.emit)
+	_pages.front.add_child(front)
 	for l: Array in I18n.LANGS:
 		var b := WordButton.make(l[1], 54, Glyphs.CREAM).as_line()
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED

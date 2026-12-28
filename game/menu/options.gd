@@ -5,8 +5,10 @@ extends RefCounted
 
 const OPTS_KEY := "k16.opts"
 const GFX_KEY := "k16.gfx"
-## Percent: volume, sens, adsSens, hud. crouchToggle, aimToggle: press in place of hold.
-const OPTS := {"volume": 100, "sens": 100, "adsSens": 100, "invertY": false, "crouchToggle": false, "aimToggle": false, "hud": 100, "minimap": true, "perf": false}
+## Percent: volume, sens, adsSens, hud. crouchToggle, aimToggle: press in place of hold. The front (FrontSigns): palette 0 standard,
+## 1 strong, 2 own with the numbers freeColor and heldColor; farWarn 0 all, 1 neighbours, 2 none; still = nothing blinks.
+const OPTS := {"volume": 100, "sens": 100, "adsSens": 100, "invertY": false, "crouchToggle": false, "aimToggle": false, "hud": 100, "minimap": true, "perf": false,
+	"palette": 0, "freeColor": 0, "heldColor": 4, "farWarn": 0, "still": false}
 ## Off by default: the bloom, the light shafts and the anti-aliasing.
 const GFX := {"ao": true, "shadows": true, "bump": true, "bloom": false, "rays": false, "dof": true, "lod": true, "grass": true, "trees3d": true, "aa": false,
 	"fxaa": false, "ssr": false, "scale": 100, "dynres": true}
