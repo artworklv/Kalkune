@@ -54,6 +54,7 @@ func test_the_textures_are_small() -> bool:
 
 const Works := preload("res://works/works.gd")
 
+var _room: SubViewport
 var _world: World
 var _works: Node3D
 
@@ -75,8 +76,11 @@ static func _alone(id: int, k: int, stage := 0) -> Array[WorksLayout.Sack]:
 
 ## A world with a ground, `slope` = its rise along x.
 func _open(slope := 0.0) -> void:
+	_room = SubViewport.new()            # a space of its own: the bodies of the other suites are not in it
+	_room.own_world_3d = true
+	(t as SceneTree).root.add_child(_room)
 	_world = World.new()
-	(t as SceneTree).root.add_child(_world)
+	_room.add_child(_world)
 	var player := Player.new()
 	var camera := Camera3D.new()
 	camera.name = "Camera"
@@ -118,7 +122,7 @@ func _settle() -> void:
 
 
 func _close() -> void:
-	_world.free()
+	_room.free()
 	await (t as SceneTree).process_frame
 
 
