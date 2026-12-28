@@ -45,8 +45,8 @@ class Zombies extends Node:
 	var all: Dictionary[int, Zombie] = {}
 	var state := {"st": "idle"}
 
-	func here() -> bool:
-		return true
+	func fight() -> Dictionary:
+		return state
 
 class Map extends Node:
 	var open := false

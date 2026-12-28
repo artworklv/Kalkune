@@ -666,6 +666,22 @@ func test_a_player_plans_builds_and_takes_apart() -> bool:
 	# the end
 	builder._unhandled_input(_press(&"aim"))
 	t.equal([builder.mode, builder.outline.visible], [WorksBuilder.OFF, false], "the right button ends it")
+	# another key of the player: only that one opens the wheel, and the prompt shows it
+	var stored := Prefs.text(Binds.STORE)
+	Binds.bind("KeyY", "KeyJ")
+	for key: Array in [[KEY_Y, WorksBuilder.OFF], [KEY_J, WorksBuilder.WHEEL]]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key[0]
+		event.pressed = true
+		builder._unhandled_input(event)
+		t.equal(builder.mode, key[1], "the key %s" % OS.get_keycode_string(key[0]))
+	builder.choose(0)
+	builder._show_row()
+	t.check(builder._row.find_children("*", "Label", true, false).any(func(n: Label) -> bool: return n.text == "J"), "the prompt shows J")
+	builder.end()
+	Prefs.put(Binds.STORE, stored)
+	Binds._read()
+	Binds.apply()
 	builder.open()
 	net.alive = false
 	builder._process(0.01)

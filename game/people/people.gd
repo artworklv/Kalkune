@@ -126,9 +126,10 @@ func stats() -> Dictionary:
 ## The quest, the crate or the survivor that the use key is for, as Quests.usable; `with` = the names in its text.
 func _find_use() -> Dictionary:
 	var feet := _world.player.position
-	var u := quests.usable(feet, _me())
 	var folk := _world.module(&"folk")
-	return folk.use_at(feet) if u.is_empty() and folk else u
+	var f: Dictionary = folk.use_at(feet) if folk else {}
+	var u := quests.usable(feet, _me()) if f.get("rank", UseKey.THING) != UseKey.WOUNDED else {}
+	return u if u else f
 
 
 ## What the use key does here, before the doors: the missions, the crates, the survivors, the dealers.
@@ -141,7 +142,7 @@ func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 		var text := I18n.text(u.text, u.get("with", {}))
 		if _hold_for == u.key and _hold > 0.0:
 			text += " %d%%" % roundi(100.0 * _hold / u.hold)
-		return {"dist": 0.0, "parts": [text], "text": text, "use": _press.bind(u)}
+		return {"rank": u.get("rank", UseKey.THING), "dist": 0.0, "parts": [text], "text": text, "use": _press.bind(u)}
 	var s := shops.at(feet)
 	if s and Shops.faces(s, _world.player.camera.global_position, _world.player.yaw):
 		return {"dist": 0.0, "parts": [&"shop"], "text": I18n.text("shop.hint", {"name": I18n.named(s.name)}), "use": open_shop.bind(s)}

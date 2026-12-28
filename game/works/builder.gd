@@ -436,7 +436,7 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 		return {}
 	var parts := _parts(_works.pieces[_over], _over_free)
 	if _works.apart_from(_works.pieces[_over], feet) > HAND:      # he sees that it waits for him
-		return {"dist": minf(least, from.distance_to(to)), "dead": true, "parts": parts + [{"text": says(&"far"), "cls": "bad"}], "text": says(&"far")}
+		return {"dist": minf(least, from.distance_to(to)), "dead": true, "rank": UseKey.REST, "parts": parts + [{"text": says(&"far"), "cls": "bad"}], "text": says(&"far")}
 	return {"dist": minf(least, from.distance_to(to)), "parts": parts, "text": I18n.text("works.apart" if _over_free else "works.work"), "use": begin_work.bind(_over, _over_free)}
 
 

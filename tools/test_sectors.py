@@ -85,8 +85,8 @@ class List(unittest.TestCase):
         self.broken(lambda d, r: r['home'].update(gate=True), 'does not touch the fence')
         self.broken(lambda d, r: r['lake'].update(gate=False), 'gates')
         self.broken(lambda d, r: r['sidings'].pop('stand'), 'the place of the gift')
-        self.broken(lambda d, r: d['m1'].append('lake'), 'do not hang together')
-        self.broken(lambda d, r: d.update(m1=d['m1'][:3]), '5 to 7')
+        self.broken(lambda d, r: d['m1'].__setitem__(-1, 'lake'), 'do not hang together')
+        self.broken(lambda d, r: d.update(m1=d['m1'][:3]), '5 to 11')
 
     def test_places(self):
         self.broken(lambda d, r: r['tower']['sp'].update(p=r['manor']['sp']['p']), 'the strongpoint is not in the sector')
@@ -170,6 +170,8 @@ class Places(unittest.TestCase):
             beside = lambda d: [(lambda x, z: x > d, bit)]
             self.assertFalse(legal(what=beside(limit - 0.1)))
             self.assertTrue(legal(what=beside(limit + 1)))
+        for side, good in ((0, False), (S.SLEEPER + 1, False), (S.SLEEPER + S.SPOT_RAIL + 1, True)):      # not between the rails, nor on the ends of the sleepers
+            self.assertEqual(legal(rails=[[(-50, side), (50, side)]]), good)
 
     def test_the_dead_leap_over_a_fence_and_not_over_a_house(self):
         round_ = lambda x, z: (np.hypot(x, z) > 20) & (np.hypot(x, z) < 22)

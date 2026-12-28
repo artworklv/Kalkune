@@ -3,6 +3,7 @@ extends Node3D
 ## one small map, the ground seen from above (`_bake`), made again when the camera moved 12 m from its middle.
 ## The grass has no effect on the game: no collision, no shadow of its own.
 
+const BARE := 8                   ## circles without blades
 const SPAN := 160.0                       ## m, the map; `TEXELS` of a side
 const TEXELS := 512
 const MOVE := 12.0
@@ -39,6 +40,7 @@ var _drawn := false                   # one map was drawn with all its programs:
 var _eye := Vector3.INF
 var _way := Vector3.ZERO
 var _cars: Array = []
+var _bare: Array[Vector3] = []
 
 
 func setup(world: World, pack: Pack) -> void:
@@ -196,6 +198,22 @@ func set_vehicles(list: Array) -> void:
 	_cars = list
 
 
+## No blades in these circles: [Vector3(x, z, radius), ...]. The nearest 8 count.
+func set_bare(list: Array[Vector3]) -> void:
+	_bare = list
+	_send_bare()
+
+
+func _send_bare() -> void:
+	var eye := Vector2(_eye.x, _eye.z)
+	if _bare.size() > BARE and _eye.is_finite():
+		_bare.sort_custom(func(a: Vector3, b: Vector3) -> bool: return eye.distance_squared_to(Vector2(a.x, a.y)) < eye.distance_squared_to(Vector2(b.x, b.y)))
+	var rows := PackedVector3Array(_bare.slice(0, BARE))
+	_blades.set_shader_parameter("bare_count", rows.size())
+	rows.resize(BARE)
+	_blades.set_shader_parameter("bare", rows)
+
+
 func set_enabled(on: bool) -> void:
 	enabled = on
 	_eye = Vector3.INF
@@ -271,6 +289,8 @@ func _physics_process(_delta: float) -> void:
 		_eye = eye
 		_way = way
 		_place(eye, way, camera)
+		if _bare.size() > BARE:
+			_send_bare()
 
 
 func _place(eye: Vector3, way: Vector3, camera: Camera3D) -> void:

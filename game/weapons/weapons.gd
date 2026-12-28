@@ -1249,7 +1249,7 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 	if c == null:
 		return {}
 	var left := charges.left(c)
-	return {"dist": from.distance_to(c.node.global_position), "parts": [{"icon": "c4", "cls": "ban"}] + ([{"icon": "timer"}, str(left)] if c.end > 0.0 else [{"icon": "radio"}]),
+	return {"rank": UseKey.CHARGE, "dist": from.distance_to(c.node.global_position), "parts": [{"icon": "c4", "cls": "ban"}] + ([{"icon": "timer"}, str(left)] if c.end > 0.0 else [{"icon": "radio"}]),
 		"text": text("c4.defuseOwn" if c.own else "c4.defuse", {"fuse": text("c4.timer", {"n": left}) if c.end > 0.0 else text("c4.radio")})}
 
 

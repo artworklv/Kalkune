@@ -43,8 +43,9 @@ func run(command: Dictionary) -> Dictionary:
 		var names := ["world", "Marshalls", "RenderingServer", "Performance"]
 		value = e.get_error_text() if e.parse(command.run, names) != OK else str(e.execute([world, Marshalls, RenderingServer, Performance], world))
 	var others := []
-	for id: int in players.list:
-		var o: RemotePlayer = players.list[id]
+	var known: Dictionary = players.list if players else {}      # null while the game loads
+	for id: int in known:
+		var o: RemotePlayer = known[id]
 		others.append({"id": id, "name": o.name, "at": _list(o.position), "yaw": o.yaw, "alive": o.alive, "crouched": o.crouched, "prone": o.prone, "swims": o.swims, "peek": o.peek,
 			"weapon": o.weapon, "clip": str(o.actor._base.clip) if o.actor and o.actor._base else "", "shown": o.actor != null and o.actor.visible})
 	var stats := {}
@@ -55,7 +56,7 @@ func run(command: Dictionary) -> Dictionary:
 		"stats": stats,
 		"value": value, "mode": net.mode, "id": net.my_id, "alive": net.alive, "ping": net.ping, "at": _list(player.position), "yaw": player.yaw, "pitch": player.pitch, "crouched": player.crouched,
 		"prone": player.prone, "ladder": player.on_ladder, "door": player.aimed_door(), "open": world.site.doors.filter(func(d: Site.Door) -> bool: return d.target != 0.0).map(func(d: Site.Door) -> Array: return [d.index, d.angle]),
-		"flight": players._flight != null, "players": others, "fps": Engine.get_frames_per_second(), "draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		"flight": players != null and players._flight != null, "players": others, "fps": Engine.get_frames_per_second(), "draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 	}
 
 
