@@ -1,5 +1,5 @@
 extends Node
-## The menus: the first page (language, then the door with the name), the pause, keys, settings, time and weather. main.gd
+## The menus: the first page (language, then the yard with the card of the player), the pause, keys, settings, time and weather. main.gd
 ## calls `open` before the world loads and waits for `chosen`; `setup` runs last and starts the game.
 
 signal chosen                       ## the player took Play or Spectate (or the page has ?debug): the world loads
@@ -81,6 +81,7 @@ func _init() -> void:
 	_settings.sign_out.connect(_sign_out)
 	_settings.forget.connect(func() -> void: _net().forget())
 	_env.choose.connect(_choose_env)
+	_start.language_chosen.connect(_on_language)
 	_start.play.connect(_on_play)
 	_start.spectate.connect(func() -> void: _choose({"spectate": true}))
 	_start.pressed.connect(_on_pressed)
@@ -117,21 +118,18 @@ func open(at: World) -> void:
 		show_page("menu")
 		if not I18n.chosen():
 			_start.ask_language(func() -> void:
-				_on_language()
 				_start.first().grab_focus())
 	await _load_pictures()
 
 
 func _load_pictures() -> void:
-	var door := await _picture("door")
+	await get_tree().process_frame
+	DisplayServer.window_set_title(I18n.text("page.title"))      # the engine wrote the name of the project over it at its start
 	_wall = await _picture("wall")
 	_ground.queue_redraw()
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	var names: Array = meta.looks.map(func(l: Dictionary) -> String: return l.name)
-	var faces: Array[Texture2D] = []
-	for i in names.size():
-		faces.append(await _picture("look_%d" % i))
-	_start.dress(door, faces, names, int(Prefs.text(LOOK_KEY)))
+	_start.dress(names, int(Prefs.text(LOOK_KEY)))
 	Glyphs.set_guns(await _image("guns"))
 	_controls.render()
 
@@ -393,7 +391,7 @@ func _draw_wall() -> void:
 	var view := _ground.size
 	if open_page == "menu" or (open_page == "envpage"):
 		if not _running:
-			_ground.draw_rect(Rect2(Vector2.ZERO, view), Color("1a140d"))
+			_ground.draw_rect(Rect2(Vector2.ZERO, view), StartPage.NIGHT)
 		return
 	if open_page == "":
 		return
@@ -555,6 +553,7 @@ func _on_language() -> void:
 	if _net():
 		_net().language = I18n.language
 	_show_profile()
+	fit()                           # a word of another length
 	language_changed.emit()
 
 

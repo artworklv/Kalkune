@@ -145,7 +145,7 @@ func _height(a: Actor) -> float:
 
 func test_each_look_has_its_clothes_and_stands() -> bool:
 	await _start()
-	t.equal(_players.looks.size(), 12, "the looks")
+	t.equal(_players.looks.size(), StartPage.LOOKS, "the looks")
 	for look: int in _players.looks.size():
 		var a: Actor = await _actor(look)
 		_run(a, Actor.State.new(), 0.5)

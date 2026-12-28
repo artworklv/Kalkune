@@ -79,6 +79,12 @@ func state() -> Dictionary:
 	return {"c": v.c, "s": s, "view": view if _board.is_empty() else "board", "lean": lean, "btr": v.kind.armour}
 
 
+## What `Hud.aim_marks` needs of the seat, also on foot: `state` is empty while he comes out of a car or flies out of it.
+func aim_state() -> Dictionary:
+	return {"seat": s if v else -1, "view": view if v else "fp", "btr": crew(), "lean": lean, "works": works(), "zoom": sight_zoom(), "since": vehicles.guns.since_use,
+		"moves": eye_moves() or not thrown.is_empty(), "wheel": wheel.open}
+
+
 ## In a BTR.
 func crew() -> bool:
 	return v != null and v.kind.armour
@@ -730,6 +736,8 @@ func _crew_frame() -> void:
 
 func _crew_camera(dt: float) -> void:
 	_crew_frame()
+	if mode != "cabin":                           # the camera key on the way into the seat
+		_board = {}
 	var camera := player.camera
 	var start := v.position
 	if mode == "drone":
@@ -810,7 +818,7 @@ func _show_hud() -> void:
 	if v == null or not _alive():
 		hud.car({})
 		hud.crew({})
-		hud.sight({})
+		hud.sight(0)
 		return
 	if not crew():
 		hud.car(v.hud(), s, v.seats, v.lights, v.c, v.locked())
@@ -819,4 +827,4 @@ func _show_hud() -> void:
 	h.merge({"id": v.c, "s": s, "ids": v.seats, "lights": v.lights, "turret": v.turret_yaw, "look": _crew.x - vehicles.yaw_of(v), "pitch": v.turret_pitch, "fires": works(),
 		"gun": vehicles.guns.gun, "belts": vehicles.guns.belts(v), "swims": v.body.wade > 1.1 or vehicles.water_depth(v.position) > 1.1})
 	hud.crew(h)
-	hud.sight(vehicles.guns.mark.merged({"zoom": sight_zoom(), "dist": vehicles.guns.distance, "gun": vehicles.guns.gun}) if works() else {})
+	hud.sight(sight_zoom())

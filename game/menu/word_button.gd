@@ -7,9 +7,11 @@ var line := false            ## a line under the text of a chosen or a hovered o
 var chosen := false:
 	set(value):
 		chosen = value
-		add_theme_font_override("font", Glyphs.font(800 if value or heavy else 600))
+		if not pixel:
+			add_theme_font_override("font", Glyphs.font(800 if value or heavy else 600))
 		queue_redraw()
 var heavy := false
+var pixel := false           ## the letters of the first page
 
 
 static func make(key: String, px: int, color := Glyphs.PAINT, weight := 600) -> WordButton:
@@ -36,6 +38,12 @@ func as_list() -> WordButton:
 	mouse_entered.connect(func() -> void:
 		if not disabled and not get_viewport().gui_get_focus_owner() is LineEdit:
 			grab_focus())
+	return self
+
+
+func as_pixel() -> WordButton:
+	pixel = true
+	add_theme_font_override("font", Glyphs.pixel_font())
 	return self
 
 

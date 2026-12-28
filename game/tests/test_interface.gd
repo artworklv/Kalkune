@@ -122,6 +122,71 @@ func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
 	return true
 
 
+func test_the_first_page_changes_the_language_at_any_time() -> bool:
+	await _start()
+	_menu._running = false
+	_menu.show_page("menu")
+	var page: StartPage = _menu._start
+	_menu._show_profile()
+	page.say("load.model", {"n": 40})
+	var told := [0]
+	var count := func() -> void: told[0] += 1
+	_menu.language_changed.connect(count)
+	for b: WordButton in page._switch.get_children():
+		var l: String = b.get_meta("language")
+		b.pressed.emit()
+		await (t as SceneTree).process_frame
+		t.equal([I18n.language, Prefs.text(I18n.KEY)], [l, l], "%s is chosen and kept" % l)
+		t.equal(page._switch.get_children().filter(func(n: WordButton) -> bool: return n.chosen), [b], "%s has the line" % l)
+		t.check(_menu._settings._languages[l].chosen, "%s in the settings too" % l)
+		t.equal(page._status.text, I18n.text("load.model", {"n": 40}), "the progress in %s" % l)
+		for look: int in [0, 10, 12]:
+			page.look = look
+			t.check(page._look_name.text == (I18n.text("menu.look%d" % look) if look else I18n.named(page.looks[0])), "the look %d in %s" % [look, l])
+	t.equal(told[0], 3, "the other modules hear of each language")
+	_menu.language_changed.disconnect(count)
+	page._choose_language("en")
+	page.say("")
+	_menu.resume()
+	return true
+
+
+func test_the_picture_moves_with_its_depth_and_never_shows_its_edge() -> bool:
+	await _start()
+	var front: FrontPicture = _menu._start._back
+	var kept := front.size
+	for window: Vector2 in [Vector2(1920, 1080), Vector2(2560, 1080), Vector2(1080, 1320)]:
+		front.size = window
+		for eye: Vector2 in [Vector2(-1, -1), Vector2(1, 1)]:
+			front.eye = eye
+			front._place()
+			var last := 0.0
+			for row: float in [FrontPicture.HORIZON, 117.0, 157.0, 223.0, FrontPicture.SIZE.y]:
+				t.check(front.shift(row).length() > last, "row %d moves more than what is behind it" % row)
+				last = front.shift(row).length()
+			var k := front._picture.scale.x
+			var free := -front._picture.position / k      # px of the picture outside of the window at the left and above
+			t.check(front.shift(FrontPicture.SIZE.y).abs().x <= free.x and front.shift(FrontPicture.SIZE.y).abs().y <= free.y, "no edge at %s" % window)
+	front.size = kept
+	front.eye = Vector2.ZERO
+	return true
+
+
+func test_each_look_has_its_picture() -> bool:
+	await _start()
+	var page: StartPage = _menu._start
+	var kept := page.look
+	t.equal(page.looks.size() + Bodies.SAME.size(), StartPage.LOOKS, "a picture for each look of chars_meta.json")
+	page.look = 0
+	page.look -= 1
+	t.equal(page.look, StartPage.LOOKS - 1, "before the first is the last")
+	t.check(page._face.texture != null and page._look_name.text != "", "its picture and name")
+	page.look += 1
+	t.equal(page.look, 0, "after the last is the first")
+	page.look = kept
+	return true
+
+
 func test_an_unfinished_page_asks_no_name_and_says_so() -> bool:
 	await _start()
 	var net: Node = load("res://net/net.gd").new()
