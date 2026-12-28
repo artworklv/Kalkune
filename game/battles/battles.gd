@@ -10,6 +10,7 @@ const CARDS := Vector2(570.0, 620.0)      ## m: the cards fade out
 const BODY := 214.0                ## m: nearer a zombie has its body (`ZombieHorde.FAR` is 220)
 const FADE := 0.4                  ## s
 const FAR := 2000.0                ## m: no light and no sound from farther
+const LIGHT := 2200.0              ## m: the faintest light in clear air, as far as the server tells of a battle
 const SHELL := 1100.0              ## m: farther light is drawn here (sparks.gdshader)
 const MOST := 3
 const SKIP := 0.5                  ## s without a frame: what happened then does not show
@@ -47,6 +48,7 @@ class Fight:
 	var next: FarBattle
 	var sp: Vector3
 	var from: Vector3
+	var walks: Array[FarBattle.Walk] = []
 	var spot := Spot.new()
 	var i := 0                     ## the next event
 	var last := 0.0                ## s of the step at the last frame
@@ -61,7 +63,9 @@ class Fight:
 		return Vector2(p.x, p.z)
 
 	func figure(k: int, t: float) -> Vector4:
-		return FarBattle.place(k, now.seed, t, from.x, from.z, sp.x, sp.z)      # the server has the same 32 bits
+		while walks.size() <= k:
+			walks.append(FarBattle.Walk.new(walks.size(), now.seed, from.x, from.z, sp.x, sp.z))      # the server has the same 32 bits
+		return walks[k].at(t)
 
 ## A figure whose fight is live now: it waits for its zombie.
 class Leaver:
@@ -104,6 +108,7 @@ var _right := Vector3.RIGHT
 var _zoom := 1.0
 var _night := 0.0
 var _cover := 0.0
+var _sky := ""
 var _sight := FAR                    ## m: how far tracers and flashes are seen in this weather
 var _glow_sight := FAR
 var _haze := 1.0                     ## the glow in thick fog is weak
@@ -442,12 +447,14 @@ func _weather() -> void:
 		return
 	_night = environment.night
 	var fog := maxf(environment.fog, 1e-4)
-	_sight = minf(FAR, 6.0 / fog)
-	_glow_sight = clampf(9.0 / fog, 400.0, FAR)
-	_haze = clampf(0.02 / fog, 0.4, 1.0)
-	for w: Dictionary in environment.WEATHERS:
-		if w.id == environment.weather:
-			_cover = w.cover
+	_sight = minf(LIGHT, 6.0 / fog)
+	_glow_sight = clampf(9.0 / fog, 400.0, LIGHT)
+	_haze = clampf(0.015 / fog, 0.2, 1.0)
+	if environment.weather != _sky:
+		_sky = environment.weather
+		for w: Dictionary in environment.WEATHERS:
+			if w.id == _sky:
+				_cover = w.cover
 
 
 ## The part of the light of a spark at `at` that comes to the eye. Nearer than the shell the picture itself hides it.
@@ -467,7 +474,7 @@ func _shine(s: Spot, delta: float) -> void:
 		s.hidden = s.horizon > s.at.y + 1.0
 	s.power = minf(3.0, s.power * exp(-delta / 0.3))
 	var d := s.at.distance_to(_eye)
-	var k := minf(1.0, s.power) * _night * (1.0 + 0.6 * _cover) * (1.0 - smoothstep(0.5 * _glow_sight, _glow_sight, d))
+	var k := minf(1.0, s.power) * _night * (1.0 + 0.6 * _cover) * (1.0 - smoothstep(0.75 * _glow_sight, _glow_sight, d))
 	if k > 0.01 and d >= LIVE:
 		# over the roofs and the hills that hide the place
 		var at := Vector3(s.at.x, maxf(s.at.y + 30.0 + 20.0 * _cover, minf(s.horizon, _eye.y + 0.6 * d)), s.at.z)

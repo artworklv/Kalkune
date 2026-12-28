@@ -95,7 +95,7 @@ func test_the_figures_walk_as_on_the_server() -> bool:
 	var cases: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/battle.json")).place
 	var worst := 0.0
 	for c: Dictionary in cases:
-		var p := FarBattle.place(int(c.k), int(c.seed), c.t, c.from[0], c.from[1], c.sp[0], c.sp[1])
+		var p := FarBattle.Walk.new(int(c.k), int(c.seed), c.from[0], c.from[1], c.sp[0], c.sp[1]).at(c.t)
 		worst = maxf(worst, Vector2(p.x - c.p[0], p.y - c.p[1]).length())
 	t.equal(cases.size(), 200, "cases")
 	t.check(worst < 0.003, "all places of battle.json: the worst is %f m away" % worst)

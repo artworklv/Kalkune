@@ -1,7 +1,7 @@
 class_name FarBattle
 extends RefCounted
 ## One step of a fight that the server calculates in numbers (#155), as a list of events. The numbers of `battle` and its seed make the
-## list, so each page has the same one. `place` is the function of the server (`src/game/battles.rs`); tests/data/battle.json compares them.
+## list, so each page has the same one. `Walk` is the function `place` of the server (`src/game/battles.rs`); tests/data/battle.json compares them.
 
 enum { SHOT, KILL, GRENADE, DEATH, ATTACK, SHOUT, HOWL, CRY, CROWS }
 
@@ -64,21 +64,37 @@ static func part(seed_: int, k: int, n: int) -> float:
 	return (x ^ x >> 15) / 4294967296.0
 
 
-## Where figure `k` is at the time `t` of the server: (x, z, s since it left the breach place, s until it starts there again).
-## The four numbers of the places are no vectors: over the thousand turns since the start of the server an error of 0.1 mm is 0.2 m.
-static func place(k: int, seed_: int, t: float, from_x: float, from_z: float, sp_x: float, sp_z: float) -> Vector4:
-	var x := from_x + 10.0 * part(seed_, k, 0) - 5.0
-	var y := from_z + 10.0 * part(seed_, k, 1) - 5.0
-	var angle := atan2(from_z - sp_z, from_x - sp_x) + 1.2 * part(seed_, k, 2) - 0.6
-	var dx := sp_x + WALL * cos(angle) - x
-	var dy := sp_z + WALL * sin(angle) - y
-	var way := sqrt(dx * dx + dy * dy)
-	var walk := way / (1.0 + 0.6 * part(seed_, k, 3))
-	var turn := walk + 10.0 + 20.0 * part(seed_, k, 4)
-	var since := fmod(t + turn * part(seed_, k, 5), turn)
-	var u := minf(since / walk, 1.0)
-	var side := 8.0 * (part(seed_, k, 6) - 0.5) * sin(PI * u) / way
-	return Vector4(x + u * dx - side * dy, y + u * dy + side * dx, since, turn - since)
+## The way of figure `k`, the same in the whole fight: `Walk.at(t)` is the `place` of the server. The numbers are no vectors: those
+## have 32 bits, and over the thousand turns since the start of the server an error of 0.1 mm is 0.2 m.
+class Walk:
+	extends RefCounted
+	var x: float
+	var z: float
+	var dx: float
+	var dz: float
+	var side: float
+	var walk: float                ## s to the wall
+	var turn: float                ## s until it starts again
+	var ahead: float
+
+	func _init(k: int, seed_: int, from_x: float, from_z: float, sp_x: float, sp_z: float) -> void:
+		x = from_x + 10.0 * FarBattle.part(seed_, k, 0) - 5.0
+		z = from_z + 10.0 * FarBattle.part(seed_, k, 1) - 5.0
+		var angle := atan2(from_z - sp_z, from_x - sp_x) + 1.2 * FarBattle.part(seed_, k, 2) - 0.6
+		dx = sp_x + WALL * cos(angle) - x
+		dz = sp_z + WALL * sin(angle) - z
+		var way := sqrt(dx * dx + dz * dz)
+		walk = way / (1.0 + 0.6 * FarBattle.part(seed_, k, 3))
+		turn = walk + 10.0 + 20.0 * FarBattle.part(seed_, k, 4)
+		ahead = turn * FarBattle.part(seed_, k, 5)
+		side = 8.0 * (FarBattle.part(seed_, k, 6) - 0.5) / way
+
+	## At the time `t` of the server: (x, z, s since it left the breach place, s until it starts there again).
+	func at(t: float) -> Vector4:
+		var since := fmod(t + ahead, turn)
+		var u := minf(since / walk, 1.0)
+		var off := side * sin(PI * u)
+		return Vector4(x + u * dx - off * dz, z + u * dz + off * dx, since, turn - since)
 
 
 ## The zombies that are left `t` s after the start of the step.

@@ -195,7 +195,7 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
 
 - `battles` (`game/battles/battles.gd`) hears `welcome.war.battles`, `battle` and `battleoff`. `FarBattle` makes the list of events of a step from its numbers and
   its seed: each page has the same list. All of it runs on `clock()`, the time of the server that the page shows. It has no `randf()` where two pages must agree.
-- `FarBattle.place` is the twin of `place` in `src/game/battles.rs` of the server. `game/tests/data/battle.json` is a copy of its test file.
+- `FarBattle.Walk` is the twin of `place` in `src/game/battles.rs` of the server. `game/tests/data/battle.json` is a copy of its test file.
 - The nearest battle has figures, two more have only light and sound. Within 250 m of the strongpoint nothing of the numbers shows.
 - A figure of a fight that goes live waits for its zombie (`battleoff` with `live`), and the card follows it until the body shows. Each other zombie farther
   than 214 m is a card too: `ZombieHorde` draws no body from 220 m on.
