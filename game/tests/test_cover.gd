@@ -8,6 +8,7 @@ var _e: Node
 var _map: Node
 var _menu: Node
 var _net: Node
+var _own := false                  ## this suite opened the stage: the next one stands at the same place
 
 
 ## What the player sees now: exactly one of the two.
@@ -28,6 +29,7 @@ func _open(label: String) -> void:
 func _start() -> void:
 	if _map:
 		return
+	_own = Stage.world == null
 	_world = await Stage.open(t)
 	_e = _world.module(&"environment")
 	_net = _world.module(&"net")      # the menu needs more of it than the stage has
@@ -52,6 +54,8 @@ func _end() -> void:
 	_world.modules[&"net"] = _net
 	_world.player.active = false
 	_map = null
+	if _own:
+		Stage.close()
 
 
 func test_each_way_out_of_the_map_brings_the_world_in_the_same_frame() -> bool:
