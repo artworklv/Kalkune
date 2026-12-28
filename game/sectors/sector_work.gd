@@ -1,9 +1,11 @@
 class_name SectorWork
 extends RefCounted
-## What the use key does for a sector that players take back: it shuts a hole by hand and raises the flare while it is down. The server
+## What the use key does for a sector that players take back: it shuts a hole by hand and raises the flare while it is down, and at the
+## strongpoint it ends the time to build. The server
 ## counts the time and the hands; the page tells it that the key is down.
 
 const FLARE := -1                  ## in the place of the number of a hole
+const READY := -2                  ## one press: this player needs no more time to build
 const HOLE_R := 2.3                ## m: 0.2 m inside the limit of the server
 const FLARE_R := 8.8
 const HIGH := 3.0
@@ -31,8 +33,11 @@ static func at(s: Sectors, feet: Vector3) -> Dictionary:
 			for i in mini(holes.size(), x.breach.size()):
 				if int(holes[i]) and _near(Vector3(x.breach[i][0], x.breach[i][1], x.breach[i][2]), feet, HOLE_R):
 					return {"id": id, "hole": i}
-		elif n == 3 and x.stage_until == 0 and s.left(x.wait_until) <= 0.0 and _near(x.sp, feet, FLARE_R):
-			return {"id": id, "hole": FLARE}
+		elif n == 3 and _near(x.sp, feet, FLARE_R):
+			if x.stage_until == 0 and s.left(x.wait_until) <= 0.0:
+				return {"id": id, "hole": FLARE}
+			if s.left(x.stage_until) > 0.0 and not x.ready:
+				return {"id": id, "hole": READY}
 	return {}
 
 

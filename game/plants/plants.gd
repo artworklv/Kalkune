@@ -245,6 +245,11 @@ func set_vehicles(list: Array) -> void:
 	grass.set_vehicles(list)
 
 
+## No lawn in these circles: [Vector3(x, z, radius), ...].
+func set_bare(list: Array[Vector3]) -> void:
+	grass.set_bare(list)
+
+
 ## Down a magnifying sight: half the angle of its field (rad), 0 = none.
 func set_sight(field: float) -> void:
 	trees.set_sight(field)

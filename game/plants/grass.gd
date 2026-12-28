@@ -3,6 +3,7 @@ extends Node3D
 ## one small map, the ground seen from above (`_bake`), made again when the camera moved 12 m from its middle.
 ## The grass has no effect on the game: no collision, no shadow of its own.
 
+const BARE := 8                   ## circles without blades
 const SPAN := 160.0                       ## m, the map; `TEXELS` of a side
 const TEXELS := 512
 const MOVE := 12.0
@@ -192,6 +193,17 @@ func remove_ground(key: String) -> void:
 ## The vehicles near the camera press the blades down (else they stand in the cabin): [[place, nose, kind], ...].
 func set_vehicles(list: Array) -> void:
 	_cars = list
+
+
+## No blades in these circles: [Vector3(x, z, radius), ...]. The nearest 8 count.
+func set_bare(list: Array[Vector3]) -> void:
+	var eye := Vector2(_eye.x, _eye.z)
+	if list.size() > BARE:
+		list.sort_custom(func(a: Vector3, b: Vector3) -> bool: return eye.distance_squared_to(Vector2(a.x, a.y)) < eye.distance_squared_to(Vector2(b.x, b.y)))
+	var rows := PackedVector3Array(list.slice(0, BARE))
+	_blades.set_shader_parameter("bare_count", rows.size())
+	rows.resize(BARE)
+	_blades.set_shader_parameter("bare", rows)
 
 
 func set_enabled(on: bool) -> void:

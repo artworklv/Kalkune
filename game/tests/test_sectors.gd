@@ -296,7 +296,9 @@ func test_the_use_key_works_only_where_the_server_takes_it() -> bool:
 	s.work.press(s, sp)
 	t.equal(s.work.step(s, sp, true, 0.05), {"t": "flare", "sector": "sidings"}, "now it does, without a new message")
 	Ground.row(s, "sidings", "contested", {"stage": {"n": 3, "holes": [0, 0], "left": 20.0, "zombies": 0, "lives": 0}})
-	t.equal(SectorWork.at(s, sp), {}, "it rose")
+	t.equal(SectorWork.at(s, sp), {"id": "sidings", "hole": SectorWork.READY}, "it rose: the same key says that he is ready")
+	s.row("sidings").ready = true
+	t.equal(SectorWork.at(s, sp), {}, "… once")
 	s.free()
 	return true
 

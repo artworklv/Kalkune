@@ -220,7 +220,7 @@ static func _parts(s: Dictionary) -> Array:
 					return [&"flare", I18n.text("war.flareIn", {"t": Sectors.minutes(s.wait)})]
 				if s.left <= 0:
 					return [&"flare", I18n.text("war.flare")]
-				return [I18n.text("war.build")] + ([&"check", I18n.text("war.waits")] if s.ready else [{"key": &"take_part"}, I18n.text("war.ready")])
+				return [I18n.text("war.build")] + ([&"check", I18n.text("war.waits")] if s.ready else [])
 			return [I18n.text("siege.lives", {"n": s.lives})] if s.has("lives") else []
 	return []
 

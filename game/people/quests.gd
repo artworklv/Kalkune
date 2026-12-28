@@ -1,36 +1,40 @@
 class_name Quests
 extends RefCounted
-## The quests of the server (quests.js): their present step, its thing, the crates, what the use key does. The server writes the texts,
-## checks each step and gives the rewards.
+## The missions of the server (quests.js): their present step, its thing, the crates, what the use key does, which of them the screen
+## shows. The server writes the texts, checks each step, gives the rewards and says who takes part: who is near the goal.
 
-const TALK := 3.2                ## m
-const USE := 2.2
-const END := 6.0                 ## s that the end of a quest stays on the screen
-const STORY := 14.0              ## s that the story of a journey stays on its card
+const CARDS := 2                 ## missions with a card at the left
+const MARKS := 3                 ## marks in the view, with those of the wounded survivors
+const USE := 2.2                 ## m
+const GIVE := 3.0
+const AT_CAR := 6.0              ## m: nearer than this to the car of a step its goal counts
+const END := 6.0                 ## s that the end of a mission stays on the screen
+const STORY := 14.0              ## s that the story stays on the own card
 
 class Quest:
 	var id: int
 	var data := {}               ## {id, kind, title, text, by, all, mine, step, at, n, reward}
 	var step: Dictionary: get = _get_step
+	var mine: bool: get = _get_mine
 	var left := NAN              ## s of the step
-	var story := 0.0             ## s that its story still shows: the truth of a journey was found
+	var story := 0.0             ## s that its story still shows: he began to take part, or it went on
 	var over := 0.0              ## s that its end still shows; > 0 = ended
 	var ok := false
 	var end_text := ""
 	var reward := ""
-	var voted := -1
 
 	func _get_step() -> Dictionary:
 		return data.get("step", {})
 
-	## The thing that lies in the world for this step: "", bring, tag, find, defuse.
+	func _get_mine() -> bool:
+		return data.get("mine", false)
+
+	## The thing that lies in the world for this step: "", bring, find.
 	func thing() -> String:
-		if over > 0.0:
-			return ""
 		var kind: String = step.get("type", "")
-		if kind in ["bring", "tag"]:
-			return kind if int(step.get("carrier", -1)) == 0 else ""
-		return kind if kind in ["find", "defuse"] else ""
+		if over > 0.0 or kind == "bring" and int(step.get("carrier", -1)) != 0:
+			return ""
+		return kind if kind in ["bring", "find"] else ""
 
 signal came(quest: Quest)                      ## a new one
 signal went_on(quest: Quest)                   ## its next step
@@ -42,6 +46,7 @@ signal ticked(quest: Quest)                    ## a second of its step is over
 
 var list: Dictionary[int, Quest] = {}
 var crates: Dictionary[int, Vector3] = {}
+var car_at := func(_c: int) -> Vector3: return Vector3.INF      ## the place of a car, INF = there is none
 
 
 static func point(p: Variant) -> Vector3:
@@ -65,10 +70,8 @@ func take(data: Dictionary) -> void:
 		q.id = id
 		list[id] = q
 	var next: bool = not fresh and q.data.get("at") != data.get("at")
-	if next:
-		q.voted = -1
 	var truth: bool = not fresh and q.data.get("text") != data.get("text")
-	if truth:
+	if truth or data.get("mine", false) and not q.mine:
 		q.story = STORY
 	q.data = data
 	q.left = data.step.left if data.step.get("left") != null else NAN
@@ -113,23 +116,59 @@ func step(delta: float) -> void:
 				ticked.emit(q)
 
 
-## The quest whose vote is open for the own player, or null.
-func voting() -> Quest:
+# ---------------------------------------------------------------- what the screen shows
+
+## All missions, first who has the first right to the screen of a player at `feet`: the nearest own one, the nearest other one, then
+## the rest by distance. The first CARDS have a card.
+func shown(feet: Vector3) -> Array[Quest]:
+	var far: Dictionary[int, float] = {}
+	var out: Array[Quest] = []
 	for id in list:
 		var q := list[id]
-		if q.data.get("mine", false) and q.over == 0.0 and q.step.get("type") == "choose" and q.step.get("options"):
-			return q
-	return null
+		far[id] = -1.0 if q.mine and q.over > 0.0 else away(q, feet)      # he reads how his own mission ended
+		out.append(q)
+	out.sort_custom(func(a: Quest, b: Quest) -> bool: return far[a.id] < far[b.id] if far[a.id] != far[b.id] else a.id < b.id)
+	for mine: bool in [false, true]:
+		var i := out.find_custom(func(q: Quest) -> bool: return q.mine == mine)
+		if i > 0:
+			out.push_front(out.pop_at(i))
+	return out
 
 
-## The world event in which the own player can take part, or null.
-func open_event(mine := false) -> Quest:
+## The car to which a step sends a player at `feet`, INF = none or he is at it.
+func _car(q: Quest, feet: Vector3) -> Vector3:
+	if q.step.get("car") == null:
+		return Vector3.INF
+	var car: Vector3 = car_at.call(int(q.step.car))
+	return car if car.is_finite() and (not q.step.get("p") or car.distance_to(feet) > AT_CAR) else Vector3.INF
+
+
+## How far the goal of a mission is from `feet` (m), INF = it has no place.
+func away(q: Quest, feet: Vector3) -> float:
+	var car := _car(q, feet)
+	var at := car if car.is_finite() else point(q.step.get("p"))
+	return at.distance_to(feet) if at.is_finite() else INF
+
+
+## Where the mark of a mission stands for a player at `feet`, INF = none.
+func mark(q: Quest, feet: Vector3) -> Vector3:
+	if q.over > 0.0:
+		return Vector3.INF
+	var car := _car(q, feet)
+	return car + Vector3(0, 1.8, 0) if car.is_finite() else point(q.step.get("p")) + Vector3(0, 1.4, 0)
+
+
+## The points for the maps: {kind, x, z, name}; "sos" = people wait there.
+func calls() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	for id in list:
 		var q := list[id]
-		if q.data.get("all", false) and q.data.get("mine", false) == mine and q.over == 0.0:
-			return q
-	return null
+		if q.over == 0.0 and q.step.get("p"):
+			out.append({"kind": "sos" if q.step.get("folk") else "goal", "x": q.step.p[0], "z": q.step.p[2], "name": str(q.data.title)})
+	return out
 
+
+# ---------------------------------------------------------------- the use key
 
 static func _near(p: Vector3, feet: Vector3, r: float) -> bool:
 	return p.is_finite() and Vector2(p.x - feet.x, p.z - feet.z).length() < r and absf(p.y - feet.y) < 1.8
@@ -145,67 +184,30 @@ func needs_bag(id: int) -> bool:
 	return list.has(id) and list[id].data.get("kind") == "medicine"
 
 
-## The points for the maps: {kind, x, z, name}; "sos" = people wait there.
-func calls() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for id in list:
-		var q := list[id]
-		if q.over == 0.0 and q.step.get("p") and (q.data.get("mine", false) or q.data.get("all", false)):
-			out.append({"kind": "sos" if q.step.get("folk") else "goal", "x": q.step.p[0], "z": q.step.p[2], "name": str(q.data.title)})
-	return out
-
-
-## What the use key does for a quest or a crate at `feet`: {key, text (key of a text), hold (s), event (for the server)} or {}, with `knock` = the
-## door on which he knocks. `me` = the own number; `player_at(id) -> Vector3` = the feet of another player.
-func usable(feet: Vector3, me: int, player_at: Callable) -> Dictionary:
+## What the use key does for a mission or a crate at `feet`: {key, text (key of a text), hold (s), event (for the server)} or {}.
+## `me` = the own number.
+func usable(feet: Vector3, me: int) -> Dictionary:
 	for id in list:
 		var q := list[id]
 		if q.over > 0.0:
 			continue
 		var s := q.step
-		var carrier := int(s.get("carrier")) if s.get("carrier") != null else -1
 		var at := point(s.get("p"))
 		var out := {"key": "q%d" % id, "hold": 0.0, "event": {"t": "use", "q": id}}
 		match s.get("type", ""):
 			"find":
 				if _near(point(s.get("thing")), feet, USE):
 					return out.merged({"text": "quest.find", "hold": s.get("hold", 1.0)}, true)
-			"knock":
+			"knock":             # the switch of a radio point
 				if _near(at, feet, USE):
-					var switch: bool = q.data.get("kind") == "signal"
-					out.merge({"key": "q%dk" % id, "text": "quest.use" if switch else "quest.knock", "hold": s.get("hold", 3.0)}, true)
-					return out if switch else out.merged({"knock": at})
-			"defuse":
-				if _near(at, feet, USE):
-					return out.merged({"text": "quest.defuse", "hold": s.get("hold", 3.0)}, true)
-			"bring", "tag":
+					return out.merged({"key": "q%dk" % id, "text": "quest.use", "hold": s.get("hold", 3.0)}, true)
+			"bring":
+				var carrier := int(s.get("carrier")) if s.get("carrier") != null else -1
 				if carrier == 0 and _near(at, feet, USE):
 					return out.merged({"key": "q%dt" % id, "text": "quest.take"}, true)
-				if s.type == "bring" and carrier == me and _near(at, feet, TALK if s.get("npc") else 3.0):
+				if carrier == me and _near(at, feet, GIVE):
 					return out.merged({"key": "q%dg" % id, "text": "quest.give"}, true)
-				if s.type == "tag" and carrier > 0 and carrier != me and (player_at.call(carrier) as Vector3).distance_to(feet) < 2.4:
-					return out.merged({"key": "q%ds" % id, "text": "quest.take"}, true)
 	for id in crates:
 		if _near(crates[id], feet, USE):
 			return {"key": "c%d" % id, "text": "crate.open", "hold": 0.0, "event": {"t": "crateuse", "id": id}}
 	return {}
-
-
-## Where the mark of a quest stands, INF = none. `person_at(id) -> Vector3` = the feet of a person of the yard, `car_at(c)` = the place
-## of a car or INF.
-func mark(q: Quest, me: int, player_at: Callable, person_at: Callable, car_at: Callable) -> Vector3:
-	if q.over > 0.0 or not (q.data.get("mine", false) or q.data.get("all", false)):
-		return Vector3.INF
-	var s := q.step
-	var carrier := int(s.get("carrier")) if s.get("carrier") != null else 0
-	if s.get("car") != null:
-		var car: Vector3 = car_at.call(int(s.car))
-		if car.is_finite() and (not s.get("p") or car.distance_to(player_at.call(me)) > 6.0):
-			return car + Vector3(0, 1.8, 0)
-	if s.get("type") == "tag" and carrier and carrier != me:
-		return player_at.call(carrier) + Vector3(0, 2, 0)
-	if s.get("type") == "talk" and s.get("npc"):
-		var at: Vector3 = person_at.call(int(s.npc))
-		if at.is_finite():
-			return at + Vector3(0, 2.1, 0)
-	return point(s.get("p")) + Vector3(0, 1.4, 0)

@@ -20,6 +20,7 @@ var rest: float
 var radius: float
 var flat_radius: float
 var wheel_w: float
+var stops_at_steps := false            ## a slow wheel does not climb a high curb. The BTR does: it must also get out of a deep pit
 var mass: float
 var com: Vector3
 var inertia: Vector3
@@ -177,6 +178,7 @@ static func car(places: Dictionary[String, Vector3], shell: PackedVector3Array) 
 	k.radius = 0.30
 	k.flat_radius = 0.24
 	k.wheel_w = 0.17
+	k.stops_at_steps = true
 	k.mass = 1100
 	# lower than the real 0.50 m, and with anti-roll bars: else a camber change of a road at speed rolls the car over
 	k.com = Vector3(0, 0.32, -0.15)

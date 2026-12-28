@@ -28,22 +28,22 @@ func ground_at(x: float, z: float, _from: float) -> float:
 	return height.call(x, z)
 
 
-## A ground of `surface` in quads of 2 m along the way of the test, or one large box where it is flat.
-func lay(surface: String, area := Rect2()) -> void:
+## A ground of `surface` in quads of `cell` m along the way of the test, or one large box where it is flat.
+func lay(surface: String, area := Rect2(), cell := 2.0) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.set_meta("surface", surface)
 	var node := CollisionShape3D.new()
 	if area.has_area():
 		var faces := PackedVector3Array()
-		for i in int(area.size.x / 2.0):
-			for j in int(area.size.y / 2.0):
-				var x := area.position.x + 2.0 * i
-				var z := area.position.y + 2.0 * j
+		for i in int(area.size.x / cell):
+			for j in int(area.size.y / cell):
+				var x := area.position.x + cell * i
+				var z := area.position.y + cell * j
 				var a := Vector3(x, height.call(x, z), z)
-				var b := Vector3(x, height.call(x, z + 2.0), z + 2.0)
-				var c := Vector3(x + 2.0, height.call(x + 2.0, z + 2.0), z + 2.0)
-				var d := Vector3(x + 2.0, height.call(x + 2.0, z), z)
+				var b := Vector3(x, height.call(x, z + cell), z + cell)
+				var c := Vector3(x + cell, height.call(x + cell, z + cell), z + cell)
+				var d := Vector3(x + cell, height.call(x + cell, z), z)
 				faces.append_array([a, c, b, a, d, c])
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
@@ -54,6 +54,42 @@ func lay(surface: String, area := Rect2()) -> void:
 		box.size = Vector3(8000, 2, 8000)
 		node.shape = box
 		node.position.y = -1.0
+	body.add_child(node)
+	add_child(body)
+
+
+## An asphalt road of 8 m from z = 20 to `far` with potholes: each is (x, z, radius, depth) in its own row of 2 m. The generator
+## (blender/detail_street.py of kalkune-16) makes a hole of asphalt so: an oval rim, a steep wall, and a flat bottom of 0.74 of it.
+func lay_holes(holes: Array[Vector4], far: float) -> void:
+	const CORNERS := 16
+	var faces := PackedVector3Array()
+	var flat := func(x0: float, x1: float, z0: float, z1: float) -> void:
+		faces.append_array([Vector3(x0, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1), Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1)])
+	var z := 20.0
+	for h in holes:
+		flat.call(-4.0, 4.0, h.y + 1.0, z)
+		z = h.y - 1.0
+		flat.call(-4.0, h.x - 1.0, z, h.y + 1.0)
+		flat.call(h.x + 1.0, 4.0, z, h.y + 1.0)
+		var middle := Vector3(h.x, 0, h.y)
+		for i in CORNERS:
+			var ring: Array[Vector3] = []             # the edge of the cell, the rim, the foot of the wall, for both corners
+			for a: float in [TAU * i / CORNERS, TAU * (i + 1) / CORNERS]:
+				var way := Vector3(cos(a), 0, sin(a))
+				var rim := Vector3(0.85 * h.z * way.x, 0, h.z * way.z)
+				ring.append_array([middle + way / maxf(absf(way.x), absf(way.z)), middle + rim, middle + 0.74 * rim + Vector3(0, -h.w, 0)])
+			for k in 2:
+				faces.append_array([ring[k], ring[k + 3], ring[k + 4], ring[k], ring[k + 4], ring[k + 1]])
+			faces.append_array([ring[2], ring[5], middle + Vector3(0, -h.w, 0)])
+	flat.call(-4.0, 4.0, far, z)
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.set_meta("surface", "asphalt")
 	body.add_child(node)
 	add_child(body)
 

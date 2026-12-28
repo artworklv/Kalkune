@@ -315,6 +315,9 @@ func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 	var job := SectorWork.at(self, feet)
 	if job.is_empty():
 		return {}
+	if job.hole == SectorWork.READY:
+		var said := I18n.text("war.ready")
+		return {"dist": 0.0, "last": true, "parts": [&"check", said], "text": said, "use": _say_ready.bind(rows[job.id])}
 	var flare: bool = job.hole == SectorWork.FLARE
 	var text := I18n.text("war.raise" if flare else "war.dig")
 	if work.held == job:
@@ -335,26 +338,11 @@ func _work(delta: float) -> void:
 			_sound("z_dig", player.position, 0.5)
 
 
-## The sector whose time to build the player can end, null = none.
-func asks_ready() -> Sector:
-	for id in rows:
-		var s := rows[id]
-		if s.stage_until and int(s.stage.get("n", 0)) == 3 and not s.ready and s.at().distance_to(Vector2(_world.player.position.x, _world.player.position.z)) < SectorWatch.LIVE:
-			return s
-	return null
-
-
-## Before `people`: the same key takes part in an event.
-func _input(event: InputEvent) -> void:
-	if _world == null or not event.is_action_pressed(&"take_part") or not _world.player.can_act():
-		return
-	var s := asks_ready()
-	if s:
-		s.ready = true
-		_news = true
-		_net.send({"t": "ready", "sector": s.id})
-		_sound("ui_click", null)
-		get_viewport().set_input_as_handled()
+func _say_ready(s: Sector) -> void:
+	s.ready = true
+	_news = true
+	_net.send({"t": "ready", "sector": s.id})
+	_sound("ui_click", null)
 
 
 # ---------------------------------------------------------------- each frame: the block of the HUD, the titles, the sounds

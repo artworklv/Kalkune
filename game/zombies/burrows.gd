@@ -48,6 +48,7 @@ var _world: World
 var _effects: ZombieEffects
 var _ask_in := 0.0
 var _told_in := 0.0
+var _bare: Array[Vector3] = []     ## what the lawn knows
 
 
 func _init(world: World, effects: ZombieEffects) -> void:
@@ -268,6 +269,7 @@ func _burst(b: Burrow, k: float) -> void:
 
 func _draw() -> void:
 	var n := 0
+	var bare: Array[Vector3] = []
 	for id in all:
 		var b := all[id]
 		if b.swell <= 0.0 or not b.stands:
@@ -275,5 +277,12 @@ func _draw() -> void:
 		multimesh.set_instance_transform(n, Transform3D(b.place.basis.scaled_local(Vector3(b.radius, 1.0, b.radius)), b.place.origin))
 		multimesh.set_instance_custom_data(n, Color(b.swell, b.open, fposmod(b.id * 0.618, 1.0), b.kind + (0.5 if b.broke else 0.0)))
 		n += 1
+		if b.broke:
+			bare.append(Vector3(b.place.origin.x, b.place.origin.z, b.radius * 1.15))
+	if bare != _bare:
+		_bare = bare
+		var plants := _world.module(&"plants")
+		if plants:
+			plants.set_bare(bare.duplicate())
 	multimesh.visible_instance_count = n
 	visible = n > 0
