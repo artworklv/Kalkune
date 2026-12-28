@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-29
 
 - Bosses come in the counter attack of a sector that you take back. The level of the sector and the size of your group decide how many: up to two against one player, up to three against others. Each one climbs out of its own hole. Its bar is grey while nothing can hurt it. Each dead boss adds 100 to the reward. [Details](changelog/2026-12-29-boss-hold.md)
+- A survivor who kneels looks at his target and points his gun at it, before he looked at the ground 25° too low. The same for each other player who kneels, lies, runs, looks round a corner or shoots out of a car. [Details](changelog/2026-12-29-survivor-aim.md)
 
 ## 2026-12-28
 
