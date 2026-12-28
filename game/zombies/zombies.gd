@@ -579,7 +579,8 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 			_title(I18n.text("siege.won"), "win", score)
 			_effects.sound("siege_win")
 		"lost":
-			_title(I18n.text("siege.lost"), "bad", I18n.text("siege.lostSub", {"n": int(ev.wave), "all": int(ev.waves)}))
+			# `why`: somebody still lives, but nobody fought (`still`), or it took too long (`time`)
+			_title(I18n.text("siege.lost"), "bad", I18n.text("siege.lost.%s" % ev.why) if ev.get("why") in ["still", "time"] else I18n.text("siege.lostSub", {"n": int(ev.wave), "all": int(ev.waves)}))
 			_effects.sound("siege_lose")
 
 

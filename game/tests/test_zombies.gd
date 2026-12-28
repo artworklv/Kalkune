@@ -46,8 +46,11 @@ class Hud extends Node:
 	func note(parts: Array) -> void:
 		notes.append(parts)
 
-	func title(text: String, _mood := "", _sub := "") -> void:
+	var subs: Array[String] = []
+
+	func title(text: String, _mood := "", sub := "") -> void:
 		titles.append(text)
+		subs.append(sub)
 
 class Siege extends RefCounted:
 	var state := {}
@@ -418,6 +421,10 @@ func test_two_fights_at_one_time() -> bool:
 	t.check(not _zombies.all.has(boss.id) and _hud.sector.bosses.size() == 1 and _hud.siege.bosses.is_empty(), "a late join: the boss is in the block of the sector")
 	_net.event.emit({"t": "nosiege", "why": "fight"})
 	t.equal(_hud.notes.back()[1], "A fight for a sector runs", "why the button does nothing")
+	for row: Array in [["still", "Nobody fought the dead any more"], ["time", "It lasted too long"], [null, "Wave 1 of 3"]]:
+		_net.event.emit(siege.merged({"st": "wave", "at": [20.0, 0.0, 0.0]}))
+		_net.event.emit(siege.merged({"st": "lost", "at": [20.0, 0.0, 0.0]}).merged({"why": row[0]} if row[0] else {}))
+		t.equal(_hud.subs.back(), row[1], "why the siege is lost")
 	_reset()
 	return true
 
