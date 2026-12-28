@@ -28,6 +28,7 @@ class Bullet:
 	var ricochets := 0
 	var heard := false
 	var stopped := false
+	var poses: Array[Dictionary] = []      ## the zombies near its line when it left: a dodge takes no hit back
 	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": []}
 	var town := {"g": [], "l": []}
 
@@ -64,6 +65,8 @@ func add(own: bool, s: int, id: int, w: int, from: Vector3, way: Vector3, muzzle
 	b.p = from
 	b.from = muzzle
 	b.v = way.normalized() * e.v0
+	if own:
+		b.poses = trace.seen(from, b.v.normalized())
 	flying.append(b)
 	return b
 
@@ -170,7 +173,7 @@ func advance(b: Bullet, dt: float) -> Dictionary:
 
 	var hit := trace.reach(from, way, length, false)
 	var near: float = hit.dist if hit else length
-	var target := trace.living(from, from + way * near, b.skip)
+	var target := trace.living(from, from + way * near, b.skip, -1, b.poses)
 	if target:
 		near = target.dist
 	var parts := trace.car_parts(from, way, near, b.skip)
@@ -248,6 +251,7 @@ func glance(b: Bullet, way: Vector3, hit: Dictionary) -> bool:
 ## A new leg from `at` with the velocity `v`; the bullet tumbles.
 func turn(b: Bullet, at: Vector3, v: Vector3) -> void:
 	b.ricochets += 1
+	b.poses = []
 	b.p = at
 	b.v = v
 	b.k *= Ballistics.RICOCHET_DRAG

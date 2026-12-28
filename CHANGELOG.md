@@ -9,6 +9,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 - A shot shows fire and not squares: a short core, jets by the form of the muzzle, sparks and thin gas, each shot different, for all players. [Details](changelog/2026-12-29-muzzle-flash.md)
 - The BTR goes through each fence of the streets, also brick and concrete, and does not jump any more: before, a picket fence threw it up to 2 m into the air. The car knocks down light fences and stops at heavy ones. [Details](changelog/2026-12-29-fences.md)
 - The dead live on all of the held land, and the attacks have twice as many zombies. [Details](changelog/2026-12-29-horde.md)
+- Zombies dodge your fire: runners step aside, duck or lunge under your aim, walkers duck or stumble. A hit that you saw stays a hit. [Details](changelog/2026-12-29-dodge.md)
 
 ## 2026-12-28
 
