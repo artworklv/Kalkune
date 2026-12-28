@@ -161,3 +161,26 @@ func test_a_blast_throws_the_light_and_moves_the_heavy() -> bool:
 	await _pass(2.0)
 	t.check(all.is_empty() and _net.got("tmove").is_empty(), "a blast of another page: that page moves them")
 	return true
+
+
+func test_nothing_goes_home_into_a_vehicle() -> bool:
+	await course(0, _one("barrel"), 0.0, 5.0, 40.0, 0.1)
+	var loose := land.things.loose
+	var id := int(land.things.layers.test.ids[0])
+	loose.take([[float(id), 3.0, 0.0, -30.0, 0.0, 0.0, 0.0, 1.0, float(LooseThings.RESTS)]])
+	await _pass(0.4)
+	var car: Vehicle = _v.list[0]
+	car.put(Transform3D(Basis.IDENTITY, HOME + Vector3(0, 0.02, 0)))
+	car.body.put(car.transform)
+	await _pass(0.5)
+	loose.reset(id)
+	var top := 0.0
+	for i in 30:
+		await _pass(TICK)
+		top = maxf(top, car.body.global_position.y)
+	var from := HOME + Vector3(0, 3, 0)
+	t.check(top < 0.05 and _world.ray(from, HOME, TownTile.LAYER_THINGS).is_empty(), "the car stands there: the barrel is not solid, no jump: %.2f m" % top)
+	_away()
+	await _pass(0.3)
+	t.check(not _world.ray(from, HOME, TownTile.LAYER_THINGS).is_empty(), "the car is gone: it is solid")
+	return true

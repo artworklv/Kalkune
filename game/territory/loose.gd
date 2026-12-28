@@ -64,6 +64,7 @@ var _world: World
 var _cells: Dictionary[Vector2i, Array] = {}
 var _moving: Array[Prop] = []
 var _waiting: Array[Prop] = []                    ## at rest, but somebody stands in them
+var _homing: Array[Prop] = []                     ## back at home, not solid yet
 var _tell_in := 0.0
 var _room := PhysicsShapeQueryParameters3D.new()
 
@@ -208,6 +209,16 @@ func _is_free(p: Prop) -> bool:
 	return true
 
 
+## Those that went home are solid again as soon as nobody stands in them.
+func _make_solid() -> void:
+	for p: Prop in _homing.duplicate():
+		if poses.has(p.id) or _things.layers.get(p.layer.key) != p.layer:
+			_homing.erase(p)
+		elif _is_free(p):
+			_homing.erase(p)
+			_things._set_solid(p.layer, p.n, true)
+
+
 ## What left its home shows at its place before the tile does.
 func restore(l: TownThings.Layer) -> void:
 	for id: int in poses:
@@ -250,7 +261,8 @@ func reset(id: int) -> void:
 	for piece in _things._pieces(p.layer, p.n):
 		_things._put(p.layer, piece[0], piece[1], piece[2])
 	_forget(p)
-	_things._set_solid(p.layer, p.n, true)
+	_homing.append(p)
+	_make_solid()
 
 
 # ---------------------------------------------------------------- the pushes
@@ -483,6 +495,8 @@ func set_server(rows: Array) -> void:
 # ---------------------------------------------------------------- each step
 
 func _physics_process(delta: float) -> void:
+	if _homing:
+		_make_solid()
 	for p: Prop in _waiting.duplicate():
 		if _is_free(p):
 			_waiting.erase(p)
