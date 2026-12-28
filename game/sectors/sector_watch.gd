@@ -17,7 +17,7 @@ const NEIGHBOURS := 1
 const STEPS: Dictionary[String, Array] = {
 	"2": ["war.shut", "", "bad"],
 	"3": ["war.allShut", "war.flare", "win"],
-	"3 build": ["war.saw", "war.build", "bad"],
+	"3 build": ["war.saw", "war.brace", "bad"],
 	"4": ["war.counter", "", "bad"],
 	"4 lost": ["war.fell", "war.again", "bad"],
 }

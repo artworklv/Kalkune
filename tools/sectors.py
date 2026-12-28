@@ -90,6 +90,7 @@ DETOUR = 1.5                         # the way on foot to the strongpoint agains
 # their spots (issue #116)
 SPOTS, SPOT_R, SPOT_GAP, SPOT_FAR = 8, 7.0, 3.0, 25.0
 SPOT_WALL, SPOT_WATER, SPOT_POLE, SPOT_SLOPE = 2.5, 4.0, 1.5, math.tan(math.radians(20))
+SPOT_RAIL, SLEEPER = 1.5, 1.4        # m from the sleepers to the middle of a hole; half of the length of a sleeper
 SOFT = (0, 5, 6)                     # soil, gravel, sand: asphalt and paving are legal too, but no place needs them
 # the tent of a dealer, a car, the BTR: the free radius (m)
 STANDS = {'dealer': 3.5, 'car': 2.8, 'btr': 5.5}
@@ -309,7 +310,7 @@ def check(data):
 class Ground:
     """The ground round a place, n x n cells: `h` the heights, `kind`, `what` (tools/sector_ground.mjs)."""
 
-    def __init__(self, x0, z0, h, kind, what, own, houses=(), waters=(), roads=()):
+    def __init__(self, x0, z0, h, kind, what, own, houses=(), waters=(), roads=(), rails=()):
         import numpy as np
         self.np, self.x0, self.z0, self.n, self.h, self.kind = np, x0, z0, len(h), h, kind
         at = (np.arange(self.n) + 0.5) * CELL
@@ -332,6 +333,10 @@ class Ground:
         self.rise = np.hypot(gx, gz)
         # the cells where a burrow can open (the table of issue #116; free sky: no solid at any height)
         self.legal = mine & np.isin(kind, SOFT) & (self.to_wall >= SPOT_WALL) & (self.to_pole >= SPOT_POLE) & (self.to_water >= SPOT_WATER)
+        track = np.zeros(h.shape, bool)
+        for pts in rails:
+            self.draw(track, pts, SLEEPER)
+        self.legal &= self.away(track) >= SPOT_RAIL
         self.legal &= self.away((self.rise > SPOT_SLOPE) | ((what & CURB) > 0)) >= 1.0
 
     def part(self, pts, r=0.0):
@@ -506,6 +511,7 @@ def make():
     seeds = {s[0]: s[2] for s in SECTORS}
     cells = cells_of(seeds, fence)
     roads = [(pairs(r['pts']), r['w'] / 2) for r in meta['roads'] if r['cls'] != 'path']
+    rails = [pairs(r['pts']) for r in meta['rails']]
     sides = defaultdict(list)
     for i, poly in cells.items():
         for (ax, az, j), (bx, bz, _) in zip(poly, poly[1:] + poly[:1]):
@@ -534,7 +540,7 @@ def make():
         poly = [c[:2] for c in cells[id_]]
         own = lambda p: nearest(seeds, *p) == id_ and inside(poly, *p)
         touch = lambda pts, r=0: min(p[0] for p in pts) - r < x0 + 2 * HALF and max(p[0] for p in pts) + r > x0 and min(p[1] for p in pts) - r < z0 + 2 * HALF and max(p[1] for p in pts) + r > z0
-        g = Ground(x0, z0, part(0, 4, '<f4'), part(4, 5, 'u1'), part(5, 6, 'u1'), poly, [r for r in houses if touch(r)], [r for r in waters if touch(r)], [r for r in roads if touch(*r)])
+        g = Ground(x0, z0, part(0, 4, '<f4'), part(4, 5, 'u1'), part(5, 6, 'u1'), poly, [r for r in houses if touch(r)], [r for r in waters if touch(r)], [r for r in roads if touch(*r)], [r for r in rails if touch(r, SLEEPER)])
         looks = lambda q: [math.atan2(seeds[j][1] - q[1], seeds[j][0] - q[0]) for j in near[id_]]
         from_road = g.ways(g.road, 'car')
         why = g.pad_faults(wish)

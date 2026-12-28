@@ -170,6 +170,8 @@ class Places(unittest.TestCase):
             beside = lambda d: [(lambda x, z: x > d, bit)]
             self.assertFalse(legal(what=beside(limit - 0.1)))
             self.assertTrue(legal(what=beside(limit + 1)))
+        for side, good in ((0, False), (S.SLEEPER + 1, False), (S.SLEEPER + S.SPOT_RAIL + 1, True)):      # not between the rails, nor on the ends of the sleepers
+            self.assertEqual(legal(rails=[[(-50, side), (50, side)]]), good)
 
     def test_the_dead_leap_over_a_fence_and_not_over_a_house(self):
         round_ = lambda x, z: (np.hypot(x, z) > 20) & (np.hypot(x, z) < 22)

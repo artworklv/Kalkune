@@ -39,7 +39,7 @@ func test_each_row_of_the_table_in_three_languages() -> bool:
 		[func(s: Sectors) -> void: Ground.row(s, "manor", "held"), ["Kalkūni manor", "Find the holes"], ["Kalkūnes muiža", "Atrodiet alas"], ["Калкунская мыза", "Найдите норы"]],
 		[stage.call({"n": 2, "holes": [0, 1]}), ["Kalkūni manor", "Shut the holes", "nearest: 74 m"], ["Kalkūnes muiža", "Aizberiet alas", "tuvākā: 74 m"], ["Калкунская мыза", "Закройте норы", "ближайшая: 74 м"]],
 		[stage.call({"n": 3}), ["Kalkūni manor", "Raise the flare at the strongpoint"], ["Kalkūnes muiža", "Izšaujiet raķeti atbalsta punktā"], ["Калкунская мыза", "Запустите ракету в опорном пункте"]],
-		[stage.call({"n": 3, "left": 60}), ["Kalkūni manor", "1:00", "Build before they come"], ["Kalkūnes muiža", "1:00", "Būvējiet, pirms viņi atnāk"], ["Калкунская мыза", "1:00", "Стройте, пока они не пришли"]],
+		[stage.call({"n": 3, "left": 60}), ["Kalkūni manor", "1:00", "Reload and take cover"], ["Kalkūnes muiža", "1:00", "Pārlādējiet un meklējiet aizsegu"], ["Калкунская мыза", "1:00", "Перезарядитесь и найдите укрытие"]],
 		[stage.call({"n": 4, "zombies": 9, "lives": 4}), ["Kalkūni manor", "Counter attack", "Lives: 4"], ["Kalkūnes muiža", "Pretuzbrukums", "Dzīvības: 4"], ["Калкунская мыза", "Контратака", "Жизней: 4"]],
 		[stage.call({"n": 4, "zombies": 9, "lives": 4, "full": true}), ["Kalkūni manor", "Counter attack", "Lives: 4", "More of them are on the way"], ["Kalkūnes muiža", "Pretuzbrukums", "Dzīvības: 4", "Viņu vēl nāk vairāk"], ["Калкунская мыза", "Контратака", "Жизней: 4", "Подходят новые"]],
 		[func(s: Sectors) -> void:
