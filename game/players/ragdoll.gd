@@ -34,7 +34,7 @@ var _offsets: Array[Array] = []      ## [bone, body, the bone in the space of th
 var _balls: Array[Array] = []
 
 
-## `cause` = {part, point, way, w} of the killing shot, {blast: Vector3}, or {}: a small push along the facing.
+## `cause` = {part, point, way, w} of the killing shot, {blast: Vector3}, {push: Vector3} = the velocity of a vehicle, or {}: a small push along the facing.
 func _init(actor: Object, cause: Dictionary, capsules: Array = Actor.BODY) -> void:
 	name = "Ragdoll"
 	_actor = actor
@@ -119,6 +119,10 @@ func _push(cause: Dictionary) -> void:
 			if d < BLAST:
 				var way: Vector3 = (body.position - cause.blast).normalized()
 				body.apply_central_impulse((way * 120.0 + Vector3(0, 40, 0)) * (1.0 - d / BLAST) * p.mass / 22.0)
+	elif cause.has("push"):                   # a vehicle: the legs go with the bumper, the head stays behind
+		for p: Dictionary in _capsules:
+			var low: bool = p.part.begins_with("calf") or p.part.begins_with("thigh")
+			parts[p.part].linear_velocity = cause.push * (0.8 if low else 0.45) + Vector3(0, minf(2.5, 0.15 * cause.push.length()), 0)
 	elif cause.has("part"):
 		var body: RigidBody3D = parts.get(cause.part, parts.chest)
 		body.apply_impulse(cause.way.normalized() * float(Guns.list[cause.w].get("push", 8.0) if cause.w < Guns.list.size() else 25.0), cause.point - body.global_position)

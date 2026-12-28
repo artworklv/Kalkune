@@ -53,6 +53,7 @@ var rammed := false
 var walk: String
 var pace := 1.0
 var woke := false
+var felled := 0.0                    ## s until it gets up after a vehicle knocked it down
 var fresh := true
 
 # the sounds

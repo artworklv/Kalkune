@@ -8,6 +8,7 @@ const G := 9.81
 const NIBBLE := 0.03                   ## m of suspension length for 1 in a frame of the BTR
 const HULL_FLOOR := 0.28               ## m: the hulls of the car start here: a bump of the road meets the wheels, not the sills
 const BTR_MASS := 13600.0
+const TUMBLE := 40.0                   ## J for each kg of a body that a vehicle goes over
 
 var id: int
 var hp: float
@@ -73,6 +74,8 @@ var jet_back := 0.0
 var floor_y: float
 var doors_of: Array[Array]             ## the doors of each seat
 var hit_dv: float                      ## m/s in one step: a crash
+var crush_min: float                   ## m/s: a slower one only pushes a body, a quicker one knocks it down
+var body_h: float                      ## m: so high a wheel climbs over a body that lies
 var shove: float                       ## kJ: the engine pushes over what needs less (things.gd); it costs only the weight of the thing
 var armour: bool
 var flames: float
@@ -225,6 +228,8 @@ static func car(places: Dictionary[String, Vector3], shell: PackedVector3Array) 
 	k.floor_y = 0.24
 	k.doors_of = [["door_FL"], ["door_FR"], ["door_RL"], ["door_RL"], ["door_RR"]]
 	k.hit_dv = 3.0
+	k.crush_min = 4.2
+	k.body_h = 0.15
 	k.shove = 5                           # each light fence, a sign, a bin; no brick, no concrete, no lamp post
 	k.flames = 1
 	k.push = 1
@@ -345,6 +350,8 @@ static func btr(m: Dictionary) -> VehicleKind:
 		k.doors_of.append(["door_%s_up" % side, "door_%s_down" % side])
 	k.hit_dv = 0.18                       # a car that it rams hardly slows it
 	k.shove = INF
+	k.crush_min = 1.0
+	k.body_h = 0.1
 	k.armour = true
 	k.flames = 2
 	k.push = 0.1
@@ -377,6 +384,13 @@ static func btr(m: Dictionary) -> VehicleKind:
 
 static func vec(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
+
+
+## The speed (m/s) that the vehicle keeps when it knocks down a body of `kg` at `speed`: it takes the body along, and the body turns
+## and drags under it.
+func after_body(speed: float, kg: float) -> float:
+	var v := speed * mass / (mass + kg)
+	return sqrt(maxf(0.0, v * v - 2.0 * TUMBLE * kg / mass))
 
 
 ## The box round the vehicle.
