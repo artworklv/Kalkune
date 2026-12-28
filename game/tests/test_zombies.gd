@@ -494,6 +494,127 @@ func test_a_late_page_sees_the_climb_of_a_boss() -> bool:
 	return true
 
 
+## The way of a dead of the land is the one of the server.
+func test_the_slow_way_is_that_of_the_server() -> bool:
+	var cases: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/walk.json"))
+	var worst := 0.0
+	for c: Dictionary in cases:
+		var w := ZombieStroll.new(c.walk)
+		w.at(c.t)
+		worst = maxf(worst, maxf(maxf(absf(w.x - c.at[0]), absf(w.y - c.at[1])), maxf(absf(w.z - c.at[2]), absf(w.yaw - c.at[3]))))
+	t.check(cases.size() >= 40 and worst < 1e-5, "%d places of walk.json: the worst is %f m away" % [cases.size(), worst])
+	return true
+
+
+## The dead of a held sector (#185): the page shows them by the clock and sends nothing of them, until one wakes up.
+func test_the_dead_of_the_land() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position
+	_net.clock = 1000.0
+	var sleeps := {"how": 4.0, "own": 0.0, "deep": true, "act": [0.0, [at.x, at.y, at.z], 0.0]}
+	var a := at + Vector3(-3, 0, -14)
+	var z := _add(0, a, sleeps.merged({"walk": [a.x, a.y, a.z, a.x + 9.0, a.y, a.z, 7.0, 0.0]}))
+	var places: Array[Vector3] = []
+	for i in 40:
+		_net.clock += 1.0
+		await _run(0.02)
+		places.append(z.draw)
+		_net.sent.clear()
+	var far := places.reduce(func(m: float, p: Vector3) -> float: return maxf(m, p.distance_to(places[0])), 0.0) as float
+	t.check(far > 2.0 and places.all(func(p: Vector3) -> bool: return absf(p.z - a.z) < 0.6 and p.x > a.x - 0.1 and p.x < a.x + 9.1), "it walks its way: %.1f m" % far)
+	t.check(_net.frames.is_empty(), "no pose goes out")
+	# it sees the player in front of it, and not one behind it
+	_reset()
+	var back := _add(0, at + Vector3(0, 0, -9), sleeps)
+	await _run(1.0)
+	t.equal(_net.of("zwake").size(), 0, "he is behind it")
+	back.yaw = PI
+	await _run(1.0)
+	t.check(_net.of("zwake").size() > 0 and _net.of("zwake")[0].z == back.id, "now it sees him")
+	t.equal(back.mode, Mode.HIDDEN, "but the server decides")
+	# the server wakes the one on its way: it goes on from where it is
+	_reset()
+	a = at + Vector3(4, 0, -12)
+	z = _add(0, a, sleeps.merged({"walk": [a.x, a.y, a.z, a.x - 9.0, a.y, a.z, 11.0, 0.0]}))
+	_net.clock += 9.0
+	await _run(0.3)
+	var was := z.draw
+	_net.event.emit({"t": "zown", "z": [[float(z.id), 1.0]]})
+	_net.event.emit({"t": "zactivity", "z": [[float(z.id), 5.0, [at.x, at.y, at.z], 1009.0]]})
+	_net.event.emit({"t": "zwake", "z": float(z.id)})
+	await _run(0.1)
+	t.check(z.draw.distance_to(was) < 0.4, "no jump: %.2f m" % z.draw.distance_to(was))
+	await _run(2.5)
+	t.check(z.mode == Mode.WALK and z.position.distance_to(at) < was.distance_to(at) - 0.8, "it hunts him: %d, %.1f m, was %.1f" % [z.mode, z.position.distance_to(at), was.distance_to(at)])
+	t.check(not _net.frames.is_empty(), "this page moves it")
+	return true
+
+
+## A noise: a resident turns its head, goes to look, searches, and loses a player that hides (#185).
+func test_a_resident_looks_for_him() -> bool:
+	await _start()
+	_reset()
+	_net.clock = 1000.0
+	var at := _world.player.position
+	_net.alive = false                  # nobody to see
+	var a := at + Vector3(0, 0, -9)
+	var z := _add(0, a, {"how": 2.0, "own": 0.0, "deep": true, "act": [1.0, [a.x, a.y, a.z], 0.0]})
+	await _run(0.3)
+	t.equal(z.mode, Mode.DEAD, "it sleeps")
+	var noise := a + Vector3(6, 0, 0)
+	var say := func(act: float, to: Vector3) -> void: _net.event.emit({"t": "zactivity", "z": [[float(z.id), act, [to.x, to.y, to.z], 1000.0]]})
+	say.call(3.0, noise)
+	await _run(1.4)
+	t.check(absf(angle_difference(z.yaw, -PI / 2)) < 0.1 and z.draw.distance_to(a) < 0.5, "it got up and looks there, and it did not go: %.2f" % z.yaw)
+	t.check(_net.frames.is_empty(), "no page moves it")
+	say.call(4.0, noise)
+	_net.event.emit({"t": "zown", "z": [[float(z.id), 1.0]]})
+	await _run(3.0)
+	var gone := z.position.distance_to(a)
+	t.check(gone > 0.9 and gone < 4.0 and _net.of("zwake").is_empty(), "it walks there slowly: %.1f m" % gone)
+	await _run(5.0)
+	t.check(z.position.distance_to(noise) < 1.6, "it is there: %.1f m" % z.position.distance_to(noise))
+	# it sees him, and the server lets it hunt
+	_net.alive = true
+	z.yaw = atan2(z.position.x - at.x, z.position.z - at.z)
+	z.goal = at
+	await _run(1.2)
+	t.check(_net.of("zwake").size() > 0, "it sees him")
+	t.check(_net.of("zatk").is_empty() and z.seeks(), "it does not hunt without the word of the server")
+	say.call(5.0, at)
+	_net.event.emit({"t": "zwake", "z": float(z.id)})
+	await _run(14.0, func() -> bool: return _net.of("zatk").size() > 0)
+	t.check(_net.of("zatk").size() > 0, "now it attacks")
+	# he is not there any more
+	_net.sent.clear()
+	_world.player.position = at + Vector3(0, -30, 0)
+	await _run(4.5)
+	t.check(_net.of("zlost").size() > 0, "it lost him")
+	_reset()
+	return true
+
+
+## The server takes 50 poses in a message, and a page can have more zombies.
+func test_the_poses_of_a_large_horde() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position
+	for i in 120:
+		_add(0, at + Vector3(-6.0 + 1.2 * (i % 10), 0, -9.0 - 1.2 * (i / 10)))
+	_zombies._full_in = 0.0
+	_net.frames.clear()
+	_zombies._send_poses()
+	var ids := {}
+	for f in _net.frames:
+		t.check(f[1] <= 50 and f.size() == 2 + 17 * f[1], "a message of %d" % f[1])
+		for i in f[1]:
+			ids[f.decode_u16(2 + 17 * i)] = true
+	t.equal(ids.size(), 120, "each zombie once")
+	_reset()
+	return true
+
+
 func test_messages() -> bool:
 	await _start()
 	_reset()
