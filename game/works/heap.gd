@@ -5,7 +5,11 @@ extends Node3D
 
 const BOX := AABB(Vector3(-1.7, -0.7, -1.7), Vector3(3.4, 2.5, 3.4))      ## a piece in the axes of the world, round its place
 
-## A MultiMesh is known by [far, kind or shape, stage or level, 1 = only its shadow].
+## A MultiMesh is known by [far, kind or shape, stage or level]; SHADOW = the boxes in the sacks that cast the shadow of both near levels.
+const SHADOW := [false, -1, -1]
+
+static var _block: BoxMesh
+
 var version := 0                  ## another number: other nodes or another box
 var box := AABB()                 ## in the world
 var dirty := false
@@ -25,12 +29,11 @@ func draw(sacks: Sacks, pieces: Array) -> void:
 		var own := AABB(p.place + BOX.position, BOX.size)
 		bounds = own if bounds.size == Vector3.ZERO else bounds.merge(own)
 		if p.level == 2:
-			_append(runs, [true, p.kind, p.stage, false], p.far)
+			_append(runs, [true, p.kind, p.stage], p.far)
 			continue
 		for shape: int in p.near:
-			_append(runs, [false, shape, p.level, false], p.near[shape])
-			if p.level == 0:      # level 1 casts the shadow
-				_append(runs, [false, shape, 1, true], p.near[shape])
+			_append(runs, [false, shape, p.level], p.near[shape])
+		_append(runs, SHADOW, p.shade)
 	drawn = 0
 	for key in _nodes.keys():
 		if not runs.has(key):
@@ -56,7 +59,7 @@ func draw(sacks: Sacks, pieces: Array) -> void:
 func nodes() -> Array[GeometryInstance3D]:
 	var out: Array[GeometryInstance3D] = []
 	for key in _nodes:
-		if not key[3]:
+		if key != SHADOW:
 			out.append(_nodes[key])
 	return out
 
@@ -75,10 +78,14 @@ func _node(sacks: Sacks, key: Array) -> MultiMeshInstance3D:
 	node.multimesh = MultiMesh.new()
 	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	node.multimesh.use_custom_data = true
-	node.multimesh.mesh = sacks.piece(key[1], key[2]) if key[0] else sacks.sack(key[1], key[2])
-	if key[3]:
+	if key == SHADOW:
+		if _block == null:
+			_block = BoxMesh.new()      # 1 m; the shape is in the pose of an instance
+			_block.material = sacks.near_material
+		node.multimesh.mesh = _block
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	elif key[0] or key[2] == 0:
+	else:
+		node.multimesh.mesh = sacks.piece(key[1], key[2]) if key[0] else sacks.sack(key[1], key[2])
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return node

@@ -115,7 +115,8 @@ async function frames() {
   }
   // what the walls add to a frame, when nothing hides behind a house
   await run('get_node("Occlusion").set("enabled", false)');
-  const load = async () => { await Bun.sleep(2500); const l = []; for (let i = 0; i < 9; i++) { l.push([Number(await ask('RenderingServer.get_rendering_info(2)')), Number(await ask('RenderingServer.get_rendering_info(1)'))]); await Bun.sleep(60); } return [0, 1].map((k) => middle(l.map((x) => x[k]))); };
+  // the scene itself changes between two numbers of draw calls from frame to frame (55 apart): the smaller one counts
+  const load = async () => { await Bun.sleep(2500); const l = []; for (let i = 0; i < 25; i++) { l.push([Number(await ask('RenderingServer.get_rendering_info(2)')), Number(await ask('RenderingServer.get_rendering_info(1)'))]); await Bun.sleep(60); } return l.reduce((a, b) => (b[0] < a[0] ? b : a)); };
   await show([]);
   const none = await load();
   for (const title of ['40 in view', '400 on the map']) {

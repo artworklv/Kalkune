@@ -55,7 +55,7 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
   `on` (the server has walls), `walls` (`data/prices.json` of the server), `demo(rows)` for walls without a server.
 - `layout.gd` computes the sacks and the boxes of a piece. Its functions are pure and the numbers come from the number of the piece, so each page sees the same wall. A change
   there changes the walls of all players: a page with the old rule and one with the new rule see other sacks, but the same boxes.
-- `heap.gd` draws a cell of 32 m: one MultiMesh for each mesh and level. Only level 1 casts a shadow. `Occlusion` has one box for each cell.
+- `heap.gd` draws a cell of 32 m: one MultiMesh for each mesh and level. Boxes inside the sacks (`WorksLayout.shade_of`) cast the shadow, the sacks do not. `Occlusion` has one box for each cell.
 - A change of the stage makes new shape resources: `WayFinder` compares the resource and not its size.
 - `sacks.gd` loads `sacks.glb` when the first piece comes; the file is not in `EARLY`. `sack(shape, level)` is one of `SHAPES`, `piece(kind, stage)` a whole piece for more than
   40 m (`stage` 0 whole, 1 torn, 2 half, 3 stump, 4 heap). In a MultiMesh `INSTANCE_CUSTOM` of `sack.gdshader` is tone (−1..1), dirt, sag and wear (0..1).

@@ -13,6 +13,7 @@ const SHORT := 0.75               ## the length of a sack across the wall
 const STEEP := 0.27               ## tan 15 degrees: more slope than this the rows do not follow
 const REACH := 0.25               ## m between two places of the ground (`ground`)
 const LEVEL := 0.02               ## less slope than this is flat: a box stands upright
+const INSIDE := 0.03              ## m from a box to the body of its shadow
 const DEEP := 0.15                ## m of a box in the ground
 enum { STRAIGHT, CORNER, LOW, EMBRASURE }
 enum { WHOLE, TORN, HALF, STUMP, HEAP }
@@ -277,6 +278,19 @@ static func boxes(k: int, kind: Dictionary, stand: int, ends: Array[End]) -> Arr
 	else:
 		out.append([from, to, 0.0, top])
 	return out
+
+
+## The body of a shadow in a box of `boxes`: a cube of 1 m in this pose. It lies `INSIDE` the cloth on all sides, so it throws no shadow on its own sacks.
+static func shade_of(kind: Dictionary, box: Array, ground: PackedFloat32Array) -> Transform3D:
+	var half := half_of(kind)
+	var line := on_line(kind, (box[0] + box[1]) / 2.0)
+	var y0 := ground_at(ground, half, box[0])
+	var y1 := ground_at(ground, half, box[1])
+	var bottom: float = box[2] - (DEEP if box[2] == 0.0 else 0.0)
+	var long: float = box[1] - box[0]
+	line.origin.y = (y0 + y1) / 2.0 + (bottom + box[3] - INSIDE) / 2.0
+	line.basis = line.basis * Basis(Vector3(long, y1 - y0, 0), Vector3(0, box[3] - INSIDE - bottom, 0), Vector3(0, 0, THICK - 2.0 * INSIDE))
+	return line
 
 
 ## The shape of a box and its place in the frame of the piece. On a slope the box leans as the rows do.
