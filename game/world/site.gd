@@ -62,6 +62,9 @@ var _textures: Array[ImageTexture] = []
 var _of_house: Dictionary[int, Array] = {}             ## house -> its ShaderMaterials
 var _image: Image
 var _parts: ImageTexture
+## For the materials without moving parts. A sampler without a texture gets the white one of the engine, and `orm_map` has it too, with another filter:
+## the engine changed the filter 2 times for each draw call, 13,000 calls of WebGL in a frame.
+var _no_parts := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
 var _moving: Dictionary[int, Door] = {}
 var _changed := false
 var _shaders: Dictionary[String, Shader] = {}
@@ -223,8 +226,7 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 	out.set_shader_parameter("waves", WAVES.has(m.name))
 	out.set_shader_parameter("lamp_places", 1 if house == QUARTER else 0)
 	out.set_shader_parameter("crater_tone", TONES[int(m.ground)] if m.ground != null and int(m.ground) < TONES.size() else TONES[0])
-	if role == Role.PART:
-		out.set_shader_parameter("parts", _parts)
+	out.set_shader_parameter("parts", _parts if role == Role.PART else _no_parts)
 	adopt(out, house)
 	if dress.is_valid():
 		dress.call(out)

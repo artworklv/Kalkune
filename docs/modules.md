@@ -81,6 +81,8 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
   - A shader with `unshaded` has no depth of its own: its colours write the depth.
   - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 5 worst places over a turn of 360 degrees, with SwiftShader or a
     graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh. `?pipelines` in the address has the same counter.
+- Give each sampler a texture, also a 1 x 1 one. The engine has one white texture for all samplers without one. The filter belongs to the texture, so two
+  samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
 - `web/src/passes.js` makes one program of the variants that the engine has for each light pass, for the shadow and for a MultiMesh.
   It edits the text of the shader of Godot 4.7; when a place in the text is missing (another engine version) the variant stays alone.
 - `programs.bin` in the web build has the texts of the programs that the first picture needs. The driver makes them while the world is
