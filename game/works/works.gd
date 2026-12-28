@@ -1,0 +1,450 @@
+extends Node3D
+## The sandbag walls of the players and of the squads (#94). The server owns each piece: `welcome.works`, `bnew`, `bhp`, `bgone`. This module keeps
+## the list, draws it and gives each piece a body. The sacks of a piece are computed here (layout.gd), so no sack goes over the wire.
+
+signal changed(id: int)           ## new, another stage, more sacks
+signal gone(id: int)
+
+const CELL := 32.0
+const FAR := 250.0                ## m: farther away a piece is not drawn
+const MARGIN := 1.5               ## m: a level stays so far behind its border
+const LOOK := 0.25                ## s between two looks at the levels
+const STEP := 0.002               ## s of a frame for new pieces, at most
+const SHADOWS := 0.5              ## s between two new shadows of the lamps
+const JOINT := 0.25               ## m between two ends that join
+const TURN := 0.87                ## rad between two pieces that join, at most: 45 degrees, and the rounding of the server
+const OFF_GROUND := 0.8           ## m: a ground farther from the place of the piece is another floor
+
+class Piece:
+	var id: int
+	var kind: int
+	var place: Vector3
+	var yaw: float
+	var health: float
+	var sacks: int                ## that were ever put there
+	var own: int                  ## 1 this player, 2 a squad, 0 another one
+	var dir: int                  ## of the last blow, 0..63 from +x to +z
+	var stage := 0
+	var rows := 0                 ## that stand
+	var level := -1               ## 0, 1, 2 = the far mesh, -1 = not drawn
+	var cell: Vector2i
+	var made := false             ## it has its sacks and its body
+	var ends: Array[WorksLayout.End] = []
+	var near: Dictionary[int, PackedFloat32Array] = {}      ## shape -> instances in the axes of the cell
+	var far: PackedFloat32Array
+	var ground: PackedFloat32Array      ## its heights, [] = not measured yet
+	var body: StaticBody3D
+
+	func pose() -> Transform3D:
+		return Transform3D(Basis(Vector3.UP, yaw), place)
+
+var pieces: Dictionary[int, Piece] = {}
+var walls: Dictionary = WorksLayout.WALLS       ## of data/prices.json
+var on := false                   ## the server has walls
+var cells: Dictionary[Vector2i, WorksHeap] = {}
+var _of_cell: Dictionary[Vector2i, Array] = {}
+var _world: World
+var _sacks: Sacks
+var _loading := false
+var _queue: Dictionary[int, bool] = {}          ## pieces that need their sacks new
+var _wait := 0.0
+var _shadow_wait := 0.0
+var _shadows := false
+var _longest := 0                 ## us: the longest step of the last pieces, for the tests
+
+
+func setup(world: World) -> void:
+	_world = world
+	var net := world.module(&"net")
+	if net:
+		net.event.connect(take)
+		if net.has_signal("closed"):
+			net.closed.connect(func(_reason: String) -> void: clear())
+	var territory := world.module(&"territory")
+	if territory and territory.has_signal("tile_loaded"):
+		territory.tile_loaded.connect(_on_tile)
+
+
+func warm_up() -> void:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://works/sack.gdshader")
+	EnvironmentWeather.dress(material, "burlap")
+	await Shaders.grains(self, _world.player.camera, [], [material])
+
+
+# ---------------------------------------------------------------- the server
+
+func take(ev: Dictionary) -> void:
+	match ev.t:
+		"welcome":
+			clear()
+			on = ev.get("prices") is Dictionary and ev.prices.get("walls") is Dictionary
+			walls = ev.prices.walls if on else WorksLayout.WALLS
+			for row: Array in ev.get("works", []) if on else []:
+				_put(row)
+		"bnew":
+			_put(ev.b)
+		"bhp":
+			for row: Array in ev.l:
+				var p: Piece = pieces.get(int(row[0]))
+				if p:
+					_wear(p, row[1], int(row[2]), int(row[3]))
+		"bgone":
+			for row: Array in ev.l:
+				_remove(int(row[0]))
+
+
+## Walls without a server, for the tests: rows as in `welcome.works`.
+func demo(rows: Array) -> void:
+	clear()
+	for row: Array in rows:
+		_put(row)
+
+
+func clear() -> void:
+	for id: int in pieces.keys():
+		_remove(id)
+
+
+func _put(row: Array) -> void:
+	var kind := int(row[1])
+	if kind < 0 or kind >= walls.kinds.size() or kind >= WorksLayout.WALLS.kinds.size():      # a newer server
+		return
+	if pieces.has(int(row[0])):
+		_remove(int(row[0]))
+	var p := Piece.new()
+	p.id = int(row[0])
+	p.kind = kind
+	p.place = Vector3(row[2], row[3], row[4])
+	p.yaw = row[5]
+	p.own = int(row[8])
+	p.cell = Vector2i((Vector2(p.place.x, p.place.z) / CELL).floor())
+	p.ends = [WorksLayout.End.new(), WorksLayout.End.new()]
+	pieces[p.id] = p
+	_of_cell.get_or_add(p.cell, []).append(p)
+	_wear(p, row[6], int(row[7]), int(row[9]), true)
+	if _sacks == null and not _loading:
+		_load()
+
+
+func _load() -> void:
+	_loading = true
+	_sacks = await Sacks.open(get_tree())      # null after a fault: the walls have their bodies all the same
+	for p: Piece in pieces.values():
+		_draw_later(p)
+
+
+func kind_of(p: Piece) -> Dictionary:
+	return walls.kinds[p.kind]
+
+
+## Another health: only another stage or another number of sacks changes the picture.
+func _wear(p: Piece, health: float, sacks: int, dir: int, new := false) -> void:
+	var full := maxf(1.0, sacks * float(walls.sack.health))
+	var stage := WorksLayout.stage_of(health / full, walls) if sacks else 0
+	var same := not new and stage == p.stage and sacks == p.sacks
+	p.health = health
+	p.sacks = sacks
+	p.dir = dir
+	if same:
+		return
+	p.stage = stage
+	p.rows = WorksLayout.standing(kind_of(p), stage, walls)
+	if sacks < int(kind_of(p).sacks):      # a site: only the rows that are complete
+		p.rows = mini(p.rows, int(sacks * WorksLayout.rows_of(kind_of(p)) / float(kind_of(p).sacks)))
+	_queue[p.id] = true
+	for other in _beside(p):
+		_queue[other.id] = true
+
+
+func _remove(id: int) -> void:
+	var p: Piece = pieces.get(id)
+	if p == null:
+		return
+	pieces.erase(id)
+	_queue.erase(id)
+	_of_cell[p.cell].erase(p)
+	for other in _beside(p):
+		_queue[other.id] = true
+	if p.body:
+		p.body.queue_free()
+		remove_child(p.body)
+	_draw_later(p)
+	_shadows = _shadows or p.made
+	gone.emit(id)
+
+
+# ---------------------------------------------------------------- the sacks and the body
+
+func _near_cells(at: Vector3, reach: float) -> Array:
+	var out := []
+	var from := Vector2i((Vector2(at.x - reach, at.z - reach) / CELL).floor())
+	var to := Vector2i((Vector2(at.x + reach, at.z + reach) / CELL).floor())
+	for x in range(from.x, to.x + 1):
+		for z in range(from.y, to.y + 1):
+			out.append_array(_of_cell.get(Vector2i(x, z), []))
+	return out
+
+
+func _beside(p: Piece) -> Array[Piece]:
+	var out: Array[Piece] = []
+	for other: Piece in _near_cells(p.place, 2.5):
+		if other != p and other.place.distance_squared_to(p.place) < 6.25:
+			out.append(other)
+	return out
+
+
+## An end of a piece in the world, x looks along the line.
+func _end(p: Piece, i: int) -> Transform3D:
+	var half := WorksLayout.half_of(kind_of(p))
+	return p.pose() * WorksLayout.on_line(kind_of(p), half if i else -half)
+
+
+func _join(p: Piece) -> void:
+	var others := _beside(p)
+	for i in 2:
+		var end := WorksLayout.End.new()
+		p.ends[i] = end
+		var here := _end(p, i)
+		for other in others:
+			if other.rows == 0:
+				continue
+			for k in 2:
+				var there := _end(other, k)
+				if Vector2(there.origin.x - here.origin.x, there.origin.z - here.origin.z).length() > JOINT or absf(there.origin.y - here.origin.y) > 0.6:
+					continue
+				var bend := here.basis.x.signed_angle_to(there.basis.x, Vector3.UP)
+				if absf(bend) > PI / 2.0:              # the other one runs the other way
+					bend = wrapf(bend + PI, -PI, PI)
+				if absf(bend) > TURN or mini(p.rows, other.rows) <= end.rows:
+					continue
+				end.rows = mini(p.rows, other.rows)
+				end.own = p.id < other.id
+				end.bend = bend
+
+
+## The heights of the ground along a piece, against its place.
+func _ground(p: Piece) -> PackedFloat32Array:
+	var kind := kind_of(p)
+	var out := WorksLayout.ground_places(kind)
+	for i in out.size():
+		var at := p.pose() * WorksLayout.on_line(kind, out[i]).origin
+		out[i] = _height(at) - p.place.y
+	return out
+
+
+## The ground under a place; its own height where nothing is loaded.
+func _height(at: Vector3) -> float:
+	var from := at + Vector3.UP * OFF_GROUND
+	var to := at + Vector3.DOWN * OFF_GROUND
+	for i in 4:
+		var hit := _world.ray(from, to, Site.LAYER_WORLD)
+		if hit.is_empty():
+			break
+		if not hit.collider.has_meta("work"):
+			return hit.position.y
+		from = hit.position + Vector3.DOWN * 0.01
+		if from.y <= to.y:
+			break
+	return at.y
+
+
+func _make(p: Piece) -> void:
+	_join(p)
+	var kind := kind_of(p)
+	if p.ground.is_empty():
+		p.ground = _ground(p)
+	var ground := p.ground
+	var pose := p.pose()
+	var home := pose
+	home.origin -= _origin(p.cell)
+	var way := p.dir * TAU / 64.0
+	var blow := pose.basis.inverse() * Vector3(cos(way), 0, sin(way))
+	p.near.clear()
+	var stand := p.rows
+	if p.sacks < int(kind.sacks):      # the picture of a site has its last row too
+		stand = WorksLayout.standing(kind, p.stage, walls)
+	for sack in WorksLayout.sacks(p.id, p.kind, kind, p.stage, stand, p.ends, ground, float(p.sacks) / float(kind.sacks), blow):
+		if not p.near.has(sack.shape):
+			p.near[sack.shape] = PackedFloat32Array()
+		p.near[sack.shape].append_array(WorksHeap.instance(home * sack.pose, sack.four))
+	var middle := WorksLayout.ground_at(ground, WorksLayout.half_of(kind), 0.0)
+	p.far = PackedFloat32Array() if p.sacks < int(kind.sacks) else WorksHeap.instance(home * Transform3D(_lean(p, ground), Vector3(0, middle, 0)), Color(0, 0.5, 0, 0.2 * p.stage))
+	_solidify(p, kind, ground)
+	p.made = true
+	_draw_later(p)
+	_shadows = true
+	changed.emit(p.id)
+
+
+## The far mesh of a straight piece follows the slope.
+func _lean(p: Piece, ground: PackedFloat32Array) -> Basis:
+	if kind_of(p).legs.size() > 1:
+		return Basis.IDENTITY
+	return Basis(Vector3(1, clampf((ground[-2] - ground[1]) / 2.0, -WorksLayout.STEEP, WorksLayout.STEEP), 0), Vector3.UP, Vector3.BACK)
+
+
+## New shapes and no changed ones: the way finder compares the resource.
+func _solidify(p: Piece, kind: Dictionary, ground: PackedFloat32Array) -> void:
+	if p.body == null:
+		p.body = StaticBody3D.new()
+		p.body.collision_layer = Site.LAYER_WORLD
+		p.body.collision_mask = 0
+		p.body.set_meta("surface", "sandbag")
+		p.body.set_meta("work", p.id)
+		p.body.transform = p.pose()
+		add_child(p.body)
+	for child in p.body.get_children():
+		p.body.remove_child(child)
+		child.queue_free()
+	for box in WorksLayout.boxes(p.kind, kind, p.rows, p.ends):
+		var made := WorksLayout.shape_of(kind, box, ground)
+		var node := CollisionShape3D.new()
+		node.shape = made[0]
+		node.transform = made[1]
+		p.body.add_child(node)
+
+
+# ---------------------------------------------------------------- the picture
+
+static func _origin(cell: Vector2i) -> Vector3:
+	return Vector3((cell.x + 0.5) * CELL, 0, (cell.y + 0.5) * CELL)
+
+
+func _draw_later(p: Piece) -> void:
+	if not cells.has(p.cell):
+		var cell := WorksHeap.new()
+		cell.position = _origin(p.cell)
+		cells[p.cell] = cell
+		add_child(cell)
+	cells[p.cell].dirty = true
+
+
+func _process(delta: float) -> void:
+	if pieces.is_empty() and cells.is_empty():
+		return
+	var eye := _world.player.camera.global_position
+	if not _queue.is_empty():
+		_work(eye)
+	_wait -= delta
+	if _wait <= 0.0:
+		_wait = LOOK
+		_levels(eye)
+	if _sacks:
+		_draw()
+	_shadow_wait -= delta
+	if _shadows and _shadow_wait <= 0.0:
+		_shadows = false
+		_shadow_wait = SHADOWS
+		Shaders.renew_shadows(get_tree())
+
+
+## The pieces that wait, the nearest first.
+func _work(eye: Vector3) -> void:
+	var until := Time.get_ticks_usec() + int(STEP * 1e6)
+	var list := _queue.keys()
+	if list.size() > 1:
+		list.sort_custom(func(a: int, b: int) -> bool: return pieces[a].place.distance_squared_to(eye) < pieces[b].place.distance_squared_to(eye))
+	for id: int in list:
+		var from := Time.get_ticks_usec()
+		_queue.erase(id)
+		var p := pieces[id]
+		_make(p)
+		if p.level < 0:
+			p.level = _level(p, eye)
+		var now := Time.get_ticks_usec()
+		_longest = maxi(_longest, now - from)
+		if now > until:
+			return
+
+
+## A camera that sees less sees it larger.
+func _level(p: Piece, eye: Vector3) -> int:
+	var d := p.place.distance_to(eye) * tan(deg_to_rad(_world.player.camera.fov) / 2.0) / tan(deg_to_rad(36.0))
+	var borders := [Sacks.NEAR, Sacks.MIDDLE, FAR]
+	for i in 3:
+		if d < borders[i] + (MARGIN if p.level == i else -MARGIN if p.level > i or p.level < 0 else 0.0):
+			return i
+	return -1
+
+
+func _levels(eye: Vector3) -> void:
+	for id in pieces:
+		var p := pieces[id]
+		if not p.made:
+			continue
+		var level := _level(p, eye)
+		if level != p.level:
+			p.level = level
+			_draw_later(p)
+
+
+func _draw() -> void:
+	for at: Vector2i in cells.keys():
+		var cell := cells[at]
+		if not cell.dirty:
+			continue
+		var list: Array = _of_cell.get(at, [])
+		if list.is_empty():
+			cells.erase(at)
+			_of_cell.erase(at)
+			cell.queue_free()
+		else:
+			cell.draw(_sacks, list.filter(func(p: Piece) -> bool: return p.made))
+
+
+# ---------------------------------------------------------------- for the other modules
+
+## The piece whose sacks are at `at`, 0 = none. The numbers of the server begin with 1.
+func piece_at(at: Vector3) -> int:
+	var best := 0
+	var least := 0.35
+	for p: Piece in _near_cells(at, 1.5):
+		var d := _apart(p, at)
+		if d < least and at.y > p.place.y - 0.5 and at.y < p.place.y + float(kind_of(p).height) + 0.3:
+			least = d
+			best = p.id
+	return best
+
+
+## The pieces that are at most `radius` from `at`, the nearest first.
+func near(at: Vector3, radius: float) -> Array[Piece]:
+	var out: Array[Piece] = []
+	for p: Piece in _near_cells(at, radius + 1.5):
+		if _apart(p, at) <= radius:
+			out.append(p)
+	out.sort_custom(func(a: Piece, b: Piece) -> bool: return _apart(a, at) < _apart(b, at))
+	return out
+
+
+## The height of the wall at `at`, NAN = no wall there.
+func top_at(at: Vector3) -> float:
+	var hit := _world.ray(at + Vector3.UP * 2.0, at + Vector3.DOWN * 2.0, Site.LAYER_WORLD)
+	return hit.position.y if hit and hit.collider.has_meta("work") else NAN
+
+
+## From `at` to the middle line of the piece, in the plane.
+func _apart(p: Piece, at: Vector3) -> float:
+	var q := p.pose().affine_inverse() * at
+	var least := INF
+	for l: Array in kind_of(p).legs:
+		var near_line := Geometry2D.get_closest_point_to_segment(Vector2(q.x, q.z), Vector2(l[0], l[1]), Vector2(l[2], l[3]))
+		least = minf(least, near_line.distance_to(Vector2(q.x, q.z)))
+	return least
+
+
+func _on_tile(_key: String, rect: Rect2) -> void:
+	for p: Piece in pieces.values():
+		if rect.grow(2.0).has_point(Vector2(p.place.x, p.place.z)):
+			p.ground.clear()
+			_queue[p.id] = true
+
+
+func stats() -> Dictionary:
+	var levels := [0, 0, 0, 0]
+	for id in pieces:
+		levels[pieces[id].level] += 1
+	var draws := 0
+	for cell: WorksHeap in cells.values():
+		draws += cell.drawn
+	return {"meshes": draws, "pieces": pieces.size(), "waiting": _queue.size(), "cells": cells.size(), "levels": levels, "longest": _longest, "loaded": _sacks != null}
