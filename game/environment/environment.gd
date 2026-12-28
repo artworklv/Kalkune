@@ -178,6 +178,8 @@ func warm_up() -> void:
 		else:
 			probe = MeshInstance3D.new()
 			probe.mesh = mesh
+			for i in mesh.get_surface_count():      # without them the engine draws its grey material, and nobody prepares the right one
+				probe.set_surface_override_material(i, node.get_surface_override_material(i))
 		probe.material_override = node.material_override
 		probe.extra_cull_margin = 16384.0
 		probe.layers = node.layers
