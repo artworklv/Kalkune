@@ -42,7 +42,9 @@ try {
   await page.quit();
   const has = new Set((await unpack(new Blob([file]).stream())).map(([v, f, ...writes]) => JSON.stringify([fit(v, SMALL), fit(f, SMALL), ...writes]))), other = await look(MAC);
   const asked = await other.eval('kalkune.programs.used.map((p) => JSON.stringify(p))'), missing = asked.filter((p) => !has.has(p));
-  if (missing.length) throw new Error(`the first picture of a card with other limits asks for ${missing.length} programs that are not in the file: ${JSON.stringify(await other.eval('kalkune.programs.file().names'))} ${missing[0].slice(0, 600)}`);
+  // the names of its own uniforms and what it is for
+  const titleOf = (p) => { const [v, f] = JSON.parse(p); return `[${[...new Set([...`${v}${f}`.matchAll(/^uniform[^;\n]* m_(\w+)/gm)].map((m) => m[1]))].join(' ')}] ${f.split('\n', 40).filter((l) => /^#define [A-Z_0-9]+ *$/.test(l)).map((l) => l.slice(8)).join(' ')}`; };
+  if (missing.length) throw new Error(`the first picture of a card with other limits asks for ${missing.length} programs that are not in the file: ${missing.map(titleOf).join('; ')}`);
   console.log(`a card with other limits: ${asked.length} programs, all are in the file`);
   console.log(`programs.bin: ${n} programs, ${texts} texts without slow mathematics, ${(file.length / 1024).toFixed(0)} KB`);
 } finally {
