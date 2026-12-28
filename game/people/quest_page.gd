@@ -1,9 +1,11 @@
 class_name QuestPage
 extends CanvasLayer
 ## What the screen shows of the missions: two cards at the left, the marks in the view, a line of a survivor or of the radio, the
-## newspaper (quests.js). The texts of the server are plain data: labels, no markup.
+## war report (quests.js). The texts of the server are plain data: labels, no markup.
 
-const NEWS := 16.0               ## s
+const REPORT := 12.0             ## s
+const FRAME := 0.25              ## s: a longer frame was a stop of the page, and nobody read then
+const SLIDE := 80.0              ## px: so far the paper comes from the right
 const SAY := 6.5
 const SMALL := 20
 
@@ -18,9 +20,9 @@ var _clock_of: Dictionary[int, Label] = {}
 var _far_of: Dictionary[int, Label] = {}
 var _say := PeopleUi.row(10)
 var _say_for := 0.0
-var _news: PanelContainer
-var _news_for := 0.0
-var _pins: Array[Array] = []           ## [place, colour, distance] of this frame
+var _report: PanelContainer
+var _report_for := 0.0
+var _pins: Array[Array] = []           ## [place, colour, distance, over it] of this frame
 
 
 func _init(game: World) -> void:
@@ -174,7 +176,7 @@ func tick(q: Quests.Quest) -> void:
 		time.add_theme_color_override("font_color", PeopleUi.RED if q.left < 15.0 else PeopleUi.TEXT)
 
 
-# ---------------------------------------------------------------- lines and news
+# ---------------------------------------------------------------- lines and the war report
 
 func show_line(who: String, text: String, radio: bool) -> void:
 	PeopleUi.empty(_say)
@@ -191,9 +193,9 @@ func show_line(who: String, text: String, radio: bool) -> void:
 	_say_for = SAY + text.length() / 30.0
 
 
-func show_news(title: String, items: Array) -> void:
-	if _news:
-		_news.queue_free()
+func show_report(title: String, items: Array) -> void:
+	if _report:
+		_report.queue_free()
 	var box := PeopleUi.column()
 	var head := PeopleUi.bold(PeopleUi.lines(title, 32, 382.0, PeopleUi.INK))
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -204,23 +206,23 @@ func show_news(title: String, items: Array) -> void:
 	box.add_child(rule)
 	for item: Variant in items:
 		box.add_child(PeopleUi.lines("•  " + str(item), 21, 382.0, PeopleUi.INK))
-	_news = PeopleUi.panel(PeopleUi.plate(PeopleUi.PAPER, Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(24, 18, 24, 18)), box)
-	_news.rotation = deg_to_rad(-1.2)
-	_news.modulate.a = 0.0
-	_news.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_dock(_news, Vector2.ONE, Vector2(-490, -330), Vector2(-60, -330))
-	_news_for = NEWS
+	_report = PeopleUi.panel(PeopleUi.plate(PeopleUi.PAPER, Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(24, 18, 24, 18)), box)
+	_report.rotation = deg_to_rad(-1.2)
+	_report.modulate.a = 0.0
+	_report.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_dock(_report, Vector2.ONE, Vector2(-490, -330), Vector2(-60, -330))
+	_report_for = REPORT
 
 
 # ---------------------------------------------------------------- the marks
 
-## The marks of this frame: [place in the world, colour].
+## The marks of this frame: [place in the world, colour], and `true` = the mark and its text stay over the place: they do not hide it.
 func show_marks(list: Array[Array]) -> void:
 	_pins.clear()
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		for m in list:
-			_pins.append([m[0], m[1], roundi((m[0] as Vector3).distance_to(camera.global_position))])
+			_pins.append([m[0], m[1], roundi((m[0] as Vector3).distance_to(camera.global_position)), m.size() > 2 and m[2]])
 	_marks.queue_redraw()
 
 
@@ -243,34 +245,44 @@ func _draw_marks() -> void:
 	var px := Stage.page_px(_marks)
 	for m in _pins:
 		var at := pin(camera, m[0], _marks.size)
+		var over: bool = m[3] and not at[1]
+		if over:
+			at[0].y -= 14.0 * px
 		_marks.draw_set_transform(at[0], PI / 4.0, Vector2(px, px))
 		_marks.draw_rect(Rect2(-9, -9, 18, 18), PeopleUi.INK)
 		_marks.draw_rect(Rect2(-7, -7, 14, 14), PeopleUi.CREAM if at[1] else m[1])
 		_marks.draw_set_transform(at[0], 0.0, Vector2(px, px))
 		var text := I18n.text("dist", {"n": m[2]})
-		_marks.draw_string_outline(font, Vector2(-60, 30), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, 5, Color(0, 0, 0, 0.8))
-		_marks.draw_string(font, Vector2(-60, 30), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PeopleUi.TEXT)
+		var line := Vector2(-60, -18 if over else 30)
+		_marks.draw_string_outline(font, line, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, 5, Color(0, 0, 0, 0.8))
+		_marks.draw_string(font, line, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PeopleUi.TEXT)
 	_marks.draw_set_transform(Vector2.ZERO)
 
 
 # ---------------------------------------------------------------- the frame
 
-func step(delta: float, shows: bool) -> void:
+## `reads` = nothing lies over the picture: no map, no page of another module.
+func step(delta: float, shows: bool, reads := true) -> void:
 	_view.visible = shows
 	_say_for -= delta
-	_news_for -= delta
 	_say.modulate.a = move_toward(_say.modulate.a, 1.0 if _say_for > 0.0 else 0.0, delta / 0.4)
-	if _news:
-		_news.modulate.a = move_toward(_news.modulate.a, 1.0 if _news_for > 0.0 else 0.0, delta / 0.6)
-		if _news_for < -1.0:
-			_news.queue_free()
-			_news = null
+	if _report and shows and reads:            # under a menu or the map and in a hidden tab its time stands still
+		_report_for -= minf(delta, FRAME)
+		_report.modulate.a = move_toward(_report.modulate.a, 1.0 if _report_for > 0.0 else 0.0, delta / 0.6)
+		var by := SLIDE * (1.0 - smoothstep(0.0, 1.0, _report.modulate.a))
+		_report.offset_left = -490.0 + by
+		_report.offset_right = -60.0 + by
+		if _report_for < -1.0:
+			_report.queue_free()
+			_report = null
 
 
 func clear() -> void:
 	for id: int in _card_of.keys():
 		drop_card(id)
 	_say_for = 0.0
-	_news_for = 0.0
+	if _report:
+		_report.queue_free()
+		_report = null
 	_pins.clear()
 	_marks.queue_redraw()
