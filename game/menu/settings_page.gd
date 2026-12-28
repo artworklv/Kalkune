@@ -59,6 +59,7 @@ func _init() -> void:
 	_check(_pages.mouse, "set.invertY", "invertY")
 	_slider(_pages.screen, "set.hud", "hud", 80, 160, 10)
 	_check(_pages.screen, "set.minimap", "minimap")
+	_check(_pages.screen, "set.hints", "hints")
 	_check(_pages.screen, "set.perf", "perf")
 	for l: Array in I18n.LANGS:
 		var b := WordButton.make(l[1], 54, Glyphs.CREAM).as_line()

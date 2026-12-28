@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- A new player learns the goal in a real fight: the title "Hold Kalkūni" and six short lines that help only who needs them. The war report replaces the newspaper, and its 12 s wait for a hidden tab. The first call for help always has a card. The option "Hints" switches the lines off. [Details](changelog/2026-12-28-first-steps.md)
 - For the developers: a simulation of the planned war for the 29 sectors. It compares sets of rules for 1 to 20 players and has a proposal for a campaign that a small group can finish. Nothing changes in the game. [Details](changelog/2026-12-28-war-sim.md)
 - A pothole shakes a car and does not turn it any more: at 60 to 100 km/h on Kalkūnes iela no car of 54 test runs leaves the road, before 17 did. A slow car stops at a step of 0.24 m. [Details](changelog/2026-12-28-potholes.md)
 - The screen is free for the fight: at most two cards of missions and three marks, and a wounded survivor always comes first. The talks, the votes, the chores of the yard and the key J are gone. Who is within 60 m of a goal takes part by himself. [Details](changelog/2026-12-28-clean-page.md)

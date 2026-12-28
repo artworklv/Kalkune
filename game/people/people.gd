@@ -9,6 +9,7 @@ var shops := Shops.new()
 var page: QuestPage
 var shop_page: ShopPage
 var things: QuestThings
+var first_steps := FirstSteps.new()
 var purse := {"money": 0, "own": 0, "gren": [0, 0, 0]}      ## the last `purse` of the server
 
 var _world: World
@@ -28,9 +29,10 @@ func setup(world: World) -> void:
 	page = QuestPage.new(world)
 	shop_page = ShopPage.new(world)
 	things = QuestThings.new(world)
-	for n: Node in [shops, page, shop_page, things]:
+	for n: Node in [shops, page, shop_page, things, first_steps]:
 		add_child(n)
 	shops.setup(world)
+	first_steps.setup(world, quests, shops)      # before `_pick` below: the first call for help takes its card
 	quests.car_at = _car_at
 	quests.came.connect(func(_q: Quests.Quest) -> void: _sound("light_click"))
 	quests.went_on.connect(func(_q: Quests.Quest) -> void:
@@ -282,6 +284,7 @@ func _put_crate(ev: Dictionary) -> void:
 
 func _on_event(ev: Dictionary) -> void:
 	quests.step(_real.step())      # the time before this event does not count for what it brings
+	first_steps.take(ev)
 	match ev.t:
 		"welcome":
 			clear()
@@ -304,7 +307,7 @@ func _on_event(ev: Dictionary) -> void:
 				_sound("cloth" if not radio else "call_radio" if audio and audio.has("call_radio") else "light_click")
 		"news":
 			if ev.get("items"):
-				page.show_news(str(ev.title), ev.items)
+				page.show_report(str(ev.title), ev.items)
 		"crate":
 			_put_crate(ev)
 		"crateoff":
@@ -332,6 +335,7 @@ func clear() -> void:
 	quests.clear()
 	things.clear()
 	page.clear()
+	first_steps.clear()
 
 
 # ---------------------------------------------------------------- the frame
@@ -351,9 +355,15 @@ func _process(delta: float) -> void:
 	_pick_in -= delta
 	if _pick_in <= 0.0:
 		_pick()
-	page.show_marks(_marks())
 	var menu := _world.module(&"menu")
-	page.step(delta, not shop_open() and (menu == null or menu.open_page == ""))
+	var shows: bool = not shop_open() and (menu == null or menu.open_page == "")
+	if not _lives():
+		first_steps.rest()
+	elif shows and _world.player.active:
+		first_steps.step(delta)
+	page.show_marks(_marks())
+	var map := _world.module(&"map")
+	page.step(delta, shows, _world.player.active and not (map and map.open))
 
 
 ## The use key held at a hidden thing, a switch or a wounded survivor.
@@ -372,7 +382,8 @@ func _step_hold(delta: float) -> void:
 		_do(u)
 
 
-## The marks in the view: first the wounded survivors, the nearest first, because they die in less than a minute; then the missions.
+## The marks in the view: first the wounded survivors, the nearest first, because they die in less than a minute; then the first
+## call for help of a new player, the marks of the first steps, the missions.
 func _marks() -> Array[Array]:
 	var out: Array[Array] = []
 	if not _lives():
@@ -383,8 +394,11 @@ func _marks() -> Array[Array]:
 		for at: Vector3 in folk.wounded():
 			out.append([at + Vector3(0, 0.9, 0), Color("d8492e")])
 		out.sort_custom(func(a: Array, b: Array) -> bool: return feet.distance_squared_to(a[0]) < feet.distance_squared_to(b[0]))
+	var goals: Array[Array] = []
 	for q in _shown:
 		var at := quests.mark(q, feet)
 		if at.is_finite():
-			out.append([at, PeopleUi.BRASS])
+			(out if q.id == quests.first else goals).append([at, PeopleUi.BRASS])
+	out.append_array(first_steps.marks())
+	out.append_array(goals)
 	return out.slice(0, Quests.MARKS)
