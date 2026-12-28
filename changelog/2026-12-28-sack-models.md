@@ -1,6 +1,6 @@
 # The models of the sandbag walls
 
-Date: 2026-12-28. Pull request: not open yet. Issue: [#123](https://github.com/edgarMeinart/Kalkune/issues/123), part of [#94](https://github.com/edgarMeinart/Kalkune/issues/94).
+Date: 2026-12-28. Pull request: [#179](https://github.com/edgarMeinart/Kalkune/pull/179). Issue: [#123](https://github.com/edgarMeinart/Kalkune/issues/123), part of [#94](https://github.com/edgarMeinart/Kalkune/issues/94).
 
 ## What changes
 
