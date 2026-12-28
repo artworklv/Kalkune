@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // The effects on the screens of the players: other windows, real pixels (a Retina display has 2 in each point), a change while playing, and
 // a card with 16 textures for a program (card.mjs). In each cloud it looks for straight cuts (cuts.mjs).
-//   effects.mjs --profile <dir of agent_queue.py> [--out build/effects] [--root <web build>] [--card mac | own] [--screens 0,3] [--looks] [--binary <browser>] [--port <of the page>]
-// Without --looks: the clouds only. With it: also a picture of each other effect, the map and the menu, at the first of the screens. LOOK at them.
+//   effects.mjs --profile <dir of agent_queue.py> [--out build/effects] [--root <web build>] [--card mac | own] [--screens 0,3] [--looks] [--flashes] [--binary <browser>] [--port <of the page>]
+// With --flashes: only the flashes of the guns, in fog. Without --looks: the clouds and the flashes. With it: also a picture of each other effect, the map and the menu, at the first of the screens. LOOK at them.
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ import { refused } from './picture.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string', default: join(ROOT, 'build/effects') }, root: { type: 'string', default: join(ROOT, 'build/web') }, card: { type: 'string', default: 'mac' },
-  screens: { type: 'string' }, looks: { type: 'boolean' }, binary: { type: 'string' }, port: { type: 'string', default: '0' } } });
+  screens: { type: 'string' }, looks: { type: 'boolean' }, flashes: { type: 'boolean' }, binary: { type: 'string' }, port: { type: 'string', default: '0' } } });
 // points of the page, real pixels in one of them
 const SCREENS = [[[1208, 896], 2], [[1280, 720], 1], [[2048, 1152], 1.25], [[1400, 900], 1.5], [[2560, 1440], 1], [[1400, 900], 2], [[700, 1000], 2], [[500, 400], 1]];
 const screens = o.screens ? o.screens.split(',').map((i) => SCREENS[+i]) : SCREENS;
@@ -52,6 +52,33 @@ async function clouds(title, list) {
     const fault = found.length ? 'CUT' : most < 0.05 ? 'NO CLOUD' : '';
     if (fault) bad++;
     console.log(`${title} ${name}: ${(most * 100).toFixed(0)} % covered ${fault} ${found.slice(0, 6).join('; ')}`);
+  }
+}
+/** A flash is small: when the fog of the engine works on it, its whole square shows (#187). The game stands still, so that only the flash differs between the two pictures. */
+async function flashes() {
+  await sky(13, 'fog');
+  await place('24,-0.93,-9', Math.PI, 0.05);
+  await run('module("weapons").set("always_active", true)');
+  await Bun.sleep(4000);
+  const shots = [['pistol', 0], ['rifle', 1], ['sniper', 2]].map(([name, gun]) => [name, 'module("weapons").hands._flash', async () => {
+    await run(`module("weapons").select(${gun})`); await Bun.sleep(2500);
+    await run('module("weapons").trigger(true)'); await Bun.sleep(300); await run('module("weapons").trigger(false)');
+  }, 'module("weapons").trigger(true)']);
+  shots.push(['another player', 'module("fx").flashes', null, fx(`muzzle(${at(1.5)} + Vector3(0, 0.4, 0), player.camera.global_basis.x, 0)`)]);
+  for (const [name, node, before, shoot] of shots) {
+    await before?.();
+    await Bun.sleep(1200);
+    await run('Engine.set_time_scale(0.0)');
+    await run(shoot); await Bun.sleep(200); await run('module("weapons").trigger(false)');
+    await run(`${node}.set_process(false)`);
+    const file = join(o.out, `flash-${name.replace(' ', '-')}`), now = await pixels(await page.shot(`${file}-1.png`));
+    await run(`${node}.set_visible(false)`); await Bun.sleep(150);
+    const without = await pixels(await page.shot(`${file}-0.png`)), size = covered(without, now);
+    await run(`${node}.set_process(true)`);
+    await run('Engine.set_time_scale(1.0)');
+    const fault = !size ? 'NO FLASH' : size > 0.025 ? 'SQUARE' : '';
+    if (fault) bad++;
+    console.log(`flash of ${name}: ${(size * 100).toFixed(2)} % covered ${fault}`);
   }
 }
 const options = (list) => run(`module("environment").set_graphics(${JSON.stringify(list)})`);
@@ -108,11 +135,13 @@ try {
   await sky(14.5, 'cloudy');
   await place('24,-0.93,-9', Math.PI, -0.3);
   await Bun.sleep(5000);
-  for (const [i, [size, ratio]] of screens.entries()) {
+  for (const [i, [size, ratio]] of o.flashes ? [] : screens.entries()) {
     if (i) { await page.resize(size, ratio); await Bun.sleep(1500); }
     const title = `${size.join('x')}@${ratio}`;
     await clouds(title, i ? { c4: CLOUDS.c4, inside: CLOUDS.inside } : CLOUDS);
   }
+  await page.resize([1280, 720], 1);
+  await flashes();
   if (o.looks) {
     await page.resize(...screens[0]);
     await looks();

@@ -223,18 +223,26 @@ static func goods(cls: String) -> Array[String]:
 	return out
 
 
-static func gear() -> Array[String]:
+## `purse` without a number of hand flares: this server does not sell them.
+static func gear(purse := {}) -> Array[String]:
 	var out: Array[String] = []
 	for g: Dictionary in Guns.data.gear:
-		out.append(g.id)
+		if g.id != "flare" or int(purse.get("flares", -1)) >= 0:
+			out.append(g.id)
 	return out
+
+
+## How many grenades or flares of the kind `id` are in the purse, -1 = it is not counted.
+static func count(id: String, purse: Dictionary) -> int:
+	var n := NADES.find(id)
+	return int(purse.gren[n]) if n >= 0 else int(purse.get("flares", 0)) if id == "flare" else -1
 
 
 ## What stops a player with this purse from buying `id`: "", "full" or "money". `purse` = {money, own, gren}, `armor` 0..100.
 static func stop(id: String, purse: Dictionary, armor: float) -> String:
 	var it := item(id)
-	var n := NADES.find(id)
-	var full: bool = int(purse.own) >> it.w & 1 == 1 if it.w >= 0 else int(purse.gren[n]) >= it.max if n >= 0 else armor >= 100.0
+	var n := count(id, purse)
+	var full: bool = int(purse.own) >> it.w & 1 == 1 if it.w >= 0 else n >= it.max if n >= 0 else armor >= 100.0
 	return "full" if full else "money" if int(purse.money) < it.price else ""
 
 

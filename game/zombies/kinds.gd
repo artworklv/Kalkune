@@ -4,20 +4,22 @@ extends RefCounted
 ## the number `k` of the server.
 
 ## speed: m/s; reach: m from the body to the chest of the victim; cd: s between two attacks; attacks: the clips; r, h: the
-## capsule of the walk; voice, cry, hurt, die: sounds; scream, spit: s between two.
+## capsule of the walk; kg: what a vehicle feels; voice, cry, hurt, die: sounds; scream, spit: s between two.
 const KINDS: Array[Dictionary] = [
-	{"id": "walker", "speed": 1.3, "reach": 1.5, "cd": 1.6, "attacks": ["AttackR", "AttackL", "AttackBoth", "Bite"], "walk": ["Walk1", "Walk3", "Walk2"], "r": 0.3, "h": 1.7, "voice": "z_idle", "cry": "z_attack"},
-	{"id": "runner", "speed": 5.0, "reach": 1.5, "cd": 1.0, "attacks": ["AttackR", "AttackL"], "walk": ["Run1", "Run2"], "run": true, "r": 0.27, "h": 1.7, "voice": "z_thin", "cry": "z_run"},
-	{"id": "fat", "speed": 1.0, "reach": 1.7, "cd": 2.2, "attacks": ["AttackBoth", "AttackR"], "walk": ["BellyWalk"], "r": 0.42, "h": 1.75, "voice": "z_fat", "cry": "z_attack", "rate": 0.8},
-	{"id": "crawler", "speed": 1.0, "reach": 1.3, "cd": 1.4, "attacks": ["CrawlAttack"], "walk": ["Crawl"], "low": true, "r": 0.3, "h": 0.7, "voice": "z_crawl", "cry": "z_bite"},
-	{"id": "maimed", "speed": 1.9, "reach": 1.5, "cd": 1.5, "attacks": ["AttackR", "Bite"], "walk": ["Walk2"], "r": 0.3, "h": 1.7, "voice": "z_idle", "cry": "z_attack"},
-	{"id": "lurker", "speed": 5.4, "reach": 1.6, "cd": 1.6, "attacks": ["AttackBoth", "AttackR"], "walk": ["Run2"], "run": true, "r": 0.27, "h": 1.7, "voice": "z_thin", "cry": "z_leap", "leap": true},
-	{"id": "screamer", "speed": 2.6, "reach": 1.5, "cd": 1.6, "attacks": ["AttackR", "Bite"], "walk": ["Walk3"], "r": 0.28, "h": 1.6, "voice": "z_idle_f", "cry": "z_attack_f", "scream": 15.0},
-	{"id": "brute", "boss": true, "speed": 2.2, "charge": 8.0, "reach": 2.6, "cd": 2.6, "attacks": ["Slam", "AttackR"], "walk": ["BruteWalk"], "r": 0.5, "h": 2.3, "voice": "boss_brute_hurt", "cry": "boss_brute_roar", "hurt": "boss_brute_hurt", "die": "boss_brute_death"},
-	{"id": "siren", "boss": true, "speed": 3.2, "rage": 6.5, "reach": 2.0, "cd": 1.4, "attacks": ["AttackBoth", "AttackR", "AttackL"], "walk": ["Walk3"], "r": 0.32, "h": 2.0, "voice": "", "cry": "z_attack_f", "scream": 16.0, "hurt": "boss_siren_hurt", "die": "boss_siren_death"},
-	{"id": "glutton", "boss": true, "speed": 1.1, "reach": 2.4, "cd": 2.8, "attacks": ["AttackBoth", "AttackR"], "walk": ["BellyWalk"], "r": 0.55, "h": 2.1, "voice": "boss_glutton_idle", "cry": "boss_glutton_idle", "spit": 5.0, "hurt": "boss_glutton_hurt", "die": "boss_glutton_death"},
+	{"id": "walker", "kg": 75, "speed": 1.3, "reach": 1.5, "cd": 1.6, "attacks": ["AttackR", "AttackL", "AttackBoth", "Bite"], "walk": ["Walk1", "Walk3", "Walk2"], "r": 0.3, "h": 1.7, "voice": "z_idle", "cry": "z_attack"},
+	{"id": "runner", "kg": 62, "speed": 5.0, "reach": 1.5, "cd": 1.0, "attacks": ["AttackR", "AttackL"], "walk": ["Run1", "Run2"], "run": true, "r": 0.27, "h": 1.7, "voice": "z_thin", "cry": "z_run"},
+	{"id": "fat", "kg": 165, "speed": 1.0, "reach": 1.7, "cd": 2.2, "attacks": ["AttackBoth", "AttackR"], "walk": ["BellyWalk"], "r": 0.42, "h": 1.75, "voice": "z_fat", "cry": "z_attack", "rate": 0.8},
+	{"id": "crawler", "kg": 55, "speed": 1.0, "reach": 1.3, "cd": 1.4, "attacks": ["CrawlAttack"], "walk": ["Crawl"], "low": true, "r": 0.3, "h": 0.7, "voice": "z_crawl", "cry": "z_bite"},
+	{"id": "maimed", "kg": 65, "speed": 1.9, "reach": 1.5, "cd": 1.5, "attacks": ["AttackR", "Bite"], "walk": ["Walk2"], "r": 0.3, "h": 1.7, "voice": "z_idle", "cry": "z_attack"},
+	{"id": "lurker", "kg": 65, "speed": 5.4, "reach": 1.6, "cd": 1.6, "attacks": ["AttackBoth", "AttackR"], "walk": ["Run2"], "run": true, "r": 0.27, "h": 1.7, "voice": "z_thin", "cry": "z_leap", "leap": true},
+	{"id": "screamer", "kg": 58, "speed": 2.6, "reach": 1.5, "cd": 1.6, "attacks": ["AttackR", "Bite"], "walk": ["Walk3"], "r": 0.28, "h": 1.6, "voice": "z_idle_f", "cry": "z_attack_f", "scream": 15.0},
+	{"id": "brute", "kg": 420, "boss": true, "speed": 2.2, "charge": 8.0, "reach": 2.6, "cd": 2.6, "attacks": ["Slam", "AttackR"], "walk": ["BruteWalk"], "r": 0.5, "h": 2.3, "voice": "boss_brute_hurt", "cry": "boss_brute_roar", "hurt": "boss_brute_hurt", "die": "boss_brute_death"},
+	{"id": "siren", "kg": 150, "boss": true, "speed": 3.2, "rage": 6.5, "reach": 2.0, "cd": 1.4, "attacks": ["AttackBoth", "AttackR", "AttackL"], "walk": ["Walk3"], "r": 0.32, "h": 2.0, "voice": "", "cry": "z_attack_f", "scream": 16.0, "hurt": "boss_siren_hurt", "die": "boss_siren_death"},
+	{"id": "glutton", "kg": 560, "boss": true, "speed": 1.1, "reach": 2.4, "cd": 2.8, "attacks": ["AttackBoth", "AttackR"], "walk": ["BellyWalk"], "r": 0.55, "h": 2.1, "voice": "boss_glutton_idle", "cry": "boss_glutton_idle", "spit": 5.0, "hurt": "boss_glutton_hurt", "die": "boss_glutton_death"},
 ]
 const FAT := 2
+const HEAVY_FAT := 1.6            ## what a vehicle loses more at a fat one, at a boss
+const HEAVY_BOSS := 2.5
 const SCREAMER := 6
 const BRUTE := 7
 const SIREN := 8
@@ -27,6 +29,8 @@ const KILL_ACID := 240
 
 enum How { FIELD, DIG, DEAD, HIDE, STAND }
 enum Mode { IDLE, WALK, RUN, CRAWL, BASH, HIDDEN, DEAD, RISE, AIR, CHARGE, EAT, STAGGER }
+## What a resident of held land does (`Act` of src/game/roam.rs on the server). NONE = it is no resident.
+enum Act { NONE = -1, WANDER, SLEEP, FEED, LISTEN, LOOK, HUNT, SEARCH, HOME }
 enum Attack { RIGHT, LEFT, BOTH, BITE, SLAM, SPIT, SCREAM, LEAP, ROAR }
 const ATTACKS := {"AttackR": Attack.RIGHT, "AttackL": Attack.LEFT, "AttackBoth": Attack.BOTH, "Bite": Attack.BITE, "CrawlAttack": Attack.BITE, "Slam": Attack.SLAM,
 	"Spit": Attack.SPIT, "Scream": Attack.SCREAM, "Leap": Attack.LEAP, "Roar": Attack.ROAR}

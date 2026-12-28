@@ -393,9 +393,10 @@ func gun(g: Dictionary) -> void:
 	_gun.add_child(box)
 
 
-## The grenades: `counts` of the 3 kinds, `kind` = the one that the key throws; [] = none in the hand.
-func nades(counts: Array, kind := 0) -> void:
-	if not _fresh(&"nades", [counts, kind, Binds.action_label(&"grenade")]):
+## The grenades: `counts` of the 3 kinds, `kind` = the one that the key throws; [] = none in the hand. `flares` = the hand flares,
+## -1 = the server has none; `lit` = one burns in the hand.
+func nades(counts: Array, kind := 0, flares := -1, lit := false) -> void:
+	if not _fresh(&"nades", [counts, kind, flares, lit, Binds.action_label(&"grenade"), Binds.action_label(&"flare")]):
 		return
 	_nades.visible = not counts.is_empty()
 	var row: Array = [Glyphs.keycap(Binds.action_label(&"grenade"), 20, Glyphs.CREAM, true)]
@@ -404,6 +405,8 @@ func nades(counts: Array, kind := 0) -> void:
 			row.append_array([Glyphs.icon("gr%d" % i, 50, "" if counts[i] else "dim", true), str(int(counts[i]))])
 		elif counts[i]:
 			row.append(Glyphs.icon("gr%d" % i, 34, "dim", true))
+	if flares >= 0:
+		row.append_array([Glyphs.keycap(Binds.action_label(&"flare"), 20, Glyphs.CREAM, true), Glyphs.icon("flare", 40, "bad" if lit else "" if flares else "dim", true), str(flares)])
 	Glyphs.fill(_nades, row, 34, 34, 34, true, 800)
 
 
@@ -905,7 +908,7 @@ func _read_weapons() -> void:
 		return
 	gun(weapons.gun_state())
 	var g: Dictionary = weapons.nades_state()
-	nades(g.get("counts", []), g.get("k", 0))
+	nades(g.get("counts", []), g.get("k", 0), g.get("flares", -1), g.get("lit", false))
 	breath(weapons.breath_state())
 	var s: Dictionary = weapons.slots_state()
 	if s and _fresh(&"slots", s.time):

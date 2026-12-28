@@ -30,6 +30,7 @@ const SINKS := 4.0
 const FALLS := 0.7                 ## s: a hole falls in
 const LOST := 5.0                  ## s after its time a sign that did not break is still: the link is silent
 const CALM := 900.0                ## s: an old hole has no dust
+const BOSS := 1.0                  ## m: a larger hole is that of a boss; in an assault it has a sign first
 const TELL := 60.0                 ## m
 const THINGS := Site.LAYER_WORLD | 16 | 128      ## the ground and the houses, vehicles, things of the streets
 
@@ -55,6 +56,7 @@ class Burrow:
 	var cut := false               ## `destruction` makes its hole …
 	var opened := false            ## … and the ground is open
 	var hit := -1.0                ## s since a blast in it, −1 = none
+	var quiet := false             ## a boss of a counter attack made it: BossEntrance has the sounds and the earth
 
 var all: Dictionary[int, Burrow] = {}
 var material := ShaderMaterial.new()
@@ -217,6 +219,7 @@ func take(list: Array, first := false) -> void:
 			b.radius = e.r
 			b.kind = int(e.g)
 			b.place = Transform3D(Basis.IDENTITY, b.at)
+			b.quiet = e.st == "open" and b.radius > BOSS
 			all[b.id] = b
 		b.opens = e.at
 		if b.st == e.st:
@@ -230,10 +233,10 @@ func take(list: Array, first := false) -> void:
 			b.open = 1.0
 			if first:
 				b.since = 60.0
-			else:
+			elif not b.quiet:
 				_effects.sound("dig_push", b.place.origin)
 				_crumbs(b, 8, 3.0)
-		elif b.st == "closed" and b.broke:
+		elif b.st == "closed" and b.broke and not b.quiet:
 			_burst(b, 0.7)
 		elif b.st == "healed":             # no effect: nobody is there
 			b.st = "closed"
@@ -419,7 +422,7 @@ func step(delta: float, now: float) -> void:
 		if b.broke:
 			var was := b.since
 			b.since = maxf(now - b.opens, 0.0) if is_finite(now) else b.since + delta
-			if b.st == "open" and was < b.crust and b.since >= b.crust and b.since < b.crust + 1.0:
+			if b.st == "open" and was < b.crust and b.since >= b.crust and b.since < b.crust + 1.0 and not b.quiet:
 				_burst(b, 1.0)
 		b.look_in -= delta
 		if d < SEEN and b.look_in <= 0.0 and (not b.stands or b.st == "sign" and not b.checked):

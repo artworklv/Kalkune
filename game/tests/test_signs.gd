@@ -133,4 +133,5 @@ func test_a_page_that_comes_late() -> bool:
 			t.check(gap >= 8.0 and gap <= 15.0, "%.1f s between two dips" % gap)
 	_signs.clear()
 	t.equal(_burrows._crack_long, 0.0, "a lost link: no crack stays")
+	_world.free()
 	return true

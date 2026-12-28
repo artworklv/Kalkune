@@ -16,6 +16,17 @@ const NEAR_CAR := 6.0                    ## m: a player this near can touch it
 const NEAR_BTR := 6.2
 const RUN_MIN := 4.2                     ## m/s
 const RUN_GAP := 1.0                     ## s between two runs over one player
+const WHEEL_NEAR := 0.55                 ## m: a body on the ground so near to a wheel goes under it
+const CROWD := 5                         ## hits in CROWD_S s stop a car that is slower than CROWD_STOPS m/s, for CHOKE_S s
+const CROWD_S := 0.9
+const CROWD_STOPS := 9.0
+const CHOKE_S := 0.65
+const THUDS := 4                         ## sounds of hits in THUDS_S s
+const THUDS_S := 0.2
+const STAINS := 6                        ## on one vehicle, below STAIN_TOP m
+const STAIN_TOP := 0.95
+const RUN_SLACK := 2.9                   ## m/s: a zombie that runs into a vehicle counts so much more, as on the server
+const BRACE := 20.0                      ## N for each kg of a zombie that stands against a slow vehicle
 const WAKE_GAP := 2.0
 ## Moskvich, BTR: half width, half length, the lowest and the highest y of what it knocks down (things.js).
 const THINGS: Array[Vector4] = [Vector4(0.84, 2.14, 0.1, 1.45), Vector4(1.5, 3.9, 0.35, 2.0)]
@@ -44,8 +55,12 @@ var _blasts: Array[Dictionary] = []
 var _send_in := 0.0
 var _clock := 0.0
 var _deck := {}                          ## the vehicle on which the own player stands: {v, at}
+var _thuds: Array[float] = []
 var _body_shape := CapsuleShape3D.new()
 var _lying := CapsuleShape3D.new()
+var _standing := CapsuleShape3D.new()    ## before a vehicle
+var _crouched := CapsuleShape3D.new()
+var _stands := PhysicsShapeQueryParameters3D.new()
 
 
 func setup(game: World) -> void:
@@ -56,6 +71,11 @@ func setup(game: World) -> void:
 	_body_shape.height = 1.66
 	_lying.radius = 0.3
 	_lying.height = 0.88
+	_standing.radius = 0.3
+	_standing.height = 1.75
+	_crouched.radius = 0.3
+	_crouched.height = 0.88
+	_stands.collision_mask = Chassis.LAYER_SHELL
 	var file := await Files.fetch("models/car.glb", Files.FLAT)
 	var spots: Dictionary = await Files.json("models/cars.json")
 	models.btr = VehicleKind.btr(await Files.json("models/btr_meta.json"))
@@ -438,7 +458,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			v.body.follow(v.transform)
 		_meet_things(v, dt)
-	_run_over()
+	_run_over(dt)
 	_ride_deck()
 
 
@@ -455,34 +475,29 @@ func _meet_things(v: Vehicle, dt: float) -> void:
 	var things: Object = territory.get("things") if territory else null
 	if things and things.has_method("drive"):
 		var k := v.kind
-		var out: Vector3 = things.drive(v.body.global_transform, v.body.linear_velocity, k.mass, THINGS[k.id], dt)
+		var out: Vector3 = things.drive(v.body.global_transform, v.body.linear_velocity, k, THINGS[k.id], dt, v.body.pushes(), v.body.angular_velocity.y)
 		if out != v.body.linear_velocity:
 			v.body.linear_velocity = out      # a loss of more than `hit_dv` is a crash, as at a tree
 
 
-# the vehicles of this page against the players and against a vehicle at rest that nobody simulates
-func _run_over() -> void:
-	var bodies: Array = []
+# the vehicles of this page against the players, the zombies, and a vehicle at rest that nobody simulates
+func _run_over(dt: float) -> void:
+	var zombies := world.module(&"zombies")
 	for v in list:
-		if not v.is_mine() or v.velocity.length_squared() < 0.5:
+		v.body.corpses = PackedVector3Array()
+		if not v.is_mine() or (v.velocity.length_squared() < 0.5 and not v.body.pushes()):
 			continue
-		if bodies.is_empty():
-			bodies = _living()
-		for p: Dictionary in bodies:
-			if p.feet.distance_to(v.position) > (NEAR_BTR if v.kind.armour else NEAR_CAR):
-				continue
+		var reach := NEAR_BTR if v.kind.armour else NEAR_CAR
+		for p in _living(v.position, reach):
 			var hit := _touches(v, p)
-			if hit.is_empty():
-				continue
-			var speed: float = (v.velocity - p.velocity).dot(hit.normal)
-			if speed <= RUN_MIN or v.body.time - v.runs.get(p.key, -INF) < RUN_GAP:
-				continue
-			v.runs[p.key] = v.body.time
-			if p.has("zombie"):
-				_tell({"t": "zrun", "z": p.zombie, "c": v.c, "v": snappedf(speed, 0.01)})
-			else:
-				_tell({"t": "run", "id": p.id, "c": v.c, "v": snappedf(speed, 0.01)})
-			v.body.kick(Vector3(-hit.normal.x, 0, -hit.normal.z) * 40.0 * speed, hit.point)
+			if hit:
+				_run(v, p, hit)
+		if zombies and zombies.has_method("car_bodies"):
+			v.body.corpses = zombies.lying(v.position, reach)
+			for z: Dictionary in zombies.car_bodies(v.position, reach):
+				var hit := _touches(v, z)
+				if hit:
+					_crush(v, z, hit, zombies, dt)
 		for other in list:
 			if other == v or other.auth != 0 or offline or other.is_mine() or other.position.distance_squared_to(v.position) > (150.0 if v.kind.armour or other.kind.armour else 49.0):
 				continue
@@ -492,36 +507,99 @@ func _run_over() -> void:
 			_tell({"t": "cwake", "c": other.c})
 
 
-# the players outside the vehicles and the zombies: {key, id or zombie, feet, velocity, crouched}
-func _living() -> Array:
-	var out := []
+func _run(v: Vehicle, p: Dictionary, hit: Dictionary) -> void:
+	var speed: float = (v.velocity - p.velocity).dot(hit.normal)
+	if speed <= RUN_MIN or v.body.time - v.runs.get(p.id, -INF) < RUN_GAP:
+		return
+	v.runs[p.id] = v.body.time
+	_tell({"t": "run", "id": p.id, "c": v.c, "v": snappedf(speed, 0.01)})
+	v.body.kick(Vector3(-hit.normal.x, 0, -hit.normal.z) * 40.0 * speed, hit.point)
+
+
+## A zombie before a vehicle of this page. This page shows the hit at once; the server decides what it did. Against a slow car the zombie
+## braces itself, and five quick hits in a row stop a car: a crowd holds it.
+func _crush(v: Vehicle, z: Dictionary, hit: Dictionary, zombies: Node, dt: float) -> void:
+	var key := -1 - int(z.id)
+	if v.body.time - v.runs.get(key, -INF) < RUN_GAP:
+		return                                # it falls
+	var k := v.kind
+	var goes := v.body.linear_velocity
+	var out := Vector3(hit.normal.x, 0, hit.normal.z)
+	out = out.normalized() if out.length_squared() > 0.1 else Vector3(goes.x, 0, goes.z).normalized()
+	var into := goes.dot(out)
+	var speed := minf(into - z.velocity.dot(out), goes.length() + RUN_SLACK)
+	if into <= 0.0 or speed <= 0.0:
+		return
+	var frame := v.body.global_transform
+	var at := Vector3(hit.point.x, (frame * k.com).y, hit.point.z)
+	if speed <= VehicleKind.FALL_MIN:
+		if not k.armour:
+			v.body.yields(out * -minf(BRACE * z.kg * dt, into * k.mass), at)
+		return
+	if v.runs.size() > 64:
+		v.runs.clear()
+	v.runs[key] = v.body.time
+	var place: Vector3 = frame.affine_inverse() * (z.feet as Vector3)
+	var side := clampf(place.x / k.half.x, -1.0, 1.0)
+	var under: bool = z.crouched and k.wheels.any(func(w: Vector2) -> bool: return Vector2(place.x, place.z).distance_to(w) < WHEEL_NEAR)
+	var ahead: bool = absf(out.dot(frame.basis.z)) > 0.7
+	_tell({"t": "zrun", "z": z.id, "c": v.c, "v": snappedf(speed, 0.01), "s": snappedf(side, 0.01), "w": int(under)})
+	var loss := minf(into, k.body_loss(speed, z.heavy))
+	if speed > VehicleKind.RUN_MIN and ahead and not k.armour:
+		v.crowd = v.crowd.filter(func(t: float) -> bool: return v.body.time - t < CROWD_S)
+		v.crowd.append(v.body.time)
+		if v.crowd.size() >= CROWD and into - loss < CROWD_STOPS:
+			loss = into
+			v.crowd.clear()
+			v.body.choke = CHOKE_S
+	v.body.yields(out * -loss * k.mass, at)
+	v.body.goes_over(z.feet, out)
+	_show_hit(v, zombies, z.id, goes, VehicleKind.fall_of(speed, side, under), side, hit.point, out, k.crush(speed, z.heavy == ZombieKinds.HEAVY_BOSS, under))
+
+
+## What is seen and heard of a hit, on each page. `damage`: what this page expects before the server says it (0 = it waits for the server).
+func _show_hit(v: Vehicle, zombies: Node, id: int, way: Vector3, fall: VehicleKind.Fall, side: float, at: Vector3, out: Vector3, damage: float) -> void:
+	zombies.run_over(id, VehicleKind.launch(fall, way, side), at, damage, v.kind.armour)
+	_thuds = _thuds.filter(func(t: float) -> bool: return _clock - t < THUDS_S)
+	if _thuds.size() < THUDS:
+		_thuds.append(_clock)
+		var power := clampf(way.length() / 15.0, 0.25, 1.0)
+		sound("hit_flesh", at, power, 0.0, randf_range(0.94, 1.06))
+		sound("heavy_hit_metal", at, 0.6 * power, 0.0, randf_range(0.94, 1.06))
+		sound("body_fall", at, power, 0.3, randf_range(0.94, 1.06))
+	var fx := world.module(&"fx")
+	var here := v.transform.affine_inverse() * at
+	if fx and fx.get("marks") and v.stains < STAINS and here.y < STAIN_TOP:      # the windscreen stays clear
+		v.stains += 1
+		fx.marks.add(at, out, ZombieEffects.Mark.BLOOD_A if randf() < 0.5 else ZombieEffects.Mark.BLOOD_B, randf_range(0.12, 0.35), Vector3.ZERO, 1.0, v)
+	if seats.v == v:
+		seats.jolt(side, clampf(way.length() / 15.0, 0.2, 1.0) * (0.2 if v.kind.armour else 1.0))
+
+
+# the players outside the vehicles within `reach` of `at`: {id, feet, velocity, crouched}
+func _living(at: Vector3, reach: float) -> Array[Dictionary]:
 	var players := world.module(&"players")
+	var out: Array[Dictionary] = []
 	if players:
 		for p: Dictionary in players.living():
-			if p.seat.is_empty():
-				out.append({"key": p.id, "id": p.id, "feet": p.feet, "velocity": p.velocity, "crouched": p.crouched})
-	var zombies := world.module(&"zombies")
-	if zombies and zombies.has_method("car_bodies"):
-		for z: Dictionary in zombies.car_bodies():
-			out.append({"key": -1 - int(z.id), "zombie": z.id, "feet": z.feet, "velocity": z.velocity, "crouched": z.crouched})
+			if p.seat.is_empty() and p.feet.distance_to(at) <= reach:
+				out.append(p)
 	return out
 
 
 # the contact of a standing body with the hulls of `v`: {normal (out of the vehicle), point} or {}
 func _touches(v: Vehicle, p: Dictionary) -> Dictionary:
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.3
-	shape.height = 0.88 if p.crouched else 1.75
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = shape
-	q.transform.origin = p.feet + Vector3(0, shape.height / 2.0, 0)
-	q.collision_mask = Chassis.LAYER_SHELL
+	var there := (v.body.global_transform.affine_inverse() * (p.feet as Vector3) - Vector3(0, 0, v.kind.box_z)).abs()
+	if there.x > v.kind.half.x + 0.6 or there.z > v.kind.half.z + 0.6:
+		return {}
+	_stands.shape = _crouched if p.crouched else _standing
+	_stands.transform.origin = p.feet + Vector3(0, (_stands.shape as CapsuleShape3D).height / 2.0, 0)
 	var others: Array[RID] = []
 	for o in list:
 		if o != v:
 			others.append(o.body.shell_rid())
-	q.exclude = others
-	var hit := get_world_3d().direct_space_state.get_rest_info(q)
+	_stands.exclude = others
+	var hit := get_world_3d().direct_space_state.get_rest_info(_stands)
 	return {"normal": hit.normal, "point": hit.point} if hit else {}
 
 
@@ -761,7 +839,7 @@ func _on_event(ev: Dictionary) -> void:
 	if ev.t == "rebuild":
 		marks.clear()
 		return
-	if ev.t in ["cdmg", "crash", "cover", "cauth", "flood", "cfire", "cboom", "cspawn", "seat", "throw", "carms"] and not has_vehicle(int(ev.c)):
+	if ev.t in ["cdmg", "crash", "cover", "cauth", "flood", "cfire", "cboom", "cspawn", "seat", "throw", "carms", "impact"] and not has_vehicle(int(ev.c)):
 		return
 	match ev.t:
 		"seat":
@@ -770,6 +848,16 @@ func _on_event(ev: Dictionary) -> void:
 			seats.on_throw(ev)
 		"crash":
 			crash(int(ev.c), ev)
+		"impact":
+			var v := list[int(ev.c)]
+			var zombies := world.module(&"zombies")
+			var z: Zombie = zombies.all.get(int(ev.z)) if zombies else null
+			if z:
+				var way := v.velocity
+				var out := way.normalized() if way else Vector3.UP
+				var at := z.draw + Vector3(0, 0.8, 0)
+				at -= out * out.dot(at - v.transform * Vector3(0, 0.8, v.kind.box_z - v.kind.half.z))      # on the bumper
+				_show_hit(v, zombies, z.id, way, int(ev.k) as VehicleKind.Fall, float(ev.s), at, out, 0.0)
 		"cover":
 			list[int(ev.c)].over = clock() + float(ev.left) if float(ev.left) >= 0.0 else 0.0
 		"cauth":

@@ -12,6 +12,8 @@ const LOOK_KEY := "k16.look"
 const LOADING_KEY := "k16.loading"      ## stays when the tab stopped in the load: the next visit starts with light graphics
 const CODE_MIN := 4
 const RESTORE_NAME := "SuperEdgar"
+const PATIENCE := 2.0               ## s: a browser refuses the mouse for about 1.3 s after Esc
+const ASK := 0.25
 const LIGHT := {"ao": false, "shadows": false, "grass": false, "trees3d": false, "dof": false, "scale": 60}
 
 var world: World
@@ -36,10 +38,10 @@ var _ready_to_enter := false
 var _waits := false                 ## the world is ready, the mouse needs one more click
 var _choice := {}                   ## {spectate, name, look, access}
 var _loading := false
-var _env_next := false              ## key P: the pause opens on this page
 var _holders: Dictionary[Object, bool] = {}
-var _capturing := 0.0               ## s: the browser may still answer to the last request for the mouse
-var _was_captured := false
+var _wants := false                 ## the game asks for the mouse and does not have it yet
+var _asking := 0.0                  ## s: so long it asks again by itself
+var _ask_in := 0.0
 var _frames := 0
 var _frames_from := 0
 var _part := 0.0
@@ -214,6 +216,7 @@ func key_label(action: StringName) -> String:
 ## A page of another module (inventory, shop) takes the mouse pointer: no pause panel, the player stands.
 func take_mouse(who: Object) -> void:
 	_holders[who] = true
+	_wants = false
 	_root.visible = false
 	open_page = ""
 	world.player.active = false
@@ -229,15 +232,24 @@ func paused_over_game() -> bool:
 func give_back(who: Object) -> void:
 	_holders.erase(who)
 	if _holders.is_empty() and _running:
+		_show_game()
 		resume()
 
 
-## Back to the game. When the browser refuses the mouse, the pause shows.
+## Back to the game. When the browser refuses the mouse, the game asks again for `PATIENCE`, then at each key and click. An open
+## page stays until the mouse is there.
 func resume() -> void:
-	_capturing = 0.6
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if debug or DisplayServer.get_name() == "headless":
+	_wants = true
+	_asking = PATIENCE
+	_ask()
+	if debug or DisplayServer.get_name() == "headless":      # the game does not wait for the mouse there
+		_wants = false
 		_show_game()
+
+
+func _ask() -> void:
+	_ask_in = ASK
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func pause(page := "menu") -> void:
@@ -253,8 +265,7 @@ func _show_game() -> void:
 	_root.visible = false
 	open_page = ""
 	_sharpen()
-	_capturing = 0.0
-	world.player.active = true
+	world.player.active = _net() == null or _net().mode != "play" or _net().alive      # the spawn wakes a dead player
 	_start.say("")
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus:
@@ -275,15 +286,26 @@ func _process(delta: float) -> void:
 		return
 	if open_page == "envpage" and world.module(&"environment") and world.module(&"environment").rushing:
 		_env.run(world.module(&"environment").hour)
-	if debug or not _holders.is_empty() or DisplayServer.get_name() == "headless":
-		return
-	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	_capturing -= delta
-	if captured and open_page:
-		_show_game()
-	elif not captured and not open_page and _capturing <= 0.0:
-		pause("envpage" if _env_next else "menu")
-		_env_next = false
+	if not debug and DisplayServer.get_name() != "headless":
+		_follow_mouse(delta)
+
+
+## The browser gives the mouse some time after the request, or not at all, and takes it away with Esc.
+func _follow_mouse(delta: float) -> void:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if _wants:
+			_wants = false
+			if open_page:
+				_show_game()
+		elif open_page or not _holders.is_empty():
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE      # the answer came after a page opened
+	elif _wants:
+		_asking -= delta
+		_ask_in -= delta
+		if _asking > 0.0 and _ask_in <= 0.0:
+			_ask()
+	elif not open_page and _holders.is_empty():
+		pause()
 
 
 func _measure() -> void:
@@ -303,6 +325,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and open_page == "controls" and _controls.take(event):
 		get_viewport().set_input_as_handled()
 		return
+	if _wants and not open_page and event.is_pressed() and (event is InputEventMouseButton or event is InputEventKey and event.physical_keycode != KEY_ESCAPE):
+		_ask()
+		if event is InputEventMouseButton:
+			get_viewport().set_input_as_handled()      # this click is for the mouse, not a shot
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE:
@@ -328,6 +354,7 @@ func show_page(id: String, tab := "") -> void:
 	if open_page == "menu" and id != "menu":
 		_opener = from
 	open_page = id
+	_wants = false
 	_sharpen()
 	_root.visible = true
 	_ground.mouse_filter = Control.MOUSE_FILTER_STOP

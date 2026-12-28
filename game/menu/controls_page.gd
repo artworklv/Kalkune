@@ -10,7 +10,7 @@ const TABS: Array[Array] = [["foot", "stand", "keys.foot"], ["car", "car", "keys
 const FOOT := {
 	"ShiftLeft": ["run", "run"], "Space": ["jump", "jump"], "KeyC": CROUCH, "ControlLeft": CROUCH, "KeyZ": ["prone", "prone"],
 	"KeyE": ["door", "use"], "KeyV": ["bipod", "sill"], "KeyQ": ["peekL", "peekL"], "KeyX": ["peekR", "peekR"], "KeyR": ["reload", "reload"], "KeyB": ["mode", "mode"],
-	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"],
+	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyL": ["flare", "flare"],
 }
 const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4"]
 const CAR := {
@@ -37,7 +37,7 @@ const GAP := 8.0
 ## The steps of the combinations: `K:slot` the key of a slot, `H:slot` a held key, m0 m1 m2 the mouse (h = held), + and > between them, else a pictogram.
 const COMBOS := {
 	"foot": [["hm2 + H:ShiftLeft", "breath"], ["hm1 > right > m1", "wheel"], ["K:KeyZ > bipod", "bipod"], ["eye + K:KeyV > m0", "sill"], ["eye + K:Space", "vault"],
-		["H:ShiftLeft + H:KeyW", "run"], ["ladder + H:KeyW", "ladder"], ["H:KeyQ + hm2 + m0", "corner"], ["H:KeyG + hm2", "lob"], ["shop + K:KeyE", "buy"], ["K:KeyM > K:Digit1 K:Digit2", "layers"]],
+		["H:ShiftLeft + H:KeyW", "run"], ["ladder + H:KeyW", "ladder"], ["H:KeyQ + hm2 + m0", "corner"], ["H:KeyG + hm2", "lob"], ["K:KeyL > H:KeyL", "flare"], ["shop + K:KeyE", "buy"], ["K:KeyM > K:Digit1 K:Digit2", "layers"]],
 	"car": [["K:KeyE > K:Digit1 right K:Digit5", "seat"], ["K:KeyQ > m0", "window"], ["brake > H:KeyS", "reverse"], ["K:KeyQ > K:Digit4 > m0", "rpg"]],
 	"btr": [["K:KeyE > K:Digit1 right K:Digit8", "seat"], ["K:Digit3 > m0", "turret"], ["hm2", "zoom"], ["m1", "guns"]],
 	"c4": [["K:Digit5 > m0 > K:KeyF", "radio"], ["K:Digit5 > K:KeyT > m0", "timer"], ["eye + K:KeyE", "defuse"]],
