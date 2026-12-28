@@ -123,6 +123,8 @@ func use_at(feet: Vector3) -> Dictionary:
 		return {"rank": UseKey.WOUNDED, "key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
 	if best.quest and best.state != "follow" and quests and quests.leads(best.quest):
 		return {"key": "f%dl" % best.id, "text": "call.lead", "with": who, "hold": 0.0, "event": {"t": "lead", "f": best.id}}
+	if best.sec:
+		return {}                      # `squads.usable`, for those who look at him
 	if best.quest == 0:
 		return {"key": "f%dg" % best.id, "text": "call.greet", "with": who, "hold": 0.0, "event": {"t": "greet", "f": best.id}}
 	return {}
@@ -135,6 +137,33 @@ func wounded() -> Array[Survivor]:
 		if all[id].state == "down" and _away(all[id]) < 90.0:
 			out.append(all[id])
 	return out
+
+
+## The use key at the crate of a squad and at one of its people.
+func usable(from: Vector3, to: Vector3) -> Dictionary:
+	if _net == null or _net.mode != "play" or not _net.alive or _net.seated:
+		return {}
+	var crate := squads.usable(from, to)
+	if crate:
+		return crate
+	var best: Survivor = null
+	var least := SPEAK
+	for id in all:
+		var n := all[id]
+		if n.sec.is_empty() or n.state in ["dead", "down"] or n.actor == null:
+			continue
+		var d := n.position.distance_to(_world.player.position)
+		if d < least and from.direction_to(to).dot(from.direction_to(n.actor.bone_world("spine_03").origin)) > 0.9:
+			best = n
+			least = d
+	if best == null:
+		return {}
+	var who := squads.card(best)
+	return {"dist": least, "parts": who[0], "text": who[1], "use": func() -> void: _net.send({"t": "greet", "f": best.id})}
+
+
+func map_marks() -> Array[Dictionary]:
+	return squads.map_marks()
 
 
 func stats() -> Dictionary:
@@ -152,8 +181,8 @@ func _female(n: Survivor) -> bool:
 	return players != null and n.look < players.looks.size() and players.looks[n.look].body == "f"
 
 
-func _voice(n: Survivor, title: String, up := 0.0) -> void:
-	_effects.sound("%s_%s" % [title, "f" if _female(n) else "m"], n.position + Vector3(0, up, 0))
+func voice(n: Survivor, title: String, up := 0.0, level := 1.0) -> void:
+	_effects.sound("%s_%s" % [title, "f" if _female(n) else "m"], n.position + Vector3(0, up, 0), level)
 
 
 func _put(e: Dictionary, first := false) -> void:
@@ -163,19 +192,23 @@ func _put(e: Dictionary, first := false) -> void:
 		n = Survivor.new(e)
 		all[n.id] = n
 	var was := n.state
+	var battles := n.battles
 	n.take(e, first)
+	if n.sec and was and not first:
+		squads.promoted(n, battles)
 	if first or was == "":
 		return
 	if n.state == "down" and was != "down":
-		_voice(n, "call_pain")
+		voice(n, "call_pain")
 		var hud := _world.module(&"hud")
 		if hud and _away(n) < 60.0:
 			hud.note([&"skull", I18n.text("call.down", {"name": n.name})])
 	elif was == "down" and n.state != "down" and n.state != "dead":
-		_voice(n, "call_relief")
+		voice(n, "call_relief")
 
 
 func _drop(n: Survivor) -> void:
+	squads.left(n)
 	n.leave()
 	all.erase(n.id)
 
@@ -351,9 +384,12 @@ func _process(delta: float) -> void:
 			if n.gone_in <= 0.0:
 				_drop(n)
 				continue
-		if n.step(delta, _world, _view, self) and n.state == "shoot" and _away(n) < 90.0:
+		var stands := n.step(delta, _world, _view, self)
+		if n.sec:
+			squads.tag(n, _view.eye)
+		if stands and not n.sec and n.state == "shoot" and _away(n) < 90.0:
 			n.voice_in -= delta
 			if n.voice_in < 0.0:
 				n.voice_in = randf_range(6.0, 14.0)
-				_voice(n, "call_shout", 1.6)
+				voice(n, "call_shout", 1.6)
 

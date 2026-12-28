@@ -79,6 +79,7 @@ var _title := Lines.new()
 var _perf: Label
 var _alone: Label              ## no other players: this version is not finished, or no server answers
 var _hit := 0.0
+var _offers: Array[Array] = []       ## `offer` of this frame
 var _want: Array = []                ## the hint of this frame: [action, parts, text]
 var _dead_from := {}                 ## {until, parts, text}
 
@@ -463,9 +464,14 @@ func hint(action: StringName, parts: Array = [], text := "") -> void:
 	_want = [action, parts, text]
 
 
-## What the keys do at a window: [[action, pictogram, its class, text]].
+## One more thing that a key does here, for this frame, with a few words beside its pictogram.
+func offer(action: StringName, pic: String, cls: String, text: String) -> void:
+	_offers.append([action, pic, cls, text, true])
+
+
+## What the keys do at a window: [[action, pictogram, its class, text, true = the text shows too]].
 func acts(list: Array) -> void:
-	if not _fresh(&"acts", list.map(func(a: Array) -> Array: return [Binds.action_label(a[0]), a[1], a[2]])):
+	if not _fresh(&"acts", list.map(func(a: Array) -> Array: return [Binds.action_label(a[0]), a[1], a[2], a[3]])):
 		return
 	_acts.visible = not list.is_empty()
 	var row: Array = []
@@ -473,6 +479,8 @@ func acts(list: Array) -> void:
 		if row:
 			row.append(_space(10))
 		row.append_array([{"key": a[0]}, {"icon": a[1], "cls": a[2]}])
+		if a.size() > 4:
+			row.append({"text": a[3], "cls": a[2]})
 	Glyphs.fill(_acts, row, 40, 58)
 
 
@@ -917,6 +925,8 @@ func _show_window() -> void:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:
 			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.sillRest")])
+	list.append_array(_offers)
+	_offers.clear()
 	acts(list)
 
 

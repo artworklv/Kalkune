@@ -302,6 +302,9 @@ class Walls extends Node:
 	func near(_at: Vector3, _r: float) -> Array:
 		return pieces.values()
 
+	func piece_at(_at: Vector3) -> int:
+		return 0
+
 	func kind_of(_p: Object) -> Dictionary:
 		return walls.kinds[0]
 
@@ -379,6 +382,190 @@ func test_the_sign_has_the_time_that_is_left() -> bool:
 	t.check(absf(mark[3] - 23.4 + (Time.get_ticks_msec() - began) / 1000.0) < 0.1, "it runs with the clock and not with the frames: %.1f s" % mark[3])
 	_base._tell({"t": "folk", "list": [_person(60001, {"hp": 80})]})
 	t.equal([_folk.wounded().size(), _folk.all[60001].left()], [0, 0.0], "somebody lifted him")
+	return true
+
+
+# ---------------------------------------------------------------- words and orders
+
+## All lines of the server in three languages, short, and without a place that stays empty.
+func test_every_line_has_three_languages() -> bool:
+	var was := I18n.language
+	var seen := 0
+	for rule: Dictionary in Barks.data.rules:
+		for i in rule.t.size():
+			for l: String in ["en", "lv", "ru"]:
+				I18n.language = l
+				var words := Barks.text({"k": "%s.%d" % [rule.k, i], "a": {"n": 6, "s": "left", "w": "Marta", "p": SEC}}, func(id: String) -> String: return "[%s]" % id)
+				seen += 1
+				if words.is_empty() or "{" in words or String(rule.t[i][l]).length() > 60:
+					t.check(false, "%s.%d %s: %s" % [rule.k, i, l, words])
+				if not Barks.data.events.has(rule.e):
+					t.check(false, "no event %s" % rule.e)
+	t.check(seen >= 600, "all lines: %d" % seen)
+	I18n.language = "en"
+	t.equal(Barks.text({"k": "seen.1.0", "a": {"n": 6, "s": "left", "w": "", "p": ""}}, str), "6 of them, from the left!", "the values")
+	t.equal(Barks.text({"k": "news.9.0", "a": {}}, str), "", "a line of a newer server says nothing")
+	t.equal([Barks.voice({"k": "seen.1.0"}), Barks.voice({"k": "falls.1.0"}), Barks.voice({"k": "thanks.1.0"}), Barks.voice({"k": "load.1.0"})], ["call_shout", "call_pain", "call_relief", ""], "the shouts")
+	I18n.language = was
+	return true
+
+
+func test_a_line_is_over_the_head_and_the_radio_on_the_map() -> bool:
+	await _start()
+	I18n.language = "en"
+	_base._tell(_welcome([_person(60000, {"p": [0, 0, 0]}), _person(60001, {"p": [60, 0, 0]})]))
+	var camera: Camera3D = _base._world.player.camera
+	_base._world.player.position = Vector3(0, 0, 6)
+	_base._run(0.2)
+	var hud: Object = _base._hud
+	hud.lines.clear()
+	_base._audio.played.clear()
+	_base._tell({"t": "say", "npc": 0, "f": 60000, "k": "seen.1.0", "a": {"n": 6, "s": "left", "w": "", "p": ""}, "radio": false})
+	_base._tell({"t": "say", "npc": 0, "f": 60001, "k": "seen.1.1", "a": {"n": 6, "s": "left", "w": "", "p": ""}, "radio": false})
+	_base._run(0.05)
+	var tag: Label3D = _folk.squads._tags[60000]
+	t.check(tag.visible and tag.text == "6 of them, from the left!", "the line over his head: %s" % tag.text)
+	t.equal(hud.lines, [["Jānis:", "6 of them, from the left!"]], "in the feed once: nobody hears the other one 60 m away")
+	t.check(_base._audio.played.any(func(s: String) -> bool: return s.begins_with("call_shout")), "he shouts it")
+	# the tab was hidden for a while
+	_folk.squads._lines[60000].from -= 9000
+	_folk.squads._lines[60000].until -= 9000
+	_base._run(0.05)
+	t.equal(tag.text, "Jānis", "an old line is gone, his name stays")
+	# the radio: heard everywhere, its place is on the map
+	_base._tell({"t": "say", "npc": 0, "k": "r_weak.1.0", "a": {"n": 1, "s": "", "w": "", "p": SEC}, "radio": true})
+	t.equal(_folk.map_marks().map(func(m: Dictionary) -> Array: return [m.kind, m.name]), [["sos", SEC]], "on the map")
+	t.check(_base._people.page._say_for > 5.0, "the page shows its words")
+	_folk.squads.calls[SEC] = 0
+	t.equal(_folk.map_marks(), [], "20 s")
+	t.check(camera != null, "")
+	return true
+
+
+## What the player looks at decides the order; the hint names it before; the key sends it, and all pages hear who gave it.
+func test_each_order_comes_from_the_view() -> bool:
+	await _start()
+	I18n.language = "en"
+	var walls := Walls.new()
+	walls.models = await Sacks.open(t as SceneTree)
+	_base._world.modules[&"works"] = walls
+	var point := Squads.points[SEC]
+	var player: Player = _base._world.player
+	player.active = true
+	player.world = _base._world
+	player.site = _base._world.site
+	_base._net.alive = true
+	# flat ground at the strongpoint, the crate is at z = 0 and the front at −z
+	var ground := _wall(Vector3(point.crate.x, -0.5, point.crate.z), Vector3(200, 1, 200))
+	var place := func(x: float, y: float, z: float) -> Vector3: return Vector3(point.crate.x, 0, point.crate.z) + Basis(Vector3.UP, point.yaw) * Vector3(x, y, z)
+	var people := func(post: int, z: float) -> Array: return [_person(60000, {"p": [place.call(0, 0, z).x, 0, place.call(0, 0, z).z], "pose": [0, post]})]
+	player.position = place.call(0, 0, -1)
+	_base._tell(_welcome(people.call(0, -7.0)))
+	for i in 20:
+		_base._run(0.05)
+		await (t as SceneTree).process_frame
+	t.check(_folk.squads.stores.has(SEC), "the squad is there")
+	var orders: SquadOrders = _folk.squads.orders
+	var camera: Camera3D = player.camera
+	var look := func(at: Vector3) -> Dictionary:
+		camera.global_position = player.position + Vector3(0, 1.6, 0)
+		camera.look_at(at)
+		return orders.look()
+	await (t as SceneTree).physics_frame
+	t.equal(look.call(place.call(0.0, 0.0, 6.0)).get("k"), "back", "the way behind him")
+	t.equal(look.call(place.call(0.5, 0.0, -8.0)).get("k"), "watch", "the front, and all are there")
+	t.equal(look.call(place.call(0.0, 6.0, -60.0)).get("k"), "watch", "far away")
+	# a piece of the front without half of its sacks
+	var torn := _wall(place.call(0, 0.5, -8.6), Vector3(2, 1, 0.4))
+	torn.set_meta("work", 7)
+	await (t as SceneTree).physics_frame
+	t.equal(look.call(place.call(0.0, 0.5, -8.6)), {"s": SEC, "k": "repair", "b": 7}, "a torn piece")
+	walls.pieces[7].health = 240.0
+	t.equal(look.call(place.call(0.0, 0.5, -8.6)).get("k"), "watch", "a whole one")
+	# they are behind the second row
+	_base._tell({"t": "fpose", "l": [[60000, 0, 4]]})
+	walls.pieces[7].health = 60.0
+	t.equal(look.call(place.call(0.0, 0.5, -8.6)).get("k"), "front", "from behind: back to the front, also when it is torn")
+	# the zombie on the view goes before all
+	_zombie(9, place.call(0.0, 0.0, -20.0))
+	_base._zombies.set_meta("hit", {"id": 9, "dist": 19.0})
+	t.equal(look.call(place.call(0.0, 1.0, -20.0)), {"s": SEC, "k": "shoot", "z": 9, "name": "Walker"}, "a zombie")
+	# the hint, then the key
+	_base._hud.offers.clear()
+	_base._net.sent.clear()
+	orders._next = 0
+	orders.step()
+	t.equal(_base._hud.offers, [[&"squad_order", "All on: Walker"]], "the hint names it before")
+	orders.press()
+	orders.press()
+	t.equal(_base._net.sent, [{"t": "forder", "s": SEC, "k": "shoot", "z": 9}] as Array[Dictionary], "one order in 5 s")
+	# two players: the newer one counts, and all see whose it is
+	_base._hud.lines.clear()
+	_base._tell({"t": "forder", "s": SEC, "by": 1, "k": "shoot", "z": 9})
+	t.check(orders.marked().distance_to(place.call(0.0, 2.0, -20.0)) < 0.4, "a mark over the target")
+	_base._tell({"t": "forder", "s": SEC, "by": 5, "k": "back"})
+	t.equal(orders.runs[SEC].k, "back", "the later one counts")
+	t.equal(_base._hud.lines, [["me", &"aim", "All on: Walker"], ["#5", &"down", "Fall back"]], "both see the name of the other")
+	orders.mark_until = 0
+	t.equal(orders.marked(), Vector3.INF, "the mark goes after 1 s")
+	# too far, wounded, dead
+	player.position = place.call(0, 0, 40)
+	t.equal(look.call(place.call(0, 0, 0)), {}, "from 40 m nobody hears him")
+	player.position = place.call(0, 0, -1)
+	_base._tell({"t": "folk", "list": [_person(60000, {"st": "down", "hp": 0, "left": 20.0, "p": [player.position.x, 0, player.position.z]})]})
+	t.equal(look.call(place.call(0, 0, 6)), {}, "nobody stands who could do it")
+	for key: String in SquadOrders.ICONS:
+		t.check(Glyphs.has(SquadOrders.ICONS[key]) and I18n.has("squad.order." + key), "%s has a pictogram and words" % key)
+	_base._zombies.remove_meta("hit")
+	_base._zombies.all.clear()
+	# the crate
+	_base._tell(_welcome(people.call(0, -7.0)))
+	_base._run(0.1)
+	_base._tell({"t": "fammo", "s": SEC, "n": 900})
+	player.position = point.at(0, -1)
+	camera.global_position = player.position + Vector3(0, 1.6, 0)
+	var box := point.at(SquadStore.CRATE.x, SquadStore.CRATE.z) + Vector3(0, 0.3, 0)
+	var u: Dictionary = _folk.usable(camera.global_position, box)
+	t.check("900 / 1,500" in u.get("text", "") and not u.dead, "the rounds and the price: %s" % u.get("text"))
+	_base._net.sent.clear()
+	u.use.call()
+	t.equal(_base._net.sent, [{"t": "fammo", "s": SEC}] as Array[Dictionary], "he buys")
+	_base._tell({"t": "fammo", "s": SEC, "n": 1500})
+	u = _folk.usable(camera.global_position, box)
+	t.check(u.dead and "full" in u.text, "a full crate takes nothing: %s" % u.text)
+	t.equal(_folk.usable(camera.global_position, camera.global_position + Vector3.UP), {}, "he has to look at it")
+	for n: Node in [ground, torn]:
+		n.free()
+	_base._net.closed.emit("net.offline")
+	_base._world.modules.erase(&"works")
+	walls.free()
+	player.position = Vector3(0, 0, 30)
+	return true
+
+
+## The record of a person (#159): the card, the badge, the news of a new rank.
+func test_the_record_of_a_person() -> bool:
+	await _start()
+	I18n.language = "en"
+	t.equal([0, 2, 3, 7, 8, 15, 29, 30, 99].map(Squads.rank), [0, 0, 1, 1, 2, 3, 3, 4, 4], "the ranks")
+	_base._world.player.position = Vector3(0, 0, 2)
+	_base._tell(_welcome([_person(60000, {"p": [0, 0, 0], "battles": 7, "saves": 1})]))
+	_base._run(0.2)
+	var n: Survivor = _folk.all[60000]
+	var from := Vector3(0, 1.6, 2)
+	var u: Dictionary = _folk.usable(from, n.actor.bone_world("spine_03").origin)
+	t.equal(u.text, "Jānis, Gunner, Fighter, 7 battles, saved 1 time", "his card")
+	_base._hud.lines.clear()
+	_base._tell({"t": "folk", "list": [_person(60000, {"p": [0, 0, 0], "battles": 8, "saves": 1})]})
+	t.equal(_base._hud.lines, [["Jānis", &"rank2", "Guard"]], "a new rank is news")
+	_base._tell({"t": "folk", "list": [_person(60000, {"p": [0, 0, 0], "battles": 9, "saves": 1})]})
+	t.equal(_base._hud.lines.size(), 1, "one more battle is none")
+	# the next one with another number has his own record
+	_base._tell({"t": "fgone", "f": 60000, "why": "dead"})
+	_base._tell({"t": "folk", "list": [_person(60004, {"p": [0, 0, 0]})]})
+	_base._run(0.2)
+	t.equal(_folk.squads.card(_folk.all[60004])[1], "Jānis, Gunner", "no history")
+	_base._world.player.position = Vector3(0, 0, 30)
 	return true
 
 

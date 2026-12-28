@@ -18,6 +18,13 @@ static var points: Dictionary[String, Point] = {}
 
 const SHOWS := 120.0               ## m to a strongpoint: from here on it has its cart
 const NEWS := 250.0                ## m
+const HEARD := 30.0                ## m to a person who says a line
+const NAMED := 12.0                ## m: his name shows
+const SAYS := 2.6                  ## s of a line over the head, and more for a long one
+const OLD := 4000                  ## ms: an older line does not show when a hidden tab comes back
+const RADIO := 20000               ## ms that the place of a message shows on the map
+const RANKS: Array[int] = [3, 8, 15, 30]        ## battles (#159)
+const CRATE_R := 2.8               ## m: 0.2 m inside the limit of the server
 const STUCK := 1.0                 ## s that a body cannot go on, then the server hears it
 const AGAIN := 3.0                 ## s before the next word about him; until then he goes on
 const AHEAD := 0.7                 ## m
@@ -32,10 +39,22 @@ class Work:
 	var look_in := 0.0
 	var blocked := false
 
+## A line over a head.
+class Line:
+	extends RefCounted
+	var text := ""
+	var from := 0                  ## ms
+	var until := 0
+
 var watch: FolkWatch
+var orders: SquadOrders
+var rounds: Dictionary[String, int] = {}        ## of a squad, as the server told them; without an entry nobody knows
+var calls: Dictionary[String, int] = {}         ## sector -> ms: its message of the radio shows on the map until then
 var stores: Dictionary[String, SquadStore] = {}
 
 var _work: Dictionary[int, Work] = {}
+var _lines: Dictionary[int, Line] = {}
+var _tags: Dictionary[int, Label3D] = {}
 
 var _world: World
 var _folk: Node3D
@@ -56,7 +75,8 @@ func setup(world: World, folk: Node3D) -> void:
 	_world = world
 	_folk = folk
 	_net = world.module(&"net")
-	watch = FolkWatch.new(world, self, _say)
+	watch = FolkWatch.new(world, self, say)
+	orders = SquadOrders.new(world, self)
 
 
 ## The people of a sector who have a place on this page, the dead not among them.
@@ -69,13 +89,19 @@ func of(sec: String) -> Array[Survivor]:
 	return out
 
 
-func _say(ev: Dictionary) -> void:
+func say(ev: Dictionary) -> void:
 	if _net:
 		_net.send(ev)
 
 
 func clear() -> void:
 	watch.clear()
+	orders.clear()
+	rounds.clear()
+	calls.clear()
+	_lines.clear()
+	for id: int in _tags.keys():
+		_untag(id)
 	_work.clear()
 	for sec: String in stores.keys():
 		_close(sec)
@@ -83,10 +109,23 @@ func clear() -> void:
 
 func take(ev: Dictionary) -> void:
 	watch.take(ev)
+	orders.take(ev)
+	match ev.t:
+		"fammo":
+			var had: int = rounds.get(ev.s, -1)
+			rounds[ev.s] = int(ev.n)
+			if had >= 0 and int(ev.n) > had + 50:
+				_thanks(ev.s)
+		"say":
+			if Barks.has(ev):
+				_hear(ev)
+		"fgone":
+			_lines.erase(int(ev.f))
 
 
 func step(delta: float) -> void:
 	watch.step()
+	orders.step()
 	_step_stores()
 	for sec in stores:
 		var store := stores[sec]
@@ -105,6 +144,164 @@ func name_of(sec: String) -> String:
 	var sectors := _world.module(&"sectors")
 	var row: Sectors.Sector = sectors.row(sec) if sectors else null
 	return row.name if row else sec
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("squad_order") and not event.is_echo() and _world and not orders.look().is_empty():
+		orders.press()
+		get_viewport().set_input_as_handled()
+
+
+# ---------------------------------------------------------------- words
+
+## A line of a person near the player, or a message of the radio, whose place the maps show. The module `people` shows the radio itself.
+func _hear(ev: Dictionary) -> void:
+	if ev.get("radio", false):
+		var a: Dictionary = ev.a if ev.get("a") is Dictionary else {}
+		if points.has(str(a.get("p", ""))):
+			calls[a.p] = Time.get_ticks_msec() + RADIO
+		return
+	var n: Survivor = _folk.all.get(int(ev.f)) if ev.get("f") != null else null
+	if n == null or n.position.distance_to(_world.player.camera.global_position) > HEARD:
+		return
+	var words := Barks.text(ev, name_of)
+	if words.is_empty():
+		return
+	var l := Line.new()
+	l.text = words
+	l.from = Time.get_ticks_msec()
+	l.until = l.from + int((SAYS + words.length() / 24.0) * 1000.0)
+	_lines[n.id] = l
+	if _hud():
+		_hud().feed([n.name + ":", words])
+	var voice := Barks.voice(ev)
+	if voice:
+		_folk.voice(n, voice, 1.6, 0.6)
+
+
+## The places of the last messages for the maps.
+func map_marks() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for sec: String in calls.keys():
+		if calls[sec] < Time.get_ticks_msec():
+			calls.erase(sec)
+		else:
+			out.append({"kind": "sos", "x": points[sec].crate.x, "z": points[sec].crate.z, "name": name_of(sec)})
+	return out
+
+
+## The name and the line over a head. A line that nobody could see in time (a hidden tab) does not show.
+func tag(n: Survivor, eye: Vector3) -> void:
+	var l: Line = _lines.get(n.id)
+	var t := Time.get_ticks_msec()
+	if l and (t > l.until or t - l.from > OLD + int(l.text.length() * 45.0)):
+		_lines.erase(n.id)
+		l = null
+	var far := n.position.distance_to(eye)
+	var shows: bool = n.actor != null and n.actor.visible and n.state != "dead" and far < (HEARD if l else NAMED)
+	var label: Label3D = _tags.get(n.id)
+	if label == null:
+		if not shows:
+			return
+		label = Label3D.new()
+		label.font = Glyphs.font(800)
+		label.outline_size = 12
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.pixel_size = 1.2 / 256.0
+		label.width = 460.0
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		label.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(label)
+		_tags[n.id] = label
+	label.visible = shows
+	if not shows:
+		return
+	label.text = l.text if l else n.name
+	label.font_size = 30 if l else 26
+	label.modulate = Color("ffe9b8") if l else Color(1, 1, 1, clampf((NAMED - far) / 3.0, 0.0, 0.85))
+	# from far the letters stay as large as at 12 m
+	label.pixel_size = 1.2 / 256.0 * maxf(1.0, far / 12.0)
+	label.position = n.actor.tag_point()
+	label.offset = Vector2(0, label.font_size * 0.5)
+
+
+func _untag(id: int) -> void:
+	if _tags.has(id):
+		_tags[id].queue_free()
+		_tags.erase(id)
+
+
+func left(n: Survivor) -> void:
+	_untag(n.id)
+	_lines.erase(n.id)
+	_work.erase(n.id)
+
+
+# ---------------------------------------------------------------- the crate and the record
+
+## 0 = no rank yet, 1..4 = after 3, 8, 15 and 30 battles.
+static func rank(battles: int) -> int:
+	return RANKS.filter(func(n: int) -> bool: return battles >= n).size()
+
+
+## He has a new rank: the players at his strongpoint hear it.
+func promoted(n: Survivor, was: int) -> void:
+	if rank(n.battles) <= rank(was) or n.position.distance_to(_world.player.position) > NEWS or _hud() == null:
+		return
+	_hud().feed([n.name, StringName("rank%d" % rank(n.battles)), I18n.text("squad.rank.%d" % rank(n.battles))])
+	_folk.voice(n, "call_relief", 1.6, 0.8)
+
+
+## Who he is, for the hint at him: [parts, words].
+func card(n: Survivor) -> Array:
+	var parts: Array = [n.name, I18n.text("squad.role.%d" % clampi(n.role, 0, 2))]
+	var words := "%s, %s" % [n.name, parts[1]]
+	var r := rank(n.battles)
+	if r:
+		parts.insert(0, StringName("rank%d" % r))
+		words += ", " + I18n.text("squad.rank.%d" % r)
+	for row: Array in [["squad.battles", n.battles], ["squad.saves", n.saves]]:
+		if row[1]:
+			var text := I18n.plural(row[0], row[1])
+			parts.append({"text": text, "cls": "dim"})
+			words += ", " + text
+	return [parts, words]
+
+
+## The crate on the view: rounds for the squad.
+func usable(from: Vector3, to: Vector3) -> Dictionary:
+	for sec in stores:
+		var p := points[sec]
+		var box := p.at(SquadStore.CRATE.x, SquadStore.CRATE.z) + Vector3(0, 0.3, 0)
+		if p.crate.distance_to(_world.player.position) > CRATE_R or from.direction_to(to).dot(from.direction_to(box)) < 0.93:
+			continue
+		var n: int = rounds.get(sec, -1)
+		var full: bool = n >= int(data.ammo)
+		var weapons := _world.module(&"weapons")
+		var poor: bool = weapons != null and weapons.money < int(data.pay)
+		var count := "%s / %s" % [I18n.number(n) if n >= 0 else "?", I18n.number(int(data.ammo))]
+		var words := I18n.text("squad.full" if full else "squad.rounds", {"n": int(data.rounds), "price": Shops.price(int(data.pay))})
+		var parts: Array = [{"gun": 11}, count]
+		if not full:
+			parts.append_array([&"up", str(int(data.rounds)), {"text": Shops.price(int(data.pay)), "cls": "bad" if poor else ""}])
+		return {"dist": 0.0, "rank": UseKey.HOLE, "dead": full, "parts": parts, "text": "%s: %s" % [count, words], "use": func() -> void:
+			if poor:
+				_sound("shop_no", box)
+			elif not full:
+				say({"t": "fammo", "s": sec})}
+	return {}
+
+
+## The rounds are in the crate: who stands next to it takes a magazine.
+func _thanks(sec: String) -> void:
+	var best: Survivor = null
+	for n in of(sec):
+		if n.actor and n.state != "down" and (best == null or n.position.distance_to(points[sec].crate) < best.position.distance_to(points[sec].crate)):
+			best = n
+	if best:
+		best.actor.play_act("Take")
+	_sound("weapon_pickup", points[sec].crate)
 
 
 ## The line of news about a dead person, for those who fight there.
@@ -204,7 +401,7 @@ func _look_ahead(n: Survivor, w: Work, delta: float) -> void:
 	n.held = 0.3
 	w.stuck += delta
 	if w.stuck >= STUCK:
-		_say({"t": "fstuck", "f": n.id})
+		say({"t": "fstuck", "f": n.id})
 		w.stuck = -AGAIN
 		w.blocked = false
 		n.held = 0.0
