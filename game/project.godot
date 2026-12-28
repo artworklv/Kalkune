@@ -190,6 +190,7 @@ crater_on={
 
 [physics]
 
+2d/physics_engine="Dummy"
 jolt_physics_3d/limits/max_bodies=32768
 3d/physics_engine="Jolt Physics"
 common/physics_interpolation=true
@@ -198,4 +199,5 @@ common/physics_interpolation=true
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+limits/spatial_indexer/threaded_cull_minimum_instances=65536
 textures/vram_compression/import_etc2_astc=true

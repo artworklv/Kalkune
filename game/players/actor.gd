@@ -949,7 +949,7 @@ func _animate(delta: float, far: float, full: bool) -> void:
 		_carry.time = fposmod(_base.time, _carry.length)
 	advance(step)
 	if gun:
-		share_twist()
+		share_twist(rests())
 	_post_pose(step)
 	_place_gun(p)
 

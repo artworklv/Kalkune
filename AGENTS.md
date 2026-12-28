@@ -23,7 +23,7 @@ the skill (`godot-gdscript`, `godot-shaders`, `godot-physics`, …). The engine 
 ## 2. Build decisions
 
 1. Godot 4.7.2, GDScript with types, Compatibility renderer. The web has no other renderer and no C#.
-2. No threads: GitHub Pages cannot send the headers COOP and COEP. Long work goes to a Web Worker of the page (`web/src/`).
+2. No threads: GitHub Pages cannot send the headers COOP and COEP. Long work goes to a Web Worker of the page (`web/src/`). Use no `WorkerThreadPool` group task: without threads the engine never frees one (`changelog/2026-12-28-long-evening.md`). `project.godot` switches off the two that the engine makes itself.
 3. The models are not in git. `models.lock.json` has the name, the SHA-256 and the size of each file; the files are assets of a GitHub release. The tiles of the territory come from the game host, as in the old game.
 4. Godot cannot read `EXT_meshopt_compression`. The worker decodes it (`web/src/unpackGlb.js`).
 5. `GLTFDocument` needs 169 s for `k16.glb`. A static model goes through `web/src/flattenGlb.js` and `game/core/glb.gd` (1.1 s). A model with a skeleton goes through `GLTFDocument`; for the characters `web/src/body.js` takes the clips out of the file first (they are 97 % of its accessors) and `game/players/bodies.gd` sets them as key arrays: 3.7 s → 0.6 s for both bodies on the desktop.
