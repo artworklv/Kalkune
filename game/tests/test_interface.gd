@@ -151,6 +151,27 @@ func test_the_first_page_changes_the_language_at_any_time() -> bool:
 	return true
 
 
+func test_the_picture_moves_with_its_depth_and_never_shows_its_edge() -> bool:
+	await _start()
+	var front: FrontPicture = _menu._start._back
+	var kept := front.size
+	for window: Vector2 in [Vector2(1920, 1080), Vector2(2560, 1080), Vector2(1080, 1320)]:
+		front.size = window
+		for eye: Vector2 in [Vector2(-1, -1), Vector2(1, 1)]:
+			front.eye = eye
+			front._place()
+			var last := 0.0
+			for row: float in [FrontPicture.HORIZON, 117.0, 157.0, 223.0, FrontPicture.SIZE.y]:
+				t.check(front.shift(row).length() > last, "row %d moves more than what is behind it" % row)
+				last = front.shift(row).length()
+			var k := front._picture.scale.x
+			var free := -front._picture.position / k      # px of the picture outside of the window at the left and above
+			t.check(front.shift(FrontPicture.SIZE.y).abs().x <= free.x and front.shift(FrontPicture.SIZE.y).abs().y <= free.y, "no edge at %s" % window)
+	front.size = kept
+	front.eye = Vector2.ZERO
+	return true
+
+
 func test_each_look_has_its_picture() -> bool:
 	await _start()
 	var page: StartPage = _menu._start

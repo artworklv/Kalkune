@@ -29,7 +29,7 @@ var look := 0:
 		_look_name.text = I18n.text(OWN_NAMES[look]) if OWN_NAMES.has(look) else I18n.named(looks[look]) if look < looks.size() else ""
 
 var _scene := Control.new()
-var _back := TextureRect.new()
+var _back := FrontPicture.new()
 var _shade := TextureRect.new()
 var _title := Control.new()
 var _fields := Panel.new()
@@ -61,8 +61,7 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_scene.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_scene)
-	_back.texture = load("res://menu/art/front.webp")
-	_back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_scene.add_child(_back)
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.3, 0.55])
 	gradient.colors = PackedColorArray([Color(NIGHT, 0.82), Color(NIGHT, 0.6), Color(NIGHT, 0.0)])
@@ -71,10 +70,9 @@ func _init() -> void:
 	shade.width = 256
 	shade.height = 4
 	_shade.texture = shade
-	for n: TextureRect in [_back, _shade]:
-		n.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		n.mouse_filter = MOUSE_FILTER_IGNORE
-		_scene.add_child(n)
+	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	_scene.add_child(_shade)
 	_title.mouse_filter = MOUSE_FILTER_IGNORE
 	Stage.put(_scene, _title, LEFT, 80)
 	for row: Array in [["menu.title", 48, 150, Stage.TEXT], ["menu.place", 96, 222, Stage.TEXT], ["menu.goal", 24, 380, Glyphs.BRASS]]:
