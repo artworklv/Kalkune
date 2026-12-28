@@ -440,6 +440,20 @@ func test_the_inventory_can_be_read_in_a_small_window() -> bool:
 	return true
 
 
+func test_esc_closes_the_inventory() -> bool:
+	await _start()
+	_guns.inventory.toggle()
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await _wait(0.1)
+	t.check(not _guns.inventory.open, "Esc closes it, as I and the button")
+	_guns.inventory.close()
+	return true
+
+
 func test_bullets_wear_a_fence_and_a_tree_without_a_server() -> bool:
 	await _start()
 	_take(1)

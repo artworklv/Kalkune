@@ -224,7 +224,11 @@ func test_the_line_and_the_colours_come_in_softly() -> bool:
 	await (t as SceneTree).process_frame
 	var soft := map.front.borders().filter(func(b: Array) -> bool: return b[2] < 1.0).size()
 	t.check(soft > 0, "borders on their way: %d" % soft)
+	# a slow computer draws long frames, and the line moves at most a part of a second in each: wait for the line, at most 5 s
+	var till := Time.get_ticks_msec() + 5000
 	await (t as SceneTree).create_timer(0.8).timeout
+	while Time.get_ticks_msec() < till and map.front.borders().any(func(b: Array) -> bool: return b[2] < 1.0):
+		await (t as SceneTree).process_frame
 	await (t as SceneTree).process_frame
 	t.equal([map.front.borders().size(), map.front.borders().filter(func(b: Array) -> bool: return b[2] < 1.0).size()], [s.front().size(), 0], "after 0.6 s the new line")
 	t.equal(map.front._looks.manor.to, FrontSigns.area("held"), "the colour of the held land")

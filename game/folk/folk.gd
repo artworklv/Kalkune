@@ -6,6 +6,7 @@ extends Node3D
 const LIFT := 4.0                  ## s of the held key
 const REACH := 2.0                 ## m to a wounded one
 const SPEAK := 2.6
+const MISS := 0.04                 ## m for each m of the way, at most
 const TRACER := 0.09               ## s
 const FALLEN := 25.0               ## s that a dead one lies
 const FLARE_UP := 2.7              ## s
@@ -199,7 +200,7 @@ func _on_event(ev: Dictionary) -> void:
 			for row: Array in ev.f:
 				if all.has(int(row[0])):
 					all[int(row[0])].goal = Vector3(row[1], row[2], row[3])
-					all[int(row[0])].goal_yaw = row[4]
+					all[int(row[0])].turn_to(row[4])
 		"fshot":
 			if n:
 				_shot(n, int(ev.z), int(ev.hit))
@@ -227,11 +228,10 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	var z: Zombie = zombies.all.get(id) if zombies else null
 	if z == null:
 		return
-	var to := z.draw + Vector3(0, z.height() * (0.93 if hit == 2 else 0.3 if z.kind.has("low") else 0.62), 0)
-	if hit == 0:
-		to += Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8))
-	n.aim = z
-	n.aim_for = 1.6
+	n.aim_to(z, 1.6)
+	var to := z.draw + (Survivor.head(z) if hit == 2 else Survivor.chest(z))
+	if hit == 0:                       # beside him, but no farther than a barrel in the hands goes aside
+		to = z.draw + n.aim_at + Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8)).limit_length(MISS * n.position.distance_to(z.draw))
 	var from := n.position + Vector3(0, 1.4, 0)
 	if n.actor and n.actor.has_model():
 		n.actor.fire()

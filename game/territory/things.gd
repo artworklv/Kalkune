@@ -40,8 +40,10 @@ const THICK := 0.08               ## m: the least half thickness of a box: a slo
 const FLY_MAX := 32
 const FLY_S := 7.0                ## a body leaves the physics at rest or after this time
 const V_BLAST := 9.0
-const CAR_MIN := 0.4              ## m/s: a slower car fells nothing
+const CAR_MIN := 0.4              ## m/s: a slower car fells nothing …
+const PRESS_MIN := 0.01           ## … but one whose engine pushes against a thing: less than one step of the slowest start
 const WITNESS := [0.4, 1.4]       ## s: a page near a blast of another player tells the server what still stands
+const GRAZE := 0.05               ## m: a vehicle that overlaps a thing less than this at its side slides along it
 const LAYER_DEBRIS := 32
 const DUST: Dictionary[String, int] = {"wood": 0x7a5c3f, "metal": 0x8a8f90, "brick": 0x8c4a33, "concrete": 0xa9a69d}
 
@@ -605,7 +607,7 @@ func _fly(l: Layer, n: int, k: int, piece: Array, c: Dictionary, way: Vector3, s
 	f.body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	f.body.mass = c.kg
 	f.body.collision_layer = LAYER_DEBRIS
-	f.body.collision_mask = Site.LAYER_WORLD
+	f.body.collision_mask = Site.LAYER_WORLD | Chassis.LAYER_SHELL      # the vehicle pushes it, and does not feel it (Chassis.MEETS)
 	f.body.linear_damp = 0.1
 	f.body.angular_damp = 0.35
 	f.body.continuous_cd = true
@@ -669,20 +671,27 @@ func _tell(id: int, dir: int, speed: float) -> void:
 	_told_speed = maxf(_told_speed, speed)
 
 
-## The speed (m/s) that a car of `mass` kg keeps when it goes through a thing of class `c`; -1 = the thing stops it.
-static func through(c: Dictionary, mass: float, speed: float) -> float:
-	var rest: float = speed * speed - 2000.0 * c.e / mass
+## The speed (m/s) that a vehicle keeps when it goes through a thing of class `c`; -1 = the thing stops it. What needs
+## no more than `shove` of the vehicle falls by the push of the engine: the vehicle only gives it its speed. It turns about its foot, so its middle
+## gets half of it.
+static func through(c: Dictionary, kind: VehicleKind, speed: float) -> float:
+	if c.e <= kind.shove:
+		return maxf(speed * kind.mass / (kind.mass + 0.5 * c.kg), speed - kind.shove_loss)
+	var rest: float = speed * speed - 2000.0 * c.e / kind.mass
 	return -1.0 if rest < 0.0 else sqrt(rest)
 
 
-## How a turned box and the box of a car lie in each other, seen from above: ZERO = apart, else the direction from the car to
-## the thing in which they touch. `side` = the side axis of the car, `size` = its half width and length.
-static func meet(car: Vector2, side: Vector2, size: Vector2, box: Array) -> Vector2:
+## How a turned box and the box of a vehicle that moves with `velocity` lie in each other, seen from above: ZERO = apart, else the
+## direction from the vehicle to the thing in which it came in. That is not the one of the least overlap: after one quick step a thin
+## post is deeper in the nose than its distance to the side. `side` = the side axis of the vehicle, `size` = its half width and length.
+static func meet(car: Vector2, side: Vector2, size: Vector2, velocity: Vector2, box: Array) -> Vector2:
 	var half: Vector3 = box[1]
 	var at: Transform3D = box[0]
 	var a := Vector2(at.basis.x.x, at.basis.x.z).normalized()
 	var d := Vector2(at.origin.x, at.origin.z) - car
-	var best := INF
+	var least := INF
+	var soonest := INF
+	var near_side := Vector2.ZERO
 	var out := Vector2.ZERO
 	for n: Vector2 in [side, Vector2(-side.y, side.x), a, Vector2(-a.y, a.x)]:
 		var reach := size.x * absf(n.dot(side)) + size.y * absf(n.y * side.x - n.x * side.y) + half.x * absf(n.dot(a)) + half.z * absf(n.y * a.x - n.x * a.y)
@@ -690,42 +699,58 @@ static func meet(car: Vector2, side: Vector2, size: Vector2, box: Array) -> Vect
 		var over := reach - absf(off)
 		if over <= 0.0:
 			return Vector2.ZERO
-		if over < best:
-			best = over
-			out = -n if off < 0.0 else n
-	return out
+		var way := -n if off < 0.0 else n
+		if over < least:
+			least = over
+			near_side = way
+		var closing := velocity.dot(way)
+		if closing > 0.0 and over / closing < soonest:
+			soonest = over / closing
+			out = way
+	return near_side if least < GRAZE or out == Vector2.ZERO else out
 
 
-## Each physics step of a car that this page simulates: it goes through what is weaker than its push, before the physics
-## touches the box. `size`: half width, half length, the lowest and the highest y of what it hits. Returns its new velocity.
-func drive(at: Transform3D, velocity: Vector3, mass: float, size: Vector4, delta: float) -> Vector3:
+## Each physics step of a vehicle that this page simulates: it goes through what is weaker than its push, before the physics
+## touches the box. `size`: half width, half length, the lowest and the highest y of what it hits; `pushes`: the engine pushes, so a
+## vehicle that stands at a fence can also press it down; `turning` (rad/s): the nose of a long hull goes sideways in a turn.
+## Returns its new velocity.
+func drive(at: Transform3D, velocity: Vector3, kind: VehicleKind, size: Vector4, delta: float, pushes := false, turning := 0.0) -> Vector3:
 	var speed := Vector2(velocity.x, velocity.z).length()
 	var side := Vector2(at.basis.x.x, at.basis.x.z)
-	if speed < CAR_MIN or side.length() < 0.3:      # it lies on its side
+	if speed < (PRESS_MIN if pushes else CAR_MIN) or side.length() < 0.3:      # it lies on its side
 		return velocity
 	side = side.normalized()
+	var along := Vector2(-side.y, side.x)
 	var car := Vector2(at.origin.x + velocity.x * delta * 1.5, at.origin.z + velocity.z * delta * 1.5)
 	for t in near(car.x, car.y, size.y + 0.46):
 		var l: Layer = t[0]
 		var n: int = t[1]
 		if _down(l, n):
 			continue
+		var c := class_of(l, n)
+		var least := PRESS_MIN if pushes and c.e <= kind.shove else CAR_MIN
 		for box in boxes(l, n):
-			var y: float = box[0].origin.y
-			if y - box[1].y > at.origin.y + size.w or y + box[1].y < at.origin.y + size.z:
+			var middle: Vector3 = box[0].origin
+			if middle.y - box[1].y > at.origin.y + size.w or middle.y + box[1].y < at.origin.y + size.z:
 				continue
-			var way := meet(car, side, Vector2(size.x, size.y), box)
+			var to := Vector2(middle.x, middle.z) - car
+			var arm := side * clampf(to.dot(side), -size.x, size.x) + along * clampf(to.dot(along), -size.y, size.y)
+			var moves := Vector2(velocity.x, velocity.z)
+			if c.e <= kind.shove:
+				moves += turning * Vector2(arm.y, -arm.x)
+			var way := meet(car, side, Vector2(size.x, size.y), moves, box)
+			if way == Vector2.ZERO or moves.dot(way) < least:
+				continue
 			var into := velocity.x * way.x + velocity.z * way.y
-			if into < CAR_MIN:
-				continue
-			var left := through(class_of(l, n), mass, into)
+			into = maxf(0.0, into)
+			var left := through(c, kind, into)
 			if left < 0.0:
 				continue
 			speed = Vector2(velocity.x, velocity.z).length()
 			velocity.x -= way.x * (into - left)
 			velocity.z -= way.y * (into - left)
 			var push := Vector2(velocity.x, velocity.z)
-			if push == Vector2.ZERO:
+			if push.dot(way) < CAR_MIN:
 				push = way
 			var id := int(l.ids[n])
 			var dir := dir_of(push.x, push.y)
