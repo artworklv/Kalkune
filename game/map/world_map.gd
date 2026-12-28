@@ -298,6 +298,36 @@ func text(on: CanvasItem, s: String, at: Vector2, px: float, color := Glyphs.CRE
 	on.draw_set_transform(Vector2.ZERO)
 
 
+## A bold text that stays the same for many pictures: its letters are set only when it changes.
+class Caption:
+	extends RefCounted
+	var text := ""
+	var at := Vector2.ZERO          ## its middle
+	var wide := 0.0
+	var _line := TextLine.new()
+	var _corner := Vector2.ZERO     ## of the line from its middle
+
+	func write(to: String, px: int) -> void:
+		if to == text:
+			return
+		text = to
+		var font := WorldMap._spaced(true, 0.0)
+		_line.clear()
+		_line.add_string(to, font, px)
+		wide = WorldMap._width(to, px, true)
+		_corner = Vector2(-wide / 2.0, (font.get_ascent(px) - font.get_descent(px)) / 2.0 - _line.get_line_ascent())
+
+
+## Texts of one size and colour: first all edges, then all letters. Each of the two lies in one picture, so many texts are few draw calls.
+func captions(on: CanvasItem, list: Array[Caption], color: Color, halo: int, edge: Color) -> void:
+	var item := on.get_canvas_item()
+	var over := _over()
+	for c in list:
+		c._line.draw_outline(item, c.at + c._corner, halo, edge, over)
+	for c in list:
+		c._line.draw(item, c.at + c._corner, color, over)
+
+
 static var _fonts: Dictionary[Vector2i, FontVariation] = {}
 
 

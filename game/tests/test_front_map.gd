@@ -19,6 +19,11 @@ class Paper:
 		texts.append([s, Rect2(at - Vector2(w, px * 0.8) / 2.0, Vector2(w, px * 0.8))])
 		super(on, s, at, px, color, bold, space, angle, halo, edge)
 
+	func captions(on: CanvasItem, list: Array[WorldMap.Caption], color: Color, halo: int, edge: Color) -> void:
+		for c in list:
+			texts.append([c.text, Rect2(c.at - Vector2(c.wide, 14.0) / 2.0, Vector2(c.wide, 14.0))])
+		super(on, list, color, halo, edge)
+
 
 func _open(area: Vector2, s: Sectors) -> Paper:
 	var map := Paper.new()

@@ -128,6 +128,11 @@ class Ears:
 		heard.append(title)
 
 
+class Sheet:
+	extends Node
+	var world_shown := true
+
+
 func test_each_sound_has_its_line_and_a_lost_link_hides_the_block() -> bool:
 	var tree: SceneTree = t
 	var world := World.new()
@@ -162,7 +167,15 @@ func test_each_sound_has_its_line_and_a_lost_link_hides_the_block() -> bool:
 	see.call(400)
 	t.check(ears.heard.size() == 2 and ears.heard[1] == "light_click" and s.row("strad").name in hud.sector.words, "the tick with its line: %s, %s" % [ears.heard, hud.sector.words])
 	Ground.row(s, "manor", "assault")
-	see.call(16)
+	var sheet := Sheet.new()
+	world.modules[&"map"] = sheet
+	see.call(200)
+	t.check(not hud.sector.visible, "the world map lies over it")
+	sheet.world_shown = false
+	see.call(200)
+	t.check(hud.sector.visible, "the map is shut")
+	world.modules.erase(&"map")
+	sheet.free()
 	s.lose()
 	see.call(4000)
 	t.check(hud.sector.visible, "4 s without the link: still there")

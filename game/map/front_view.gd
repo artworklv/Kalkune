@@ -88,6 +88,8 @@ class Look:
 	var ink_to := Color.TRANSPARENT
 	var st := ""
 	var began := 0
+	var title := WorldMap.Caption.new()      ## its name
+	var note := WorldMap.Caption.new()       ## beside its sign: the time or the level
 	var close: Array[String] = []  ## the sectors whose signs can touch this one
 
 var card := FrontCard.new()
@@ -119,7 +121,7 @@ var _shown := false
 var _spots: Dictionary[String, Vector2] = {}      ## px of a sign from its strongpoint, for the scale _spots_scale
 var _spots_scale := 0.0
 var _at: Dictionary[String, Vector2] = {}         ## px of each sign in this picture
-var _titles: Array[Array] = []                    ## [name, its place] in this picture
+var _titles: Array[WorldMap.Caption] = []         ## the names in this picture
 
 static var _hatch: ImageTexture
 
@@ -335,10 +337,15 @@ func _draw() -> void:
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _ink_index, _points, _inks, _uv, PackedInt32Array(), PackedFloat32Array(), hatch().get_rid())
 	draw_set_transform(Vector2.ZERO)
 	_line.draw(self, _origin, _scale, 1.0, _borders, _version)
+	var arrows: Array[Array] = []
 	for id in _looks:
 		var s := _sectors.rows[id]
 		if s.st in ["threatened", "assault"]:
-			_arrow(source_of(s) * _scale + _origin if s.src == "" else _at.get(s.src, _at[id]), _at[id], FrontSigns.color(s.st))
+			var from: Vector2 = source_of(s) * _scale + _origin if s.src == "" else _at.get(s.src, _at[id])
+			if from.distance_to(_at[id]) >= 45.0:
+				arrows.append([from, _at[id], FrontSigns.color(s.st)])
+	if arrows:
+		_draw_arrows(arrows)
 
 
 ## Where an attack begins: the strongpoint of its source, or the fence of a gate.
@@ -361,25 +368,34 @@ func source_of(s: Sectors.Sector) -> Vector2:
 	return best
 
 
-func _arrow(from: Vector2, to: Vector2, color: Color) -> void:
-	var way := from.direction_to(to)
-	var end := from.distance_to(to) - 19.0
-	if end < 26.0:
-		return
-	var dashes := PackedVector2Array()
-	var x := 17.0
-	while x < end - 12.0:
-		dashes.append_array([from + way * x, from + way * minf(x + 11.0, end - 10.0)])
-		x += 18.0
-	var side := way.orthogonal()
-	var head := func(grow: float) -> PackedVector2Array:
-		return PackedVector2Array([from + way * (end + 1.6 * grow), from + way * (end - 15.0 - grow) + side * (9.0 + 1.6 * grow), from + way * (end - 15.0 - grow) - side * (9.0 + 1.6 * grow)])
-	if dashes:
-		draw_multiline(dashes, Color(FrontSigns.DARK, 0.9), 8.0)
-	draw_colored_polygon(head.call(2.0), Color(FrontSigns.DARK, 0.9))
-	if dashes:
-		draw_multiline(dashes, color, 4.0)
-	draw_colored_polygon(head.call(0.0), color)
+## The dashed arrows [from, to, colour] as one mesh: first all dark edges, then the colours.
+func _draw_arrows(arrows: Array[Array]) -> void:
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var index := PackedInt32Array()
+	for grow: float in [2.0, 0.0]:
+		for a in arrows:
+			var from: Vector2 = a[0]
+			var way := from.direction_to(a[1])
+			var side := way.orthogonal()
+			var end := from.distance_to(a[1]) - 19.0
+			var color := Color(FrontSigns.DARK, 0.9) if grow else a[2] as Color
+			var x := 17.0
+			while x < end - 12.0:
+				var p := from + way * x
+				var q := from + way * minf(x + 11.0, end - 10.0)
+				var over := side * (2.0 + grow)
+				var n := points.size()
+				points.append_array([p - over, p + over, q - over, q + over])
+				index.append_array([n, n + 1, n + 2, n + 1, n + 3, n + 2])
+				x += 18.0
+			var base := from + way * (end - 15.0 - grow)
+			var n := points.size()
+			points.append_array([from + way * (end + 1.6 * grow), base + side * (9.0 + 1.6 * grow), base - side * (9.0 + 1.6 * grow)])
+			index.append_array([n, n + 1, n + 2])
+			while colors.size() < points.size():
+				colors.append(color)
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), index, points, colors)
 
 
 # ---------------------------------------------------------------- the parts over the map
@@ -400,10 +416,11 @@ func reserve(used: Array[Rect2]) -> void:
 	for id in _looks:
 		var side := Vector2(r, r) * 1.2
 		used.append(Rect2(_at[id] - side, side * 2.0))
-		var note := _count(_sectors, _sectors.rows[id])
-		if note:
-			var w := WorldMap._width(note, 17, true) + 6.0
-			used.append(Rect2(_at[id] + (Vector2(-w / 2.0, r + 2.0) if note.length() > 1 else Vector2(r + 1.0, -9.0)), Vector2(w, 20)))
+		var note := _looks[id].note
+		note.write(_count(_sectors, _sectors.rows[id]), 17)
+		if note.text:
+			var w := note.wide + 6.0
+			used.append(Rect2(_at[id] + (Vector2(-w / 2.0, r + 2.0) if note.text.length() > 1 else Vector2(r + 1.0, -9.0)), Vector2(w, 20)))
 
 
 ## A settlement looks for a free place beside the signs.
@@ -432,31 +449,38 @@ func place_names(free: Callable, drawn: Array[String]) -> void:
 		var s := _sectors.rows[id]
 		if id in taken or s.name in drawn:
 			continue
-		var w := WorldMap._width(s.name, 18, true) + 8.0
+		var title := _looks[id].title
+		title.write(s.name, 18)
+		var w := title.wide + 8.0
 		var aside := r + 6.0 + w / 2.0
 		for by: Vector2 in [Vector2(0, r + (33.0 if s.st == "threatened" else 14.0)), Vector2(0, -r - 14.0), Vector2(aside + 9.0, 0), Vector2(-aside, 0)]:
 			if free.call(_at[id] + by, w, 22.0):
-				_titles.append([s.name, _at[id] + by])
+				title.at = _at[id] + by
+				_titles.append(title)
 				break
 
 
 ## After the icons of the map: a car at the house hides no letters.
 func draw_names(on: CanvasItem, map: WorldMap) -> void:
 	if _shown:
-		for t in _titles:
-			map.text(on, t[0], t[1], 18, Color("f6f3e6"), true, 0, 0, 5, Color(FrontSigns.DARK, 0.9))
+		map.captions(on, _titles, Color("f6f3e6"), 5, Color(FrontSigns.DARK, 0.9))
 
 
 func draw_signs(on: CanvasItem, map: WorldMap) -> void:
 	if not _shown:
 		return
 	var r := _radius()
+	var window := Rect2(Vector2.ZERO, size).grow(2.0 * r)
+	var notes: Array[WorldMap.Caption] = []
 	for id in _looks:
+		if not window.has_point(_at[id]):
+			continue
+		var note := _looks[id].note
+		if note.text:
+			note.at = _at[id] + (Vector2(0, r + 12.0) if note.text.length() > 1 else Vector2(r + 7.0, 1.0))
+			notes.append(note)
 		FrontSigns.sign(on, _sectors.rows[id].st, _at[id], r, _sectors.rows[id].defence, hot == _sectors.rows[id], _sectors.is_safe(_sectors.rows[id]))
-	for id in _looks:      # the texts together: they lie in one picture too
-		var note := _count(_sectors, _sectors.rows[id])
-		if note:
-			map.text(on, note, _at[id] + (Vector2(0, r + 12.0) if note.length() > 1 else Vector2(r + 7.0, 1.0)), 17, Color("fff7d8"), true, 0, 0, 5, Color(FrontSigns.DARK, 0.95))
+	map.captions(on, notes, Color("fff7d8"), 5, Color(FrontSigns.DARK, 0.95))
 
 
 ## The map shows the last news of a link that broke.
