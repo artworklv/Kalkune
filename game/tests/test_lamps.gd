@@ -189,6 +189,7 @@ func test_in_the_stair_hall_the_lamps_of_the_next_storeys_cast_shadows_too() -> 
 	for l: Object in _l.lamps:
 		was.append(l.lit)
 		l.lit = l == flat
+	flat.seen = Time.get_ticks_msec()      # a ray went through its open door
 	_l._assign(bulb.pos + Vector3(0, -1.0, 0))
 	t.check(flat.slot, "from the stairs the open door of the next storey shows its lamp")
 	var room: Vector3 = flat.pos + Vector3(0, -3.8, 0)      # in the flat below it
