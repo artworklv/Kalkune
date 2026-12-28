@@ -155,3 +155,11 @@ export function join(vertex, fragment) {
   const v = rewrite(vertex, other, [], [], '', []), f = rewrite(fragment, head, [], [], '', []);
   return v && f && { vertex: v, fragment: f, flags: {} };
 }
+
+// The driver of NVIDIA writes a loop with a constant end as many copies of its body, and works on them for a quarter of the time of a
+// program. An end with a uniform, which is always 0, leaves it a loop.
+const LOOP = /\(m_i < (\d+)\)/g, PRECISION = '\nprecision highp int;\n';
+export function steady(text) {
+  const out = text.replace(LOOP, '(m_i < ($1 + k16_zero))');
+  return out === text || !text.includes(PRECISION) ? text : out.replace(PRECISION, `${PRECISION}uniform int k16_zero;\n`);
+}

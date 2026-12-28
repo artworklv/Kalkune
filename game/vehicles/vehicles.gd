@@ -115,9 +115,13 @@ func warm_up() -> void:
 # the start does not wait for the picture of the BTR
 func _dress_btrs() -> void:
 	var file := await Files.fetch("models/btr.glb", Files.FLAT)
-	if not models.open_btr(file):
+	var glb := Glb.open(file)
+	if glb == null:
 		push_error("vehicles: btr.glb did not load")
 		return
+	await glb.unpack(get_tree())
+	await Shaders.quiet(get_tree())           # `open_btr` reads its meshes back
+	models.open_btr(glb)
 	for v in list:
 		if v.kind.armour:
 			v.dress_btr()

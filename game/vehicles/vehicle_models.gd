@@ -89,11 +89,9 @@ func open_car(data: PackedByteArray) -> bool:
 
 
 ## btr.glb came later than the vehicles; until then a BTR has no picture.
-func open_btr(data: PackedByteArray) -> bool:
+func open_btr(file: Glb) -> void:
 	var began := Time.get_ticks_msec()
-	_btr = Glb.open(data)
-	if _btr == null:
-		return false
+	_btr = file
 	for n: Dictionary in _btr.nodes:
 		for child: float in n.get("children", []):
 			btr_children[_btr.nodes[int(child)].name] = n.name
@@ -108,7 +106,6 @@ func open_btr(data: PackedByteArray) -> bool:
 	btr_parts[BTR_WHOLE] = _part(_btr.nodes.filter(func(n: Dictionary) -> bool: return n.has("mesh") and is_btr_shell(n.name)).map(
 			func(n: Dictionary) -> Array: return [_btr, n, _btr.transform(n)]))
 	load_ms += Time.get_ticks_msec() - began
-	return true
 
 
 func _skin(p: Part) -> TriangleMesh:

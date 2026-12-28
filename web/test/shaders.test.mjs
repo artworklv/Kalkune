@@ -1,15 +1,24 @@
 import { expect, test } from 'bun:test';
+import { steady } from '../src/passes.js';
 import { install, uniformsOf } from '../src/shaders.js';
 
-// a WebGL2 with a slow driver: a program is ready when the test says so
-function card(options = {}) {
+// a WebGL2 with a slow driver: a program is ready when the test says so. `renderer` = the name that a browser gives to the driver
+function card({ renderer = 'ANGLE (NVIDIA, OpenGL 4.5.0)', wait = 0, ...options } = {}) {
   const calls = [];
+  let ends = [];
   class GL {
     VERTEX_SHADER = 1; FRAGMENT_SHADER = 2; COMPILE_STATUS = 3; LINK_STATUS = 4; ACTIVE_UNIFORMS = 5;
     done = new Set(); bad = false;
     isContextLost() { return false; }
-    getExtension() { return {}; }
-    getParameter() { return 32; }
+    SYNC_STATUS = 6; SIGNALED = 7;
+    getExtension(name) { return name === 'KHR_parallel_shader_compile' && calls.push(['parallel']), {}; }
+    getParameter() { return renderer; }
+    validateProgram(p) { ends.push(p); calls.push(['end', p]); }
+    fenceSync() { const before = ends; ends = []; return { before }; }
+    getSyncParameter(f) { return f.before.every((p) => this.done.has(p)) ? 7 : 0; }
+    deleteSync() {}
+    flush() {}
+    getError() { for (const end = performance.now() + wait; performance.now() < end;); return 0; }
     createShader(type) { return { type }; }
     shaderSource(s, text) { s.text = text; }
     compileShader() {}
@@ -81,7 +90,7 @@ test('draw calls of the world are left out until the program is ready, then it h
   expect(queue.waiting()).toBe(1);
   tick();
   gl.drawElements();
-  expect(calls.map(([k]) => k)).toEqual(['link']);
+  expect(calls.map(([k]) => k)).toEqual(['link', 'end']);
   const made = calls.splice(0)[0][1];
   gl.done.add(made);
   tick();
@@ -101,7 +110,8 @@ test('a program that does not draw the world is ready at its first draw call', (
   gl.useProgram(p);
   gl.uniform1i(gl.getUniformLocation(p, 'source'), 1);
   gl.drawArrays();
-  expect(calls).toEqual([['link', p], ['uniform1i', 'source', 1, true], ['draw', p]]);
+  const made = calls[0][1];
+  expect(calls).toEqual([['link', made], ['uniform1i', 'source', 1, true], ['draw', made]]);
 });
 
 test('another program that is ready draws while one waits', () => {
@@ -110,11 +120,12 @@ test('another program that is ready draws while one waits', () => {
   gl.drawArrays();
   gl.useProgram(ready);
   gl.drawArrays();
+  const own = calls[0][1];
   tick();
   gl.done.add(calls.filter(([k]) => k === 'link').at(-1)[1]);
   tick();
   gl.drawArrays();
-  expect(calls.filter(([k]) => k === 'draw')).toEqual([['draw', ready], ['draw', ready]]);
+  expect(calls.filter(([k]) => k === 'draw')).toEqual([['draw', own], ['draw', own]]);
 });
 
 test('a program with transform feedback is ready before its draw call', () => {
@@ -331,18 +342,97 @@ test('a text of the file that the driver refuses is gone, and nothing uses its p
   expect(queue.waiting()).toBe(1);
 });
 
-test('one frame has the first use of some programs only, the others come in the next frames', () => {
-  const { gl, calls, program, queue, tick } = card({ atOnce: 9, firsts: 2 }), list = ['a', 'b', 'c'].map((x) => program(`// ${x}\n${WORLD}`));
+test('a frame ends the first use of programs when the driver was slow, the others come in the next frames', () => {
+  const { gl, calls, program, queue, tick } = card({ atOnce: 9, wait: 60 }), list = ['a', 'b', 'c'].map((x) => program(`// ${x}\n${WORLD}`));
   const picture = () => { calls.length = 0; for (const p of list) { gl.useProgram(p); gl.drawArrays(); } return calls.filter(([k]) => k === 'draw').length; };
   picture();
   tick();
   for (const [k, p] of calls) if (k === 'link') gl.done.add(p);
-  tick();
-  expect(picture()).toBe(2);
+  for (let i = 0; i < 3; i++) tick();
+  expect(picture()).toBe(2);                      // 2 x 60 ms are over the 100 ms of the loading
   expect(queue.waiting()).toBe(1);               // the picture is not complete
   tick();                                         // the frame is over
   expect(picture()).toBe(3);
   expect(queue.waiting()).toBe(0);
+  // in the game a frame has 20 ms
+  queue.play();
+  list.push(...['d', 'e'].map((x) => program(`// ${x}\n${WORLD}`)));
+  tick();
+  picture();
+  tick();
+  for (const [k, p] of calls) if (k === 'link') gl.done.add(p);
+  for (let i = 0; i < 2; i++) tick();
+  expect(picture()).toBe(4);
+});
+
+const ends = (calls) => calls.splice(0).filter(([k]) => k === 'end').length;
+test('OpenGL ends one heavy program at a time or 3 light ones, and none while somebody reads a picture', async () => {
+  const early = [...['a', 'b'].map((x) => `// ${x}\n${WORLD}`), ...['c', 'd', 'e', 'f'].map((x) => `#define MODE_UNSHADED\n// ${x}\n${WORLD}`)].map((f) => ['void main() {}', f]);
+  const { gl, calls, program, queue, tick } = card({ atOnce: 8, early: Promise.resolve(early) });
+  program('void main() {}');
+  await Promise.resolve();
+  const done = () => { for (const [k, p] of calls) if (k === 'end') gl.done.add(p); };
+  tick();
+  done();
+  expect(calls.some(([k]) => k === 'parallel')).toBe(false);
+  expect(ends(calls)).toBe(1);
+  expect(queue.quiet()).toBe(false);             // from now on it gets no other program for 0.2 s
+  tick();
+  expect(ends(calls)).toBe(0);
+  expect(queue.quiet()).toBe(true);
+  await Bun.sleep(210);
+  tick();
+  done();
+  expect(ends(calls)).toBe(1);
+  tick();
+  done();
+  expect(ends(calls)).toBe(3);
+  tick();
+  expect(ends(calls)).toBe(1);
+});
+
+test('with Metal the first draw calls come after all programs are made, in the game at once', async () => {
+  const early = ['a', 'b'].map((x) => ['void main() {}', `// ${x}\n${WORLD}`]);
+  const { gl, calls, program, queue, tick } = card({ renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro)', early: Promise.resolve(early) });
+  const p = program(early[0][1]);
+  await Promise.resolve();
+  gl.getProgramParameter = ((f) => function (x, what) { return what === 0x91B1 ? this.done.has(x) : f.call(this, x, what); })(gl.getProgramParameter);
+  tick();
+  const [first, second] = calls.filter(([k]) => k === 'link').map(([, x]) => x);
+  expect(calls.some(([k]) => k === 'parallel')).toBe(true);
+  expect(calls.some(([k]) => k === 'end')).toBe(false);
+  gl.done.add(first);
+  tick();
+  gl.useProgram(p);
+  gl.drawArrays();
+  expect(calls.some(([k]) => k === 'draw')).toBe(false);
+  expect(queue.waiting()).toBe(1);
+  expect(queue.due()).toBe(false);               // another picture would not show more
+  gl.done.add(second);
+  tick();
+  expect(queue.due()).toBe(true);
+  gl.drawArrays();
+  expect(calls.at(-1)).toEqual(['draw', first]);
+});
+
+test('a program of the canvas that the build knows needs no compiler at its first draw call', async () => {
+  const canvas = 'uniform sampler2D source;\n', { gl, calls, program, tick } = card({ early: Promise.resolve([['void main() {}', canvas]]) });
+  program('void main() {}');
+  await Promise.resolve();
+  tick();
+  gl.done.add(calls[0][1]);
+  tick();
+  const p = program(canvas);
+  calls.length = 0;
+  gl.useProgram(p);
+  gl.drawArrays();
+  expect(calls.map(([k]) => k)).toEqual(['draw']);
+});
+
+test('a loop with a constant end stays a loop for the driver', () => {
+  const body = 'for (int m_i=0;(m_i < 7);m_i++) {}\nfor (int m_i=0;(m_i < m_count);m_i++) {}\n';
+  expect(steady(`x\nprecision highp int;\n${body}`)).toBe(`x\nprecision highp int;\nuniform int k16_zero;\n${body.replace('m_i < 7', 'm_i < (7 + k16_zero)')}`);
+  expect(steady(body)).toBe(body);               // without the place for the uniform the text stays
 });
 
 test('a value that the program has already does not go to the driver again, a new one always does', () => {
