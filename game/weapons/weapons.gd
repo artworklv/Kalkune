@@ -644,7 +644,7 @@ func _refresh_arms() -> void:
 	if id == _look_id:
 		return
 	_look_id = id
-	hands.set_arms(players.first_person(id), _meta.looks[id].body)
+	hands.set_arms(players.first_person(id), players.looks[id].body)
 
 
 func _motion() -> FirstPerson.Motion:

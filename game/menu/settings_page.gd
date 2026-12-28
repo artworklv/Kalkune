@@ -65,7 +65,6 @@ func _init() -> void:
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.pressed.connect(func() -> void:
 			I18n.choose(l[0])
-			_mark_language()
 			language_chosen.emit())
 		_pages.lang.add_child(b)
 		_languages[l[0]] = b
@@ -81,6 +80,11 @@ func _init() -> void:
 func _mark_language() -> void:
 	for l in _languages:
 		_languages[l].chosen = l == I18n.language
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:      # the first page has the languages too
+		_mark_language()
 
 
 func _slider(box: Control, key: String, option: String, lo: float, hi: float, step: float) -> void:
