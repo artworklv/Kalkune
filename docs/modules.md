@@ -150,6 +150,9 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 
 - **The siege is anywhere**: `zombies.here()` = the horde is within `r` of `at` round the eye. The HUD, the titles and the death screen
   ask it. `light_lamp()`, `daze(k)` and `lured()` (the woman in the fog still weeps) are for `ambush`.
+- **Doors** (`zombies/doors.gd`, `door_view.gd`): `zombies.doors.all` = the damaged doors by the news `breach` of the server; the key is the
+  number of a door of the site, or −1 − key of one of the territory. The brain brings a zombie to its place at the leaf, the server
+  decides the blows (`at`). `lets_through(body, from, to)`: a hole or a fallen leaf lets a shot out. `web/src/destruction/leaf.js` cuts a leaf.
 - **Victims**: a zombie with `target` hunts a survivor (`tgt`, `ztgt` of the server): `folk.prey(id)` gives him as a `ZombieBrain.Prey`, and it goes
   straight on. A zombie with `deep` wakes only by the server; `How.STAND` = it stands in the fog.
 - **Heights**: away from its ground grid the server knows only the height of a player. Zombies, survivors, things and a spawn look for

@@ -8,11 +8,13 @@ import { clipHoles, createRule, createSolids } from './solid.js';
 import { createLiners } from './liners.js';
 import { balconiesOf, createBalconies } from './balconies.js';
 import { createTerrain, PAGE, PAGE_W } from './terrain.js';
-import { rulesOf } from './plans.js';
+import { rulesOf, vertexCode } from './plans.js';
 import { SITE_RECT } from './ground.js';
 import { LATTICE } from './noise.js';
 import { siteGrid } from './siteGrid.js';
 import { fracture } from './glass.js';
+import { breakLeaf, HOLE, PIECES } from './leaf.js';
+import { matrixOf, multiply, place, turn } from '../readFlat.js';
 
 const SLAB_CUT = -0.35;      // a hole cuts slabs only this deep inside its sphere (metres)
 const MOST = 600000;
@@ -20,11 +22,18 @@ const LAYERS = 256;          // of the crater map; layer 0 finds the page, the l
 
 const floats = (text) => { const s = atob(text), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return new Float32Array(b.buffer); };
 
+/** The frame of a door the other way. */
+function inverseOf([x, y, z, w], at) {
+  const m = matrixOf({ rotation: [-x, -y, -z, w] }), o = place(m, ...at);
+  return [...m.slice(0, 12), -o[0], -o[1], -o[2], 1];
+}
+
 /**
  * @param {object} meta k16_meta.json @param {object} kv kvartal.json
  * @param {object[]} bodies the collision of site.js, each with `faces` as Float32Array
+ * @param {(object | null)[]} [leaves] the leaves of the doors that the dead can break (`leafOf` of site.js)
  */
-export function createDestruction(meta, kv, bodies) {
+export function createDestruction(meta, kv, bodies, leaves = []) {
   const insts = createHouses(meta, kv).map((h) => {
     const slabCut = h.plan.slabCut ?? SLAB_CUT, turned = h.turned;
     const H = {
@@ -275,11 +284,49 @@ export function createDestruction(meta, kv, bodies) {
       return { faces: pack.add(Float32Array.from(out.flat())) };
     },
     glass: (q, pack) => fracture(q, pack),
+    /** The pieces of the leaf `door` in the pose of the shut door. `part` of a vertex = [slot + piece + 1, 0, pane + 1], as in site.js. */
+    leaf(q, pack) {
+      const own = leaves[q.door];
+      if (!own) return { meshes: [] };
+      const [lo, hi] = own.box, wide = hi[0] - lo[0] > hi[2] - lo[2] ? 0 : 2, thin = 2 - wide, mid = (lo[thin] + hi[thin]) / 2;
+      const frame = matrixOf({ rotation: own.quat, translation: own.at }), back = inverseOf(own.quat, own.at);
+      const parts = own.parts.map((p) => {
+        const m = multiply(back, p.m), pos = [], nor = [];
+        for (let i = 0; i < p.pos.length; i += 3) {
+          const v = place(m, p.pos[i], p.pos[i + 1], p.pos[i + 2]), n = turn(m, p.nor[i], p.nor[i + 1], p.nor[i + 2]);
+          pos.push(v[wide] - lo[wide], v[1] - lo[1], v[thin] - mid);
+          nor.push(n[wide], n[1], n[thin]);
+        }
+        return { ...p, name: `${p.name}|${p.pane}`, pos, nor };
+      });
+      const w = hi[wide] - lo[wide], h = hi[1] - lo[1], how = own.kind === 'balcony' ? 'glass' : own.steel ? 'steel' : 'wood';
+      const meshes = breakLeaf(parts, { w, h, how, seed: q.door, dents: q.dents, side: q.side, raw: 'k16_boards|-1' });
+      const shadow = { pos: [], nor: [], piece: [], idx: [] };
+      const out = meshes.map(({ name, pos, nor, uv, piece, idx }) => {
+        const [title, pane] = name.split('|'), P = new Float32Array(pos.length), N = new Float32Array(pos.length), first = shadow.piece.length;
+        for (let i = 0; i < pos.length; i += 3) {
+          const v = [0, 0, 0], n = [0, 0, 0];
+          v[wide] = pos[i] + lo[wide]; v[1] = pos[i + 1] + lo[1]; v[thin] = pos[i + 2] + mid;
+          n[wide] = nor[i]; n[1] = nor[i + 1]; n[thin] = nor[i + 2];
+          P.set(place(frame, ...v), i);
+          N.set(turn(frame, ...n), i);
+        }
+        if (+pane < 0) { shadow.pos.push(...P); shadow.nor.push(...N); shadow.piece.push(...piece); for (const i of idx) shadow.idx.push(first + i); }
+        const part = new Float32Array(3 * piece.length);
+        piece.forEach((k, i) => part.set([q.slot + k + 1, 0, +pane + 1], 3 * i));
+        return { material: title, pos: pack.add(P), nor: pack.add(N), uv: pack.add(new Float32Array(uv)), idx: pack.add(new Uint32Array(idx)), part: pack.add(part), cut: pack.add(new Float32Array(piece.length).fill(vertexCode(2))) };
+      });
+      const part = new Float32Array(3 * shadow.piece.length);
+      shadow.piece.forEach((k, i) => part.set([q.slot + k + 1, 0, 0], 3 * i));
+      return { how, w, h, wide, hole: HOLE, pieces: PIECES, meshes: out,
+        shadow: { pos: pack.add(new Float32Array(shadow.pos)), nor: pack.add(new Float32Array(shadow.nor)), idx: pack.add(new Uint32Array(shadow.idx)), part: pack.add(part), cut: pack.add(new Float32Array(shadow.piece.length).fill(vertexCode(2))) } };
+    },
   };
   const tiles = new Map();
 
   return {
     insts, terrain, solids, nearest,
+    setLeaves(list) { leaves = list; },
     /** @returns {ArrayBuffer} */
     ask(q) {
       const pack = createPack(), t0 = performance.now(), doc = OPS[q.op](q, pack);

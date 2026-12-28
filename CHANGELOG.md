@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- The dead break the doors of a house: the leaf cracks, an arm comes through the hole, a hinge tears and the leaf falls into the room. You can shoot through the hole, and you can hold the door for two blows. [Details](changelog/2026-12-29-door-breach.md)
+
 ## 2026-12-28
 
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)

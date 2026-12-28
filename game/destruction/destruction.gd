@@ -283,6 +283,12 @@ func fracture(question: Dictionary) -> Pack:
 	return await _cutter.ask(question)
 
 
+## The pieces of a leaf (web/src/destruction/leaf.js), null after a fault.
+func leaf(question: Dictionary) -> Pack:
+	question.op = "leaf"
+	return await _cutter.ask(question)
+
+
 ## The faces of a body of a house of the territory without what the spheres `holes` took; a floor only `slab` m inside them.
 func cut(faces: PackedVector3Array, holes: PackedVector4Array, slab := 0.35) -> PackedVector3Array:
 	var flat := PackedFloat32Array()

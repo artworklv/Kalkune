@@ -15,6 +15,7 @@ class Net extends Node:
 	var alive := true
 	var seated := false
 	var connected := true
+	var welcome := {}
 	var time := INF
 	var clock := INF             ## of the server
 	var sent: Array[Dictionary] = []
@@ -72,6 +73,9 @@ var _zombies: Node
 var _net: Net
 var _hud: Hud
 var _next := 0
+var _host: BreachHost                ## the doors of the server
+
+const BreachHost := preload("res://tests/breach_host.gd")
 
 
 func _start() -> void:
@@ -99,6 +103,7 @@ func _start() -> void:
 	_world.add_child(_zombies)
 	_zombies.setup(_world)
 	_zombies.set_process(false)
+	_host = BreachHost.new(_net, _zombies)
 	await _zombies.horde.load_models()
 	await tree.physics_frame
 	await tree.physics_frame
@@ -114,6 +119,7 @@ func _run(seconds: float, until := Callable()) -> float:
 	var s := 0.0
 	while s < seconds:
 		_zombies._process(FRAME)
+		_host.step()
 		s += FRAME
 		await (t as SceneTree).process_frame
 		if until.is_valid() and until.call():
@@ -123,6 +129,7 @@ func _run(seconds: float, until := Callable()) -> float:
 
 func _reset(at := Vector3(24, -0.96, -9)) -> void:
 	_zombies.clear()
+	_host.reset()
 	_net.sent.clear()
 	_net.frames.clear()
 	_net.parts.clear()
@@ -197,7 +204,7 @@ func test_way_into_the_house() -> bool:
 				_zombies.brain._move(pushed, 0.033)
 			t.check((pushed.position - middle).dot(across) < 0.0, "a push does not bring a body through the closed door %d" % door.index)
 			break
-	t.check(_net.parts.any(func(p: Array) -> bool: return p[0] == "door"), "the door gives way for all players: %s" % [_net.parts])
+	t.check(_host.doors.values().any(func(d: Dictionary) -> bool: return d.broken and _world.site.doors[d.d].gone), "the leaf breaks: %s" % [_host.doors])
 	t.check(absf(z.position.y - _world.player.position.y) < 0.8, "it stands on the floor of the player: %.2f" % z.position.y)
 	return true
 
@@ -523,7 +530,7 @@ func test_no_kind_misses_a_clip() -> bool:
 	await _start()
 	for k in ZombieKinds.KINDS.size():
 		var kind := ZombieKinds.KINDS[k]
-		var need: Array = ["Idle1", "Idle2", "Bash", "Stagger", "LieBack", "GetUpBack", "Crawl", "CrawlIdle", "CrawlAttack", "FallCrawl"] + kind.attacks + kind.walk
+		var need: Array = ["Idle1", "Idle2", "Stagger", "LieBack", "GetUpBack", "Crawl", "CrawlIdle", "CrawlAttack", "FallCrawl"] + kind.attacks + kind.walk
 		if not kind.has("boss"):
 			need += ["Bite", "Leap", "LeapLand"]
 		if not kind.has("boss") and k != ZombieKinds.FAT:
@@ -535,6 +542,9 @@ func test_no_kind_misses_a_clip() -> bool:
 			need.append("Weep")
 		if k == ZombieKinds.SIREN:
 			need.append("SirenRun")
+		need += ["DoorRam", "DoorEnter"] if k in [ZombieKinds.BRUTE, ZombieKinds.GLUTTON] else ["DoorTest", "DoorHitR", "DoorHitL", "DoorReachR", "DoorReachL", "DoorEnter"]
+		if not kind.has("boss"):
+			need += ["DoorPressR", "DoorPressL", "DoorLow"]
 		for look in 6:
 			var body: ZombieBody = _zombies.horde.create(k, look)
 			for clip: String in need:

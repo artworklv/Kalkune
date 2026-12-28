@@ -50,9 +50,11 @@ var look_in := 0.0
 var stuck := {"x": 0.0, "z": 0.0, "t": 0.0}
 var side := 0.0
 var side_time := 0.0
-var blows := 0
-var blow_in := 0.0
-var need := 0
+# at a door (doors.gd): s until it asks again for a place there, its place, the door of it
+var ask_in := 0.0
+var place := Vector3.ZERO
+var place_in := 0.0
+var place_door := -1
 var hop := {}                        ## {a, b, t, dur, up, hit}
 var course := Vector3.ZERO           ## of a charge
 var hit_one := false
@@ -65,7 +67,6 @@ var fresh := true
 # the sounds
 var voice_in := 0.0
 var walked := 0.0
-var knock_in := 0.0
 
 
 func _init(e: Dictionary) -> void:

@@ -26,6 +26,7 @@ var heads := 0
 var horde: ZombieHorde
 var ways := WayFinder.new()
 var brain: ZombieBrain
+var doors: ZombieDoors
 var acid: ZombieAcid
 var burrows: ZombieBurrows
 var signs: AssaultSigns
@@ -66,13 +67,17 @@ func setup(world: World) -> void:
 	ways.setup(world)
 	brain = ZombieBrain.new(world, ways, _effects)
 	brain.all = all
+	doors = ZombieDoors.new(world, _effects)
+	doors.brain = brain
+	brain.doors = doors
+	ways.doors = doors
+	add_child(doors)
 	brain.survivor = func(id: int) -> ZombieBrain.Prey:
 		var folk := world.module(&"folk")
 		return folk.prey(id) if folk else null
 	brain.says.connect(_say)
 	brain.shows.connect(_show)
 	brain.wakes.connect(func(z: Zombie, was: int) -> void: _effects.sound("z_alert" if was == Mode.DEAD else "z_leap", z.position))
-	brain.breaks.connect(_break_door)
 	acid = ZombieAcid.new(world, _effects)
 	brain.spits.connect(acid.spit)
 	acid.burns.connect(func(at: Vector3) -> void: _say({"t": "zacid", "p": ZombieBrain.rounded(at)}))
@@ -218,7 +223,12 @@ func stats() -> Dictionary:
 	var near := all.values().filter(func(z: Zombie) -> bool: return z.draw.distance_to(eye) < 60.0)
 	near.sort_custom(func(a: Zombie, b: Zombie) -> bool: return a.draw.distance_squared_to(eye) < b.draw.distance_squared_to(eye))
 	return {"siege": state, "assaults": assaults, "burrows": burrows.stats(), "near": near.slice(0, 12).map(func(z: Zombie) -> Array: return [z.id, z.k, z.mode, ZombieBrain.rounded(z.draw), z.hp, z.lost, z.own]), "zombies": all.size(), "own": _own().size(), "corpses": horde.corpses.size(), "ragdolls": horde.falling().size(), "gibs": horde.gibs.size(), "acid": acid.drops.size() + acid.pools.size(),
-		"ready": horde.ready_to_draw, "ways": ways.places}
+		"ready": horde.ready_to_draw, "ways": ways.places, "doors": doors.stats()}
+
+
+## What the use key does at a door that the dead strike.
+func usable(from: Vector3, to: Vector3) -> Dictionary:
+	return doors.usable(from, to) if doors else {}
 
 
 func set_shadows(on: bool) -> void:
@@ -231,6 +241,7 @@ func clear() -> void:
 	horde.clear()
 	acid.clear()
 	burrows.clear()
+	doors.clear()
 	signs.clear()
 	assaults.clear()
 	_sinking.clear()
@@ -410,6 +421,7 @@ func _drop(z: Zombie) -> void:
 	_sent.erase(z.id)
 	_last_hits.erase(z.id)
 	_voices.gone(z.id)
+	doors.gone(z.id)
 
 
 func _mine(z: Zombie) -> bool:
@@ -427,19 +439,6 @@ func _own() -> Array[Zombie]:
 func _say(event: Dictionary) -> void:
 	if _net:
 		_net.send(event)
-
-
-func _break_door(leaf: WayFinder.Leaf, from: Vector3) -> void:
-	if leaf.town:
-		var territory := _world.module(&"territory")
-		if territory and territory.get("houses"):
-			territory.houses.use_door(leaf.town, from + Vector3(0, 1.4, 0))
-	else:
-		var angle := _world.site.doors[leaf.index].open_angle
-		_world.site.turn(leaf.index, angle)
-		if _net:
-			_net.send_part("door", leaf.index, angle)
-	_effects.sound("wall_debris", from + Vector3.UP, 0.6)
 
 
 # ---------------------------------------------------------------- attacks on all pages
@@ -523,7 +522,9 @@ func _animate(z: Zombie, delta: float) -> void:
 		Mode.DEAD:
 			body.loop("LieBack", 1.0, 0.0)
 		Mode.BASH:
-			body.loop("Bash")
+			if not doors.pose(z):
+				body.stop(0.15)
+				body.loop("CrawlIdle" if low else "Idle1")
 		Mode.AIR:
 			body.loop("Leap", 1.0, 0.08)
 		Mode.CHARGE:
@@ -557,6 +558,8 @@ func _go(z: Zombie, title: String, speed: float) -> void:
 func _enter(z: Zombie) -> void:
 	var was := z.shown
 	z.shown = z.mode
+	if was == Mode.BASH:
+		z.body.stop(0.15)
 	match z.mode:
 		Mode.CHARGE:
 			_effects.sound("boss_brute_charge", z.draw)
@@ -854,12 +857,20 @@ func _on_event(ev: Dictionary) -> void:
 				_on_siege(a, true)
 			burrows.take_scars(ev.get("scars", []))
 			burrows.take(ev.get("burrows", []), true)
+			for b: Dictionary in ev.get("breaches", []):
+				doors.take(b, true)
 			for r: Dictionary in ev.get("raids", []):
 				_show_raid(r)
 		"siege":
 			_on_siege(ev)
 		"burrow":
 			burrows.take(ev.b)
+		"breach":
+			doors.take(ev)
+		"rebuild":
+			doors.restore(int(ev.h))
+		"treset":
+			doors.restore(-1)
 			if signs.first < INF and ev.b and ev.b[0].st == "sign":
 				signs.hand_at(ev.b[0].at)
 		"assault_end":
@@ -1022,6 +1033,7 @@ func _process(delta: float) -> void:
 	burrows.step(delta, _net.server_time() if _net else INF)
 	signs.step(delta, _net.server_time() if _net else INF)
 	_move_daze(delta)
+	doors.step(delta)
 	horde.begin(delta)
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
 		if horde.shows():          # the picture of the last body goes with it

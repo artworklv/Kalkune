@@ -88,6 +88,7 @@ var _heat := 0.0
 var _debt := 0.0
 var _since := INF
 var _recover := RECOVER_DELAY
+var _push := 0.0                       ## 0..1: he holds a door
 var _still := 0.0
 var _legs_open := false
 var _legs := 0.0
@@ -618,6 +619,12 @@ func _process(delta: float) -> void:
 	move.legs = _legs_open
 	throw_view.restore()
 	hands.update(dt, move, _eased)
+	# both arms push against a door (zombies/doors.gd): the gun is low
+	var zombies := world.module(&"zombies")
+	_push = move_toward(_push, 1.0 if zombies and zombies.doors and zombies.doors.holds() else 0.0, dt / 0.22)
+	if _push > 0.0 and hands.visible:
+		var low := smoothstep(0.0, 1.0, _push)
+		hands.transform = Transform3D(Basis.from_euler(Vector3(-0.55, 0.25, 0.2) * low), Vector3(0.0, -0.16, 0.05) * low) * hands.transform
 	scope.update(view, world.player.camera)
 	_move_throw(dt)
 	_move_devices()

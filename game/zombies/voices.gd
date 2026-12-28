@@ -49,11 +49,6 @@ func step(z: Zombie, delta: float, speed: float) -> void:
 				_say("z_crawl", at, rate)
 			elif z.kind.voice:
 				_say("z_idle_f" if z.k == 0 and z.body and z.body.look.rig == "fem" else z.kind.voice, at, rate)
-	if z.mode == Mode.BASH and d < 45.0:
-		z.knock_in -= delta
-		if z.knock_in <= 0.0:
-			z.knock_in = ZombieBrain.BASH_S * randf_range(0.8, 1.3)
-			_effects.sound("z_door", z.draw + Vector3(0, 1.2, 0))
 	# the steps: by the way, not by the time
 	z.walked += speed * delta
 	var brute := z.k == ZombieKinds.BRUTE
