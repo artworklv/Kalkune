@@ -103,6 +103,7 @@ var _hip_fov := 72.0
 var _look := Vector2.ZERO
 var _kit_wait := 0.0
 var _slots := {}
+var lent: ThrowView = null         ## the hands do something else
 var _wheel_time := -9.0
 var _throw_data: Dictionary
 var _gun_anims: Dictionary
@@ -581,6 +582,14 @@ func trigger(down: bool) -> void:
 	_try_fire()
 
 
+## The hands do the work of `view` (module `works`): no shot, no aim, no grenade until it ends.
+func lend(view_: ThrowView) -> void:
+	trigger(false)
+	_burst = 0
+	_aim_held = false
+	lent = view_
+
+
 func hold_aim(down: bool) -> void:
 	_aim_held = down
 
@@ -617,9 +626,15 @@ func _process(delta: float) -> void:
 	move.sway = stance.sway
 	move.legs = _legs_open
 	throw_view.restore()
+	if lent:
+		lent.restore()
 	hands.update(dt, move, _eased)
 	scope.update(view, world.player.camera)
 	_move_throw(dt)
+	if lent:
+		lent.update(dt)
+		if not lent.active:
+			lent = null
 	_move_devices()
 	charges.step(dt)
 	_end_reload()
@@ -684,7 +699,7 @@ func _move_bipod(dt: float, move: FirstPerson.Motion) -> void:
 
 func _aim_gun() -> int:
 	var s := seat()
-	if not alive or not _is_active() or page_open or throw_view.active or not Arsenal.is_held(current) or s and (s.view != "fp" or _crew(s)):
+	if not alive or not _is_active() or page_open or throw_view.active or lent or not Arsenal.is_held(current) or s and (s.view != "fp" or _crew(s)):
 		return -1
 	return current
 
@@ -771,7 +786,7 @@ func _seat_allows(s: Dictionary) -> bool:
 
 
 func _try_fire() -> void:
-	if not alive or not _is_active() or page_open or current == Arsenal.NONE or _reload or wheel.open or throw_view.active or world.player._vault:
+	if not alive or not _is_active() or page_open or current == Arsenal.NONE or _reload or wheel.open or throw_view.active or lent or world.player._vault:
 		_burst = 0
 		return
 	var s := seat()
@@ -1249,7 +1264,7 @@ func grip(down: bool) -> void:
 			_act("Under" if _soft else "Over")
 		return
 	var player := world.player
-	if not alive or not _is_active() or page_open or throw_view.active or wheel.open or seat() or not models.has("gr_f1") or player.on_ladder or world.player.swims or world.player.mounted:
+	if not alive or not _is_active() or page_open or throw_view.active or lent or wheel.open or seat() or not models.has("gr_f1") or player.on_ladder or world.player.swims or world.player.mounted:
 		return
 	if grenade_count[_nade] == 0:
 		var other := grenade_count.find_custom(func(n: int) -> bool: return n > 0)

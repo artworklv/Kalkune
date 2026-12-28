@@ -13,8 +13,6 @@ const STEP := 0.002               ## s of a frame for new pieces, at most
 const SHADOWS := 0.5              ## s between two new shadows of the lamps
 const JOINT := 0.25               ## m between two ends that join
 const TURN := 0.87                ## rad between two pieces that join, at most: 45 degrees, and the rounding of the server
-const BUMP := 0.25                ## m: what is higher over the land is a thing (a stump, a bench) and no ground
-const OFF_GROUND := 0.8           ## m: a ground farther from the place of the piece is another floor
 
 class Piece:
 	var id: int
@@ -33,6 +31,7 @@ class Piece:
 	var ends: Array[WorksLayout.End] = []
 	var near: Dictionary[int, PackedFloat32Array] = {}      ## shape -> instances in the axes of the cell
 	var far: PackedFloat32Array
+	var mark: PackedFloat32Array        ## the rope and the pegs of a site
 	var shade: PackedFloat32Array       ## the boxes that cast its shadow
 	var ground: PackedFloat32Array      ## its heights, [] = not measured yet
 	var body: StaticBody3D
@@ -45,6 +44,7 @@ var walls: Dictionary = WorksLayout.WALLS       ## of data/prices.json
 var on := false                   ## the server has walls
 var cells: Dictionary[Vector2i, WorksHeap] = {}
 var _of_cell: Dictionary[Vector2i, Array] = {}
+var builder: WorksBuilder         ## the wheel, the outline and the hands of the own player
 var _world: World
 var _sacks: Sacks
 var _loading := false
@@ -65,13 +65,15 @@ func setup(world: World) -> void:
 	var territory := world.module(&"territory")
 	if territory and territory.has_signal("tile_loaded"):
 		territory.tile_loaded.connect(_on_tile)
+	builder = WorksBuilder.new(world, self)
+	add_child(builder)
 
 
 func warm_up() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://works/sack.gdshader")
 	EnvironmentWeather.dress(material, "burlap")
-	await Shaders.grains(self, _world.player.camera, [], [material])
+	await Shaders.grains(self, _world.player.camera, [], [material, WorksHeap.rope_material(), WorksOutline.new_paint()])
 
 
 # ---------------------------------------------------------------- the server
@@ -95,6 +97,8 @@ func take(ev: Dictionary) -> void:
 		"bgone":
 			for row: Array in ev.l:
 				_remove(int(row[0]))
+	if builder:
+		builder.take(ev)
 
 
 ## Walls without a server, for the tests: rows as in `welcome.works`.
@@ -126,8 +130,7 @@ func _put(row: Array) -> void:
 	pieces[p.id] = p
 	_of_cell.get_or_add(p.cell, []).append(p)
 	_wear(p, row[6], int(row[7]), int(row[9]), true)
-	if _sacks == null and not _loading:
-		_load()
+	load_models()
 
 
 func _load() -> void:
@@ -145,6 +148,8 @@ func kind_of(p: Piece) -> Dictionary:
 func _wear(p: Piece, health: float, sacks: int, dir: int, new := false) -> void:
 	var full := maxf(1.0, sacks * float(walls.sack.health))
 	var stage := WorksLayout.stage_of(health / full, walls) if sacks else 0
+	if sacks > p.sacks and not new and builder and builder.work_id != p.id:      # somebody else builds
+		_sound("land", p.place)
 	var same := not new and stage == p.stage and sacks == p.sacks
 	p.health = health
 	p.sacks = sacks
@@ -198,7 +203,7 @@ func _beside(p: Piece) -> Array[Piece]:
 
 
 ## An end of a piece in the world, x looks along the line.
-func _end(p: Piece, i: int) -> Transform3D:
+func end_of(p: Piece, i: int) -> Transform3D:
 	var half := WorksLayout.half_of(kind_of(p))
 	return p.pose() * WorksLayout.on_line(kind_of(p), half if i else -half)
 
@@ -208,12 +213,12 @@ func _join(p: Piece) -> void:
 	for i in 2:
 		var end := WorksLayout.End.new()
 		p.ends[i] = end
-		var here := _end(p, i)
+		var here := end_of(p, i)
 		for other in others:
 			if other.rows == 0:
 				continue
 			for k in 2:
-				var there := _end(other, k)
+				var there := end_of(other, k)
 				if Vector2(there.origin.x - here.origin.x, there.origin.z - here.origin.z).length() > JOINT or absf(there.origin.y - here.origin.y) > 0.6:
 					continue
 				var bend := here.basis.x.signed_angle_to(there.basis.x, Vector3.UP)
@@ -226,41 +231,22 @@ func _join(p: Piece) -> void:
 				end.bend = bend
 
 
-## The heights of the ground along a piece, against its place.
-func _ground(p: Piece) -> PackedFloat32Array:
-	var kind := kind_of(p)
+## The heights of the ground along a piece, against its place; 0 where nothing is loaded.
+func heights(kind: Dictionary, pose: Transform3D) -> PackedFloat32Array:
 	var out := WorksLayout.ground_places(kind)
 	for i in out.size():
-		var at := p.pose() * WorksLayout.on_line(kind, out[i]).origin
-		out[i] = _height(at) - p.place.y
+		var y: float = WorksGround.land(_world, pose * WorksLayout.on_line(kind, out[i]).origin)[0]
+		out[i] = 0.0 if is_nan(y) else y - pose.origin.y
 	return out
-
-
-## The ground under a place; its own height where nothing is loaded.
-func _height(at: Vector3) -> float:
-	var from := at + Vector3.UP * OFF_GROUND
-	var to := at + Vector3.DOWN * OFF_GROUND
-	var territory := _world.module(&"territory")
-	var land: float = territory.ground(at.x, at.z) if territory else NAN
-	for i in 4:
-		var hit := _world.ray(from, to, Site.LAYER_WORLD)
-		if hit.is_empty():
-			break
-		if not hit.collider.has_meta("work"):
-			return land if hit.position.y > land + BUMP and land > to.y else hit.position.y      # false with a NAN
-		from = hit.position + Vector3.DOWN * 0.01
-		if from.y <= to.y:
-			break
-	return at.y
 
 
 func _make(p: Piece) -> void:
 	_join(p)
 	var kind := kind_of(p)
-	if p.ground.is_empty():
-		p.ground = _ground(p)
-	var ground := p.ground
 	var pose := p.pose()
+	if p.ground.is_empty():
+		p.ground = heights(kind, pose)
+	var ground := p.ground
 	var home := pose
 	home.origin -= _origin(p.cell)
 	var way := p.dir * TAU / 64.0
@@ -274,6 +260,7 @@ func _make(p: Piece) -> void:
 			p.near[sack.shape] = PackedFloat32Array()
 		p.near[sack.shape].append_array(WorksHeap.instance(home * sack.pose, sack.four))
 	var middle := WorksLayout.ground_at(ground, WorksLayout.half_of(kind), 0.0)
+	p.mark = WorksHeap.instance(home * Transform3D(_lean(p, ground), Vector3(0, middle, 0)), Color(0, 0, 0, 0)) if p.sacks < int(kind.sacks) else PackedFloat32Array()
 	p.far = PackedFloat32Array() if p.sacks < int(kind.sacks) else WorksHeap.instance(home * Transform3D(_lean(p, ground), Vector3(0, middle, 0)), Color(0, 0.5, 0, 0.2 * p.stage))
 	_solidify(p, kind, ground, home)
 	p.made = true
@@ -400,14 +387,36 @@ func _draw() -> void:
 			cell.draw(_sacks, list.filter(func(p: Piece) -> bool: return p.made))
 
 
+func _sound(title: String, at: Vector3) -> void:
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.play(title, at, 0.6, 0.0, null, 0.85)
+
+
 # ---------------------------------------------------------------- for the other modules
+
+## What the use key does at the thing on the view (main.gd).
+func usable(from: Vector3, to: Vector3) -> Dictionary:
+	return builder.usable(from, to) if on else {}
+
+
+## The model of a sack for the hands, null while it loads.
+func sack_mesh() -> Mesh:
+	return _sacks.sack(WorksLayout.TIED, 0) if _sacks else null
+
+
+## The models come before the first piece: the player opened the wheel.
+func load_models() -> void:
+	if _sacks == null and not _loading:
+		_load()
+
 
 ## The piece whose sacks are at `at`, 0 = none. The numbers of the server begin with 1.
 func piece_at(at: Vector3) -> int:
 	var best := 0
 	var least := 0.35
 	for p: Piece in _near_cells(at, 1.5):
-		var d := _apart(p, at)
+		var d := apart_from(p, at)
 		if d < least and at.y > p.place.y - 0.5 and at.y < p.place.y + float(kind_of(p).height) + 0.3:
 			least = d
 			best = p.id
@@ -418,9 +427,9 @@ func piece_at(at: Vector3) -> int:
 func near(at: Vector3, radius: float) -> Array[Piece]:
 	var out: Array[Piece] = []
 	for p: Piece in _near_cells(at, radius + 1.5):
-		if _apart(p, at) <= radius:
+		if apart_from(p, at) <= radius:
 			out.append(p)
-	out.sort_custom(func(a: Piece, b: Piece) -> bool: return _apart(a, at) < _apart(b, at))
+	out.sort_custom(func(a: Piece, b: Piece) -> bool: return apart_from(a, at) < apart_from(b, at))
 	return out
 
 
@@ -431,7 +440,7 @@ func top_at(at: Vector3) -> float:
 
 
 ## From `at` to the middle line of the piece, in the plane.
-func _apart(p: Piece, at: Vector3) -> float:
+func apart_from(p: Piece, at: Vector3) -> float:
 	var q := p.pose().affine_inverse() * at
 	var least := INF
 	for l: Array in kind_of(p).legs:

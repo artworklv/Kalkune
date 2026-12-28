@@ -6,7 +6,7 @@ extends RefCounted
 
 const LANGS: Array[Array] = [["en", "English"], ["lv", "Latviešu"], ["ru", "Русский"]]
 const KEY := "k16.lang"
-const AREAS: Array[String] = ["menu", "keys", "hud", "names", "places", "profile", "kit", "shop", "siege", "quests", "ambush", "war"]
+const AREAS: Array[String] = ["menu", "keys", "hud", "names", "places", "profile", "kit", "shop", "siege", "quests", "ambush", "war", "works"]
 
 static var language := "en":
 	set(value):

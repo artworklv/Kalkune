@@ -21,7 +21,7 @@ enum { FLAT, TIED, BENT, EMPTY }  ## Sacks.SHAPES
 
 ## data/prices.json of the server (`walls`), for a page without `welcome.prices`: the walls of the tests.
 const WALLS := {
-	"thick": THICK, "stages": [[0.75, 1.0], [0.5, 1.0], [0.25, 0.67], [0.0, 0.35]], "sack": {"health": 10.0},
+	"thick": THICK, "stages": [[0.75, 1.0], [0.5, 1.0], [0.25, 0.67], [0.0, 0.35]], "sack": {"health": 10.0, "price": 5},
 	"kinds": [
 		{"id": "straight", "sacks": 24, "height": 1.1, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
 		{"id": "corner", "sacks": 18, "height": 1.1, "legs": [[0.0, 0.0, -0.53, 0.53], [0.0, 0.0, 0.53, 0.53]]},

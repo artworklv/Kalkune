@@ -283,7 +283,7 @@ func test_the_server_changes_a_wall() -> bool:
 	t.equal([sacks, _works.pieces[2].rows], [12, 3], "half of a site")
 	_works.take({"t": "bgone", "l": [[1, 0], [2, 0]]})
 	await _settle()
-	t.equal([_works.pieces.size(), _works.cells.size(), _works.get_child_count()], [0, 0, 0], "nothing stays")
+	t.equal([_works.pieces.size(), _works.cells.size(), _works.get_child_count()], [0, 0, 1], "nothing but the builder stays")
 	await _close()
 	return true
 
@@ -361,5 +361,314 @@ func test_nobody_sticks_at_a_joint() -> bool:
 				await (t as SceneTree).physics_frame
 			t.check(at == way.size() and frames < 220, "turn %.2f, back %d: he came to piece %d in %d steps" % [turn, back, at, frames])
 			body.free()
+	await _close()
+	return true
+
+
+# ---------------------------------------------------------------- building (#125)
+
+class Server:
+	extends Node
+	signal event(ev: Dictionary)
+	var mode := "play"
+	var alive := true
+	var my_id := 7
+	var sent: Array[Dictionary] = []
+
+	func send(ev: Dictionary) -> void:
+		sent.append(ev)
+
+class Land:
+	extends Node
+	var houses := {"doors": {}}
+	var things := {"layers": {}}
+	var pond := Rect2()
+
+	func ground(_x: float, _z: float) -> float:
+		return NAN
+
+	func water_depth(at: Vector3) -> float:
+		return 0.4 if pond.has_point(Vector2(at.x, at.z)) else 0.0
+
+class Boxes:
+	extends Node
+	var boxes: Array = []
+
+	func holds(_box: Dictionary, at: Vector3) -> bool:
+		return at.x > 40.0 and at.x < 43.0 and at.z > 0.0 and at.z < 6.0
+
+class Some:
+	extends Node
+	var all := {}
+	var list := {}
+	var shops := {"list": []}
+
+const RICH := 100000
+
+
+func _module(title: StringName, node: Node) -> Node:
+	_world.modules[title] = node
+	_world.add_child(node)
+	return node
+
+
+## A solid box in the world.
+func _block(at: Vector3, size: Vector3, layer := Site.LAYER_WORLD) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	var node := CollisionShape3D.new()
+	node.shape = BoxShape3D.new()
+	node.shape.size = size
+	body.add_child(node)
+	body.position = at
+	_world.add_child(body)
+
+
+## The answer for a straight piece at (x, z), for a player who stands 2 m in front of it.
+func _asks(x: float, z: float, yaw := 0.0, money := RICH, feet := Vector3.INF) -> StringName:
+	if feet == Vector3.INF:
+		feet = Vector3(x, 0, z) + Basis(Vector3.UP, yaw).z * 2.0
+	_world.player.position = feet
+	return _works.builder.ground.check(0, Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0, z)), feet, money)
+
+
+func test_the_ground_says_no_with_its_reason() -> bool:
+	await _open()
+	var land: Land = _module(&"territory", Land.new())
+	var sectors: Sectors = Sectors.new()
+	_world.modules[&"sectors"] = sectors
+	for row: Array in [["home", Vector2(0, 0)], ["north", Vector2(0, -90)]]:
+		var s := Sectors.Sector.new()
+		s.id = row[0]
+		s.seed = row[1]
+		s.sp = Vector3(0, 0, 300) if row[0] == "home" else Vector3(0, 0, -90)
+		sectors.rows[s.id] = s
+	t.equal(_asks(-60, 0), &"", "free ground")
+	t.equal(_asks(-60, 0, 0.0, RICH, Vector3(-60, 0, 6.2)), &"far", "6.2 m away")
+	t.equal(_asks(-60, 0, 0.0, 119), &"money", "119 Ls for a piece of 120 Ls")
+	t.equal(_asks(-60, 0, 0.0, 120), &"", "120 Ls")
+	# slope and steps
+	_block(Vector3(-60, 0.05, 20.75), Vector3(4, 0.9, 1.5))
+	t.equal(_asks(-60, 20, PI / 2.0), &"steep", "a step of 0.5 m")
+	# water
+	land.pond = Rect2(-80, -5, 6, 10)
+	t.equal(_asks(-77, 0), &"water", "in the pond")
+	t.equal(_asks(-72, 0), &"", "beside the pond")
+	# things and people
+	_block(Vector3(-60, 0.5, 40), Vector3(0.4, 1.0, 0.4))
+	t.equal(_asks(-60, 40), &"room", "a box in the way")
+	_block(Vector3(-60, 1, 45), Vector3(0.3, 2.0, 0.3), 256)
+	t.equal(_asks(-60, 45), &"room", "a trunk")
+	_block(Vector3(-60, 0.8, 50), Vector3(1.6, 1.0, 4.0), 16)
+	t.equal(_asks(-59, 50), &"room", "a car")
+	t.equal(_asks(-60, 40.6), &"", "0.6 m beside the box")
+	t.equal(_asks(-50, 0, 0.0, RICH, Vector3(-50, 0, 0.3)), &"room", "the player himself")
+	var dead: Some = _module(&"zombies", Some.new())
+	dead.all[1] = {"position": Vector3(-49.5, 0, 0.2)}
+	t.equal(_asks(-50, 0), &"room", "a zombie")
+	dead.all.clear()
+	# roofs, rooms, boxes
+	_block(Vector3(-60, 2.3, 60), Vector3(5, 0.1, 5))
+	t.equal(_asks(-60, 60), &"roof", "a roof at 2.25 m")
+	_block(Vector3(-60, 3.0, 70), Vector3(5, 0.1, 5))
+	t.equal(_asks(-60, 70), &"", "a roof at 2.95 m")
+	var garages: Boxes = _module(&"garages", Boxes.new())
+	garages.boxes.append({"corner": Vector2(40, 0), "along": Vector2(3, 0), "heights": Vector3.ZERO})
+	t.equal(_asks(41.5, 3), &"roof", "in a garage")
+	# doors
+	t.equal(_asks(41.5, -3.0), &"door", "3 m in front of a garage")
+	t.equal(_asks(41.5, -3.3), &"", "3.3 m in front of a garage")
+	land.houses.doors[1] = {"outside": true, "hinge": Vector3(-30.5, 0, 0), "yaw": 0.0, "size": Vector3(1, 2, 0.05)}
+	for turn: float in [0.0, 0.7, PI / 2.0]:
+		t.equal(_asks(-30, 1.0, turn), &"door", "1 m in front of a door, turn %.1f" % turn)
+	_works.builder.ground._doors_until = 0
+	t.equal(_asks(-30, 1.45), &"", "1.45 m in front of a door")
+	# what the server refuses too
+	t.equal(_asks(2, 22), &"spawn", "where players come")
+	t.equal(_asks(-10, 34), &"", "10 m from there")
+	var people: Some = _module(&"people", Some.new())
+	people.shops.list.append({"at": Transform3D(Basis.IDENTITY, Vector3(-40, 0, 30))})
+	t.equal(_asks(-40, 32.9), &"keep", "a dealer")
+	t.equal(_asks(-40, 33.1), &"", "3.1 m from a dealer")
+	sectors.rows.home.breach = [[-40.0, 0.0, -30.0]]
+	t.equal(_asks(-40, -24.1), &"soft", "5.9 m from a breach place")
+	t.equal(_asks(-40, -23.9), &"", "6.1 m from a breach place")
+	sectors.rows.north.st = "held"
+	t.equal(_asks(-20, -90), &"sector", "the horde has the sector")
+	sectors.rows.north.st = "contested"
+	sectors.rows.north.stage = {"n": 2}
+	t.equal(_asks(-20, -90), &"sector", "stage 2: the holes are open")
+	sectors.rows.north.stage = {"n": 3}
+	t.equal(_asks(-20, -90), &"", "stage 3")
+	# other pieces, the limits
+	var rows := [_row(1, 0, -60, 0)]
+	_works.demo(rows)
+	await _settle()
+	t.equal(_asks(-60, 0.2), &"room", "in another piece")
+	t.equal(_asks(-60, 0, PI / 2.0), &"room", "through another piece")
+	t.equal(_asks(-58, 0), &"", "at the end of another piece")
+	for i in 11:
+		rows.append(_row(2 + i, 0, 100 + 4 * i, 100))
+	_works.demo(rows)
+	t.equal(_asks(-40, 0), &"limit", "12 pieces of his own")
+	rows.clear()
+	for i in 40:
+		var row := _row(1 + i, 2, 100 + 4 * (i % 8), 100 + 4 * (i / 8))
+		row[8] = 0
+		rows.append(row)
+	_works.demo(rows)
+	t.equal(_asks(-40, 0), &"crowd", "40 pieces of the others in the sector")
+	rows[0][6] = 0
+	_works.demo(rows)
+	t.equal(_asks(-40, 0), &"", "a heap does not count")
+	sectors.free()
+	await _close()
+	for lang: Array in I18n.LANGS:
+		for why: String in ["far", "steep", "water", "room", "roof", "door", "spawn", "keep", "soft", "sector", "limit", "crowd", "money", "wait"]:
+			t.check(I18n._texts[lang[0]].has("works.why." + why), "%s: no text for %s" % [lang[0], why])
+	return true
+
+
+func test_a_steep_slope_is_refused_and_a_10_degree_one_is_not() -> bool:
+	for row: Array in [[10.0, &""], [14.0, &""], [17.0, &"steep"]]:
+		await _open(tan(deg_to_rad(row[0])))
+		var y := 0.0
+		for turn: float in [0.0, PI / 2.0]:
+			_world.player.position = Vector3(0, y, 2)
+			var why: StringName = _works.builder.ground.check(0, Transform3D(Basis(Vector3.UP, turn), Vector3(0, y, 0)), Vector3(0, y, 2), RICH)
+			t.equal(why, row[1], "%d degrees, turn %.1f" % [row[0], turn])
+		await _close()
+	return true
+
+
+## The rows as the server makes them: 1 cm and 1 degree.
+func _planned(id: int, k: int, pose: Transform3D) -> Array:
+	var row := _row(id, k, snappedf(pose.origin.x, 0.01), snappedf(pose.origin.z, 0.01), deg_to_rad(roundf(rad_to_deg(pose.basis.get_euler().y))), snappedf(pose.origin.y, 0.01))
+	return row
+
+
+func test_seven_pieces_snap_to_a_curve_without_a_gap() -> bool:
+	for way: float in [1.0, -1.0]:
+		await _open()
+		var builder: WorksBuilder = _works.builder
+		var rows := [_row(1, 0, -60, -60)]
+		_works.demo(rows)
+		for i in 6:
+			await _settle()
+			var last: Object = _works.pieces[i + 1]
+			var end: Transform3D = _works.end_of(last, 1 if way > 0.0 else 0)
+			var outward := end.basis.x * way
+			# he looks 1 m behind the end, and turned the outline by 15 degrees more
+			var at := end.origin + outward.rotated(Vector3.UP, 0.26) * 1.0 + Vector3(0.1, 0, -0.08)
+			var feet := at + Vector3(0, 0, 2.5)
+			builder.turn = i + 1
+			var pose := builder.aim(at + Vector3(0, 1.6, 0), Vector3.DOWN, feet, 0.0)
+			t.check(builder.joined, "piece %d snaps" % (i + 2))
+			t.equal(builder.ground.check(0, pose, feet, RICH), &"", "piece %d can stand there" % (i + 2))
+			rows.append(_planned(i + 2, 0, pose))
+			_works.demo(rows)
+		await _settle()
+		for i in 6:
+			var a: Transform3D = _works.end_of(_works.pieces[i + 1], 1 if way > 0.0 else 0)
+			var b: Transform3D = _works.end_of(_works.pieces[i + 2], 0 if way > 0.0 else 1)
+			t.check(a.origin.distance_to(b.origin) < 0.03, "joint %d: a gap of %.3f m" % [i, a.origin.distance_to(b.origin)])
+			t.check(absf(absf(a.basis.x.signed_angle_to(b.basis.x, Vector3.UP)) - PI / 12.0) < 0.02, "joint %d turns by %.1f degrees" % [i, rad_to_deg(a.basis.x.signed_angle_to(b.basis.x, Vector3.UP))])
+			t.check(_works.pieces[i + 1].ends[1 if way > 0.0 else 0].rows > 0, "joint %d is one wall" % i)
+		var free := builder.aim(Vector3(3, 1.6, 0.4), Vector3.DOWN, Vector3(3, 0, 3), 0.0, false)
+		t.check(not builder.joined and free.origin.is_equal_approx(Vector3(3, 0, 0.5)), "without the snap it is on the grid: %s" % free.origin)
+		await _close()
+	return true
+
+
+func _press(action: StringName, down := true) -> InputEventAction:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = down
+	return event
+
+
+func test_a_player_plans_builds_and_takes_apart() -> bool:
+	await _open()
+	var net: Server = _module(&"net", Server.new())
+	var player := _world.player
+	var builder: WorksBuilder = _works.builder
+	builder.set_process(false)
+	player.active = true
+	player.position = Vector3(-60, 0, 2.6)
+	player.camera.position = Vector3(0, 1.62, 0)
+	player.camera.rotation.x = -0.55
+	builder._unhandled_input(_press(&"build"))
+	t.equal(builder.mode, WorksBuilder.OFF, "no walls on this server: no wheel")
+	_works.take({"t": "welcome", "prices": {"walls": WorksLayout.WALLS.merged({"sack": {"health": 10, "price": 5}}, true)}, "works": []})
+	builder._unhandled_input(_press(&"build"))
+	t.equal(builder.mode, WorksBuilder.WHEEL, "the wheel")
+	builder._unhandled_input(_press(&"weapon_1"))
+	t.equal([builder.mode, builder.kind], [WorksBuilder.PLACE, 0], "the first piece")
+	await _steps(2)
+	builder._move_outline(0.1)
+	t.equal(builder.why, &"money", "no purse here")
+	builder._unhandled_input(_press(&"fire"))
+	t.equal(net.sent.size(), 0, "a red outline sends nothing")
+	# with money: a module `weapons` that has only this
+	var yaw := builder.pose.basis.get_euler().y
+	builder._unhandled_input(_press(&"previous_weapon"))
+	builder._move_outline(0.1)
+	t.check(absf(wrapf(builder.pose.basis.get_euler().y - yaw, -PI, PI) - PI / 12.0) < 0.001, "the wheel of the mouse turns it by 15 degrees")
+	_works.walls = WorksLayout.WALLS.merged({"sack": {"health": 10, "price": 0}}, true)
+	builder._unhandled_input(_press(&"fire"))
+	builder._unhandled_input(_press(&"fire"))
+	t.equal(net.sent.size(), 1, "one plan for two clicks")
+	var plan := net.sent[0]
+	t.equal([plan.t, plan.k], ["bplan", 0], "the plan")
+	# refused
+	_works.take({"t": "bno", "why": "room"})
+	builder.look()
+	t.equal(builder.why, &"room", "the reason of the server")
+	builder._process(0.0)
+	builder._refused = &""
+	builder._again = 0.0
+	builder.look()
+	builder.plan()
+	t.equal(net.sent.size(), 2, "he can try again")
+	var p: Array = net.sent[1].p
+	_works.take({"t": "bnew", "b": [[5, 0, p[0], p[1], p[2], net.sent[1].yaw, 0, 0, 1, 0]]})
+	t.equal(builder._asked, 0.0, "the answer came")
+	t.equal(builder.mode, WorksBuilder.PLACE, "the build mode stays on")
+	await _settle()
+	# the work
+	var from := player.camera.global_position
+	var found: Dictionary = _works.usable(from, from - player.camera.global_basis.z * Player.REACH)
+	t.check(found.has("use"), "the site on the view")
+	net.sent.clear()
+	player.keys[&"use"] = true
+	found.use.call()
+	builder._work(0.1)
+	builder._work(0.1)
+	t.equal(net.sent, [{"t": "bwork", "b": 5, "on": true}] as Array[Dictionary], "he says it once in 0.4 s")
+	_works.take({"t": "bhp", "l": [[5, 120, 12, 0]]})
+	t.equal(_works.pieces[5].sacks, 12, "12 sacks")
+	player.keys[&"use"] = false
+	builder._work(0.1)
+	t.equal([net.sent[-1], builder.work_id], [{"t": "bwork", "b": 5, "on": false}, 0], "the key is up")
+	_works.take({"t": "bhp", "l": [[5, 240, 24, 0]]})
+	await _settle()
+	builder.mode = WorksBuilder.OFF
+	t.equal(_works.usable(from, from - player.camera.global_basis.z * Player.REACH), {}, "a whole wall has no work")
+	builder.mode = WorksBuilder.PLACE
+	found = _works.usable(from, from - player.camera.global_basis.z * Player.REACH)
+	player.keys[&"use"] = true
+	found.use.call()
+	builder._work(0.1)
+	t.equal(net.sent[-1], {"t": "bfree", "b": 5}, "in the build mode he takes it apart")
+	_works.take({"t": "bgone", "l": [[5, 0]]})
+	t.equal(builder.work_id, 0, "the piece is gone")
+	player.keys[&"use"] = false
+	# the end
+	builder._unhandled_input(_press(&"aim"))
+	t.equal([builder.mode, builder.outline.visible], [WorksBuilder.OFF, false], "the right button ends it")
+	builder.open()
+	net.alive = false
+	builder._process(0.01)
+	t.equal(builder.mode, WorksBuilder.OFF, "a dead player builds nothing")
 	await _close()
 	return true
