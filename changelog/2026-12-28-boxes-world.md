@@ -12,6 +12,7 @@ Date: 2026-12-28. Pull request: [80](https://github.com/edgarMeinart/Kalkune/pul
 - The thrown soil of a crater stays off the sides of curbs and porches.
 - Corners, the feet of posts and the undersides of stairs are darker, nearer to the three.js game.
 - Without the option for shadows, the sun does not light the rooms through the walls any more. People and zombies then have no shadow.
+- The first change of this option does not give a black frame any more, because no material needs another program for it.
 - In a stair hall, a lit lamp in a flat of the next storey can cast shadows.
 - A wire pole without a lamp falls without an electric arc and without the sound of glass.
 - The use key reaches through the wire fence of the water tower.
