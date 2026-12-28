@@ -50,6 +50,7 @@ try {
   await gd(`${zombies}.horde.load_models()`);
   await page.until(async () => (await gd(`${zombies}.horde.ready_to_draw`)) === 'true', 120000);
   await gd(`${net}.set("my_id", 0)`);
+  await gd('module("weapons").set("always_active", true)');      // no mouse is in this browser
   if (o.cost) await cost();
   else for (const s of SCENES.filter((s) => new RegExp(o.only).test(s.name))) await scene(s);
   for (const [kind, text] of page.log) if (/ERROR|exception/i.test(`${kind} ${text}`)) console.log(kind, text.slice(0, 300));
@@ -64,6 +65,7 @@ async function look([x, z], y, { far, side, up = 1.6 }) {
   await gd(`player.set("pitch", ${pitch})`);
 }
 async function scene(s) {
+  await gd('module("weapons").hold_aim(false)');
   // through the PSO-1 of the SVD, else without the own arms
   await gd(`player.camera.set_cull_mask_value(2, ${!!s.zoom})`);
   if (s.zoom) { await gd('module("weapons").select(2)'); await Bun.sleep(1500); }

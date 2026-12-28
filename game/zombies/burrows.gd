@@ -158,8 +158,8 @@ static func soil(plates: Array[Dictionary], rings: Array, sides: int, thick: boo
 			var a := k * sides + i
 			var b := k * sides + (i + 1) % sides
 			if k > 0:
-				faces.append_array([a, b, a + sides])
-			faces.append_array([b, b + sides, a + sides])
+				faces.append_array([a, a + sides, b])
+			faces.append_array([b, a + sides, b + sides])
 	for i in plates.size():
 		var ring: PackedVector2Array = plates[i].ring
 		var middle: Vector2 = plates[i].middle
@@ -184,7 +184,7 @@ static func soil(plates: Array[Dictionary], rings: Array, sides: int, thick: boo
 			first = points.size()
 			for corner: Vector3 in [Vector3(p.x, 0, p.y), Vector3(q.x, 0, q.y), Vector3(p.x, -1, p.y), Vector3(q.x, -1, q.y)]:
 				add.call(corner, Vector3(side.x, 0, side.y), middle, Vector2(i + 1, 2))
-			faces.append_array([first, first + 1, first + 2, first + 1, first + 3, first + 2])
+			faces.append_array([first, first + 2, first + 1, first + 1, first + 2, first + 3])
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = points

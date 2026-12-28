@@ -85,7 +85,7 @@ void vertex() {
 		bool falls = r < 0.75;
 		float go = fract(state.w) > 0.25 ? 1.0 - exp(-3.2 * a) : 0.0, size = g.w > 0.0 ? 1.0 : 0.0;
 		vec3 local = vec3((p.x - middle.x) * rim, VERTEX.y * g.y, (p.y - middle.y) * rim);
-		float tip = radians(mix(25.0, 70.0, rnd)) * go * g.w * (falls ? -1.0 : 1.0), slide = falls ? -0.3 * go : mix(0.2, 0.5, hash(vec2(seed, id))) / rim * go;
+		float tip = radians(mix(14.0, 52.0, rnd)) * go * g.w * (falls ? -1.0 : 1.0), slide = falls ? -0.3 * go : mix(0.2, 0.5, hash(vec2(seed, id))) / rim * go;
 		vec3 axis = vec3(away.y, 0.0, -away.x);
 		mat3 m = turn(axis, tip) * turn(vec3(0.0, 1.0, 0.0), (rnd - 0.5) * go);
 		vec2 to = middle + away * slide;
@@ -111,7 +111,7 @@ vec3 cover(int kind, vec2 p, float grit, float clod) {
 	if (kind == 0) {
 		// torn turf: tufts of dead grass with earth between them
 		float tuft = noise(p * 31.0) * 0.6 + noise(p * 67.0) * 0.4;
-		return mix(vec3(0.050, 0.034, 0.021), mix(vec3(0.085, 0.083, 0.030), vec3(0.150, 0.130, 0.055), clod), smoothstep(0.38, 0.62, tuft + 0.25 * (clod - 0.4))) * (0.55 + 0.9 * grit);
+		return mix(vec3(0.066, 0.044, 0.027), mix(vec3(0.105, 0.088, 0.034), vec3(0.185, 0.142, 0.066), clod), smoothstep(0.38, 0.62, tuft + 0.25 * (clod - 0.4))) * (0.55 + 0.9 * grit);
 	}
 	if (kind == 1) return vec3(0.055, 0.055, 0.058) * (0.7 + 0.6 * grit);
 	if (kind == 2) { vec2 q = abs(fract(p * 9.0) - 0.5); return max(q.x, q.y) > 0.43 ? vec3(0.05, 0.04, 0.03) : mix(vec3(0.12), vec3(0.2, 0.185, 0.17), hash(floor(p * 9.0))); }

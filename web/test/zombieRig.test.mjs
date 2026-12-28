@@ -35,3 +35,15 @@ test.skipIf(!existsSync(`${DIR}zombies_fat.glb`))('zombies_fat.glb: 2 looks with
   const row = doc.hits.HitChest[0], at = 4 * (row * 3 * doc.bones.length + 3 * doc.bones.indexOf('head'));
   [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].forEach((v, i) => expect(Math.abs(f16(half[at + i]) - v)).toBeLessThan(0.002));
 });
+
+test.skipIf(!existsSync(`${DIR}climb_avg.glb`))('climb_<rig>.glb: the pieces take the place of DigOut, no rig is higher than the texture of a small graphics card', async () => {
+  const read = async (name) => Bun.file(`${DIR}${name}.glb`).arrayBuffer(), { pieces } = await Bun.file(new URL('../../game/zombies/climb.json', import.meta.url)).json(), seen = new Set();
+  for (const rig of ['thin', 'avg', 'fat', 'fem', 'brute', 'siren', 'glutton']) {
+    const out = await buildRig(await read(`zombies_${rig}`), await read(`climb_${rig}`)), doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, new DataView(out).getUint32(0, true))));
+    expect(doc.rows).toBeLessThanOrEqual(2048);
+    expect(doc.clips.DigOut).toBeUndefined();
+    expect(doc.clips.Idle1).toBeDefined();
+    for (const [name, [, frames, seconds]] of Object.entries(doc.clips)) if (pieces[name]) { seen.add(name); expect(seconds).toBeCloseTo(pieces[name].s, 2); expect(frames).toBe(Math.round(pieces[name].s * 30) + 1); }
+  }
+  expect([...seen].sort()).toEqual(Object.keys(pieces).sort());
+});
