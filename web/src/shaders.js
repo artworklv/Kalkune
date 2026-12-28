@@ -4,11 +4,17 @@
 // world. The first picture has some hundred of them, and the engine also makes 4 variants of each shader that nobody draws.
 // This file stands between the engine and WebGL. A new program is only noted: the engine gets the answers "compiled" and
 // "linked", and the names of the uniforms come from the text. The first draw call asks for the program, the driver compiles
-// some of them side by side (KHR_parallel_shader_compile), and until one is ready its draw calls are left out. The loading page
-// waits for `waiting()`; later a new effect comes some frames late instead of a stop.
+// some of them side by side, and until one is ready its draw calls are left out. The loading page waits for `waiting()`; later a
+// new effect comes some frames late instead of a stop.
 //
-// Programs that do not draw the world (canvas, sky, copies, blend shapes) compile at their first use, because one lost
-// call can stay visible.
+// On Linux (OpenGL, measured with NVIDIA) the end of a program is work of the graphics process itself (0.1 s, up to 0.3 s), and all calls
+// of the page and of the browser wait for it. So we ask for the end of one program at a time: validateProgram(), the only such call that
+// waits for no answer (useProgram() asks for LINK_STATUS), and a fence after it. There nobody may take KHR_parallel_shader_compile
+// (glState.js hides it from the engine): with it the browser ends all programs that are complete in one go, and the tab stood for 0.5 to 2 s.
+// With Metal and Direct3D the compiler is another process or thread, and the end is short: there the extension says which program is complete.
+//
+// Programs that do not draw the world (canvas, sky, copies, blend shapes) must be ready at their first use, because one lost
+// call can stay visible. The build knows their texts too (programs.bin), so most of them are ready before it.
 //
 // The engine draws the depth of all things first, and the colours only where the depth is the same. With a colour program that is not ready
 // this made flat black shapes (the lawn, the hands, at dusk the whole world). So a thing gets its depth in the first pass only when its
@@ -17,13 +23,17 @@
 // Several programs of the engine can share one of the driver (passes.js). Each keeps its own values of the uniforms.
 import { UNITS } from './glState.js';
 import { createOcclusion } from './occlusion.js';
-import { bodyOf, join, passOf } from './passes.js';
+import { bodyOf, join, passOf, steady } from './passes.js';
 import { isLast, shareOcclusion } from './post.js';
 
 const COMPLETED = 0x91B1, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
 const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
 // the text of a program for the depth only, without its light (ONLY_DEPTH in game/world/depth.gdshaderinc)
 const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false';
+const TELLS = /Metal|Direct3D/;
+const LIGHTS = 3;      // the light programs that end in one go
+const BUDGET = { loading: 100, game: 20 }, SOME = 8, NONE = {};      // ms for the first draw calls of a frame; so many new meshes in one question (one on a Mac)
+const LIGHT = /^#define MODE_(RENDER_DEPTH|UNSHADED)\b/m;      // a program that the driver ends in a third of the time
 const UNIFORM = /\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+(\w+)\s*(?:\[\s*(\w+)\s*\])?\s*;/g, BLOCK = /\buniform\s+(\w+)\s*\{/g;
 
 /** The uniforms of a program from its text: more than the driver finds, because the text also has the parts that an #ifdef removes. */
@@ -44,10 +54,9 @@ export function uniformsOf(...texts) {
 // 53 bits and the length: the texts themselves are 40 MB
 function hash(text) {
   let a = 0xdeadbeef, b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 2654435761);
-    b = Math.imul(b ^ c, 1597334677);
+  for (let i = 0; i < text.length; i += 2) {
+    a = Math.imul(a ^ text.charCodeAt(i), 2654435761);
+    b = Math.imul(b ^ a ^ text.charCodeAt(i + 1), 1597334677);
   }
   return `${text.length}.${((b ^ (b >>> 16)) >>> 11) * 4294967296 + ((a ^ (a >>> 13)) >>> 0)}`;
 }
@@ -56,11 +65,14 @@ function hash(text) {
 class Work {
   constructor(vertex, fragment, wait, shared) {
     this.vertex = vertex; this.fragment = fragment; this.wait = wait; this.shared = shared;
+    this.heavy = wait && !LIGHT.test(fragment.slice(0, 3000));
     this.step = NOTED; this.program = null; this.parts = null; this.owners = new Set();
     this.fixed = new Map();      // values that are the same for all owners: the units of the textures
     this.binds = new Map();      // name of a block -> its place
     this.last = null;            // the state whose values it has
     this.now = new Map();        // name -> the value that the driver has
+    this.dueAt = 0;
+    this.met = new Map();        // the meshes that it drew while the page loads
   }
 }
 
@@ -72,11 +84,9 @@ class Place {
 /**
  * Puts the queue into the WebGL functions of `P` (WebGL2RenderingContext.prototype). `atOnce` = the programs that the driver makes side by
  * side. `early` = a promise of the [vertex, fragment] texts that will be needed: they begin as soon as there is a context.
- * `firsts` = how many programs draw for the first time in one frame: the driver works again at the first use, and 150 programs that were ready
- * before the first picture made one frame of 3 s.
  * `collect` = only note the programs that a draw call asks for (tools/programs.mjs).
  */
-export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early = null, collect = false } = {}) {
+export function install(P, { atOnce = 8, timer = setTimeout, early = null, collect = false } = {}) {
   const gl = {};      // the functions of the browser
   for (const k of Object.getOwnPropertyNames(P)) {
     const d = Object.getOwnPropertyDescriptor(P, k);
@@ -85,13 +95,14 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set(), wanted = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
   const used = [], kept = [], missed = [];
-  let left = firsts, due = 0, over = true;
+  // `spent`: ms of this frame that the first draw calls took, `due`: programs that it left for the next one, `unmeasured`: first draw calls since the last question
+  let playing = false, spent = 0, due = 0, unmeasured = 0, over = true;
   // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
   const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2, CULL = 0x0B44, COLOR = 0x4000;
   // `suns`: this frame has a pass for the sun after that of a lamp; `together`: the last one had, so the pass of the lamp does both (passes.js)
   let suns = false, together = false;
   let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false, copied = false;
-  let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0;
+  let current = null, bound = null, asked = null, parallel, rest = 0, was = 0, ticking = false;      // `asked`: { list, fence }: the programs whose end the graphics process works on
 
   // the boxes that ask what walls hide are drawn between the depth and the colours of a picture (occlusion.js): what the context has then
   const occlusion = createOcclusion(gl);
@@ -99,12 +110,12 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
 
-  // a program for the world, by its text; more owners can come
+  // a program by its text; more owners can come
   function work(c, vertex, fragment) {
     const key = `${hash(vertex)} ${hash(fragment)}`;
     let w = joined.get(key);
     if (!w) {
-      joined.set(key, w = new Work(vertex, fragment, true, true));
+      joined.set(key, w = new Work(vertex, fragment, fragment.includes(WORLD), true));
       w.program = gl.createProgram.call(c);
       w.key = key;
       Object.assign(w, uniformsOf(vertex, fragment));
@@ -123,7 +134,6 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
         w.step = ASKED;
         w.kept = true;
         kept.push(w);
-        ahead++;
         counts.early++;
         queue.push(w);
       }
@@ -158,20 +168,20 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       gl.deleteProgram.call(c, w.program);
       joined.delete(w.key);
       w.step = READY;
-      ahead--;
       return;
     }
     if (!good) {
       console.error('shader:', gl.getProgramInfoLog.call(c, w.program), ...w.parts.map((x) => gl.getShaderInfoLog.call(c, x)));
     }
     for (const part of w.parts) gl.deleteShader.call(c, part);
+    // the browser asks the graphics process once for all places of a program: now it has nothing to do, at the first draw call it has
+    if (w.shared) { gl.getUniformBlockIndex.call(c, w.program, WORLD); placeOf(c, w, 'x'); }
     for (const [name, unit] of w.binds) bindBlock(c, w, name, unit);
     const before = bound;
     bind(c, w.program);
     for (const [name, [set, ...v]] of w.fixed) gl[set].call(c, placeOf(c, w, name), ...v);
     w.vertex = w.fragment = w.parts = null;
     w.step = READY;
-    if (w.kept) ahead--;
     wanted.delete(w);
     counts.ready++;
     if (!w.shared) {
@@ -196,36 +206,44 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   function tick(c) {
     ticking = false;
     if (c.isContextLost()) return;
-    // a driver that makes one program after the other holds the page for all of them: then fewer at once
-    const now = performance.now(), held = now - was;
-    // (while the world is built the page itself is busy: that says nothing)
-    if (ahead > 0) limit = atOnce;
-    else if (held > 500) limit = Math.max(1, limit - 1);
-    else if (held < 100) limit = Math.min(atOnce, limit + 0.1);
-    was = now;
-    for (const w of running) {
-      if (!w.owners.size && !w.kept) running.delete(w);
-      else if (!parallel || gl.getProgramParameter.call(c, w.program, COMPLETED)) {
-        running.delete(w);
-        finish(c, w);
-        if (!parallel) break;
-      }
+    if (asked && gl.getSyncParameter.call(c, asked.fence, c.SYNC_STATUS) === c.SIGNALED) {
+      const { list, fence } = asked;
+      gl.deleteSync.call(c, fence);
+      asked = null;
+      for (const w of list) if (running.delete(w)) finish(c, w);
     }
-    while (queue.length && running.size < (parallel ? Math.floor(limit) : 1)) {
+    while (queue.length && running.size < (atOnce)) {
       // first what a picture waits for, then what the build promised
       const i = wanted.size ? queue.findIndex((x) => wanted.has(x)) : 0, [w] = queue.splice(Math.max(i, 0), 1);
       if (w.step !== ASKED || !(w.owners.size || w.kept)) continue;
       running.add(w);
       start(c, w);
     }
+    if (parallel) {
+      for (const w of running) if (gl.getProgramParameter.call(c, w.program, COMPLETED)) { running.delete(w); finish(c, w); }
+    } else if (!asked && performance.now() > rest) {
+      // one that is heavy, or some light ones: more when the page itself works long, because this comes only between its frames
+      const now = performance.now(), list = [], many = now - was > 100 ? 2 * LIGHTS : LIGHTS;
+      for (const w of running) {
+        if (!w.owners.size && !w.kept) { running.delete(w); continue; }
+        if (w.heavy && list.length) break;
+        list.push(w);
+        if (w.heavy || list.length === many) break;
+      }
+      if (list.length) {
+        for (const w of list) gl.validateProgram.call(c, w.program);
+        was = now;
+        asked = { list, fence: gl.fenceSync.call(c, c.SYNC_GPU_COMMANDS_COMPLETE, 0) };
+      }
+    }
+    gl.flush.call(c);
     wake(c);
   }
 
   function wake(c) {
-    if (ticking || !(queue.length || running.size)) return;
-    parallel ??= !!c.getExtension('KHR_parallel_shader_compile');
+    if (ticking || !(queue.length || running.size || asked)) return;
+    parallel ??= TELLS.test(c.getParameter(c.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? 0x1F01)) && !!c.getExtension('KHR_parallel_shader_compile');
     ticking = true;
-    if (!running.size) was = performance.now();
     timer(() => tick(c), 4);
   }
 
@@ -241,6 +259,35 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     else if (s.pass === 'depth') bare = frame;
   }
 
+  // The driver works again at the first draw call of a program: 15 ms with NVIDIA, 0.2 s on a Mac, and there again for each other form of the
+  // vertices. So a frame measures them, and what comes after `BUDGET` ms waits for the next one. While the page loads each new pair of a program and
+  // a mesh counts, in the game only a new program: the tiles bring new meshes all the time.
+  function isNew(w) {
+    if (!w.drawn) return true;
+    if (playing) return false;
+    const mode = `${blend} ${colors} ${size}`;
+    return !w.met.get(mode)?.has(array ?? NONE);
+  }
+  function met(w) {
+    if (!playing) {
+      const mode = `${blend} ${colors} ${size}`;
+      (w.met.get(mode) ?? w.met.set(mode, new WeakSet()).get(mode)).add(array ?? NONE);
+    }
+    unmeasured = w.drawn ? unmeasured + 1 : SOME;
+    w.drawn = true;
+  }
+  // On a Mac the first draw call of a program waits for the same compiler that makes the others, up to 1 s: so while the page loads they come after all
+  // programs are made
+  const held = () => !!parallel && !playing && queue.length + running.size > 0;
+  // after the draw call: an answer of the graphics process comes when it is through with all calls before it
+  function measure(c) {
+    if (unmeasured < (parallel ? 1 : SOME)) return;
+    unmeasured = 0;
+    const from = performance.now();
+    gl.getError.call(c);
+    spent += performance.now() - from;
+  }
+
   // before a draw call: false = the program is not ready
   function mayDraw(c) {
     const s = current && states.get(current);
@@ -254,7 +301,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       frame++;
       together = suns;
       suns = false;
-      left = firsts;
+      spent = 0;
       due = 0;
       timer(() => { over = true; }, 0);
     }
@@ -279,16 +326,16 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
         if (!collect) wanted.add(w);
         return false;
       }
+      if (collect && w.shared) used.push([w.vertex, w.fragment]);
       force(c, w);
     }
-    if (w.wait && !w.drawn) {
-      if (!left) {
-        due++;
+    if (w.wait && isNew(w)) {
+      if (held() || spent > (playing ? BUDGET.game : BUDGET.loading)) {
+        if (w.dueAt !== frame) { w.dueAt = frame; due++; }
         leftOut(s);
         return false;
       }
-      left--;
-      w.drawn = true;
+      met(w);
     }
     if (s.pass === 'colour') {
       s.shader.drawn = true;
@@ -354,18 +401,18 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, first: NEVER, late: NEVER, drawn: false }).get(key);
       if (s.pass === 'colour') s.shader.colours++;
     }
-    const shared = world && (join(s.vertex, s.fragment) ?? { vertex: s.vertex, fragment: s.fragment, flags: {} });
-    if (shared) {
-      const w = s.work = work(this, shared.vertex, shared.fragment);
-      for (const [name, on] of Object.entries(shared.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);
-      const { k16_base: base, k16_omni: omni } = shared.flags;
+    if (!s.feedback) {
+      const last = !world && isLast(s.fragment);
+      const text = (world && join(s.vertex, s.fragment)) || { vertex: s.vertex, fragment: last ? shareOcclusion(s.fragment) : s.fragment, flags: {} };
+      const w = s.work = work(this, steady(text.vertex), steady(text.fragment));
+      w.post = last;
+      for (const [name, on] of Object.entries(text.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);
+      const { k16_base: base, k16_omni: omni } = text.flags;
       s.lights = base === undefined ? '' : base && omni ? 'lamp' : !base && !omni ? 'sun' : '';
       s.list = w.list;
       s.blocks = w.blocks;
     } else {
-      const last = !world && isLast(s.fragment);
-      s.work = new Work(s.vertex, last ? shareOcclusion(s.fragment) : s.fragment, world, false);
-      s.work.post = last;
+      s.work = new Work(s.vertex, s.fragment, false, false);
       s.work.program = p;
       Object.assign(s, uniformsOf(s.vertex, s.fragment));
       counts.works++;
@@ -515,6 +562,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (fill) gl.depthMask.call(c, true);
     gl[k].apply(c, a);
     if (fill) gl.depthMask.call(c, false);
+    measure(c);
   }
   // after its last pass the engine copies the depth for things that would be drawn over the picture: this game has none
   P.blitFramebuffer = function (...a) {
@@ -551,6 +599,12 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     counts, occlusion,
     /** The programs that a draw call asked for and that are not ready, and the draw calls that the last frame left for the next one. */
     waiting: () => wanted.size + due,
+    /** Programs wait for the next picture only. */
+    due: () => due > 0 && !held(),
+    /** The loading is over. */
+    play() { playing = true; },
+    /** True = the graphics process ends no program now, and gets none for 0.2 s. */
+    quiet() { rest = Math.max(rest, performance.now() + 200); return !asked; },
     /** How good programs.bin is: its programs, those that no draw call used until now, and the programs that it does not have. */
     file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: missed.length,
       names: missed.slice(0, 12).map((w) => w.list.filter((u) => u.name.startsWith('m_')).slice(0, 4).map((u) => u.name.slice(2)).join(' ')) }),

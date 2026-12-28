@@ -128,6 +128,14 @@ func material(index: int) -> StandardMaterial3D:
 	return m
 
 
+## Unpacks all textures, one in a step: a large one takes 0.3 s.
+func unpack(tree: SceneTree) -> void:
+	for i in doc.get("textures", []).size():
+		await Pace.rest(tree)
+		texture(i)
+	await Pace.rest(tree)
+
+
 func texture(index: int) -> ImageTexture:
 	var t: Dictionary = doc.textures[index]
 	var source := int(t.get("extensions", {}).get("KHR_texture_basisu", t).source)

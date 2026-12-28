@@ -82,6 +82,15 @@ function stop(text) {
 const lock = Element.prototype.requestPointerLock;
 Element.prototype.requestPointerLock = function (...how) { return lock.apply(this, how)?.catch(() => {}); };
 
+// The engine asks twice if there is WebGL, with a canvas that it forgets. The browser took these contexts away some seconds later, while the
+// driver compiled, and the tab stood for 0.6 to 0.9 s. So they go at once.
+const context = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (kind, ...how) {
+  const c = context.call(this, kind, ...how);
+  if (c && kind.startsWith('webgl') && !this.isConnected) setTimeout(() => c.getExtension('WEBGL_lose_context')?.loseContext());
+  return c;
+};
+
 // before the queue: it uses the functions that it finds
 // ?plainshaders = the page without both, to look for the cause of a fault in another browser
 const plain = new URLSearchParams(location.search).has('plainshaders') || !window.WebGL2RenderingContext;
@@ -96,6 +105,10 @@ window.kalkune = {
   link: pageLink(make('linkWorker.js')),
   /** The programs of the graphics card that a picture waits for. */
   shaders: () => programs?.waiting() ?? 0,
+  /** True = the next picture shows more, without a new program. */
+  due: () => programs?.due() ?? false,
+  /** True = the graphics process has no program to end now, and gets none for 0.2 s: the moment to read a picture. */
+  quiet: () => programs?.quiet() ?? true,
   /** With ?collect: the file programs.bin as base64. */
   async collected() { let s = ''; for (const b of new Uint8Array(await pack(programs.used))) s += String.fromCharCode(b); return btoa(s); },
   programs,
@@ -128,7 +141,7 @@ window.kalkune = {
     box.textContent = text;
   },
   /** The first picture is there. */
-  started() { started = true; },
+  started() { started = true; programs?.play(); },
   /** A file that the game cannot start without did not come. */
   stop,
   task(file, message, done) {

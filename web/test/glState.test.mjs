@@ -78,3 +78,27 @@ test('a card with ASTC takes the linear ASTC blocks of the engine, and no other 
   expect(card(desktop).gl.getSupportedExtensions()).toEqual(desktop);
   expect(card(null).gl.getSupportedExtensions()).toBe(null);      // the context is lost
 });
+
+test('nothing asks the graphics process for what the page knows: a framebuffer, a buffer that nobody has written', () => {
+  const calls = [], bound = {};
+  class GL {
+    getParameter(what) { return what === 0x8894 ? bound.now : 0; }
+    bufferData() {} bufferSubData() {}
+    getBufferSubData(at, from, to) { calls.push('read'); to.fill(9); }
+    checkFramebufferStatus() { calls.push('framebuffer'); return 0; }
+    getSupportedExtensions() { return ['KHR_parallel_shader_compile', 'EXT_color_buffer_float']; }
+  }
+  install(GL.prototype);
+  const gl = new GL(), to = new Float32Array(4).fill(5), ARRAY = 0x8892;
+  gl.getSupportedExtensions();                    // the first context is that of the game
+  expect(gl.checkFramebufferStatus(0x8D40)).toBe(0x8CD5);
+  bound.now = {};
+  gl.bufferData(ARRAY, 16, 0x88E4);
+  gl.getBufferSubData(ARRAY, 0, to, 1, 2);
+  expect([...to]).toEqual([5, 0, 0, 5]);
+  expect(calls).toEqual([]);
+  gl.bufferSubData(ARRAY, 0, to);
+  gl.getBufferSubData(ARRAY, 0, to);
+  expect([...to]).toEqual([9, 9, 9, 9]);
+  expect(gl.getSupportedExtensions()).toEqual(['EXT_color_buffer_float']);
+});

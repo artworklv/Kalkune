@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-28
 
 - The game is called "Stranger Kalkūni". Its first page shows the war in pseudo 8-bit: a new background, 13 pixel portraits, a 13th look, and the three languages always at the top right. [Details](changelog/2026-12-28-main-menu.md)
+- The tab does not stop any more while the page loads: a first visit has 0 or 1 frame of more than 0.5 s after the first page, before 13 to 19. The game is ready about 3 s earlier on our Linux computer and 14 s earlier on a Mac that opens it for the first time. [Details](changelog/2026-12-28-smooth-load.md)
 - An evening of two players works: 71 minutes on two computers without a reload, and both saw the same world. The page does not take about 70 MB more for each hour any more, and the left sleeve keeps its shape after a reload. [Details](changelog/2026-12-28-long-evening.md)
 - The dark corners cost less: a frame needs 1 to 2 ms less on a Mac, and a flat at night needs 18 ms. The picture is the same. [Details](changelog/2026-12-28-shared-occlusion.md)
 - What walls hide is not drawn, as in the old game. On a Mac a frame needs 23 ms on the stairs at night, before 34 ms, and 22 ms in the yard at noon, before 27 ms: both are faster than the old game now. The picture is the same. [Details](changelog/2026-12-28-behind-walls.md)
