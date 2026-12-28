@@ -8,6 +8,7 @@ extends Node
 ## player who works the guns), `tp` (behind the hull) and `drone`. In `sight` and `tp` the look is free of the hull, and the turret
 ## comes after it. `port` = the lean key put the own gun into the firing port of the seat: the look stays in the angle of the port.
 
+const JOLT_S := 0.16
 const VIEWS: Array[String] = ["fp", "tp", "drone"]
 const LEAN_SIDE: Dictionary[int, float] = {1: -PI / 2.0, 2: PI / 2.0, 4: -PI / 2.0}
 const TO_PORT := 0.30                      ## s: the eye between the seat and the port
@@ -27,6 +28,7 @@ const CHASE_UP := 3.3
 const OVER_ROOF := Vector2(3.0, 1.2)       ## m: a camera nearer than this to the middle of a car would be in it: it goes up to so much
 const SEAT_NAMES: Array[Array] = [["seat.0", "seat.1", "seat.2", "seat.3", "seat.4"], ["seat.0", "btr.commander", "btr.gunner", "btr.troop1", "btr.troop2", "btr.troop3", "btr.troop4", "btr.troop5"]]
 
+var _jolt := Vector3.ZERO                ## the side, the power, s that are left
 var vehicles: Node
 var player: Player
 var v: Vehicle                             ## null = on foot
@@ -581,6 +583,7 @@ func update(dt: float) -> void:
 		v.horn = f.call(&"horn") > 0.0
 	_place()
 	_camera(dt)
+	_move_jolt(dt)
 	player.breathe(dt, v.head_under(s, lean))
 	_tell_net()
 	_show_body(dt)
@@ -775,6 +778,22 @@ func _crew_frame() -> void:
 			_crew.y = minf(_crew.y, -0.06)
 		_pivot_y = v.position.y
 	mode = to
+
+
+## A hit moves the picture for a moment, not the aim: a dip of the nose and a roll to the side of the hit (−1 left, 1 right).
+func jolt(side: float, power: float) -> void:
+	_jolt = Vector3(side, maxf(power, _jolt.y if _jolt.z > 0.0 else 0.0), JOLT_S)
+
+
+func _move_jolt(dt: float) -> void:
+	if _jolt.z <= 0.0 or v == null:
+		return
+	_jolt.z -= dt
+	var part := 1.0 - maxf(0.0, _jolt.z) / JOLT_S
+	var k := _jolt.y * sin(PI * part) * (1.0 - 0.5 * part)
+	if mode != "sight" and not (s != 0 and aim_held):
+		player.camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(-0.7) * k)
+		player.camera.rotate_object_local(Vector3.BACK, deg_to_rad(-0.4) * k * _jolt.x)
 
 
 func _crew_camera(dt: float) -> void:

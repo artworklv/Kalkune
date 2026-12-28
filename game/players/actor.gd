@@ -395,17 +395,24 @@ func do_act(title: String) -> void:
 		play_act(title)
 
 
-## The left hand takes grenade `kind` (0 F-1, 1 RGD-5, 2 RDG-2b), pulls the pin and waits behind the ear.
+## A burning hand flare in the left hand: it takes it if it has none. null = the body cannot show it.
+func flare_in_hand() -> Node3D:
+	if _throw.is_empty():
+		_throw_start(Grenades.FLARE)
+	return _throw.node if _throw and _throw.kind == Grenades.FLARE and _throw.node.visible else null
+
+
+## The left hand takes grenade `kind` (0 F-1, 1 RGD-5, 2 RDG-2b, 3 a hand flare), pulls the pin and waits behind the ear.
 func _throw_start(kind: int) -> void:
 	if not alive or _seated:
 		return
 	_end_throw()
-	var node := _model(["f1", "rgd5", "rdg2"][kind])
+	var node := _model(Grenades.KINDS[kind].id)
 	if node == null:
 		node = Node3D.new()
 	_carry_node(node)
 	node.visible = false
-	var at: Dictionary = _bodies.more.throw[body.key].hold["stick" if kind == 2 else "egg"]
+	var at: Dictionary = _bodies.more.throw[body.key].hold["stick" if kind >= 2 else "egg"]
 	# the lever lies under the thumb
 	var lever := _named(node, "_lever")
 	var turned := 0.0

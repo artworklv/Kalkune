@@ -210,11 +210,13 @@ func move(body: ZombieBody, delta: float, at: Vector3, yaw: float) -> void:
 	body.skip += delta
 	if body.visible:
 		_set_level(body, near)
-	if body.skip < ((0.0 if near < 25.0 else 0.05 if near < 60.0 else 0.1) if body.visible else 0.5):
+	# a new body takes its pose at once: until then its row has the pose of the body before it
+	if body.skip < ((0.0 if near < 25.0 else 0.05 if near < 60.0 else 0.1) if body.visible else 0.5) and (body.posed or not body.visible):
 		return
 	body.advance(body.skip)
 	body.skip = 0.0
 	if body.visible:
+		body.posed = true
 		body.write(_state)
 
 
@@ -365,6 +367,7 @@ func _lie(body: ZombieBody, delta: float) -> void:
 		# the pelvis: where the first part went
 		middle = body.transform() * (Transform3D(Vector3(body.frozen[0], body.frozen[4], body.frozen[8]), Vector3(body.frozen[1], body.frozen[5], body.frozen[9]),
 			Vector3(body.frozen[2], body.frozen[6], body.frozen[10]), Vector3(body.frozen[3], body.frozen[7], body.frozen[11])) * body.rig.rest[0])
+	body.lies = middle
 	var d := middle.distance_to(_eye)
 	body.visible = d / zoom < FAR and (d < 8.0 or _seen(middle, 1.6 * body.size))
 	_set_level(body, maxf(d / zoom, 5.0))

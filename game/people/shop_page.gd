@@ -4,7 +4,7 @@ extends CanvasLayer
 ## does against the one in the hand. The game goes on behind it; the server sells.
 
 const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"]]
-const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "vest": "vest"}
+const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest"}
 const WHY := {"money": "shop.money", "full": "shop.full", "far": "shop.far"}
 const BACK := Color(10 / 255.0, 18 / 255.0, 13 / 255.0, 0.9)
 const GREEN := Color(43 / 255.0, 62 / 255.0, 48 / 255.0, 0.62)
@@ -151,7 +151,7 @@ func _button(content: Control, box: StyleBoxFlat, over: Color, act: Callable) ->
 func _tile(id: String) -> Button:
 	var it := Shops.item(id)
 	var why := Shops.stop(id, purse, armor)
-	var n := Shops.NADES.find(id)
+	var n := Shops.count(id, purse)
 	var on := id == picked
 	var box := PeopleUi.column(6)
 	var top := PeopleUi.row()
@@ -164,7 +164,7 @@ func _tile(id: String) -> Button:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(title)
 	if n >= 0:
-		foot.add_child(PeopleUi.label("%d/%d" % [int(purse.gren[n]), it.max], 22, 600, PeopleUi.GREEN))
+		foot.add_child(PeopleUi.label("%d/%d" % [n, it.max], 22, 600, PeopleUi.GREEN))
 	elif why == "full":
 		foot.add_child(PeopleUi.icon("check", 26, PeopleUi.GREEN))
 	var cost := PeopleUi.label(Shops.price(it.price), 22, 800, PeopleUi.RED if why == "money" else PeopleUi.BRASS)
@@ -214,7 +214,7 @@ func draw() -> void:
 	PeopleUi.empty(_goods)
 	for group: Array in GROUPS:
 		_grid(Shops.goods(group[0]), _columns, group[1])
-	_grid(Shops.gear(), 4 if _columns == 3 else _columns, "shop.gear")
+	_grid(Shops.gear(purse), 4 if _columns == 3 else _columns, "shop.gear")
 	_scroll.set_deferred("scroll_vertical", at)
 	_draw_card()
 	var foot := _root.find_child("Foot", true, false)
