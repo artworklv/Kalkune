@@ -1,6 +1,6 @@
 # Kalkune
 
-The multiplayer first-person game "Kalkūnes iela 16" on Godot 4.7, for the browser. The first version is
+The multiplayer first-person game "Stranger Kalkūni" (before: "Kalkūnes iela 16") on Godot 4.7, for the browser. The first version is
 [kalkune-16](https://github.com/edgarMeinart/kalkune-16) (three.js). The state of the port: [docs/parity.md](docs/parity.md).
 
 ```sh
