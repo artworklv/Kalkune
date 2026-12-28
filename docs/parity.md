@@ -1,7 +1,8 @@
 # State of the port
 
 Each requirement of the owner (`AGENTS.md`, section 5) with its state. `done` needs a proof from the web build: a
-screenshot, a measured number or a test that plays it. `part` names what is missing. Two requirements can have the same
+screenshot, a measured number or a test that plays it. `part` names what is missing.
+`changed`: the owner took a part of the requirement away. Two requirements can have the same
 number, as in the source.
 
 | No. | Requirement | State | Proof, or what is missing |
@@ -101,7 +102,7 @@ number, as in the source.
 | 90 | There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA … | done | Cabin, crew, turret, 2 guns, swimming: changelog/2026-12-26-vehicles.md, test_vehicles.gd. |
 | 91 | The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in … | done | A car and the BTR fell and flatten trees, a thick one leans and stops the car: changelog/2026-12-26-vehicles.md, test_plants.gd. Bullets lean a tree more and more, then it falls: changelog/2026-12-27-guns-on-main.md. |
 | 92 | The zombie siege: waves come out of the fields to the houses of the site, many bodies (thin, fat, torn), … | done | Waves 1 to 6 and 9 to 10, each boss, the hole of the Brute, win, loss, a horde without a command: changelog/2026-12-27-accept-siege.md (weaker zombies). All ten waves in one go with 0.04 of the health, the win and its rewards: changelog/2026-12-27-accept-last.md. The siege at any place: changelog/2026-12-27-protocol-17.md. |
-| 93 | Quests, events and talks with the people of the yard that a language model writes, played by the server … | done | Six talks, a quest to its reward: changelog/2026-12-26-siege.md. Two calls and seven of eight journeys to their end: changelog/2026-12-27-accept-journeys.md, changelog/2026-12-27-protocol-17.md. The texts of the interface of the language model: a stand-in on this computer was used, an event and a talk in three languages, changelog/2026-12-27-accept-last.md. The real model was not asked. |
+| 93 | Quests, events and talks with the people of the yard that a language model writes, played by the server … | changed | The owner removed the people of the yard, their talks and their chores on 2026-12-28 (#91, #98, #99): changelog/2026-12-28-clean-page.md. The missions and the calls for help stay. Two calls and seven of eight journeys to their end: changelog/2026-12-27-accept-journeys.md, changelog/2026-12-27-protocol-17.md. The real model was not asked. |
 | 94 | The languages English, Latvian and Russian, English first. The choice of the language is the first page, … | done | The first page, 716 texts in each language equal to the old game: changelog/2026-12-26-interface.md. Also at the top right of the first page: changelog/2026-12-28-main-menu.md. |
 | 95 | A player has a name and a code word; the browser remembers the sign-in (section 2ad). | done | Code word, sign-in after a reload, a wrong word and then the right one, an expired sign-in: changelog/2026-12-27-accept-entry.md. |
 | 96 | The dead attack without a warning on the way: a local fog, a howl, silence, figures; the player has a … | done | All five kinds from the fog to the reward in the web build: changelog/2026-12-27-protocol-17.md. |
