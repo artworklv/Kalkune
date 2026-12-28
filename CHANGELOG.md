@@ -5,6 +5,10 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-28
 
 - The screen is free for the fight: at most two cards of missions and three marks, and a wounded survivor always comes first. The talks, the votes, the chores of the yard and the key J are gone. Who is within 60 m of a goal takes part by himself. [Details](changelog/2026-12-28-clean-page.md)
+- The view from behind and the drone view of a car have no white dot any more. A passenger keeps it while he aims or fires. The gunner of the BTR sees the X of a hit in the sight. The guns of the BTR do not fire from the drone view. [Details](changelog/2026-12-28-aim-marks.md)
+- For developers: `data/sectors.json` has the 29 sectors of the war with their borders, links, strongpoints and 608 checked places where the dead can climb out. A tool makes the list from the map of the game. Nothing changes in the game yet. [Details](changelog/2026-12-28-sector-list.md)
+- The first page moves: parallax with the mouse, smoke at the horizon and a flare that burns. The browser tab has the name of the game also at a return visit. [Details](changelog/2026-12-28-parallax.md)
+- The live page comes about 3 minutes sooner after a merge: GitHub runs the tests and the web build at the same time. [Details](changelog/2026-12-28-parallel-ci.md)
 - The game is called "Stranger Kalkūni". Its first page shows the war in pseudo 8-bit: a new background, 13 pixel portraits, a 13th look, and the three languages always at the top right. [Details](changelog/2026-12-28-main-menu.md)
 - The tab does not stop any more while the page loads: a first visit has 0 or 1 frame of more than 0.5 s after the first page, before 13 to 19. The game is ready about 3 s earlier on our Linux computer and 14 s earlier on a Mac that opens it for the first time. [Details](changelog/2026-12-28-smooth-load.md)
 - An evening of two players works: 71 minutes on two computers without a reload, and both saw the same world. The page does not take about 70 MB more for each hour any more, and the left sleeve keeps its shape after a reload. [Details](changelog/2026-12-28-long-evening.md)

@@ -155,6 +155,7 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
 - **HUD states**: `body`, `gun`, `nades`, `slots`, `purse`, `acts`, `car`, `crew`, `sight`, `breath`, `air`, `dead`, `title`,
   `siege.show_state`, `siege.show_bosses`, `siege.show_raid`. The comment above each function in `game/hud/hud.gd` gives
   its fields. The HUD draws only when a value changes, so a module may call it each frame.
+- **Marks**: only `aim_marks` in `game/hud/hud.gd` decides if the dot, the ring of the BTR and the X of a hit show. `seats.aim_state()` gives it the seat.
 - **Sounds**: `audio.gd` has a function for each kind of event: `shot`, `foley`, `impact`, `ricochet`, `flyby`, `blast`,
   `deafen`, `submerge`, `loop` (a sound that moves: `move`, `rate`, `gain`, `stop`), `voice` (a sound of the place), `walker(own)` (the steps of
   one body). `audio.play` takes a name of `game/audio/mix.json`. `load_siege()` loads the sounds of the zombies.
