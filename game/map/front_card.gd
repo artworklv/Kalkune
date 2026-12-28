@@ -45,6 +45,12 @@ static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Arra
 		out.append(["%s %d" % [I18n.text("war.defence"), s.defence], Glyphs.CREAM, s.defence / 100.0, 1])
 	if s.st == "free" and left > 0.0:
 		out.append([I18n.text("war.calm", {"t": Sectors.minutes(left)}), Glyphs.CREAM, -1.0, 0])
+	if all.is_safe(s):
+		out.append([I18n.text("war.safe"), Glyphs.CREAM, -1.0, 0])
+	elif s.ours() and s.safe_at >= 0:
+		out.append([I18n.text("war.safeIn", {"t": Sectors.span(all.left(s.safe_at))}), Glyphs.CREAM, -1.0, 0])
+	elif s.st == "free" and s.safe_at == Sectors.NEVER:
+		out.append([I18n.text("war.cut"), NOTE, -1.0, 0])
 	if s.gives:
 		out.append([gives(s.gives), Glyphs.CREAM, -1.0, 0])
 	var way := Sectors.travel(own, s)
@@ -96,7 +102,7 @@ func _fill(s: Sectors.Sector, rows: Array[Array]) -> void:
 	var sign := Control.new()
 	sign.mouse_filter = MOUSE_FILTER_IGNORE
 	sign.custom_minimum_size = Vector2(28, 28)
-	sign.draw.connect(func() -> void: FrontSigns.sign(sign, s.st, Vector2(14, 14), 11.0, s.defence))
+	sign.draw.connect(func() -> void: FrontSigns.sign(sign, s.st, Vector2(14, 14), 11.0, s.defence, false, sectors.is_safe(s)))
 	head.add_child(sign)
 	var title := _text(s.name, 22, 800, Glyphs.CREAM)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL

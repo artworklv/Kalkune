@@ -411,6 +411,11 @@ func shifts() -> Array:
 	return [0.0, -30.0, 30.0, -52.0, 52.0] if _shown else [0.0]
 
 
+## The server tells which land is safe.
+func knows_safe() -> bool:
+	return shown() and _sectors.rows.values().any(func(s: Sectors.Sector) -> bool: return s.safe_at != Sectors.UNKNOWN)
+
+
 ## A sector has this name.
 func names(name: String) -> bool:
 	return _shown and _sectors.rows.values().any(func(s: Sectors.Sector) -> bool: return s.name == name)
@@ -447,7 +452,7 @@ func draw_signs(on: CanvasItem, map: WorldMap) -> void:
 		return
 	var r := _radius()
 	for id in _looks:
-		FrontSigns.sign(on, _sectors.rows[id].st, _at[id], r, _sectors.rows[id].defence, hot == _sectors.rows[id])
+		FrontSigns.sign(on, _sectors.rows[id].st, _at[id], r, _sectors.rows[id].defence, hot == _sectors.rows[id], _sectors.is_safe(_sectors.rows[id]))
 	for id in _looks:      # the texts together: they lie in one picture too
 		var note := _count(_sectors, _sectors.rows[id])
 		if note:

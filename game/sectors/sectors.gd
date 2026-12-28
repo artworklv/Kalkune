@@ -5,7 +5,8 @@ extends Node
 ##
 ## `welcome.sectors`, `sectors` = {m1, list, edges}; `welcome.war` = {n, peace, rows, stages}; `sector` = {row, stage}; `war` = {n, peace,
 ## why, rows, stand}. A row is [id, st, S, D, left, src, by]: S = the horde of a held sector, of an attacked one those who attack; left (s) =
-## to the assault, to the end of the calm of a free sector, or to the time limit of an assault.
+## to the assault, to the end of the calm of a free sector, or to the time limit of an assault. An eighth number tells of safe land, which
+## nobody attacks while no player is there: 0 = safe, more = s until then, −1 = it cannot become safe now.
 
 signal changed(id: String)
 signal war_changed                 ## all rows are new: the join, a new war, another language
@@ -16,6 +17,8 @@ const WAY := 1.3                   ## the way on the roads against the straight 
 const WALK := 5.0                  ## m/s
 const DRIVE := 12.0                ## m/s in a car (a guess)
 const LOOK := 100                  ## ms between two looks for the HUD; news of the server come at once
+const NEVER := -1
+const UNKNOWN := -2
 const RIM := 3                     ## marks at the rim of the minimap
 const GUARDS := 30.0               ## m round the strongpoint: a survivor there stands in the defence
 
@@ -38,6 +41,7 @@ class Sector:
 	var until := 0                   ## ms of `now()`: the next state; 0 = open
 	var src := ""                    ## where an attack comes from; "" = from outside the fence
 	var by := 0                      ## players there
+	var safe_at := UNKNOWN           ## ms: safe land from then on; NEVER = not now, UNKNOWN = the server does not say
 	var stage := {}                  ## of a contested sector: {n, holes (1 = shut), left, ready ([n, all])}
 	var stage_until := 0
 	var fight := {}                  ## the event `siege` of its live assault: st, wave, waves, left, total, lives, from
@@ -173,6 +177,7 @@ func _take_row(row: Array) -> Sector:
 	s.until = _end(row[4])
 	s.src = row[5] if row[5] is String else ""
 	s.by = int(row[6])
+	s.safe_at = UNKNOWN if row.size() < 8 else NEVER if float(row[7]) < 0.0 else now() + int(float(row[7]) * 1000.0)
 	return s
 
 
@@ -202,6 +207,10 @@ func sector_at(at: Vector3) -> String:
 ## s to `until` of a sector, 0 = open or over.
 func left(until: int) -> float:
 	return maxf(0.0, (until - now()) / 1000.0) if until else 0.0
+
+
+func is_safe(s: Sector) -> bool:
+	return s.ours() and s.safe_at >= 0 and s.safe_at <= now()
 
 
 ## The borders between our land and theirs: [our id, their id, points].
@@ -241,6 +250,11 @@ static func travel(from: Vector2, s: Sector) -> Dictionary:
 static func minutes(s: float) -> String:
 	var n := ceili(s)
 	return "%d:%02d" % [n / 60, n % 60]
+
+
+## A long time in hours and minutes, a short one as `minutes`.
+static func span(s: float) -> String:
+	return minutes(s) if s < 3600.0 else I18n.text("war.hours", {"h": int(s) / 3600, "m": int(s) % 3600 / 60})
 
 
 ## The survivors who stand at the strongpoint; −1 = none is known there.

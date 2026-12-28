@@ -148,6 +148,24 @@ func test_the_card_says_why_a_sector_cannot_be_taken() -> bool:
 	return true
 
 
+func test_the_card_tells_of_safe_land() -> bool:
+	var s := Ground.open()
+	var words := func(id: String) -> Array: return FrontCard.content(s, s.row(id), Vector2.ZERO).map(func(r: Array) -> String: return r[0])
+	t.check(not s.is_safe(s.row("manor")) and not words.call("manor").any(func(w: String) -> bool: return "afe" in w), "a server that does not say it")
+	Ground.row(s, "manor", "free", {"safe": 69660})
+	t.check("Safe in 19 h 21 min, with a road to Home" in words.call("manor") and not s.is_safe(s.row("manor")), "the time until then: %s" % [words.call("manor")])
+	Ground.clock += 69600 * 1000
+	t.check("Safe in 1:00, with a road to Home" in words.call("manor"), "the last minute: %s" % [words.call("manor")])
+	Ground.clock += 61000
+	t.check(s.is_safe(s.row("manor")) and "Safe while nobody plays" in words.call("manor"), "the page counts it down by itself")
+	Ground.row(s, "manor", "free", {"safe": -1})
+	t.check("No road to Home: it cannot become safe" in words.call("manor"), "cut off")
+	Ground.row(s, "manor", "held", {"safe": -1})
+	t.check(not words.call("manor").any(func(w: String) -> bool: return "afe" in w), "held land says nothing of it")
+	s.free()
+	return true
+
+
 func test_an_attack_from_outside_begins_at_the_fence() -> bool:
 	var s := Ground.open()
 	var view := FrontView.new()

@@ -38,6 +38,7 @@ static func sheet() -> Texture2D:
 			var k: float = shape[3]
 			var at: Vector2 = shape[4]
 			parts.append(["sign." + st, "<g transform=\"translate(%s %s) scale(%s)\">%s</g>" % [at.x - 24.0 * k, at.y - 24.0 * k, k, Glyphs._shapes[shape[1]]]])
+	parts.append(["safe", "<circle cx=\"24\" cy=\"24\" r=\"24\" fill=\"%s\"/><path d=\"M12 25l9 9 16-19\" fill=\"none\" stroke=\"#fff\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" % ("#" + DARK.to_html(false))])
 	for i in 3:
 		parts.append(["bar.%d" % i, "<path d=\"%s\" fill=\"#fff\"/>" % BARS[i]])
 	for i in parts.size():
@@ -72,8 +73,9 @@ static func _put(on: CanvasItem, cell: String, at: Vector2, r: float, tint: Colo
 	on.draw_texture_rect_region(sheet(), Rect2(at - Vector2(side, side), Vector2(side, side) * 2.0), Rect2(_cells[cell] * CELL * 2.0, 0, CELL * 2.0, CELL * 2.0), tint)
 
 
-## The sign of a state, `r` = half of its side. `defence` 0..100 gives the bars of a shield and the ring of an assault.
-static func sign(on: CanvasItem, st: String, at: Vector2, r: float, defence := 100, hot := false) -> void:
+## The sign of a state, `r` = half of its side. `defence` 0..100 gives the bars of a shield and the ring of an assault. Safe land has a
+## tick at its corner.
+static func sign(on: CanvasItem, st: String, at: Vector2, r: float, defence := 100, hot := false, safe := false) -> void:
 	sheet()
 	if hot:
 		r *= 1.2
@@ -86,6 +88,8 @@ static func sign(on: CanvasItem, st: String, at: Vector2, r: float, defence := 1
 		_put(on, "sign." + st, at, r, SHAPES[st][2])
 	if st == "assault":
 		ring(on, at, r, defence)
+	if safe:
+		_put(on, "safe", at + Vector2(0.85, 0.75) * r, 0.62 * r, Color.WHITE)
 
 
 static func ring(on: CanvasItem, at: Vector2, r: float, defence: int) -> void:

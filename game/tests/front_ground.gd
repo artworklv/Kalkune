@@ -27,6 +27,8 @@ static func open(language := "en") -> Sectors:
 
 static func row(s: Sectors, id: String, st: String, more := {}) -> void:
 	var ev := {"t": "sector", "row": [id, st, more.get("S", 0), more.get("D", 60), more.get("left", 0), more.get("src", ""), more.get("by", 0)]}
+	if more.has("safe"):
+		ev.row.append(more.safe)
 	if more.has("stage"):
 		ev.stage = more.stage
 	s.take(ev)

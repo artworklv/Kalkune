@@ -281,6 +281,10 @@ func _fill_panels() -> void:
 				var sign := Control.new()
 				sign.draw.connect(func() -> void: FrontSigns.sign(sign, st, Vector2(16, 16), 12.0))
 				_legend_row(sign, "war.st.%s" % st)
+			if world_map.front.knows_safe():
+				var safe := Control.new()
+				safe.draw.connect(func() -> void: FrontSigns.sign(safe, "free", Vector2(16, 16), 12.0, 100, false, true))
+				_legend_row(safe, "war.safe")
 			var line := Control.new()
 			line.draw.connect(func() -> void: FrontView.draw_sample(line))
 			_legend_row(line, "war.line")
