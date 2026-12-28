@@ -465,8 +465,8 @@ func _shine(s: Spot, delta: float) -> void:
 	var k := minf(1.0, s.power) * _night * (1.0 + 0.6 * _cover) * (1.0 - smoothstep(0.75 * _glow_sight, _glow_sight, d))
 	if k > 0.01 and d >= LIVE:
 		# over the roofs and the hills that hide the place
-		var at := Vector3(s.at.x, maxf(s.at.y + 8.0 + 25.0 * _cover, minf(s.horizon, _eye.y + 0.6 * d)), s.at.z)
-		sparks.draw(at, at, BattleSparks.GLOW, lerpf(60.0, 200.0, minf(1.0, s.power)), 0.0, BattleSparks.ORANGE * (0.1 * k))
+		var at := Vector3(s.at.x, maxf(s.at.y + 30.0 + 20.0 * _cover, minf(s.horizon, _eye.y + 0.6 * d)), s.at.z)
+		sparks.draw(at, at, BattleSparks.GLOW, lerpf(100.0, 200.0, minf(1.0, s.power)), 0.0, BattleSparks.ORANGE * (0.5 * k))
 
 
 func _turn(f: Fight) -> void:
@@ -635,12 +635,12 @@ func _smoke(f: Fight, age: float, delta: float) -> void:
 	var life := COLUMN_HIGH / v.y
 	var foot := f.sp.lerp(f.from, 0.2)
 	foot.y = ground(foot.x, foot.z, f.sp.y) + 1.0
-	for i in some:
-		var gone := float(i) / some
+	# behind a hill only its upper part shows
+	var k := minf(1.0, SHELL / foot.distance_to(_eye))
+	var low := maxf(0.0, (f.spot.horizon - foot.y) / COLUMN_HIGH) if k < 1.0 else 0.0
+	for i in some if low < 1.0 else 0:
+		var gone := lerpf(low, 1.0, float(i) / some)
 		var at := foot + v * life * gone
-		var k := minf(1.0, SHELL / at.distance_to(_eye))
-		if k < 1.0 and at.y < f.spot.horizon:
-			continue
 		fx.particles({"n": 1, "p": _eye + (at - _eye) * k, "v": v * k, "jitter": 1.5 * k, "tile": fx.SMOKE_BOOK, "color": 0x4a4744, "alpha": 0.55 * (1.0 - smoothstep(0.6 * _glow_sight, _glow_sight, at.distance_to(_eye))),
 			"size": [(4.0 + 12.0 * gone) * k, 18.0 * k], "life": life * (1.0 - gone) + 1.0, "drag": 0.0})
 
