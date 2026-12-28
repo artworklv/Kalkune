@@ -25,7 +25,7 @@ const LOOK := 1.0                  ## s between two looks at what hides a battle
 const DAY := 0.35                  ## the part of the light by day
 ## sound: from, to (m), its volume at the ears at 250 m
 const SOUNDS: Dictionary[String, Array] = {
-	"shot_far": [250, 1500, 0.02], "nade_blast_far": [250, 2000, 0.06], "call_fight_far": [700, 2000, 0.03], "siege_howl": [250, 1200, 0.05], "z_scream": [250, 1200, 0.035],
+	"shot_far": [250, 1500, 0.025], "nade_blast_far": [250, 2000, 0.06], "call_fight_far": [700, 2000, 0.06], "siege_howl": [250, 1200, 0.06], "z_scream": [250, 1200, 0.035],
 	"amb_howl": [250, 1200, 0.04], "amb_crows": [250, 900, 0.02], "z_death": [250, 700, 0.014], "z_death_f": [250, 700, 0.014], "z_attack": [250, 700, 0.014],
 	"call_shout_m": [250, 500, 0.014], "call_shout_f": [250, 500, 0.014],
 }
