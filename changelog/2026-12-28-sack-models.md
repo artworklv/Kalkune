@@ -34,6 +34,8 @@ The same at 6 m at 21:00 (upper four) and in rain (lower four):
 
 ![The far meshes at night and in rain](img/2026-12-28-sack-models/pieces-night-rain.webp)
 
+The owner agreed with the look of the wall on 2026-12-28.
+
 ## How the models are made
 
 `blender/build_sacks.py` of `kalkune-16` makes the file again without a window. It took 9 min on our Linux computer. Two complete runs gave the same file, byte for byte.
@@ -71,7 +73,6 @@ The outline was measured in 26 directions at 1080 lines and a view of 72° uprig
 
 ## Known limits
 
-- The owner did not see the pictures yet.
 - The heaps and the sand look grey-blue in the low sun, as other surfaces that look up.
 
 ## Files
