@@ -459,7 +459,8 @@ func _shine(s: Spot, delta: float) -> void:
 	var d := s.at.distance_to(_eye)
 	var k := minf(1.0, s.power) * _night * (1.0 + 0.6 * _cover) * (1.0 - smoothstep(0.75 * _glow_sight, _glow_sight, d))
 	if k > 0.01 and d >= LIVE:
-		var at := s.at + Vector3(0, 8.0 + 25.0 * _cover, 0)
+		# over the roofs and the hills that hide the place
+		var at := Vector3(s.at.x, maxf(s.at.y + 8.0 + 25.0 * _cover, minf(s.horizon, _eye.y + 0.6 * d)), s.at.z)
 		sparks.draw(at, at, BattleSparks.GLOW, lerpf(60.0, 200.0, minf(1.0, s.power)), 0.0, BattleSparks.ORANGE * (0.1 * k))
 
 
