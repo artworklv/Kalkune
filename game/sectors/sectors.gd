@@ -64,6 +64,7 @@ var rows: Dictionary[String, Sector] = {}
 var edges: Array[Array] = []        ## [id, id, PackedVector2Array]: the border of two sectors
 var number := 0                     ## of the war
 var peace_until := 0                ## ms; 0 = war
+var fights := BattleNews.new()      ## the result of a fight waits for the end of its picture
 var stand_until := 0                ## ms: the last stand at home begins; 0 = none
 var lost_at := -1                   ## ms: the link broke, the clocks stand; −1 = there is news
 var clock: Callable = Time.get_ticks_msec
@@ -91,6 +92,7 @@ func setup(world: World) -> void:
 # ---------------------------------------------------------------- the server
 
 func take(ev: Dictionary) -> void:
+	fights.take(ev)
 	match ev.t:
 		"welcome":
 			_news = true
@@ -117,6 +119,8 @@ func take(ev: Dictionary) -> void:
 				watch.said.append({"title": "war.won" if ev.why == "won" else "war.homeLost", "mood": "win" if ev.why == "won" else "bad", "id": ""})
 			war_changed.emit()
 		"sector":
+			if fights.keeps(ev, _server_time()):
+				return
 			var s := _take_row(ev.row)
 			if s:
 				_news = true
@@ -192,9 +196,24 @@ func _take_war(war: Dictionary) -> void:
 	for a: Array in war.get("stages", []):
 		stages[a[0]] = a[1]
 	for row: Array in war.get("rows", []):
+		if fights.keeps({"t": "sector", "row": row, "stage": stages.get(row[0])}, _server_time()):
+			row = row.duplicate()
+			row[1] = "assault"
+			row[4] = 0
 		var s := _take_row(row)
 		if s:
 			_take_stage(s, stages.get(s.id), true)
+
+
+func _server_time() -> float:
+	var time: Variant = _net.get("time") if _net else null
+	return time if time is float else INF
+
+
+## Each frame, from `battles`: the rows whose fight is over now.
+func tell_due() -> void:
+	for ev in fights.due(_server_time()):
+		take(ev)
 
 
 func _take_row(row: Array) -> Sector:

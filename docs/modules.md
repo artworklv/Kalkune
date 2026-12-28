@@ -28,6 +28,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers, the war report, the lines for a new player; see below. |
 | `ambush` | `ambush.js` | The ambushes on the road; see "Ambushes and survivors". |
 | `sectors` | new | The war for the sectors as the server tells it; see "The front" below. Without data of the server it is empty, and nothing of the front shows. |
+| `battles` | new | The battles far away in light, sound, figures and smoke; see "Battles far away" below. `far_shot(from, to)` for a shot that is too far for the flame of a gun. |
 | `hud` | `hud.js`, `glyphs.js`, `siegeHud.js` | `note(parts)`, `feed(parts)`, `hint(action, parts, text)`; more below. |
 | `map` | `worldMap.js`, `mapWorker.js`, `signs.js`, HUD places of `main.js` | `place_of(at) -> String`, `address_of(house, seen) -> String`, `indoors(at) -> bool`, `show_map(on)`, `open`, `world_shown`. |
 | `menu` | `menu.js`, `start.js`, `binds.js`, `i18n.js`, `lang/` | Entry, options, keys, languages. `text(key, params) -> String`; more below. |
@@ -197,6 +198,20 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
 - `FrontView` draws the areas, the line, the arrows and the signs of the world map, and the line of the minimap. Its layers `signs` and
   `titles` are drawn again only after a change: a new thing in them must be part of what they compare.
 - Texts: `game/menu/lang/war.json`. Made events for a test: `game/tests/front_ground.gd`.
+
+## Battles far away
+
+- `battles` (`game/battles/battles.gd`) hears `welcome.war.battles`, `battle` and `battleoff`. `FarBattle` makes the list of events of a step from its numbers and
+  its seed: each page has the same list. All of it runs on `clock()`, the time of the server that the page shows. It has no `randf()` where two pages must agree.
+- `FarBattle.Walk` is the twin of `place` in `src/game/battles.rs` of the server. `game/tests/data/battle.json` is a copy of its test file.
+- The nearest battle has figures, two more have only light and sound. Within 250 m of the strongpoint nothing of the numbers shows.
+- A figure of a fight that goes live waits for its zombie (`battleoff` with `live`), and the card follows it until the body shows. Each other zombie farther
+  than 214 m is a card too: `ZombieHorde` draws no body from 220 m on.
+- `BattleSparks` has all tracers, flashes and glows, `BattleFigures` all cards: one draw call each. The camera sees 1200 m, so farther light is drawn at 1100 m,
+  smaller. `BattleRelief` knows what hides a place that is farther than that.
+- The row of a sector has its new state at the start of the last step. `BattleNews` (in `Sectors.fights`) keeps the row until that step is over.
+- `audio.far(title, at, heard, hidden)` plays a sound of a battle with a given volume at the ears. The page plays at most 8 of them at one time, the loudest.
+- `tools/figures.mjs` draws `figures.webp` from the rigs of the zombies.
 
 ## Holes, craters, glass
 

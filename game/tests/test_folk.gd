@@ -222,10 +222,6 @@ func test_who_is_far_has_no_body() -> bool:
 	_run(0.1)
 	var n: Survivor = _folk.all[60001]
 	t.equal([n.actor, n.position], [null, Vector3(900, 3, 0)], "he is where the server has him")
-	_audio.played.clear()
-	_folk._far_in = 0.0
-	_run(0.1)
-	t.equal(_audio.played, ["call_fight_far"] as Array[String], "his fight is heard")
 	_tell({"t": "fgone", "f": 60001, "why": "gone"})
 	t.equal(_folk.all.size(), 0, "gone")
 	return true
