@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- The night needs 6 to 15 ms less for a frame on a Mac: the light of the moon comes in the same pass as that of a lamp. The picture is the same. [Details](changelog/2026-12-28-moon-pass.md)
 - Your own shadow costs less in a room and on the stairs: its body has fewer triangles, as in the old game, and it rests when you stand still. [Details](changelog/2026-12-28-own-shadow.md)
 - The yard and the streets at night need 4 to 20 ms less for a frame on a Mac: a pixel asks only the lamps that reach it, not all lamps of the yard. The picture is the same. [Details](changelog/2026-12-28-yard-lamps.md)
 - Rooms, stairs and the yard at night need up to a third less time for a frame on a Mac: a pixel that the light of a lamp does not reach ends early. The picture is the same. [Details](changelog/2026-12-28-lamp-pixels.md)
