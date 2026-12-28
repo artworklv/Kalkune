@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Opens each spot of data/sectors.json once in the web build, in a page without a window and without a server:
-//   burrows.mjs --profile <dir of agent_queue.py> --tiles <dir> [--only sidings,manor …] [--shots <dir>]
+//   burrows.mjs --profile <dir of agent_queue.py> --tiles <dir> [--only sidings,manor …] [--shots <dir>] [--data <another list>]
 // The middle of each breach place too: it is a hole when players take a sector back (#110). The page itself looks at the ground as in an assault (game/zombies/burrows.gd). Then this tool looks for a roof, a house, water and a slope.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -9,11 +9,11 @@ import { parseArgs } from 'node:util';
 import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, only: { type: 'string' }, shots: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') } } });
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, only: { type: 'string' }, shots: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') }, data: { type: 'string', default: join(ROOT, 'data/sectors.json') } } });
 const SKY = 3, SLOPE = Math.cos(20 * Math.PI / 180), STEP = 0.45, LAYERS = 1 | 16 | 128;      // the issue #116; the layers of burrows.gd
-const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), wanted = o.only?.split(',');
+const { sectors } = JSON.parse(readFileSync(o.data, 'utf8')), wanted = o.only?.split(',');
 const server = serve(o.web, { tiles: o.tiles }), origin = `http://127.0.0.1:${server.port}`;
-const page = await open(`${origin}/?debug&server=ws://127.0.0.1:9&join=Spots${o.tiles ? `&tiles=${origin}/town` : ''}`, { profile: o.profile });
+const page = await open(`${origin}/?debug&server=ws://127.0.0.1:9&join=Spots${o.tiles ? `&tiles=${origin}/town` : ''}`, { profile: o.profile, expected: /WARNING: net: / });      // no server is there
 const ask = async (c = {}) => JSON.parse(await page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`));
 const run = async (code) => (await ask({ run: code })).value;
 const number = async (code) => { const v = await run(code), n = Number(v); if (v === '' || Number.isNaN(n)) throw new Error(`${code}: ${v}`); return n; };
