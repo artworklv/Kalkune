@@ -262,10 +262,16 @@ func test_two_cards_and_three_marks() -> bool:
 func test_a_late_player_and_who_speaks() -> bool:
 	await _start()
 	_welcome({"quests": [_quest({"type": "reach", "text": "Go there", "p": [80, 0, 0]}, {"mine": false}).q]})
-	t.equal(_cards(), [7], "the card of a mission that runs")
+	t.equal([_cards(), _marks_at()], [[7], [80.0]], "the card and the mark of a mission that runs")
+	# the link drops and comes back within one picture
+	_net.closed.emit("")
+	t.equal([_marks_at(), _people.stats().cards], [[], []], "the link is lost: no mark of an old mission")
 	var ev := {"t": "welcome", "id": 1, "quests": [], "crates": []}
 	_tell(ev)
-	t.equal(_cards(), [], "a server without people and missions")
+	t.equal([_cards(), _marks_at(), _people.stats().cards], [[], [], []], "a server without people and missions")
+	_welcome({"quests": [_quest({"type": "reach", "text": "Go there", "p": [80, 0, 0]}).q]})
+	_tell(ev)
+	t.equal([_cards(), _marks_at(), _people.stats().cards], [[], [], []], "a new `welcome` without the end of the old link")
 	_people.page._say_for = 0.0
 	for other: Dictionary in [{"t": "npcs", "npcs": []}, {"t": "talk", "npc": 1, "text": "Hello"}, {"t": "reveal", "left": 60}, {"t": "say", "npc": 1, "text": "Pickles", "radio": false}]:
 		_tell(other)
