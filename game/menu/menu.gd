@@ -123,6 +123,8 @@ func open(at: World) -> void:
 
 
 func _load_pictures() -> void:
+	await get_tree().process_frame
+	DisplayServer.window_set_title(I18n.text("page.title"))      # the engine wrote the name of the project over it at its start
 	_wall = await _picture("wall")
 	_ground.queue_redraw()
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
