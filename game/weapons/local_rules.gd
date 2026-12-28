@@ -54,7 +54,7 @@ var hp := HP
 var armor := 0
 var ammo: Array[int] = []
 var alive := false
-var purse := {"money": 0, "own": 0, "gren": [1, 1, 1]}
+var purse := {"money": 0, "own": 0, "gren": [1, 1, 1], "flares": 5}
 var now := 0.0
 var charges: Dictionary[int, Dictionary] = {}
 var items: Dictionary[int, Vector3] = {}
@@ -66,6 +66,8 @@ var _last: Array[float] = []
 var _shots: Dictionary[int, Dictionary] = {}
 var _rockets: Dictionary[int, Dictionary] = {}
 var _nades: Dictionary[int, Dictionary] = {}
+var _flare := 0                   ## the hand flare in the hand and its end
+var _flare_end := 0.0
 var _next := 1
 var _taken: Array[float] = []     ## when the next vests come
 var _flats: Dictionary[String, PackedVector3Array] = {}      ## the places of a vest in each flat
@@ -154,7 +156,7 @@ func spawn(new_kit: Dictionary) -> void:
 		ammo.append(_stats(w).mag)
 	for i in 3:
 		purse.gren[i] = maxi(1, purse.gren[i])
-	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate()})
+	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares})
 	_tell()
 
 
@@ -244,13 +246,24 @@ func send(ev: Dictionary) -> void:
 		"defuse":
 			if charges.erase(int(ev.id)):
 				event.emit({"t": "defused", "id": ev.id, "by": ME})
+		"light":
+			if purse.flares > 0 and alive:
+				purse.flares -= 1
+				_flare = _number()
+				_flare_end = now + Grenades.FLARE_S
+				event.emit({"t": "hflare", "id": _flare, "by": ME, "left": Grenades.FLARE_S, "held": true, "p": [0, 0, 0], "v": [0, 0, 0]})
+				event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares})
+		"throw" when ev.k == Grenades.FLARE:
+			if _flare_end > now:
+				event.emit({"t": "hflare", "id": _flare, "by": ME, "left": _flare_end - now, "p": ev.o, "v": ev.v})
+				_flare_end = 0.0
 		"throw":
 			if purse.gren[ev.k] > 0:
 				purse.gren[ev.k] -= 1
 				var id := _number()
 				_nades[id] = {"k": ev.k}
 				event.emit({"t": "gren", "id": id, "by": ME, "k": ev.k, "o": ev.o, "v": ev.v, "fuse": NADE_FUSE[ev.k]})
-				event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate()})
+				event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares})
 		"gboom":
 			if not _nades.has(int(ev.id)):
 				return
@@ -293,10 +306,12 @@ func _buy(id: String) -> void:
 		purse.own |= 1 << w
 	elif n >= 0:
 		purse.gren[n] = mini(4, purse.gren[n] + 1)
+	elif id == "flare":
+		purse.flares = mini(Shops.item(id).max, purse.flares + 1)
 	elif id == "vest":
 		armor = ARMOR
 		_tell()
-	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "gain": 0, "why": "buy"})
+	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares, "gain": 0, "why": "buy"})
 
 
 func _land(ev: Dictionary) -> void:

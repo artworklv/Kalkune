@@ -7,8 +7,12 @@ extends Node3D
 const KINDS: Array[Dictionary] = [
 	{"id": "f1", "r": 0.028, "radius": 14.0, "spin": 9.0, "hard": 0.36},
 	{"id": "rgd5", "r": 0.028, "radius": 9.0, "spin": 10.0, "hard": 0.4},
-	{"id": "rdg2", "r": 0.023, "radius": 0.0, "spin": 6.0, "hard": 0.25}]
+	{"id": "rdg2", "r": 0.023, "radius": 0.0, "spin": 6.0, "hard": 0.25},
+	{"id": "flare", "r": 0.016, "radius": 0.0, "spin": 5.0, "hard": 0.25}]
 const SMOKE := 2
+const FLARE := 3               ## a hand flare: `hflare` in place of `gren`, it burns in the hand and where it lies
+const FLARE_S := 60.0
+const PUFFS := 8.0             ## of the smoke of a flare in a second
 const STEP := 1.0 / 120.0
 const TELL_V := 0.8            ## m/s: slower bounces are not told
 const HOLD_S := 2.5            ## s: a grenade without an answer of the server goes
@@ -31,6 +35,12 @@ class Grenade:
 	var axis := Vector3.RIGHT
 	var spin := 0.0
 	var node: Node3D
+	var by := 0
+	var held := false          ## a flare in the hand of player `by`
+	var tip := Vector3.UP      ## of a flare: from the middle to the flame, in the axes of the node
+	var puff := 0.0
+	var lamp: Object
+	var hiss: Object
 
 var combat: Combat
 var flying: Dictionary[int, Grenade] = {}
@@ -66,6 +76,64 @@ func _start(own: bool, k: int, o: Vector3, v: Vector3, fuse: float) -> Grenade:
 	return g
 
 
+## The event `hflare`, and `welcome.flares`: a flare was lit, thrown or dropped.
+func flare(ev: Dictionary, own: bool) -> void:
+	var g: Grenade = flying.get(int(ev.id))
+	var held: bool = ev.get("held", false)
+	if g == null:
+		g = _start(own, FLARE, Combat.vec(ev.p), Combat.vec(ev.v), INF)
+		g.id = int(ev.id)
+		g.by = int(ev.by)
+		g.tip = _tip(g.node)
+		g.t = FLARE_S - float(ev.left)
+		g.lamp = combat.flash("handflare", g.p)
+		g.hiss = combat.sound(&"smoke", [g.p])
+		flying[g.id] = g
+	elif not held and g.held:
+		_let_go(g, Combat.vec(ev.p), Combat.vec(ev.v))
+	g.end = g.t + float(ev.left)
+	g.held = held
+	g.node.visible = not held
+
+
+## The flare that burns in the own hand.
+func in_hand() -> Grenade:
+	for g: Grenade in flying.values():
+		if g.own and g.held:
+			return g
+	return null
+
+
+## The own hand throws it: at once, the server says it to the others.
+func let_fly(o: Vector3, v: Vector3) -> void:
+	var g := in_hand()
+	if g:
+		_let_go(g, o, v)
+
+
+func _let_go(g: Grenade, o: Vector3, v: Vector3) -> void:
+	g.held = false
+	g.node.visible = true
+	g.p = o
+	g.v = v
+	g.rest = false
+	g.laid = false
+	g.axis = (Vector3(-v.z, 0, v.x).normalized() + Vector3(0.2, 0.1, 0.1)).normalized()
+
+
+# the end with the cap, where it burns
+static func _tip(node: Node3D) -> Vector3:
+	var box := AABB()
+	for m: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var at := Transform3D.IDENTITY
+		var up: Node3D = m
+		while up != node:
+			at = up.transform * at
+			up = up.get_parent()
+		box = at * m.mesh.get_aabb() if box.size == Vector3.ZERO else box.merge(at * m.mesh.get_aabb())
+	return Vector3(0, box.end.y, 0)
+
+
 ## The own throw, at once; its number comes with `add`.
 func launch(k: int, o: Vector3, v: Vector3) -> void:
 	waiting.append(_start(true, k, o, v, INF))
@@ -96,6 +164,10 @@ func move(ev: Dictionary) -> void:
 
 
 func _remove(g: Grenade) -> void:
+	if g.lamp:
+		g.lamp.end()
+	if g.hiss:
+		g.hiss.stop()
 	g.node.queue_free()
 	flying.erase(g.id)
 	waiting.erase(g)
@@ -155,6 +227,9 @@ func step(dt: float) -> void:
 		if g.t > HOLD_S:
 			_remove(g)
 	for g: Grenade in flying.values():
+		if g.k == FLARE:
+			_burn(g, dt)
+			continue
 		if g.done > 0.0:
 			g.done += dt
 			if g.done > (SMOKE_S if g.k == SMOKE and g.laid else HOLD_S):
@@ -166,6 +241,44 @@ func step(dt: float) -> void:
 			if g.own:
 				combat.grenade_ends(g)
 	_smoke(dt)
+
+
+func _burn(g: Grenade, dt: float) -> void:
+	if g.t >= g.end:
+		_remove(g)
+		return
+	var tube: Node3D = null
+	if g.held:
+		g.t += dt
+		tube = combat.throw_view.held() if g.own else combat.flare_hand(g.by)
+		if tube:
+			g.p = tube.global_position
+		elif not g.own:
+			g.p = combat.hand_of(g.by, g.p)
+	else:
+		_fly(g, dt)
+		tube = g.node
+	# the last seconds are weaker, the first half second grows
+	var strength := minf(1.0, minf((g.end - g.t) / 5.0 + 0.15, 0.3 + 1.4 * (g.t - g.end + FLARE_S)))
+	var way := (tube.global_basis * g.tip).normalized() if tube else Vector3.UP
+	var at := tube.global_transform * g.tip if tube else g.p + Vector3(0, 0.1, 0)
+	var near := g.own and g.held
+	if g.lamp:
+		# over the ground, so that a flare that lies there lights it
+		g.lamp.position = at + way * 0.1 + Vector3(0, 0.12 if g.held else 0.3, 0)
+		g.lamp.gain = strength
+	if g.hiss:
+		g.hiss.at = at
+	if near and tube == null:
+		return
+	combat.fx_call(&"torch", [at, way, g.t, strength, near])
+	var far := at.distance_to(combat.view.origin)
+	g.puff += dt * PUFFS * (1.0 if far < 40.0 else 0.6 if far < 120.0 else 0.3)
+	if g.puff >= 1.0:
+		g.puff = fmod(g.puff, 1.0)
+		combat.fx_call(&"flare_smoke", [at, way, (0.3 if near else 0.6) * strength])
+	if far < 60.0 and randf() < dt * 14.0 * strength:
+		combat.fx_call(&"flare_sparks", [at, way, randi_range(1, 3)])
 
 
 ## The event `gblast`: the blast, or the cloud. Returns its place.

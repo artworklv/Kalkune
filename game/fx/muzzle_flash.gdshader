@@ -6,7 +6,7 @@ render_mode unshaded, skip_vertex_transform, blend_premul_alpha, cull_disabled, 
 #include "res://fx/colors.gdshaderinc"
 #include "res://weapons/first_person.gdshaderinc"
 
-const int PLAIN = 0, SLOTS = 1, BRAKE = 2, CONE = 3, PORTS = 4;
+const int PLAIN = 0, SLOTS = 1, BRAKE = 2, CONE = 3, PORTS = 4, TORCH = 5;
 
 varying vec3 at;                   // the pixel in view space
 varying flat vec3 mouth;           // the muzzle, the axes of the gun and the length of the flash, in view space
@@ -55,7 +55,7 @@ float jet(vec3 ray, vec3 from, vec3 way, float len, float wide) {
 
 void fragment() {
 	vec2 p = (at - mouth).xy / size;
-	vec2 drift = p * 5.0 - ahead.xy * shot.y * 3.0 + shot.x * vec2(37.0, 91.0);
+	vec2 drift = p * 5.0 - (form == TORCH ? ahead.xy * shot.x * 14.0 : ahead.xy * shot.y * 3.0 - shot.x * vec2(37.0, 91.0));      // a torch: shot.x = its seconds
 	vec2 bend = vec2(clumps(drift), clumps(drift + 19.3)) - 0.5;
 	vec3 ray = normalize(at + vec3(bend * size * 0.26 * min(1.0, length(p) * 2.0), 0.0));
 	float first = shot.z * (1.0 - smoothstep(0.1, 0.9, shot.y)), second = shot.w * (1.0 - smoothstep(0.35, 1.0, shot.y));
@@ -85,6 +85,8 @@ void fragment() {
 		for (int i = 0; i < 2; i++)
 			hot += (0.6 + 0.6 * roll(float(i) + 9.0)) * jet(ray, mouth, normalize(ahead * 0.35 + up + right * (float(i) - 0.5) * 1.3), (0.22 + 0.2 * roll(float(i) + 20.0)) * size, 0.055 * size);
 		ball += 0.7 * jet(ray, mouth + ahead * 0.2 * size, ahead, 0.7 * size, 0.16 * size);
+	} else if (form == TORCH) {
+		hot += 1.5 * jet(ray, mouth, ahead, 0.62 * size, 0.12 * size) + 1.2 * jet(ray, mouth, ahead, 0.3 * size, 0.08 * size);
 	} else {
 		hot += 1.2 * jet(ray, mouth, ahead, (0.4 + 0.2 * roll(1.0)) * size, 0.09 * size);
 		ball += 1.2 * jet(ray, mouth + ahead * 0.05 * size, ahead, 0.95 * size, 0.25 * size);
@@ -94,6 +96,10 @@ void fragment() {
 	// deep orange where the gas is thin, yellow, white in the core. The last pass takes much of the colour away, so it is purer here than on a photo.
 	vec3 light = vec3(1.0, 0.16, 0.0) * heat * 0.5 + vec3(1.0, 0.45, 0.0) * heat * heat * 0.7 + vec3(1.0, 0.8, 0.45) * 0.9 * pow(max(heat - 0.75, 0.0), 2.0);
 	light += vec3(1.0, 0.25, 0.0) * 0.012 * (first + second) * exp(-14.0 * dot(p - ahead.xy * 0.2, p - ahead.xy * 0.2));
+	if (form == TORCH) {      // strontium: red round a core of white and yellow
+		light = vec3(1.0, 0.03, 0.01) * heat * 1.1 + vec3(1.0, 0.5, 0.02) * heat * heat * 0.8 + vec3(1.0, 0.8, 0.45) * 1.6 * pow(max(heat - 0.6, 0.0), 2.0);
+		light += vec3(1.0, 0.02, 0.01) * shot.z * 0.22 * exp(-7.0 * dot(p, p));
+	}
 	vec2 rim = abs(UV - 0.5) * 2.0;           // the light ends inside the square
 	float inside = 1.0 - smoothstep(0.75, 0.98, max(rim.x, rim.y));
 	ALBEDO = to_srgb_step(min(light, vec3(6.0)) * inside);
