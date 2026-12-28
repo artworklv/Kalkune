@@ -116,7 +116,6 @@ func take(list: Array, first := false) -> void:
 			continue
 		b.st = e.st
 		b.age = 0.0
-		b.hit = -1.0
 		if b.st == "open":
 			b.broke = true
 			b.checked = true
