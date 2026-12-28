@@ -4,9 +4,11 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- Red hand flares: each player has 5. The key L lights one, it burns for 60 s in the hand or where you throw it, and all players see its red light and smoke. The dealers sell more. The page needs a server with flares, and without one it shows none. [Details](changelog/2026-12-29-flares.md)
 - Bosses come in the counter attack of a sector that you take back. The level of the sector and the size of your group decide how many: up to two against one player, up to three against others. Each one climbs out of its own hole. Its bar is grey while nothing can hurt it. Each dead boss adds 100 to the reward. [Details](changelog/2026-12-29-boss-hold.md)
 - A survivor who kneels looks at his target and points his gun at it, before he looked at the ground 25° too low. The same for each other player who kneels, lies, runs, looks round a corner or shoots out of a car. [Details](changelog/2026-12-29-survivor-aim.md)
 - A shot shows fire and not squares: a short core, jets by the form of the muzzle, sparks and thin gas, each shot different, for all players. [Details](changelog/2026-12-29-muzzle-flash.md)
+- A vehicle runs over zombies: they fall, fold, fly or go under the wheels by its speed. The car loses speed and health at each body, shakes over it, and a crowd stops it. The BTR rolls on. [Details](changelog/2026-12-29-crush.md)
 - The BTR goes through each fence of the streets, also brick and concrete, and does not jump any more: before, a picket fence threw it up to 2 m into the air. The car knocks down light fences and stops at heavy ones. [Details](changelog/2026-12-29-fences.md)
 - The dead live on all of the held land, and the attacks have twice as many zombies. [Details](changelog/2026-12-29-horde.md)
 - Zombies dodge your fire: runners step aside, duck or lunge under your aim, walkers duck or stumble. A hit that you saw stays a hit. [Details](changelog/2026-12-29-dodge.md)

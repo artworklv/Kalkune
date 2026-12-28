@@ -58,5 +58,5 @@
  "levels": {"wall_defence": 50, "wins": 2, "people": 4},
  "clock": [[6, 1.0], [12, 0.6], [24, 0.3], [null, 0.15]],
  "routes": {"repair": 0.5, "wall_price": 0.7, "wall_from": "brick", "depot": "sidings", "boxes": 1},
- "proposal": {"two_clocks": true, "keep_h": 20, "calm_safe_land": true, "night_gap_min": [[1, 900], [2, 450], [4, 200], [8, 60]], "group_days": 3, "final_safe": 23, "f_base": 0.3, "send": 0.60}
+ "proposal": {"two_clocks": true, "keep_h": 20, "calm_safe_land": true, "night_gap_min": [[1, 900], [2, 450], [4, 200], [8, 60]], "group_days": 3, "final_safe": 23, "f_base": 0.3, "send": 0.57}
 }
