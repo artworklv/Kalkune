@@ -13,6 +13,7 @@ const STEP := 0.002               ## s of a frame for new pieces, at most
 const SHADOWS := 0.5              ## s between two new shadows of the lamps
 const JOINT := 0.25               ## m between two ends that join
 const TURN := 0.87                ## rad between two pieces that join, at most: 45 degrees, and the rounding of the server
+const BUMP := 0.25                ## m: what is higher over the land is a thing (a stump, a bench) and no ground
 const OFF_GROUND := 0.8           ## m: a ground farther from the place of the piece is another floor
 
 class Piece:
@@ -83,7 +84,8 @@ func take(ev: Dictionary) -> void:
 			for row: Array in ev.get("works", []) if on else []:
 				_put(row)
 		"bnew":
-			_put(ev.b)
+			for row: Array in ev.b:
+				_put(row)
 		"bhp":
 			for row: Array in ev.l:
 				var p: Piece = pieces.get(int(row[0]))
@@ -237,12 +239,14 @@ func _ground(p: Piece) -> PackedFloat32Array:
 func _height(at: Vector3) -> float:
 	var from := at + Vector3.UP * OFF_GROUND
 	var to := at + Vector3.DOWN * OFF_GROUND
+	var territory := _world.module(&"territory")
+	var land: float = territory.ground(at.x, at.z) if territory else NAN
 	for i in 4:
 		var hit := _world.ray(from, to, Site.LAYER_WORLD)
 		if hit.is_empty():
 			break
 		if not hit.collider.has_meta("work"):
-			return hit.position.y
+			return land if hit.position.y > land + BUMP and land > to.y else hit.position.y      # false with a NAN
 		from = hit.position + Vector3.DOWN * 0.01
 		if from.y <= to.y:
 			break

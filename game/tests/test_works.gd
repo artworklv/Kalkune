@@ -268,7 +268,7 @@ func test_the_server_changes_a_wall() -> bool:
 	_works.take({"t": "bhp", "l": [[1, 0, 24, 16]]})
 	await _settle()
 	t.check(is_nan(_works.top_at(Vector3.ZERO)) and _works.pieces[1].stage == WorksLayout.HEAP, "a heap stops nobody")
-	_works.take({"t": "bnew", "b": [2, 0, 6, 0, 0, 0, 0, 0, 1, 0]})
+	_works.take({"t": "bnew", "b": [[2, 0, 6, 0, 0, 0, 0, 0, 1, 0]]})
 	await _settle()
 	t.check(is_nan(_works.top_at(Vector3(6, 0, 0))), "a site without sacks")
 	_works.take({"t": "bhp", "l": [[2, 120, 12, 0]]})

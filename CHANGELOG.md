@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- Walls of sandbags stand in the game when the server has them: they stop people and bullets, follow the ground and join to long walls. Nobody can build one yet. [Details](changelog/2026-12-28-walls.md)
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)
 - The page can show the war for the sectors on both maps and in the HUD: the front line, attacks, warnings and safe land. Each sector has a card, and you can choose the colours. Nothing shows until the server sends the war. [Details](changelog/2026-12-28-front-map.md)
 - A new player learns the goal in a real fight: the title "Hold Kalkūni" and six short lines that help only who needs them. The war report replaces the newspaper, and its 12 s wait for a hidden tab. The first call for help always has a card. The option "Hints" switches the lines off. [Details](changelog/2026-12-28-first-steps.md)

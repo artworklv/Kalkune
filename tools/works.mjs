@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { MAC } from './card.mjs';
 import { open, serve } from './page.mjs';
-import { refused } from './picture.mjs';
+import { apart, fields, refused } from './picture.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string', default: join(ROOT, 'build/works') }, root: { type: 'string', default: join(ROOT, 'build/web') }, frames: { type: 'boolean' }, rounds: { type: 'string', default: '9' } } });
@@ -59,21 +59,28 @@ async function pictures() {
   const corner = [...await line([LOW, LOW], -95.2, -32), await row(CORNER, -90.53, -32.53), await row(STRAIGHT, -89.29, -31.29, -PI / 4)];
   const stages = [];
   for (const [i, share] of [1, 0.7, 0.45, 0.2, 0].entries()) for (const k of [0, 1, 2, 3]) stages.push(await row(k, -94 + 3 * i, -36 + 3.5 * k, 0, share));
-  const slope = await line([STRAIGHT, STRAIGHT, STRAIGHT], 24, -19.5, PI / 2);      // the bank of the pond, about 10 degrees
-  console.log('slope:', (Math.atan2(await ground(24, -25.5) - await ground(24, -19.5), 6) * 180 / PI).toFixed(1), 'degrees');
+  const slope = [...await line([STRAIGHT, STRAIGHT, STRAIGHT], -62.5, 147, PI / 2), ...await line([STRAIGHT, STRAIGHT, STRAIGHT], -61, 142.5)];      // one up the hill, one across it
+  const bank = await line([STRAIGHT, STRAIGHT, STRAIGHT], 24, -19.5, PI / 2);
+  console.log('the bank of the pond:', (Math.atan2(await ground(24, -19.5) - await ground(24, -25.5), 6) * 180 / PI).toFixed(1), 'degrees');
   const VIEWS = {
     'curve-front': [curve, -86.5, -41, PI, -0.2], 'curve-near': [curve, -84.8, -38, PI + 0.2, -0.35], 'curve-back': [curve, -86.5, -29.5, 0, -0.25], 'curve-top': [curve, -88.6, -36.6, PI - 0.6, -0.9],
-    corner: [corner, -90.6, -36.2, PI, -0.35], stages: [stages, -88, -41.5, PI, -0.3], 'stages-far': [stages, -88, -78, PI, -0.02], slope: [slope, 18.5, -21.5, -PI / 2, -0.25], 'slope-side': [slope, 25.8, -28, PI + 0.3, -0.35],
+    corner: [corner, -90.6, -36.2, PI, -0.35], stages: [stages, -88, -41.5, PI, -0.3], 'stages-far': [stages, -88, -78, PI, -0.02], slope: [slope, -58.5, 138, PI, -0.2], 'slope-side': [slope, -56.5, 146, PI / 2, -0.2], bank: [bank, 18.5, -21.5, -PI / 2, -0.25],
   };
   for (const [name, [hour, weather]] of Object.entries({ noon: [12, 'clear'], night: [21, 'clear'], rain: [14.5, 'rain'] })) {
     await sky(hour, weather);
     for (const [view, [rows, ...at]] of Object.entries(VIEWS)) {
       await show(rows);
       await eye(...at);
-      await Bun.sleep(view === 'curve-front' ? 5000 : view === 'slope' ? 4000 : 900);
+      await Bun.sleep(view === 'curve-front' ? 5000 : ['slope', 'bank'].includes(view) ? 4000 : 900);
       await ask('module("weapons").hands.set("shown", false)');
       await ask('module("hud")._layer.set_visible(false)');
       await page.shot(join(o.out, `${name}-${view}.png`));
+      if (view.startsWith('curve') && weather === 'clear') {      // a still picture: what changes in it flickers
+        const a = await fields(page);
+        await Bun.sleep(150);
+        const d = apart(a, await fields(page));
+        if (d > 1) { bad++; console.log(`${name} ${view}: FLICKER, ${d.toFixed(2)} apart`); }
+      }
     }
   }
   const card = await page.eval('CARD.programs()');
