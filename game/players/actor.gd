@@ -195,6 +195,8 @@ func _init(world: World, bodies: Bodies, guns: Guns, which: int, shadow := false
 	for title in meshes:
 		if title.begins_with("vest"):
 			meshes[title].visible = false
+		if shadow_only:
+			meshes[title].mesh = Bodies.coarse(from, title)
 	set_shadows(true)
 	_set_base("Idle", 1.0)
 
@@ -459,6 +461,11 @@ func _step_throw(delta: float) -> void:
 
 
 # ---------------------------------------------------------------- the frame
+
+## No clip runs but that of the stance.
+func rests() -> bool:
+	return _extras.is_empty() and _leaving.is_empty() and _throw.is_empty() and _shot == null
+
 
 func update(delta: float, st: State, view: View) -> void:
 	if not alive:
