@@ -16,6 +16,7 @@ const server = serve(o.web, { tiles: o.tiles }), origin = `http://127.0.0.1:${se
 const page = await open(`${origin}/?debug&server=ws://127.0.0.1:9&join=Spots${o.tiles ? `&tiles=${origin}/town` : ''}`, { profile: o.profile });
 const ask = async (c = {}) => JSON.parse(await page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`));
 const run = async (code) => (await ask({ run: code })).value;
+const number = async (code) => { const v = await run(code), n = Number(v); if (v === '' || Number.isNaN(n)) throw new Error(`${code}: ${v}`); return n; };
 const v3 = (p) => `Vector3(${p.join(', ')})`;
 let id = 0, spots = 0, places = 0;
 const bad = [], middles = [];
@@ -28,7 +29,7 @@ async function look(s, b, k) {
   const loaded = all.map((p) => `module("territory").ready_at(${p[0]}, ${p[2]})`).join(' and ');
   await page.until(async () => (await run(loaded)) === 'true', 60000).catch(() => {});
   await Bun.sleep(1200);      // its solids are in the physics after some frames
-  const now = Number(await run('module("net").server_time()')), ids = all.map(() => ++id);
+  const now = await number('module("net").server_time()'), ids = all.map(() => ++id);
   const send = (st, wait) => ask({ call: ['zombies', '_on_event', [{ t: 'burrow', b: all.map((p, i) => ({ id: ids[i], p: p.slice(0, 3), r: 0.7, g: p[3], st, at: now + wait })) }]] });
   await send('sign', 2.5);
   await Bun.sleep(1300);
@@ -39,9 +40,9 @@ async function look(s, b, k) {
     if (!checked) faults.push('the page refuses it');
     if (Math.abs(place[1] - p[1]) > STEP) faults.push(`the ground is ${(place[1] - p[1]).toFixed(2)} m off`);
     if (await run(`ray(${v3(up)}, ${v3([up[0], up[1] + SKY, up[2]])}, ${LAYERS}).is_empty()`) !== 'true') faults.push('something is over it');
-    const normal = await run(`ray(${v3([p[0], place[1] + 1, p[2]])}, ${v3([p[0], place[1] - 1, p[2]])}).get("normal", Vector3.ZERO)`), steep = Number(normal.split(',')[1]);      // "(x, y, z)"
+    const normal = await run(`ray(${v3([p[0], place[1] + 1, p[2]])}, ${v3([p[0], place[1] - 1, p[2]])}).normal`), steep = Number(normal.split(',')[1]);      // "(x, y, z)"
     if (!(steep >= SLOPE)) faults.push(`the slope is ${(Math.acos(steep) * 180 / Math.PI).toFixed(0)}° (${normal})`);
-    if (Number(await run(`module("territory").water_depth(${v3(up)}) + module("plants").water_depth(${v3(up)})`)) > 0) faults.push('it is in water');
+    if (await number(`module("territory").water_depth(${v3(up)}) + module("plants").water_depth(${v3(up)})`) > 0) faults.push('it is in water');
     const room = await run(`module("territory").room_at(${v3([up[0], up[1] + 0.7, up[2]])})`);
     if (!/^(\{\s*\}|<null>|null)$/.test(room) && !/"house": -1/.test(room)) faults.push(`it is in a house: ${room}`);
     if (!middle) spots++;
