@@ -97,6 +97,10 @@
    "sha256": "ca01c67bd0b4f64a415c1f844756e5cfb35f0b6c86f3d213de8c07a954e9ff31",
    "size": 2533960
   },
+  "sacks.glb": {
+   "sha256": "ffa0944b89de69b903f9e2803160ba966c0a44f75fa13b8d9084b43757b099f9",
+   "size": 580356
+  },
   "site_roads.glb": {
    "sha256": "472e4d35a64ba7ccfe6c1a8729fb720ca863c7a182fad065242497add85b8697",
    "size": 1299000

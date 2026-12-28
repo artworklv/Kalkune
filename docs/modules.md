@@ -46,6 +46,15 @@ Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 de
 256 trunks round the player, 512 trunks that stop a vehicle and logs that lie, 1024 the shore where nobody goes on, 2048 the bodies
 of the vehicles for the players (they stand on them, and do not hold them up), 4096 the bumper of a BTR (only for cars).
 
+## The models of the sandbag walls
+
+`Sacks` (`game/works/sacks.gd`) is no module yet: it loads `sacks.glb` for the walls. `await Sacks.open(tree)` gives `sack(shape, level)` (one of
+`SHAPES`, level 0 below 12 m, level 1 below 40 m and for all shadows), `piece(kind, stage)` (a whole piece from 40 m on: `kind` as `k` of the server, `stage` 0 whole,
+1 torn, 2 half, 3 stump, 4 heap), `near_material` and `far_material`. Both materials have one shader, `game/works/sack.gdshader`: in a MultiMesh
+`INSTANCE_CUSTOM` is tone (−1..1), dirt, sag and wear (0..1). The file is not in `EARLY`. The script `blender/build_sacks.py` of `kalkune-16` makes
+the models and fails when a number of issue #123 or of `data/prices.json` of the server does not hold. `tools/sacks.mjs` takes pictures of them in the web build
+(`game/tests/sack_wall.gd` puts them there).
+
 ## Rules of the shaders
 
 - The page compiles a program after its first draw call, and leaves its draw calls out until it is ready (`web/src/shaders.js`).
