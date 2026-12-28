@@ -1,8 +1,8 @@
 {
  "en": {
-  "page.title": "Kalkūnes iela 16 — first person",
-  "menu.war": "War for",
-  "menu.sectors": "sectors",
+  "page.title": "Stranger Kalkūni",
+  "menu.title": "Stranger",
+  "menu.place": "Kalkūni",
   "menu.goal": "Take the land back",
   "menu.look10": "Man · quilted jacket",
   "menu.look12": "Man · white T-shirt",
@@ -89,9 +89,9 @@
   "net.noServer": "The server does not answer. You play alone. Reload the page (F5) to try again."
  },
  "lv": {
-  "page.title": "Kalkūnes iela 16 — pirmās personas spēle",
-  "menu.war": "Karš par",
-  "menu.sectors": "sektoriem",
+  "page.title": "Ļoti dīvainie Kalkūni",
+  "menu.title": "Ļoti dīvainie",
+  "menu.place": "Kalkūni",
   "menu.goal": "Atgūsti zemi",
   "menu.look10": "Vīrietis · vatenis",
   "menu.look12": "Vīrietis · balts T-krekls",
@@ -178,9 +178,9 @@
   "net.noServer": "Serveris neatbild. Tu spēlē viens. Pārlādē lapu (F5), lai mēģinātu vēlreiz."
  },
  "ru": {
-  "page.title": "Kalkūnes iela 16 — от первого лица",
-  "menu.war": "Война за",
-  "menu.sectors": "секторов",
+  "page.title": "Очень странные Калкуны",
+  "menu.title": "Очень странные",
+  "menu.place": "Калкуны",
   "menu.goal": "Верните свою землю",
   "menu.look10": "Мужчина · ватник",
   "menu.look12": "Мужчина · белая футболка",

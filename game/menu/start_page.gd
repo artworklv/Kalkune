@@ -12,7 +12,6 @@ signal language_chosen
 const LEFT := 130.0
 const EDGE := 80.0                ## from the card and the languages to the right edge
 const CARD := Vector2(560, 880)
-const SECTORS := "29"             ## of the region (#105)
 const LOOKS := 13                 ## art/look_<n>.webp, in the order of chars_meta.json, then Bodies.SAME
 const OWN_NAMES: Dictionary[int, String] = {10: "menu.look10", 12: "menu.look12"}      ## portraits that differ from the body in the game (#153)
 const NAME_X := 60.0
@@ -78,7 +77,7 @@ func _init() -> void:
 		_scene.add_child(n)
 	_title.mouse_filter = MOUSE_FILTER_IGNORE
 	Stage.put(_scene, _title, LEFT, 80)
-	for row: Array in [["menu.war", 40, 0, Stage.TEXT], [SECTORS, 240, 56, Stage.TEXT], ["menu.sectors", 56, 304, Stage.TEXT], ["menu.goal", 24, 398, Glyphs.BRASS]]:
+	for row: Array in [["menu.title", 48, 150, Stage.TEXT], ["menu.place", 96, 222, Stage.TEXT], ["menu.goal", 24, 380, Glyphs.BRASS]]:
 		var n := Stage.word(_title, row[0], row[1], 0, row[2], 0, 600, row[3])
 		n.add_theme_font_override("font", Glyphs.pixel_font())
 	Stage.rect(_title, Color(Glyphs.PAINT, 0.18), 0, 446, 700, 6)
