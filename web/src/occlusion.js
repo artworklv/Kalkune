@@ -8,13 +8,13 @@
 // What keeps the picture right, as in the old game:
 // - An answer tells only about the part of a box that was in the view of its frame. When the whole box was in that view, the answer is
 //   true for each direction from that place. Else the box stays hidden only while its part in the view of now was in that view too.
-// - A hidden box is asked in each second frame, and it is `PAD` larger than its things (more when it is far away).
+// - A hidden house or tile is asked in each frame, a hidden part of a house in each second one, and the box is `PAD` larger than its things (more when it is far away).
 // - The camera in a box or near it, a fast camera, `hold`: nothing is hidden.
 const PAD = 0.25, FAR_PAD = 0.02;      // m, and m for each m to the box
 const NEAR = 0.6;                      // m: the camera is nearer than this
 const HIDE_AFTER = 2;
 const STALE = 8;                       // frames: an older answer hides nothing
-const HIDDEN_EVERY = 2;                // a hidden box
+const HIDDEN_EVERY = 2;                // a hidden box in another one; a house or a tile alone is asked in each frame
 const VISIBLE_EVERY = 4;               // a box that shows is asked each 4th frame
 const FAST = 0.8;                      // m in one frame: a jump or a fast car
 const VIEWS = 16;                      // the last views that are kept
@@ -129,7 +129,7 @@ export function createCells() {
         if (far > NEAR) {
           o.rect = rectOf(o);
           hidden = hides(o);
-          if (o.rect && !o.pending && ((hidden && (frame + o.id) % HIDDEN_EVERY === 0) || (!hidden && o.zero > 0 && o.zero < HIDE_AFTER) || (!hidden && (frame + o.id) % VISIBLE_EVERY === 0))) {
+          if (o.rect && !o.pending && ((hidden && (o.parent < 0 || (frame + o.id) % HIDDEN_EVERY === 0)) || (!hidden && o.zero > 0 && o.zero < HIDE_AFTER) || (!hidden && (frame + o.id) % VISIBLE_EVERY === 0))) {
             const pad = Math.max(PAD, FAR_PAD * far), b = o.box;
             ask.push([o, [b[0] - pad, b[1] - pad, b[2] - pad], [b[3] + pad, b[4] + pad, b[5] + pad]]);
           }
