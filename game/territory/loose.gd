@@ -223,12 +223,10 @@ func restore(l: TownThings.Layer) -> void:
 
 
 func remove(l: TownThings.Layer) -> void:
-	var gone := PackedFloat64Array()
 	for p: Prop in props.values():
 		if p.layer != l:
 			continue
 		if p.own:
-			gone.append(p.id)
 			moved_here.emit([_row(p, RESTS)])
 		_forget(p)
 
