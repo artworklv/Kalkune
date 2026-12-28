@@ -15,6 +15,7 @@ const MIN_VISIBLE := 0.02
 
 var meta: Dictionary
 var enabled := true
+var behind := false                  ## walls hide all of it (core/occlusion.gd)
 var _view := SubViewport.new()
 var _eye := Camera3D.new()
 var _mirror := SubViewport.new()
@@ -22,7 +23,7 @@ var _eye_under := Camera3D.new()
 var _materials: Array[ShaderMaterial] = []
 var _quad: MeshInstance3D
 var _water: MeshInstance3D
-var _box: AABB
+var box: AABB
 var _shaders: Dictionary[String, Shader] = {}
 var _code := FileAccess.get_file_as_string("res://territory/city.gdshaderinc")
 var _lamps: Array[ShaderMaterial] = []
@@ -33,7 +34,7 @@ func build(pack: Pack, pause: Callable) -> void:
 	meta = pack.doc
 	name = "city"
 	visible = false
-	_box = AABB(Vector3(meta.box[0], -40, meta.box[1]), Vector3(meta.box[2] - meta.box[0], 260, meta.box[3] - meta.box[1]))
+	box = AABB(Vector3(meta.box[0], -40, meta.box[1]), Vector3(meta.box[2] - meta.box[0], 260, meta.box[3] - meta.box[1]))
 	var ground := Image.new()
 	ground.load_webp_from_buffer(pack.bytes(meta.ground))
 	ground.generate_mipmaps()
@@ -62,7 +63,7 @@ func build(pack: Pack, pause: Callable) -> void:
 			multi.mesh = QuadMesh.new()
 			multi.instance_count = int(meta[kind].n)
 			multi.buffer = pack.floats(meta[kind].rows)
-			multi.custom_aabb = _box
+			multi.custom_aabb = box
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multi
 			node.material_override = made[{"trees": "tree", "lamps": "lamp", "beacons": "beacon"}[kind]]
@@ -144,8 +145,8 @@ func _sheet() -> ArrayMesh:
 func update(camera: Camera3D, hour: float, day: float, night: float, fog: float, size: Vector2i) -> void:
 	var at := camera.global_position
 	var haze := HAZE_CLEAR * pow(0.0016 / maxf(fog, 1e-5), 1.2)
-	var seen := exp(-maxf(200.0, at.distance_to(at.clamp(_box.position, _box.end))) / haze)
-	visible = enabled and seen >= MIN_VISIBLE and _in_view(camera)
+	var seen := exp(-maxf(200.0, at.distance_to(at.clamp(box.position, box.end))) / haze)
+	visible = enabled and not behind and seen >= MIN_VISIBLE and _in_view(camera)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible else SubViewport.UPDATE_DISABLED
 	var mirrors := visible and _at_river(at)
 	_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if mirrors else SubViewport.UPDATE_DISABLED
@@ -195,7 +196,7 @@ func _at_river(at: Vector3) -> bool:
 
 ## The box of the city is in the view (farther than the far plane of the game too).
 func _in_view(camera: Camera3D) -> bool:
-	if _box.grow(300.0).has_point(camera.global_position):
+	if box.grow(300.0).has_point(camera.global_position):
 		return true
 	var back := camera.global_transform.affine_inverse()
 	var size := camera.get_viewport().get_visible_rect().size
@@ -203,7 +204,7 @@ func _in_view(camera: Camera3D) -> bool:
 	var tx := ty * size.x / size.y
 	var out := [0, 0, 0, 0, 0]
 	for i in 8:
-		var p := back * _box.get_endpoint(i)
+		var p := back * box.get_endpoint(i)
 		out[0] += int(p.z > 0.0)
 		out[1] += int(p.x < p.z * tx)
 		out[2] += int(p.x > -p.z * tx)
