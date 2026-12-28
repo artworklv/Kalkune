@@ -5,6 +5,7 @@
 // The mask `_FEATURE_ID_0` of a vertex has a bit for each look that hides it (the skin under the clothes). Each look
 // gets its own mesh without these triangles, when it hides some, and only the vertices that are left.
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { gridOf, uncovered } from './covers.js';
 import { createPack } from './pack.js';
 import { unpackGlb } from './unpackGlb.js';
 
@@ -14,8 +15,12 @@ const SCALE = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
 const FACE = ['body', 'eyes', 'eyebrows', 'eyelashes'];
 const ARMS = ['fp_skin', 'fp_sleeve'], ARMS_BIT = 1 << 15;
 const HAIR = /^(eye|short|ponytail|bob|long|braid|afro)/;
+const SKIN = /^(body$|skin_)/, SOFT = /hair|eyebrow|eyelash|ponytail|bob0|short0|long0|braid|afro/i;      // no cover: the skin, cards of hair
 // the largest error of the coarser levels as a part of the size of the mesh (CAPS of the old lod.js)
 const CAPS = { body: [0.004, 0.012], hair: [0.008, 0.024] };
+// The engine takes a level when its error (m) is less than a pixel. The error alone is too small: the skin at the hem of a skirt comes
+// out through the cloth. With at least this much the levels come at about 8 m and 25 m, as in the old game (its STEPS).
+const LEAST = [0.01, 0.034];
 
 export function open(buf) {
   const n = new DataView(buf).getUint32(12, true), bin = 28 + n;
@@ -107,16 +112,24 @@ export async function buildBody(data, more, meta, body) {
   const root = doc.nodes.findIndex((n) => n.children?.some((c) => doc.nodes[c].name === 'body'));
   const holder = nodes[root];
   holder.children = holder.children.filter((c) => doc.nodes[c].mesh === undefined);
-  const add = (node, primitive, hide) => {
-    const p = doc.meshes[node.mesh].primitives[primitive], idx = src.read(p.indices, true), mask = src.read(p.attributes._FEATURE_ID_0);
-    const left = [];
+  const read = new Map();
+  /** A primitive with the triangles that the mask `hide` leaves. */
+  const part = (node, primitive, hide) => {
+    const p = doc.meshes[node.mesh].primitives[primitive], base = primitive ? `${node.name}_${primitive}` : node.name;
+    if (!read.has(p)) read.set(p, { idx: src.read(p.indices, true), mask: src.read(p.attributes._FEATURE_ID_0), rp: src.read(p.attributes.POSITION), rn: src.read(p.attributes.NORMAL) });
+    const { idx, mask, rp, rn } = read.get(p), left = [];
     for (let i = 0; i < idx.length; i += 3) {
       if ((Math.round(mask[idx[i]]) | Math.round(mask[idx[i + 1]]) | Math.round(mask[idx[i + 2]])) & hide) continue;
       left.push(idx[i], idx[i + 1], idx[i + 2]);
     }
-    const base = primitive ? `${node.name}_${primitive}` : node.name;
+    const hair = HAIR.test(node.name), material = doc.materials[p.material];
+    const layer = !hair && !(hide & ARMS_BIT) && node.name !== 'vest';      // the vest is on or off
+    return { key: base, base, node, p, hide, hair, layer, rp, rn, whole: left.length === idx.length, index: Uint32Array.from(left),
+      cover: layer && !SKIN.test(node.name) && !SOFT.test(material.name) && (material.alphaMode ?? 'OPAQUE') === 'OPAQUE' };
+  };
+  const add = ({ base, node, p, hide, hair, whole, index: left }, far) => {
     // a mesh that hides nothing is the same for all looks
-    const name = left.length === idx.length ? base : `${base}__${hide & ~ARMS_BIT}${hide & ARMS_BIT ? 'a' : ''}`;
+    const name = whole && far.index === left ? base : `${base}__${hide & ~ARMS_BIT}${hide & ARMS_BIT ? 'a' : ''}`;
     if (made.has(name)) return name;
     made.set(name, true);
     if (!left.length) return null;
@@ -133,15 +146,18 @@ export async function buildBody(data, more, meta, body) {
     meshes.push({ name, primitives: [{ attributes, indices: accessor(index, 5125, 'SCALAR'), material: p.material }] });
     holder.children.push(nodes.push({ name, mesh: meshes.length - 1, skin: node.skin }) - 1);
     // the coarser levels: fewer triangles, a fixed edge (a gap between a sleeve and a hand shows)
-    const hair = HAIR.test(node.name), extent = Math.max(...hi.map((h, c) => h - lo[c]));
+    const extent = Math.max(...hi.map((h, c) => h - lo[c]));
     lods[name] = [];
     let last = index.length;
-    for (const cap of CAPS[hair ? 'hair' : 'body']) {
-      const [level, error] = MeshoptSimplifier.simplify(index, pos, 3, 0, cap, hair ? [] : ['LockBorder']);
+    // from what no cloth covers; the strip at the edge of a cover stays
+    const from = far.index === left ? index : Uint32Array.from(far.index, (v) => used.get(v)), lock = far.lock && Uint8Array.from(order, (v) => far.lock[v]);
+    for (const [n, cap] of CAPS[hair ? 'hair' : 'body'].entries()) {
+      const flags = hair ? [] : ['LockBorder'];
+      const [level, error] = lock ? MeshoptSimplifier.simplifyWithAttributes(from, pos, 3, new Float32Array(0), 0, [], lock, 0, cap, flags) : MeshoptSimplifier.simplify(from, pos, 3, 0, cap, flags);
       if (!level.length || level.length > 0.85 * last) continue;
       last = level.length;
       for (let i = 0; i < level.length; i += 3) [level[i + 1], level[i + 2]] = [level[i + 2], level[i + 1]];      // Godot: clockwise
-      lods[name].push([Math.max(error, 1e-4) * extent, pack.add(level)]);
+      lods[name].push([Math.max(error * extent, LEAST[n]), pack.add(level)]);
     }
     // the place of a hit on the skin or the cloth: a coarser level is enough (wounds.gd)
     if (!hair && !(hide & ARMS_BIT)) {
@@ -156,7 +172,11 @@ export async function buildBody(data, more, meta, body) {
     if (look.body !== body) return;
     // the old people have a skin and eyes of their own
     const keep = new Set([...(look.own ? [] : FACE), ...look.meshes, 'vest']);
-    const all = (names, hide) => skinned.filter(([n]) => names.has(n.name)).flatMap(([n]) => doc.meshes[n.mesh].primitives.map((_, k) => add(n, k, hide))).filter(Boolean);
+    const all = (names, hide) => {
+      const list = skinned.filter(([n]) => names.has(n.name)).flatMap(([n]) => doc.meshes[n.mesh].primitives.map((_, k) => part(n, k, hide)));
+      const grids = list.filter((x) => x.cover).map((x) => ({ key: x.key, ...gridOf({ p: x.rp, index: x.index }) }));
+      return list.map((x) => add(x, x.layer ? uncovered(x, grids) : { index: x.index, lock: null })).filter(Boolean);
+    };
     looks[i] = all(keep, 1 << i);
     arms[i] = all(new Set(ARMS), (1 << i) | ARMS_BIT);
   });

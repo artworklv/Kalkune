@@ -204,7 +204,7 @@ func _init(world: World, bodies: Bodies, guns: Guns, which: int, shadow := false
 ## Does the body cast a shadow, with all that it holds? That of the own player does nothing else.
 func set_shadows(on: bool) -> void:
 	_cast = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow_only else GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for m: GeometryInstance3D in skeleton.find_children("*", "GeometryInstance3D", true, false):
+	for m: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):      # also the gun that fell
 		m.cast_shadow = _cast
 
 
@@ -948,6 +948,8 @@ func _animate(delta: float, far: float, full: bool) -> void:
 		_carry.weight = over(k)
 		_carry.time = fposmod(_base.time, _carry.length)
 	advance(step)
+	if gun:
+		share_twist()
 	_post_pose(step)
 	_place_gun(p)
 
