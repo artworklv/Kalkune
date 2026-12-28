@@ -16,9 +16,11 @@ const { values: o } = parseArgs({ options: { profile: { type: 'string' }, looks:
   seconds: { type: 'string', default: '150' }, web: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/dodges') } } });
 mkdirSync(o.out, { recursive: true });
 const CLIPS = ['DodgeLeft', 'DodgeRight', 'DodgeDuck', 'DodgeLow', 'DodgeFail'], SIZE = [1280, 720], net = 'module("net")', zombies = 'module("zombies")';
+const at0 = (z) => `${zombies}.all[${z}]`;
 const GRASS = [-23.75, 18.25];
 let page, gd;
-const json = async (code) => JSON.parse(await gd(`JSON.stringify(${code})`));
+/** A list or a table of the game. */
+const json = async (code) => { const text = await gd(`str(${code})`); try { return JSON.parse(text.replaceAll('<null>', 'null')); } catch { throw new Error(`${code}: ${text.slice(0, 300)}`); } };
 
 /** The pictures of the page with their time, the newest last. */
 async function film() {
@@ -55,6 +57,9 @@ async function looks() {
     await page.until(async () => (await gd(`${zombies}.horde.ready_to_draw`)) === 'true', 120000);
     await gd('player.camera.set_cull_mask_value(2, false)');
     await gd('module("hud")._layer.set_visible(false)');
+    // the zombies hunt only a player who plays
+    await gd(`${net}.set("mode", "play")`);
+    await gd(`${net}.set("alive", true)`);
     const id = +(await gd(`${net}.my_id`)), floor = async (x, z) => +(await gd(`world.ray(Vector3(${x},40,${z}),Vector3(${x},-60,${z}),1).position.y`));
     const y = await floor(...GRASS), frames = await film();
     let next = 1;
@@ -73,7 +78,7 @@ async function looks() {
       const at = (what) => gd(`${zombies}.all[${z}].${what}`);
       await page.until(async () => +(await at('position.z')) > GRASS[1] - (kind ? 1.6 : 0.6), 15000).catch(() => {});
       await emit({ t: 'zoffer', z, n: 1, by: id, c: [c], free: false, until: +(await gd(`${net}.server_time()`)) + 1 });
-      if ((await at('dodge')) === '<null>') { console.log(name, 'NO ROOM'); process.exitCode = 1; continue; }
+      if ((await at('dodge')) === '<null>') { console.log(name, 'NO ROOM', await json(`[${at0(z)}.mode, ${at0(z)}.landed, ${at0(z)}.own, ${net}.my_id, ${net}.mode, ${net}.alive, ${at0(z)}.position.z]`)); process.exitCode = 1; continue; }
       const from = await json(`[${zombies}.all[${z}].dodge.from.x, ${zombies}.all[${z}].dodge.from.y, ${zombies}.all[${z}].dodge.from.z, ${zombies}.all[${z}].dodge.yaw]`), start = +(await gd(`${net}.server_time()`)) + 0.12;
       await emit({ t: 'zdodge', z, n: 1, c, at: start, p: from.slice(0, 3), yaw: from[3], again: start + 9 });
       await Bun.sleep(1700);
@@ -103,7 +108,7 @@ async function play() {
     await gd('module("environment").set_env({"hour":12.0,"rate":0.0,"weather":"clear"}, true, false)');
     const frames = await film(), seen = new Set(), tally = { rounds: 0, dodges: {}, shot: 0 };
     let ammo = 0, down = false, sights = false;
-    const zero = await clock(), end = Date.now() + 1000 * +o.seconds, best = `${zombies}.all.values().filter(func(z): return z.body != null)`;
+    const zero = await clock(), end = Date.now() + 1000 * +o.seconds;
     // one expression: the nearest one that is awake, where its head and its chest are, and all dodges
     const NOW = `[player.position.x, player.position.y, player.position.z, module("weapons").ammo[module("weapons").current], module("weapons").hp, ${zombies}.kills, module("weapons").aimed, ${zombies}.state.st, ${zombies}.state.wave]`;
     while (Date.now() < end) {
