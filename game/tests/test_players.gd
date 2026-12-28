@@ -416,27 +416,6 @@ func test_the_own_death_flies_to_the_respawn() -> bool:
 	return true
 
 
-func test_the_arms_hold_the_gun_of_the_clip() -> bool:
-	await _start()
-	var arms: Arms = _players.first_person(0)
-	_world.add_child(arms)
-	arms.pose("ak74m", 0.0, 1.0, "", 0.0, 0.0)
-	var aim: Dictionary = arms.body.aim.ak74m
-	var hand := arms.bone_pose(arms.bones.hand_r).origin
-	t.check(hand.distance_to(Vector3(aim.pos[0], aim.pos[1], aim.pos[2])) < 0.35, "the hand is at the gun: %s" % hand)
-	arms.pose("ak74m", 0.0, 1.0, "reload", 0.8, 1.0)
-	t.check(arms.bone_pose(arms.bones.hand_l).origin.distance_to(hand) > 0.05 and arms.meshes.size() == 2, "the clip moves the arms")
-	arms.pose("", 0.0, 0.0, "", 0.0, 0.0)
-	arms.free()
-	_end()
-	return true
-
-
-func _end() -> void:
-	_world.free()
-	_world = null
-
-
 func test_the_own_shadow_rests_when_he_stands_still() -> bool:
 	await _start()
 	_net.event.emit({"t": "spawn", "id": 1.0, "p": [0.0, 0.0, 6.0], "yaw": 0.5})
@@ -458,3 +437,24 @@ func test_the_own_shadow_rests_when_he_stands_still() -> bool:
 	pass_time.call(0.5)
 	t.check(not body.bone_world("head").is_equal_approx(still), "it turns with him")
 	return true
+
+
+func test_the_arms_hold_the_gun_of_the_clip() -> bool:
+	await _start()
+	var arms: Arms = _players.first_person(0)
+	_world.add_child(arms)
+	arms.pose("ak74m", 0.0, 1.0, "", 0.0, 0.0)
+	var aim: Dictionary = arms.body.aim.ak74m
+	var hand := arms.bone_pose(arms.bones.hand_r).origin
+	t.check(hand.distance_to(Vector3(aim.pos[0], aim.pos[1], aim.pos[2])) < 0.35, "the hand is at the gun: %s" % hand)
+	arms.pose("ak74m", 0.0, 1.0, "reload", 0.8, 1.0)
+	t.check(arms.bone_pose(arms.bones.hand_l).origin.distance_to(hand) > 0.05 and arms.meshes.size() == 2, "the clip moves the arms")
+	arms.pose("", 0.0, 0.0, "", 0.0, 0.0)
+	arms.free()
+	_end()
+	return true
+
+
+func _end() -> void:
+	_world.free()
+	_world = null
