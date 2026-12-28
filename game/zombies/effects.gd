@@ -88,6 +88,12 @@ func quake(at: Vector3, power: float) -> void:
 		destruction.quake(at, power)
 
 
+## The own player sits in a vehicle: his sight stays still.
+func rides() -> bool:
+	var vehicles := world.module(&"vehicles")
+	return vehicles != null and vehicles.has_method("seated") and vehicles.seated()
+
+
 func water_over(at: Vector3) -> float:
 	var deep := 0.0
 	for title: StringName in [&"territory", &"plants"]:

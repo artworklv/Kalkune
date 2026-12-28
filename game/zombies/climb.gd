@@ -56,6 +56,14 @@ func _init(kind: String, id: int, v: int, start := Start.ALONE) -> void:
 		skip = steps[0].length - float(data.late)
 
 
+## The whole climb in `s` seconds, without a delay: the server gives a boss of a counter attack its own time.
+func fit(s: float) -> void:
+	begins = 0.0
+	if steps[0].phase == Phase.HAND:
+		skip = steps[0].length - float(data.late)
+	rate = (steps[-1].from + steps[-1].length - skip) / s
+
+
 func _add(title: String) -> void:
 	if title.is_empty():
 		return
@@ -118,7 +126,7 @@ func _show(t: float) -> void:
 
 ## s from `up` until it pushes the crust away: after the hand, or in the jump.
 func crust() -> float:
-	return begins + (steps[1].from - 0.1 if steps[0].phase == Phase.HAND else 0.12 if steps[0].phase == Phase.HAUL else 0.5) / rate
+	return begins + (steps[1].from - 0.1 - skip if steps[0].phase == Phase.HAND else 0.12 if steps[0].phase == Phase.HAUL else 0.5) / rate
 
 
 ## Its last place, m from the hole.

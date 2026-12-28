@@ -90,7 +90,9 @@ var rest_sent := false
 var flood_sent := 0.0
 var deep_sent := false
 var flood_t := 0.0
-var runs: Dictionary[int, float] = {}        ## when it ran over a player
+var runs: Dictionary[int, float] = {}        ## when it ran over a player (his number) or a zombie (−1 − its number)
+var crowd: Array[float] = []                 ## the times of the last quick hits of zombies with the nose
+var stains := 0                              ## of blood on it
 var wakes: Dictionary[int, float] = {}
 var bases: Array[Vector2] = []               ## of the wheels: a dent moves them
 
@@ -475,7 +477,7 @@ func _fly_door(d: Door, i: int, speed: float) -> void:
 	var box := _models.door_boxes[i]
 	var leaf := RigidBody3D.new()
 	leaf.collision_layer = 32
-	leaf.collision_mask = Site.LAYER_WORLD | Chassis.LAYER
+	leaf.collision_mask = Site.LAYER_WORLD | Chassis.LAYER_SHELL
 	leaf.mass = 22.0
 	leaf.linear_damp = 0.05
 	leaf.angular_damp = 0.4

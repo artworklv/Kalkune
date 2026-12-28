@@ -23,6 +23,10 @@ func _initialize() -> void:
 				push_error("FAIL %s.%s did not finish" % [file, title])
 		if suite is Node:
 			suite.free()
+		# a suite of the vehicles lets the time run faster (driving_ground.gd): not for the next one
+		Engine.time_scale = 1.0
+		Engine.physics_ticks_per_second = 60
+		Engine.max_physics_steps_per_frame = 8
 	print("Results: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 

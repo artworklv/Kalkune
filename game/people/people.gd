@@ -264,7 +264,7 @@ func take_gun(w: int) -> void:
 
 func _on_purse(ev: Dictionary) -> void:
 	var fresh := Shops.bought(int(purse.own), int(ev.own))
-	purse = {"money": int(ev.money), "own": int(ev.own), "gren": ev.gren}
+	purse = {"money": int(ev.money), "own": int(ev.own), "gren": ev.gren, "flares": int(ev.get("flares", -1))}
 	if not shop_open():
 		return
 	_read_kit()

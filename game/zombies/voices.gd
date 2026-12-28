@@ -72,7 +72,7 @@ func step(z: Zombie, delta: float, speed: float) -> void:
 func _weeping(z: Zombie, d: float) -> void:
 	var w: Object = _weep.get(z.id)
 	if w == null and not z.rage and d < 90.0:
-		w = _effects.voice("boss_siren_weep_loop", z.draw, {"loop": true, "fade": 1.5})
+		w = _effects.voice("boss_siren_weep_loop", z.draw, {"loop": true, "fade": 0.6 if z.ready else 1.5})
 		if w:
 			_weep[z.id] = w
 	if w and z.rage:
@@ -86,22 +86,30 @@ func gone(id: int, fade := 0.5) -> void:
 	_weep.erase(id)
 
 
-## The horde far away and the music: `st`, `left` as in `levels`.
-func ambience(delta: float, all: Dictionary[int, Zombie], st: String, left: float, fed_at: Vector3) -> void:
+## The horde far away and the music: `st`, `left` as in `levels`. `feeds`: whether a resident eats now.
+func ambience(delta: float, all: Dictionary[int, Zombie], st: String, left: float, fed_at: Vector3, feeds := Callable()) -> void:
 	_budget = minf(MOST, _budget + MOST * delta)
 	var far := 0
 	var near := 0
 	var eats := false
+	var nearest := 900.0
 	var ears := _effects.ears()
 	for id in all:
 		var z := all[id]
 		eats = eats or z.mode == Mode.EAT
-		if z.mode != Mode.HIDDEN and z.mode != Mode.DEAD and z.draw.distance_squared_to(ears) > 900.0:
+		var d := z.draw.distance_squared_to(ears)
+		if d < nearest and z.act == ZombieKinds.Act.FEED and feeds.is_valid() and feeds.call(z):      # the nearest group that feeds
+			nearest = d
+			eats = true
+			fed_at = z.draw
+		if z.mode != Mode.HIDDEN and z.mode != Mode.DEAD and d > 900.0:
 			far += 1
-		if not z.mode in [Mode.HIDDEN, Mode.DEAD, Mode.RISE] and z.draw.distance_squared_to(ears) < NEAR * NEAR:
+		if not z.mode in [Mode.HIDDEN, Mode.DEAD, Mode.RISE] and d < NEAR * NEAR:
 			near += 1
 	if eats and _eating == null:
 		_eating = _effects.voice("z_eat_loop", fed_at, {"loop": true, "fade": 0.4})
+	elif eats and _eating:
+		_eating.move(fed_at, 0.1)
 	elif not eats and _eating:
 		_stop(_eating, 0.4)
 		_eating = null

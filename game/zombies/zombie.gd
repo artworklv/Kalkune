@@ -18,6 +18,15 @@ var target := 0                      ## the survivor that it hunts (module `folk
 var name := ""                       ## who it was
 var tag: Label3D
 var deep := false                    ## it sleeps, and only the server wakes it
+var stroll: ZombieStroll             ## its way while nobody disturbs it, null = it stays at its place
+var act := ZombieKinds.Act.NONE       ## what a resident does; the server decides it
+var goal := Vector3.ZERO              ## … and where
+var since := 0.0                      ## … by the clock of the server
+var noticed := 0.0                    ## s that it sees the own player
+var unseen := 0.0                     ## s that it does not see its victim
+var sent_at := 0.0
+var food := -1                        ## the turn at the food that this page showed last
+var lift := 0.0                      ## m of the ground of this page over the height of `stroll`
 var how: int
 var burrow := 0                       ## the hole that it climbs out of, 0 = none
 var up := 0.0                        ## the time of the server when its climb starts, 0 = when this page shows it
@@ -25,9 +34,11 @@ var leads := false                   ## the first hand of a wave
 var stops: Array = []                ## s after `up`: hits that stopped its climb, from the server
 var turned := INF                    ## … and the moment when it lost an arm in the ground
 var climb: ZombieClimb               ## how it comes out of the ground, null = it is out
-var since := 0.0                     ## s of the climb, of one without `up`
+var rose := 0.0                      ## s of the climb, of one without `up`
 var soil_in := 0.0                   ## s to the next crumbs that fall off
 var hole: Transform3D                ## the middle of its hole on the ground of this page
+var ready := 0.0                     ## the time of the server when a boss of a counter attack has climbed out and hunts (BossEntrance), 0 = no such one
+var scene := 0                       ## how many of the things of its entrance came
 var mode := ZombieKinds.Mode.WALK
 var shown := -1                      ## the mode whose clips run
 var body: ZombieBody
@@ -60,6 +71,8 @@ var rammed := false
 var walk: String
 var pace := 1.0
 var woke := false
+var ghost := 0.0                     ## s: this page showed its death already and waits for the server
+var felled := 0.0                    ## s until it gets up after a vehicle knocked it down
 var fresh := true
 
 # the sounds
@@ -84,11 +97,16 @@ func _init(e: Dictionary) -> void:
 	name = str(e.get("name", ""))
 	deep = e.get("deep", false)
 	how = int(e.how)
+	if e.get("act"):
+		does(e.act)
+	if e.get("walk"):
+		stroll = ZombieStroll.new(e.walk)
 	burrow = int(e.get("b", 0))
 	up = e.get("up", 0.0)
 	leads = e.get("h1", false)
 	stops = e.get("hold", [])
 	turned = e.get("back", INF)
+	ready = e.get("ready", 0.0)
 	mode = [ZombieKinds.Mode.WALK, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.HIDDEN][how]
 	if mode == ZombieKinds.Mode.WALK and crawls():
 		mode = ZombieKinds.Mode.CRAWL
@@ -102,6 +120,22 @@ func _init(e: Dictionary) -> void:
 	stuck.x = position.x
 	stuck.z = position.z
 	track.reset(position, yaw)
+
+
+func does(row: Array) -> void:
+	act = int(row[0])
+	goal = Vector3(row[1][0], row[1][1], row[1][2])
+	since = row[2]
+
+
+## A resident that looks for somebody or goes home: it hunts nobody.
+func seeks() -> bool:
+	return act >= ZombieKinds.Act.LISTEN and act != ZombieKinds.Act.HUNT
+
+
+## A resident that nobody disturbed, or that listens: no page moves it.
+func idles() -> bool:
+	return deep and own == 0
 
 
 func crawls() -> bool:
