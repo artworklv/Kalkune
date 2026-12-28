@@ -73,7 +73,8 @@ var jet_back := 0.0
 var floor_y: float
 var doors_of: Array[Array]             ## the doors of each seat
 var hit_dv: float                      ## m/s in one step: a crash
-var shove: float                       ## kJ: the engine pushes over what needs less (things.gd); it costs only the weight of the thing
+var shove: float                       ## kJ: the engine pushes over what needs less (things.gd); it costs only the weight of the thing …
+var shove_loss := INF                  ## m/s: … and no more than this
 var armour: bool
 var flames: float
 var push: float                        ## the part of a blast that moves it
@@ -345,6 +346,7 @@ static func btr(m: Dictionary) -> VehicleKind:
 		k.doors_of.append(["door_%s_up" % side, "door_%s_down" % side])
 	k.hit_dv = 0.18                       # a car that it rams hardly slows it
 	k.shove = INF
+	k.shove_loss = 0.1
 	k.armour = true
 	k.flames = 2
 	k.push = 0.1

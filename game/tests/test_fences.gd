@@ -25,8 +25,8 @@ func test_the_btr_goes_through_each_fence_without_a_jump() -> bool:
 		var run := await course(2, _fences(all), kmh, 20.0 + GAP * all.size())
 		t.check(run.arrived, "%d km/h: it goes through all %d fences: z %.1f" % [kmh, all.size(), run.at.z])
 		t.check(run.top < 0.03 and run.rise < 0.15 and run.up > 0.998, "%d km/h: it does not jump: %.2f m up, %.2f m/s, upright %.4f" % [kmh, run.top, run.rise, run.up])
-		t.check(run.slowest > 0.8 * free.slowest, "%d km/h: it keeps its speed: %.1f km/h, %.1f without a fence" % [kmh, run.slowest, free.slowest])
-		t.check(run.time < 1.15 * free.time, "%d km/h: and its way: %.1f s, %.1f s without a fence" % [kmh, run.time, free.time])
+		t.check(run.slowest > 0.9 * free.slowest, "%d km/h: it keeps its speed: %.1f km/h, %.1f without a fence" % [kmh, run.slowest, free.slowest])
+		t.check(run.time < 1.05 * free.time, "%d km/h: and its way: %.1f s, %.1f s without a fence" % [kmh, run.time, free.time])
 		t.check(_net.got("crash").is_empty(), "a fence is no crash for it")
 	return true
 

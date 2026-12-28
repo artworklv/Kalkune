@@ -671,13 +671,13 @@ func _tell(id: int, dir: int, speed: float) -> void:
 	_told_speed = maxf(_told_speed, speed)
 
 
-## The speed (m/s) that a vehicle of `mass` kg keeps when it goes through a thing of class `c`; -1 = the thing stops it. What needs
-## no more than `shove` (kJ) falls by the push of the engine: the vehicle only gives it its speed. It turns about its foot, so its middle
+## The speed (m/s) that a vehicle keeps when it goes through a thing of class `c`; -1 = the thing stops it. What needs
+## no more than `shove` of the vehicle falls by the push of the engine: the vehicle only gives it its speed. It turns about its foot, so its middle
 ## gets half of it.
-static func through(c: Dictionary, mass: float, speed: float, shove := 0.0) -> float:
-	if c.e <= shove:
-		return speed * mass / (mass + 0.5 * c.kg)
-	var rest: float = speed * speed - 2000.0 * c.e / mass
+static func through(c: Dictionary, kind: VehicleKind, speed: float) -> float:
+	if c.e <= kind.shove:
+		return maxf(speed * kind.mass / (kind.mass + 0.5 * c.kg), speed - kind.shove_loss)
+	var rest: float = speed * speed - 2000.0 * c.e / kind.mass
 	return -1.0 if rest < 0.0 else sqrt(rest)
 
 
@@ -743,7 +743,7 @@ func drive(at: Transform3D, velocity: Vector3, kind: VehicleKind, size: Vector4,
 				continue
 			var into := velocity.x * way.x + velocity.z * way.y
 			into = maxf(0.0, into)
-			var left := through(c, kind.mass, into, kind.shove)
+			var left := through(c, kind, into)
 			if left < 0.0:
 				continue
 			speed = Vector2(velocity.x, velocity.z).length()
