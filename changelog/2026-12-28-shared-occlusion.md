@@ -24,6 +24,19 @@ Mac with an M1 Pro, Chrome 159, window 1728 x 1000 at pixel ratio 2, nothing els
 
 The yard at night is 34 or 40 ms with the same build. The cause is not known, so its numbers say nothing about this change.
 
+## What a player gets
+
+The tables of this day are without the limit of the display. With the limit of 60 pictures in a second, a frame that is a little too late waits for the next picture. So the time jumps between 16.7, 33.3 and 50 ms. This is the first page of a fresh browser, with 2 browsers for each build. All values of a cell were the same.
+
+| Place | Before pull request 85 | Now (85, 86 and this one) | Old game |
+| --- | --- | --- | --- |
+| Flat at night | 33.3 | **16.7** | 16.7 |
+| Stairs at night | 33.3 | **16.7** | 33.3 |
+| Yard at night | 50.0 | **33.3** | 33.3 |
+| Yard at noon | 33.3 | **16.7** | 16.7 |
+
+A display with 120 Hz was not measured.
+
 ## Checks
 
 - 12 places in two builds on Linux: only leaves, grass and the own gun differ (`-scale 12.5 %`, mean 0.3 to 2.2 of 255).
