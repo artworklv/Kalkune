@@ -1,6 +1,6 @@
 extends RefCounted
-## The people, the quests and the dealers against recorded events of the server: a talk, a delivery from its start to its reward,
-## a search with the held key, a vote, a crate, the rules of the shop, a purchase.
+## The missions and the dealers against events of the server: a recorded mission from its start to its reward, the steps, which cards
+## and marks the screen has room for, a crate, the rules of the shop, a purchase.
 
 const FRAME := 1.0 / 60.0
 
@@ -33,6 +33,16 @@ class Weapons extends Node:
 
 	func select(w: int) -> void:
 		selected = w
+
+## The module `folk` with wounded survivors.
+class Folk extends Node:
+	var down: Array[Vector3] = []
+
+	func wounded() -> PackedVector3Array:
+		return PackedVector3Array(down)
+
+	func use_at(_feet: Vector3) -> Dictionary:
+		return {}
 
 var t: Object
 var _world: World
@@ -72,7 +82,6 @@ func _start() -> void:
 	_world.add_child(_people)
 	_people.setup(_world)
 	await _people.shops.load_models()
-	await _people.things.load_models()
 	await tree.physics_frame
 	await tree.physics_frame
 
@@ -87,26 +96,12 @@ func _welcome(more := {}) -> void:
 	_net.alive = true
 	_world.player.position = Vector3(0, 0, 0)
 	_world.player.yaw = 0.0
-	_tell({"t": "welcome", "id": 1, "npcs": [{"id": 1, "name": "Zinaida Petrovna", "role": "the eyes of house 16", "look": 5, "p": [0, 0, -3], "yaw": 3.0},
-		{"id": 2, "name": "Valera", "role": "the mechanic", "look": 4, "p": [30, 0, 0], "yaw": 0.0}], "quests": [], "crates": []}.merged(more, true))
+	_tell({"t": "welcome", "id": 1, "npcs": [{"id": 1, "name": "Zinaida Petrovna", "role": "the eyes of house 16", "look": 5, "p": [0, 0, -3], "yaw": 3.0}], "quests": [], "crates": []}.merged(more, true))
 
 
 func _frames(n := 2) -> void:
 	for i in n:
 		await (t as SceneTree).process_frame
-
-
-func _key(code: Key) -> void:
-	var e := InputEventKey.new()
-	e.physical_keycode = code
-	e.keycode = code
-	e.pressed = true
-	Input.parse_input_event(e)
-	Input.flush_buffered_events()
-	e = e.duplicate()
-	e.pressed = false
-	Input.parse_input_event(e)
-	Input.flush_buffered_events()
 
 
 func _use() -> void:
@@ -119,143 +114,199 @@ func _quest(step: Dictionary, more := {}) -> Dictionary:
 	return {"t": "quest", "q": {"id": 7, "kind": "job", "title": "The parcel", "text": "Bring it to the mechanic", "by": 1, "all": false, "mine": true, "step": step, "at": 0, "n": 2, "reward": "a vest"}.merged(more, true)}
 
 
-func test_a_talk() -> bool:
+## A whole signal mission as a server of protocol 17 sent it to a player who only walked, held the use key and shot.
+func test_a_recorded_mission() -> bool:
 	await _start()
-	_welcome()
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("talk.start", {"name": "Zinaida Petrovna"}), "the person before the player")
-	_use()
-	t.equal(_net.sent, [{"t": "talk", "npc": 1}] as Array[Dictionary], "the use key starts the talk")
-	_tell({"t": "talk", "npc": 1, "text": "", "choices": [], "mood": 0, "wait": true, "end": false})
-	_key(KEY_1)
-	t.equal(_net.sent.size(), 1, "no answer while she thinks")
-	_tell({"t": "talk", "npc": 1, "text": "Sit down, dear. [b]Not[/b] bold.", "choices": ["I will do it", "What is new?"], "mood": 0, "wait": false, "end": false})
-	await _frames(3)
-	_people.page.talk.shown = 999.0
-	await _frames(2)
-	t.equal(_people.page._line.text, "Sit down, dear. [b]Not[/b] bold.", "the text of the server is plain text")
-	_key(KEY_3)
-	t.equal(_net.sent.size(), 1, "there is no third answer")
-	_key(KEY_1)
-	t.equal(_net.sent[-1], {"t": "talk", "npc": 1, "choice": 0}, "key 1 = the first answer")
-	_tell({"t": "talk", "npc": 1, "text": "Good.", "choices": [], "mood": 1, "wait": false, "end": false})
-	_key(KEY_ENTER)
-	t.check(_people.page.is_typing() and not _world.player.active, "Enter: own words, the player stands still")
-	_people.page._input.text = "  How is the pond? "
-	_people._set_people([{"id": 1, "name": "Zinaida Petrovna", "role": "pensioner"}])       # news of the people draw the talk again
-	t.check(_people.page.is_typing() and _people.page._input.has_focus() and _people.page._input.text == "  How is the pond? ", "his words stay")
-	_people.page._input.text_submitted.emit(_people.page._input.text)
-	t.equal(_net.sent[-1], {"t": "talk", "npc": 1, "text": "How is the pond?"}, "his words go to the server")
-	t.check(_world.player.active, "then he can walk again")
-	_world.player.position = Vector3(0, 0, 6)
-	await _frames(2)
-	t.check(not _people.talking() and _net.sent[-1] == {"t": "bye", "npc": 1}, "who goes away ends the talk")
-	return true
-
-
-func test_a_delivery() -> bool:
-	await _start()
-	_welcome()
-	_world.player.position = Vector3(10, 0, 0)
-	_tell(_quest({"type": "bring", "text": "Take the parcel", "p": [10, 0, -1], "carrier": 0, "left": 90}))
-	var q: Quests.Quest = _people.quests.list[7]
-	t.check(q.thing() == "bring" and _people.things.count() == 1, "the parcel lies there")
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.take"), "the use key takes it")
-	_use()
-	t.equal(_net.sent[-1], {"t": "use", "q": 7}, "… and tells the server")
-	_tell(_quest({"type": "bring", "text": "To Valera", "p": [30, 0, 0], "npc": 2, "carrier": 1, "left": 60}, {"at": 1}))
-	t.equal(_people.things.count(), 0, "he carries it: nothing lies there")
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO), {}, "not here")
-	t.equal(_people.quests.mark(q, 1, _people._player_at, _people._person_at, _people._car_at), Vector3(30, 1.4, 0), "the mark stands at the goal")
-	await _frames(2)
-	_world.player.position = Vector3(28, 0, 0)
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.give"), "he hands it over")
-	_people.quests.step(1.5)
-	t.check(q.left < 58.6, "the time of the step runs")
-	_tell({"t": "qend", "id": 7, "ok": true, "text": "Valera is glad.", "reward": "a vest"})
-	t.check(q.over > 0.0 and q.ok and q.reward == "a vest", "the reward")
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("talk.start", {"name": "Valera"}), "the quest is over")
+	var scene: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/data/proto17.json")).trip
+	var steps: Array[String] = []
+	var used := 0
+	var q: Quests.Quest
+	_net.sent.clear()
+	_net.alive = true
+	for ev: Dictionary in scene:
+		_net.event.emit(ev)
+		if ev.t == "welcome":
+			t.check((ev.npcs as Array).size() == 6 and _people.quests.list.is_empty(), "the people of the present server are ignored")
+		if ev.t != "quest":
+			continue
+		q = _people.quests.list[int(ev.q.id)]
+		if steps.is_empty() or steps[-1] != q.step.type:
+			steps.append(q.step.type)
+		if steps.size() == 1:
+			t.check(not q.mine and _people.page._far_of.has(q.id), "far away: the short card with the distance")
+			continue
+		t.check(q.mine and not _people.page._far_of.has(q.id), "near: his own card, without a key")
+		if q.step.type == "knock":
+			_world.player.position = Quests.point(q.step.p)
+			t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.use"), "the switch")
+			_use()
+			t.equal(_net.sent.size(), used, "a tap does nothing")
+			_world.player.keys[&"use"] = true
+			_people._step_hold(1.5)
+			t.check(str(_people.usable(Vector3.ZERO, Vector3.ZERO).text).ends_with("50%"), "the hint shows how far it is")
+			_people._step_hold(1.6)
+			_world.player.keys.clear()
+			used += 1
+			t.equal(_net.sent[-1], {"t": "use", "q": q.id}, "3 s on the switch")
+	t.equal(steps, ["reach", "knock", "hold", "reach", "knock", "hold", "reach", "knock", "hold"] as Array[String], "three radio points")
+	t.check(_net.sent.all(func(ev: Dictionary) -> bool: return ev.t == "use") and used == 3, "the page sends only the use of the switches: %s" % [_net.sent])
+	t.check(q.over > 0.0 and q.ok and not q.reward.is_empty(), "the reward")
 	_people.quests.step(Quests.END + 0.1)
 	t.check(_people.quests.list.is_empty() and _people.page._card_of.is_empty(), "its card goes")
 	return true
 
 
+## The steps that the recorded mission does not have.
 func test_steps() -> bool:
 	await _start()
 	_welcome()
 	_world.player.position = Vector3(50, 0, 0)
-	# a hidden thing: the use key held for a second
-	_tell(_quest({"type": "find", "text": "Search", "p": [50, 0, 5], "r": 15, "thing": [51, 0, 0], "hold": 1, "have": 1, "need": 3}))
+	_tell(_quest({"type": "find", "text": "Search", "p": [50, 0, 5], "r": 15, "thing": [51, 0, 0], "hold": 1}, {"kind": "medicine"}))
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.find"), "the hidden thing")
+	t.check(_people.quests.needs_bag(7) and _people.things.count() == 1, "the wounded wait for the bag, and it lies there")
+	_tell(_quest({"type": "bring", "text": "Take it", "p": [50, 0, -1], "carrier": 0}, {"at": 1}))
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.take"), "he takes it")
 	_use()
-	t.equal(_net.sent.size(), 0, "a tap does nothing")
-	_world.player.keys[&"use"] = true
-	_people._step_hold(0.6)
-	t.check(str(_people.usable(Vector3.ZERO, Vector3.ZERO).text).ends_with("60%"), "the hint shows how far it is")
-	_people._step_hold(0.5)
-	t.equal(_net.sent, [{"t": "use", "q": 7}] as Array[Dictionary], "a second later it is found")
-	_world.player.keys.clear()
-	# the suitcase in the hands of another
-	_tell(_quest({"type": "tag", "text": "Get the suitcase", "p": [50, 0, 0], "carrier": 0}, {"at": 1}))
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.take"), "the suitcase")
-	t.equal(_people.quests.usable(Vector3.ZERO, 1, func(_id: int) -> Vector3: return Vector3.INF), {}, "too far")
-	_tell(_quest({"type": "tag", "text": "Get the suitcase", "p": [50, 0, 0], "carrier": 9}, {"at": 1}))
-	t.equal(_people.quests.usable(Vector3(1, 0, 0), 1, func(_id: int) -> Vector3: return Vector3(2, 0, 0)).get("key"), "q7s", "he takes it from another player")
-	# a vote and an event of all
-	_tell(_quest({"type": "choose", "text": "What now?", "options": ["Tea", "War"], "have": 0, "need": 2, "left": 20}, {"at": 2}))
-	_key(KEY_8)
-	t.equal(_net.sent[-1], {"t": "vote", "q": 7, "o": 1}, "key 8 = the second option")
-	_key(KEY_9)
-	t.equal(_net.sent[-1].get("o"), 1, "there is no third option")
-	_tell(_quest({"type": "reach", "text": "To the pond", "p": [0, 0, 80]}, {"id": 8, "all": true, "mine": false}))
-	_key(KEY_J)
-	t.equal(_net.sent[-1], {"t": "qjoin", "id": 8}, "key J takes part")
-	_tell(_quest({"type": "reach", "text": "To the pond", "p": [0, 0, 80]}, {"id": 8, "all": true, "mine": true}))
-	_key(KEY_J)
-	t.equal(_net.sent[-1], {"t": "qleave", "id": 8}, "and leaves")
-	_tell(_quest({"type": "reach", "text": "To the pond", "p": [0, 0, 80]}, {"id": 8, "all": true, "mine": false}))
+	t.equal(_net.sent[-1], {"t": "use", "q": 7}, "... and tells the server")
+	_tell(_quest({"type": "bring", "text": "To them", "p": [70, 0, 0], "carrier": 1}, {"at": 1}))
+	t.check(_people.things.count() == 0 and _people.usable(Vector3.ZERO, Vector3.ZERO).is_empty(), "he carries it: nothing lies there")
+	_world.player.position = Vector3(68, 0, 0)
+	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.give"), "he hands it over")
+	_tell(_quest({"type": "board", "text": "Take them along", "p": [60, 0, 0], "folk": [60001, 60002]}, {"at": 3, "kind": "evac"}))
+	t.equal([_people.quests.leads(7), _people.quests.needs_bag(7)], [true, false], "they come along")
+	t.equal(_people.map_marks(), [{"kind": "sos", "x": 60.0, "z": 0.0, "name": "The parcel"}] as Array[Dictionary], "their mark on the map")
+	var quests := Quests.new()
+	quests.car_at = func(c: int) -> Vector3: return Vector3(20, 0, 0) if c == 2 else Vector3.INF
+	quests.take(_quest({"type": "drive", "text": "Drive", "p": [90, 0, 0], "car": 2}).q)
+	t.equal(quests.mark(quests.list[7], Vector3.ZERO), Vector3(20, 1.8, 0), "the mark is over the car")
+	t.equal(quests.mark(quests.list[7], Vector3(19, 0, 0)), Vector3(90, 1.4, 0), "at the car: over the goal")
+	# steps of an old server that this page does not know
+	for kind: String in ["defuse", "tag", "choose", "talk"]:
+		_tell(_quest({"type": kind, "text": "Do it", "p": [68, 0, 0], "carrier": 0, "options": ["Tea", "War"]}, {"at": 4}))
+		t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO), {}, "%s: no use key" % kind)
+		t.check("Do it" in _words(7) and _people._marks().size() == 1 and _people.things.count() == 0, "%s: its text and its mark" % kind)
 	# a crate
-	_tell({"t": "crate", "id": 3, "p": [51, 0, 1]})
+	_tell({"t": "crate", "id": 3, "p": [68, 0, 1]})
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("crate.open"), "a crate")
 	_use()
 	t.equal(_net.sent[-1], {"t": "crateuse", "id": 3}, "the use key opens it")
 	_tell({"t": "crateoff", "id": 3, "by": 1})
 	t.check(_people.quests.crates.is_empty(), "it is gone")
 	_net.closed.emit("")
-	t.check(_people.persons.is_empty() and _people.quests.list.is_empty() and _people.things.count() == 0, "the end of the game clears all")
+	t.check(_people.quests.list.is_empty() and _people.page._card_of.is_empty() and _people.things.count() == 0, "a lost link clears all")
 	return true
 
 
-## The steps of the journeys (protocol 17): the story of the place, a door to knock on, a quiet way, people to take along, a car.
-func test_a_journey() -> bool:
+## All words of the card of mission `id`.
+func _words(id: int) -> Array:
+	return _people.page._card_of[id].find_children("*", "Label", true, false).map(func(n: Label) -> String: return n.text)
+
+
+## Mission `id` at `x` m from the start.
+func _far(id: int, x: float, mine := false) -> void:
+	_tell(_quest({"type": "reach", "text": "Go there", "p": [x, 0, 0], "left": 90}, {"id": id, "title": "Mission %d" % id, "text": "The story", "all": true, "mine": mine}))
+
+
+func _cards() -> Array:
+	return _people.page._cards.get_children().map(func(n: Node) -> int: return _people.page._card_of.find_key(n))
+
+
+## The x of the marks in the view.
+func _marks_at() -> Array:
+	return _people._marks().map(func(m: Array) -> float: return m[0].x)
+
+
+func test_two_cards_and_three_marks() -> bool:
 	await _start()
+	var folk := Folk.new()
+	_world.modules[&"folk"] = folk
 	_welcome()
-	_world.player.position = Vector3(50, 0, 0)
-	_tell(_quest({"type": "reach", "text": "To the mill", "p": [200, 0, 0], "quiet": 0.4}, {"kind": "silent"}))
-	var q: Quests.Quest = _people.quests.list[7]
-	t.equal(q.story, 0.0, "its first text is no news")
-	_tell(_quest({"type": "knock", "text": "Knock", "p": [50, 0, 0.8], "hold": 3}, {"at": 1, "text": "The door is shut. Somebody breathes behind it."}))
-	t.equal(q.story, Quests.STORY, "what they find there shows for some time")
-	var u: Dictionary = _people.usable(Vector3.ZERO, Vector3.ZERO)
-	t.equal(u.get("text"), I18n.text("quest.knock"), "the door")
-	_use()
-	_world.player.keys[&"use"] = true
-	_people._step_hold(1.6)
-	_people._step_hold(1.6)
-	t.equal(_net.sent[-1], {"t": "use", "q": 7}, "3 s of knocks")
-	_world.player.keys.clear()
-	_tell(_quest({"type": "knock", "text": "The switch", "p": [50, 0, 0.8], "hold": 3}, {"at": 2, "kind": "signal"}))
-	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), I18n.text("quest.use"), "a switch is no door")
-	_tell(_quest({"type": "board", "text": "Take them along", "p": [60, 0, 0], "folk": [60001, 60002]}, {"at": 3, "kind": "evac"}))
-	t.equal([_people.quests.leads(7), _people.quests.needs_bag(7)], [true, false], "they come along")
-	t.equal(_people.quests.calls(), [{"kind": "sos", "x": 60.0, "z": 0.0, "name": "The parcel"}] as Array[Dictionary], "their mark on the map")
-	_tell(_quest({"type": "away", "text": "Drive", "p": [90, 0, 0], "car": 2}, {"at": 4, "kind": "convoy"}))
-	var car := func(c: int) -> Vector3: return Vector3(20, 0, 0) if c == 2 else Vector3.INF
-	t.equal(_people.quests.mark(q, 1, _people._player_at, _people._person_at, car), Vector3(20, 1.8, 0), "the mark is over the car")
-	_tell(_quest({"type": "find", "text": "The bag", "p": [50, 0, 0], "thing": [50, 0, 1]}, {"at": 5, "kind": "medicine"}))
-	t.check(_people.quests.needs_bag(7), "the wounded wait for the bag")
-	# a voice from the radio has no place in the yard
-	_tell({"t": "say", "npc": 0, "text": "Is anybody there?", "radio": true})
+	for row: Array in [[1, 500.0], [2, 300.0], [3, 200.0], [4, 100.0], [5, 400.0]]:
+		_far(row[0], row[1])
+	t.equal([_cards(), _marks_at()], [[4, 3], [100.0, 200.0, 300.0]], "five missions of others: the two nearest have a card, three a mark")
+	t.equal(_words(4), ["Mission 4", I18n.text("dist", {"n": 100}), "1:30"], "one line: title, distance, time")
+	t.equal(_people.map_marks().size(), 5, "the map shows all")
+	_far(1, 500.0, true)
+	t.equal([_cards(), _marks_at()], [[1, 4], [500.0, 100.0, 200.0]], "his own one is first, also when it is the farthest")
+	t.check("The story" in _words(1) and "Go there" in _words(1), "the story and the order")
+	_people.quests.step(Quests.STORY + 0.1)
+	t.check("The story" not in _words(1) and "Go there" in _words(1), "14 s later only the order")
+	# he walks: the selection follows within a second
+	_world.player.position = Vector3(290, 0, 0)
+	_people._process(Quests.STORY)
+	t.equal(_cards(), [1, 2], "the nearest one changes with his way")
+	# the wounded come first
+	folk.down = [Vector3(280, 0, 0)]
+	t.equal(_marks_at(), [280.0, 500.0, 300.0], "a wounded survivor has a mark beside the own goal and the nearest other one")
+	folk.down = [Vector3(250, 0, 0), Vector3(280, 0, 0), Vector3(320, 0, 0), Vector3(291, 0, 0)]
+	t.equal(_marks_at(), [291.0, 280.0, 320.0], "four wounded: the three nearest")
+	folk.down = []
+	# the end of his mission stays for its time
+	_tell({"t": "qend", "id": 1, "ok": false, "text": "Too late."})
+	t.check(_cards() == [1, 2] and "Too late." in _words(1) and 500.0 not in _marks_at(), "he reads why it failed")
+	_people.quests.step(Quests.END + 0.1)
+	t.equal(_cards(), [2, 3], "then the next ones")
+	_net.alive = false
+	t.equal(_marks_at(), [], "the dead see no marks")
+	_net.mode = "spec"
+	_people._pick()
+	t.equal([_cards(), _people.map_marks()], [[], []], "a spectator has no missions")
+	_net.mode = "play"
 	_net.closed.emit("")
+	_world.modules.erase(&"folk")
+	folk.free()
+	return true
+
+
+## Who is there at the start gets the cards of `welcome.quests`; a server without the people of the yard sends no `npcs`.
+func test_a_late_player_and_who_speaks() -> bool:
+	await _start()
+	_welcome({"quests": [_quest({"type": "reach", "text": "Go there", "p": [80, 0, 0]}, {"mine": false}).q]})
+	t.equal(_cards(), [7], "the card of a mission that runs")
+	var ev := {"t": "welcome", "id": 1, "quests": [], "crates": []}
+	_tell(ev)
+	t.equal(_cards(), [], "a server without people and missions")
+	_people.page._say_for = 0.0
+	for other: Dictionary in [{"t": "npcs", "npcs": []}, {"t": "talk", "npc": 1, "text": "Hello"}, {"t": "reveal", "left": 60}, {"t": "say", "npc": 1, "text": "Pickles", "radio": false}]:
+		_tell(other)
+	t.equal(_people.page._say_for, 0.0, "a person of the yard has no voice here")
+	_tell({"t": "say", "npc": 6, "text": "The big one is down", "radio": true})
+	t.check(_people.page._say_for > 0.0, "the radio has one")
+	_net.closed.emit("")
+	return true
+
+
+## No text of a card is cut: each label has the room for its words, and the cards are in the picture.
+func test_the_cards_have_room() -> bool:
+	await _start()
+	var tree: SceneTree = t
+	var was := tree.root.size
+	var words := {     # the longest texts of the server in each language
+		"en": ["The Foreman of Pit Four, his Brother", "Take them into the car: {use} beside them, then sit down at the wheel."],
+		"lv": ["Ceturtās bedres brigadieris un brālis", "Paņem viņus mašīnā: {use} blakus viņiem, tad sēdies pie stūres."],
+		"ru": ["Бригадир с четвёртого карьера и брат", "Забери их в машину: {use} рядом с ними, потом садись за руль."]}
+	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		tree.root.size = size
+		for l: String in words:
+			I18n.language = l
+			_welcome()
+			var step := {"type": "board", "text": words[l][1], "p": [2400, 0, 0], "left": 599, "quiet": true, "have": 1, "need": 25, "carrier": 1}
+			_tell(_quest(step, {"id": 1, "title": words[l][0], "text": words[l][1] + " " + words[l][1]}))
+			_tell(_quest(step, {"id": 2, "title": words[l][0], "mine": false}))
+			await _frames(3)
+			var screen := Rect2(Vector2.ZERO, _people.page._view.size)
+			for id: int in [1, 2]:
+				var card: Control = _people.page._card_of[id]
+				t.check(screen.encloses(card.get_global_rect()), "%s %s: card %d is in the picture: %s in %s" % [l, size, id, card.get_global_rect(), screen])
+				for n: Label in card.find_children("*", "Label", true, false):
+					t.check(n.get_visible_line_count() == n.get_line_count() and (n.autowrap_mode != TextServer.AUTOWRAP_OFF or n.size.x + 0.5 >= n.get_minimum_size().x), "%s %s: a cut text: %s" % [l, size, n.text])
+				if id == 2:
+					var lines := card.find_children("*", "Label", true, false).map(func(n: Label) -> int: return n.get_line_count())
+					t.equal(lines, [1, 1, 1], "%s %s: the card of others is one line" % [l, size])
+	I18n.language = "en"
+	tree.root.size = was
+	_net.closed.emit("")
+	await _frames(1)
 	return true
 
 

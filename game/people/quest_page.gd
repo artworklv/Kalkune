@@ -1,18 +1,12 @@
 class_name QuestPage
 extends CanvasLayer
-## What the screen shows of the people: the talk, the cards of the quests at the left, the marks in the view, the vote, a line in
-## the yard or on the radio, the newspaper (quests.js). The texts of the server are plain data: labels, no markup.
+## What the screen shows of the missions: two cards at the left, the marks in the view, a line of a survivor or of the radio, the
+## newspaper (quests.js). The texts of the server are plain data: labels, no markup.
 
-const LETTERS := 55.0            ## letters of a line in a second
 const NEWS := 16.0               ## s
 const SAY := 6.5
-const LONGEST := 200             ## letters of an own line
 const SMALL := 20
 
-signal answered(body: Dictionary)      ## {choice} or {text}
-signal typing(on: bool)
-
-var talk := {}                   ## {npc, text, shown, choices, wait}; {} = none
 var world: World
 
 var _view := Control.new()
@@ -21,16 +15,12 @@ var _marks := Control.new()
 var _cards := PeopleUi.column(14)
 var _card_of: Dictionary[int, PanelContainer] = {}
 var _clock_of: Dictionary[int, Label] = {}
-var _vote: PanelContainer
+var _far_of: Dictionary[int, Label] = {}
 var _say := PeopleUi.row(10)
 var _say_for := 0.0
 var _news: PanelContainer
 var _news_for := 0.0
-var _talk: PanelContainer
-var _line: Label
-var _input := LineEdit.new()
 var _pins: Array[Array] = []           ## [place, colour, distance] of this frame
-var _dots := 0.0
 
 
 func _init(game: World) -> void:
@@ -50,20 +40,6 @@ func _init(game: World) -> void:
 	_say.alignment = BoxContainer.ALIGNMENT_CENTER
 	_dock(_say, Vector2(0.5, 1.0), Vector2(-500, -170), Vector2(500, -96))
 	_say.modulate.a = 0.0
-	_input.visible = false
-	_input.max_length = LONGEST
-	_input.text_submitted.connect(_on_text)
-	_input.context_menu_enabled = false
-	_input.add_theme_font_size_override("font_size", 27)
-	_input.add_theme_color_override("font_color", PeopleUi.DARK)
-	_input.add_theme_color_override("caret_color", PeopleUi.DARK)
-	_input.add_theme_color_override("font_placeholder_color", Color(PeopleUi.DARK, 0.55))
-	for style: String in ["normal", "focus"]:
-		_input.add_theme_stylebox_override(style, PeopleUi.plate(PeopleUi.CREAM, Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(14, 10, 14, 10)))
-	var model := PeopleUi.label("", 27)
-	if model.has_theme_font_override("font"):
-		_input.add_theme_font_override("font", model.get_theme_font("font"))
-	model.free()
 
 
 func _dock(n: Control, at: Vector2, from: Vector2, to: Vector2) -> void:
@@ -91,104 +67,14 @@ func fit() -> void:
 	_board.size = _view.get_viewport_rect().size / z
 
 
-# ---------------------------------------------------------------- the talk
-
-func open_talk(npc: int) -> void:
-	talk = {"npc": npc, "text": "", "shown": 0.0, "choices": [], "wait": true}
-
-
-## Shows the talk; `who`, `role` = the person.
-func draw_talk(who: String, role: String) -> void:
-	var writes := is_typing()
-	_close_talk()
-	if talk.is_empty():
-		stop_typing()
-		return
-	var box := PeopleUi.column(10)
-	var head := PeopleUi.row()
-	head.add_child(PeopleUi.label(who, 32, 800))
-	var part := PeopleUi.label(role, SMALL)
-	part.modulate.a = 0.75
-	head.add_child(part)
-	box.add_child(head)
-	_line = PeopleUi.lines("", 27, 836.0)
-	_line.custom_minimum_size.y = 74.0
-	box.add_child(_line)
-	for i: int in talk.choices.size():
-		var row := PeopleUi.row()
-		row.add_child(Glyphs.keycap(str(i + 1), 24))
-		row.add_child(PeopleUi.lines(str(talk.choices[i]), 27, 770.0))
-		box.add_child(row)
-	_input.placeholder_text = I18n.text("talk.input")
-	_hold_input(box)
-	var n: int = talk.choices.size()
-	var foot := PeopleUi.lines("%s · %s" % [I18n.text("talk.keys", {"a": "1–%d" % n if n else "1", "e": Binds.action_label(&"use")}), I18n.text("talk.ai")], SMALL, 836.0)
-	foot.modulate.a = 0.75
-	box.add_child(foot)
-	_talk = PeopleUi.panel(PeopleUi.plate(PeopleUi.DARK, PeopleUi.CREAM, SIDE_TOP, 5, Vector4(32, 24, 32, 24)), box)
-	_talk.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_dock(_talk, Vector2(0.5, 1.0), Vector2(-450, -150), Vector2(450, -150))
-	if writes:           # the news of the people draw the talk again: his words and the cursor stay
-		_input.grab_focus()
-
-
-func _hold_input(box: Node) -> void:
-	if _input.get_parent():
-		_input.reparent(box, false)
-	else:
-		box.add_child(_input)
-
-
-func _close_talk() -> void:
-	_hold_input(_board)
-	if _talk:
-		_talk.queue_free()
-		_talk = null
-	_line = null
-
-
-func end_talk() -> void:
-	stop_typing()
-	talk = {}
-	_close_talk()
-
-
-## The player writes his own words.
-func start_typing() -> void:
-	if talk.is_empty() or talk.wait or _input.visible:
-		return
-	_input.visible = true
-	_input.text = ""
-	typing.emit(true)
-	_input.grab_focus()
-
-
-func stop_typing() -> void:
-	if not _input.visible:
-		return
-	_input.visible = false
-	_input.release_focus()
-	typing.emit(false)
-
-
-func is_typing() -> bool:
-	return _input.visible
-
-
-func _on_text(text: String) -> void:
-	stop_typing()
-	if not text.strip_edges().is_empty():
-		answered.emit({"text": text.strip_edges()})
-
-
-# ---------------------------------------------------------------- the quests
+# ---------------------------------------------------------------- the cards
 
 ## The server writes `{use}` for the key that uses things: each player has his own.
 static func keyed(text: String) -> String:
 	return text.replace("{use}", Binds.action_label(&"use"))
 
 
-## The story of a journey: cream and slanted.
+## The story of a mission: cream and slanted.
 static func _story(text: String) -> Label:
 	var n := PeopleUi.lines(text, 24, 409.0, Color("f0e4bd"), true)
 	var font := FontVariation.new()
@@ -197,15 +83,44 @@ static func _story(text: String) -> Label:
 	n.add_theme_font_override("font", font)
 	return n
 
-## The card of a quest. `carries`: who has the load ("" = nobody).
-func draw_card(q: Quests.Quest, carries: String) -> void:
-	drop_card(q.id, false)
-	var event: bool = q.data.get("all", false)
-	var mine: bool = q.data.get("mine", false)
-	var box := PeopleUi.column(4)
-	var edge := PeopleUi.BRASS if event else PeopleUi.CREAM
+
+## The cards from the top: [mission, m to its goal, who has the load ("" = nobody)]. A card stays until `drop_card`.
+func show_cards(rows: Array[Array]) -> void:
+	var ids := rows.map(func(row: Array) -> int: return row[0].id)
+	for id: int in _card_of.keys():
+		if id not in ids:
+			drop_card(id)
+	for i in rows.size():
+		var id: int = ids[i]
+		if not _card_of.has(id):
+			_draw_card(rows[i][0], rows[i][2])
+		_cards.move_child(_card_of[id], i)
+		if _far_of.has(id):
+			_far_of[id].text = I18n.text("dist", {"n": roundi(rows[i][1])}) if is_finite(rows[i][1]) else ""
+
+
+func _clock(q: Quests.Quest) -> Label:
+	var time := PeopleUi.label("" if is_nan(q.left) else PeopleUi.clock(q.left), 28, 800, PeopleUi.RED if q.left < 15.0 else PeopleUi.TEXT, true)
+	_clock_of[q.id] = time
+	return time
+
+
+## The mission of others: one line that is as wide as its words.
+func _other_card(q: Quests.Quest) -> Control:
+	var title := str(q.data.title)
 	if q.over > 0.0:
-		edge = PeopleUi.GREEN if q.ok else PeopleUi.RED
+		return PeopleUi.bold(PeopleUi.label("%s: %s" % [I18n.text("quest.done" if q.ok else "quest.failed"), title], 28, 800, PeopleUi.TEXT, true))
+	var row := PeopleUi.row()
+	row.add_child(PeopleUi.bold(PeopleUi.label(title, 28, 800, PeopleUi.TEXT, true)))
+	_far_of[q.id] = PeopleUi.label("", 28, 600, PeopleUi.TEXT, true)
+	row.add_child(_far_of[q.id])
+	row.add_child(_clock(q))
+	return row
+
+
+func _own_card(q: Quests.Quest, carries: String) -> Control:
+	var box := PeopleUi.column(4)
+	if q.over > 0.0:
 		box.add_child(PeopleUi.bold(PeopleUi.lines("%s: %s" % [I18n.text("quest.done" if q.ok else "quest.failed"), q.data.title], 28, 409.0, PeopleUi.TEXT, true)))
 		box.add_child(PeopleUi.lines(q.end_text, 24, 409.0, PeopleUi.TEXT, true))
 		if q.reward:
@@ -216,13 +131,11 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 		var title := PeopleUi.bold(PeopleUi.lines(str(q.data.title), 28, 320.0, PeopleUi.TEXT, true))
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(title)
-		var time := PeopleUi.label("" if is_nan(q.left) else PeopleUi.clock(q.left), 28, 800, PeopleUi.RED if q.left < 15.0 else PeopleUi.TEXT, true)
-		_clock_of[q.id] = time
-		head.add_child(time)
+		head.add_child(_clock(q))
 		box.add_child(head)
 		if q.story > 0.0:
 			box.add_child(_story(keyed(str(q.data.text))))
-		box.add_child(PeopleUi.lines(keyed(str(s.get("text", "") if mine or not event else q.data.text)), 24, 409.0, PeopleUi.TEXT, true))
+		box.add_child(PeopleUi.lines(keyed(str(s.get("text", ""))), 24, 409.0, PeopleUi.TEXT, true))
 		var more: Array[String] = []
 		if s.get("quiet", false):
 			more.append(I18n.text("quest.quiet"))
@@ -230,25 +143,28 @@ func draw_card(q: Quests.Quest, carries: String) -> void:
 			more.append("%d / %d" % [int(s.have) if s.get("have") != null else 0, int(s.need)])
 		if carries:
 			more.append(carries)
-		if event:
-			more.append(I18n.text("quest.leave" if mine else "quest.join", {"key": Binds.action_label(&"take_part")}))
 		if more:
 			box.add_child(PeopleUi.lines(" · ".join(more), SMALL, 409.0, PeopleUi.TEXT, true))
-	var card := PeopleUi.panel(PeopleUi.plate(Color.TRANSPARENT, edge), box)
-	card.custom_minimum_size.x = 430.0
+	return box
+
+
+func _draw_card(q: Quests.Quest, carries: String) -> void:
+	var edge := PeopleUi.BRASS if q.mine else PeopleUi.CREAM
+	if q.over > 0.0:
+		edge = PeopleUi.GREEN if q.ok else PeopleUi.RED
+	var card := PeopleUi.panel(PeopleUi.plate(Color.TRANSPARENT, edge), _own_card(q, carries) if q.mine else _other_card(q))
+	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_card_of[q.id] = card
 	_cards.add_child(card)
-	var order := _card_of.keys()
-	order.sort()
-	_cards.move_child(card, order.find(q.id))
 
 
-func drop_card(id: int, _over := true) -> void:
+func drop_card(id: int) -> void:
 	if _card_of.has(id):
 		_cards.remove_child(_card_of[id])
 		_card_of[id].queue_free()
 		_card_of.erase(id)
 	_clock_of.erase(id)
+	_far_of.erase(id)
 
 
 func tick(q: Quests.Quest) -> void:
@@ -256,25 +172,6 @@ func tick(q: Quests.Quest) -> void:
 	if time:
 		time.text = PeopleUi.clock(q.left)
 		time.add_theme_color_override("font_color", PeopleUi.RED if q.left < 15.0 else PeopleUi.TEXT)
-
-
-func draw_vote(q: Quests.Quest) -> void:
-	if _vote:
-		_vote.queue_free()
-		_vote = null
-	if q == null:
-		return
-	var box := PeopleUi.column()
-	box.add_child(PeopleUi.bold(PeopleUi.lines(str(q.step.text), 24, 412.0)))
-	for i: int in q.step.options.size():
-		var row := PeopleUi.row()
-		row.add_child(Glyphs.keycap(str(7 + i), 22))
-		row.add_child(PeopleUi.lines(str(q.step.options[i]), 24, 350.0, PeopleUi.BRASS if q.voted == i else PeopleUi.TEXT))
-		box.add_child(row)
-	var s := q.step
-	box.add_child(PeopleUi.label(I18n.text("quest.votes", {"n": "%d / %d" % [int(s.have) if s.get("have") != null else 0, int(s.need) if s.get("need") != null else 1]}), SMALL))
-	_vote = PeopleUi.panel(PeopleUi.plate(Color(PeopleUi.DARK, 0.85), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(24, 20, 24, 20)), box)
-	_dock(_vote, Vector2(1.0, 0.46), Vector2(-520, 0), Vector2(-60, 0))
 
 
 # ---------------------------------------------------------------- lines and news
@@ -360,32 +257,19 @@ func _draw_marks() -> void:
 
 func step(delta: float, shows: bool) -> void:
 	_view.visible = shows
-	var talks := not talk.is_empty()
-	if not talks:                 # a line that nobody could read waits for the end of the talk
-		_say_for -= delta
-		_news_for -= delta
-	_say.modulate.a = move_toward(_say.modulate.a, 1.0 if _say_for > 0.0 and not talks else 0.0, delta / 0.4)
+	_say_for -= delta
+	_news_for -= delta
+	_say.modulate.a = move_toward(_say.modulate.a, 1.0 if _say_for > 0.0 else 0.0, delta / 0.4)
 	if _news:
-		_news.modulate.a = move_toward(_news.modulate.a, 1.0 if _news_for > 0.0 and not talks else 0.0, delta / 0.6)
+		_news.modulate.a = move_toward(_news.modulate.a, 1.0 if _news_for > 0.0 else 0.0, delta / 0.6)
 		if _news_for < -1.0:
 			_news.queue_free()
 			_news = null
-	if talks and _line:
-		if talk.wait:
-			_dots += delta
-			_line.text = "…".repeat(1 + int(_dots * 2.0) % 3)
-		elif talk.shown < talk.text.length():
-			talk.shown = minf(talk.text.length(), talk.shown + LETTERS * delta)
-			_line.text = talk.text.left(ceili(talk.shown))
-		elif _line.text != talk.text:
-			_line.text = talk.text
 
 
 func clear() -> void:
-	end_talk()
 	for id: int in _card_of.keys():
 		drop_card(id)
-	draw_vote(null)
 	_say_for = 0.0
 	_news_for = 0.0
 	_pins.clear()
