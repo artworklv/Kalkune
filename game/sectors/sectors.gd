@@ -132,13 +132,13 @@ func take(ev: Dictionary) -> void:
 				changed.emit(s.id)
 
 
-## The live fight of a sector. `idle` = it goes on as numbers: nothing of it stays; `why` = lives, time or empty: the players lost it.
+## The live fight of a sector. `idle` = it goes on as numbers: nothing of it stays; `why` = lives or time: the players lost it.
 func _take_fight(ev: Dictionary) -> Sector:
 	var s: Sector = rows.get(str(ev.get("sec", "")))
 	if s:
 		s.fight = ev if ev.get("st") in ["prep", "wave", "rest"] else {}
 		s.fight_until = _end(ev.get("next"))
-		s.alone = ev.get("st") == "idle" and ev.get("why") in ["lives", "time", "empty"]
+		s.alone = ev.get("st") == "idle" and ev.get("why") in ["lives", "time"]
 	return s
 
 

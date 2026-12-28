@@ -319,7 +319,7 @@ func test_a_live_assault_goes_back_to_numbers() -> bool:
 	s.take(fight.merged({"t": "siege", "st": "idle"}, true))
 	x = s.watch.look(s, me)
 	t.equal([x.kind, x.has("wave"), x.has("lives"), x.alone, s.watch.said], ["assault", false, false, false, []], "numbers: no wave, no lives, no title of an end")
-	for why: String in ["lives", "time", "empty", "siege"]:
+	for why: String in ["lives", "time", "siege"]:
 		s.take(fight.merged({"t": "siege"}))
 		t.equal(s.watch.look(s, me).alone, false, "a live fight again")
 		s.take(fight.merged({"t": "siege", "st": "idle", "why": why}, true))
