@@ -12,6 +12,7 @@ const MOST_SENT := 50
 const FRESH := 0.6                ## s: a hit or a blast this long before a death pushes the body
 const NAMED := 200.0              ## m²: nearer than this the name of a zombie shows
 const HERE := 250.0               ## m from the middle of a siege, as the server counts who takes part
+const GHOST_S := 1.0              ## s: so long the page waits for the death that it showed before the server said it
 const CLIMB := 3.4                ## s of the clip `DigOut`
 const RUN_DOWN := 201             ## `w` of the server: a vehicle hit it
 const IDLE := {"st": "idle", "wave": 0, "waves": 10, "left": 0, "total": 0, "lives": 0, "next": 0, "boss": []}
@@ -177,13 +178,14 @@ func blast(at: Vector3, _radius := 0.0, _own := false) -> void:
 	_blast_t = _clock
 
 
-## The zombies within `reach` of `at` that a vehicle can hit: {id, feet, velocity, crouched, kg}.
+## The zombies within `reach` of `at` that a vehicle can hit: {id, feet, velocity, crouched, kg, heavy}.
 func car_bodies(at: Vector3, reach: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for id in all:
 		var z := all[id]
 		if z.body and z.draw.distance_squared_to(at) <= reach * reach:
-			out.append({"id": id, "feet": z.draw, "velocity": z.velocity, "crouched": z.crawls() or z.mode == Mode.DEAD, "kg": float(z.kind.kg)})
+			out.append({"id": id, "feet": z.draw, "velocity": z.velocity, "crouched": z.crawls() or z.mode == Mode.DEAD, "kg": float(z.kind.kg),
+				"heavy": ZombieKinds.HEAVY_BOSS if z.boss() else ZombieKinds.HEAVY_FAT if z.k == ZombieKinds.FAT else 1.0})
 	return out
 
 
@@ -196,16 +198,34 @@ func lying(at: Vector3, reach: float) -> PackedVector3Array:
 	return out
 
 
-## The vehicle of this page hit zombie `id` with the velocity `way`: what is seen and heard at once; the server says what it did.
-func run_over(id: int, way: Vector3, at: Vector3) -> void:
+## A vehicle hit zombie `id`, which goes with the velocity `push`: what is seen at once. When `damage` kills it, it falls now and not when
+## the server says so; if the server says nothing, it stands there again.
+func run_over(id: int, push: Vector3, at: Vector3, damage: float, armour: bool) -> void:
 	var z: Zombie = all.get(id)
 	if z == null or z.body == null:
 		return
-	z.body.flinch("chest", way.normalized(), 1.8)
-	_effects.blood(at, way.normalized(), 0.6)
-	_effects.sound("hit_flesh", at)
-	_effects.sound("z_gore", at, clampf(way.length() / 15.0, 0.2, 0.9))
-	_last_hits[id] = {"push": way, "t": _clock}
+	var way := push.normalized()
+	_effects.blood(at, way, 0.6)
+	_last_hits[id] = {"push": push, "t": _clock}
+	if damage >= z.hp and not z.boss():
+		_collapse(z, z.body, false, armour)
+		z.body = null
+		z.ghost = GHOST_S
+		if _mine(z):
+			brain.fell(z, Vector3.ZERO)
+		return
+	z.body.flinch("chest", way, 1.8)
+	_fell(z, push)
+
+
+## The page that moves a zombie lets it fall after the hit of a vehicle.
+func _fell(z: Zombie, push: Vector3) -> void:
+	if not _mine(z) or z.mode == Mode.AIR or z.felled > 0.0:
+		return
+	if z.boss():
+		brain.stagger(z, 0.35)
+	elif not z.crawls():
+		brain.fell(z, push)
 
 
 ## The living bosses of the wave of `siege_` for the HUD: [{name, hp, max}].
@@ -270,6 +290,8 @@ func _climbed(z: Zombie) -> float:
 
 ## The body of a zombie, as soon as the models are here.
 func _body(z: Zombie) -> ZombieBody:
+	if z.ghost > 0.0:
+		return null
 	if z.body or not horde.ready_to_draw:
 		return z.body
 	z.body = horde.create(z.k, z.look)
@@ -495,8 +517,8 @@ func _on_hurt(z: Zombie, ev: Dictionary) -> void:
 	if z.voice_in > 0.3 and randf() < (0.25 if z.boss() else 0.6):
 		z.voice_in = randf_range(1.5, 4.0)
 		_effects.sound(z.kind.get("hurt", "z_hurt"), z.draw + Vector3(0, z.height() * 0.8, 0))
-	if _mine(z) and int(ev.get("w", 0)) == RUN_DOWN and not z.boss() and not z.crawls() and z.mode != Mode.AIR:
-		brain.fell(z)
+	if int(ev.get("w", 0)) == RUN_DOWN and not cut:
+		_fell(z, _last_hits.get(z.id, {}).get("push", Vector3.ZERO))
 	elif _mine(z) and not z.boss() and z.mode != Mode.AIR and (cut or loss > 0.42 * z.most):
 		brain.stagger(z, brain.clip_info(z, "FallCrawl").dur if cut & ZombieKinds.LEGS else 0.75)
 
@@ -536,30 +558,32 @@ func _on_die(z: Zombie, ev: Dictionary) -> void:
 	if _net and int(ev.by) == _net.my_id:
 		kills += 1
 	if body:
-		body.position = z.draw
-		body.yaw = z.yaw
-		horde.set_lost(body, z.lost | (ZombieKinds.HEAD if head and not z.boss() else 0), true)
-		if ev.get("gib", false) or z.k == ZombieKinds.FAT:
-			var fat := z.k == ZombieKinds.FAT
-			horde.burst(at, 1.5 if fat else 1.0, fat)
-			_effects.sound("z_fat_burst" if fat else "z_gore", at)
-			if fat:
-				_effects.quake(at, 0.3)
-			horde.dispose(body)
-		else:
-			var last: Dictionary = _last_hits.get(z.id, {})
-			var vehicles := _world.module(&"vehicles")
-			if int(ev.w) == RUN_DOWN and last.is_empty() and vehicles and vehicles.has_method("velocity_near"):      # the vehicle of another page
-				last = {"push": vehicles.velocity_near(z.draw), "t": _clock}
-				_effects.blood(at, last.push.normalized() if last.push else Vector3.UP, 0.6)
-			horde.die(body, last if last and _clock - last.t < FRESH else {"blast": _blast} if _clock - _blast_t < FRESH else {})
-			_effects.sound("z_gore" if head else "z_limb", at, 0.6)
+		_collapse(z, body, head, ev.get("gib", false))
 	if z.k != ZombieKinds.FAT:
 		_effects.sound(z.kind.get("die", "z_death_f" if body and body.look.rig == "fem" else "z_death"), at, 0.35 if head else 1.0)
 	if z.boss():
 		_effects.quake(at, 0.5)
 		_title(I18n.text("siege.down", {"name": I18n.text("z." + z.kind.id)}), "win")
 	_drop(z)
+
+
+## The body of a dead zombie falls, or it bursts.
+func _collapse(z: Zombie, body: ZombieBody, head: bool, gib: bool) -> void:
+	var at := z.draw + Vector3(0, z.height() * 0.5, 0)
+	body.position = z.draw
+	body.yaw = z.yaw
+	horde.set_lost(body, z.lost | (ZombieKinds.HEAD if head and not z.boss() else 0), true)
+	if gib or z.k == ZombieKinds.FAT:
+		var fat := z.k == ZombieKinds.FAT
+		horde.burst(at, 1.5 if fat else 1.0, fat)
+		_effects.sound("z_fat_burst" if fat else "z_gore", at)
+		if fat:
+			_effects.quake(at, 0.3)
+		horde.dispose(body)
+	else:
+		var last: Dictionary = _last_hits.get(z.id, {})
+		horde.die(body, last if last and _clock - last.t < FRESH else {"blast": _blast} if _clock - _blast_t < FRESH else {})
+		_effects.sound("z_gore" if head else "z_limb", at, 0.6)
 
 
 # ---------------------------------------------------------------- the siege
@@ -897,6 +921,7 @@ func _process(delta: float) -> void:
 			z.yaw = z.track.yaw
 			z.velocity = z.velocity.lerp(z.track.velocity, 1.0 - exp(-10.0 * delta))
 		# at most one new body in a frame: a wave does not stop the game
+		z.ghost = maxf(0.0, z.ghost - delta)
 		if z.body == null and not built:
 			built = _body(z) != null
 		_animate(z, delta)

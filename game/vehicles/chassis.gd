@@ -108,6 +108,7 @@ var has_prev := false
 var rest_t := 0.0
 var bodies: Array[Lying] = []             ## that it knocked down: the wheels climb over them
 var corpses := PackedVector3Array()       ## others that lie near it
+var choke := 0.0                          ## s for which a crowd holds it: the gas does nothing, the way back is free
 var hull_nodes: Array[CollisionShape3D] = []
 var hull_points: Array[PackedVector3Array]
 
@@ -368,6 +369,12 @@ func kick(j: Vector3, at: Vector3, spin := Vector3.ZERO) -> void:
 	angular_velocity += _spin((at - global_position - _turn * kind.com).cross(j) + spin)
 
 
+## As `kick`, by a body that the vehicle goes over: this change of its speed is no crash, so a crowd throws nobody out of it.
+func yields(j: Vector3, at: Vector3) -> void:
+	kick(j, at)
+	_water_dv += j / kind.mass
+
+
 # ---------------------------------------------------------------- the drive
 
 func forward() -> Vector3:
@@ -401,6 +408,9 @@ func _drive(dt: float) -> void:
 	engine_on = driven and not stalled
 	var gas := throttle if driven else 0.0
 	var pedal_back := back if driven else 0.0
+	choke = 0.0 if pedal_back > 0.0 else maxf(0.0, choke - dt)
+	if choke > 0.0:
+		gas = 0.0
 	var pedal_foot := only_brake if driven else 0.0
 	var held := driven and hand_key
 	# (the soft hull of the BTR lifts its nose under load: its way tells the slope)

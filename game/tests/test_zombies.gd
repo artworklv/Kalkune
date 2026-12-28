@@ -277,6 +277,46 @@ func test_hits() -> bool:
 	return true
 
 
+## A vehicle hits zombies: this page shows the fall at once, and the server has the last word.
+func test_a_vehicle_knocks_them_down() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position
+	var push := Vector3(0, 2.5, -6)
+	var z := _add(0, at + Vector3(0, 0, -6))
+	await _run(0.3)
+	var near: Array = _zombies.car_bodies(at + Vector3(0, 0, -5), 4.0)
+	t.check(near.size() == 1 and near[0].kg == 75.0 and near[0].heavy == 1.0, "a vehicle finds it: %s" % [near])
+	t.equal(_zombies.car_bodies(at, 3.0).size(), 0, "none within 3 m")
+	# it lives: it falls and gets up
+	_zombies.run_over(z.id, push, z.draw + Vector3.UP, 40.0, false)
+	t.equal(z.mode, Mode.DEAD, "it lies at once")
+	_net.event.emit({"t": "zhurt", "z": float(z.id), "hp": 60.0, "part": 4.0, "by": 1.0, "lost": 0.0, "cut": 0.0, "w": 201.0})
+	await _run(ZombieBrain.FELLED_S - 0.3)
+	t.check(z.mode == Mode.DEAD and z.hp == 60.0, "it still lies")
+	await _run(0.5)
+	t.equal(z.mode, Mode.RISE, "then it gets up")
+	await _run(4.0, func() -> bool: return z.mode == Mode.WALK or z.mode == Mode.RUN)
+	t.check(z.mode in [Mode.WALK, Mode.RUN], "and walks on")
+	# it dies: before the server says so
+	var body := z.body
+	_zombies.run_over(z.id, push, z.draw + Vector3.UP, 200.0, false)
+	t.check(z.body == null and not body.alive and body.ragdoll != null, "its death shows at once")
+	t.equal(_zombies.car_bodies(z.draw, 4.0).size(), 0, "no vehicle hits it again")
+	var dead: int = _zombies.horde.corpses.size()
+	_net.event.emit({"t": "zdie", "z": float(z.id), "by": 1.0, "w": 201.0, "part": 4.0, "p": [0, 0, 0], "gib": false})
+	t.check(not _zombies.all.has(z.id) and _zombies.horde.corpses.size() == dead, "the server agrees: one body, not two")
+	await _run(0.1)
+	t.equal(_zombies.lying(body.lies, 1.0).size(), 1, "a vehicle feels the dead one")
+	# the server does not agree
+	z = _add(0, at + Vector3(0, 0, -6))
+	await _run(0.3)
+	_zombies.run_over(z.id, push, z.draw + Vector3.UP, 200.0, false)
+	await _run(1.3)
+	t.check(z.body != null and z.body.alive, "without an answer it stands there again")
+	return true
+
+
 class Folk extends Node:
 	var one := ZombieBrain.Prey.new()
 

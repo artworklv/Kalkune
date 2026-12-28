@@ -18,6 +18,8 @@ const KINDS: Array[Dictionary] = [
 	{"id": "glutton", "kg": 560, "boss": true, "speed": 1.1, "reach": 2.4, "cd": 2.8, "attacks": ["AttackBoth", "AttackR"], "walk": ["BellyWalk"], "r": 0.55, "h": 2.1, "voice": "boss_glutton_idle", "cry": "boss_glutton_idle", "spit": 5.0, "hurt": "boss_glutton_hurt", "die": "boss_glutton_death"},
 ]
 const FAT := 2
+const HEAVY_FAT := 1.6            ## what a vehicle loses more at a fat one, at a boss
+const HEAVY_BOSS := 2.5
 const SCREAMER := 6
 const BRUTE := 7
 const SIREN := 8
