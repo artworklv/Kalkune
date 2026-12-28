@@ -34,6 +34,10 @@ try {
   if (!Number.isFinite(ground)) throw new Error('no ground there');
   await run('add_child(Engine.get_singleton("ResourceLoader").load("res://tests/sack_wall.gd").new())');
   await run('get_child(get_child_count() - 1).set("name", "Sacks")');
+  // the sun is behind the eye: without this the soft shadow of the own player lies on the sacks
+  await page.until(async () => /Node3D/.test(await ask('module("players")._shadow')), 20000);
+  await run('module("players").set("process_mode", 4)');
+  await run('module("players")._shadow.set("visible", false)');
   for (const [sky, [hour, weather]] of Object.entries(SKIES)) {
     if (o.only && !o.only.split(',').includes(sky)) continue;
     await run(`module("environment").set_env({"hour":${hour.toFixed(2)},"rate":0.0,"weather":"${weather}"}, true, false)`);

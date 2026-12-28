@@ -2,7 +2,10 @@ extends Node3D
 ## The sacks in the light of the game, for the pictures of tools/sacks.mjs. No module: #124 draws the walls of the players.
 
 const ROW := 0.18
-const COLUMNS: Array[int] = [5, 5, 4, 4, 3, 3]      ## 24 sacks
+## The places of the 24 sacks along the wall in each row, m. A sack at one of ACROSS lies across the wall: so no row ends over the air,
+## and no joint lies over a joint.
+const ROWS: Array[Array] = [[-0.75, -0.25, 0.25, 0.75], [-0.88, -0.5, 0.0, 0.5, 0.88], [-0.75, -0.25, 0.25, 0.75], [-0.88, -0.5, 0.0, 0.5, 0.88], [-0.64, -0.25, 0.25, 0.64], [-0.33, 0.19]]
+const ACROSS: Array[float] = [-0.88, 0.88, -0.64, 0.64]
 
 var sacks: Sacks
 var _world: World
@@ -40,18 +43,18 @@ func _piece(kind: int, stage: int, z: float) -> void:
 	_put(sacks.piece(kind, stage), [_stand(Vector3(2.7 * (stage - 2), 0, z))], [Color(0, 0.5, 0, 0.2 * stage)])
 
 
-## Odd rows lie half a sack further, and each row ends 0.25 m before the one below it at the free end (+x).
+## The two ends of the top row hang down.
 func _wall(level: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 24
 	var ground := _stand(Vector3.ZERO).origin.y
 	var places: Dictionary[int, Array] = {}
 	for row in 6:
-		for column in COLUMNS[row]:
-			var x := (-1.0 if row % 2 else -0.75) + 0.5 * column
-			var end: bool = row >= 2 and column == COLUMNS[row] - 1
-			var shape := 2 if end else (1 if rng.randf() < 0.3 else 0)
-			var pose := Basis(Vector3.UP, rng.randf_range(-0.07, 0.07) + (PI if not end and rng.randf() < 0.5 else 0.0)) * Basis(Vector3.BACK, rng.randf_range(-0.035, 0.035))
+		for x: float in ROWS[row]:
+			var end := row == 5
+			var across := x in ACROSS
+			var shape := 2 if end else (1 if across or rng.randf() < 0.2 else 0)
+			var pose := Basis(Vector3.UP, rng.randf_range(-0.07, 0.07) + (PI if (x < 0.0 if end else rng.randf() < 0.5) else 0.0) + (PI / 2.0 if across else 0.0)) * Basis(Vector3.BACK, rng.randf_range(-0.035, 0.035))
 			var one := Transform3D(pose, Vector3(x, ground + ROW * row, rng.randf_range(-0.02, 0.02)))
 			var four := Color(rng.randf_range(-1, 1), 0.8 if row == 0 else 0.0, 0.8 if row == 5 else 0.0, rng.randf() * 0.7)
 			places.get_or_add(shape, []).append([one, four])
