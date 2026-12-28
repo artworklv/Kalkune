@@ -45,10 +45,24 @@ First visits with an empty profile, both builds from a server on the same comput
 | | Now, the last build | 49.9, 45.9, 43.8, 42.2 | 1, 1, 0, 0 | 0.50, 1.01 |
 
 - The old game had 4 such frames on the Linux computer and was ready after 46 s ([boxes-life](2026-12-28-boxes-life.md)).
-- Return visits on the Mac: 23.9, 25.4, 21.5 and 30.7 s, no frame over 0.5 s.
+- An earlier text of this page gave 21.5 to 30.7 s as return visits on the Mac. That was wrong: the test browser had lost its files and loaded them again. The section below has the real return visits.
 - The fourth visit of "before" on Linux is missing: an update of the graphics driver ended the runs. Return visits, and the old game beside this build, were not measured there for the same reason.
 - Keys on Linux, one visit each, one key each 0.4 s, from the key to the page: before Play the median is 10 ms and the longest 12 ms (before 117 and 713 ms). After Play the median is 46 ms and the longest 429 ms (before 197 and 2109 ms).
 - `tools/visits.mjs` looked at the picture in each visit of the last build on the Mac: the world was there.
+
+## The live page
+
+GitHub Pages with the version 4e360f0 on the Mac (Chrome with Metal, 1280 x 720 without a window), `?debug` with a server that does not exist, so nobody joined. `tools/visits.mjs --live … --salt --calls`. The world was in each picture, and no file failed.
+
+| Visit | Ready after (s) | Frames over 0.5 s | The longest (s) | Loaded |
+| --- | --- | --- | --- | --- |
+| First, no files and no programs | 45.7, 44.9, 44.3, 43.7 | 0, 1, 1, 0 | 0.74, 0.53 | 147 MB |
+| First, no files | 25.1 | 1 | 0.51 | 147 MB |
+| Return | 18.5, 18.7, 19.1, 20.5 | 0, 0, 0, 0 | none | nothing |
+
+- The visit with 25.1 s was started like the four others. The driver probably had the programs of an earlier visit: the changed number in the texts has only 1000 values.
+- The live page before this change needed 42.0 and 33.5 s for a first visit on this Mac, with 10 to 12 such frames up to 4.7 s, and 22.3 and 20.3 s for a return visit ([mac](2026-12-28-mac.md)). Those visits did not change the texts, so the driver could have programs already. Do not compare their times with the first row.
+- **Linux was not measured on the live page.** An update of the graphics driver took WebGL away there until the computer restarts.
 
 ## Checks
 
