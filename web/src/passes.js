@@ -6,14 +6,87 @@
 const HEAD_END = '\n#define MAX_GLOBAL_SHADER_UNIFORMS';
 const LIGHT = ['USE_RADIANCE_MAP', 'BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI', 'DISABLE_LIGHT_OMNI', 'DISABLE_LIGHT_DIRECTIONAL'];
 const ALL_LIGHT = LIGHT.filter((n) => !n.startsWith('DISABLE_LIGHT_OMNI')), NEVER = ['ADDITIVE_SPOT', 'LIGHT_USE_PSSM2', 'LIGHT_USE_PSSM4', 'USE_LIGHTMAP', 'RENDER_MATERIAL', 'RENDER_MOTION_VECTORS', 'USE_MULTIVIEW'];
+// At night a thing near a lamp was drawn once for the lamp and once more, with its whole material, for the moon. The first pass can do both:
+// `k16_sun` is true there while the engine draws such passes for the sun, and shaders.js leaves those out. Our only light with a shadow
+// for the whole world is the last of the list. Each light goes to sRGB alone, as in 2 passes.
+const SUN = 'uint(MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS) - 1u';
+const SUN_COORD = `	k16_sun_coord = vec4(0.0);
+	if (k16_sun) {
+		vec3 k16_n = normalize(normal_interp);
+		vec3 k16_shift = k16_n * (1.0 - max(0.0, dot(directional_shadows[${SUN}].direction, -k16_n))) * directional_shadows[${SUN}].shadow_normal_bias.x;
+		k16_sun_coord = directional_shadows[${SUN}].shadow_matrix1 * vec4(vertex_interp + k16_shift, 1.0);
+	}
+`;
+const SUN_LIGHT = `	if (k16_sun && scene_data_block.data.directional_shadow_count > uint(0) && directional_lights[${SUN}].energy > 0.0 && bool(directional_lights[${SUN}].mask & layer_mask)) {
+		float k16_shade = 1.0;
+#ifndef SHADOWS_DISABLED
+		k16_shade = sample_shadow(directional_shadow_atlas, directional_shadows[${SUN}].shadow_atlas_pixel_size, k16_sun_coord);
+		k16_shade = mix(k16_shade, 1.0, smoothstep(directional_shadows[${SUN}].fade_from, directional_shadows[${SUN}].fade_to, vertex.z));
+		k16_shade = mix(1.0, k16_shade, directional_lights[${SUN}].shadow_opacity);
+#endif
+		if (k16_shade > 0.0) {
+			diffuse_light = vec3(0.0);
+			specular_light = vec3(0.0);
+			light_compute(normal, normalize(directional_lights[${SUN}].direction), normalize(view), directional_lights[${SUN}].size, directional_lights[${SUN}].color * directional_lights[${SUN}].energy, true, k16_shade, f0, roughness, metallic, directional_lights[${SUN}].specular, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+				backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+				rim, rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+				clearcoat, clearcoat_roughness, geo_normal,
+#endif
+#ifdef LIGHT_ANISOTROPY_USED
+				binormal, tangent, anisotropy,
+#endif
+				diffuse_light, specular_light);
+			additive_light_color = diffuse_light * albedo * (1.0 - metallic) + specular_light;
+#ifndef FOG_DISABLED
+			additive_light_color *= (1.0 - fog.a);
+#endif
+			additive_light_color *= exposure;
+#ifdef APPLY_TONEMAPPING
+			additive_light_color = apply_tonemapping(additive_light_color);
+#endif
+			frag_color.rgb += linear_to_srgb(additive_light_color);
+		}
+	}
+`;
 const VERTEX = [
+  ['out highp vec4 shadow_coord;\n', 'out highp vec4 shadow_coord;\nout highp vec4 k16_sun_coord;\n'],
   // the data of both kinds of light
   ['#else // ADDITIVE_DIRECTIONAL\n\nstruct DirectionalShadowData {', '#endif\n#if 1\nstruct DirectionalShadowData {'],
   ['#if defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)\n	// Apply normal bias at draw time', '	if (k16_omni) {\n#if 1\n	// Apply normal bias at draw time'],
-  ['#else // ADDITIVE_DIRECTIONAL\n	vec3 base_normal_bias', '#endif\n	} else {\n#if 1\n	vec3 base_normal_bias'],
+  ['#else // ADDITIVE_DIRECTIONAL\n	vec3 base_normal_bias', `#endif\n${SUN_COORD}	} else {\n#if 1\n	vec3 base_normal_bias`],
   ['#endif // !(defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT))\n#endif // USE_ADDITIVE_LIGHTING', '#endif\n	}\n#endif // USE_ADDITIVE_LIGHTING'],
 ];
+// A thing is drawn once more, with its whole material, for each lamp with a shadow near it, and for the sun after them. Most of these
+// pixels are behind a wall or outside of the range, and their light is 0: here the shadow is read first, and such a pixel ends. A pixel
+// goes on when one beside it has light, because that one needs its neighbours for the mip levels of its textures.
+const DARK = `	if (!k16_base) {
+		float k16_lit = 0.0;
+		if (k16_omni) {
+			if (length(omni_lights[omni_light_index].position - vertex_interp) * omni_lights[omni_light_index].inv_radius < 1.0) {
+				vec3 k16_ray = (positional_shadows[positional_shadow_index].shadow_matrix * vec4(shadow_coord.xyz, 1.0)).xyz;
+				k16_lit = mix(1.0, texture(omni_shadow_texture, vec4(k16_ray, 1.0 - length(k16_ray) * omni_lights[omni_light_index].inv_radius)), omni_lights[omni_light_index].shadow_opacity);
+			}
+		} else if (directional_lights[directional_shadow_index].energy > 0.0) {
+			k16_lit = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+			k16_lit = mix(k16_lit, 1.0, smoothstep(directional_shadows[directional_shadow_index].fade_from, directional_shadows[directional_shadow_index].fade_to, vertex_interp.z));
+			k16_lit = mix(1.0, k16_lit, directional_lights[directional_shadow_index].shadow_opacity);
+		}
+		if (k16_lit + abs(dFdx(k16_lit)) + abs(dFdy(k16_lit)) == 0.0) {
+			frag_color = vec4(0.0);
+			return;
+		}
+	}
+`;
+const BEGIN = '	vec3 albedo = vec3(1.0);\n	vec3 backlight = vec3(0.0);\n';
 const FRAGMENT = [
+  ['in highp vec4 shadow_coord;\n', 'in highp vec4 shadow_coord;\nin highp vec4 k16_sun_coord;\n'],
+  ['	frag_color.rgb += additive_light_color;\n', `	frag_color.rgb += additive_light_color;\n${SUN_LIGHT}`],
+  [BEGIN, `#ifndef SHADOWS_DISABLED\n${DARK}#endif\n${BEGIN}`],
   ['#if !defined(DISABLE_LIGHT_DIRECTIONAL) || (!defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT)) || defined(USE_SUN_SCATTER)', '#if 1'],
   ['#if defined(USE_ADDITIVE_LIGHTING) && (!defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT))', '#if 1'],
   ['#else // ADDITIVE_DIRECTIONAL\nstruct DirectionalShadowData {', '#endif\n#if 1\nstruct DirectionalShadowData {'],
@@ -68,9 +141,9 @@ export function join(vertex, fragment) {
   const head = headOf(fragment), other = headOf(vertex);
   if (!head || !other || NEVER.some((n) => has(head, n))) return null;
   if (has(head, 'USE_ADDITIVE_LIGHTING') && !fragment.slice(0, 3000).includes('#define USE_VERTEX_LIGHTING\n') && !fragment.slice(0, 3000).includes('#define MODE_UNSHADED\n')) {
-    const uniforms = 'uniform bool k16_base;\nuniform bool k16_omni;\n';
+    const uniforms = 'uniform bool k16_base;\nuniform bool k16_omni;\nuniform bool k16_sun;\n';
     const v = rewrite(vertex, other, LIGHT, ALL_LIGHT, uniforms, VERTEX), f = rewrite(fragment, head, LIGHT, ALL_LIGHT, uniforms, FRAGMENT);
-    return v && f && { vertex: v, fragment: f, flags: { k16_base: has(head, 'BASE_PASS'), k16_omni: has(head, 'ADDITIVE_OMNI') } };
+    return v && f && { vertex: v, fragment: f, flags: { k16_base: has(head, 'BASE_PASS'), k16_omni: has(head, 'ADDITIVE_OMNI'), k16_sun: false } };
   }
   // the depth of the picture and of the sun; a lamp writes its own depth, which would slow the others down
   if (fragment.slice(0, 3000).includes('#define MODE_RENDER_DEPTH\n') && !has(head, 'RENDER_SHADOWS_LINEAR')) {

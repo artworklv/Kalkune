@@ -165,13 +165,15 @@ void fragment() {
 	alpha = whole;
 #endif
 #ifdef WATER_LAKE
-	// the banks, the reeds and the houses in the water; else the sky
-	vec3 ray = reflect(normalize(at - CAMERA_POSITION_WORLD), normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.55)));
-	ray.y = max(ray.y, 0.004);
-	float first = 0.25 + 0.012 * distance(at, CAMERA_POSITION_WORLD);
-	vec4 seen = mirror(VERTEX, mat3(VIEW_MATRIX) * normalize(ray), PROJECTION_MATRIX, INV_PROJECTION_MATRIX, BOOST,
-		first * (0.6 + 0.8 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))), 1.27, 22, vec2(900.0, 1000.0));
-	RADIANCE = vec4(seen.rgb, seen.a * (1.0 - pFlat));
+	// the banks, the reeds and the houses in the water; else the sky. Not for a diver: no ray goes up from the lower side, it gave upright stripes
+	if (CAMERA_POSITION_WORLD.y > at.y) {
+		vec3 ray = reflect(normalize(at - CAMERA_POSITION_WORLD), normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.55)));
+		ray.y = max(ray.y, 0.004);
+		float first = 0.25 + 0.012 * distance(at, CAMERA_POSITION_WORLD);
+		vec4 seen = mirror(VERTEX, mat3(VIEW_MATRIX) * normalize(ray), PROJECTION_MATRIX, INV_PROJECTION_MATRIX, BOOST,
+			first * (0.6 + 0.8 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))), 1.27, 22, vec2(900.0, 1000.0));
+		RADIANCE = vec4(seen.rgb, seen.a * (1.0 - pFlat));
+	}
 #endif
 	ALPHA = alpha;
 }

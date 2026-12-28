@@ -105,6 +105,8 @@ func _tune(m: Dictionary) -> void:
 	match m.name:
 		"k16_dt_rd_dirt":
 			m.scale = 0.45      # trodden earth: the wet light made waves of the gravel in the picture
+		"k16_town_far":
+			m.color = [1.0, 1.0, 1.0, 1.0]      # the vertices have the colours of the houses (web/src/territory/far.js)
 		"k16_dt_rd_puddle":
 			m.color = [4.6, 3.6, 2.6, 1.0]      # muddy water: the picture is that of a black hole
 	if m.name in ["k16_dt_rd_dirt", "k16_dt_rd_gravel", "k16_dt_rd_mud"]:

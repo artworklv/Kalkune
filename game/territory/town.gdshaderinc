@@ -237,6 +237,7 @@ void fragment() {
 	}
 #endif
 #ifdef LAYER_FAR
+	c *= COLOR.rgb;
 	// the windows of a far house by rule: UV = metres along the facade and up, UV2 = its length and the distance of the windows
 	if (UV2.y > 0.1 && storeys.x > 0.1) {
 		float bays = max(1.0, floor(UV2.x / UV2.y + 0.5)), wide = UV2.x / bays, window = floor(UV.x / wide), u = fract(UV.x / wide);

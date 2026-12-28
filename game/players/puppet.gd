@@ -28,6 +28,7 @@ class Mix extends AnimationRootNode:
 				blend_animation(a.clip, a.time, 0.0, true, true, a.weight)
 		return 1e6
 
+const ROLL_MOST := 2.1      ## rad: a sleeve that is turned more at one joint closes
 const BOUNDS := AABB(Vector3(-1.6, -0.7, -1.6), Vector3(3.2, 3.2, 3.2))      ## each pose is in it
 
 var body: Bodies.Body
@@ -36,6 +37,7 @@ var meshes: Dictionary[String, MeshInstance3D] = {}
 var bones: Dictionary[String, int] = {}
 
 var _mix := Mix.new()
+var _rolls: Dictionary[String, float] = {"l": 0.0, "r": 0.0}      ## rad: how far each forearm is turned
 var _tree := AnimationTree.new()
 
 
@@ -123,3 +125,26 @@ func bone_world(bone: String) -> Transform3D:
 func turn(bone: int, q: Quaternion) -> void:
 	var up := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone)).basis.get_rotation_quaternion()
 	skeleton.set_bone_pose_rotation(bone, up.inverse() * q * up * skeleton.get_bone_pose_rotation(bone))
+
+
+## The clips turn a forearm by up to half a turn against the upper arm, and the hand back by as much: the sleeve then
+## closes at the elbow. Here the elbow and the wrist take half of the turn each; both joints and the hand stay in place.
+func share_twist() -> void:
+	for side in _rolls:
+		var low := bones["lowerarm_" + side]
+		var hand := bones["hand_" + side]
+		var arm := skeleton.get_bone_pose_rotation(low)
+		var palm := skeleton.get_bone_pose_rotation(hand)
+		var now := _about_y(skeleton.get_bone_rest(low).basis.get_rotation_quaternion().inverse() * arm)
+		var roll := wrapf(now + _about_y(palm * skeleton.get_bone_rest(hand).basis.get_rotation_quaternion().inverse()), -PI, PI) / 2.0
+		# half a turn more shares it too: the one near the last frame, or the forearm jumps
+		var other := roll - signf(roll) * PI
+		if absf(other) < ROLL_MOST and absf(angle_difference(_rolls[side], other)) < absf(angle_difference(_rolls[side], roll)):
+			roll = other
+		_rolls[side] = roll
+		skeleton.set_bone_pose_rotation(low, arm * Quaternion(Vector3.UP, roll - now))
+		skeleton.set_bone_pose_rotation(hand, Quaternion(Vector3.UP, now - roll) * palm)
+
+
+static func _about_y(q: Quaternion) -> float:
+	return wrapf(2.0 * atan2(q.y, q.w), -PI, PI)

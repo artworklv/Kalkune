@@ -104,9 +104,11 @@ func setup(world: World, pack: Pack) -> void:
 		if node is MeshInstance3D and node.material_override and node.material_override.resource_name == "k16_grass":
 			_blades.set_shader_parameter("soil", _mean(node.material_override))
 			break
-	var ground := world.module(&"destruction")
-	if ground:
-		ground.crater_made.connect(func(_at: Vector3, _r: float, _b: float, _k: int) -> void: _heights.clear())
+
+
+## A crater is there, or the ground is whole again.
+func ground_changed() -> void:
+	_heights.clear()
 
 
 ## The mean colour of a material of the site (linear).

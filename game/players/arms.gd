@@ -3,6 +3,10 @@ extends Puppet
 ## The hands and the sleeves that the own player sees. The module `weapons` places them, gives the clip and puts the gun
 ## into the hand: the origin is between the feet, the face looks to +z.
 
+## How far the fingers of the left hand open in a reload: they were made for a wider magazine and came out through this one.
+const OPENS: Dictionary[String, float] = {"val": 0.9}
+const FINGERS: Array[String] = ["index_02_l", "index_03_l", "middle_02_l", "middle_03_l", "ring_02_l", "ring_03_l", "pinky_02_l", "pinky_03_l"]
+
 var look := 0
 var _idle: Act
 var _still: Act
@@ -52,3 +56,9 @@ func pose(gun: String, idle_t: float, still: float, clip: String, clip_t: float,
 		_idle.time = idle_t
 		_idle.weight = (1.0 - part) * (1.0 - still)
 	advance(0.0)
+	share_twist()
+	if OPENS.has(gun) and clip.begins_with("reload"):
+		for finger in FINGERS:
+			var bone := bones[finger]
+			var straight := skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()
+			skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(straight, OPENS[gun] * part))

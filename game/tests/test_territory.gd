@@ -270,15 +270,23 @@ func test_what_falls_throws_chips_and_takes_its_bullet_holes_with_it() -> bool:
 	t.check(fx.thrown.size() == 1 and fx.thrown[0].n == 18 and fx.thrown[0].color == 0x7a5c3f, "chips of wood: %s" % [fx.thrown])
 	t.check(fx.arcs.is_empty(), "no arc")
 	var lamp: Array = []
-	for title: String in ["lamp_wood", "lamp_concrete", "lamp_steel"]:
-		for kind in 5:
-			if lamp.is_empty():
-				lamp = _first(kind, title)
-	t.check(not lamp.is_empty(), "a lamp post")
+	var bare: Array = []                   # a pole for wires
+	for l: TownThings.Layer in things.layers.values():
+		for n in l.ids.size():
+			if String(things.class_of(l, n).title).begins_with("lamp"):
+				if things._pieces(l, n).any(func(p: Array) -> bool: return TownThings.has_lamp(l.tile.doc.entries[p[0]].part)):
+					lamp = [l, n]
+				else:
+					bare = [l, n]
+	t.check(lamp and bare, "a lamp post and a pole without a lamp")
+	_player.place(things._at(bare[0], bare[1]) + Vector3(4, 1, 4), 0.0)
+	things.down(int(bare[0].ids[bare[1]]), 0, 10.0)
+	t.check(fx.arcs.is_empty(), "a pole without a lamp makes no arc")
+	things.up(int(bare[0].ids[bare[1]]))
 	var foot: Vector3 = things._at(lamp[0], lamp[1])
 	_player.place(foot + Vector3(4, 1, 4), 0.0)
 	things.down(int(lamp[0].ids[lamp[1]]), 0, 10.0)
-	t.check(fx.arcs.size() == 1 and fx.arcs[0].y > foot.y + 4.0, "its lamp makes an arc at the top: %s over %s" % [fx.arcs, foot])
+	t.check(fx.arcs.size() == 1 and fx.arcs[0].y > foot.y + 0.9 * lamp[0].rows[lamp[1] * 14 + 6], "its lamp makes an arc at the top: %s over %s" % [fx.arcs, foot])
 	things.up(int(at[0].ids[at[1]]))
 	things.up(int(lamp[0].ids[lamp[1]]))
 	_world.modules.erase(&"fx")
@@ -290,9 +298,20 @@ func test_a_better_load_of_a_tile_takes_its_place_in_one_frame() -> bool:
 	await _start()
 	await _go(-60, -300)
 	await _until(_land.settled)
+	for simple: bool in [false, true]:
+		await _swap(simple)
+	return true
+
+
+## `simple`: the tile came without its detail file, so without houses that open; else only without its waters.
+func _swap(simple: bool) -> void:
 	var key := _land.key_at(-60, -300)
 	var first: TownTile = _land.tiles[key]
-	first.simple = true                    # as after a fault of the detail file: it asks again
+	var house: TownHouses.House = _land.houses._of_tile[key][0]
+	if simple:
+		_land.houses.remove(key)
+	first.simple = true                    # it asks again
+	var without := 0
 	var seen := 0
 	var gone := 0
 	var ends := Time.get_ticks_msec() + 60000
@@ -303,12 +322,14 @@ func test_a_better_load_of_a_tile_takes_its_place_in_one_frame() -> bool:
 		var there: bool = is_instance_valid(first) and first.visible or _land.tiles.has(key) and _land.tiles[key].visible
 		var ground := _world.ray(Vector3(-60, 5, -300), Vector3(-60, -40, -300))
 		gone += int(not there or not _land.ready_at(-60, -300) or ground.is_empty())
+		without += int(not _land.things.layers.has(key) or not _land._lamps.has(key) or _land.houses.holds(key) == (simple and _land.tiles[key] == first))
 	t.check(over.call(), "the new tile is there after %d frames" % seen)
 	t.equal(gone, 0, "in no frame the ground or the picture is missing")
+	t.equal(without, 0, "in no frame its things, street lamps or houses are missing")
+	t.check((_land.houses._of_tile[key][0] == house) != simple, "the houses that were there keep their rooms")
 	for i in 3:
 		await (t as SceneTree).process_frame
 	t.check(_land._old.is_empty(), "the old one goes")
-	return true
 
 
 func test_the_eye_under_the_river_sees_what_the_water_mirrors() -> bool:

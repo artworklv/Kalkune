@@ -150,6 +150,7 @@ uniform lowp uint positional_shadow_index;
 struct DirectionalShadowData { vec4 a; };
 uniform lowp uint directional_shadow_index;
 #endif
+out highp vec4 shadow_coord;
 void main() {
 #ifdef USE_ADDITIVE_LIGHTING
 #if defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)
@@ -174,7 +175,10 @@ struct DirectionalShadowData { vec4 a; };
 #if !defined(ADDITIVE_OMNI)
 float sample_shadow() { return 1.0; }
 #endif
+in highp vec4 shadow_coord;
 void main() {
+	vec3 albedo = vec3(1.0);
+	vec3 backlight = vec3(0.0);
 #ifdef BASE_PASS
 #else // !BASE_PASS
 	frag_color = vec4(0.0, 0.0, 0.0, alpha);
@@ -192,11 +196,10 @@ void main() {
 #ifdef ADDITIVE_SPOT
 	float spot_shadow = 1.0f;
 #endif
+	frag_color.rgb += additive_light_color;
 }`;
 
-test('the light passes of a shader share one program and each keeps its values', () => {
-  const { gl, calls, queue, tick } = card();
-  const make = (names) => {
+const maker = (gl) => (names) => {
     const p = gl.createProgram();
     for (const [type, text] of [[1, vertexOf(names)], [2, fragmentOf(names)]]) {
       const s = gl.createShader(type);
@@ -206,15 +209,18 @@ test('the light passes of a shader share one program and each keeps its values',
     gl.linkProgram(p);
     return p;
   };
-  const lamp = make(['USE_RADIANCE_MAP', 'BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI', 'DISABLE_LIGHT_DIRECTIONAL']), sun = make(['DISABLE_LIGHT_OMNI', 'USE_ADDITIVE_LIGHTING', 'DISABLE_LIGHT_DIRECTIONAL']);
+
+test('the light passes of a shader share one program and each keeps its values', () => {
+  const { gl, calls, queue, tick } = card(), make = maker(gl);
+  const lamp = make(['USE_RADIANCE_MAP', 'BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI', 'DISABLE_LIGHT_DIRECTIONAL']), other = make(['DISABLE_LIGHT_OMNI', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI', 'DISABLE_LIGHT_DIRECTIONAL']);
   expect(queue.counts).toMatchObject({ made: 2, works: 1 });
   const at = (p) => gl.getUniformLocation(p, 'world_transform');
   gl.useProgram(lamp);
   gl.uniform1i(gl.getUniformLocation(lamp, 'omni_shadow_texture'), 29);
   gl.uniformMatrix4fv(at(lamp), false, new Float32Array([1]), 0, 1);
   gl.drawArrays();
-  gl.useProgram(sun);
-  gl.uniformMatrix4fv(at(sun), false, new Float32Array([2]), 0, 1);
+  gl.useProgram(other);
+  gl.uniformMatrix4fv(at(other), false, new Float32Array([2]), 0, 1);
   gl.drawArrays();
   expect(queue.waiting()).toBe(1);
   tick();
@@ -230,11 +236,32 @@ test('the light passes of a shader share one program and each keeps its values',
   gl.useProgram(lamp);
   gl.drawArrays();
   expect(what()).toContain('world_transform=1');
-  gl.useProgram(sun);
-  gl.uniformMatrix4fv(at(sun), false, new Float32Array([3]), 0, 1);
+  gl.useProgram(other);
+  gl.uniformMatrix4fv(at(other), false, new Float32Array([3]), 0, 1);
   gl.drawArrays();
   expect(what()).toContain('world_transform=3');
   expect(gl.now).toBe(program);
+});
+
+test('the pass of a lamp does the light of the sun too, and only while the engine draws a pass for the sun', () => {
+  const { gl, calls, tick } = card(), make = maker(gl);
+  const lamp = make(['BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI']), sun = make(['DISABLE_LIGHT_OMNI', 'USE_ADDITIVE_LIGHTING']);
+  const frame = (...list) => {
+    tick();
+    calls.length = 0;
+    for (const p of list) { gl.useProgram(p); gl.drawArrays(); }
+    return calls.filter(([k, name]) => k === 'draw' || name === 'k16_sun').map(([k, name, v]) => (k === 'draw' ? 'draw' : `${name}=${v}`));
+  };
+  frame(lamp, sun);
+  tick();
+  gl.done.add(calls.find(([k]) => k === 'link')[1]);
+  expect(frame(lamp, sun)).toEqual(['k16_sun=1', 'draw']);
+  expect(frame(lamp, sun)).toEqual(['draw']);
+  frame(lamp);      // the option for the shadows is off now
+  expect(frame(lamp)).toEqual(['k16_sun=0', 'draw']);
+  frame(sun);
+  frame(lamp, sun);
+  expect(frame(lamp, sun)).toEqual(['draw']);
 });
 
 test('the programs of the build begin before the engine asks, and the engine gets them', async () => {
