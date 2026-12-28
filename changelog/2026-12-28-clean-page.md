@@ -1,6 +1,6 @@
 # The page without talks, votes and chores
 
-Date: 2026-12-28. Pull request: [#PR](https://github.com/edgarMeinart/Kalkune/pull/PR). Issue [#99](https://github.com/edgarMeinart/Kalkune/issues/99), part of [#91](https://github.com/edgarMeinart/Kalkune/issues/91).
+Date: 2026-12-28. Pull request: [#173](https://github.com/edgarMeinart/Kalkune/pull/173). Issue [#99](https://github.com/edgarMeinart/Kalkune/issues/99), part of [#91](https://github.com/edgarMeinart/Kalkune/issues/91).
 
 ## What changes for the player
 
