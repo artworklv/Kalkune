@@ -492,6 +492,7 @@ func test_the_lean_key_puts_the_gun_into_the_port_of_the_seat() -> bool:
 		_press(&"lean")
 		await _pass(0.5)
 		t.check(not _v.seat_state().port, "seat %d has no port" % s)
+		await _out_of_btr()
 	await _out_of_btr()
 	return true
 
