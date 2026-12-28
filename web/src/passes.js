@@ -13,7 +13,30 @@ const VERTEX = [
   ['#else // ADDITIVE_DIRECTIONAL\n	vec3 base_normal_bias', '#endif\n	} else {\n#if 1\n	vec3 base_normal_bias'],
   ['#endif // !(defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT))\n#endif // USE_ADDITIVE_LIGHTING', '#endif\n	}\n#endif // USE_ADDITIVE_LIGHTING'],
 ];
+// A thing is drawn once more, with its whole material, for each lamp with a shadow near it, and for the sun after them. Most of these
+// pixels are behind a wall or outside of the range, and their light is 0: here the shadow is read first, and such a pixel ends. A pixel
+// goes on when one beside it has light, because that one needs its neighbours for the mip levels of its textures.
+const DARK = `	if (!k16_base) {
+		float k16_lit = 0.0;
+		if (k16_omni) {
+			if (length(omni_lights[omni_light_index].position - vertex_interp) * omni_lights[omni_light_index].inv_radius < 1.0) {
+				vec3 k16_ray = (positional_shadows[positional_shadow_index].shadow_matrix * vec4(shadow_coord.xyz, 1.0)).xyz;
+				k16_lit = mix(1.0, texture(omni_shadow_texture, vec4(k16_ray, 1.0 - length(k16_ray) * omni_lights[omni_light_index].inv_radius)), omni_lights[omni_light_index].shadow_opacity);
+			}
+		} else if (directional_lights[directional_shadow_index].energy > 0.0) {
+			k16_lit = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+			k16_lit = mix(k16_lit, 1.0, smoothstep(directional_shadows[directional_shadow_index].fade_from, directional_shadows[directional_shadow_index].fade_to, vertex_interp.z));
+			k16_lit = mix(1.0, k16_lit, directional_lights[directional_shadow_index].shadow_opacity);
+		}
+		if (k16_lit + abs(dFdx(k16_lit)) + abs(dFdy(k16_lit)) == 0.0) {
+			frag_color = vec4(0.0);
+			return;
+		}
+	}
+`;
+const BEGIN = '	vec3 albedo = vec3(1.0);\n	vec3 backlight = vec3(0.0);\n';
 const FRAGMENT = [
+  [BEGIN, `#ifndef SHADOWS_DISABLED\n${DARK}#endif\n${BEGIN}`],
   ['#if !defined(DISABLE_LIGHT_DIRECTIONAL) || (!defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT)) || defined(USE_SUN_SCATTER)', '#if 1'],
   ['#if defined(USE_ADDITIVE_LIGHTING) && (!defined(ADDITIVE_OMNI) && !defined(ADDITIVE_SPOT))', '#if 1'],
   ['#else // ADDITIVE_DIRECTIONAL\nstruct DirectionalShadowData {', '#endif\n#if 1\nstruct DirectionalShadowData {'],

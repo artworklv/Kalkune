@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-28
 
 - Your own shadow costs less in a room and on the stairs: its body has fewer triangles, as in the old game, and it rests when you stand still. [Details](changelog/2026-12-28-own-shadow.md)
+- Rooms, stairs and the yard at night need up to a third less time for a frame on a Mac: a pixel that the light of a lamp does not reach ends early. The picture is the same. [Details](changelog/2026-12-28-lamp-pixels.md)
 - A diver in the lake sees no upright stripes on the surface over him. [Details](changelog/2026-12-28-lake-from-below.md)
 - **The page joins the game server.** Zombies, quests, the people of the yard, calls for help and other players are on the live page now. Players of the three.js page and of this page play together. [Details](changelog/2026-12-28-server.md)
 
