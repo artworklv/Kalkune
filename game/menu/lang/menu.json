@@ -1,7 +1,11 @@
 {
  "en": {
   "page.title": "Kalkūnes iela 16 — first person",
-  "menu.goal": "Hold Kalkūni",
+  "menu.war": "War for",
+  "menu.sectors": "sectors",
+  "menu.goal": "Take the land back",
+  "menu.look10": "Man · quilted jacket",
+  "menu.look12": "Man · white T-shirt",
   "menu.play": "Play",
   "menu.spectate": "Spectate",
   "menu.resume": "Continue",
@@ -86,7 +90,11 @@
  },
  "lv": {
   "page.title": "Kalkūnes iela 16 — pirmās personas spēle",
-  "menu.goal": "Noturi Kalkūnus",
+  "menu.war": "Karš par",
+  "menu.sectors": "sektoriem",
+  "menu.goal": "Atgūsti zemi",
+  "menu.look10": "Vīrietis · vatenis",
+  "menu.look12": "Vīrietis · balts T-krekls",
   "menu.play": "Spēlēt",
   "menu.spectate": "Vērot",
   "menu.resume": "Turpināt",
@@ -171,7 +179,11 @@
  },
  "ru": {
   "page.title": "Kalkūnes iela 16 — от первого лица",
-  "menu.goal": "Удержите Калкуны",
+  "menu.war": "Война за",
+  "menu.sectors": "секторов",
+  "menu.goal": "Верните свою землю",
+  "menu.look10": "Мужчина · ватник",
+  "menu.look12": "Мужчина · белая футболка",
   "menu.play": "Играть",
   "menu.spectate": "Наблюдать",
   "menu.resume": "Продолжить",

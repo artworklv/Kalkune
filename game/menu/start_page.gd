@@ -1,6 +1,6 @@
 class_name StartPage
 extends Control
-## The yard of house 16 in the evening of a siege: the list at the left, the card of the player at the right (his look, name and
+## The front of the war for the sectors as a picture of an old console: the list at the left, the card of the player at the right (his look, name and
 ## code word), the languages over it. In the pause the list stands alone over the picture of the game.
 
 signal play(name: String, code: String)
@@ -12,7 +12,9 @@ signal language_chosen
 const LEFT := 130.0
 const EDGE := 80.0                ## from the card and the languages to the right edge
 const CARD := Vector2(560, 880)
-const LOOKS := 12                 ## art/look_<n>.webp, in the order of chars_meta.json
+const SECTORS := "29"             ## of the region (#105)
+const LOOKS := 13                 ## art/look_<n>.webp, in the order of chars_meta.json, then Bodies.SAME
+const OWN_NAMES: Dictionary[int, String] = {10: "menu.look10", 12: "menu.look12"}      ## portraits that differ from the body in the game (#153)
 const NAME_X := 60.0
 const NIGHT := Color("0b1210")
 const REFUSED := 0.4              ## s
@@ -25,7 +27,7 @@ var look := 0:
 	set(value):
 		look = posmod(value, LOOKS)
 		_face.texture = load("res://menu/art/look_%d.webp" % look)
-		_look_name.text = I18n.named(looks[look]) if look < looks.size() else ""
+		_look_name.text = I18n.text(OWN_NAMES[look]) if OWN_NAMES.has(look) else I18n.named(looks[look]) if look < looks.size() else ""
 
 var _scene := Control.new()
 var _back := TextureRect.new()
@@ -60,7 +62,7 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_scene.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_scene)
-	_back.texture = load("res://menu/art/yard.webp")
+	_back.texture = load("res://menu/art/front.webp")
 	_back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.3, 0.55])
@@ -76,10 +78,9 @@ func _init() -> void:
 		_scene.add_child(n)
 	_title.mouse_filter = MOUSE_FILTER_IGNORE
 	Stage.put(_scene, _title, LEFT, 80)
-	var street := Stage.word(_title, "Kalkūnes iela", 64, 0, 0, 0, 600, Stage.TEXT)
-	street.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	Stage.word(_title, "16", 300, -8, 40, 0, 800, Stage.TEXT)
-	Stage.word(_title, "menu.goal", 46, 0, 370, 0, 600, Glyphs.BRASS)
+	for row: Array in [["menu.war", 40, 0, Stage.TEXT], [SECTORS, 240, 56, Stage.TEXT], ["menu.sectors", 56, 304, Stage.TEXT], ["menu.goal", 24, 398, Glyphs.BRASS]]:
+		var n := Stage.word(_title, row[0], row[1], 0, row[2], 0, 600, row[3])
+		n.add_theme_font_override("font", Glyphs.pixel_font())
 	Stage.rect(_title, Color(Glyphs.PAINT, 0.18), 0, 446, 700, 6)
 	_bar = Stage.rect(_title, Glyphs.BRASS, 0, 446, 0, 6)
 	_build_card()
@@ -168,10 +169,10 @@ func _build_card() -> void:
 ## The languages by their own names, without flags: a player who took the wrong one finds his here in each language.
 func _build_languages() -> void:
 	_switch.alignment = BoxContainer.ALIGNMENT_END
-	_switch.add_theme_constant_override("separation", 40)
+	_switch.add_theme_constant_override("separation", 36)
 	_scene.add_child(_switch)
 	for l: Array in I18n.LANGS:
-		var b := WordButton.make(l[1], 40, Stage.TEXT).as_line()
+		var b := WordButton.make(l[1], 24, Stage.TEXT).as_line().as_pixel()
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.set_meta("language", l[0])
 		b.chosen = l[0] == I18n.language
@@ -223,7 +224,7 @@ func _line(color: Color) -> Label:
 
 
 func _add(id: String, key: String, first: bool, box: Container) -> WordButton:
-	var b := WordButton.make(key, 104 if first else 56, Stage.TEXT if first else Glyphs.PAINT, 800 if first else 600).as_list()
+	var b := WordButton.make(key, 64 if first else 32, Stage.TEXT if first else Glyphs.PAINT, 800 if first else 600).as_list().as_pixel()
 	_buttons[id] = b
 	box.add_child(b)
 	if id not in ["play", "spectate"]:
@@ -254,9 +255,7 @@ func fit(view: Vector2, paused: bool) -> void:
 	_list.position = Vector2(LEFT, 270 if paused else 556 + top)
 	for id: String in _buttons:
 		var b := _buttons[id]
-		var base := 64 if paused else 56
-		b.add_theme_font_size_override("font_size", roundi(1.85 * base) if b.heavy else base)
-		b.set_meta("line", 1.85 * base * 0.98 + 8.0 if b.heavy else base * (1.28 if paused else 1.16))
+		b.set_meta("line", 96 if b.heavy else 64 if paused else 58)
 	for n in _paused_only:
 		n.visible = paused
 	if not paused:
@@ -351,7 +350,7 @@ func ask_language(done: Callable) -> void:
 	_switch.visible = false
 	_langs.visible = true
 	for l: Array in I18n.LANGS:
-		var b := WordButton.make(l[1], 92, Stage.TEXT, 800).as_list()
+		var b := WordButton.make(l[1], 56, Stage.TEXT, 800).as_list().as_pixel()
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.set_meta("line", 92 * 1.16)
 		b.pressed.connect(func() -> void:

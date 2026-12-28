@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/look_10.webp-0d168fcc17ad554b798ad19dad404f85
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.85
 compress/uastc_level=0

@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ccjr7tpxwfaxj"
-path="res://.godot/imported/yard.webp-a901ab6903815205d09cada0e0160712.ctex"
+uid="uid://di4l4rq337uua"
+path="res://.godot/imported/look_12.webp-accbe1014c516e446e5f98b5be6051bf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://menu/art/yard.webp"
-dest_files=["res://.godot/imported/yard.webp-a901ab6903815205d09cada0e0160712.ctex"]
+source_file="res://menu/art/look_12.webp"
+dest_files=["res://.godot/imported/look_12.webp-accbe1014c516e446e5f98b5be6051bf.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
