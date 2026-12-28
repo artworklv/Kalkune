@@ -9,7 +9,12 @@ const POOL := 3
 const REAL_REACH := 14.0
 const KEEP := 1.5
 const FADE_S := 0.3
-const COLUMNS := 9                        ## of lamp_data (lamplight.gdshaderinc)
+const COLUMNS := 10                       ## of lamp_data (lamplight.gdshaderinc)
+## The last column is a map: which lamps of the yard reach a square of 8 m. The same numbers are in lamplight.gdshaderinc.
+const YARD_AT := Vector2(-24, -260)
+const YARD_CELL := 8.0
+const YARD_W := 32
+const YARD_H := 48
 const FX_MAX := 6
 const HALO_MAX := 512
 const HALO_FAR := 80.0
@@ -333,15 +338,40 @@ func _widen(h: int, at: Vector3) -> void:
 
 # ---------------------------------------------------------------- the textures of the shaders
 func _build_data() -> void:
-	_rows = maxi(lamps.size(), _outs.size() + 8)
+	_rows = maxi(maxi(lamps.size(), _outs.size() + 8), YARD_W * YARD_H)
 	_data.resize(_rows * COLUMNS * 4)
 	for l in lamps:
 		_cell(0, l.i, Vector4(l.pos.x, l.pos.y, l.pos.z, l.def.range))
 		_cell(2, l.i, Vector4(0, 0, 0, _doc.lamps[l.i].sky))
 	for l in _outs:
 		_cell(3, l.out_index, Vector4(l.pos.x, l.pos.y, l.pos.z, 0))
+		_put_in_yard(l)
 	_texture = ImageTexture.create_from_image(_picture())
 	RenderingServer.global_shader_parameter_set("lamp_data", _texture)
+
+
+## Writes a lamp of the yard into the squares of the map that its light reaches: at most 4 in one square.
+func _put_in_yard(l: Lamp) -> void:
+	var at := Vector2(l.pos.x, l.pos.z) - YARD_AT
+	var reach := Vector2.ONE * float(l.def.range)
+	var from := Vector2i(((at - reach) / YARD_CELL).floor())
+	var to := Vector2i(((at + reach) / YARD_CELL).floor())
+	if from.x < 0 or from.y < 0 or to.x >= YARD_W or to.y >= YARD_H:
+		push_error("lamps: a lamp of the yard at %s is not in the map (YARD_AT)" % l.pos)
+		return
+	for z in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var corner := Vector2(x, z) * YARD_CELL
+			if at.distance_to(at.clamp(corner, corner + Vector2.ONE * YARD_CELL)) >= reach.x:
+				continue
+			var o := 4 * ((z * YARD_W + x) * COLUMNS + COLUMNS - 1)
+			var k := 0
+			while k < 4 and _data[o + k] > 0.0:
+				k += 1
+			if k == 4:
+				push_error("lamps: more than 4 lamps of the yard reach the square %d, %d" % [x, z])
+				return
+			_data[o + k] = l.out_index + 1
 
 
 func _picture() -> Image:
@@ -373,11 +403,13 @@ func _send() -> void:
 	if _dirty:
 		_dirty = false
 		_texture.update(_picture())
-	var outs := 0
-	for k in _outs.size() + _road.size():
-		if _data[4 * (k * COLUMNS + 3) + 3] > 0.0:
-			outs = k + 1
-	RenderingServer.global_shader_parameter_set("lamp_count", Vector4(outs, mini(FX_MAX, _flashes.size()), 1, 0))
+	var lit := func(k: int) -> bool: return _data[4 * (k * COLUMNS + 3) + 3] > 0.0
+	var roads := 0
+	for k in _road.size():
+		if lit.call(_outs.size() + k):
+			roads = k + 1
+	var yard := range(_outs.size()).any(lit)
+	RenderingServer.global_shader_parameter_set("lamp_count", Vector4(roads, mini(FX_MAX, _flashes.size()), 2 if yard else 1, _outs.size()))
 
 
 ## The nearest lit lamps of the roads: at most 8 of {pos: Vector3, color: Color, power, range, level}.
