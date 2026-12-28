@@ -317,6 +317,37 @@ func test_a_slow_car_climbs_a_curb_but_no_high_step() -> bool:
 	return true
 
 
+## A car across an island of 1.5 m: its near face is before the rear wheels, its far face before the front ones.
+func test_a_car_across_a_narrow_island_gets_off_it() -> bool:
+	for flat in [0, 3, 12]:
+		for back: bool in [false, true]:
+			_road()
+			var h := 0.2 if flat else 0.24
+			_ground.wall(AABB(Vector3(-40, -1, -0.75), Vector3(80, 1.0 + h, 1.5)))
+			var c := await _car(Ground.car_kind(), Vector3(0, 0.02, 0))
+			c.flat = flat
+			await _ground.run(10.0, func(_s: float) -> bool:
+				var go := 1.0 if Ground.kmh(c) < 9.0 else 0.0
+				c.throttle = 0.0 if back else go
+				c.back = go if back else 0.0
+				return absf(c.position.z) < 5.0)
+			t.check(absf(c.position.z) >= 5.0 and (c.position.z > 0.0) == back, "off an island of %s m, flat tyres %d, back %s: at %s" % [h, flat, back, c.position])
+	return true
+
+
+func test_the_stop_at_a_step_is_no_crash() -> bool:
+	for kmh: float in [6.0, 10.4]:                  # 10.4 km/h = 2.9 m/s, just below `hit_dv`
+		_road()
+		_ground.wall(AABB(Vector3(-40, -1, -44), Vector3(80, 1.24, 40)))
+		var c := await _car(Ground.car_kind())
+		var crashes := []
+		c.crashed.connect(func(report: Dictionary) -> void: crashes.append(report))
+		c.linear_velocity = Vector3(0, 0, -kmh / 3.6)
+		await _ground.run(5.0, func(_s: float) -> void: c.throttle = 1.0 if Ground.kmh(c) < kmh else 0.0)
+		t.check(crashes.is_empty() and c.position.z > -4.0, "%s km/h against a step of 0.24 m: %s crashes, at %s" % [kmh, crashes.size(), c.position])
+	return true
+
+
 ## The bowl of terrain.js after one rocket, in cells of 0.25 m; for the BTR a step of 0.5 m too. The stop at steps holds nobody there.
 func test_the_stop_at_steps_is_no_trap() -> bool:
 	for pit: Array in [[Ground.car_kind(), 1.2, 0.65], [Ground.btr_kind(), 1.2, 0.65]]:

@@ -445,8 +445,10 @@ func _drive(dt: float) -> void:
 	_wheels(dt, forces, brakes, angles, slips, sides)
 	_anti_roll(dt)
 	if k.stops_at_steps and speed <= ROUND_FROM:
+		var goes := _v.dot(ahead)
 		for i in n:
-			_stop_at_steps(i, _radius(i), angles[i])
+			if k.wheels[i].y * goes < 0.0:    # the axle that goes first: behind it the car can stand across a narrow island
+				_stop_at_steps(i, _radius(i), angles[i])
 	if k.lean_h > 0.0 and touches:            # a high hull leans out of the turn
 		_w += _spin(ahead * (k.lean_h * k.mass * _w.y * vf * dt))
 	has_prev = true
