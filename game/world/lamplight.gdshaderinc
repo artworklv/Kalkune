@@ -8,9 +8,10 @@
 global uniform highp sampler2D lamp_grid : filter_nearest, repeat_disable;
 // a row for each lamp: 0 place and range, 1 light, 2 reflected light and the sky of the room. From column 3 on other lists: 3 and 4
 // the lamps of the yard (place and range, light), 5 to 7 the short lights (place and range, light and where it is, its rooms).
-// Column 8 of a lamp: its light with the part that a real light gives
+// Column 8 of a lamp: its light with the part that a real light gives. Column 9: a map of the yard, the 4 lamps (row + 1) that reach a
+// square: a pixel asked all 34 lamps before, which was 20 ms of a frame on a Mac
 global uniform highp sampler2D lamp_data : filter_nearest, repeat_disable;
-global uniform vec4 lamp_count;           // lamps of the yard, short lights, 1 = the lamps are there
+global uniform vec4 lamp_count;           // lamps of the roads, short lights, 1 = the lamps are there and 2 = one of the yard is lit, the row of the first lamp of the roads
 
 // 0 = the 7 houses and the garages, 1 = only the quarter at Jubilejas iela, 2 = both: a surface that can be in each place
 uniform int lamp_places = 2;
@@ -39,6 +40,12 @@ float own_shade(vec3 at, vec3 l) {
 }
 #endif
 
+// The lamps of the yard near a point (YARD_AT … in lamps.gd): row + 1, 0 = none.
+vec4 yard_lamps(vec3 p) {
+	ivec2 c = ivec2(floor((p.xz - vec2(-24.0, -260.0)) / 8.0));
+	return lamp_count.z < 1.5 || c.x < 0 || c.y < 0 || c.x >= 32 || c.y >= 48 ? vec4(0.0) : texelFetch(lamp_data, ivec2(9, c.y * 32 + c.x), 0);
+}
+
 float lamp_fall(float d2, float range) {
 	float q = clamp(1.0 - d2 * d2 / (range * range * range * range), 0.0, 1.0);
 	return q * q / max(d2, 0.01);
@@ -66,7 +73,9 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 	bool any_lamp = ab.x + ab.y > 0.5;
 	vec3 soft = vec3(0.0), diffuse = vec3(0.0), shine = vec3(0.0), f0 = mix(vec3(0.04), color, metal);
 	float a = max(rough * rough, 0.002), a2 = a * a, room_sky = 0.0;
-	int cap = 2 + (!any_lamp && outside ? int(lamp_count.x) : 0), end = cap + 1 + int(lamp_count.y);
+	bool open = !any_lamp && outside && (lamp_count.z > 1.5 || lamp_count.x > 0.5);      // by day no lamp of the yard and the roads is lit
+	vec4 yard = open ? yard_lamps(at) : vec4(0.0);
+	int cap = open ? 6 + int(lamp_count.x) : 2, end = cap + 1 + int(lamp_count.y);
 	for (int i = any_lamp ? 0 : 2; i < end; i++) {
 		if (i == cap) {
 			// above half of the cap the light rises more and more slowly to it
@@ -80,11 +89,12 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 		}
 		vec4 s;
 		vec3 c;
+		int row;
 		bool on = false, air = false, flash = i > cap;
 		if (i < 2) {
 			float id = i == 0 ? ab.x : ab.y;
 			if (id < 0.5) continue;
-			int row = int(id) - 1;
+			row = int(id) - 1;
 			vec4 back = texelFetch(lamp_data, ivec2(2, row), 0);
 			soft += back.rgb;
 			room_sky = max(room_sky, back.a);
@@ -96,8 +106,9 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 #endif
 			on = c.r + c.g + c.b > 0.0;
 		} else {
-			int j = flash ? i - cap - 1 : i - 2;
-			s = texelFetch(lamp_data, ivec2(flash ? 5 : 3, j), 0);
+			row = flash ? i - cap - 1 : i < 6 ? int(yard[i - 2]) - 1 : i - 6 + int(lamp_count.w);
+			if (row < 0) continue;
+			s = texelFetch(lamp_data, ivec2(flash ? 5 : 3, row), 0);
 		}
 		vec3 l = s.xyz - at;
 		float d2 = dot(l, l);
@@ -113,7 +124,7 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 			c /= 1.0 + max(c.r, max(c.g, c.b)) / FLASH_CAP;
 		} else {
 			if (i >= 2) {
-				vec4 out_light = texelFetch(lamp_data, ivec2(4, i - 2), 0);
+				vec4 out_light = texelFetch(lamp_data, ivec2(4, row), 0);
 #ifdef OWN_HANDS
 				c = out_light.rgb * own_shade(at, l);
 #elif defined(NO_REAL_LAMPS)
@@ -146,10 +157,12 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 // The light of the yard lamps and of the flashes in the open air at a point, for a thin blade or a leaf: half of it from the side.
 vec3 lamp_yard(vec3 p) {
 	vec3 sum = vec3(0.0);
-	int outs = int(lamp_count.x), end = outs + int(lamp_count.y);
+	vec4 yard = yard_lamps(p);
+	int outs = 4 + int(lamp_count.x), end = outs + int(lamp_count.y);
 	for (int i = 0; i < end; i++) {
 		bool flash = i >= outs;
-		int j = flash ? i - outs : i;
+		int j = flash ? i - outs : i < 4 ? int(yard[i]) - 1 : i - 4 + int(lamp_count.w);
+		if (j < 0) continue;
 		vec4 s = texelFetch(lamp_data, ivec2(flash ? 5 : 3, j), 0);
 		vec3 l = s.xyz - p;
 		float d2 = dot(l, l), r2 = s.w * s.w;
