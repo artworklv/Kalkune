@@ -301,6 +301,17 @@ test('the programs of the build begin before the engine asks, and the engine get
   expect(queue.counts.early).toBe(1);
 });
 
+test('a program that the engine needed before the file was here counts as one of the file, and is made once', async () => {
+  const canvas = 'uniform sampler2D source;\n', { gl, calls, program, queue, tick } = card({ early: Promise.resolve([['void main() {}', canvas]]) });
+  gl.useProgram(program(canvas));
+  gl.drawArrays();
+  expect(queue.file()).toMatchObject({ inFile: 0, notInFile: 1 });
+  await Promise.resolve();
+  tick();
+  expect(queue.file()).toMatchObject({ inFile: 1, notUsed: 0, notInFile: 0 });
+  expect(calls.filter(([k]) => k === 'link').length).toBe(1);
+});
+
 test('with `collect` the page notes the programs and compiles none', () => {
   const { gl, calls, program, queue } = card({ collect: true });
   gl.useProgram(program(WORLD));

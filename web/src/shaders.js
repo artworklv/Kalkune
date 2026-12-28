@@ -100,7 +100,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
   }
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set(), wanted = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
-  const used = [], kept = [], missed = [];
+  const used = [], kept = [], missed = new Set();
   // `spent`: ms of this frame that the first draw calls took, `due`: programs that it left for the next one, `unmeasured`: first draw calls since the last question
   let playing = false, spent = 0, due = 0, unmeasured = 0, over = true;
   // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
@@ -141,10 +141,11 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
       const most = c.getParameter(c.MAX_UNIFORM_BLOCK_SIZE);
       for (const [vertex, fragment, feedback] of texts) {
         const w = work(c, fit(vertex, most), fit(fragment, most), feedback);
-        if (w.step !== NOTED) continue;
-        w.step = ASKED;
+        if (w.kept) continue;
         w.kept = true;
         kept.push(w);
+        if (w.step !== NOTED) { missed.delete(w); continue; }      // the engine needed it before the file was here
+        w.step = ASKED;
         counts.early++;
         queue.push(w);
       }
@@ -204,7 +205,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
   function need(w) {
     if (w.needed) return;
     w.needed = true;
-    if (!w.kept) missed.push(w);
+    if (!w.kept) missed.add(w);
     if (collect) used.push([w.vertex, w.fragment, ...(w.feedback ? [w.feedback] : [])]);
   }
 
@@ -617,8 +618,8 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     /** True = the graphics process ends no program now, and gets none for 0.2 s. */
     quiet() { rest = Math.max(rest, performance.now() + 200); return !asked; },
     /** How good programs.bin is: its programs, those that no draw call used until now, and the programs that it does not have. */
-    file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: missed.length,
-      names: missed.slice(0, 12).map(titleOf) }),
+    file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: missed.size,
+      names: [...missed].slice(0, 12).map(titleOf) }),
     /** With `collect`: the [vertex, fragment, feedback] texts. */
     used,
   };
