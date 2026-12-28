@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- The first page moves: parallax with the mouse, smoke at the horizon and a flare that burns. The browser tab has the name of the game also at a return visit. [Details](changelog/2026-12-28-parallax.md)
 - The live page comes about 3 minutes sooner after a merge: GitHub runs the tests and the web build at the same time. [Details](changelog/2026-12-28-parallel-ci.md)
 - The game is called "Stranger Kalkūni". Its first page shows the war in pseudo 8-bit: a new background, 13 pixel portraits, a 13th look, and the three languages always at the top right. [Details](changelog/2026-12-28-main-menu.md)
 - The tab does not stop any more while the page loads: a first visit has 0 or 1 frame of more than 0.5 s after the first page, before 13 to 19. The game is ready about 3 s earlier on our Linux computer and 14 s earlier on a Mac that opens it for the first time. [Details](changelog/2026-12-28-smooth-load.md)
