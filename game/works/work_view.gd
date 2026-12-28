@@ -55,6 +55,7 @@ func begin(mesh: Mesh) -> void:
 		node.multimesh.use_custom_data = true
 		node.multimesh.mesh = mesh
 		node.multimesh.instance_count = 1
+		node.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
 		node.multimesh.set_instance_custom_data(0, Color(0, 0, 0, 0))
 		node.layers = GunModels.LAYER_OWN
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -42,6 +42,7 @@ Chromium on Linux with an RTX 4060, debug build.
 | One check of the ground, 10 times in a second | none | 1.3 ms |
 | Build mode off | 0 | 0.005 ms |
 | Draw calls of the outline | 1 | 1 mesh with 1 surface |
+| Render pipelines in a frame at the strongpoint of Home | as few as possible | 1 more for the outline, 0 for a site |
 | New sound files | 90 KB | 0 KB |
 | From the end of the build mode to the gun | 0.4 s | 0.41 s |
 | From the key Y to a complete straight piece, a script with pauses of about 5 s | 10 s for a new player | 11.8 s, and 6.3 s of this for the 24 sacks |
@@ -49,6 +50,7 @@ Chromium on Linux with an RTX 4060, debug build.
 ## Checks
 
 - A page with real keys built a wall on a private server and took it apart. A click in the build mode did not shoot.
+- The hands go on after a long frame while the key is down. Before this repair, a pause of 1 s ended the work.
 - A second player got each change of the sacks at most 80 ms before or after the first page showed it.
 - 500 random places near house 16: no permitted place was too near to a door outside or to a place where players come.
 - We asked the server about 120 of the permitted places. It refused 7 of them. All 7 are beside the place of a hole of the dead.
