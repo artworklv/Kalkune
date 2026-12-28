@@ -98,6 +98,11 @@ static func font(weight := 600) -> Font:
 	return _fonts[weight]
 
 
+## Press Start 2P (OFL): the letters of the first page and of the pause. Its grid is 8 × 8, so a size of 8 px × n is even.
+static func pixel_font() -> Font:
+	return load("res://hud/font/press-start-2p.ttf")
+
+
 static func label(text: String, px: int, weight := 600, color := CREAM, shadow := false) -> Label:
 	var n := Label.new()
 	n.text = text

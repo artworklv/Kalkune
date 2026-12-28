@@ -59,6 +59,11 @@ func test_the_font_has_each_letter_of_the_texts() -> bool:
 	var font := Glyphs.font()
 	var missing := {}
 	for l: Array in I18n.LANGS:
+		for key: String in I18n._texts[l[0]]:
+			if key.begins_with("menu.") or key.begins_with("siege.st"):      # the first page and the pause
+				for c: String in I18n._texts[l[0]][key] + l[1]:
+					if not Glyphs.pixel_font().has_char(c.unicode_at(0)):
+						missing[c] = true
 		for s: String in I18n._texts[l[0]].values():
 			for c in s:
 				if not font.has_char(c.unicode_at(0)):

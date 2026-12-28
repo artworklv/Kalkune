@@ -28,7 +28,10 @@ class Body:
 	var solid: Dictionary[String, Array] = {}          ## mesh -> [faces, uv of each corner] at rest
 	var seat: Dictionary[String, Vector3] = {}         ## clip -> the pelvis of its first frame
 
-var looks: Array                      ## of chars_meta.json: {body, name, meshes}
+## A look with the meshes of another one: it has a portrait of its own, but no body yet (#153). The server knows its number (`MAX_LOOK`).
+const SAME: Dictionary[int, int] = {12: 3}
+
+var looks: Array                      ## of chars_meta.json: {body, name, meshes}, then those of SAME
 var more: Dictionary                  ## anims_meta.json
 var speeds: Dictionary = {}
 var load_ms := 0                      ## the time on the thread of the game
@@ -47,6 +50,8 @@ func load_all(tree: SceneTree) -> void:
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	more = await Files.json("models/anims_meta.json")
 	looks = meta.looks
+	for look: int in SAME:
+		looks.append(looks[SAME[look]])
 	for body: String in ["m", "f"]:
 		var pack := Pack.open(await Files.fetch("models/chars_%s.glb" % body, Files.BODY))
 		if pack == null:
@@ -76,6 +81,10 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 	_meshes(body, scene, state, pack)
 	body.looks = pack.doc.looks
 	body.arms = pack.doc.arms
+	for look: int in SAME:
+		if body.looks.has(str(SAME[look])):
+			body.looks[str(look)] = body.looks[str(SAME[look])]
+			body.arms[str(look)] = body.arms[str(SAME[look])]
 	for title: String in pack.doc.solid:
 		body.solid[title] = [pack.vec3(pack.doc.solid[title][0]), pack.vec2(pack.doc.solid[title][1])]
 	body.eye = Vector3(meta.eye[key][0], meta.eye[key][1], meta.eye[key][2])
