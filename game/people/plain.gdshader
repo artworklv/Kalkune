@@ -6,7 +6,6 @@ render_mode specular_occlusion_disabled;
 uniform vec4 tone : source_color = vec4(1.0);
 uniform float rough = 0.85;
 uniform float metal = 0.0;
-uniform float glow = 0.0;
 
 varying vec3 game_at;
 varying vec3 game_normal;
@@ -17,7 +16,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 color = PAINT(tone.rgb), shine = color * glow;
+	vec3 color = PAINT(tone.rgb), shine = vec3(0.0);
 	float roughness = rough, metallic = metal;
 #include "res://zombies/lit.gdshaderinc"
 }

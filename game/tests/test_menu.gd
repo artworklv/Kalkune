@@ -151,6 +151,26 @@ func test_the_new_default_keys_and_who_changed_them_before() -> bool:
 	return true
 
 
+## The slot of the key J went away with the talks: a table that has it loads, and the other keys of the player stay.
+func test_a_saved_table_with_the_old_slot_of_j() -> bool:
+	var stored := [Prefs.text(Binds.STORE), Prefs.text(Binds.OLD)]
+	var table := {}
+	for slot in Binds.SLOTS:
+		table[slot] = Binds.MOVED.get(slot, slot)
+	# J and reload changed places, the grenade went to O
+	table.merge({"KeyJ": "KeyR", "KeyR": "KeyJ", "KeyG": "KeyO"}, true)
+	t.equal(_started(JSON.stringify(table), "", ["KeyR", "KeyG", "KeyE"]), ["KeyJ", "KeyO", "KeyF"], "his keys")
+	Binds.apply()
+	t.check(_press(KEY_J).is_action(&"reload") and _press(KEY_O).is_action(&"grenade") and not _press(KEY_R).is_action(&"reload"), "J reloads, O throws, R does nothing")
+	t.check(Binds.bind("KeyR", "KeyR") and _press(KEY_R).is_action(&"reload"), "R is free for him again")
+	t.equal(_started("", "{\"KeyJ\": \"KeyU\", \"KeyG\": \"KeyO\"}", ["KeyG", "KeyE"]), ["KeyO", "KeyF"], "the older kind of table")
+	Prefs.put(Binds.STORE, stored[0])
+	Prefs.put(Binds.OLD, stored[1])
+	Binds._read()
+	Binds.apply()
+	return true
+
+
 func test_the_right_shift_is_the_left_one_until_it_has_its_own_slot() -> bool:
 	var right := _press(KEY_SHIFT)
 	right.location = KEY_LOCATION_RIGHT

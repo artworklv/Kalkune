@@ -13,7 +13,7 @@
   "call.down": "{name} is down",
   "map.sos": "Call for help",
   "map.fog": "Bad fog",
-  "map.goal": "Task"
+  "map.goal": "Mission"
  },
  "lv": {
   "amb.title": "Slazds",
@@ -29,7 +29,7 @@
   "call.down": "Ievainots cilvēks: {name}",
   "map.sos": "Sauc palīgā",
   "map.fog": "Ļauna migla",
-  "map.goal": "Uzdevums"
+  "map.goal": "Misija"
  },
  "ru": {
   "amb.title": "Засада",
@@ -45,6 +45,6 @@
   "call.down": "Человек ранен: {name}",
   "map.sos": "Зовут на помощь",
   "map.fog": "Недобрый туман",
-  "map.goal": "Задание"
+  "map.goal": "Операция"
  }
 }
