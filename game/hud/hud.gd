@@ -46,6 +46,7 @@ var _purse := HBoxContainer.new()
 var _slots := HBoxContainer.new()
 var _feed := VBoxContainer.new()
 var _note := HBoxContainer.new()
+var _tip := HBoxContainer.new()
 var _hint := HBoxContainer.new()
 var _acts := HBoxContainer.new()
 var _dead := HBoxContainer.new()
@@ -115,6 +116,7 @@ func _init() -> void:
 	_dock(_hint, Vector2(0.5, 0.5), Vector2(0, 46), Vector2(0.5, 0), 16)
 	_dock(_acts, Vector2(0.5, 0.5), Vector2(0, 122), Vector2(0.5, 0), 16)
 	_dock(_note, Vector2(0.5, 0.68), Vector2.ZERO, Vector2(0.5, 0), 16)
+	_dock(_tip, Vector2(0.5, 0.75), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_boom, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_dead, Vector2(0.5, 0.36), Vector2.ZERO, Vector2(0.5, 0), 26)
 	_breath.stroke = 3.0
@@ -428,6 +430,12 @@ func note(parts: Array, words := "") -> void:
 	say(words if words else " ".join(parts.filter(func(p: Variant) -> bool: return p is String)))
 	Glyphs.fill(_note, parts, 40, 58, 54)
 	_timers[&"note"] = NOTE_S
+
+
+## One line of advice for a new player, until the next call; [] = none. The parts and `words`: as in `note`.
+func tip(parts: Array, words := "") -> void:
+	say(words)
+	Glyphs.fill(_tip, parts, 40, 58)
 
 
 ## The page has an element for screen readers: the canvas says nothing to them.

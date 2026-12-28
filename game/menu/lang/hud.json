@@ -107,7 +107,15 @@
   "btr.troop4": "Troops 4",
   "btr.troop5": "Troops 5",
   "kill.f1": "F-1 grenade",
-  "kill.rgd5": "RGD-5 grenade"
+  "kill.rgd5": "RGD-5 grenade",
+  "hint.goal": "Hold Kalkūni",
+  "hint.goalSub": "Take the land back",
+  "hint.shoot": "Shoot them",
+  "hint.head": "Aim for the head",
+  "hint.reload": "Reload",
+  "hint.buy": "Buy a gun",
+  "hint.car": "Take a car",
+  "hint.map": "Map"
  },
  "lv": {
   "door.open": "atvērt {what}",
@@ -217,7 +225,15 @@
   "btr.troop4": "Desants 4",
   "btr.troop5": "Desants 5",
   "kill.f1": "granāta F-1",
-  "kill.rgd5": "granāta RGD-5"
+  "kill.rgd5": "granāta RGD-5",
+  "hint.goal": "Noturi Kalkūnus",
+  "hint.goalSub": "Atgūsti zemi",
+  "hint.shoot": "Šauj viņos",
+  "hint.head": "Tēmē galvā",
+  "hint.reload": "Pārlādē",
+  "hint.buy": "Nopērc ieroci",
+  "hint.car": "Paņem auto",
+  "hint.map": "Karte"
  },
  "ru": {
   "door.open": "открыть {what}",
@@ -327,6 +343,14 @@
   "btr.troop4": "Десант 4",
   "btr.troop5": "Десант 5",
   "kill.f1": "граната Ф-1",
-  "kill.rgd5": "граната РГД-5"
+  "kill.rgd5": "граната РГД-5",
+  "hint.goal": "Удержите Калкуны",
+  "hint.goalSub": "Верните эту землю",
+  "hint.shoot": "Стреляйте в них",
+  "hint.head": "Цельтесь в голову",
+  "hint.reload": "Перезарядите",
+  "hint.buy": "Купите оружие",
+  "hint.car": "Возьмите машину",
+  "hint.map": "Карта"
  }
 }
