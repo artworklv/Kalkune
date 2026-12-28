@@ -28,22 +28,22 @@ func ground_at(x: float, z: float, _from: float) -> float:
 	return height.call(x, z)
 
 
-## A ground of `surface` in quads of 2 m along the way of the test, or one large box where it is flat.
-func lay(surface: String, area := Rect2()) -> void:
+## A ground of `surface` in quads of `cell` m along the way of the test, or one large box where it is flat.
+func lay(surface: String, area := Rect2(), cell := 2.0) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.set_meta("surface", surface)
 	var node := CollisionShape3D.new()
 	if area.has_area():
 		var faces := PackedVector3Array()
-		for i in int(area.size.x / 2.0):
-			for j in int(area.size.y / 2.0):
-				var x := area.position.x + 2.0 * i
-				var z := area.position.y + 2.0 * j
+		for i in int(area.size.x / cell):
+			for j in int(area.size.y / cell):
+				var x := area.position.x + cell * i
+				var z := area.position.y + cell * j
 				var a := Vector3(x, height.call(x, z), z)
-				var b := Vector3(x, height.call(x, z + 2.0), z + 2.0)
-				var c := Vector3(x + 2.0, height.call(x + 2.0, z + 2.0), z + 2.0)
-				var d := Vector3(x + 2.0, height.call(x + 2.0, z), z)
+				var b := Vector3(x, height.call(x, z + cell), z + cell)
+				var c := Vector3(x + cell, height.call(x + cell, z + cell), z + cell)
+				var d := Vector3(x + cell, height.call(x + cell, z), z)
 				faces.append_array([a, c, b, a, d, c])
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true

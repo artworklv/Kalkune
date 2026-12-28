@@ -22,7 +22,7 @@ const ROUND_AT: Array[float] = [-0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75]
 const ROUND_PART: Array[float] = [0.661438, 0.866025, 0.968246, 1.0, 0.968246, 0.866025, 0.661438]
 const ROUND_MIDDLE := 3
 const ROUND_FROM := 3.0                   ## m/s
-# a slow wheel stops at a face that is higher than this part of its radius and steeper than 60°
+# a slow wheel of a kind that `stops_at_steps` stops at a face that is higher than this part of its radius and steeper than 60°
 const STEP := 0.7
 const STEP_CHORD := 0.953939              ## sqrt(1 - (1 - STEP)²)
 const STEP_STEEP := 0.5                   ## the upright part of the normal of a face of 60°
@@ -444,7 +444,7 @@ func _drive(dt: float) -> void:
 		_cast(i, _radius(i), angles[i], speed > ROUND_FROM)
 	_wheels(dt, forces, brakes, angles, slips, sides)
 	_anti_roll(dt)
-	if speed <= ROUND_FROM:
+	if k.stops_at_steps and speed <= ROUND_FROM:
 		for i in n:
 			_stop_at_steps(i, _radius(i), angles[i])
 	if k.lean_h > 0.0 and touches:            # a high hull leans out of the turn

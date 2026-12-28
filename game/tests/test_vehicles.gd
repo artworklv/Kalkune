@@ -317,6 +317,29 @@ func test_a_slow_car_climbs_a_curb_but_no_high_step() -> bool:
 	return true
 
 
+## The bowl of terrain.js after one rocket, in cells of 0.25 m; for the BTR a step of 0.5 m too. The stop at steps holds nobody there.
+func test_the_stop_at_steps_is_no_trap() -> bool:
+	for pit: Array in [[Ground.car_kind(), 1.2, 0.65], [Ground.btr_kind(), 1.2, 0.65]]:
+		for yaw: float in [0.0, 0.25, 0.75]:
+			for back: bool in [false, true]:
+				_empty()
+				_ground.height = func(x: float, z: float) -> float: return -pit[2] * maxf(0.0, 1.0 - (x * x + z * z) / pit[1] ** 2)
+				_ground.lay("grass", Rect2(-14, -14, 28, 28), 0.25)
+				var c := await _car(pit[0], Vector3(0, 0.05, 0), yaw)
+				var s: float = await _ground.run(15.0, func(_s: float) -> bool:
+					var go := 1.0 if c.linear_velocity.length() * 3.6 < 9.0 else 0.0
+					c.throttle = 0.0 if back else go
+					c.back = go if back else 0.0
+					return Vector2(c.position.x, c.position.z).length() < 7.0)
+				t.check(s < 15.0, "%s leaves a pit of %s m, yaw %s, back %s: at %s" % ["the BTR" if pit[0].id else "the car", pit[2], yaw, back, c.position])
+	_road()
+	_ground.wall(AABB(Vector3(-40, -1, -50), Vector3(80, 1.5, 42)))
+	var btr := await _car(Ground.btr_kind())
+	await _ground.run(8.0, func(_s: float) -> void: btr.throttle = 1.0 if Ground.kmh(btr) < 9.0 else 0.0)
+	t.check(btr.position.y > 0.45 and btr.position.z < -12.0, "the BTR climbs 0.5 m at 9 km/h: %s" % btr.position)
+	return true
+
+
 func test_the_btr_drives_as_in_the_old_game() -> bool:
 	_road()
 	var c := await _car(Ground.btr_kind())
