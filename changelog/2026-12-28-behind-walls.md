@@ -1,6 +1,6 @@
 # What walls hide is not drawn
 
-Date: 2026-12-28. Pull request: [#NN](https://github.com/edgarMeinart/Kalkune/pull/NN). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-28. Pull request: [#86](https://github.com/edgarMeinart/Kalkune/pull/86). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes for the player
 
