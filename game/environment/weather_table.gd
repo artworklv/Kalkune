@@ -209,6 +209,7 @@ const ROWS: Dictionary[String, Array] = {
 	"dt_st_lamp": [0, 0.5, 0, 0, 0, 0, 1, 0],
 	"dt_rd_puddle": [0, 1, 1, 0, 0, 0, 1, 0],
 	"dt_decal": [0, 0.8, 0, 0, 0, 0, 1, 0],
+	"burlap": [0.12, 1, 0, 0, 0, 0, 0, 0],
 }
 
 ## The finishes of the rooms with a baked normal map: the graphics option `bump` switches it.
