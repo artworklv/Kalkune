@@ -105,7 +105,7 @@ void vertex() {
 }
 
 vec3 cover(int kind, vec2 p, float grit, float clod) {
-	if (kind == 0) return mix(vec3(0.062, 0.066, 0.022), vec3(0.115, 0.098, 0.040), clod) * (0.55 + 0.9 * grit);
+	if (kind == 0) return mix(vec3(0.105, 0.100, 0.034), vec3(0.185, 0.160, 0.066), clod) * (0.5 + 0.9 * grit);
 	if (kind == 1) return vec3(0.055, 0.055, 0.058) * (0.7 + 0.6 * grit);
 	if (kind == 2) { vec2 q = abs(fract(p * 9.0) - 0.5); return max(q.x, q.y) > 0.43 ? vec3(0.05, 0.04, 0.03) : mix(vec3(0.12), vec3(0.2, 0.185, 0.17), hash(floor(p * 9.0))); }
 	return vec3(0.2, 0.19, 0.175) * (0.75 + 0.5 * grit);
@@ -115,7 +115,7 @@ void fragment() {
 	vec2 p = place.xz;
 	float seed = fract(state.z), u = length(p), grit = noise(p * 19.0 + seed * 9.0), clod = noise(p * 5.0 + seed * 31.0), open = step(0.25, fract(state.w));
 	int kind = int(state.w);
-	vec3 soil = kind == 6 ? vec3(0.26, 0.19, 0.105) : kind == 5 ? vec3(0.15, 0.135, 0.115) : kind == 0 ? vec3(0.052, 0.034, 0.021) : vec3(0.075, 0.068, 0.06);
+	vec3 soil = kind == 6 ? vec3(0.26, 0.19, 0.105) : kind == 5 ? vec3(0.15, 0.135, 0.115) : kind == 0 ? vec3(0.044, 0.028, 0.017) : vec3(0.075, 0.068, 0.06);
 	vec3 color = soil * (0.5 + 0.7 * grit + 0.35 * clod), shine = vec3(0.0);
 	float roughness = 0.95, metallic = 0.0;
 	if (piece.x > 2.5) color = vec3(0.010, 0.010, 0.012);

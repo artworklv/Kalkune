@@ -143,8 +143,12 @@ func hold(since: float) -> void:
 
 
 ## It lost the parts `cut` at `since` and has lost `lost` now. True = the climb goes on with another chain.
-func lose(cut: int, lost: int, since: float) -> bool:
+## `back_only`: the server says that an arm is lost and it starts again.
+func lose(cut: int, lost: int, since: float, back_only := false) -> bool:
 	at(since)
+	if back_only:
+		_turn_back(since)
+		return true
 	var crawls := lost & ZombieKinds.LEGS or lost & ZombieKinds.ARMS == ZombieKinds.ARMS
 	if crawls and phase < Phase.STANDS:
 		for i in steps.size():
@@ -154,13 +158,19 @@ func lose(cut: int, lost: int, since: float) -> bool:
 				return true
 		return steps.any(func(s: Step) -> bool: return s.clip == HAUL)
 	if cut & ZombieKinds.ARMS and phase == Phase.HAND and _back == INF:
-		_back_from = _place(since)
-		_back = since - _holds.size() * HELD
-		if data.chains[_kind][0].size() > 1:
-			steps[0].clip = "ReachB"           # both reach, the arm that is left holds
-			_shift(0, data.pieces.ReachB.s)
+		_turn_back(since)
 		return true
 	return false
+
+
+func _turn_back(since: float) -> void:
+	if _back < INF:
+		return
+	_back_from = _place(since)
+	_back = since - _holds.size() * HELD
+	if data.chains[_kind][0].size() > 1:
+		steps[0].clip = "ReachB"               # both reach, the arm that is left holds
+		_shift(0, data.pieces.ReachB.s)
 
 
 func _shift(i: int, now: float) -> void:

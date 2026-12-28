@@ -122,6 +122,11 @@ func hand_at(time: float) -> void:
 		first = time
 
 
+## s to the first hand, INF = no assault, or it is out.
+func left() -> float:
+	return _left if is_finite(first) and _left > 0.0 else INF
+
+
 func _end() -> void:
 	_over = true
 	first = INF
@@ -200,6 +205,8 @@ func step(delta: float, now: float) -> void:
 			_effects.quake(at, 0.3)
 	if _left < DIPS and _left > 0.0 and _hum == null:
 		_hum = _effects.voice("dig_rumble_loop", at, {"loop": true, "fade": 6.0})
+	if was > 0.0 and was < INF and _left <= 0.0:
+		_effects.sound("siege_first")
 	if _left < SILENCE and _left > -0.5 and not _hushed:
 		_hush(_left + 0.5)
 	elif _left < -0.5 and _hushed:

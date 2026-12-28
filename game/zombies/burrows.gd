@@ -29,6 +29,7 @@ const LIES := 20.0                 ## s that the loose soil of a closed hole lie
 const SINKS := 4.0
 const FALLS := 0.7                 ## s: a hole falls in
 const LOST := 5.0                  ## s after its time a sign that did not break is still: the link is silent
+const CALM := 900.0                ## s: an old hole has no dust
 const TELL := 60.0                 ## m
 const THINGS := Site.LAYER_WORLD | 16 | 128      ## the ground and the houses, vehicles, things of the streets
 
@@ -62,6 +63,7 @@ var _far := MultiMesh.new()
 
 var _world: World
 var _effects: ZombieEffects
+var _sounds: ClimbVoices
 var _ask_in := 0.0
 var _told_in := 0.0
 var _cracks: Array[Transform3D] = []      ## the spots of an assault that comes, on the ground of this page
@@ -74,6 +76,7 @@ func _init(world: World, effects: ZombieEffects) -> void:
 	name = "Burrows"
 	_world = world
 	_effects = effects
+	_sounds = ClimbVoices.new(effects)
 	material.shader = preload("res://zombies/burrow.gdshader")
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var shapes := _plates()
@@ -197,6 +200,9 @@ func take(list: Array, first := false) -> void:
 		if b == null:
 			if e.st == "closed" or all.size() >= MOST:
 				continue
+			if e.st == "healed":
+				continue
+			_forget_at(Vector3(e.p[0], e.p[1], e.p[2]))
 			b = Burrow.new()
 			b.id = int(e.id)
 			b.at = Vector3(e.p[0], e.p[1], e.p[2])
@@ -217,15 +223,33 @@ func take(list: Array, first := false) -> void:
 			if first:
 				b.since = 60.0
 			else:
-				_burst(b, 1.0)
+				_effects.sound("dig_push", b.place.origin)
+				_crumbs(b, 8, 3.0)
 		elif b.st == "closed" and b.broke:
 			_burst(b, 0.7)
+		elif b.st == "healed":             # no effect: nobody is there
+			b.st = "closed"
+			b.age = LIES
+
+
+## The holes of the fights that are over: [[id, x, y, z, kind, radius], …]. They show at once, without an effect.
+func take_scars(list: Array) -> void:
+	take(list.map(func(s: Array) -> Dictionary: return {"id": s[0], "p": [s[1], s[2], s[3]], "g": s[4], "r": s[5], "st": "open", "at": 0.0}), true)
+
+
+## A new hole in the place of an old one: the server says nothing more of the old one.
+func _forget_at(at: Vector3) -> void:
+	for id: int in all.keys():
+		if all[id].at.distance_squared_to(at) < 1.0:
+			_heal(all[id])
+			all.erase(id)
 
 
 func clear() -> void:
 	for id in all:
 		_heal(all[id])
 	all.clear()
+	_sounds.clear()
 	_draw()
 
 
@@ -282,6 +306,11 @@ func set_cracks(spots: Array[Vector4], long: float) -> void:
 		b.place = Transform3D(Basis.IDENTITY, b.at)
 		if b.at.distance_to(_effects.ears()) < SEEN and check(b) != "wait":
 			_cracks.append(b.place)
+
+
+## What is heard of the zombies `list` that climb.
+func hear_climbs(list: Array[Zombie]) -> void:
+	_sounds.climbs(list)
 
 
 ## The first zombie of the hole `id` breaks the crust `s` after the ground opened.
@@ -368,6 +397,7 @@ func _look(b: Burrow, left: float) -> void:
 func step(delta: float, now: float) -> void:
 	_ask_in -= delta
 	_told_in -= delta
+	_sounds.ground(all, delta)
 	if all.is_empty() and (_cracks.is_empty() or _crack_long <= 0.0):
 		if visible:
 			_draw()
@@ -379,7 +409,10 @@ func step(delta: float, now: float) -> void:
 		var d := b.at.distance_to(ears)
 		var left := maxf(0.0, b.opens - now) if is_finite(now) else 0.0
 		if b.broke:
+			var was := b.since
 			b.since = maxf(now - b.opens, 0.0) if is_finite(now) else b.since + delta
+			if b.st == "open" and was < b.crust and b.since >= b.crust and b.since < b.crust + 1.0:
+				_burst(b, 1.0)
 		b.look_in -= delta
 		if d < SEEN and b.look_in <= 0.0 and (not b.stands or b.st == "sign" and not b.checked):
 			b.look_in = LOOK if left > LOOK + LATE else 0.2
@@ -395,7 +428,7 @@ func step(delta: float, now: float) -> void:
 					_crumbs(b, 3, 1.2)
 			"open":
 				b.dust_in -= delta
-				if b.dust_in <= 0.0 and d < NEAR:
+				if b.dust_in <= 0.0 and d < NEAR and b.since < CALM:
 					b.dust_in = randf_range(0.5, 0.9)
 					_effects.particles({"n": 1, "p": b.place.origin, "jitter": b.radius * 0.4, "dir": Vector3.UP, "cone": 0.3, "speed": [0.3, 0.7], "tile": ZombieEffects.Tile.SMOKE, "color": 0x5a4a38, "alpha": 0.3, "size": [0.4, 1.3], "life": 2.6, "drag": 0.4})
 				if b.hit >= 0.0:
@@ -435,8 +468,11 @@ func _burst(b: Burrow, k: float) -> void:
 	var far := b.at.distance_to(_effects.ears())
 	if far > SEEN:
 		return
-	_effects.sound("z_dig", b.place.origin, k)
-	_effects.quake(b.place.origin, (0.5 if b.radius > 1.0 else 0.2) * k)
+	if b.st == "open":
+		_sounds.crust(b.place.origin, b.kind, b.radius > 1.0)
+	else:
+		_effects.sound("z_dig", b.place.origin, k)
+		_effects.quake(b.place.origin, 0.2 * k)
 	_crumbs(b, roundi(22 * k), 4.0)
 	# at the height of a head the dust is thin and soon gone: who climbs is a fair target
 	_effects.particles({"n": 8, "p": b.place.origin, "jitter": b.radius * 0.6, "spread": 0.8, "tile": ZombieEffects.Tile.SMOKE, "color": DUST[b.kind], "alpha": 0.45, "size": [0.3, 1.5], "life": 1.2, "drag": 2.0})

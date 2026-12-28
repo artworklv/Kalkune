@@ -22,6 +22,8 @@ var how: int
 var burrow := 0                       ## the hole that it climbs out of, 0 = none
 var up := 0.0                        ## the time of the server when its climb starts, 0 = when this page shows it
 var leads := false                   ## the first hand of a wave
+var stops: Array = []                ## s after `up`: hits that stopped its climb, from the server
+var turned := INF                    ## … and the moment when it lost an arm in the ground
 var climb: ZombieClimb               ## how it comes out of the ground, null = it is out
 var since := 0.0                     ## s of the climb, of one without `up`
 var soil_in := 0.0                   ## s to the next crumbs that fall off
@@ -84,6 +86,9 @@ func _init(e: Dictionary) -> void:
 	how = int(e.how)
 	burrow = int(e.get("b", 0))
 	up = e.get("up", 0.0)
+	leads = e.get("h1", false)
+	stops = e.get("hold", [])
+	turned = e.get("back", INF)
 	mode = [ZombieKinds.Mode.WALK, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.HIDDEN][how]
 	if mode == ZombieKinds.Mode.WALK and crawls():
 		mode = ZombieKinds.Mode.CRAWL

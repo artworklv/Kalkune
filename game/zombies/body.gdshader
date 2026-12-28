@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_occlusion_disabled;
-// A zombie of the MultiMesh of its look: INSTANCE_CUSTOM.x = its row of `state`, y = the earth on it 0..1.
+// A zombie of the MultiMesh of its look: INSTANCE_CUSTOM.x = its row of `state`, y = the earth on it 0..1, z = the eyes shine so much more.
 #include "res://zombies/light.gdshaderinc"
 #include "res://zombies/skin.gdshaderinc"
 
@@ -15,7 +15,7 @@ varying vec3 game_at;
 varying vec3 game_normal;
 varying vec3 rest_at;
 varying flat int body_row;
-varying flat float body_soil;
+varying flat vec2 body_soil;     // the earth on it, how much more the eyes shine
 
 void vertex() {
 	Body body = body_of(int(INSTANCE_CUSTOM.x + 0.5));
@@ -27,7 +27,7 @@ void vertex() {
 	}
 	rest_at = VERTEX;
 	body_row = body.row;
-	body_soil = INSTANCE_CUSTOM.y;
+	body_soil = INSTANCE_CUSTOM.yz;
 	VERTEX = (m * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize(mat3(m) * NORMAL);
 	TANGENT = normalize(mat3(m) * TANGENT);
@@ -55,15 +55,15 @@ void fragment() {
 		wet = max(wet, s);
 	}
 	roughness = mix(roughness, 0.22, wet);
-	if (body_soil > 0.0) {
+	if (body_soil.x > 0.0) {
 		// earth lies on what looks up, and in patches on the rest
 		float grain = texture(orm_map, UV * 5.0).g, patch_ = 0.5 + 0.25 * sin(rest_at.x * 31.0 + rest_at.y * 17.0) + 0.25 * sin(rest_at.z * 37.0 - rest_at.y * 23.0);
-		float lies = smoothstep(0.55, 0.75, body_soil * (0.55 + 0.35 * normalize(game_normal).y) + 0.4 * patch_ * body_soil + 0.25 * (grain - 0.5));
+		float lies = smoothstep(0.55, 0.75, body_soil.x * (0.55 + 0.35 * normalize(game_normal).y) + 0.4 * patch_ * body_soil.x + 0.25 * (grain - 0.5));
 		color = mix(color, vec3(0.060, 0.040, 0.025) * (0.6 + 0.8 * grain), lies * 0.9);
 		roughness = mix(roughness, 0.95, lies);
 		metallic *= 1.0 - lies;
 	}
-	vec3 shine = PAINT(texture(glow_map, UV).rgb) * glow;
+	vec3 shine = PAINT(texture(glow_map, UV).rgb) * glow * (1.0 + body_soil.y);
 #define GRAIN texture(normal_map, UV).rgb
 #include "res://zombies/lit.gdshaderinc"
 }

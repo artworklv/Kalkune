@@ -30,6 +30,7 @@ var yaw := 0.0
 var lean := Basis.IDENTITY            ## with the ground, while it climbs
 var velocity := Vector3.ZERO
 var soil := 0.0                        ## how much earth lies on it, 0..1
+var shine := 0.0                       ## how much more its eyes shine than usual
 var lost := 0
 var alive := true
 var visible := false

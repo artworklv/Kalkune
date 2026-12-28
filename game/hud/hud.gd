@@ -12,6 +12,7 @@ const FEED_MAX := 5
 const HURT_S := 1.4            ## s: the arc toward the shooter
 const KEYS_S := 6.0            ## s: the keys of the seat after getting in
 const TITLE_S := 4.5
+const CARD_S := 12.0
 const RESPAWN := 5.0
 const HIT_S := 0.12            ## s: the X
 const MARK_S := 2.0            ## s: the mark of a gun in an outer view after its use
@@ -76,6 +77,7 @@ var _water := ColorRect.new()
 var _flash := ColorRect.new()
 var _grade := ColorRect.new()
 var _title := Lines.new()
+var _card := Lines.new()          ## the result of an assault, under its title
 var _perf: Label
 var _alone: Label              ## no other players: this version is not finished, or no server answers
 var _hit := 0.0
@@ -128,6 +130,10 @@ func _init() -> void:
 	_title.gap = 10
 	_title.centre = true
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))
+	_card.gap = 6
+	_card.centre = true
+	_card.modulate.a = 0.0
+	_dock(_card, Vector2(0.5, 0.52), Vector2.ZERO, Vector2(0.5, 0))
 	_perf = Glyphs.label("", 22, 600, Glyphs.CREAM, true)
 	_dock(_perf, Vector2(0.5, 1), Vector2(0, -8), Vector2(0.5, 1))
 	_alone = Glyphs.label("net.alone", 26, 600, Glyphs.CREAM, true)
@@ -137,7 +143,7 @@ func _init() -> void:
 	_build_btr()
 	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _dead, _breath, _air, _car, _btr, _struck, _mark, _sight, _reticle, _perf, _alone]:
 		n.visible = false
-	for n: Control in [_purse, _slots, _title]:
+	for n: Control in [_purse, _slots, _title, _card]:
 		n.modulate.a = 0.0
 
 
@@ -773,6 +779,19 @@ func title(text: String, mood := "", sub := "") -> void:
 	_timers[&"title"] = TITLE_S
 
 
+## The result of an assault for CARD_S s: a line for each text.
+func card(lines: Array[String]) -> void:
+	_clear(_card)
+	for text in lines:
+		var n := Glyphs.label(text, 34, 600, Glyphs.CREAM, true)
+		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.set_meta("line", 40)
+		_card.add_child(n)
+	say(". ".join(lines))
+	_timers[&"card"] = CARD_S
+
+
 ## The picture of the cause of a death: the gun, the car, its fire, the water.
 static func cause(w: int) -> Dictionary:
 	if w >= ZOMBIES[0] and w <= ZOMBIES[1] and ResourceLoader.exists("res://zombies/kinds.gd"):
@@ -821,6 +840,7 @@ func _process(delta: float) -> void:
 	if _purse.modulate.a > 0.0 and _purse.modulate.a < 1.0:      # it slides down while it comes
 		_docks[_purse][1].y = 300.0 - 8.0 * (1.0 - _purse.modulate.a)
 		_place(_purse)
+	_card.modulate.a = move_toward(_card.modulate.a, 1.0 if _timers.has(&"card") else 0.0, delta / 0.5)
 	_title.modulate.a = move_toward(_title.modulate.a, 1.0 if _timers.has(&"title") else 0.0, delta / 0.7)
 	if _title.modulate.a > 0.0:
 		_grown = move_toward(_grown, 1.0 if _timers.has(&"title") else 0.0, delta / 1.4)

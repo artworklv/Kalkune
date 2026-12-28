@@ -241,7 +241,7 @@ func _draw() -> void:
 			continue
 		var at := body.transform()
 		var title := "%s_%d" % [body.look.id, body.level]
-		_put(title, body.rig.looks[body.look.id][body.level], null, at, body.row, body.soil, 0.0)
+		_put(title, body.rig.looks[body.look.id][body.level], null, at, body.row, body.soil, body.shine)
 		if body.lost and body.level < 2:
 			for cut in ZombieRig.CUTS.size():
 				if body.lost >> cut & 1:

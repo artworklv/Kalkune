@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Zombies climb out of the ground in the web build, without a server: pictures of each kind and each ground, and the cost of a frame.
-//   climbs.mjs --profile <dir of agent_queue.py> --out <dir> [--only <a part of a name>] [--cost]
+//   climbs.mjs --profile <dir of agent_queue.py> --out <dir> [--only <a pattern of the name>] [--cost]
 // It sends the events of the server to the page: a burrow with its sign and its break, zombies with the start of their climb.
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,7 +13,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string', default: 'build/climbs' }, web: { type: 'string', default: join(ROOT, 'build/web') }, only: { type: 'string', default: '' }, cost: { type: 'boolean' }, pairs: { type: 'string', default: '8' } } });
 mkdirSync(o.out, { recursive: true });
 const KINDS = { walker: 0, runner: 1, fat: 2, crawler: 3, maimed: 4, lurker: 5, screamer: 6, brute: 7, siren: 8, glutton: 9 };
-const GRASS = [40, 30], ASPHALT = [24, -9];
+const GRASS = [-23.75, 18.25], ASPHALT = [24, -9];
 const TIMES = [-0.4, 0.35, 0.9, 1.5, 2.2, 3.0, 3.8, 4.8];
 const LONG = [-0.4, 0.5, 1.3, 2.2, 3.4, 4.6, 5.8, 7.0], QUICK = [-0.4, 0.15, 0.35, 0.5, 0.7, 0.9, 1.2, 1.7];
 // name: kind of the zombie, ground (module destruction), place, hour, weather, m from the hole, side = the view turns so far round it, up = the eye, id = chain
@@ -50,8 +50,9 @@ try {
   await gd(`${zombies}.horde.load_models()`);
   await page.until(async () => (await gd(`${zombies}.horde.ready_to_draw`)) === 'true', 120000);
   await gd(`${net}.set("my_id", 0)`);
+  await gd('player.camera.set_cull_mask_value(2, false)');      // without the own arms
   if (o.cost) await cost();
-  else for (const s of SCENES.filter((s) => s.name.includes(o.only))) await scene(s);
+  else for (const s of SCENES.filter((s) => new RegExp(o.only).test(s.name))) await scene(s);
   for (const [kind, text] of page.log) if (/ERROR|exception/i.test(`${kind} ${text}`)) console.log(kind, text.slice(0, 300));
 } finally {
   page.close();
@@ -80,7 +81,7 @@ async function scene(s) {
     files.push(file);
   }
   const state = await gd(`${zombies}.burrows.stats()`);
-  await Bun.$`magick montage ${files} -crop 900x620+190+60 +repage -resize 480x -tile ${Math.ceil(files.length / 2)}x -geometry +2+2 -quality 84 ${join(o.out, `${s.name}.webp`)}`;
+  await Bun.$`magick montage ${files} -crop 860x620+210+80 +repage -resize 640x -tile ${Math.ceil(files.length / 2)}x -geometry +2+2 -quality 84 ${join(o.out, `${s.name}.webp`)}`;
   console.log(s.name, state);
 }
 /** 48 zombies before the eye, without and with 6 open holes, by turns. */
