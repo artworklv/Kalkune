@@ -210,6 +210,15 @@ func _hud_script() -> GDScript:
 	return load("res://hud/hud.gd")
 
 
+## This is the first test with a world: its page is less than 2 s old.
+func test_a_passenger_of_a_new_page_did_not_shoot_yet() -> bool:
+	await _join()
+	_sit(0, 1)
+	await _view("tp")
+	t.check(not _hud._cross.visible, "no shot since the start of the page: no dot")
+	return true
+
+
 func test_the_camera_key_takes_the_dot_of_a_driver_and_gives_it_back() -> bool:
 	await _join()
 	t.equal(_shown(), [true, false, false], "on foot: the dot")
