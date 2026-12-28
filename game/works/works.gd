@@ -73,7 +73,7 @@ func warm_up() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://works/sack.gdshader")
 	EnvironmentWeather.dress(material, "burlap")
-	await Shaders.grains(self, _world.player.camera, [], [material, WorksHeap.rope_material(), WorksOutline.new_paint()])
+	await Shaders.grains(self, _world.player.camera, [], [material, WorksOutline.new_paint()])
 
 
 # ---------------------------------------------------------------- the server

@@ -377,8 +377,11 @@ func take(ev: Dictionary) -> void:
 				_refused_s = NO_S
 		"bwork":
 			var net := _net()
-			if not ev.on and int(ev.b) == work_id and net and int(ev.id) == net.my_id:      # the server stopped him
-				_drop_work()
+			if not ev.on and int(ev.b) == work_id and net and int(ev.id) == net.my_id:
+				# the server heard nothing for 1 s (a long frame, a slow link): the key is still down, so he says it again.
+				# A reason to stop comes as `bno`, a complete piece as `bhp`.
+				_tell_in = 0.0
+				_work_t = 0.0
 		"bgone":
 			if work_id and not _works.pieces.has(work_id):
 				_drop_work()

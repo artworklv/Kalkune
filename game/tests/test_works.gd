@@ -38,6 +38,28 @@ func test_a_far_piece_is_as_high_as_the_server_says() -> bool:
 	return true
 
 
+## A Mac keeps 96 render pipelines: all of a wall has one shader and one vertex form.
+func test_all_of_a_wall_has_one_vertex_form() -> bool:
+	var sacks: Sacks = await Sacks.open(t)
+	var form := sacks.sack(0, 0).surface_get_format(0)
+	var others := {"rope": WorksHeap._rope(sacks, 0), "block": sacks.alike(PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP]))}
+	for shape in Sacks.SHAPES.size():
+		for level in 2:
+			others["%d %d" % [shape, level]] = sacks.sack(shape, level)
+	for kind in Sacks.KINDS.size():
+		for stage in Sacks.STAGES:
+			others["far %d %d" % [kind, stage]] = sacks.piece(kind, stage)
+	for title: String in others:
+		t.equal(others[title].surface_get_format(0), form, title)
+	t.check(sacks.near_material.shader == sacks.far_material.shader, "one shader")
+	var bar := PackedVector3Array()
+	WorksHeap._stick(bar, Vector3.DOWN, Vector3.UP, 0.5)
+	for i in range(0, bar.size(), 3):
+		var out := (bar[i + 2] - bar[i]).cross(bar[i + 1] - bar[i])
+		t.check(out.dot(bar[i] + bar[i + 1] + bar[i + 2]) > 0.0, "side %d of a bar looks out" % (i / 3))
+	return true
+
+
 func test_the_textures_are_small() -> bool:
 	var sacks: Sacks = await Sacks.open(t)
 	var bytes := 0
@@ -645,6 +667,9 @@ func test_a_player_plans_builds_and_takes_apart() -> bool:
 	builder._work(0.1)
 	builder._work(0.1)
 	t.equal(net.sent, [{"t": "bwork", "b": 5, "on": true}] as Array[Dictionary], "he says it once in 0.4 s")
+	_works.take({"t": "bwork", "id": 7, "b": 5, "on": false})
+	builder._work(0.01)
+	t.equal(net.sent.size(), 2, "the server lost him after a long frame: he goes on with the key down")
 	_works.take({"t": "bhp", "l": [[5, 120, 12, 0]]})
 	t.equal(_works.pieces[5].sacks, 12, "12 sacks")
 	player.keys[&"use"] = false
