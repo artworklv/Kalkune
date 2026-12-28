@@ -99,6 +99,8 @@ window.kalkune = {
   /** With ?collect: the file programs.bin as base64. */
   async collected() { let s = ''; for (const b of new Uint8Array(await pack(programs.used))) s += String.fromCharCode(b); return btoa(s); },
   programs,
+  // of game/core/occlusion.gd
+  occlusion: programs?.occlusion ?? null,
   ask(json, done) {
     waiting.set(++last, done);
     home.postMessage({ id: last, ask: json });

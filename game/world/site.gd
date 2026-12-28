@@ -108,6 +108,7 @@ func build(pack: Pack) -> void:
 			own.append(materials[key])
 		var node := MeshInstance3D.new()
 		node.name = "%s_%s_%d" % [b.section, b.kind, i]
+		node.set_meta(&"part", "%d|%s" % [int(b.house), b.section])      # core/occlusion.gd
 		node.mesh = _mesh(pack, b)
 		node.material_override = own[0]
 		if own.size() > 1:
@@ -406,6 +407,11 @@ func _swing(door: Door, eye: Vector3) -> float:
 	var away := absf(door.open_angle) * (-1.0 if middle.z * p.x - middle.x * p.z > 0.0 else 1.0)
 	var in_sweep := Vector2(p.x, p.z).length() < 2.0 * Vector2(middle.x, middle.z).length() + 0.4
 	return door.open_angle if door.fixed and (signf(door.open_angle) == signf(away) or not in_sweep) else away
+
+
+## The doors whose leaves turn now.
+func turning() -> Array[Door]:
+	return _moving.values()
 
 
 func _physics_process(delta: float) -> void:
