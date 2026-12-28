@@ -2,8 +2,10 @@
 
 `game/main.gd` loads the site and starts the modules in the order of `MODULES`. A module is `game/<name>/<name>.gd`: a `Node`
 with `func setup(world: World) -> void` (it may wait). It finds the others with `world.module(&"fx")`, which is `null` while
-that module is not in the project: a module must work without the others. A module changes only its own directory, its own
-tests (`game/tests/test_<name>.gd`) and its own shader file. Units: metres, seconds, radians, the game axes of the old game
+that module is not in the project **or starts later in the order**: connect to the signals of a later module after `world.built`
+(`_listen` of `plants`, `lamps`, `fx`). A module must work without the others. A module changes only its own directory, its own
+tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the first solid thing on a way, `world.touch` that for a hand
+(it goes through the wire of a fence). Units: metres, seconds, radians, the game axes of the old game
 (x east, y up, z = plan y). All numbers of the game (damage, speed, sizes) come from the old code, not from memory.
 
 | Module | Old files | Gives |

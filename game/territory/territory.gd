@@ -403,7 +403,8 @@ func _fault(key: String, what: String) -> void:
 	_back[key] = [b[0] + 1, Time.get_ticks_msec() + TownTile.back_off(b[0])]
 
 
-## One tile after the other. A second load of a tile replaces it in one frame: the simple houses go, the detailed come.
+## One tile after the other. A second load of a tile replaces it in one frame: the simple houses go, the detailed come, and its trees,
+## lawn, doors and street lamps do not go away in between.
 func _make_tiles() -> void:
 	while not _ready_packs.is_empty():
 		var first := 0
@@ -458,26 +459,36 @@ func _fill(tile: TownTile, key: String, pack: Pack) -> void:
 	await breathe("open")
 	add_child(tile)
 	await tile.draw(materials.made, _part, breathe)
-	if not _wanted.has(key) and not tiles.has(key):
+	var old: TownTile = tiles.get(key)
+	var same := old != null and houses.holds(key)      # only its waters were missing: the houses, their rooms and doors stay
+	var made: Array[TownHouses.House] = []
+	if not same:
+		made = await houses.prepare(tile.doc, pack)
+	if tiles.get(key) != old or not _wanted.has(key) and old == null:
 		tile.discard()
 		return
-	var old: TownTile = tiles.get(key)
+	var lawn := _grass_of.has(key)
 	if old:                                   # it stays in the picture and under the feet until the new one is there
 		_unload(old, true)
 		_old[key] = old
 	tiles[key] = tile
-	await houses.add(key, tile.doc, pack)
-	if tile.dead:
-		houses.remove(key)
-		return
-	await breathe("houses")
-	if tile.dead:
-		return
+	if not same:
+		houses.add(key, made, tile.doc, pack)
+	if old == null:
+		await breathe("houses")
+		if tile.dead:
+			return
 	things.add(tile, pack, _squares)
 	things.restore_state(tile)
 	tile.jobs(_squares)
 	_add_lamps(key, tile, pack)
 	_falls.add(tile, tile.doc.falls)
+	if old:
+		_plant(tile, false)
+		if lawn:
+			_grass_of[key] = true
+			_world.module(&"plants").add_ground(key, tile.grass)
+		return
 	await breathe("things")
 	if not tile.dead:
 		await _plant(tile)
@@ -506,16 +517,18 @@ func _floors() -> PackedVector3Array:
 	return out
 
 
-func _plant(tile: TownTile) -> void:
+func _plant(tile: TownTile, pauses := true) -> void:
 	if not _planted or tile.dead or _planted_of.has(tile.key):
 		return
 	_planted_of[tile.key] = true
 	var plants := _world.module(&"plants")
 	plants.add_trees(tile.key, tile.trees)
-	await breathe("trees")
+	if pauses:
+		await breathe("trees")
 	if _planted_of.has(tile.key):
 		plants.add_reeds(tile.key, tile.reeds)
-		await breathe("reeds")
+		if pauses:
+			await breathe("reeds")
 
 
 ## `follows` = another load of this tile comes at once: this one stays until then.
@@ -523,7 +536,8 @@ func _unload(tile: TownTile, follows := false) -> void:
 	_mark("unload")
 	things.remove(tile.key)
 	_mark("unload things")
-	houses.remove(tile.key)
+	if not (follows and houses.holds(tile.key)):
+		houses.remove(tile.key)
 	_mark("unload houses")
 	_lamps.erase(tile.key)
 	if _planted_of.erase(tile.key):

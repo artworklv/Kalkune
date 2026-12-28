@@ -266,8 +266,8 @@ func build(l: Layer, q: int) -> void:
 	body.collision_mask = 0
 	body.set_meta("surface", SURFACES[int(l.squares[q * 6 + 2])])
 	body.set_meta("see_through", l.squares[q * 6 + 3] > 0.5)
-	body.set_meta("layer", l.key)
 	var of := PackedInt32Array()
+	var ids := PackedInt64Array()
 	for k in int(l.squares[q * 6 + 5]):
 		var n := l.order[int(l.squares[q * 6 + 4]) + k]
 		var first := of.size()
@@ -278,11 +278,12 @@ func build(l: Layer, q: int) -> void:
 			var place := Transform3D(Basis(Quaternion(l.solids[s + 6], l.solids[s + 7], l.solids[s + 8], l.solids[s + 9]).normalized()), Vector3(l.solids[s], l.solids[s + 1], l.solids[s + 2]))
 			PhysicsServer3D.body_add_shape(body.get_rid(), _box(size).get_rid(), place, _down(l, n))
 			of.append(n)
+			ids.append(int(l.ids[n]))
 		if of.size() > first:
 			l.shape_of.get_or_add(n, []).append([body, first, of.size() - first])
 		for leaf in _leaves(l, n):
 			_solid_leaf(leaf)
-	body.set_meta("things", of)
+	body.set_meta("things", ids)      # not the places in the layer: a better load of the tile has others while this body still stands
 	l.tile.add_child(body)
 
 
@@ -327,10 +328,7 @@ func thing_of(hit: Dictionary) -> int:
 		return -1
 	if body.has_meta("gate"):
 		return (body.get_meta("gate") as Leaf).id
-	if not body.has_meta("things"):
-		return -1
-	var l: Layer = layers.get(body.get_meta("layer"))
-	return int(l.ids[body.get_meta("things")[hit.shape]]) if l else -1
+	return body.get_meta("things")[hit.shape] if body.has_meta("things") else -1
 
 
 func strength(id: int) -> float:
@@ -551,12 +549,17 @@ func _knock(l: Layer, n: int, way: Vector3, speed: float) -> void:
 			fx.particles({"n": 6 if c.surface == "metal" else 18, "p": middle, "v": push, "spread": 2.5, "jitter": 0.4, "tile": 4, "color": color, "size": [0.06, 0.05], "life": [0.8, 1.6], "gravity": 1.0, "drag": 0.4, "spin": 10.0, "hold": true})
 		if c.surface in ["brick", "concrete"]:
 			fx.particles({"n": 10, "p": middle, "v": push, "spread": 1.5, "jitter": 0.6, "tile": 1, "color": color, "size": [0.5, 1.8], "alpha": 0.35, "life": [1.2, 2.4], "drag": 1.6})
-	if String(c.title).begins_with("lamp"):
+	if list.any(func(p: Array) -> bool: return has_lamp(l.tile.doc.entries[p[0]].part)):      # not an old pole or a mast without a lamp
 		var top := _at(l, n) + Vector3.UP * l.rows[n * 14 + 6] * 0.95
 		if fx and fx.get("marks"):
 			fx.electric(top, Vector3.UP, 1.0, 0.8, 1.2)
 		_sound("spark", top, 0.9)
 		_sound("glass_break", top, 0.6)
+
+
+## The parts with the glass of a lamp (k16_town_lamp, k16_dt_st_lamp).
+static func has_lamp(part: String) -> bool:
+	return part == "pole" or part.begins_with("lamp_")
 
 
 ## The bullet holes in a thing that falls would stay in the air.
