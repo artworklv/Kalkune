@@ -87,6 +87,8 @@ var _ads_gun := -1
 var _heat := 0.0
 var _debt := 0.0
 var _since := INF
+var _barrel := 0.0                    ## the shots whose heat is still in the barrel
+var _wisp := 0.0                      ## s until its next puff of smoke
 var _recover := RECOVER_DELAY
 var _still := 0.0
 var _legs_open := false
@@ -139,7 +141,7 @@ func setup(game: World) -> void:
 	if world.module(&"environment"):
 		world.module(&"environment").feed(scope)
 	hands = FirstPerson.new()
-	hands.setup(models, _meta, _gun_anims, await _particle_atlas(), scope)
+	hands.setup(models, _meta, _gun_anims, scope)
 	world.player.camera.add_child(hands)
 	hands.clip_event.connect(_on_clip)
 	throw_view = ThrowView.new(hands, _throw_data)
@@ -198,8 +200,8 @@ func warm_up() -> void:
 	var lens := GunModels.disc(1.0)
 	lens.material_override = scope.material
 	specks.add_child(lens)
-	var flame := hands.make_flash(0.25)
-	flame.visible = true
+	var flame := MuzzleFlash.new(true, 1)
+	flame.hold()
 	specks.add_child(flame)
 	for m: Material in [shots.material_override, _arc.material_override]:
 		var speck := GunModels.disc(1.0)
@@ -245,10 +247,6 @@ func _play_alone() -> void:
 ## The page of a developer plays without the server.
 static func is_debug() -> bool:
 	return OS.has_environment("KALKUNE_DEBUG") or OS.has_feature("web") and bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('debug')", true))
-
-
-func _particle_atlas() -> Texture2D:
-	return await load("res://fx/fx.gd").picture("models/fx/particles.png")
 
 
 ## The grenades come after the start of the game, as in the old one.
@@ -618,6 +616,7 @@ func _process(delta: float) -> void:
 	move.legs = _legs_open
 	throw_view.restore()
 	hands.update(dt, move, _eased)
+	_cool_barrel(dt)
 	scope.update(view, world.player.camera)
 	_move_throw(dt)
 	_move_devices()
@@ -812,7 +811,8 @@ func _try_fire() -> void:
 		from = world.module(&"vehicles").eye_of(s)
 		way = (view.origin + way * far - from).normalized()
 	sound(&"shot", [current, null, e.quiet])
-	hands.fire()
+	var look := MuzzleFlash.shot(current, kit.m[current], _daylight())
+	hands.fire(look)
 	if current == Arsenal.RPG:
 		tell({"t": "fire", "w": current, "o": point(from), "d": unit(way)})
 	else:
@@ -820,11 +820,29 @@ func _try_fire() -> void:
 		_seq += 1
 		shots.add(true, _seq, my_id(), current, from, way, muzzle, e)      # a passenger breaks the panes of his own car too
 		tell({"t": "fire", "w": current, "o": point(from), "d": unit(way), "s": _seq})
+		if s.is_empty() or s.view == "fp":
+			fx_call(&"gas", [muzzle, way, look])
+			_barrel += 1.0
 		if not e.quiet:
-			flash(Arsenal.guns[current].id, muzzle + way * 0.25, 1.0, [from])
+			flash(Arsenal.guns[current].id, muzzle + way * 0.25, look.light(), [from])
 	_recoil(e)
 	if ammo[current] == 0:         # the magazine is empty: a new one at once
 		start_reload(current)
+
+
+## The light round the player, 0..1.
+func _daylight() -> float:
+	var fx := world.module(&"fx")
+	return fx.ambient().r if fx else 1.0
+
+
+## After a long burst the barrel smokes until it is cooler.
+func _cool_barrel(dt: float) -> void:
+	_barrel = maxf(0.0, _barrel - dt * (1.0 if _since < 0.15 else 2.5))
+	_wisp -= dt
+	if _barrel > 6.0 and _since > 0.15 and _wisp <= 0.0 and hands.gun and hands.visible:
+		_wisp = 0.12
+		fx_call(&"wisp", [hands.muzzle_at(view), minf(1.0, _barrel / 25.0)])
 
 
 ## The view climbs with each shot; most of it returns by itself unless the player pulls down.
