@@ -40,7 +40,7 @@ async function look(s, b, k) {
     if (!checked) faults.push('the page refuses it');
     if (Math.abs(place[1] - p[1]) > STEP) faults.push(`the ground is ${(place[1] - p[1]).toFixed(2)} m off`);
     if (await run(`ray(${v3(up)}, ${v3([up[0], up[1] + SKY, up[2]])}, ${LAYERS}).is_empty()`) !== 'true') faults.push('something is over it');
-    const normal = await run(`ray(${v3([p[0], place[1] + 1, p[2]])}, ${v3([p[0], place[1] - 1, p[2]])}).normal`), steep = Number(normal.split(',')[1]);      // "(x, y, z)"
+    const normal = await run(`ray(${v3([p[0], place[1] + 1, p[2]])}, ${v3([p[0], place[1] - 1, p[2]])}).get("normal")`), steep = Number(normal.split(',')[1]);      // "(x, y, z)"
     if (!(steep >= SLOPE)) faults.push(`the slope is ${(Math.acos(steep) * 180 / Math.PI).toFixed(0)}° (${normal})`);
     if (await number(`module("territory").water_depth(${v3(up)}) + module("plants").water_depth(${v3(up)})`) > 0) faults.push('it is in water');
     const room = await run(`module("territory").room_at(${v3([up[0], up[1] + 0.7, up[2]])})`);

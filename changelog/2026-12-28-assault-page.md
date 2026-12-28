@@ -13,7 +13,9 @@ The server must send the war for the sectors. The server of today does not, and 
 - **The flare:** when all holes are shut, hold the use key at the strongpoint for 5 s. Then you have time to build. Press the same key again when you are ready.
 - **The end:** the title names the sector, and the money shows. The profile counts the freed sectors.
 - **Late players:** a page that joins in the middle of a climb shows the middle of the climb. All pages show a climb at the same moment.
-- The button of the great siege says why it does nothing.
+- **A lost squad:** when nobody of you is left, but the sector has a defence, the page says "The squad has fallen. The defence holds on alone".
+- When a zombie still waits for a free place, the page says "More of them are on the way".
+- The button of the great siege says why it does nothing. A lost siege says why when somebody still lives.
 
 All texts are in English, Latvian and Russian.
 
@@ -24,8 +26,8 @@ All texts are in English, Latvian and Russian.
 - Only the page of the nearest player looks at a new hole, with one ray for each look. It refuses a place with a thing on it, or without loaded ground.
 - `net.server_time()` is the clock of the server. It uses the snapshots and half of the round trip.
 - `game/sectors/sector_work.gd` knows what the use key does for a sector. The server counts the time and the hands.
-- In `stage.holes` of the server 1 is an open hole. The page of #111 read it as a shut hole. This is corrected.
-- `welcome.war.stages` is a list of pairs. The page expected a table, so a late join lost the stage. This is corrected.
+- In `stage.holes` of the server 1 is an open hole. The page of #111 read it as a shut hole. We repaired this.
+- `welcome.war.stages` is a list of pairs. The page expected a table, so a late join lost the stage. We repaired this.
 - No grass grows in a hole.
 - `data/sectors.json` has 11 sectors with live fights now, the same file as on the server.
 - `tools/burrows.mjs` opens each spot of the list once in a page without a window.
@@ -33,12 +35,13 @@ All texts are in English, Latvian and Russian.
 ## Checks
 
 - `tools/check.sh` passed: CHECKNUM checks of the game and 112 tests of the worker.
-- 11 changes of the new code by hand: the tests caught 10. The last one changed nothing, and that line is gone.
-- `tools/burrows.mjs` opened the 200 spots of the 11 sectors with live fights. No spot is under a roof, in a house, in water, on a thing or on a slope above 20°. The 408 spots of the other 18 sectors: `not opened yet`.
+- We broke the new code in 11 places, one after the other. The tests found 10 of them. The last line had no effect, and we removed it.
+- `tools/burrows.mjs` opened all 608 spots of the 29 sectors. No spot is under a roof, in a house, in water, on a thing or on a slope above 20°. A control list with 4 bad spots (in house 16, on its attic floor, in the air, in the lake) gave 4 faults, and its good spot gave none.
 - Two pages at one assault, the second one 60 ms farther from the server in each direction. The start of 12 climbs differed by 3 ms in the median and by 26 ms at most. The limit is 100 ms.
 - One assault of the front on a private server: the warning, 3 waves with 69 zombies, "The sector holds". No fault in the console.
 - The player left an assault. After 30 s the page showed the numbers. He came back, and the fight went on.
-CAPTURE
+- The player did not fight. After his last life the page said that the squad has fallen, and no zombie or hole stayed.
+- One player freed the railway sidings (level 2) from the first hole to the reward on a private server (`m1` at e38abf3). A script pressed the real keys and the real mouse button. It took 337 s and 46 kills, without a death: 32 s to find a hole, 161 s for both holes by hand, 29 s for the flare, 114 s for the counter attack. The reward was 600 Ls. No fault in the console.
 
 ## Frame time
 
@@ -58,6 +61,8 @@ The difference of the pairs is between −0.42 and 0.19 ms, so the cost is below
 - In high grass you see a hole only from some metres. The mark of the HUD shows it from 80 m in an attempt. In an assault the holes have no marks.
 - The page does not know how many players are ready, because the server does not send this number.
 - After a win of a sector the radio can say "All ten waves!". The server writes this line.
+- Nobody saw "The last hole stays open", a refused spot and "More of them are on the way" in the web build. Tests cover them.
+- No native speaker read the new Latvian and Russian texts.
 - With more than 8 holes near the player, grass can stand in the far ones.
 
 ## Pictures
@@ -74,9 +79,11 @@ An assault on the lake road farms, a private server:
 
 ![The sector holds](img/2026-12-28-assault-page/assault-end.webp)
 
+![The squad has fallen](img/2026-12-28-assault-page/fallen.webp)
+
 The railway sidings, level 2, from the first hole to the end:
 
-![Stage 2 begins](img/2026-12-28-assault-page/stage-2.webp)
+![The start of stage 2](img/2026-12-28-assault-page/stage-2.webp)
 
 ![The use key shuts a hole](img/2026-12-28-assault-page/dig.webp)
 
