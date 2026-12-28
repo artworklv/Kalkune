@@ -65,6 +65,10 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   reads its textures with `NEAR_TEXELS(map, UV)` (`world/texels.gdshaderinc`): the texels show near the eye (requirement 80).
 - A long loop of the loading calls `await Pace.rest(get_tree())` (`game/core/pace.gd`) after each thing that it made: the page gets a frame each 0.12 s. Never inside the `setup` of a module: `_process`, `_draw` and signals would find it half made.
 - `?plainshaders` in the address = the page without `shaders.js` and `glState.js`, to look for the cause of a fault in a browser.
+- What walls hide is not drawn: `game/core/occlusion.gd` gives the page a box for each house, section, tile, person and vehicle, and
+  `web/src/occlusion.js` asks the graphics card between the depth and the colours of a frame. A hidden thing has only the visual layer
+  `Occlusion.HIDDEN`: no camera sees it, and its shadow stays. So `node.layers` of such a thing is not always its own: a copy asks `Occlusion.layers_of(node)`.
+  A new way to look through a wall at once (a door, a hole) must hold it: `_opens` and `_hold`. `Occlusion.enabled = false` draws all.
 - Visual layer 1 << 16 (`Site.SEEN_OUTSIDE`): lamps with a shadow leave it out; such a shader has `#define NO_REAL_LAMPS`.
 - `tools/speed.mjs` measures the frame time in the same places here and in the old game, `tools/visits.mjs` the first and the return
   visit. Both give no number and fail when the world is not in the picture (`tools/picture.mjs`: refused draw calls, draw calls and
