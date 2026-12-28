@@ -63,6 +63,7 @@ What is left in the yard at noon is mostly the shadow map of the sun and what th
 
 - 40 places at random in and round house 16, by day and by night, with the time stopped: the same picture with and without this change. Two places differ, by the leaves of a bush in the wind and by a player who still moved by a part of a pixel.
 - 8 ways of the camera, frame by frame, with and without this change: a walk and a run round the corners of houses 16 and 18, a turn of 360 degrees in 0.4 s in the yard and in a flat, the stairs, and a street. No wall, house or room is missing in a frame. Only a camera that flies out through a wall sees a far house 1 or 2 frames late.
+- `tools/flashes.mjs` has 3 new cases: a turn of 180 degrees in one frame, an entrance door that opens at once, and a jump out of a flat into the yard. In each, the first frame has all that the settled picture has (0.3 to 1.9 apart, the limit is 4).
 - `web/test/occlusion.test.mjs`: the rules for a turn, a jump, a box in a box and a box that moves.
 - `tools/pictures.json` has the new numbers of draw calls. The pictures are as before (0.3 to 2.0 apart, the limit is 4).
 

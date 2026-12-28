@@ -27,6 +27,10 @@ const CHANGES = [
   ['out of the light', [], at(24, -30), 0, 8],
   ['a lamp goes out', [at(24, -9)], 'module("lamps").break_lamp(module("lamps")._outs[1].i, Vector3(0, -1, 0), true)', 0, 8],
   ['the sun rises', [look(0.3), sky(6.6, 'clear')], sky(7.4, 'clear'), 0, 12],
+  // what walls hide is not drawn (web/src/occlusion.js): it must be there in the first frame in which it is seen
+  ['a quick turn', [sky(12, 'clear'), at(24, -9), look(3.14)], look(0.0), 0, 4],
+  ['the entrance opens at once', [look(0.0), 'player.set("position", Vector3(8.2, -0.9, 2.2))'], 'site.turn(72, -1.48, true)', 0, 4],
+  ['out of a flat into the yard', ['player.set("position", Vector3(0.7, 0.03, 5))'], at(24, -9), 0, 4],
   ['a step over the lawn', [sky(12, 'cloudy'), at(0, 85)], at(13, 85), LOWER, 4],
   ['a step back', [], at(0, 85), LOWER, 4],
 ];
