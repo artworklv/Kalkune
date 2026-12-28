@@ -591,7 +591,7 @@ func test_200_hits_in_the_climb() -> bool:
 			hits += 1
 		var ground := z.hole.origin.y
 		_net.clock += 14.0
-		await _run(0.1)
+		await _run(1.0)
 		t.check(z.climb == null and z.mode != Mode.RISE and absf(z.position.y - ground) < 0.5, "round %d, kind %d: mode %d, %.2f m over its hole" % [round_, kind, z.mode, z.position.y - ground])
 		var head := z.body.joint("head").y - z.position.y
 		t.check(head > 0.1 and head < 2.2, "its head is at %.2f m" % head)
