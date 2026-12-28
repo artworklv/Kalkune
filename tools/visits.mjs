@@ -2,7 +2,7 @@
 // How long a player waits: first visits with an empty profile and return visits with the same one, of this game and the old one in turn.
 //   visits.mjs --profile <dir of agent_queue.py> [--old <web/dist of the old game>] [--rounds 3] [--shots <dir>] [--root <web build>] [--log] [--calls]
 //   visits.mjs --live <address> [--live-old <address>] …   the pages of GitHub, with ?debug and a server that does not exist: nobody joins
-// --log names the module of each frame over 0.5 s, --calls also the WebGL call that waited in it (the driver of a Mac keeps programs: --binary, --salt).
+// --log names the module of each frame over 0.5 s, --calls also the WebGL call that waited in it (--binary = a browser on another computer, with --port; --salt for a driver that keeps its programs, as on a Mac).
 // A visit counts only when the world is in the picture at the moment "ready" and again at the yard (picture.mjs); else the tool fails.
 // The driver keeps no files of its own, or the first visit would be no first one.
 import { mkdirSync, rmSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { apart, check, fields } from './picture.mjs';
 import { NEW, OLD, PLACES } from './places.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, rounds: { type: 'string', default: '3' }, shots: { type: 'string' }, log: { type: 'boolean' }, calls: { type: 'boolean' }, salt: { type: 'boolean' }, binary: { type: 'string' }, 'only-old': { type: 'boolean' }, live: { type: 'string' }, 'live-old': { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') } } });
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, rounds: { type: 'string', default: '3' }, shots: { type: 'string' }, log: { type: 'boolean' }, calls: { type: 'boolean' }, salt: { type: 'boolean' }, binary: { type: 'string' }, port: { type: 'string', default: '0' }, 'only-old': { type: 'boolean' }, live: { type: 'string' }, 'live-old': { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') } } });
 const games = [...(o.live || !(o['live-old'] || o['only-old']) ? [['new', NEW, o.live ?? o.root]] : []), ...(o['live-old'] || o.old ? [['old', OLD, o['live-old'] ?? o.old]] : [])], times = {};
 if (o.shots) mkdirSync(o.shots, { recursive: true });
 let bad = 0;
@@ -55,11 +55,11 @@ const longest = async (page) => {
 };
 for (let round = 1; round <= +o.rounds; round++) {
   for (const [name, game, root] of games) {
-    const profile = join(o.profile, `visit-${name}`), far = root.startsWith('http'), server = far ? null : serve(root, { headers: { 'cache-control': 'max-age=3600' } });
+    const profile = join(o.profile, `visit-${name}`), far = root.startsWith('http'), server = far ? null : serve(root, { port: +o.port, headers: { 'cache-control': 'max-age=3600' } });
     rmSync(profile, { recursive: true, force: true });
     for (const visit of ['first', 'return']) {
       // another program on all cores doubled the times once: wait for a quiet machine, and a visit under load gives no number
-      for (let i = 0; i < 40 && loadavg()[0] > BUSY; i++) await Bun.sleep(5000);
+      for (let i = 0; i < 40 && !o.binary && loadavg()[0] > BUSY; i++) await Bun.sleep(5000);
       const page = await open('about:blank', { profile, env: { __GL_SHADER_DISK_CACHE: '0' }, network: true, ...(o.binary && { binary: o.binary }) }), began = Date.now(), shot = async (n) => { if (o.shots) await page.shot(join(o.shots, `${name}-${visit}-${round}-${n}.png`)); };
       const load0 = loadavg()[0].toFixed(1);
       try {
@@ -73,7 +73,7 @@ for (let round = 1; round <= +o.rounds; round++) {
         await Bun.sleep(3000);
         const d = apart(at, await fields(page)), frames = await longest(page);
         if (d > 12) throw new Error(`${name} ${visit}: NO NUMBER, 3 s after "ready" the picture is another one (${d.toFixed(1)} apart)`);
-        if (loadavg()[0] > 1.6 * BUSY) throw new Error(`${name} ${visit}: NO NUMBER, the load of the machine is ${loadavg()[0].toFixed(1)}`);
+        if (!o.binary && loadavg()[0] > 1.6 * BUSY) throw new Error(`${name} ${visit}: NO NUMBER, the load of the machine is ${loadavg()[0].toFixed(1)}`);
         await game.go(page, PLACES['yard noon']);
         for (let tries = 5; ; tries--) {
           await Bun.sleep(3500);
