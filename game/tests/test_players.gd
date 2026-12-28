@@ -416,6 +416,29 @@ func test_the_own_death_flies_to_the_respawn() -> bool:
 	return true
 
 
+func test_the_own_shadow_rests_when_he_stands_still() -> bool:
+	await _start()
+	_net.event.emit({"t": "spawn", "id": 1.0, "p": [0.0, 0.0, 6.0], "yaw": 0.5})
+	_world.player.on_floor = true
+	var pass_time := func(seconds: float) -> void:
+		for i in int(seconds / FRAME):
+			_players._process(FRAME)
+	pass_time.call(4.0)
+	var body: Actor = _players._shadow
+	var still := body.bone_world("hand_l")
+	pass_time.call(0.7)
+	t.check(body.bone_world("hand_l") == still, "no part of the body moves")
+	_players.act("Use")
+	pass_time.call(0.3)
+	t.check(body.bone_world("hand_l").origin.distance_to(still.origin) > 0.02, "the shadow uses a door too")
+	pass_time.call(4.0)
+	still = body.bone_world("head")
+	_world.player.yaw += 1.2
+	pass_time.call(0.5)
+	t.check(not body.bone_world("head").is_equal_approx(still), "it turns with him")
+	return true
+
+
 func test_the_arms_hold_the_gun_of_the_clip() -> bool:
 	await _start()
 	var arms: Arms = _players.first_person(0)

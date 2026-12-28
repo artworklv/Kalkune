@@ -17,6 +17,7 @@ class Body:
 	var skeleton: Skeleton3D          ## without meshes
 	var skin: Skin
 	var meshes: Dictionary[String, Mesh] = {}
+	var coarse: Dictionary[String, Mesh] = {}          ## those that `Bodies.coarse` made
 	var materials: Dictionary[String, Array] = {}
 	var looks: Dictionary             ## look -> names of its meshes
 	var arms: Dictionary
@@ -111,6 +112,31 @@ func _add_levels(state: GLTFState, pack: Pack) -> void:
 		var to := ImporterMesh.new()
 		to.add_surface(Mesh.PRIMITIVE_TRIANGLES, from.get_surface_arrays(0), [], lods, from.get_surface_material(0), "", from.get_surface_format(0))
 		m.mesh = to
+
+
+## The first coarser level of the mesh `title` alone: for the shadow of the own body. The engine takes the finest one for each thing at
+## the eye, and draws it into the 6 sides of each lamp.
+static func coarse(body: Body, title: String) -> Mesh:
+	if not body.coarse.has(title):
+		body.coarse[title] = body.meshes[title]
+		var fine := body.meshes[title] as ArrayMesh
+		var levels: Array = RenderingServer.mesh_get_surface(fine.get_rid(), 0).get("lods", []) if fine and fine.get_surface_count() == 1 else []
+		var arrays := fine.surface_get_arrays(0) if levels else []
+		if arrays:
+			var data: PackedByteArray = levels[0].index_data
+			var index := PackedInt32Array()
+			if arrays[Mesh.ARRAY_VERTEX].size() > 65535:
+				index = data.to_int32_array()
+			else:
+				index.resize(data.size() / 2)
+				for i in index.size():
+					index[i] = data.decode_u16(2 * i)
+			arrays[Mesh.ARRAY_INDEX] = index
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(0, fine.surface_get_material(0))
+			body.coarse[title] = mesh
+	return body.coarse[title]
 
 
 func _meshes(body: Body, scene: Node, state: GLTFState, pack: Pack) -> void:
