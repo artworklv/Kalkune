@@ -1,6 +1,6 @@
 # The own dead body, sleeves, fingers and clothes
 
-Date: 2026-12-28. Pull request: PR_LINK. Part of [#49](https://github.com/edgarMeinart/Kalkune/issues/49), [#51](https://github.com/edgarMeinart/Kalkune/issues/51), [#52](https://github.com/edgarMeinart/Kalkune/issues/52) and [#54](https://github.com/edgarMeinart/Kalkune/issues/54).
+Date: 2026-12-28. Pull request: [#81](https://github.com/edgarMeinart/Kalkune/pull/81). Part of [#49](https://github.com/edgarMeinart/Kalkune/issues/49), [#51](https://github.com/edgarMeinart/Kalkune/issues/51), [#52](https://github.com/edgarMeinart/Kalkune/issues/52) and [#54](https://github.com/edgarMeinart/Kalkune/issues/54).
 
 ## What changes for the player
 
