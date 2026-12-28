@@ -122,6 +122,118 @@ func test_the_map_shows_how_many_live() -> bool:
 	return true
 
 
+func _zombie(id: int, at: Vector3, more := {}) -> Zombie:
+	var z := Zombie.new({"id": id, "k": 0, "v": 0, "p": [at.x, at.y, at.z], "yaw": 0, "hp": 100, "max": 100, "lost": 0, "how": 0, "own": 2})
+	z.draw = at
+	z.mode = more.get("mode", ZombieKinds.Mode.WALK)
+	_base._zombies.all[id] = z
+	return z
+
+
+func _wall(at: Vector3, size: Vector3, layer := Site.LAYER_WORLD) -> StaticBody3D:
+	var out := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = size
+	out.add_child(shape)
+	out.collision_layer = layer
+	out.position = at
+	_base._world.add_child(out)
+	return out
+
+
+## The reports of `seconds`: [{person -> zombies}].
+func _reports(seconds: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	_base._net.sent.clear()
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until:
+		_folk.squads.step(FRAME)
+		t.check(_folk.squads.watch.rays <= FolkWatch.RAYS, "at most 6 rays in a frame")
+		await (t as SceneTree).physics_frame
+	for ev: Dictionary in _base._net.sent:
+		if ev.t == "fsee":
+			t.equal(ev.s, SEC, "the sector")
+			var row := {}
+			for pair: Array in ev.l:
+				row[int(pair[0])] = pair[1]
+			out.append(row)
+	return out
+
+
+func test_the_watcher_tells_what_each_person_sees() -> bool:
+	await _start()
+	_base._tell(_welcome(_four()))
+	_base._world.player.position = Vector3(0, 0, 30)
+	_base._net.alive = true
+	_base._run(0.1)
+	for id in range(1, 9):
+		_zombie(id, Vector3(id - 4.0, 0, -20.0 - 2.0 * id))
+	_zombie(20, Vector3(0, 0, -8), {"mode": ZombieKinds.Mode.HIDDEN})
+	_zombie(21, Vector3(0, 0, -70))
+	t.equal((await _reports(0.3)).size(), 0, "nobody asked: no report")
+	_base._tell({"t": "fwatch", "sec": SEC, "on": true})
+	var list := await _reports(1.7)
+	t.check(list.size() in [3, 4], "two in a second: %d in 1.7 s" % list.size())
+	t.equal(list[0], {60000: [1, 2, 3, 4, 5, 6], 60001: [1, 2, 3, 4, 5, 6], 60002: [1, 2, 3, 4, 5, 6], 60003: [1, 2, 3, 4, 5, 6]}, "the 6 nearest ones, not those who sleep")
+	t.check(JSON.stringify({"t": "fsee", "s": SEC, "l": [[60000, [60001, 60002, 60003, 60004, 60005, 60006]], [60000, [60001, 60002, 60003, 60004, 60005, 60006]], [60000, [60001, 60002]]]}).length() < 200, "short")
+	# a house between them, and a vehicle
+	for layer: int in [Site.LAYER_WORLD, Site.LAYER_DOORS, Chassis.LAYER]:
+		var house := _wall(Vector3(0, 3, -12), Vector3(60, 6, 1), layer)
+		await (t as SceneTree).physics_frame
+		_folk.squads.watch.looks[SEC].next = 0
+		list = await _reports(0.4)
+		t.equal(list[-1], {}, "nobody sees through it (layer %d), and the page says so" % layer)
+		house.free()
+	await (t as SceneTree).physics_frame
+	# a wounded person looks at nothing
+	_base._tell({"t": "folk", "list": [_person(60002, {"st": "down", "hp": 0, "left": 30.0})]})
+	_folk.squads.watch.looks[SEC].next = 0
+	t.check(not (await _reports(0.4))[-1].has(60002), "a wounded person does not count")
+	_base._tell({"t": "fwatch", "sec": SEC, "on": false})
+	t.equal((await _reports(0.7)).size(), 0, "another page looks now")
+	_base._zombies.all.clear()
+	return true
+
+
+func test_no_round_goes_through_a_player() -> bool:
+	await _start()
+	_base._tell(_welcome([_person(60000, {"p": [0, 0, 0]}), _person(60001, {"p": [6, 0, 0]})]))
+	_base._run(0.1)
+	_zombie(1, Vector3(0, 0, -30))
+	_base._tell({"t": "fwatch", "sec": SEC, "on": true})
+	var player: Player = _base._world.player
+	for row: Array in [[Vector3(0.0, 0, -10), {60001: [1]}], [Vector3(0.55, 0, -10), {60001: [1]}], [Vector3(0.75, 0, -10), {60000: [1], 60001: [1]}], [Vector3(0, 0, -27), {60000: [1], 60001: [1]}]]:
+		player.position = row[0]
+		_folk.squads.watch.looks[SEC].next = 0
+		t.equal((await _reports(0.3))[-1], row[1], "a player at %s" % row[0])
+	# he walks through the line for a minute: a streak never passes his head
+	var heads := 0
+	for i in 600:
+		player.position = Vector3(sin(i * 0.1) * 2.0, 0, -8.0)
+		_folk._tracers.clear()
+		_base._tell({"t": "fshot", "f": 60000, "z": 1, "hit": 0 if i % 3 else 1})
+		for line: Array in _folk._tracers:
+			var near := Geometry3D.get_closest_point_to_segment(player.position + Vector3(0, 1.65, 0), line[0], line[1])
+			heads += int(near.distance_to(player.position + Vector3(0, 1.65, 0)) < 0.5)
+	t.equal(heads, 0, "no streak within 0.5 m of his head")
+	player.position = Vector3(0, 0, 30)
+	_base._zombies.all.clear()
+	return true
+
+
+## The dead lose a hidden person and go to the wall.
+func test_the_dead_see_a_hidden_person_low() -> bool:
+	await _start()
+	_base._tell(_welcome([_person(60000, {"pose": [1, 0]})]))
+	_base._run(0.1)
+	t.equal(_folk.prey(60000).eye, 0.6, "hidden")
+	_base._tell({"t": "fpose", "l": [[60000, 0, 0]]})
+	_base._run(0.1)
+	t.equal(_folk.prey(60000).eye, 1.3, "up")
+	return true
+
+
 func test_end() -> bool:
 	if _base:
 		_folk.clear()

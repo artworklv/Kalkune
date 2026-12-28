@@ -86,7 +86,7 @@ func left() -> float:
 
 func _tell_prey() -> void:
 	prey.feet = position
-	prey.eye = 0.3 if state == "down" else 1.3
+	prey.eye = 0.3 if state == "down" else 0.6 if pose == Pose.HIDDEN else 1.3
 
 
 func leave() -> void:

@@ -7,6 +7,7 @@ const LIFT := 4.0                  ## s of the held key
 const REACH := 2.0                 ## m to a wounded one
 const SPEAK := 2.6
 const TRACER := 0.09               ## s
+const CLEAR := 0.55                ## m between a streak and a player
 const FALLEN := 25.0               ## s that a dead one lies
 const FLARE_UP := 2.7              ## s
 const FLARE_FOR := 13.0
@@ -39,6 +40,8 @@ func setup(world: World) -> void:
 	_world = world
 	_effects = ZombieEffects.new(world)
 	_net = world.module(&"net")
+	squads.name = "Squads"
+	add_child(squads)
 	squads.setup(world, self)
 	var node := MeshInstance3D.new()
 	node.mesh = _lines
@@ -235,7 +238,7 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	var z: Zombie = zombies.all.get(id) if zombies else null
 	if z == null:
 		return
-	var to := z.draw + Vector3(0, z.height() * (0.93 if hit == 2 else 0.3 if z.kind.has("low") else 0.62), 0)
+	var to := z.draw + Vector3(0, z.height() * 0.93, 0) if hit == 2 else FolkWatch.chest(z)
 	if hit == 0:
 		to += Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8))
 	n.aim = z
@@ -256,7 +259,8 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	var fx := _world.module(&"fx")
 	if n.actor and fx:
 		fx.flash(from + way * 0.25, Guns.id(n.weapon), 1.0, [from])
-	_tracers.append([from, to, TRACER])
+	if not FolkWatch.meets(from, to, FolkWatch.standing(_world), CLEAR):      # a miss goes aside: never past the ear of a player
+		_tracers.append([from, to, TRACER])
 	if hit:
 		_effects.blood(to, way)
 		if audio:
@@ -329,6 +333,7 @@ func _draw_tracers(delta: float) -> void:
 func _process(delta: float) -> void:
 	_burn(delta)
 	_draw_tracers(delta)
+	squads.step(delta)
 	if all.is_empty():
 		return
 	var camera := get_viewport().get_camera_3d()
