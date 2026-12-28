@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- For the developers: a simulation of the planned war for the 29 sectors. It compares four sets of rules for the hours when nobody plays, with 1 to 20 players. Nothing changes in the game. [Details](changelog/2026-12-28-war-sim.md)
 - The tab does not stop any more while the page loads: a first visit has 0 or 1 frame of more than 0.5 s after the first page, before 13 to 19. The game is ready about 3 s earlier on our Linux computer and 14 s earlier on a Mac that opens it for the first time. [Details](changelog/2026-12-28-smooth-load.md)
 - An evening of two players works: 71 minutes on two computers without a reload, and both saw the same world. The page does not take about 70 MB more for each hour any more, and the left sleeve keeps its shape after a reload. [Details](changelog/2026-12-28-long-evening.md)
 - The dark corners cost less: a frame needs 1 to 2 ms less on a Mac, and a flat at night needs 18 ms. The picture is the same. [Details](changelog/2026-12-28-shared-occlusion.md)
