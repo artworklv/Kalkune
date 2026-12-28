@@ -14,12 +14,12 @@ void vertex() {
 	// INSTANCE_CUSTOM: the picture 0..7, the walk 0..2, the alpha, how far it fell
 	vec3 foot = MODEL_MATRIX[3].xyz, up = vec3(0.0, 1.0, 0.0), right = normalize(cross(up, CAMERA_POSITION_WORLD - foot) + vec3(1e-6, 0.0, 0.0));
 	vec2 q = vec2(VERTEX.x * MODEL_MATRIX[0].x, (VERTEX.y + 0.5) * 2.0) * MODEL_MATRIX[1].y;
-	float a = -1.45 * INSTANCE_CUSTOM.w * MODEL_MATRIX[0].x, s = sin(a), c = cos(a);
+	float a = -1.45 * INSTANCE_CUSTOM.w * sign(MODEL_MATRIX[0].x), s = sin(a), c = cos(a);      // it leans or falls: the feet stay
 	q = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
 	vec3 p = foot + right * q.x + up * max(q.y, 0.02);
 	at = (vec2(VERTEX.x + 0.5, 0.5 - VERTEX.y) + INSTANCE_CUSTOM.xy) * vec2(0.125, 0.25);
 	part = INSTANCE_CUSTOM.z;
-	day = 0.045 * (env_ambient(up, 1.0) + env_sun_color * 0.3);
+	day = 0.045 * MODEL_MATRIX[2].z * (env_ambient(up, 1.0) + env_sun_color * 0.3);
 	VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	mist = env_fog_at(p, CAMERA_POSITION_WORLD, -VERTEX.z);

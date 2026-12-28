@@ -30,6 +30,7 @@ void vertex() {
 		float len = length(way), room = kind == 0.0 ? max(len, LEAST_LONG * px) : wide;
 		vec2 along = len > 1e-6 ? way / len : vec2(1.0, 0.0);
 		if (kind == 0.0) light *= max(WEAKEST, min(1.0, real / wide));
+		if (kind == 2.0) room *= 1.5;       // the light lies on the land
 		vec2 p = 0.5 * (from + to) + along * VERTEX.y * room + vec2(-along.y, along.x) * VERTEX.x * wide;
 		float z = mix(a.z, b.z, VERTEX.y + 0.5);
 		VERTEX = vec3(p * -z, z);
@@ -42,7 +43,12 @@ void fragment() {
 	float r = length(at), k;
 	if (kind == 0.0) k = 1.0 - smoothstep(0.35, 1.0, abs(at.x));
 	else if (kind == 1.0) k = exp(-3.5 * r * r) * (1.0 - smoothstep(0.7, 1.0, r));
-	else k = exp(-8.0 * r * r) * (1.0 - smoothstep(0.4, 1.0, r));
-	ALBEDO = to_srgb_step(light * k);
+	else {
+		// soft in the numbers of the picture and not in the light: else the root of the sRGB code gives it an edge; the noise hides the steps of 8 bits
+		float soft = max(0.0, 1.0 - r * r), noise = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		ALBEDO = max(vec3(0.0), to_srgb_step(light) * soft * soft * soft * soft + (noise - 0.5) / 255.0 * step(0.001, soft));
+		k = -1.0;
+	}
+	if (k >= 0.0) ALBEDO = to_srgb_step(light * k);
 	ALPHA = 1.0;
 }

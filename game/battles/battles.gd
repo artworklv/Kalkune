@@ -483,7 +483,7 @@ func _shine(s: Spot, delta: float) -> void:
 	if k > 0.01 and d >= LIVE:
 		# over the roofs and the hills that hide the place
 		var at := Vector3(s.at.x, maxf(s.at.y + 30.0 + 20.0 * _cover, minf(s.horizon, _eye.y + 0.6 * d)), s.at.z)
-		sparks.draw(at, at, BattleSparks.GLOW, lerpf(160.0, 300.0, minf(1.0, s.power)), 0.0, BattleSparks.EMBER * (0.25 * k * _haze))
+		sparks.draw(at, at, BattleSparks.GLOW, lerpf(190.0, 340.0, minf(1.0, s.power)), 0.0, BattleSparks.EMBER * (0.25 * k * _haze))
 
 
 func _turn(f: Fight) -> void:
