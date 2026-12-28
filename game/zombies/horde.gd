@@ -367,6 +367,7 @@ func _lie(body: ZombieBody, delta: float) -> void:
 		# the pelvis: where the first part went
 		middle = body.transform() * (Transform3D(Vector3(body.frozen[0], body.frozen[4], body.frozen[8]), Vector3(body.frozen[1], body.frozen[5], body.frozen[9]),
 			Vector3(body.frozen[2], body.frozen[6], body.frozen[10]), Vector3(body.frozen[3], body.frozen[7], body.frozen[11])) * body.rig.rest[0])
+	body.lies = middle
 	var d := middle.distance_to(_eye)
 	body.visible = d / zoom < FAR and (d < 8.0 or _seen(middle, 1.6 * body.size))
 	_set_level(body, maxf(d / zoom, 5.0))

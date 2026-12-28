@@ -21,6 +21,8 @@ const SEEK := 1.1                ## m/s
 const BASH_S := 0.75             ## s between two blows on a door
 const BASHES := [4, 7]           ## blows until a door gives way
 const SPIT_T := 1.05
+const FELLED_S := 1.4            ## s on the ground after a vehicle
+const THROWN := 4.5              ## m/s: the server takes no quicker way of a walker
 const CELL := 1.5                ## m: two bodies that push each other are in cells side by side
 const THINGS := 128              ## layer of the fences and posts of the streets
 const VEHICLES := 16
@@ -236,6 +238,15 @@ func think(z: Zombie, h: float) -> void:
 				wake(z)
 			return
 		Mode.DEAD:
+			if z.felled > 0.0:
+				z.felled -= h
+				z.velocity *= exp(-4.0 * h)
+				_move(z, h)
+				if z.felled <= 0.0:
+					z.woke = false
+					z.time = clip_info(z, "GetUpBack").dur
+					set_mode(z, Mode.RISE)
+				return
 			if z.deep and not z.woke:
 				return
 			# it waits until the player turned away, or stands over it
@@ -736,6 +747,15 @@ func stagger(z: Zombie, s: float) -> void:
 	z.time = s
 	z.velocity *= 0.3
 	set_mode(z, Mode.STAGGER)
+
+
+## A vehicle knocked it down: it slides with `push`, lies for a moment and gets up.
+func fell(z: Zombie, push: Vector3) -> void:
+	z.attack = {}
+	z.hop = {}
+	z.velocity = Vector3(push.x, 0, push.z).limit_length(THROWN)
+	z.felled = FELLED_S
+	set_mode(z, Mode.DEAD)
 
 
 func wake(z: Zombie) -> void:
