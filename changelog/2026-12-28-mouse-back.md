@@ -25,7 +25,8 @@ The map does not have this fault, because it keeps the pointer.
 ## Checks
 
 - `tools/mouse.mjs` in the web build with a local server: all 29 checks are good. The keys are real key events of the browser.
-- The first run of the same test on the build before the change: the mouse turned the view by 0, and the player walked 0 m, after each window that closed.
+- The first run used the build before the change. After each window that closed, the mouse turned the view by 0 and the player walked 0 m.
+- That run stopped before the dealers. In its first two cases the browser itself gave no pointer, because the test page had no focus. The walk of 0 m does not depend on the pointer.
 - The two new tests fail on the old code: Esc in the inventory, and a death in a window.
 - The tests of the changed files pass.
 
