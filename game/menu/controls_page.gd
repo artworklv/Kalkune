@@ -258,10 +258,8 @@ func _swap(option: String) -> Control:
 	box.add_theme_constant_override("separation", 16)
 	var hold := Glyphs.label("keys.hold", 40, 600, Glyphs.CREAM)
 	var toggle := Glyphs.label("keys.toggle", 40, 600, Glyphs.CREAM)
-	var pill := Stage.check("", Options.opts[option])
+	var pill := Pill.make("", Options.opts[option], true)
 	pill.tooltip_text = "keys.toggleLabel"
-	for side: String in ["checked", "checked_mirrored"]:      # both ends are a choice: no green
-		pill.add_theme_icon_override(side, Glyphs.svg("<rect x=\"2\" y=\"2\" width=\"88\" height=\"42\" rx=\"21\" fill=\"none\" stroke=\"#f1ecdd\" stroke-width=\"4\"/><circle cx=\"69\" cy=\"23\" r=\"14\" fill=\"#f1ecdd\"/>", Vector2(92, 46), 1.0))
 	var mark := func() -> void:
 		var on: bool = Options.opts[option]
 		hold.modulate.a = 0.7 if on else 1.0

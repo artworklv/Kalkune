@@ -98,6 +98,10 @@ func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
 	t.check(_menu._start.name_input.is_editing(), "the name can be typed at once")
 	_menu._start.button("play").pressed.emit()
 	t.check(not _menu._running and _menu._start._net_status.visible, "no name: no game")
+	_menu._start.say("", {}, true)
+	_menu._start.name_input.unedit()      # as after Esc
+	await _press(KEY_ENTER)
+	t.check(_menu._start._net_status.visible and _menu._start.name_input.is_editing(), "Enter in a field without its cursor says it too")
 	_menu._start.name_input.text = "Test"
 	_menu._start.button("play").pressed.emit()
 	await (t as SceneTree).process_frame

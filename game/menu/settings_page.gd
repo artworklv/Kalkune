@@ -97,7 +97,7 @@ func _slider(box: Control, key: String, option: String, lo: float, hi: float, st
 
 
 func _check(box: Control, key: String, option: String) -> void:
-	var n := Stage.check(key, Options.opts[option])
+	var n := Pill.make(key, Options.opts[option])
 	n.toggled.connect(func(on: bool) -> void:
 		Options.opts[option] = on
 		options_changed.emit())
@@ -188,7 +188,7 @@ func meter(fps: int, ms: float) -> void:
 	for i in 3:
 		_digits[i].text = text[i]
 	_ms.text = I18n.text("set.noFrame") if fps < 0 else I18n.text("set.frame", {"n": roundi(ms)})
-	_disc.position.x = 418.0 * clampf(ms / MS_MAX, 0.0, 1.0) - 13.0
+	create_tween().tween_property(_disc, ^"position:x", 418.0 * clampf(ms / MS_MAX, 0.0, 1.0) - 13.0, 0.3).set_trans(Tween.TRANS_SINE)
 
 
 func _build_profile(box: VBoxContainer) -> void:

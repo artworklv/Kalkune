@@ -10,6 +10,7 @@ const PICK := 28.0             ## px of travel before a sector follows the point
 const REACH := 140.0
 const GAP := 0.018
 const ICON := Vector2(150, 62)
+const LEAST := Vector2(552, 552)      ## px of the page
 
 var open := false
 var combat: Combat
@@ -21,7 +22,6 @@ var _travel := 0.0
 
 func _init(weapons: Combat) -> void:
 	combat = weapons
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
@@ -31,6 +31,7 @@ func show_for(list: Array[int], current: int) -> void:
 	_hover = maxi(0, list.find(current))
 	_pointer = Vector2.ZERO
 	_travel = 0.0
+	Stage.fit_page(self, LEAST)
 	open = true
 	visible = true
 	queue_redraw()

@@ -16,7 +16,7 @@ const HEARD := 1300.0              ## m: their fight is heard before anybody see
 
 class Flare:
 	var node: MeshInstance3D
-	var light: StandardMaterial3D
+	var light: ShaderMaterial
 	var from: Vector3
 	var t := 0.0
 	var smoke := 0.0
@@ -31,7 +31,7 @@ var _view := Actor.View.new()
 var _flares: Array[Flare] = []
 var _tracers: Array[Array] = []    ## [from, to, s left]
 var _lines := ImmediateMesh.new()
-var _light: StandardMaterial3D     ## of a signal rocket
+var _light := ShaderMaterial.new()      ## of a signal rocket
 var _trace := _shine()             ## of a bullet on its way
 var _far_in := 3.0
 
@@ -49,10 +49,8 @@ func setup(world: World) -> void:
 	_trace.vertex_color_is_srgb = true
 	node.material_override = _trace
 	add_child(node)
-	_light = _shine()
-	_light.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	_light.billboard_keep_scale = true
-	_light.albedo_texture = _spot()
+	_light.shader = load("res://folk/flare.gdshader")
+	_light.set_shader_parameter("spot", _spot())
 	if _net:
 		_net.event.connect(_on_event)
 		_net.closed.connect(func(_reason: String) -> void: clear())
@@ -288,7 +286,7 @@ func _burn(delta: float) -> void:
 		# it stays visible from a kilometre: never smaller than some pixels
 		var d := f.node.position.distance_to(eye)
 		f.node.scale = Vector3.ONE * maxf(3.0, d * 0.035) * randf_range(0.85, 1.15) * (0.5 if up < 1.0 else 1.0)
-		f.light.albedo_color.a = minf(1.0, (FLARE_FOR - f.t) / 2.0)
+		f.light.set_shader_parameter("strength", minf(1.0, (FLARE_FOR - f.t) / 2.0))
 		f.smoke -= delta
 		if f.smoke < 0.0 and d < 500.0:
 			f.smoke = 0.09

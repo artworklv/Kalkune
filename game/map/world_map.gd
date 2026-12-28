@@ -136,6 +136,12 @@ func setup(places: Places) -> void:
 	if not failed:
 		_data = JSON.parse_string(answer.get_string_from_utf8())
 		ready_to_draw = true
+		# behind the loading page: who opens the map in his first seconds has no black squares
+		_take_ratio()
+		var tiles := _whole()
+		tiles.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return Vector2(a.y + 0.5, a.z + 0.5).length_squared() < Vector2(b.y + 0.5, b.z + 0.5).length_squared())
+		for key in tiles:
+			await _ask(key)
 
 
 func _add_house(label: Callable, height: float, rings: Array, small := false) -> void:
@@ -206,14 +212,29 @@ func trim(keep: int) -> void:
 			_tiles.erase(key)
 
 
-## The ground in a window of `area` px on `on`, `s` px for a metre, `middle` = the game point in its middle; `fine` = pixels of the screen for a px.
-## Both maps have the same tiles, so they need the same pixel ratio: else the world map would open on an empty ground.
-func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, fine: float) -> void:
+## The tiles of the smallest level: the whole territory.
+static func _whole() -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var side := TILE / 2.0 ** LEAST_LEVEL
+	for k in range(floori(EXTENT[1] / side), floori(EXTENT[3] / side) + 1):
+		for i in range(floori(EXTENT[0] / side), floori(EXTENT[2] / side) + 1):
+			out.append(Vector3i(LEAST_LEVEL, i, k))
+	return out
+
+
+## Tiles that were drawn for another pixel ratio are of no use.
+func _take_ratio() -> void:
 	var ratio := snappedf(maxf(1.0, _over()), 0.01)
 	if _ratio != ratio:
 		_ratio = ratio
 		_asked.clear()
 		_tiles.clear()
+
+
+## The ground in a window of `area` px on `on`, `s` px for a metre, `middle` = the game point in its middle; `fine` = pixels of the screen for a px.
+## Both maps have the same tiles, so they need the same pixel ratio: else the world map would open on an empty ground.
+func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, fine: float) -> void:
+	_take_ratio()
 	var level := clampi(ceili(log(s * fine) / log(2.0) - 0.2), LEAST_LEVEL, MOST_LEVEL)
 	var side := TILE / 2.0 ** level
 	var from := (middle - area / 2.0 / s).max(Vector2(EXTENT[0], EXTENT[1]))
@@ -247,10 +268,8 @@ func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, fine:
 			shown[key] = tile
 			on.draw_texture_rect(tile.texture, box, false, Color(1, 1, 1, part))
 	# the tiles of the whole territory come first: they stand in for all others
-	var whole := TILE / 2.0 ** LEAST_LEVEL
-	for k in range(floori(EXTENT[1] / whole), floori(EXTENT[3] / whole) + 1):
-		for i in range(floori(EXTENT[0] / whole), floori(EXTENT[2] / whole) + 1):
-			_ask(Vector3i(LEAST_LEVEL, i, k))
+	for key in _whole():
+		_ask(key)
 	missing.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
 	for m in missing:
 		_ask(m[1])
