@@ -7,8 +7,8 @@ It is a simulation. It is no measurement in the game.
 
 ```sh
 tools/war_sim.py all                        # all studies, 100 seeds
-tools/war_sim.py empty --seeds 20           # one study: tables, empty or campaign
-python3 -m unittest discover -s tools -p 'test_*.py'
+tools/war_sim.py empty --seeds 20           # one study: tables, empty, campaign or proposal
+python3 tools/test_war_sim.py               # tools/check.sh runs it too
 ```
 
 The output is `build/war/results.json` for programs and `build/war/results.md` for people. `--out` selects another
@@ -18,13 +18,15 @@ directory, and `--jobs` sets the number of processes. The number of processes do
 | --- | --- |
 | `tables` | The tables of issue #92 again. Each cell shows the value of the issue and the value of the tool. |
 | `empty` | An empty server for 8 to 240 h, with armed and with bare sectors. |
+| `proposal` | The rules for a campaign that a small group can finish, each rule removed alone, and ways round the rules. |
 | `campaign` | Evenings of 1 to 20 players for 14 days, or 7 days without a break. Other skills, no turrets, supply routes. |
 
 ## Rules and data
 
-- `data/war.json` has the constants of the rules and the 29 sectors. The tool reads it at each start. The server uses a byte-equal copy of this file (#114).
-- The sections `assault` and `burrows` are for the live fights of the server (#115, #116). The simulation ignores them.
-- The sectors are a copy of the table in issue #105. When `data/sectors.json` of the server changes, change this copy too.
+- `data/war.json` has the constants of the rules. The tool reads it at each start. The server uses a byte-equal copy of this file (#114).
+- The sections `assault`, `burrows`, `capture`, `pay`, `live` and `guards` are for the server. The simulation ignores them.
+- The sectors come from `data/sectors.json` (#105).
+- The section `proposal` has new rules that are not approved. No other variant uses them, and the old values stay in the other sections.
 - `PLAYERS` and `SKILLS` in the tool are the model of the players. No issue defines it. It follows the first table of #92, so an agreement with that table is no proof.
 - `ASSUMPTIONS` in the tool names each rule that the issues do not define. The tool prints this list with each result.
 
@@ -36,8 +38,21 @@ directory, and `--jobs` sets the number of processes. The number of processes do
 | `levels` | A sector has a defence level. Above level 2 a defeat takes one level and not the land. |
 | `clock` | The gap between assaults grows with the hours of the absence. |
 | `both` | The two rules together. |
+| `proposal` | The section `proposal` of `data/war.json`, without levels and clock. |
 
 The option `routes` adds the supply routes of #157. All variants use the same seeds. The war and the players have separate random numbers.
+
+## The rules of the proposal
+
+| Key | Rule |
+| --- | --- |
+| `visit_s` | An absence ends after 30 min of play. The new grace is as long as the visit, at most 60 min. |
+| `keep_h` | A place that stays free for 20 h and has a road to safe land becomes safe. Nothing attacks safe land while nobody plays. |
+| `calm_safe_land` | Safe land does not make the attacks faster. |
+| `night_gap_min` | The gap between attacks on an empty server, by the size of the group. |
+| `group_days` | The group is the largest one of these days. |
+| `final_safe` | The final operation opens at this number of safe places and a road from Home to a gate. |
+| `horde_from` | Above this number of players each attack is larger. |
 
 ## State
 

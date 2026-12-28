@@ -1,7 +1,7 @@
 """Tests of tools/war_sim.py: python3 -m unittest discover -s tools -p 'test_*.py'"""
 import unittest
 
-from war_sim import (HOUR, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, night_state, run_campaign, run_empty, set_free,
+from war_sim import (HOUR, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, night_state, run_campaign, run_empty, set_free,
                      start_state, turret_step)
 
 RULES = load_rules()
@@ -166,7 +166,7 @@ class Seed(unittest.TestCase):
 
     def test_restart_changes_nothing(self):
         """The state goes to text and back at each hour, and in fights and attempts too."""
-        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}):
+        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL):
             whole, cut = War(RULES, 3, variant), War(RULES, 3, variant)
             seen = set()
             for w in (whole, cut):
@@ -293,6 +293,80 @@ class Routes(unittest.TestCase):
         self.assertEqual((w.stock, w.sent_boxes), (2, 1))
         w._deliver(i, row)
         self.assertEqual((w.stock, w.sent_boxes), (1, 2))
+
+
+class Proposal(unittest.TestCase):
+    def kept(self, hours, *held):
+        w = war(PROPOSAL)
+        for name in held:
+            w.rows[sid(name)].st = "held"
+        w.changed()
+        w.t = int(hours * HOUR)
+        w._keep()
+        return w
+
+    def test_a_place_is_safe_after_20_hours_with_a_road_to_safe_land(self):
+        self.assertFalse(self.kept(19.9).rows[sid("sidings")].safe)
+        w = self.kept(20)
+        self.assertTrue(w.rows[sid("sidings")].safe)
+        self.assertTrue(w.rows[sid("transporta")].safe)     # its road goes over the sidings
+        w = self.kept(20, "manor", "tirgonu")
+        self.assertFalse(w.rows[sid("sidings")].safe)       # no road
+        self.assertFalse(w.rows[sid("transporta")].safe)
+
+    def test_the_horde_leaves_safe_land_alone_only_while_nobody_plays(self):
+        w = self.kept(20)
+        self.assertIsNone(w._target(False))
+        self.assertIsNotNone(w._target(True))
+        w.rows[sid("strad")].safe = False
+        self.assertEqual(w._target(False)[0], sid("strad"))
+
+    def test_a_lost_place_is_not_safe_when_it_is_free_again(self):
+        w = self.kept(20)
+        i = sid("strad")
+        w._lose(i, w.rows[i], None)
+        w._free(i, 60.0, 20.0)
+        w._keep()
+        self.assertFalse(w.rows[i].safe)
+
+    def test_safe_land_does_not_make_the_horde_faster(self):
+        w, other = self.kept(0), self.kept(20)
+        self.assertGreater(other._gap(2), w._gap(2) * 1.5)
+
+    def test_the_night_follows_the_largest_group_of_three_days(self):
+        w = war(PROPOSAL)
+        w.t = 100 * HOUR
+        w.groups = [[10 * HOUR, 8], [50 * HOUR, 4], [98 * HOUR, 1]]
+        self.assertEqual(w.group(), 4)
+        w.groups = [[10 * HOUR, 2]]                          # nobody for days: the last group counts
+        self.assertEqual(w.group(), 2)
+
+    def test_a_short_visit_does_not_end_the_absence(self):
+        for minutes, last in ((29, 0), (31, 131 * 60)):
+            w = war(PROPOSAL)
+            w.last, w.away, w.t = 0, True, 100 * 60
+            for _ in range(minutes * 60 // STEP):
+                w.step(1)
+            self.assertEqual(w.last, last - STEP if last else 0)
+        w.step()
+        self.assertEqual(w.grace_s, 31 * 60)                 # the grace is as long as the visit
+
+    def test_final_operation_needs_safe_places_and_a_road_to_a_gate(self):
+        w = War(RULES, 1, PROPOSAL)
+        set_free(w, RULES.by_distance[:22])
+        w.t = 20 * HOUR
+        w._keep()
+        self.assertIsNone(w._final_gate())
+        w = War(RULES, 1, PROPOSAL)
+        set_free(w, RULES.by_distance[:24])
+        w.t = 20 * HOUR
+        w._keep()
+        self.assertTrue(RULES.sectors[w._final_gate()]["gate"])
+        for i, row in enumerate(w.rows):
+            if RULES.sectors[i]["gate"]:
+                row.st = "held"
+        w.changed()
+        self.assertIsNone(w._final_gate())
 
 
 class Empty(unittest.TestCase):
