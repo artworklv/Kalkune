@@ -578,7 +578,9 @@ func _start_flight(by: int, w: int) -> void:
 	var room: float = up.position.y - eye.y if up else 6.0
 	var down := _world.ray(eye + Vector3(0, 90, 0), eye)
 	var roof: float = down.position.y if down and down.position.y > eye.y + 0.3 else NAN
-	_corpse = Actor.new(_world, bodies, guns, _net.look, true)      # `_step_flight` shows it when the eye is out of its head
+	_corpse = Actor.new(_world, bodies, guns, _net.look)
+	_corpse.shadow_only = true                 # `_step_flight` shows it when the eye is out of its head
+	_corpse.set_shadows(_shadows)
 	add_child(_corpse)
 	var gun: int = _net.weapon if _own_seat.is_empty() else 255
 	_corpse.set_weapon(gun, _own_mods(gun))
