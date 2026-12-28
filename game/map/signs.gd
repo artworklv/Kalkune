@@ -26,9 +26,10 @@ func setup(world: World, detailed: Dictionary, tiles: Dictionary) -> void:
 	steel.albedo_color = Color("8b8f92")
 	steel.metallic = 0.6
 	steel.roughness = 0.5
+	var metal := Lit.from(steel, "town_cabinet")
 	var face := QuadMesh.new()
 	face.size = Vector2(BOARD.x, BOARD.y)
-	face.material = paint
+	face.material = Lit.from(paint, "town_sign")
 	var height := BOTTOM + BOARD.y - POST_FOOT
 	for p in PLACES:
 		var x: float = p[0] - 12.0 * sin(p[2])
@@ -51,9 +52,9 @@ func setup(world: World, detailed: Dictionary, tiles: Dictionary) -> void:
 		body.set_meta("surface", "metal")
 		body.position = Vector3(p[0], y, p[1])
 		body.rotation.y = p[2]
-		_box(body, steel, BOARD, Vector3(0, BOTTOM + BOARD.y / 2.0, 0))
+		_box(body, metal, BOARD, Vector3(0, BOTTOM + BOARD.y / 2.0, 0))
 		for side: float in [-POST_X, POST_X]:
-			_box(body, steel, Vector3(POST, height, POST), Vector3(side, POST_FOOT + height / 2.0, -(BOARD.z + POST) / 2.0))
+			_box(body, metal, Vector3(POST, height, POST), Vector3(side, POST_FOOT + height / 2.0, -(BOARD.z + POST) / 2.0))
 		var front := MeshInstance3D.new()
 		front.mesh = face
 		front.position = Vector3(0, BOTTOM + BOARD.y / 2.0, BOARD.z / 2.0 + 0.002)

@@ -310,6 +310,18 @@ func test_shop() -> bool:
 	t.check((_people.shop_page._card.find_child("buy", true, false) as Button).disabled, "200 Ls are not enough for the next gun")
 	_tell({"t": "nobuy", "i": "m16", "why": "far"})
 	t.equal(_people.shop_page._why, "far", "the server refuses")
+	var tree: SceneTree = t
+	var was := tree.root.size
+	for size: Vector2i in [Vector2i(700, 900), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		tree.root.size = size
+		for i in 3:
+			await tree.process_frame
+		var page: ShopPage = _people.shop_page
+		var px := page._root.get_global_transform_with_canvas().get_scale().x * tree.root.get_screen_transform().get_scale().x
+		t.check(22.0 * px >= 12.0, "a window of %s: the letters have %.1f px" % [size, 22.0 * px])
+		t.check(page._goods.size.x <= page._scroll.size.x + 1.0 and page._paper.get_global_rect().end.x <= page._root.get_global_rect().end.x + 1.0, "all goods and the card are in it")
+	tree.root.size = was
+	await tree.process_frame
 	_people.shop_page.close()
 	t.check(not _people.shop_open() and _world.player.active, "he leaves")
 	_world.queue_free()

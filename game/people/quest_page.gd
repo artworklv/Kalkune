@@ -16,6 +16,7 @@ var talk := {}                   ## {npc, text, shown, choices, wait}; {} = none
 var world: World
 
 var _view := Control.new()
+var _board := Control.new()        ## all but the marks: it has the size of the HUD (`menu.hud_scale`)
 var _marks := Control.new()
 var _cards := PeopleUi.column(14)
 var _card_of: Dictionary[int, PanelContainer] = {}
@@ -42,8 +43,10 @@ func _init(game: World) -> void:
 	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marks.draw.connect(_draw_marks)
 	_view.add_child(_marks)
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view.add_child(_board)
 	_cards.position = Vector2(50, 270)
-	_view.add_child(_cards)
+	_board.add_child(_cards)
 	_say.alignment = BoxContainer.ALIGNMENT_CENTER
 	_dock(_say, Vector2(0.5, 1.0), Vector2(-500, -170), Vector2(500, -96))
 	_say.modulate.a = 0.0
@@ -72,8 +75,20 @@ func _dock(n: Control, at: Vector2, from: Vector2, to: Vector2) -> void:
 	n.offset_top = from.y
 	n.offset_right = to.x
 	n.offset_bottom = to.y
-	_view.add_child(n)
+	_board.add_child(n)
 
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(fit)
+	fit()
+
+
+## The size of the HUD: its option, and larger letters in a small window.
+func fit() -> void:
+	var menu := world.module(&"menu") if world else null
+	var z: float = menu.hud_scale if menu else 1.0
+	_board.scale = Vector2(z, z)
+	_board.size = _view.get_viewport_rect().size / z
 
 
 # ---------------------------------------------------------------- the talk
@@ -125,7 +140,7 @@ func _hold_input(box: Node) -> void:
 
 
 func _close_talk() -> void:
-	_hold_input(_view)
+	_hold_input(_board)
 	if _talk:
 		_talk.queue_free()
 		_talk = null
@@ -328,12 +343,13 @@ static func pin(camera: Camera3D, at: Vector3, size: Vector2) -> Array:
 func _draw_marks() -> void:
 	var camera := get_viewport().get_camera_3d()
 	var font := _marks.get_theme_default_font()
+	var px := Stage.page_px(_marks)
 	for m in _pins:
 		var at := pin(camera, m[0], _marks.size)
-		_marks.draw_set_transform(at[0], PI / 4.0)
+		_marks.draw_set_transform(at[0], PI / 4.0, Vector2(px, px))
 		_marks.draw_rect(Rect2(-9, -9, 18, 18), PeopleUi.INK)
 		_marks.draw_rect(Rect2(-7, -7, 14, 14), PeopleUi.CREAM if at[1] else m[1])
-		_marks.draw_set_transform(at[0])
+		_marks.draw_set_transform(at[0], 0.0, Vector2(px, px))
 		var text := I18n.text("dist", {"n": m[2]})
 		_marks.draw_string_outline(font, Vector2(-60, 30), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, 5, Color(0, 0, 0, 0.8))
 		_marks.draw_string(font, Vector2(-60, 30), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PeopleUi.TEXT)

@@ -367,6 +367,27 @@ func test_a_module_changes_the_gun_and_no_magazine_is_filled() -> bool:
 	return true
 
 
+func test_the_inventory_can_be_read_in_a_small_window() -> bool:
+	var tree: SceneTree = t
+	var was := tree.root.size
+	await _start()
+	_guns.inventory.toggle()
+	for size: Vector2i in [Vector2i(700, 900), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		tree.root.size = size
+		for i in 3:
+			await tree.process_frame
+		var page: Inventory = _guns.inventory
+		var px := page.scale.x * tree.root.get_screen_transform().get_scale().x
+		t.check(18.0 * px >= 12.0, "a window of %s: the letters have %.1f px" % [size, 18.0 * px])
+		var left := page._columns[0].get_global_rect()
+		var right := page._columns[1].get_global_rect()
+		t.check(left.end.x < right.position.x and right.end.x <= page.get_global_rect().end.x and page._bottom.get_combined_minimum_size().x <= page.size.x, "the columns and the buttons are in it")
+	_guns.inventory.close()
+	tree.root.size = was
+	await tree.process_frame
+	return true
+
+
 func test_bullets_wear_a_fence_and_a_tree_without_a_server() -> bool:
 	await _start()
 	_take(1)

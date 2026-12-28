@@ -9,6 +9,7 @@ const PICK := 28.0                 ## px of travel before a sector follows the p
 const REACH := 140.0
 const GAP := 0.018
 const ICON := Vector2(150, 62)
+const LEAST := Vector2(552, 552)      ## px of the page
 const GOLD := Color(0.94, 0.84, 0.59, 0.95)
 ## Seats of the car in its frame: x forward, y to the right (m).
 const CAR_SEATS: Array[Rect2] = [Rect2(0.05, -0.62, 0.57, 0.54), Rect2(0.05, 0.08, 0.57, 0.54), Rect2(-0.95, -0.66, 0.55, 0.42), Rect2(-0.95, -0.21, 0.55, 0.42), Rect2(-0.95, 0.24, 0.55, 0.42)]
@@ -24,7 +25,6 @@ var _travel := 0.0
 
 
 func _init() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
@@ -36,6 +36,7 @@ func show_for(names: Array[String], who: Array[String], kind: int, first: int) -
 	hover = first
 	_pointer = Vector2.ZERO
 	_travel = 0.0
+	Stage.fit_page(self, LEAST)
 	open = true
 	visible = true
 	queue_redraw()

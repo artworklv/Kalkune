@@ -346,7 +346,7 @@ func _fit() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var z := _zoom()
 	# the world map counts in px of the page
-	var k := maxf(1.0, DisplayServer.screen_get_scale()) / maxf(0.01, get_viewport().get_screen_transform().get_scale().x)
+	var k := Stage.page_px(world_map)
 	world_map.scale = Vector2(k, k)
 	world_map.size = view / k
 	_mini_view.size = Vector2(228, 228) * z

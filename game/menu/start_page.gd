@@ -9,6 +9,7 @@ signal pressed(what: String)      ## resume, kit, siege, restore, page:<id>, sig
 signal look_changed
 
 const LEFT := Vector2(1150, 646)
+const REFUSED := 0.4              ## s
 const STATS: Array[String] = ["kills", "heads", "deaths", "waves", "sieges", "quests", "best"]
 
 var name_input: LineEdit
@@ -45,7 +46,8 @@ var _net_status: Label
 var _status: Label
 var _buttons: Dictionary[String, WordButton] = {}
 var _paused_only: Array[Control] = []
-var _status_text: Array = ["", {}]
+var _part := 0.0                  ## of the load
+var _refused := 0.0               ## s: the plate of the name still shakes
 
 
 func _init() -> void:
@@ -248,7 +250,14 @@ func say(key: String, params: Dictionary = {}, net := false) -> void:
 
 func progress(part: float) -> void:
 	_bar.custom_minimum_size.x = 0
-	_bar.size.x = 834.0 * clampf(part, 0.0, 1.0)
+	_part = clampf(part, 0.0, 1.0)
+
+
+func _process(delta: float) -> void:
+	_bar.size.x = lerpf(_bar.size.x, 834.0 * _part, 1.0 - exp(-15.0 * delta))
+	if _refused > 0.0:
+		_refused = maxf(0.0, _refused - delta)
+		_name_box.position.x = 112.0 + 14.0 * _refused / REFUSED * sin(_refused * 45.0)
 
 
 func show_code(on: bool) -> void:
@@ -277,6 +286,13 @@ func show_profile(profile: Object, alone := false) -> void:
 	_signed_name.text = I18n.text("profile.signedIn", {"name": name_input.text}) if on else ""
 	complain("profile.%s" % problem if problem else "")
 	_about.visible = not on and problem == ""
+
+
+## Play without a name: the plate shakes, and the line over Play says why.
+func refuse_name() -> void:
+	say("menu.noName", {}, true)
+	_refused = REFUSED
+	name_input.grab_focus()
 
 
 func complain(key: String) -> void:

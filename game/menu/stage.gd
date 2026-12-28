@@ -5,6 +5,34 @@ extends RefCounted
 const SIZE := Vector2(1920, 1080)
 const TEXT := Color("f6e9c6")
 
+static var _sharpens := false
+
+
+## A px of the page in the units of `on`: the canvas has 1080 px in the height of each window, so a letter of 18 px is tiny in a
+## small one. The pages of the old game have px of the page.
+static func page_px(on: CanvasItem) -> float:
+	return maxf(1.0, DisplayServer.screen_get_scale()) / maxf(0.01, on.get_tree().root.get_screen_transform().get_scale().x) if on.is_inside_tree() else 1.0
+
+
+## `n` over the whole window with letters of the px of the page, never smaller than the px of the canvas. When the page is less wide or
+## high than `least` px, the letters are smaller, so that all fits.
+static func fit_page(n: Control, least: Vector2) -> void:
+	var view := n.get_viewport_rect().size
+	var k := maxf(1.0, minf(page_px(n), minf(view.x / least.x, view.y / least.y)))
+	n.scale = Vector2(k, k)
+	n.size = view / k
+
+
+## The page that shows now is drawn `k` times larger than the canvas: the engine makes the letters for the canvas, so in a small window
+## they were made too small and then stretched.
+static func sharpen(on: Node, k: float) -> void:
+	if _sharpens:      # the root tells of a new size then, and each page wants its own letters
+		return
+	_sharpens = true
+	var root := on.get_tree().root
+	root.oversampling_override = root.get_screen_transform().get_scale().x * k if k > 1.01 else 0.0
+	_sharpens = false
+
 
 static func put(parent: Node, n: Control, x: float, y: float, w := 0.0, h := 0.0) -> Control:
 	parent.add_child(n)
@@ -82,6 +110,11 @@ static func field(key: String, px: int, longest: int) -> LineEdit:
 		(func() -> void:
 			if is_instance_valid(n) and n.has_focus():
 				n.edit()).call_deferred())
+	n.gui_input.connect(func(event: InputEvent) -> void:      # after Esc the field has the focus but no cursor: Enter still sends
+		if event.is_action_pressed(&"ui_text_submit") and not n.is_editing():
+			n.accept_event()
+			n.edit()
+			n.text_submitted.emit(n.text))
 	n.placeholder_text = key
 	n.max_length = longest
 	n.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -138,32 +171,6 @@ static func slide(key: String, input: HSlider, w: float) -> VBoxContainer:
 	box.add_child(input)
 	box.set_meta("output", output)
 	return box
-
-
-## A switch with its text: a pill whose dot goes to the right.
-static func check(key: String, on: bool) -> CheckButton:
-	var n := CheckButton.new()
-	n.text = key
-	n.button_pressed = on
-	n.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	n.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	n.layout_direction = Control.LAYOUT_DIRECTION_RTL if key else Control.LAYOUT_DIRECTION_INHERITED      # the pill stands left of its text
-	n.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	n.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	n.add_theme_font_override("font", Glyphs.font())
-	n.add_theme_font_size_override("font_size", 42)
-	n.add_theme_constant_override("h_separation", 26)
-	for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
-		n.add_theme_color_override(state, Glyphs.CREAM)
-	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		n.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	n.add_theme_stylebox_override("focus", focus_box())
-	for right: bool in [false, true]:
-		var pill := "<rect x=\"2\" y=\"2\" width=\"88\" height=\"42\" rx=\"21\" fill=\"%s\" stroke=\"#f1ecdd\" stroke-width=\"4\"/><circle cx=\"%d\" cy=\"23\" r=\"14\" fill=\"#f1ecdd\"/>" % ["#2b6b45" if right else "none", 69 if right else 23]
-		var name := "checked" if right else "unchecked"
-		n.add_theme_icon_override(name, Glyphs.svg(pill, Vector2(92, 46), 1.0))
-		n.add_theme_icon_override(name + "_mirrored", Glyphs.svg(pill, Vector2(92, 46), 1.0))
-	return n
 
 
 ## The round button that goes back.

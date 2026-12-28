@@ -75,6 +75,8 @@ body {
 	margin: 0 2rem;
 }
 		</style>
+		<link rel="preload" href="loader.js" as="script">
+		<link rel="preload" href="$GODOT_URL" as="script">
 		$GODOT_HEAD_INCLUDE
 	</head>
 	<body>
@@ -92,13 +94,30 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
-		<script src="$GODOT_URL"></script>
 		<script>
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
-const engine = new Engine(GODOT_CONFIG);
 
 (function () {
+	// The host answers 503 now and then. loader.js asks again for all other files, but nobody did it for these two scripts.
+	const TRIES = 7;
+	function script(src, n = 1) {
+		return new Promise((ok, no) => {
+			const s = document.createElement('script');
+			s.onload = ok;
+			s.onerror = () => {
+				s.remove();
+				if (n === TRIES) {
+					no(new Error(`${src} did not load. Reload the page (F5).`));
+				} else {
+					setTimeout(() => script(src, n + 1).then(ok, no), 500 * 2 ** (n - 1) * (0.5 + Math.random()));
+				}
+			};
+			s.src = src;
+			document.head.append(s);
+		});
+	}
+
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
@@ -145,15 +164,17 @@ const engine = new Engine(GODOT_CONFIG);
 		initializing = false;
 	}
 
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		displayFailureNotice('This browser cannot run the game. It needs:\n' + missing.join('\n'));
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
+	setStatusMode('progress');
+	// loader.js is first: the engine uses what it changes
+	script('loader.js').then(() => script('$GODOT_URL')).then(() => {
+		const missing = Engine.getMissingFeatures({
+			threads: GODOT_THREADS_ENABLED,
+		});
+		if (missing.length !== 0) {
+			displayFailureNotice('This browser cannot run the game. It needs:\n' + missing.join('\n'));
+			return null;
+		}
+		return new Engine(GODOT_CONFIG).startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
@@ -165,8 +186,8 @@ const engine = new Engine(GODOT_CONFIG);
 			},
 		}).then(() => {
 			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
+		});
+	}).catch(displayFailureNotice);
 }());
 		</script>
 	</body>
