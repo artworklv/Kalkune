@@ -38,6 +38,7 @@ var frozen := PackedFloat32Array()     ## the move of the 11 parts of a dead bod
 var dead := 0.0                        ## s since the death
 var sunk := 0.0
 var skip := 0.0                        ## s that wait: a far body moves in steps
+var posed := false                     ## its row of the texture has a pose of its own, not that of the body before it
 var swing := Vector3.ZERO              ## the chest after a hit: axis × angle in the world
 var base: Act
 var shot: Act

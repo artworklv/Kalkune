@@ -483,13 +483,21 @@ func test_a_boss_climbs_out() -> bool:
 ## Who joins in the middle of a climb has its pose of this moment, and hears nothing of the past.
 func test_a_late_page_sees_the_climb_of_a_boss() -> bool:
 	await _start()
-	var at := _world.player.position + Vector3(0, 0, -14)
+	# a body that nobody sees rests for up to 0.5 s, a far one for 0.05 s: this one is so near that it always moves
+	var near := Vector3(0, 0, -9)
 	for since: float in [0.4, 1.7, 2.9]:
 		_reset()
 		_net.clock = 800.0 + since
-		var z := _add(7, at, {"how": 1.0, "hp": 850.0, "max": 850.0, "up": 800.0, "ready": 803.4, "own": 2.0})
+		var z := _add(7, _world.player.position + near, {"how": 1.0, "hp": 850.0, "max": 850.0, "up": 800.0, "ready": 803.4, "own": 2.0})
 		await _run(0.034)
 		t.check(z.body.shot != null and z.body.shot.clip == "DigOut" and absf(z.body.shot.time - since) <= FRAME * 2.0, "%.1f s: the clip is at %s" % [since, z.body.shot.time if z.body.shot else null])
+	# far away it has its own pose in its first frame, not that of the body that had the row before
+	_reset()
+	_net.clock = 801.7
+	var camera := _world.get_viewport().get_camera_3d()
+	var z := _add(7, camera.global_transform * Vector3(0, -1, -40), {"how": 1.0, "hp": 850.0, "max": 850.0, "up": 800.0, "ready": 803.4, "own": 2.0})
+	_zombies._process(FRAME)
+	t.check(z.body.visible and z.body.posed and absf(z.body.shot.time - 1.7) <= FRAME, "40 m away: %s, %s" % [z.body.visible, z.body.shot.time])
 	_reset()
 	return true
 
