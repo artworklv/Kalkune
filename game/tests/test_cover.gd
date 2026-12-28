@@ -64,6 +64,8 @@ func test_each_way_out_of_the_map_brings_the_world_in_the_same_frame() -> bool:
 	_menu.pause()
 	_map._process(0.016)
 	_sees("world", "the pause")
+	_map._update()
+	_sees("world", "the pause, some frames later")
 	_menu.resume()
 	_map._process(0.016)
 	_sees("map", "after the pause the map is there again")
@@ -92,6 +94,17 @@ func test_each_way_out_of_the_map_brings_the_world_in_the_same_frame() -> bool:
 	_sees("world", "a page hides the layer of the map")
 	_page(_world, covered, false)
 	_sees("map", "the page is shut")
+
+	for i in 2:      # the minimap draws in each second frame
+		_map._process(0.016)
+		_map._mini_port.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_map.show_map(false)
+		_map._process(0.016)
+		t.equal(_map._mini_port.render_target_update_mode, SubViewport.UPDATE_ONCE, "the minimap is new in the first picture")
+		_map._process(0.016)
+		_map.show_map(true)
+		if i == 0:
+			_map._turn = not _map._turn
 
 	(t as SceneTree).root.size_changed.emit()
 	await t.process_frame

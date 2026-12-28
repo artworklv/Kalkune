@@ -466,7 +466,7 @@ func _update() -> void:
 		world_map.reopen()
 	elif not world_shown:
 		world.player.blind.erase(&"map")
-	_layer.visible = open
+	_layer.visible = open and world.player.active      # a pause shows the world
 	world_map.visible = world_shown
 	_panels.visible = world_shown
 	_sheet.visible = open and _indoors
@@ -663,8 +663,8 @@ func _process(delta: float) -> void:
 		_show_scale()
 	_guide(plays and not open)
 	var shows: bool = plays and Options.opts.minimap and not world_shown and not (hud and hud.away())
+	_turn = not _turn or shows and not _mini_view.visible      # it is new in the first picture after the map
 	_mini_view.visible = shows
-	_turn = not _turn
 	if shows and _turn:
 		var driving: bool = vehicles != null and vehicles.has_method("seated") and vehicles.seated()
 		_half += ((MINI_CAR_M if driving else MINI_M) - _half) * 0.06
