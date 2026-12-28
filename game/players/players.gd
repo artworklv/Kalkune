@@ -13,6 +13,7 @@ const FRESH := 0.5                  ## s: a hit or a blast this long before a de
 const DROWNED := 202                ## kill.w of the server
 const NOBODY: Dictionary[int, String] = {200: "car.blast", 201: "car.name"}      ## the name of what killed without a player, beside the zombies
 const FALL := 0.5                   ## s from the death to the sound of the body on the ground
+const OUT_OF_HEAD := 0.5            ## m from the own dead head: nearer, the camera sees the face and the sleeves from inside
 
 var list: Dictionary[int, RemotePlayer] = {}
 var bodies := Bodies.new()
@@ -275,8 +276,9 @@ func _add(d: Dictionary) -> void:
 func _label(text: String, size: int, color: Color) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
+	l.font = Glyphs.font(800)
 	l.font_size = size
-	l.outline_size = 8
+	l.outline_size = 12
 	l.modulate = color
 	l.pixel_size = 1.2 / 256.0
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -573,7 +575,7 @@ func _start_flight(by: int, w: int) -> void:
 	var room: float = up.position.y - eye.y if up else 6.0
 	var down := _world.ray(eye + Vector3(0, 90, 0), eye)
 	var roof: float = down.position.y if down and down.position.y > eye.y + 0.3 else NAN
-	_corpse = Actor.new(_world, bodies, guns, _net.look)
+	_corpse = Actor.new(_world, bodies, guns, _net.look, true)      # `_step_flight` shows it when the eye is out of its head
 	add_child(_corpse)
 	var gun: int = _net.weapon if _own_seat.is_empty() else 255
 	_corpse.set_weapon(gun, _own_mods(gun))
@@ -609,6 +611,9 @@ func _step_flight(delta: float) -> void:
 	_flight.at(_flight_t)
 	_flight_camera.position = _flight.position
 	_flight_camera.rotation = Vector3(_flight.pitch, _flight.yaw, 0)
+	if _corpse.shadow_only and _corpse.bone_world("head").origin.distance_to(_flight.position) > OUT_OF_HEAD:
+		_corpse.shadow_only = false
+		_corpse.set_shadows(_shadows)
 	grade.emit(_flight.gray, _flight.flash)
 
 

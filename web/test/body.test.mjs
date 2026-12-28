@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { buildBody } from '../src/body.js';
+import { gridOf, uncovered } from '../src/covers.js';
 
 const DIR = new URL('../../models/', import.meta.url).pathname;
 const read = (n) => Bun.file(DIR + n).arrayBuffer();
@@ -12,7 +13,7 @@ test.skipIf(!existsSync(`${DIR}chars_m.glb`))('chars_m.glb: 7 looks, 173 clips, 
   const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, size)));
   expect(Object.keys(doc.looks)).toEqual(['0', '1', '2', '3', '4', '10', '11']);
   // an old man has a skin and eyes of his own, and the vest of all
-  expect(doc.looks[10]).toEqual(['vest', 'vest_1', 'skin_e10', 'head_e10', 'cloth_e10', 'eyes_e10', 'short_e10']);
+  expect(doc.looks[10].map((n) => n.replace(/__\d+$/, ''))).toEqual(['vest', 'vest_1', 'skin_e10', 'head_e10', 'cloth_e10', 'eyes_e10', 'short_e10']);
   // each look has its own skin: what the clothes hide is gone, so it is smaller than the whole body of 26756 triangles
   const glb = base + doc.glb[0], json = new DataView(out).getUint32(glb + 12, true);
   const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(out, glb + 20, json)));
@@ -33,4 +34,14 @@ test.skipIf(!existsSync(`${DIR}chars_m.glb`))('chars_m.glb: 7 looks, 173 clips, 
     if (i) expect(keys[i]).toBeGreaterThan(keys[i - 6]);
   }
   expect(keys.at(-6)).toBeCloseTo(walk.length, 3);
+});
+
+test('skin under cloth is not in the coarser levels: it would come out through the skirt', () => {
+  // a strip of skin of 4 squares of 10 cm; cloth lies 5 mm over the first 2 and a half of them
+  const strip = (to, z) => { const p = [], index = []; for (let i = 0; i <= 4; i++) p.push(to * i / 4, 0, z, to * i / 4, 0.1, z); for (let i = 0; i < 4; i++) index.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 2, 2 * i + 3, 2 * i + 1); return { p: Float32Array.from(p), index: Uint32Array.from(index) }; };
+  const skin = strip(0.4, 0), cloth = strip(0.25, 0.005);
+  const normals = Float32Array.from({ length: 30 }, (_, i) => +(i % 3 === 2));
+  const far = uncovered({ key: 'skin', rp: skin.p, rn: normals, index: skin.index }, [{ key: 'cloth', ...gridOf(cloth) }]);
+  expect([...far.index]).toEqual([...skin.index.subarray(12)]);      // squares 3 and 4
+  expect([...far.lock]).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 0, 0]);     // square 3 is at the hem
 });
