@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- A survivor who kneels looks at his target and points his gun at it, before he looked at the ground 25° too low. The same for each other player who kneels, lies, runs, looks round a corner or shoots out of a car. [Details](changelog/2026-12-29-survivor-aim.md)
+
 ## 2026-12-28
 
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)
