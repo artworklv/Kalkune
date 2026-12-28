@@ -162,6 +162,9 @@ func hit(from: Vector3, to: Vector3) -> Dictionary:
 ## The own bullet of the gun `gun` hit `target` (of `hit`): the wound at once; the server answers with `zhurt`. Returns `land.z`.
 func shot(target: Dictionary, way: Vector3, gun := "") -> Array:
 	var z := all[target.id]
+	if BossEntrance.shut(z, _now()):       # the ground takes the bullet
+		_effects.particles({"n": 6, "p": target.position, "jitter": 0.05, "dir": -way, "cone": 0.7, "speed": [1.0, 3.0], "tile": ZombieEffects.Tile.CHIP, "color": BossEntrance.EARTH, "size": 0.03, "life": 0.8, "gravity": 1.0, "drag": 0.4})
+		return [z.id, ZombieKinds.wire(target.part)]
 	var w := Guns.number(gun)
 	var k := minf(1.8, float(Guns.list[w].get("flinch", 1.0)) if w >= 0 else 1.0)
 	horde.wound(z.body, target.position, target.part, 0.045 if target.part == "head" else 0.055)
@@ -184,7 +187,7 @@ func car_bodies() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for id in all:
 		var z := all[id]
-		if z.body:
+		if z.body and BossEntrance.over(z, _now()):
 			out.append({"id": id, "feet": z.draw, "velocity": z.velocity, "crouched": z.crawls() or z.mode == Mode.DEAD})
 	return out
 
@@ -197,9 +200,9 @@ func bosses(siege_: Dictionary) -> Array[Dictionary]:
 			var z: Zombie = all.get(int(id))
 			if z:
 				_seen_bosses[z.id] = "z." + z.kind.id
-				out.append({"name": I18n.text("z." + z.kind.id), "hp": z.hp, "max": z.most})
+				out.append({"id": z.id, "name": I18n.text("z." + z.kind.id), "hp": z.hp, "max": z.most, "shut": BossEntrance.shut(z, _now())})
 			elif _seen_bosses.has(int(id)):          # dead: an empty bar until the server says who is left
-				out.append({"name": I18n.text(_seen_bosses[int(id)]), "hp": 0.0, "max": 1.0})
+				out.append({"id": int(id), "name": I18n.text(_seen_bosses[int(id)]), "hp": 0.0, "max": 1.0})
 	return out
 
 
@@ -244,9 +247,14 @@ func add(e: Dictionary) -> void:
 		z.time = CLIMB - _climbed(z) if z.up else 2.4
 
 
+## The clock of the server, INF = not known yet.
+func _now() -> float:
+	return _net.server_time() if _net else INF
+
+
 ## s since the start of its climb by the clock of the server.
 func _climbed(z: Zombie) -> float:
-	var now: float = _net.server_time() if _net else INF
+	var now := _now()
 	return maxf(0.0, now - z.up) if z.up and is_finite(now) else 0.0
 
 
@@ -275,7 +283,7 @@ func _dig_out(z: Zombie) -> void:
 		return
 	z.body.play("DigOut", 1.0, 0.0)
 	z.body.seek(since)
-	if since > 1.0:              # the earth fell before this page came
+	if since > 1.0 or z.ready:   # the earth fell before this page came, or BossEntrance has it
 		return
 	_effects.sound("z_dig", z.position)
 	_effects.particles({"n": 26, "p": z.position, "jitter": 0.4, "dir": Vector3.UP, "cone": 0.8, "speed": [1.5, 4.0], "tile": ZombieEffects.Tile.CHIP, "color": 0x3b2c1d, "size": 0.05, "life": 1.6, "gravity": 1.0, "drag": 0.4,
@@ -394,6 +402,7 @@ func _animate(z: Zombie, delta: float) -> void:
 	var low := z.crawls()
 	if z.shown != z.mode:
 		_enter(z)
+	BossEntrance.step(z, _now(), _effects)
 	if z.up and z.mode == Mode.RISE and body.shot and body.shot.clip == "DigOut":
 		body.seek(_climbed(z) - delta)      # `move` adds this frame
 	match z.mode:
@@ -925,6 +934,8 @@ func _process(delta: float) -> void:
 	var hud := _world.module(&"hud")
 	if hud and hud.get("siege") and now.st == "wave":
 		(hud.sector if now.has("sec") else hud.siege).show_bosses(bosses(now))
+	elif hud and hud.get("sector") and hud.sector.bosses_here():
+		hud.sector.show_bosses(bosses({"st": "wave", "boss": hud.sector.bosses_here()}))
 	_full_in -= delta
 	_send_in -= delta
 	if _net and _net.connected and _send_in <= 0.0:

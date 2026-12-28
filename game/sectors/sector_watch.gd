@@ -219,4 +219,6 @@ func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
 		if x.stage_most:
 			out.part = float(x.stage.get("zombies", 0)) / x.stage_most
 		out.lives = int(x.stage.get("lives", 0))
+		if x.stage.get("boss"):
+			out.boss = x.stage.boss
 	return out

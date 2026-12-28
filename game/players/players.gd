@@ -201,8 +201,8 @@ func fired(id: int, w: int) -> void:
 		return
 	p.actor.fire()
 	var fx := _world.module(&"fx")
-	if fx and p.actor.visible and not Guns.effect(w, p.mods_of(w)).quiet:
-		fx.muzzle(p.actor.muzzle_world(), p.actor.muzzle_way(), w)
+	if fx and p.actor.visible:
+		fx.muzzle(p.actor.muzzle_world(), p.actor.muzzle_way(), w, false, p.mods_of(w))
 
 
 ## Player `id` was hit: the wound, the blood, the flinch, the sound, and the push if he dies of it. `part` = "": the nearest.

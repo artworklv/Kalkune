@@ -178,7 +178,7 @@ func _fly(leaf: Leaf, blast: Vector4) -> void:
 		leaf.body.queue_free()
 	var body := RigidBody3D.new()
 	body.collision_layer = LAYER_DEBRIS
-	body.collision_mask = Site.LAYER_WORLD | LAYER_DEBRIS | 16
+	body.collision_mask = Site.LAYER_WORLD | LAYER_DEBRIS | Chassis.LAYER_SHELL
 	body.mass = LEAF_MASS
 	body.continuous_cd = true
 	body.linear_damp = 0.1

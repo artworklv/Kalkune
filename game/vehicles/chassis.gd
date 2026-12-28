@@ -8,10 +8,13 @@ extends RigidBody3D
 
 const LAYER := 16
 const LAYER_BUMPER := 4096                ## only for cars
-const LAYER_SHELL := 2048                 ## only for players: a player does not hold a vehicle up or stop it
+const LAYER_SHELL := 2048                 ## for players and what flies: they do not hold a vehicle up or stop it
 const LAYER_STOPS := 512                  ## trunks that stop a vehicle (module `plants`)
 const GROUND := Site.LAYER_WORLD | LAYER
-const MEETS := Site.LAYER_WORLD | Site.LAYER_DOORS | LAYER | 32 | 128 | LAYER_BUMPER | LAYER_STOPS
+## Not what flies or lies loose (layer 32: panels of a fence, shards, doors). It does not see the body of a vehicle, so here it would
+## push back like a wedge that nothing moves: a panel of 8 kg threw the BTR over. It meets the shell (LAYER_SHELL). Never this body:
+## its sweep (`continuous_cd`) stops at each thing that sees it, also when that thing has no push.
+const MEETS := Site.LAYER_WORLD | Site.LAYER_DOORS | LAYER | 128 | LAYER_BUMPER | LAYER_STOPS
 const G := 9.81
 const FORWARD_PART := 0.5                 ## of the friction circle of a wheel
 const SIDE_DAMPING := 0.2
@@ -259,6 +262,11 @@ func wake() -> void:
 
 func at_rest() -> bool:
 	return mine and sleeping
+
+
+## The driver uses the engine.
+func pushes() -> bool:
+	return driven and engine_on and throttle + back > 0.0
 
 
 ## The new velocity that the last step gave; for all vehicles before one of them steps.
@@ -719,7 +727,7 @@ func _find_contacts(h: Hit) -> void:
 	# the physics has some points of the contact, not its whole width: all that is near counts
 	var inverse := global_transform.affine_inverse()
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.collision_mask = MEETS & ~32
+	q.collision_mask = MEETS
 	q.exclude = _rays[0].exclude
 	q.margin = TOUCH
 	q.transform = global_transform

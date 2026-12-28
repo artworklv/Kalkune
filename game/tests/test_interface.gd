@@ -240,6 +240,30 @@ func test_the_next_code_word_replaces_the_wrong_one() -> bool:
 	return true
 
 
+func test_a_window_that_a_death_closes_does_not_wake_the_dead() -> bool:
+	await _start()
+	var net: Node = load("res://net/net.gd").new()
+	_world.modules[&"net"] = net
+	_world.add_child(net)
+	net.mode = "play"
+	net.alive = true
+	var ran: bool = _menu._running
+	_menu._running = true
+	_menu.take_mouse(self)
+	t.check(not _world.player.active, "he stands while the window is open")
+	_menu.give_back(self)
+	t.check(_world.player.active, "he walks again")
+	_menu.take_mouse(self)
+	net.alive = false
+	_menu.give_back(self)
+	t.check(not _world.player.active, "a dead player waits for his spawn")
+	_menu._running = ran
+	_world.modules.erase(&"net")
+	net.free()
+	_menu.resume()
+	return true
+
+
 func test_a_new_key_is_taken_on_the_page() -> bool:
 	await _start()
 	_menu.show_page("controls")

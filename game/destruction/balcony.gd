@@ -8,7 +8,7 @@ const PIECE_LIFE := 9.0           ## s: a piece leaves the physics at rest or af
 const MAX_BODIES := 160
 const WALL_GAP := 0.1
 const LAYER_DEBRIS := 32
-const LAYER_VEHICLES := 16
+const LAYER_VEHICLES := Chassis.LAYER_SHELL
 const LAYER_WORLD := Site.LAYER_WORLD
 
 class Fall:
