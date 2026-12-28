@@ -56,13 +56,13 @@ func _init() -> void:
 	_head.add_child(_skulls)
 	_what = _label(600)
 	_digits = _label(800)
-	_ways.custom_minimum_size = Vector2(60, 60)
+	_ways.custom_minimum_size = Vector2(74, 74)
 	_ways.mouse_filter = MOUSE_FILTER_IGNORE
 	_ways.draw.connect(func() -> void:
 		for a in _angles:
 			_ways.draw_set_transform(_ways.size / 2.0, a)
-			_ways.draw_colored_polygon([Vector2(0, -30), Vector2(12, -9), Vector2(-12, -9)], Color(0, 0, 0, 0.6))
-			_ways.draw_colored_polygon([Vector2(0, -27), Vector2(9, -11), Vector2(-9, -11)], FrontSigns.color("threatened")))
+			_ways.draw_colored_polygon([Vector2(0, -37), Vector2(16, -10), Vector2(-16, -10)], Color(0, 0, 0, 0.6))
+			_ways.draw_colored_polygon([Vector2(0, -33), Vector2(12, -12), Vector2(-12, -12)], FrontSigns.color("threatened")))
 	add_child(_ways)
 	_bar = Control.new()
 	_bar.custom_minimum_size = Vector2(420, 8)
@@ -106,9 +106,13 @@ func show_state(state: Dictionary) -> void:
 	_sign.queue_redraw()
 	_write_name(state.get("name", ""), px)
 	_levels(state.level if kind == "held" else 0, px)
-	_write(_what, _what_now(state), px)
+	_head.move_child(_digits, _head.get_child_count() - (2 if kind == "far" else 1))      # a far warning: the time, then the way
 	var counts: bool = state.get("left", 0) > 0 or kind == "warn"
-	_write(_digits, Sectors.minutes(state.left) if counts else "", px + (0 if small else 12))
+	for n: Label in ([_digits, _what] if kind == "far" else [_what, _digits]):
+		if n == _what:
+			_write(_what, _what_now(state), px)
+		else:
+			_write(_digits, Sectors.minutes(state.left) if counts else "", px + (0 if small else 12))
 	_digits.add_theme_color_override("font_color", Glyphs.RED if counts and state.left <= LATE else Glyphs.CREAM)
 	_ways.visible = state.has("from") and not narrow
 	_bar.visible = state.has("part") and not narrow and not state.get("rests", false)

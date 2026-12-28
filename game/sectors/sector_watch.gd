@@ -147,9 +147,10 @@ func _far_line(s: Sectors, own: Vector2, focus: Sectors.Sector, option: int, awa
 func _assault(s: Sectors, x: Sectors.Sector) -> Dictionary:
 	var out := {"kind": "assault", "id": x.id, "name": x.name, "defence": x.defence}
 	if x.fight:
-		out.merge({"wave": int(x.fight.get("wave", 0)), "waves": int(x.fight.get("waves", 0)), "rests": x.fight.st != "wave", "left": ceili(s.left(x.fight_until)),
+		out.merge({"wave": int(x.fight.get("wave", 0)), "waves": int(x.fight.get("waves", 0)), "rests": x.fight.st != "wave",
 			"part": float(x.fight.get("left", 0)) / x.fight.total if x.fight.get("total") else 0.0, "lives": int(x.fight.get("lives", 0))})
 		if x.fight.st != "wave":
+			out.left = ceili(s.left(x.fight_until))
 			out.from = x.fight.get("from", x.breach)
 	return out
 
@@ -165,7 +166,7 @@ func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
 			if int(holes[i]) == 0:
 				var p: Array = x.breach[i]
 				var at := Vector3(p[0], p[1], p[2])
-				var far := at.distance_to(feet)
+				var far := Vector2(at.x - feet.x, at.z - feet.z).length()
 				least = minf(least, far)
 				if far < HOLE:
 					points.append(["hole", at])

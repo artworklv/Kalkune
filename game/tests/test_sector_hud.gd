@@ -43,7 +43,7 @@ func test_each_row_of_the_table_in_three_languages() -> bool:
 		[func(s: Sectors) -> void:
 			Ground.row(s, "manor", "contested", {"stage": {"n": 4}})
 			s.take(fight), ["Kalkūni manor", "Counter attack", "Lives: 4"], ["Kalkūnes muiža", "Pretuzbrukums", "Dzīvības: 4"], ["Калкунская мыза", "Контратака", "Жизней: 4"]],
-		[func(s: Sectors) -> void: Ground.row(s, "strad", "threatened", {"left": 90}), ["Strādnieku iela, Randene", "700 m · on foot 3:02 · by car 1:16", "1:30"], ["Strādnieku iela, Randene", "700 m · kājām 3:02 · ar auto 1:16", "1:30"], ["улица Страдниеку, Рандене", "700 м · пешком 3:02 · на машине 1:16", "1:30"]],
+		[func(s: Sectors) -> void: Ground.row(s, "strad", "threatened", {"left": 90}), ["Strādnieku iela, Randene", "1:30", "700 m · on foot 3:02 · by car 1:16"], ["Strādnieku iela, Randene", "1:30", "700 m · kājām 3:02 · ar auto 1:16"], ["улица Страдниеку, Рандене", "1:30", "700 м · пешком 3:02 · на машине 1:16"]],
 	]
 	for i in cases.size():
 		for k in 3:
@@ -117,4 +117,56 @@ func test_a_mark_is_at_its_place_and_away_from_the_crosshair() -> bool:
 	t.check(SectorMarks.place(eye, 70.0, Vector3(0, 1.6, -40), view).distance_to(view / 2.0) < 0.1, "straight ahead")
 	t.check(SectorMarks.place(eye, 70.0, Vector3(30, 1.6, 10), view).x > 1800.0, "behind to the right: at the right rim")
 	t.check(SectorMarks.place(eye, 70.0, Vector3(-30, 1.6, 10), view).x < 120.0, "… to the left")
+	return true
+
+
+class Ears:
+	extends Node
+	var heard: Array[String] = []
+
+	func play(title: String, _at: Variant = null, _level := 1.0, _delay := 0.0, _to: Variant = null, _rate := 1.0) -> void:
+		heard.append(title)
+
+
+func test_each_sound_has_its_line_and_a_lost_link_hides_the_block() -> bool:
+	var tree: SceneTree = t
+	var world := World.new()
+	tree.root.add_child(world)
+	var player := Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	player.add_child(camera)
+	world.player = player
+	world.add_child(player)
+	player.set_physics_process(false)
+	var hud: Node = load("res://hud/hud.gd").new()      # without its setup: only its parts
+	var ears := Ears.new()
+	var s := Ground.open()
+	for row: Array in [[&"hud", hud], [&"audio", ears], [&"sectors", s]]:
+		world.modules[row[0]] = row[1]
+		world.add_child(row[1])
+	s.set_process(false)
+	s.setup(world)
+	var see := func(ms: int) -> void:
+		Ground.clock += ms
+		s._process(0.016)
+	player.position = Ground.at(s, "manor")
+	see.call(16)
+	t.check(not hud.sector.visible, "the calm")
+	Ground.row(s, "manor", "threatened", {"left": 90})
+	see.call(16)
+	t.check(ears.heard == ["heavy_hit_metal"] and hud.sector.visible and "They are coming" in hud.sector.words, "the bell with its line: %s, %s" % [ears.heard, hud.sector.words])
+	Ground.row(s, "manor", "free")
+	Ground.row(s, "strad", "threatened", {"left": 90})
+	see.call(16)
+	see.call(400)
+	t.check(ears.heard.size() == 2 and ears.heard[1] == "light_click" and s.row("strad").name in hud.sector.words, "the tick with its line: %s, %s" % [ears.heard, hud.sector.words])
+	Ground.row(s, "manor", "assault")
+	see.call(16)
+	s.lose()
+	see.call(4000)
+	t.check(hud.sector.visible, "4 s without the link: still there")
+	see.call(1500)
+	t.check(not hud.sector.visible, "after 5 s it is gone")
+	world.free()
 	return true

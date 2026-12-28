@@ -27,7 +27,7 @@ func show_points(points: Array, camera: Camera3D) -> void:
 	var view := get_viewport_rect().size
 	for p: Array in _points:
 		var at: Vector3 = p[1] + Vector3.UP * 1.2
-		var far := at.distance_to(camera.global_position)
+		var far := Vector2(at.x - camera.global_position.x, at.z - camera.global_position.z).length()
 		var px := place(camera.global_transform, camera.fov, at, view)
 		_drawn.append([p[0], px, clampf(inverse_lerp(CLEAR.x, CLEAR.y, px.distance_to(view / 2.0)), 0.0, 1.0), WorldMap.metres(far)])
 	queue_redraw()

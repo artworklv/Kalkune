@@ -195,7 +195,7 @@ func _advance() -> void:
 			look.began = now
 			_uv_scale = 0.0
 			look.to = FrontSigns.area(st)
-			look.ink_to = Color(FrontSigns.color("held"), FrontSigns.ink()) if st == "held" else Color(FrontSigns.color("free"), 1.0) if st == "contested" else Color(look.ink_from, 0.0)
+			look.ink_to = Color(FrontSigns.color("held").darkened(0.55), FrontSigns.ink()) if st == "held" else FrontSigns.color("free").lightened(0.35) if st == "contested" else Color(look.ink_from, 0.0)
 			part = 0.0
 		if jump:
 			look.began = 0

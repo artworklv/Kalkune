@@ -4,6 +4,7 @@ extends PanelContainer
 
 const WIDE := 330.0
 const STEPS := 5
+const TOP := Vector2(10, 78)        ## px: below the tabs of the map
 const NOTE := Color("f2cf7a")
 
 var sectors: Sectors
@@ -77,7 +78,8 @@ func show_sector(s: Sectors.Sector, own: Vector2, cursor: Vector2, area: Vector2
 		at.x = cursor.x - 26.0 - side.x
 	if at.y + side.y > area.y - 60.0:
 		at.y = cursor.y - 22.0 - side.y
-	position = at.clamp(Vector2(10, 10), (area - side - Vector2(10, 10)).max(Vector2(10, 10)))
+	size = side      # a text that breaks knows its height only after its width
+	position = at.clamp(TOP, (area - side - Vector2(10, 60)).max(TOP))
 
 
 func _fill(s: Sectors.Sector, rows: Array[Array]) -> void:
