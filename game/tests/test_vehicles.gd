@@ -176,12 +176,16 @@ func test_a_dent_is_that_of_the_old_game() -> bool:
 
 # ---------------------------------------------------------------- the drive on a flat ground
 
-func _road(surface := "asphalt") -> Node3D:
+func _empty() -> void:
 	if _ground:
 		_ground.queue_free()
 	Ground.fast(10)
 	_ground = Ground.new()
 	_room().add_child(_ground)
+
+
+func _road(surface := "asphalt") -> Node3D:
+	_empty()
 	_ground.lay(surface)
 	return _ground
 
@@ -266,6 +270,104 @@ func test_flat_tyres_the_handbrake_and_a_swerve() -> bool:
 		c.steer_key = key
 		await _ground.run(1.5, func(_s: float) -> void: up[0] = minf(up[0], c.global_basis.y.y))
 	t.check(up[0] > 0.97, "a swerve at 130 km/h does not roll it over: up %s" % up[0])
+	return true
+
+
+## Holes of 8 cm under the left wheels, then under the right ones: they shake the car and do not turn it.
+func test_potholes_shake_a_car_and_do_not_turn_it() -> bool:
+	_empty()
+	var holes: Array[Vector4] = []
+	for side: float in [-1.0, 1.0]:
+		for i in 5:
+			holes.append(Vector4(side * (0.62 + [0.0, 0.12, -0.12, 0.2, -0.2][i]), -10.0 - 8.3 * holes.size(), [0.3, 0.45, 0.6, 0.35, 0.5][i], 0.08))
+	_ground.lay_holes(holes, -140.0)
+	var c := await _car(Ground.car_kind())
+	var speed := 80.0 / 3.6
+	c.linear_velocity = Vector3(0, 0, -speed)
+	var most := {"aside": 0.0, "jump": 0.0, "hit": 0.0}
+	var before := [0.0, 0.0]
+	await _ground.run(10.0, func(_s: float) -> bool:
+		c.throttle = 1.0 if -c.linear_velocity.z < speed else 0.0
+		most.aside = maxf(most.aside, absf(c.position.x))
+		most.jump = maxf(most.jump, absf(c.angular_velocity.y - before[0]))
+		most.hit = maxf(most.hit, absf(c.linear_velocity.y - before[1]) * 60.0)
+		before[0] = c.angular_velocity.y
+		before[1] = c.linear_velocity.y
+		return c.position.z > -100.0)
+	t.check(c.position.z < -99.0 and most.aside < 0.5, "100 m at 80 km/h over 10 potholes: %s m from its line, at %s" % [most.aside, c.position])
+	t.check(most.jump < 0.15, "the largest jump of its turn rate in one step: %s rad/s" % most.jump)
+	t.check(most.hit > 5.0, "the car still shakes: a vertical hit of %s m/s2" % most.hit)
+	return true
+
+
+func test_a_slow_car_climbs_a_curb_but_no_high_step() -> bool:
+	for flat in [0, 3]:
+		for h: float in [0.135, 0.24]:
+			for yaw: float in [0.0, 0.7]:
+				_road()
+				_ground.wall(AABB(Vector3(-40, -1, -44), Vector3(80, 1.0 + h, 40)))
+				var c := await _car(Ground.car_kind(), Vector3(0, 0.02, 0), yaw)
+				c.flat = flat
+				var top := [0.0]
+				await _ground.run(8.0, func(_s: float) -> void:
+					c.throttle = 1.0 if Ground.kmh(c) < 10.0 else 0.0
+					top[0] = maxf(top[0], c.position.y))
+				var title := "a step of %s m at 10 km/h, yaw %s, flat tyres %d: at %s, highest %s" % [h, yaw, flat, c.position, top[0]]
+				t.check(top[0] > h - 0.08 and c.position.z < -6.0 if h < 0.2 else top[0] < 0.06, title)
+	return true
+
+
+## A car across an island of 1.5 m: its near face is before the rear wheels, its far face before the front ones.
+func test_a_car_across_a_narrow_island_gets_off_it() -> bool:
+	for flat in [0, 3, 12]:
+		for back: bool in [false, true]:
+			_road()
+			var h := 0.2 if flat else 0.24
+			_ground.wall(AABB(Vector3(-40, -1, -0.75), Vector3(80, 1.0 + h, 1.5)))
+			var c := await _car(Ground.car_kind(), Vector3(0, 0.02, 0))
+			c.flat = flat
+			await _ground.run(10.0, func(_s: float) -> bool:
+				var go := 1.0 if Ground.kmh(c) < 9.0 else 0.0
+				c.throttle = 0.0 if back else go
+				c.back = go if back else 0.0
+				return absf(c.position.z) < 5.0)
+			t.check(absf(c.position.z) >= 5.0 and (c.position.z > 0.0) == back, "off an island of %s m, flat tyres %d, back %s: at %s" % [h, flat, back, c.position])
+	return true
+
+
+func test_the_stop_at_a_step_is_no_crash() -> bool:
+	for kmh: float in [6.0, 10.4]:                  # 10.4 km/h = 2.9 m/s, just below `hit_dv`
+		_road()
+		_ground.wall(AABB(Vector3(-40, -1, -44), Vector3(80, 1.24, 40)))
+		var c := await _car(Ground.car_kind())
+		var crashes := []
+		c.crashed.connect(func(report: Dictionary) -> void: crashes.append(report))
+		c.linear_velocity = Vector3(0, 0, -kmh / 3.6)
+		await _ground.run(5.0, func(_s: float) -> void: c.throttle = 1.0 if Ground.kmh(c) < kmh else 0.0)
+		t.check(crashes.is_empty() and c.position.z > -4.0, "%s km/h against a step of 0.24 m: %s crashes, at %s" % [kmh, crashes.size(), c.position])
+	return true
+
+
+## The bowl of terrain.js after one rocket, in cells of 0.25 m; for the BTR a step of 0.5 m too. The stop at steps holds nobody there.
+func test_the_stop_at_steps_is_no_trap() -> bool:
+	for pit: Array in [[Ground.car_kind(), 1.2, 0.65], [Ground.btr_kind(), 1.2, 0.65]]:
+		for yaw: float in [0.0, 0.25, 0.75]:
+			for back: bool in [false, true]:
+				_empty()
+				_ground.height = func(x: float, z: float) -> float: return -pit[2] * maxf(0.0, 1.0 - (x * x + z * z) / pit[1] ** 2)
+				_ground.lay("grass", Rect2(-14, -14, 28, 28), 0.25)
+				var c := await _car(pit[0], Vector3(0, 0.05, 0), yaw)
+				var s: float = await _ground.run(15.0, func(_s: float) -> bool:
+					var go := 1.0 if c.linear_velocity.length() * 3.6 < 9.0 else 0.0
+					c.throttle = 0.0 if back else go
+					c.back = go if back else 0.0
+					return Vector2(c.position.x, c.position.z).length() < 7.0)
+				t.check(s < 15.0, "%s leaves a pit of %s m, yaw %s, back %s: at %s" % ["the BTR" if pit[0].id else "the car", pit[2], yaw, back, c.position])
+	_road()
+	_ground.wall(AABB(Vector3(-40, -1, -50), Vector3(80, 1.5, 42)))
+	var btr := await _car(Ground.btr_kind())
+	await _ground.run(8.0, func(_s: float) -> void: btr.throttle = 1.0 if Ground.kmh(btr) < 9.0 else 0.0)
+	t.check(btr.position.y > 0.45 and btr.position.z < -12.0, "the BTR climbs 0.5 m at 9 km/h: %s" % btr.position)
 	return true
 
 
