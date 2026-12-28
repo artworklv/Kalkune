@@ -5,7 +5,7 @@ extends RefCounted
 const NEAR := 25.0                 ## m to a person of the squad who stands
 const EYE := 70.0                  ## m
 const LOOK := 100                  ## ms between two looks
-const WATCH_S := 4000              ## ms: the hint of the order for all other places goes after this time
+const WATCH_S := 4000              ## ms: a hint goes after this time in calm, and always that of the order for all other places
 const MARK_S := 1000               ## ms of the mark over a target
 const FEED := 60.0                 ## m
 const ROW := -2.6                  ## m from the crate: the second row stands behind this line …
@@ -155,6 +155,10 @@ func press() -> void:
 		audio.play("ui_click")
 
 
+func _is_calm(sec: String) -> bool:
+	return _squads.of(sec).all(func(n: Survivor) -> bool: return n.state != "shoot")
+
+
 ## The hint of this frame.
 func step() -> void:
 	var t := Time.get_ticks_msec()
@@ -162,9 +166,9 @@ func step() -> void:
 		_next = t + LOOK
 		var was: String = now.get("k", "")
 		now = look()
-		if now.get("k", "") == "watch" and was != "watch":
+		if now.get("k", "") != was:
 			_watch_from = t
-	if now.is_empty() or now.k == "watch" and t - _watch_from > WATCH_S:
+	if now.is_empty() or t - _watch_from > WATCH_S and (now.k == "watch" or _is_calm(now.s)):
 		return
 	var hud := _world.module(&"hud")
 	if hud and hud.has_method("offer"):

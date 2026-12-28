@@ -40,6 +40,7 @@ var aim_for := 0.0                 ## s
 var gone_in := 0.0                 ## s that his dead body still lies
 var voice_in := randf_range(4.0, 10.0)
 var prey := ZombieBrain.Prey.new()
+var crack := Vector3.INF           ## the ground opens there: he points his gun at it
 var held := 0.0                    ## s that something in his way holds his body, though the server goes on
 var high := 1                      ## the sack that he puts down goes to this height: 0..2 of CoverClips.PUTS
 
@@ -240,6 +241,10 @@ func _walk(delta: float, world: World) -> void:
 		turn = atan2(-_st.velocity.x, -_st.velocity.z)
 	elif sec and pose == Pose.HIDDEN:
 		turn = _front()
+	elif crack != Vector3.INF:
+		var to := crack - position
+		turn = atan2(-to.x, -to.z)
+		pitch = atan2(to.y - AIM, Vector2(to.x, to.z).length())
 	var soft := 1.0 - exp(-8.0 * delta)
 	_yaw = wrapf(_yaw + wrapf(turn - _yaw, -PI, PI) * soft, -PI, PI)
 	_st.yaw = _yaw
@@ -255,7 +260,7 @@ func _front() -> float:
 func _act(delta: float, world: World, view: Actor.View) -> void:
 	_pose_at += delta
 	_quick -= delta
-	_fight_at = 0.0 if state == "shoot" or pose == Pose.HIDDEN else _fight_at + delta
+	_fight_at = 0.0 if state == "shoot" or pose == Pose.HIDDEN or crack != Vector3.INF else _fight_at + delta
 	var moves := _st.velocity.length() > 0.5
 	var up := state != "down"
 	var at_wall := not moves and up and pose in [Pose.STANDS, Pose.HIDDEN, Pose.RESTS]
@@ -337,7 +342,7 @@ func _step_back(delta: float, at_wall: bool) -> void:
 ## His head: to the player who comes near in quiet times, else here and there.
 func _look_round(delta: float, moves: bool, view: Actor.View) -> void:
 	_st.face = Vector3.INF
-	if state == "down" or moves or pose >= Pose.CARRIES or aim_for > 0.0:
+	if state == "down" or moves or pose >= Pose.CARRIES or aim_for > 0.0 or crack != Vector3.INF:
 		return
 	if _st.calm and view.eye.distance_to(position) < NEAR:
 		_st.face = view.eye

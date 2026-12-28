@@ -25,6 +25,7 @@ const OLD := 4000                  ## ms: an older line does not show when a hid
 const RADIO := 20000               ## ms that the place of a message shows on the map
 const RANKS: Array[int] = [3, 8, 15, 30]        ## battles (#159)
 const CRATE_R := 2.8               ## m: 0.2 m inside the limit of the server
+const CRACKS := 45.0               ## m to a crack in the ground that somebody points at
 const STUCK := 1.0                 ## s that a body cannot go on, then the server hears it
 const AGAIN := 3.0                 ## s before the next word about him; until then he goes on
 const AHEAD := 0.7                 ## m
@@ -53,6 +54,7 @@ var calls: Dictionary[String, int] = {}         ## sector -> ms: its message of 
 var stores: Dictionary[String, SquadStore] = {}
 
 var _work: Dictionary[int, Work] = {}
+var _look_in := 0.0
 var _lines: Dictionary[int, Line] = {}
 var _tags: Dictionary[int, Label3D] = {}
 
@@ -99,6 +101,7 @@ func clear() -> void:
 	orders.clear()
 	rounds.clear()
 	calls.clear()
+	_look_in = 0.0
 	_lines.clear()
 	for id: int in _tags.keys():
 		_untag(id)
@@ -126,7 +129,11 @@ func take(ev: Dictionary) -> void:
 func step(delta: float) -> void:
 	watch.step()
 	orders.step()
-	_step_stores()
+	_look_in -= delta
+	if _look_in <= 0.0:
+		_look_in = 0.5
+		_step_stores()
+		_point_at_cracks()
 	for sec in stores:
 		var store := stores[sec]
 		store.hands.clear()
@@ -220,8 +227,8 @@ func tag(n: Survivor, eye: Vector3) -> void:
 	label.text = l.text if l else n.name
 	label.font_size = 30 if l else 26
 	label.modulate = Color("ffe9b8") if l else Color(1, 1, 1, clampf((NAMED - far) / 3.0, 0.0, 0.85))
-	# from far the letters stay as large as at 12 m
-	label.pixel_size = 1.2 / 256.0 * maxf(1.0, far / 12.0)
+	# the letters have the same size on the screen from 2 m on
+	label.pixel_size = 1.2 / 256.0 * maxf(2.0, far) / 6.0
 	label.position = n.actor.tag_point()
 	label.offset = Vector2(0, label.font_size * 0.5)
 
@@ -326,6 +333,22 @@ func _step_stores() -> void:
 			add_child(store)
 			store.build(_world, works.sacks())
 			stores[sec] = store
+
+
+## The ground opens (#93): in each squad the person nearest to a crack points his gun at it.
+func _point_at_cracks() -> void:
+	var zombies := _world.module(&"zombies")
+	var burrows: ZombieBurrows = zombies.get("burrows") if zombies else null
+	for sec in stores:
+		var people := of(sec).filter(func(n: Survivor) -> bool: return n.state != "down" and n.pose == Survivor.Pose.STANDS)
+		for n: Survivor in people:
+			n.crack = Vector3.INF
+		for id in burrows.all if burrows else ({} as Dictionary[int, ZombieBurrows.Burrow]):
+			var b := burrows.all[id]
+			if b.st != "sign" or people.is_empty() or b.at.distance_to(points[sec].crate) > CRACKS:
+				continue
+			people.sort_custom(func(x: Survivor, y: Survivor) -> bool: return x.position.distance_squared_to(b.at) < y.position.distance_squared_to(b.at))
+			people.pop_front().crack = b.place.origin
 
 
 func _close(sec: String) -> void:

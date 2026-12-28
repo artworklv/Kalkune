@@ -193,7 +193,7 @@ func _put(e: Dictionary, first := false) -> void:
 		all[n.id] = n
 	var was := n.state
 	var battles := n.battles
-	n.take(e, first)
+	n.take(e, first or was == "")
 	if n.sec and was and not first:
 		squads.promoted(n, battles)
 	if first or was == "":

@@ -67,6 +67,24 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
   40 m (`stage` 0 whole, 1 torn, 2 half, 3 stump, 4 heap). In a MultiMesh `INSTANCE_CUSTOM` of `sack.gdshader` is tone (−1..1), dirt, sag and wear (0..1).
 - `blender/build_sacks.py` of `kalkune-16` makes the models. `tools/sacks.mjs` takes pictures of the models, `tools/works.mjs` pictures of walls, and with `--frames` the time of a frame.
 
+## The squads of the strongpoints
+
+The people of a squad are survivors of the module `folk` with a sector (`Survivor.sec`). The server decides where they stand, what they do and whom they hit (README of
+`kalkune-16-server`, "The squads"); the page draws them and answers what only a page can know.
+
+- `game/folk/squads.gd` has what belongs to a whole squad: `of(sec) -> Array[Survivor]`, `points[sec]` (the crate, the yaw of the front), `stores`, `rounds`, `orders`, `watch`,
+  the lines over the heads, `card(n)` and `rank(battles)`. `strongpoints.json` and `menu/lang/barks.json` are copies: after a change of the server run
+  `bun tools/squad_data.mjs ../kalkune-16-server`.
+- `watch.gd` answers `fwatch` with `fsee` two times a second. Without this answer a squad does not shoot. Houses, doors and vehicles stop a ray, the wall before a person does not, and a
+  player within 0.6 m closes the line. At most 6 rays in a frame.
+- `survivor.gd` makes the state of the body from `fpose` (`_act`): `State.cover` (1 = hidden), `mounted` and `sill` (the gun rests on the wall), `task` (a clip for the whole body),
+  `low` (a bent run), `calm` (the gun on the back), `wall` (the feet keep this yaw), `face` (the head turns to a place).
+- `cover_clips.gd` makes the clips `CoverIdle`, `CoverRise`, `CoverRun`, `SackLift`, `SackCarry`, `SackPut0..2`, `LiftKneel` from the clips of the body, with key poses and inverse
+  kinematics, when the first squad comes. A bone of these poses is up to half a turn from its rest: `Actor` goes to them and from them with `_melt`, and not with the mix of the engine.
+- `store.gd` draws the cart, the crate and all loose sacks of a strongpoint in 2 draw calls, with the meshes, the materials and the vertex form of the walls.
+- `orders.gd`: `look()` = the order for what the player looks at, `press()` sends `forder`. `hud.offer(action, icon, class, text)` shows a key with words for one frame.
+- `tools/squads.mjs` takes pictures of all poses, measures the time of a frame, and plays an assault on a private server with real keys.
+
 ## Rules of the shaders
 
 - The page compiles a program after its first draw call, and leaves its draw calls out until it is ready (`web/src/shaders.js`).
@@ -167,7 +185,7 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
   gives no throttle in these frames. `inside` 0..1, `map_marks()`.
 - **The bank** is in `env_fog_at` (`world/bank.gdshaderinc`, `environment.set_bank(at, radius, color, density)`), so each surface with
   `ENV_OUTPUT` has it, and the sky, the city and the particles too. A shader with its own fog code needs `env_bank_at(at, eye)`.
-- **`folk`** (`folk.js`): `all: Dictionary[int, Survivor]`, `prey(id)`, `name_of(id)`, `usable(feet)` (for `people`), `wounded()`. A survivor has the body of
+- **`folk`** (`folk.js`): `all: Dictionary[int, Survivor]`, `prey(id)`, `name_of(id)`, `use_at(feet)` (for `people`), `wounded() -> Array[Survivor]`, `left()` of each one = the s to his death. A survivor has the body of
   `players.body(look)`; numbers from 60000 are survivors, also in the seats of cars. `people.quests.leads(id)` and `needs_bag(id)` tell it what
   the use key does.
 
