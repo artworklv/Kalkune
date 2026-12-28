@@ -67,7 +67,6 @@ async function scene(s) {
   // through the PSO-1 of the SVD, else without the own arms
   await gd(`player.camera.set_cull_mask_value(2, ${!!s.zoom})`);
   if (s.zoom) { await gd('module("weapons").select(2)'); await Bun.sleep(1500); }
-  await gd(`module("weapons").hold_aim(${!!s.zoom})`);
   await gd(`${zombies}.clear()`);
   await gd(`module("environment").set_env({"hour":${s.hour}.0,"rate":0.0,"weather":"${s.weather ?? 'clear'}"}, true, false)`);
   const y = await floor(...s.at);
@@ -77,12 +76,14 @@ async function scene(s) {
   const b = await burrow(s.at, { ...s, yaw: 0 + Math.PI, lead: 2.6 }), files = [];
   for (const t of s.times) {
     while ((await now()) < b.at + t) await Bun.sleep(4);
+    if (s.zoom && !files.length) { await gd('module("weapons").hold_aim(true)'); await Bun.sleep(900); }
     const file = join(o.out, `_${files.length}.png`);
     await page.shot(file);
     files.push(file);
   }
   const state = await gd(`${zombies}.burrows.stats()`);
   await Bun.$`magick montage ${files} -crop 860x620+210+80 +repage -resize 640x -tile ${Math.ceil(files.length / 2)}x -geometry +2+2 -quality 84 ${join(o.out, `${s.name}.webp`)}`;
+  if (s.zoom) await gd('module("weapons").hold_aim(false)');
   console.log(s.name, state);
 }
 /** 48 zombies before the eye, without and with 6 open holes, by turns. */

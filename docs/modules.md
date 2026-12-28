@@ -120,10 +120,16 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - **Bodies** (`horde.gd`): all bodies of one look at one level are one MultiMesh. A body is a row of the texture `state`
   (`skin.gdshaderinc`): the frames of two clips, the swing after a hit, the lost parts, the wounds, the moves of a dead body.
   The clips are a texture of bone matrices (`web/src/zombieRig.js`, `Files.RIG`). There are no skeletons and no animation nodes.
-- **Holes** (`burrows.gd`): `welcome.burrows` and `burrow` give the holes of an assault and of a held sector, one draw call for all. The page puts them on its
-  own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. `net.server_time()` is
-  the clock of `at` and of `up` of a zombie: the clip of a climb shows the moment `server_time() - up` on each page. `tools/burrows.mjs` opens all spots of
-  `data/sectors.json` once in the web build. The broken ground of #119 comes later.
+- **Holes** (`burrows.gd`): `welcome.burrows`, `welcome.scars` and `burrow` give the holes of an assault and of a held sector. The page puts them on its
+  own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. One material
+  (`burrow.gdshader`) draws the cracks, the mound, the plates, the soil and the crows of the signs, near the eye with a fine mesh, else with a coarse one. The hole in the ground is a matter
+  of `destruction` (`prepare_burrow`). `tools/burrows.mjs` opens all spots of `data/sectors.json` once in the web build.
+- **The climb** (`climb.gd`, `climb.json`): a chain of short clips that meet in the same poses. `ZombieClimb.new(kind, id, v, start).at(s)` gives the clip, its
+  second, the phase and how far the root is from the hole, `s` seconds after `up` by `net.server_time()`: all pages and the server count the same.
+  **The rim** is a circle of 0.55 m (boss 1.10 m) round the middle of the hole at the height of the ground: the palms lie on it, and the soil has its edge
+  there. `climb.json` and the clips `climb_<rig>.glb` come from `blender/build_climb.py` of `kalkune-16`: change them together.
+- **The signs** (`assault/signs.gd`): all of them come from the time of the first hand and the breach place. `assault/voices.gd`: which climbs sound.
+  `tools/climbs.mjs` shows climbs in the web build without a server, and measures a frame.
 - **Ways** (`way_finder.gd`): the worker `waysWorker.js` searches. It gets each `CollisionShape3D` of layer 1 round the player by itself,
   also those that come later; a new shape on the same node or a new layer counts as a change, so no module must tell of a hole or a tile. A
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
@@ -180,7 +186,7 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - **Marks**: only `aim_marks` in `game/hud/hud.gd` decides if the dot, the ring of the BTR and the X of a hit show. `seats.aim_state()` gives it the seat.
 - **Sounds**: `audio.gd` has a function for each kind of event: `shot`, `foley`, `impact`, `ricochet`, `flyby`, `blast`,
   `deafen`, `submerge`, `loop` (a sound that moves: `move`, `rate`, `gain`, `stop`), `voice` (a sound of the place), `walker(own)` (the steps of
-  one body). `audio.play` takes a name of `game/audio/mix.json`. `load_siege()` loads the sounds of the zombies.
+  one body). `audio.play` takes a name of `game/audio/mix.json`. `ambience.hush(s)`: the place falls silent. `load_siege()` loads the sounds of the zombies.
 - **What is heard**: the page plays all sounds (`web/src/audio.js`), not the engine: do not add an `AudioStreamPlayer`. `tools/hear.mjs` records
   this game and the old one at the same places and measures the echo, the levels and "indoors or not".
 - **`usable(from: Vector3, to: Vector3) -> Dictionary`** of any module: the thing in front of the eye that the use key uses, `{}` =
@@ -234,7 +240,8 @@ process of Bun, `native.js`). `game/destruction/cutter.gd` asks it with JSON and
 - `set_state(holes, craters)`, `restore(house := -1)`. The events `welcome` and `rebuild` of module `net` call them.
 - `in_hole(at) -> bool`, `sdf(at) -> float` (m to the nearest hole, negative inside), `dug(x, z) -> bool`, `surface(x, z) -> float`, `is_free(x, z) -> bool`, `ground_kind(at, radius) -> int`, `crater_list()` ({at, radius, bowl, kind}).
 - `await faces_near(at, radius)`: the triangles there after the cut (marks on walls). `await cut(faces, holes, slab)`: a body of a house of the territory without its holes.
-- `quake(at, power)`: the camera shakes. `debris.throw(kind, at, speed, size)`, `shapes` ({mesh, material} of each piece).
+- `prepare_burrow(id, at, radius) -> bool`, `open_burrow(id)`, `close_burrow(id)`: a hole of the dead. It is not in the list of the craters, because it can close; the craters beside it stay.
+- `quake(at, power)`: the camera shakes, by the option `shake` of the player. `debris.throw(kind, at, speed, size)`, `shapes` ({mesh, material} of each piece).
 - `warm(materials)`: compiles the shaders of materials before they are needed. `give_rules(material, house)`: a material of `Site.material()` that is made later.
 - Signals `hole_made(house, at, radius)`, `crater_made(at, radius, bowl, kind)`, `restored(house)`; `gates.gate_torn(index)`: a gate of the garages flew off. A lamp, a mark or a curtain in a hole asks `in_hole` or `sdf` after them.
 - The physics has the holes: each ray, body and player meets what is left. The body meta `ground` = the kind of the ground (100 = a curb), `pit` = the soil of a crater.

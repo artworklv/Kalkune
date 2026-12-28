@@ -80,7 +80,7 @@ func _init(world: World, effects: ZombieEffects) -> void:
 	material.shader = preload("res://zombies/burrow.gdshader")
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var shapes := _plates()
-	for row: Array in [[_near, soil(shapes, [0.0, 0.3, 0.6, 0.8, 0.9, 0.97, 1.0, 1.08, 1.22, 1.38, 1.55, 1.8, 2.1, 2.4], 34, true)], [_far, soil(shapes, [0.0, 0.7, 0.95, 1.0, 1.4, 1.8, 2.4], 14, false)]]:
+	for row: Array in [[_near, soil(shapes, [0.0, 0.36, 0.7, 0.88, 0.97, 1.02, 1.18, 1.4, 1.7, 2.05, 2.4], 28, true)], [_far, soil(shapes, [0.0, 0.7, 0.95, 1.0, 1.4, 1.8, 2.4], 14, false)]]:
 		var m: MultiMesh = row[0]
 		m.transform_format = MultiMesh.TRANSFORM_3D
 		m.use_custom_data = true
@@ -103,8 +103,8 @@ static func _plates() -> Array[Dictionary]:
 	var middles: Array[Vector2] = []
 	for i in PLATES:
 		var inner := i < 5
-		var a := TAU * (i / 5.0 if inner else (i - 5 + 0.3) / 9.0) + rng.randf_range(-0.18, 0.18)
-		middles.append(Vector2.from_angle(a) * ((0.52 if inner else 1.28) + rng.randf_range(-0.1, 0.1)))
+		var a := TAU * (i / 5.0 if inner else (i - 5 + 0.3) / 9.0) + rng.randf_range(-0.3, 0.3)
+		middles.append(Vector2.from_angle(a) * ((0.52 if inner else 1.28) + rng.randf_range(-0.2, 0.2)))
 	var out: Array[Dictionary] = []
 	for i in PLATES:
 		var ring := PackedVector2Array()
@@ -126,6 +126,14 @@ static func _plates() -> Array[Dictionary]:
 				if dp * dq < 0.0:
 					cut.append(p.lerp(q, dp / (dp - dq)))
 			ring = cut
+		# torn edges: each long side has a corner more
+		var torn := PackedVector2Array()
+		for k in ring.size():
+			var q := ring[(k + 1) % ring.size()]
+			torn.append(ring[k])
+			if ring[k].distance_to(q) > 0.3:
+				torn.append(ring[k].lerp(q, rng.randf_range(0.35, 0.65)).move_toward(middles[i], rng.randf_range(0.02, 0.1)))
+		ring = torn
 		out.append({"middle": middles[i], "ring": ring})
 	return out
 
@@ -330,7 +338,7 @@ func _dig(b: Burrow, left: float) -> void:
 		return
 	if not b.cut:
 		b.cut = destruction.prepare_burrow(b.id, b.place.origin, b.radius)
-	if b.cut and b.st == "open" and not b.opened:
+	if b.cut and b.st == "open" and b.since >= b.crust and not b.opened:      # the crust covers it until then
 		b.opened = true
 		destruction.open_burrow(b.id)
 

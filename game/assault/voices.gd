@@ -19,6 +19,7 @@ var _pushes: Dictionary[int, int] = {}
 var _done: Dictionary[int, int] = {}         ## zombie -> the marks that it passed, bits
 var _crumbs := 0.0
 var _crumb_in := 0.0
+var _crowd := 1.0                            ## the part of its volume that the next break has
 
 
 func _init(effects: ZombieEffects) -> void:
@@ -73,7 +74,9 @@ func ground(all: Dictionary[int, ZombieBurrows.Burrow], delta: float) -> void:
 
 ## The crust goes: all of them are heard.
 func crust(at: Vector3, kind: int, boss: bool) -> void:
-	_effects.sound("dig_break_%s" % BREAKS[kind], at)
+	# many at one time are not many times as loud
+	_effects.sound("dig_break_%s" % BREAKS[kind], at, _crowd)
+	_crowd *= 0.6
 	_effects.quake(at, 0.55 if boss else 0.3)
 	if boss:
 		_effects.sound("dig_boss", at)
@@ -90,6 +93,7 @@ func crust(at: Vector3, kind: int, boss: bool) -> void:
 
 ## Crumbs before the eye, as they hit the picture; the option "dirt on the picture" switches it off.
 func _dirt(delta: float) -> void:
+	_crowd = move_toward(_crowd, 1.0, delta)
 	if _crumbs <= 0.0:
 		return
 	_crumbs -= delta

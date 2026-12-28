@@ -46,8 +46,8 @@
    "size": 162772
   },
   "climb_brute.glb": {
-   "sha256": "504348e2232bd1a990c2b051fb5c5b925b193bd8faf1c152fbb81486e50fb362",
-   "size": 67548
+   "sha256": "cd019d08845700ad48af629dde6d2850ab2003623c8273ef2e5b74123ccf5f91",
+   "size": 67540
   },
   "climb_fat.glb": {
    "sha256": "d254ebd48720a19fcceafd0b6d48efe2a310a252a7915f3c9ded8e1ddadf7b55",
@@ -58,8 +58,8 @@
    "size": 180800
   },
   "climb_glutton.glb": {
-   "sha256": "063ce7dc007cd833b68f61a88e7b12347f976f495b9aec3246b1ac58fdfe46cb",
-   "size": 67804
+   "sha256": "9f5e1ca6f33fee6cddc28de0fd418976a4bbac1729241a47f01588b2e256fe4d",
+   "size": 67832
   },
   "climb_siren.glb": {
    "sha256": "e5b2bc0aa3ec40cb9d0374d5d725e026972c91fc059142e9329366cf2ef7e57b",
@@ -70,8 +70,8 @@
    "size": 45288
   },
   "data.tar.gz": {
-   "sha256": "a247b002121ec976e9db7f36af4c1f4aee6bd02432b8006465edb83f4e249df7",
-   "size": 34254326
+   "sha256": "e5633aceff9b96a84fde10a37b5576f4327403d7294298ffea4d7b476c43ee06",
+   "size": 34262806
   },
   "detail_parts.glb": {
    "sha256": "911692d88c8c3391477c8f3cb44dc5e8dca1f7b0cba204c9f049366f13cd0728",

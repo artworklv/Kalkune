@@ -53,8 +53,9 @@ float height(vec2 p, vec4 s, float deep) {
 	float heap = mix(mix(g.x * dome, 0.10 * dome * (1.0 + 1.5 * n), crust), rim, crust * s.x);
 	heap *= 1.0 - sank;
 	float edge = m * (1.0 + 0.05 * (noise(p / max(u, 0.01) * 3.0 + seed * 9.0) - 0.5) * smoothstep(0.0, 0.3, 1.0 - m));
-	float wall = u < edge ? -deep * (1.0 - pow(u / max(edge, 0.01), 5.0)) : 0.0;
-	return mix(heap, 0.0, step(u, edge)) + wall - (0.06 + 0.1 * sank) * smoothstep(1.9, 2.4, u);
+	// before the crust goes the ground under it is whole: the hole of the hand is only as deep as the mound
+	float down = mix(0.0, -deep, smoothstep(CRUST, CRUST + 0.12, s.y)), wall = u < edge ? down * (1.0 - pow(u / max(edge, 0.01), 5.0)) : 0.0;
+	return mix(heap, 0.0, step(u, edge)) + wall - (0.06 + 0.1 * sank) * smoothstep(2.1, 2.4, u);
 }
 
 mat3 turn(vec3 axis, float angle) {
@@ -76,7 +77,7 @@ void vertex() {
 	} else if (UV2.x < 0.5) {
 		float h = height(p, state, deep), dx = height(p + vec2(0.06, 0.0), state, deep) - h, dz = height(p + vec2(0.0, 0.06), state, deep) - h;
 		VERTEX.y = LIFT + h;
-		NORMAL = normalize(vec3(-dx / 0.06 / rim, 1.0, -dz / 0.06 / rim));
+		NORMAL = vec3(-dx / 0.06 / rim, 1.0, -dz / 0.06 / rim);
 	} else {
 		// a plate: it lies on the mound, then it tips over its outer edge and slides away; those in the middle fall into the hole
 		vec2 middle = UV, away = normalize(middle + 0.001);
@@ -94,18 +95,24 @@ void vertex() {
 		float top = height(middle, before, deep), rest = height(to, state, deep), fly = falls ? 0.0 : 0.22 * sin(PI * clamp(a * 2.2, 0.0, 1.0)) * rnd;
 		float h = falls ? mix(top, -deep - 0.3, smoothstep(0.05, 0.5, a)) : mix(top, rest + abs(sin(tip)) * 0.1, go) + fly;
 		if (fract(state.w) < 0.25 && state.x < 0.0) size = 0.0;
-		VERTEX = (vec3(to.x * rim, LIFT + 0.012 + h - floor(state.z) / 100.0 * 0.4, to.y * rim) + m * local * size) / vec3(rim, 1.0, rim);
+		vec3 stiff = vec3(to.x * rim, h - floor(state.z) / 100.0 * 0.4, to.y * rim) + m * local * size;
+		// as long as it is whole the crust bends with the mound
+		vec3 bent = vec3(p.x * rim, height(p, before, deep) + VERTEX.y * g.y * size, p.y * rim);
+		VERTEX = (mix(bent, stiff, smoothstep(0.0, 0.12, go)) + vec3(0.0, LIFT + 0.012, 0.0)) / vec3(rim, 1.0, rim);
 		NORMAL = m * NORMAL;
 	}
 	place = VERTEX;
-	NORMAL = normalize(NORMAL);
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	game_normal = normalize(mat3(MODEL_MATRIX) * (NORMAL / vec3(rim * rim, 1.0, rim * rim)));
-	NORMAL = normalize(NORMAL / vec3(rim * rim, 1.0, rim * rim));
+	NORMAL = normalize(NORMAL) / vec3(rim, 1.0, rim);      // the matrix makes it wide again
+	game_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 
 vec3 cover(int kind, vec2 p, float grit, float clod) {
-	if (kind == 0) return mix(vec3(0.105, 0.100, 0.034), vec3(0.185, 0.160, 0.066), clod) * (0.5 + 0.9 * grit);
+	if (kind == 0) {
+		// torn turf: tufts of dead grass with earth between them
+		float tuft = noise(p * 31.0) * 0.6 + noise(p * 67.0) * 0.4;
+		return mix(vec3(0.050, 0.034, 0.021), mix(vec3(0.085, 0.083, 0.030), vec3(0.150, 0.130, 0.055), clod), smoothstep(0.38, 0.62, tuft + 0.25 * (clod - 0.4))) * (0.55 + 0.9 * grit);
+	}
 	if (kind == 1) return vec3(0.055, 0.055, 0.058) * (0.7 + 0.6 * grit);
 	if (kind == 2) { vec2 q = abs(fract(p * 9.0) - 0.5); return max(q.x, q.y) > 0.43 ? vec3(0.05, 0.04, 0.03) : mix(vec3(0.12), vec3(0.2, 0.185, 0.17), hash(floor(p * 9.0))); }
 	return vec3(0.2, 0.19, 0.175) * (0.75 + 0.5 * grit);
@@ -129,14 +136,16 @@ void fragment() {
 			if (crack > 0.0 && !through) discard;
 			if (crack <= 0.0) color = soil * 0.18;
 		} else {
-			if (u > 1.9 + 0.45 * clod + 0.1 * grit) discard;
+			// under a whole crust the soil shows only between the plates
+			float edge = mix(1.62 + 0.25 * clod, 2.05 + 0.3 * clod, ground(kind).w > 0.0 ? smoothstep(CRUST - 0.1, CRUST + 0.15, state.y) : 1.0);
+			if (u > edge + 0.12 * grit) discard;
 			float m = mouth(state), deep = max(0.0, -place.y);
 			if (u < m * 0.995) {
 				// the cut: dark earth, loam below, roots
 				vec3 wall = mix(soil, vec3(0.13, 0.07, 0.03), smoothstep(0.12, 0.3, deep) * step(float(kind), 4.5)) * (0.55 + 0.7 * grit);
 				float a = atan(p.y, p.x), root = abs(noise(vec2(a * 6.0, deep * 7.0) + seed * 20.0) - 0.5);
 				if (kind == 0 && deep > 0.04 && deep < 0.4 && root < 0.022) wall = vec3(0.16, 0.12, 0.075);
-				color = wall * exp(-4.6 * deep);
+				color = state.y < CRUST ? soil * 0.12 : wall * exp(-4.6 * deep);
 			} else color *= mix(0.7, 1.0, smoothstep(m, m + 0.15, u));
 		}
 	} else {
