@@ -200,8 +200,10 @@ func test_a_hand_reaches_through_the_wire_of_a_fence() -> bool:
 		var f := (node.shape as ConcavePolygonShape3D).get_faces()
 		var middle := (f[0] + f[1] + f[2]) / 3.0
 		var n := (f[1] - f[0]).cross(f[2] - f[0]).normalized() * 0.4
-		t.check(_world.ray(middle + n, middle - n).get("collider") == node.get_parent(), "the wire stops a body")
-		t.check(_world.touch(middle + n, middle - n).get("collider") != node.get_parent(), "and no hand")
+		# another suite can have its own site at the same place: the wire is known by its meta
+		var wire := func(hit: Dictionary) -> bool: return not hit.is_empty() and hit.collider.get_meta("see_through", false)
+		t.check(wire.call(_world.ray(middle + n, middle - n)), "the wire stops a body")
+		t.check(not wire.call(_world.touch(middle + n, middle - n)), "and no hand")
 		wires += 1
 	t.check(wires > 0, "the fence of the water tower")
 	return true
