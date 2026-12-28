@@ -371,6 +371,20 @@ func test_the_stop_at_steps_is_no_trap() -> bool:
 	return true
 
 
+## The hole of a burrow (0.59 m deep, 1 m to its edge) under the wheels of one side: a car crosses it and drives on.
+func test_a_car_crosses_a_burrow() -> bool:
+	for kmh: float in [12.0, 40.0]:
+		_empty()
+		var holes: Array[Vector4] = [Vector4(-0.62, -12.0, 1.0, 0.59)]
+		_ground.lay_holes(holes, -140.0)
+		var c := await _car(Ground.car_kind())
+		c.linear_velocity = Vector3(0, 0, -kmh / 3.6)
+		c.throttle = 0.7
+		await _ground.run(12.0, func(_s: float) -> bool: return c.position.z > -26.0)
+		t.check(c.position.z < -25.0 and c.global_basis.y.y > 0.9, "at %.0f km/h it is at %.1f m, up %.2f" % [kmh, c.position.z, c.global_basis.y.y])
+	return true
+
+
 func test_the_btr_drives_as_in_the_old_game() -> bool:
 	_road()
 	var c := await _car(Ground.btr_kind())

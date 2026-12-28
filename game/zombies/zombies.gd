@@ -12,6 +12,7 @@ const MOST_SENT := 50
 const FRESH := 0.6                ## s: a hit or a blast this long before a death pushes the body
 const NAMED := 200.0              ## m²: nearer than this the name of a zombie shows
 const HERE := 250.0               ## m from the middle of a siege, as the server counts who takes part
+const EYES := 14.0                ## at night the eyes of one that climbs shine so much more: they show at 15 m without a lamp
 const SOIL := Vector2(0.9, 0.35)  ## on a body that climbs, and for the rest of its life
 const IDLE := {"st": "idle", "wave": 0, "waves": 10, "left": 0, "total": 0, "lives": 0, "next": 0, "boss": []}
 
@@ -312,7 +313,8 @@ func _climb(z: Zombie, delta: float) -> void:
 ## Soil lies on it and runs off, most of it when it shakes.
 func _soil_falls(z: Zombie, delta: float) -> void:
 	var c := z.climb
-	z.body.shine = 0.5
+	var environment := _world.module(&"environment")
+	z.body.shine = EYES * environment.night if environment and environment.get("night") != null and c.phase > ZombieClimb.Phase.HAND else 0.0
 	z.body.soil = lerpf(SOIL.x, SOIL.y, c.time / c.steps[-1].length) if c.clip == "Shake" else SOIL.x if c.phase < ZombieClimb.Phase.STANDS else SOIL.y
 	z.soil_in -= delta
 	if z.soil_in > 0.0 or z.draw.distance_to(_effects.ears()) > ZombieBurrows.FINE:
