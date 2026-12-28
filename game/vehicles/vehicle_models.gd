@@ -307,8 +307,6 @@ func _shader(flags: Array[String], both := false) -> Shader:
 
 func _material(glb: Glb, index: int, flags: Array[String]) -> ShaderMaterial:
 	var from := glb.material(index)
-	if from.normal_enabled:
-		flags.append("HAS_NORMAL")
 	var m := ShaderMaterial.new()
 	m.resource_name = from.resource_name
 	m.shader = _shader(flags, from.cull_mode == BaseMaterial3D.CULL_DISABLED)
@@ -320,28 +318,27 @@ func _material(glb: Glb, index: int, flags: Array[String]) -> ShaderMaterial:
 	m.set_shader_parameter("orm_map", from.roughness_texture)
 	if from.normal_enabled:
 		m.set_shader_parameter("normal_map", from.normal_texture)
+		m.set_shader_parameter("has_normal", true)
 	return m
 
 
 ## The materials of car `number`: its dents, lamps and panes are its own. body, wheel (without dents), glass, lamp_front, lamp_rear.
 func car_materials(number: int) -> Dictionary[String, ShaderMaterial]:
 	var out: Dictionary[String, ShaderMaterial] = {}
-	var painted: Array[String] = ["DENTS_ON"]
-	if number >= YARD_CARS:
-		painted.append("PAINT")
-	out.body = _material(_car, 0, painted)
+	out.body = _material(_car, 0, [])
 	if number >= YARD_CARS:
 		var c := Color(PAINTS[(number - YARD_CARS) % PAINTS.size()]).srgb_to_linear()
+		out.body.set_shader_parameter("painted", true)
 		out.body.set_shader_parameter("coat", Vector3(c.r, c.g, c.b))
 	out.wheel = _material(_car, 0, [])
-	out.glass = _material(_car, 2, ["DENTS_ON", "GLASS"])
+	out.glass = _material(_car, 2, ["GLASS"])
 	out.glass.set_shader_parameter("alpha", 0.35)
 	var hinges := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 	for title in DOORS:
 		hinges.append(car_parts[title].hinge)
 	out.glass.set_shader_parameter("hinges", hinges)
-	out.lamp_front = _material(_car, 3, ["DENTS_ON"])
-	out.lamp_rear = _material(_car, 4, ["DENTS_ON"])
+	out.lamp_front = _material(_car, 3, [])
+	out.lamp_rear = _material(_car, 4, [])
 	return out
 
 
@@ -352,10 +349,11 @@ func btr_material(index: int, burnt := false, own := false) -> ShaderMaterial:
 		return _shared[key]
 	var title: String = _btr.doc.materials[index].name
 	var glass := title.contains("glass")
-	var flags: Array[String] = ["VERTEX_COLOR"]
+	var flags: Array[String] = []
 	if glass:
 		flags.append("GLASS")
 	var m := _material(_btr, index, flags)
+	m.set_shader_parameter("vertex_color", true)
 	if glass:
 		m.set_shader_parameter("alpha", _btr.material(index).albedo_color.a)
 	if burnt:

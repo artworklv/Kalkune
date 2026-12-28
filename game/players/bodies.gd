@@ -189,7 +189,7 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 	var d: Dictionary = state.json.materials[index]
 	var pbr: Dictionary = d.pbrMetallicRoughness
 	var head := ""
-	for flag: Array in [["HAIR", hair], ["ARMS", arms], ["HAS_NORMAL", from.normal_texture != null], ["HAS_ORM", pbr.has("metallicRoughnessTexture")]]:
+	for flag: Array in [["HAIR", hair], ["ARMS", arms]]:
 		if flag[1]:
 			head += "#define %s\n" % flag[0]
 	# the arms and the gun in them need the same way to draw over the world
@@ -210,6 +210,7 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 	out.set_shader_parameter("rough", pbr.get("roughnessFactor", 1.0))
 	out.set_shader_parameter("metal", pbr.get("metallicFactor", 1.0))
 	if from.normal_texture:
+		out.set_shader_parameter("has_normal", true)
 		out.set_shader_parameter("normal_map", _shared(from.normal_texture, state, pack))
 		out.set_shader_parameter("normal_scale", from.normal_scale)
 	if pbr.has("metallicRoughnessTexture"):

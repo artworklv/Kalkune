@@ -7,12 +7,13 @@
 #include "res://world/weather.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D orm_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tint = vec3(1.0);            // linear
 uniform float rough = 1.0;
 uniform float metal = 0.0;
 uniform float normal_scale = 1.0;
+uniform bool has_normal = false;
 // the wounds of this body (wounds.gd), in the UV space of the mesh; sRGB with a premultiplied alpha
 uniform sampler2D wounds : hint_default_transparent, filter_linear, repeat_enable;
 
@@ -39,11 +40,9 @@ void fragment() {
 	if (!FRONT_FACING) texel.rgb = textureLod(albedo_map, UV, 6.0).rgb;
 #endif
 	float roughness = rough, metallic = metal;
-#ifdef HAS_ORM
 	vec4 orm = NEAR_TEXELS(orm_map, UV);
 	roughness *= orm.g;
 	metallic *= orm.b;
-#endif
 #ifndef HAIR
 	vec4 wound = texture(wounds, UV);
 	texel.rgb = mix(texel.rgb, wound.rgb / max(wound.a, 0.004), wound.a);
@@ -53,9 +52,8 @@ void fragment() {
 #ifndef ARMS
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
 #endif
-#ifdef HAS_NORMAL
-	NORMAL = env_relief(NORMAL, VERTEX, UV, NEAR_TEXELS(normal_map, UV).rg, normal_scale);
-#endif
+	vec2 relief = NEAR_TEXELS(normal_map, UV).rg;
+	if (has_normal) NORMAL = env_relief(NORMAL, VERTEX, UV, relief, normal_scale);
 	float sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
 	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * NORMAL, to_game * VIEW, color, roughness, metallic, sky);
