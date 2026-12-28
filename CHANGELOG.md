@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- Bosses come in the counter attack of a sector that you take back. The level of the sector and the size of your group decide how many: up to two against one player, up to three against others. Each one climbs out of its own hole. Its bar is grey while nothing can hurt it. Each dead boss adds 100 to the reward. [Details](changelog/2026-12-29-boss-hold.md)
+
 ## 2026-12-28
 
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)

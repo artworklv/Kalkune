@@ -70,7 +70,7 @@ func step(z: Zombie, delta: float, speed: float) -> void:
 func _weeping(z: Zombie, d: float) -> void:
 	var w: Object = _weep.get(z.id)
 	if w == null and not z.rage and d < 90.0:
-		w = _effects.voice("boss_siren_weep_loop", z.draw, {"loop": true, "fade": 1.5})
+		w = _effects.voice("boss_siren_weep_loop", z.draw, {"loop": true, "fade": 0.6 if z.ready else 1.5})
 		if w:
 			_weep[z.id] = w
 	if w and z.rage:
