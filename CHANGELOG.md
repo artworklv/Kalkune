@@ -2,6 +2,11 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- A vehicle runs over zombies: they fall, fold, fly or go under the wheels by its speed. The car loses speed and health at each body, shakes over it, and a crowd stops it. The BTR rolls on. [Details](changelog/2026-12-29-crush.md)
+- The BTR goes through each fence of the streets, also brick and concrete, and does not jump any more: before, a picket fence threw it up to 2 m into the air. The car knocks down light fences and stops at heavy ones. [Details](changelog/2026-12-29-fences.md)
+
 ## 2026-12-28
 
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)
