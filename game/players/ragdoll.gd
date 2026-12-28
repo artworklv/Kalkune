@@ -19,7 +19,7 @@ const FOLLOWS := [
 	["calf_l", "calf_l"], ["calf_r", "calf_r"], ["foot_l", "calf_l"], ["foot_r", "calf_r"], ["ball_l", "calf_l"], ["ball_r", "calf_r"],
 ]
 const LAYER := 32
-const MASK := 1 | 2 | 16          ## the world, the door leaves, the vehicles
+const MASK := 1 | 2 | Chassis.LAYER_SHELL          ## the world, the door leaves, the vehicles: their shells do not feel it
 const TONE := 1.0                 ## s
 const BLAST := 5.0                ## m
 const BEND := 2.6                 ## rad: the most of a knee or an elbow

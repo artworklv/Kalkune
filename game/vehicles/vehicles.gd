@@ -455,7 +455,7 @@ func _meet_things(v: Vehicle, dt: float) -> void:
 	var things: Object = territory.get("things") if territory else null
 	if things and things.has_method("drive"):
 		var k := v.kind
-		var out: Vector3 = things.drive(v.body.global_transform, v.body.linear_velocity, k.mass, THINGS[k.id], dt)
+		var out: Vector3 = things.drive(v.body.global_transform, v.body.linear_velocity, k, THINGS[k.id], dt, v.body.pushes(), v.body.angular_velocity.y)
 		if out != v.body.linear_velocity:
 			v.body.linear_velocity = out      # a loss of more than `hit_dv` is a crash, as at a tree
 
