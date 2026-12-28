@@ -564,6 +564,7 @@ func _draw_top() -> void:
 	for b in icons:
 		if b != hover:
 			blip(on, b.kind, to_px(b.x, b.z), 0.82 * r if b.kind == "car" else r)
+	front.draw_names(on, self)
 	if way:
 		var at := to_px(way.x, way.z)
 		var step := (at - own).normalized() * 11.0
@@ -618,7 +619,7 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 				text(on, name, at + Vector2(0, by), px, Color(Glyphs.CREAM, 0.95 * far * dim), true, space, 0, 4.5, Color(12 / 255.0, 18 / 255.0, 13 / 255.0, 0.6))
 				drawn.append(p.name)
 				break
-	front.draw_names(on, self, free, drawn)
+	front.place_names(free, drawn)
 	for w: Dictionary in _data.waters:
 		var at := to_px(w.x, w.z)
 		if w.room * s > 20.0 and free.call(at, _width(w.name, 17, false, 2.2), 21.0):

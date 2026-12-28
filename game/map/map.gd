@@ -41,6 +41,7 @@ var _legend_rows := GridContainer.new()
 var _heat_bar := PanelContainer.new()
 var _keys := HBoxContainer.new()
 var _scale_text: Label
+var _silent := PanelContainer.new()   ## no news from the front
 var _bar := Control.new()
 var _head := HBoxContainer.new()
 var _wait := 0.0
@@ -203,6 +204,9 @@ func _build_panels() -> void:
 	var plain := Stage.flat(Color(16 / 255.0, 28 / 255.0, 20 / 255.0, 0.78))
 	plain.set_content_margin_all(12)
 	_heat_bar.add_theme_stylebox_override("panel", plain)
+	_silent.add_theme_stylebox_override("panel", plain)
+	_silent.add_child(Glyphs.label("war.noNews", 25))
+	_panels.add_child(_silent)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	_heat_bar.add_child(row)
@@ -342,6 +346,7 @@ func setup(at: World) -> void:
 			_fill_panels())
 		menu.language_changed.connect(func() -> void:
 			_seen = ""
+			_bar.remove_meta("wide")      # the unit has another word
 			_fill_panels())
 	get_viewport().size_changed.connect(_fit)
 	_fill_panels()
@@ -366,6 +371,7 @@ func _fit() -> void:
 	var k := Stage.page_px(world_map)
 	world_map.scale = Vector2(k, k)
 	world_map.size = view / k
+	world_map.front.card.zoom = z / k
 	_mini_view.size = Vector2(228, 228) * z
 	_mini_view.position = Vector2(view.x - (40 + 222) * z, 30 * z)
 	_marker.scale = Vector2(z, z)
@@ -373,7 +379,7 @@ func _fit() -> void:
 	(_panels.get_node("Shade") as Control).size = view
 	# a narrow window: the address goes on in more lines and does not lie over the tabs
 	_place[1].custom_minimum_size.x = clampf((view.x / z - _tabs.get_combined_minimum_size().x) / 2.0 - 74.0, 230.0, 560.0)
-	for row: Array in [[_head, Vector2(0, 0), Vector2(44, 34)], [_tabs, Vector2(0.5, 0), Vector2(0, 34)], [_legend, Vector2(0, 1), Vector2(44, -96)], [_bar, Vector2(1, 1), Vector2(-44, -96)],
+	for row: Array in [[_head, Vector2(0, 0), Vector2(44, 34)], [_tabs, Vector2(0.5, 0), Vector2(0, 34)], [_silent, Vector2(0.5, 0), Vector2(0, 104)], [_legend, Vector2(0, 1), Vector2(44, -96)], [_bar, Vector2(1, 1), Vector2(-44, -96)],
 			[_heat_bar, Vector2(0.5, 1), Vector2(0, -96)], [_keys, Vector2(0.5, 1), Vector2(0, -26)]]:
 		var n: Control = row[0]
 		n.scale = Vector2(z, z)
@@ -462,6 +468,7 @@ func _update() -> void:
 	if not open:
 		return
 	_write_head(p)
+	_silent.visible = world_map.front.silent()
 	if _indoors:
 		_draw_sheet(p, me)
 

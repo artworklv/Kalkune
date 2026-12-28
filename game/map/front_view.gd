@@ -119,6 +119,7 @@ var _shown := false
 var _spots: Dictionary[String, Vector2] = {}      ## px of a sign from its strongpoint, for the scale _spots_scale
 var _spots_scale := 0.0
 var _at: Dictionary[String, Vector2] = {}         ## px of each sign in this picture
+var _titles: Array[Array] = []                    ## [name, its place] in this picture
 
 static var _hatch: ImageTexture
 
@@ -416,7 +417,8 @@ func names(name: String) -> bool:
 
 
 ## `drawn` = the settlements in the picture: a sector with the same name keeps only its sign.
-func draw_names(on: CanvasItem, map: WorldMap, free: Callable, drawn: Array[String]) -> void:
+func place_names(free: Callable, drawn: Array[String]) -> void:
+	_titles.clear()
 	if not _shown or _scale < NAMES:
 		return
 	var taken := drawn.map(func(name: String) -> String: return name.to_lower().replace("š", "sh"))
@@ -429,8 +431,15 @@ func draw_names(on: CanvasItem, map: WorldMap, free: Callable, drawn: Array[Stri
 		var aside := r + 6.0 + w / 2.0
 		for by: Vector2 in [Vector2(0, r + (33.0 if s.st == "threatened" else 14.0)), Vector2(0, -r - 14.0), Vector2(aside + 9.0, 0), Vector2(-aside, 0)]:
 			if free.call(_at[id] + by, w, 22.0):
-				map.text(on, s.name, _at[id] + by, 18, Color("f6f3e6"), true, 0, 0, 5, Color(FrontSigns.DARK, 0.9))
+				_titles.append([s.name, _at[id] + by])
 				break
+
+
+## After the icons of the map: a car at the house hides no letters.
+func draw_names(on: CanvasItem, map: WorldMap) -> void:
+	if _shown:
+		for t in _titles:
+			map.text(on, t[0], t[1], 18, Color("f6f3e6"), true, 0, 0, 5, Color(FrontSigns.DARK, 0.9))
 
 
 func draw_signs(on: CanvasItem, map: WorldMap) -> void:
@@ -443,8 +452,11 @@ func draw_signs(on: CanvasItem, map: WorldMap) -> void:
 		var note := _count(_sectors, _sectors.rows[id])
 		if note:
 			map.text(on, note, _at[id] + (Vector2(0, r + 12.0) if note.length() > 1 else Vector2(r + 7.0, 1.0)), 17, Color("fff7d8"), true, 0, 0, 5, Color(FrontSigns.DARK, 0.95))
-	if _sectors.lost_at >= 0:
-		map.text(on, I18n.text("war.noNews"), Vector2(size.x / 2.0, 92.0), 20, Color("c9c9c4"), true, 0, 0, 5)
+
+
+## The map shows the last news of a link that broke.
+func silent() -> bool:
+	return _shown and _sectors.lost_at >= 0
 
 
 ## The cursor of the map, INF = none: the sign under it and the card.

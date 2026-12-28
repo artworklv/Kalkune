@@ -4,10 +4,11 @@ extends PanelContainer
 
 const WIDE := 330.0
 const STEPS := 5
-const TOP := Vector2(10, 78)        ## px: below the tabs of the map
+const TOP := Vector2(10, 92)        ## px of a panel: below the tabs of the map
 const NOTE := Color("f2cf7a")
 
 var sectors: Sectors
+var zoom := 1.0                     ## px of the page for one px of a panel; in a small window the letters stay readable
 var lines: Array[String] = []       ## its texts, for the tests
 
 var _seen := ""
@@ -17,6 +18,7 @@ var _box := VBoxContainer.new()
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	visible = false
+	z_index = 1      # over the shade of the panels
 	var back := Stage.flat(Color(12 / 255.0, 22 / 255.0, 15 / 255.0, 0.94), Glyphs.BRASS)
 	back.border_width_left = 3
 	for side: Array in [[SIDE_LEFT, 14], [SIDE_RIGHT, 14], [SIDE_TOP, 9], [SIDE_BOTTOM, 10]]:
@@ -72,14 +74,15 @@ func show_sector(s: Sectors.Sector, own: Vector2, cursor: Vector2, area: Vector2
 		_seen = key
 		_fill(s, rows)
 		reset_size()
-	var side := get_combined_minimum_size()
+	size = get_combined_minimum_size()      # a text that breaks knows its height only after its width
+	scale = Vector2.ONE * maxf(1.0, zoom)
+	var side := size * scale
 	var at := cursor + Vector2(26, 22)
 	if at.x + side.x > area.x - 10.0:
 		at.x = cursor.x - 26.0 - side.x
 	if at.y + side.y > area.y - 60.0:
 		at.y = cursor.y - 22.0 - side.y
-	size = side      # a text that breaks knows its height only after its width
-	position = at.clamp(TOP, (area - side - Vector2(10, 60)).max(TOP))
+	position = at.clamp(TOP * zoom, (area - side - Vector2(10, 60)).max(TOP * zoom))
 
 
 func _fill(s: Sectors.Sector, rows: Array[Array]) -> void:

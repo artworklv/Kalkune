@@ -58,11 +58,13 @@ func _init() -> void:
 	_digits = _label(800)
 	_ways.custom_minimum_size = Vector2(74, 74)
 	_ways.mouse_filter = MOUSE_FILTER_IGNORE
-	_ways.draw.connect(func() -> void:
+	_ways.draw.connect(func() -> void:      # long heads round a dot: two of them at a right angle stay two arrows
+		_ways.draw_circle(_ways.size / 2.0, 6.0, Color(0, 0, 0, 0.6), true, -1.0, true)
+		_ways.draw_circle(_ways.size / 2.0, 4.0, Glyphs.CREAM, true, -1.0, true)
 		for a in _angles:
 			_ways.draw_set_transform(_ways.size / 2.0, a)
-			_ways.draw_colored_polygon([Vector2(0, -37), Vector2(16, -10), Vector2(-16, -10)], Color(0, 0, 0, 0.6))
-			_ways.draw_colored_polygon([Vector2(0, -33), Vector2(12, -12), Vector2(-12, -12)], FrontSigns.color("threatened")))
+			_ways.draw_colored_polygon([Vector2(0, -40), Vector2(12, -10), Vector2(0, -15), Vector2(-12, -10)], Color(0, 0, 0, 0.6))
+			_ways.draw_colored_polygon([Vector2(0, -35), Vector2(9, -13), Vector2(0, -17), Vector2(-9, -13)], FrontSigns.color("threatened")))
 	add_child(_ways)
 	_bar = Control.new()
 	_bar.custom_minimum_size = Vector2(420, 8)
