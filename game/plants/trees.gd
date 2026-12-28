@@ -172,10 +172,11 @@ func setup(world: World, pack: Pack) -> void:
 		chunks[c].append(t)
 	for list: Array in chunks.values():
 		_chunk(list)
-	var ground := world.module(&"destruction")
-	if ground:
-		ground.crater_made.connect(func(_at: Vector3, _r: float, _b: float, _k: int) -> void: _dug = true)
-		ground.restored.connect(func(_h: int) -> void: _dug = true)
+
+
+## A crater is there, or the ground is whole again.
+func ground_changed() -> void:
+	_dug = true
 
 
 ## The bark and the cards of a kind as 2 surfaces of one mesh.

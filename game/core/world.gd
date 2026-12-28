@@ -26,3 +26,12 @@ func ray(from: Vector3, to: Vector3, mask := Site.LAYER_WORLD | Site.LAYER_DOORS
 	hit.door = hit.collider.get_meta("door", -1)
 	hit.surface = hit.collider.get_meta("surface", "wood" if hit.door >= 0 else "plaster")
 	return hit
+
+
+## What a hand meets on the way: it reaches through the wire of a fence.
+func touch(from: Vector3, to: Vector3) -> Dictionary:
+	var hit := ray(from, to)
+	while hit and hit.collider.get_meta("see_through", false):
+		var at: Vector3 = hit.position + from.direction_to(to) * 0.01
+		hit = ray(at, to) if at.distance_to(from) < to.distance_to(from) else {}
+	return hit
