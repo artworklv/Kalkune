@@ -24,6 +24,12 @@ The page that pushed a thing moves it and tells its place 10 times a second. The
 - A test drives the car and the BTR at 30 km/h into seven kinds. No vehicle rises more than 0.05 m. The heavier the thing, the shorter its way.
 - The time of a physics step of the vehicles, median on a desktop computer. Car on an empty road: 0.169 ms before, 0.175 ms after. With 60 things that rest beside the car: 0.171 and 0.210 ms.
 
+- Web build on the real tiles, the BTR at 30 km/h with the real gas key, two pages: a barrel, hay rolls, a cart and a tractor wreck moved. The lift was at most 0.01 m. When all things lay still, both pages had the same places. While one hay roll still moved, they differed by 0.03 m. A third page that came later had the same places.
+
+![The BTR throws hay rolls aside](img/2026-12-29-loose-things/hay.webp)
+![The same on the page of another player](img/2026-12-29-loose-things/hay-other-page.webp)
+![After the push of a tractor wreck](img/2026-12-29-loose-things/tractor.webp)
+
 ## Known limits
 
 - A thing that moves goes through a player and does not hurt him.
