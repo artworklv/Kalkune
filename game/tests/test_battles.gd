@@ -9,6 +9,7 @@ class Net extends Node:
 	signal event(ev: Dictionary)
 	signal closed(reason: String)
 	var time := INF
+	var ping := 0.0
 
 class Audio extends Node:
 	var heard: Array[Array] = []         ## [title, its time, volume, hidden]
@@ -194,6 +195,11 @@ func test_a_lost_link_plays_the_step_to_its_end() -> bool:
 	_audio.heard.clear()
 	var own: float = _battles.clock()
 	t.check(absf(own - 5005.0) < 0.2, "the clock goes on without the server")
+	_net.time = 5006.0
+	_net.ping = 120.0
+	t.check(absf(_battles.clock() - 5006.06) < 0.001, "a page with a long way to the server is not behind")
+	_net.time = INF
+	_battles._offset -= 1.06
 	_battles._offset += 15.2             # as if 15.2 s went by
 	_battles._process(FRAME)
 	_battles._offset += 1.6

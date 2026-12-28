@@ -123,12 +123,13 @@ func warm_up() -> void:
 
 # ---------------------------------------------------------------- the server
 
-## The time of the server that the page shows. After a lost link its last clock goes on.
+## The time of the server that the page shows, 0.1 s behind; the way of the link counts, so that two pages show the same. After a lost
+## link its last clock goes on.
 func clock() -> float:
 	var own := Time.get_ticks_usec() / 1e6
 	var time: float = _net.time if _net else INF
 	if is_finite(time):
-		_offset = time - own
+		_offset = time + maxf(_net.ping, 0.0) / 2000.0 - own
 	return own + _offset
 
 
