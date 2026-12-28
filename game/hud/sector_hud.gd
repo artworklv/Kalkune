@@ -29,6 +29,7 @@ var _ways := Control.new()
 var _bar: Control
 var _line := HBoxContainer.new()
 var _angles: Array[float] = []
+var _bosses := BossBars.new()
 
 
 func _init() -> void:
@@ -69,11 +70,12 @@ func _init() -> void:
 	_bar = Control.new()
 	_bar.custom_minimum_size = Vector2(420, 8)
 	_bar.mouse_filter = MOUSE_FILTER_IGNORE
-	_bar.draw.connect(func() -> void: _track(_bar, Vector2(420, 8), _state.get("part", 0.0)))
+	_bar.draw.connect(func() -> void: track(_bar, Vector2(420, 8), _state.get("part", 0.0)))
 	add_child(_bar)
 	_line.mouse_filter = MOUSE_FILTER_IGNORE
 	_line.add_theme_constant_override("separation", 12)
 	add_child(_line)
+	add_child(_bosses)
 
 
 func _label(weight: int) -> Label:
@@ -83,14 +85,16 @@ func _label(weight: int) -> Label:
 	return n
 
 
-static func _track(on: Control, side: Vector2, part: float) -> void:
+static func track(on: Control, side: Vector2, part: float, color := Glyphs.CREAM) -> void:
 	on.draw_rect(Rect2(Vector2.ZERO, side).grow(1.5), Color(0, 0, 0, 0.35))
 	on.draw_rect(Rect2(Vector2.ZERO, side), Color(0, 0, 0, 0.7))
-	on.draw_rect(Rect2(0, 0, side.x * clampf(part, 0.0, 1.0), side.y), Glyphs.CREAM)
+	on.draw_rect(Rect2(0, 0, side.x * clampf(part, 0.0, 1.0), side.y), color)
 
 
 ## `state` = what SectorWatch.look gives, {} = nothing.
 func show_state(state: Dictionary) -> void:
+	if state.get("kind") != "assault" or state.get("rests", false):
+		_bosses.show_list([])
 	var key := str(state.hash(), narrow, I18n.language, Options.opts.palette, Options.opts.freeColor, Options.opts.heldColor) if state else ""
 	if key == _seen:
 		return
@@ -127,6 +131,11 @@ func show_state(state: Dictionary) -> void:
 	if str(parts, I18n.language) != _line_seen:
 		_line_seen = str(parts, I18n.language)
 		Glyphs.fill(_line, parts.map(func(p: Variant) -> Variant: return _defence(p.defence) if p is Dictionary and p.has("defence") else p), 26, 32)
+
+
+## The living bosses of the wave, each frame.
+func show_bosses(list: Array) -> void:
+	_bosses.show_list([] if narrow else list)
 
 
 func _write(n: Label, text: String, px: int) -> void:
@@ -199,19 +208,19 @@ static func _parts(s: Dictionary) -> Array:
 				out.append(I18n.text("siege.lives", {"n": s.lives}))
 			return out
 		"stage":
-			if s.n == 1:
-				return [I18n.text("war.find")]
 			if s.n == 2:
 				var out := [I18n.text("war.shut")]
-				for shut: int in s.holes:
-					out.append(&"holeShut" if shut else &"hole")
+				for open: int in s.holes:
+					out.append(&"hole" if open else &"holeShut")
 				if s.has("metres"):
 					out.append(I18n.text("war.nearest", {"far": s.metres}))
 				return out
 			if s.n == 3:
+				if s.wait > 0:
+					return [&"flare", I18n.text("war.flareIn", {"t": Sectors.minutes(s.wait)})]
 				if s.left <= 0:
 					return [&"flare", I18n.text("war.flare")]
-				return [I18n.text("war.build")] + ([I18n.text("war.ready", {"n": int(s.ready[0]), "all": int(s.ready[1])})] if s.has("ready") else [])
+				return [I18n.text("war.build")] + ([&"check", I18n.text("war.waits")] if s.ready else [{"key": &"take_part"}, I18n.text("war.ready")])
 			return [I18n.text("siege.lives", {"n": s.lives})] if s.has("lives") else []
 	return []
 
@@ -221,7 +230,7 @@ func _defence(value: int) -> Control:
 	n.mouse_filter = MOUSE_FILTER_IGNORE
 	n.custom_minimum_size = Vector2(150, 10)
 	n.size_flags_vertical = SIZE_SHRINK_CENTER
-	n.draw.connect(func() -> void: _track(n, Vector2(150, 10), value / 100.0))
+	n.draw.connect(func() -> void: track(n, Vector2(150, 10), value / 100.0))
 	return n
 
 

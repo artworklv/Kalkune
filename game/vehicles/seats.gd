@@ -221,12 +221,13 @@ func in_reach() -> int:
 	return c if c >= 0 else vehicles.near(player.position, BESIDE)
 
 
-## Somebody to talk to, a dealer or a charge has the use key before a vehicle.
+## Somebody to talk to, a dealer, a charge or a hole of the dead has the use key before a vehicle.
 func _asked_elsewhere() -> bool:
 	var eye := player.camera.global_position
-	for title: StringName in [&"people", &"weapons"]:
+	for title: StringName in [&"people", &"weapons", &"sectors"]:
 		var module: Node = vehicles.world.module(title)
-		if module and module.has_method("usable") and module.usable(eye, eye - player.camera.global_basis.z * Player.REACH):
+		var found: Dictionary = module.usable(eye, eye - player.camera.global_basis.z * Player.REACH) if module and module.has_method("usable") else {}
+		if found and not found.get("last", false):
 			return true
 	return false
 

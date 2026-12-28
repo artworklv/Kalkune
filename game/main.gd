@@ -166,7 +166,7 @@ func _aim() -> void:
 		var node := world.modules[title]
 		if node.has_method("usable"):
 			var found: Dictionary = node.usable(from, to)
-			if found and found.get("dist", 0.0) <= nearest + 0.1:
+			if found and found.get("dist", 0.0) <= nearest + 0.1 and not (found.get("last", false) and (_other or _aimed >= 0)):
 				nearest = found.get("dist", 0.0)
 				_other = found
 				_other.module = node

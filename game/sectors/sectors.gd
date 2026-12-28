@@ -3,7 +3,8 @@ extends Node
 ## The war for the sectors as the server tells it (#107): `rows` has the fixed data of each sector with its state. The page only counts
 ## the time down. A server without sectors gives no data: `rows` is empty, and the maps and the HUD show no front.
 ##
-## `welcome.sectors`, `sectors` = {m1, list, edges}; `welcome.war` = {n, peace, rows, stages}; `sector` = {row, stage}; `war` = {n, peace,
+## `welcome.sectors`, `sectors` = {m1, list, edges}; `welcome.war` = {n, peace, rows, stages}; `sector` = {row, stage}, `stage` of a sector that players take back = {n, holes
+## (1 = open), left, wait, zombies, lives, work ([[hole or -1 = the flare, s left, hands]]), why}; `war` = {n, peace,
 ## why, rows, stand}. A row is [id, st, S, D, left, src, by]: S = the horde of a held sector, of an attacked one those who attack; left (s) =
 ## to the assault, to the end of the calm of a free sector, or to the time limit of an assault. An eighth number tells of safe land, which
 ## nobody attacks while no player is there: 0 = safe, more = s until then, −1 = it cannot become safe now.
@@ -42,8 +43,12 @@ class Sector:
 	var src := ""                    ## where an attack comes from; "" = from outside the fence
 	var by := 0                      ## players there
 	var safe_at := UNKNOWN           ## ms: safe land from then on; NEVER = not now, UNKNOWN = the server does not say
-	var stage := {}                  ## of a contested sector: {n, holes (1 = shut), left, ready ([n, all])}
-	var stage_until := 0
+	var stage := {}                  ## players take it back: the last `stage` of the server, {} = nobody does
+	var stage_at := 0                ## ms: it came
+	var stage_until := 0             ## the end of the time to build; 0 = the flare did not rise yet
+	var wait_until := 0              ## no flare before that
+	var stage_most := 0              ## the most zombies of this stage
+	var ready := false               ## the player of this page needs no more time to build
 	var fight := {}                  ## the event `siege` of its live assault: st, wave, waves, left, total, lives, from
 	var fight_until := 0
 
@@ -61,10 +66,12 @@ var stand_until := 0                ## ms: the last stand at home begins; 0 = no
 var lost_at := -1                   ## ms: the link broke, the clocks stand; −1 = there is news
 var clock: Callable = Time.get_ticks_msec
 var watch := SectorWatch.new()
+var work := SectorWork.new()
 
 var _news := true                  ## of the server since the last look of `watch`
 var _next_look := 0                ## ms
 var _shown := {}
+var _dug_at := 0                  ## ms
 var _world: World
 var _net: Node
 
@@ -89,10 +96,13 @@ func take(ev: Dictionary) -> void:
 			edges.clear()
 			lost_at = -1
 			watch = SectorWatch.new()
+			work = SectorWork.new()
 			if ev.get("sectors") is Dictionary:
 				_take_list(ev.sectors)
 			if ev.get("war") is Dictionary:
 				_take_war(ev.war)
+			for a: Dictionary in ev.get("assaults", []):
+				_take_fight(a)
 			war_changed.emit()
 		"sectors":
 			_take_list(ev)
@@ -108,12 +118,20 @@ func take(ev: Dictionary) -> void:
 				_take_stage(s, ev.get("stage"))
 				changed.emit(s.id)
 		"siege", "assault_end":
-			var s: Sector = rows.get(str(ev.get("sec", "")))
-			if s == null:
-				return
-			s.fight = ev if ev.t == "siege" and ev.get("st") in ["prep", "wave", "rest"] else {}
-			s.fight_until = _end(ev.get("next"))
-			changed.emit(s.id)
+			var s := _take_fight(ev)
+			if s:
+				if ev.get("why") == "feint":
+					watch.said.append({"title": "war.feint", "mood": "win", "id": s.id, "near": true})
+				changed.emit(s.id)
+
+
+## The live fight of a sector. `idle` = it goes on as numbers: nothing of it stays.
+func _take_fight(ev: Dictionary) -> Sector:
+	var s: Sector = rows.get(str(ev.get("sec", "")))
+	if s:
+		s.fight = ev if ev.get("st") in ["prep", "wave", "rest"] else {}
+		s.fight_until = _end(ev.get("next"))
+	return s
 
 
 ## The link is gone: the last picture stays, but its clocks stand.
@@ -160,7 +178,9 @@ func _take_war(war: Dictionary) -> void:
 	number = int(war.get("n", 0))
 	peace_until = _end(war.get("peace"))
 	stand_until = _end(war.get("stand"))
-	var stages: Dictionary = war.get("stages", {})
+	var stages := {}
+	for a: Array in war.get("stages", []):
+		stages[a[0]] = a[1]
 	for row: Array in war.get("rows", []):
 		var s := _take_row(row)
 		if s:
@@ -182,8 +202,14 @@ func _take_row(row: Array) -> Sector:
 
 
 func _take_stage(s: Sector, stage: Variant) -> void:
-	s.stage = stage if stage is Dictionary and s.st == "contested" else {}
+	var was := int(s.stage.get("n", 0))
+	s.stage = stage if stage is Dictionary and int(stage.n) > 0 else {}
+	var n := int(s.stage.get("n", 0))
+	s.stage_at = now()
 	s.stage_until = _end(s.stage.get("left"))
+	s.wait_until = _end(s.stage.get("wait"))
+	s.stage_most = maxi(s.stage_most if n == was else 0, int(s.stage.get("zombies", 0)))
+	s.ready = s.ready and n == 3 and s.stage_until > 0
 
 
 # ---------------------------------------------------------------- what the maps and the HUD ask
@@ -271,11 +297,68 @@ func _guards(s: Sector) -> int:
 	return stand if known else -1
 
 
+# ---------------------------------------------------------------- the work for a sector
+
+func _sound(title: String, at: Variant, level := 1.0) -> void:
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.play(title, at, level)
+
+
+## What the use key does here, after all other things: it shuts a hole, or raises the flare.
+func usable(_from: Vector3, _to: Vector3) -> Dictionary:
+	var feet := _world.player.position
+	var job := SectorWork.at(self, feet)
+	if job.is_empty():
+		return {}
+	var flare: bool = job.hole == SectorWork.FLARE
+	var text := I18n.text("war.raise" if flare else "war.dig")
+	if work.held == job:
+		text += " %d%%" % roundi(100.0 * SectorWork.part(self, job))
+	return {"dist": 0.0, "last": flare, "parts": [&"flare" if flare else &"holeShut", text], "text": text, "use": func() -> void: work.press(self, feet)}
+
+
+func _work(delta: float) -> void:
+	if work.held.is_empty():
+		return
+	var player := _world.player
+	var down: bool = player.can_act() and player.on_foot() and (Input.is_action_pressed("use") or player.keys.get(&"use", false))
+	var ev := work.step(self, player.position, down, delta)
+	if ev:
+		_net.send(ev)
+		if ev.t == "dig" and now() >= _dug_at:
+			_dug_at = now() + 1400
+			_sound("z_dig", player.position, 0.5)
+
+
+## The sector whose time to build the player can end, null = none.
+func asks_ready() -> Sector:
+	for id in rows:
+		var s := rows[id]
+		if s.stage_until and int(s.stage.get("n", 0)) == 3 and not s.ready and s.at().distance_to(Vector2(_world.player.position.x, _world.player.position.z)) < SectorWatch.LIVE:
+			return s
+	return null
+
+
+## Before `people`: the same key takes part in an event.
+func _input(event: InputEvent) -> void:
+	if _world == null or not event.is_action_pressed(&"take_part") or not _world.player.can_act():
+		return
+	var s := asks_ready()
+	if s:
+		s.ready = true
+		_news = true
+		_net.send({"t": "ready", "sector": s.id})
+		_sound("ui_click", null)
+		get_viewport().set_input_as_handled()
+
+
 # ---------------------------------------------------------------- each frame: the block of the HUD, the titles, the sounds
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if rows.is_empty() or _world == null:
 		return
+	_work(delta)
 	var hud := _world.module(&"hud")
 	if hud == null or hud.get("sector") == null:
 		return
@@ -304,8 +387,8 @@ func _look(hud: Node, block: SectorHud, feet: Vector3, t: int) -> void:
 			var audio := _world.module(&"audio")
 			if audio:
 				audio.play(said.sound, null, said.level, 0.0, null, said.rate)
-		else:
-			hud.title(I18n.text(said.title), said.mood, rows[said.id].name if said.id else "")
+		elif not said.get("near", false) or watch.takes_part(rows[said.id], Vector2(feet.x, feet.z)):
+			hud.title(I18n.text(said.title), said.mood, I18n.text(said.sub) if said.has("sub") else rows[said.id].name if said.id else "")
 	watch.said.clear()
 	if hud.away():
 		_shown = {}

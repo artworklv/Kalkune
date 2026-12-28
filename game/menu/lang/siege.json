@@ -30,6 +30,9 @@
   "siege.lostSub": "Wave {n} of {all}",
   "siege.down": "{name} is down",
   "siege.noLives": "No lives left. Wait for the quiet.",
+  "siege.no.fight": "A fight for a sector runs",
+  "siege.no.stand": "The last stand is near",
+  "siege.no.capture": "Players take a sector back",
   "siege.and": "and"
  },
  "lv": {
@@ -63,6 +66,9 @@
   "siege.lostSub": "{n}. vilnis no {all}",
   "siege.down": "{name}: pieveikts",
   "siege.noLives": "Dzīvību vairs nav. Gaidiet klusumu.",
+  "siege.no.fight": "Notiek kauja par sektoru",
+  "siege.no.stand": "Pēdējā kauja ir tuvu",
+  "siege.no.capture": "Spēlētāji atkaro sektoru",
   "siege.and": "un"
  },
  "ru": {
@@ -96,6 +102,9 @@
   "siege.lostSub": "Волна {n} из {all}",
   "siege.down": "{name}: конец",
   "siege.noLives": "Жизней нет. Ждите затишья.",
+  "siege.no.fight": "Идёт бой за сектор",
+  "siege.no.stand": "Последний бой близко",
+  "siege.no.capture": "Игроки отбивают сектор",
   "siege.and": "и"
  }
 }

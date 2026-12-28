@@ -12,11 +12,13 @@ const MOST_SENT := 50
 const FRESH := 0.6                ## s: a hit or a blast this long before a death pushes the body
 const NAMED := 200.0              ## m²: nearer than this the name of a zombie shows
 const HERE := 250.0               ## m from the middle of a siege, as the server counts who takes part
+const CLIMB := 3.4                ## s of the clip `DigOut`
 const IDLE := {"st": "idle", "wave": 0, "waves": 10, "left": 0, "total": 0, "lives": 0, "next": 0, "boss": []}
 
 signal siege_changed(state: Dictionary)
 
-var state := IDLE.duplicate()     ## the last event `siege`: st (idle, prep, wave, rest, won, lost), at, r, wave, waves, left, total, lives, next, boss, from
+var state := IDLE.duplicate()     ## the great siege or a horde: st (idle, prep, wave, rest, won, lost), at, r, wave, waves, left, total, lives, next, boss, from
+var assaults: Dictionary[String, Dictionary] = {}      ## the same of the live assaults by their sector, with sec, kind
 var all: Dictionary[int, Zombie] = {}
 var kills := 0
 var heads := 0
@@ -24,6 +26,7 @@ var horde: ZombieHorde
 var ways := WayFinder.new()
 var brain: ZombieBrain
 var acid: ZombieAcid
+var burrows: ZombieBurrows
 
 var _world: World
 var _net: Node
@@ -48,6 +51,9 @@ func setup(world: World) -> void:
 	_voices = ZombieVoices.new(_effects)
 	horde = ZombieHorde.new(_effects)
 	add_child(horde)
+	burrows = ZombieBurrows.new(world, _effects)
+	add_child(burrows)
+	burrows.refuses.connect(func(id: int) -> void: _say({"t": "bblock", "b": id}))
 	add_child(ways)
 	ways.setup(world)
 	brain = ZombieBrain.new(world, ways, _effects)
@@ -86,7 +92,7 @@ func warm_up() -> void:
 		m.shader = shader
 		return m
 	await Shaders.grains(self, _world.player.camera, [made.call(preload("res://zombies/gore.gdshader")), made.call(preload("res://people/plain.gdshader"))],
-		[made.call(preload("res://zombies/body.gdshader")), made.call(preload("res://zombies/stump.gdshader"))])
+		[made.call(preload("res://zombies/body.gdshader")), made.call(preload("res://zombies/stump.gdshader")), burrows.material])
 
 
 func _near_own() -> bool:
@@ -108,10 +114,27 @@ func siege(on: bool) -> void:
 
 ## The horde of the siege is here, not at others far away.
 func here() -> bool:
-	if not state.get("at"):
-		return true
+	return _far(state) < float(state.get("r", HERE))
+
+
+## m to the middle of a siege, 0 = it has no place.
+func _far(siege_: Dictionary) -> float:
+	if not siege_.get("at"):
+		return 0.0
 	var eye := _effects.ears()
-	return Vector2(state.at[0] - eye.x, state.at[2] - eye.z).length() < float(state.get("r", HERE))
+	return Vector2(siege_.at[0] - eye.x, siege_.at[2] - eye.z).length()
+
+
+## The fight that this player is in, in the form of `state`: the siege, else the nearest assault on a sector.
+func fight() -> Dictionary:
+	if state.st != "idle" and here():
+		return state
+	var best := IDLE
+	for sec in assaults:
+		var a := assaults[sec]
+		if _far(a) < (_far(best) if best != IDLE else float(a.get("r", HERE))):
+			best = a
+	return best
 
 
 ## The woman in the fog still weeps.
@@ -148,6 +171,7 @@ func shot(target: Dictionary, way: Vector3, gun := "") -> Array:
 
 ## A blast at `at`: it throws the bodies of those who die of it.
 func blast(at: Vector3, _radius := 0.0, _own := false) -> void:
+	burrows.blast(at)
 	_blast = at
 	_blast_t = _clock
 
@@ -171,11 +195,11 @@ func lurkers() -> PackedVector3Array:
 	return out
 
 
-## The living bosses of the wave for the HUD: [{name, hp, max}].
-func bosses() -> Array[Dictionary]:
+## The living bosses of the wave of `siege_` for the HUD: [{name, hp, max}].
+func bosses(siege_: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if state.st == "wave":
-		for id: float in state.get("boss", []):
+	if siege_.st == "wave":
+		for id: float in siege_.get("boss", []):
 			var z: Zombie = all.get(int(id))
 			if z:
 				_seen_bosses[z.id] = "z." + z.kind.id
@@ -189,7 +213,7 @@ func stats() -> Dictionary:
 	var eye := _world.player.position
 	var near := all.values().filter(func(z: Zombie) -> bool: return z.draw.distance_to(eye) < 60.0)
 	near.sort_custom(func(a: Zombie, b: Zombie) -> bool: return a.draw.distance_squared_to(eye) < b.draw.distance_squared_to(eye))
-	return {"siege": state, "near": near.slice(0, 12).map(func(z: Zombie) -> Array: return [z.id, z.k, z.mode, ZombieBrain.rounded(z.draw), z.hp, z.lost, z.own]), "zombies": all.size(), "own": _own().size(), "corpses": horde.corpses.size(), "ragdolls": horde.falling().size(), "gibs": horde.gibs.size(), "acid": acid.drops.size() + acid.pools.size(),
+	return {"siege": state, "assaults": assaults, "burrows": burrows.stats(), "near": near.slice(0, 12).map(func(z: Zombie) -> Array: return [z.id, z.k, z.mode, ZombieBrain.rounded(z.draw), z.hp, z.lost, z.own]), "zombies": all.size(), "own": _own().size(), "corpses": horde.corpses.size(), "ragdolls": horde.falling().size(), "gibs": horde.gibs.size(), "acid": acid.drops.size() + acid.pools.size(),
 		"ready": horde.ready_to_draw, "ways": ways.places}
 
 
@@ -202,6 +226,8 @@ func clear() -> void:
 		_drop(all[id])
 	horde.clear()
 	acid.clear()
+	burrows.clear()
+	assaults.clear()
 	_voices.clear()
 	_last_hits.clear()
 	_sent.clear()
@@ -220,7 +246,13 @@ func add(e: Dictionary) -> void:
 	var z := Zombie.new(e)
 	all[z.id] = z
 	if z.how == ZombieKinds.How.DIG:
-		z.time = 2.4
+		z.time = CLIMB - _climbed(z) if z.up else 2.4
+
+
+## s since the start of its climb by the clock of the server.
+func _climbed(z: Zombie) -> float:
+	var now: float = _net.server_time() if _net else INF
+	return maxf(0.0, now - z.up) if z.up and is_finite(now) else 0.0
 
 
 ## The body of a zombie, as soon as the models are here.
@@ -241,8 +273,14 @@ func _body(z: Zombie) -> ZombieBody:
 
 
 func _dig_out(z: Zombie) -> void:
-	z.time = z.body.play("DigOut", 1.0, 0.0)
+	var since := _climbed(z)
 	z.shown = Mode.RISE
+	if since >= CLIMB:
+		return
+	z.time = z.body.play("DigOut", 1.0, 0.0) - since
+	z.body.seek(since)
+	if since > 1.0:              # the earth fell before this page came
+		return
 	_effects.sound("z_dig", z.position)
 	_effects.particles({"n": 26, "p": z.position, "jitter": 0.4, "dir": Vector3.UP, "cone": 0.8, "speed": [1.5, 4.0], "tile": ZombieEffects.Tile.CHIP, "color": 0x3b2c1d, "size": 0.05, "life": 1.6, "gravity": 1.0, "drag": 0.4,
 		"hold": true, "floor": z.position.y})
@@ -360,6 +398,8 @@ func _animate(z: Zombie, delta: float) -> void:
 	var low := z.crawls()
 	if z.shown != z.mode:
 		_enter(z)
+	if z.up and z.mode == Mode.RISE and body.shot and body.shot.clip == "DigOut":
+		body.seek(_climbed(z) - delta)      # `move` adds this frame
 	match z.mode:
 		Mode.HIDDEN:
 			var stands := z.how == ZombieKinds.How.STAND
@@ -517,6 +557,9 @@ func _hud_state() -> void:
 
 
 func _on_siege(ev: Dictionary, first := false) -> void:
+	if ev.has("sec"):
+		_on_assault(ev, first)
+		return
 	var was := state
 	state = ev
 	siege_changed.emit(state)
@@ -537,14 +580,7 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 			_effects.alarm("siege_warn")
 			_effects.alarm("siege_start", 3.0)
 		"wave":
-			var names: Array[String] = []
-			for b in bosses():
-				if not b.name in names:
-					names.append(b.name)
-			_title(I18n.text("siege.wave", {"n": int(ev.wave)}), "bad", (" %s " % I18n.text("siege.and")).join(names))
-			_howl(was.get("from", []))
-			if names:
-				_effects.sound("siege_boss", null, 1.0, 2.5)
+			_begin_wave(ev, was)
 		"rest":
 			_title(I18n.text("siege.rest"), "", score)
 			_effects.sound("siege_wave")
@@ -553,6 +589,47 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 			_effects.sound("siege_win")
 		"lost":
 			_title(I18n.text("siege.lost"), "bad", I18n.text("siege.lostSub", {"n": int(ev.wave), "all": int(ev.waves)}))
+			_effects.sound("siege_lose")
+
+
+func _begin_wave(ev: Dictionary, was: Dictionary) -> void:
+	var names: Array[String] = []
+	for b in bosses(ev):
+		if not b.name in names:
+			names.append(b.name)
+	_title(I18n.text("siege.wave", {"n": int(ev.wave)}), "bad", (" %s " % I18n.text("siege.and")).join(names))
+	_howl(was.get("from", []))
+	if names:
+		_effects.sound("siege_boss", null, 1.0, 2.5)
+
+
+## An assault on a sector: the module `sectors` has its block, the bell and the titles of its end. `idle` = it goes on as numbers, or
+## its end is over: nothing of it stays.
+func _on_assault(ev: Dictionary, first: bool) -> void:
+	var was: Dictionary = assaults.get(ev.sec, IDLE)
+	if ev.st == "idle":
+		assaults.erase(ev.sec)
+		return
+	assaults[ev.sec] = ev
+	var near := _far(ev) < float(ev.get("r", HERE))
+	if near:
+		horde.load_models()
+		_effects.load_sounds()
+	if first or not near or (was.st == ev.st and was.wave == ev.wave):
+		return
+	match ev.st:
+		"prep":
+			kills = 0
+			heads = 0
+			light_lamp()
+		"wave":
+			_begin_wave(ev, was)
+		"rest":
+			_title(I18n.text("siege.rest"), "", I18n.text("siege.score", {"k": kills, "h": heads}))
+			_effects.sound("siege_wave")
+		"won":
+			_effects.sound("siege_win")
+		"lost":
 			_effects.sound("siege_lose")
 
 
@@ -611,10 +688,19 @@ func _on_event(ev: Dictionary) -> void:
 				add(e)
 			if ev.get("siege"):
 				_on_siege(ev.siege, true)
+			for a: Dictionary in ev.get("assaults", []):
+				_on_siege(a, true)
+			burrows.take(ev.get("burrows", []), true)
 			for r: Dictionary in ev.get("raids", []):
 				_show_raid(r)
 		"siege":
 			_on_siege(ev)
+		"burrow":
+			burrows.take(ev.b)
+		"nosiege":
+			var hud := _world.module(&"hud")
+			if hud:
+				hud.note([{"icon": "skull", "cls": "ban"}, I18n.text("siege.no.%s" % ev.why)])
 		"raid":
 			_on_raid(ev)
 		"zspawn":
@@ -762,7 +848,9 @@ func _process(delta: float) -> void:
 	_clock += delta
 	brain.clock = _clock
 	brain.fed_for = maxf(0.0, brain.fed_for - delta)
-	_voices.ambience(delta, all, state.st in ["wave", "prep", "rest"], state.st == "wave", brain.fed_at)
+	var now := fight()
+	_voices.ambience(delta, all, now.st in ["wave", "prep", "rest"], now.st == "wave", brain.fed_at)
+	burrows.step(delta, _net.server_time() if _net else INF)
 	_move_daze(delta)
 	horde.begin(delta)
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
@@ -796,8 +884,8 @@ func _process(delta: float) -> void:
 	horde.finish()
 	acid.step(delta, prey.feet if prey.alive and not (_net and _net.seated) else Vector3.INF)
 	var hud := _world.module(&"hud")
-	if hud and hud.get("siege") and state.st == "wave":
-		hud.siege.show_bosses(bosses())
+	if hud and hud.get("siege") and now.st == "wave":
+		(hud.sector if now.has("sec") else hud.siege).show_bosses(bosses(now))
 	_full_in -= delta
 	_send_in -= delta
 	if _net and _net.connected and _send_in <= 0.0:

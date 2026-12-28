@@ -13,6 +13,14 @@ const ASLEEP := 2000             ## ms without a look: the tab was hidden, what 
 const HOLE := 80.0               ## m: an open hole has a mark
 const ALL := 0
 const NEIGHBOURS := 1
+## The step of an attempt after the step before: what the title says, its line, its mood.
+const STEPS: Dictionary[String, Array] = {
+	"2": ["war.shut", "", "bad"],
+	"3": ["war.allShut", "war.flare", "win"],
+	"3 build": ["war.saw", "war.build", "bad"],
+	"4": ["war.counter", "", "bad"],
+	"4 lost": ["war.fell", "war.again", "bad"],
+}
 const BELL := {"sound": "heavy_hit_metal", "level": 0.7, "rate": 0.45}
 const TICK := {"sound": "light_click", "level": 0.5, "rate": 0.8}
 
@@ -23,6 +31,7 @@ var _next := ""
 var _next_from := 0
 var _named := -ENTER
 var _was: Dictionary[String, String] = {}      ## id -> state at the last look
+var _steps: Dictionary[String, String] = {}    ## id -> the step of an attempt at the last look
 var _told: Dictionary[String, bool] = {}       ## warnings that had their line
 var _far := ""
 var _far_from := -FAR_GAP
@@ -55,7 +64,7 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 		return {"kind": "stand", "left": ceili(s.left(s.stand_until))}
 	var at := s.row(here)
 	if at and at.st == "held":
-		return {"kind": "held", "id": at.id, "name": at.name, "level": at.level, "barred": s.barred(at)}
+		return {"kind": "held", "id": at.id, "name": at.name, "level": at.level, "barred": s.barred(at), "points": _holes(at, feet).points}
 	if at and t - _named < ENTER:
 		return {"kind": "enter", "id": at.id, "name": at.name, "st": at.st, "defence": at.defence, "gives": at.gives}
 	return {}
@@ -79,7 +88,7 @@ func _walk(s: Sectors, feet: Vector3, t: int) -> void:
 		_named = t
 
 
-func _part(s: Sectors.Sector, own: Vector2) -> bool:
+func takes_part(s: Sectors.Sector, own: Vector2) -> bool:
 	return s.id == here or s.at().distance_to(own) < LIVE
 
 
@@ -90,7 +99,7 @@ func _focus(s: Sectors, own: Vector2) -> Sectors.Sector:
 	for id in s.rows:
 		var x := s.rows[id]
 		var rank := Sectors.FIGHTS.find(x.st)
-		if rank < 0 or not _part(x, own):
+		if rank < 0 or not takes_part(x, own):
 			continue
 		var cost := rank * 1e6 + (0.0 if id == here else x.at().distance_to(own) + 1.0)
 		if cost < least:
@@ -105,13 +114,16 @@ func _compare(s: Sectors, own: Vector2, focus: Sectors.Sector, awake: bool, t: i
 		var x := s.rows[id]
 		var was: String = _was.get(id, "")
 		_was[id] = x.st
+		if awake and was != "" and takes_part(x, own):
+			_tell_step(x)
+		_steps[id] = _step(x)
 		if was == x.st:
 			continue
 		if x.st != "threatened":
 			_told.erase(id)
 		else:
 			_new_at = t
-		if was == "" or not awake or not _part(x, own):
+		if was == "" or not awake or not takes_part(x, own):
 			continue
 		if x.st == "free" and was == "contested":
 			said.append({"title": "war.freed", "mood": "win", "id": id})
@@ -119,8 +131,25 @@ func _compare(s: Sectors, own: Vector2, focus: Sectors.Sector, awake: bool, t: i
 			said.append({"title": "war.holds", "mood": "win", "id": id})
 		elif x.st == "held" and was in Sectors.OURS:
 			said.append({"title": "war.lost", "mood": "bad", "id": id})
+		elif x.st == "held" and was == "contested":
+			said.append({"title": "war.kept", "mood": "bad", "id": id})
 		elif x.st == "threatened" and x == focus:
 			said.append(BELL)
+
+
+## Stage 2 to 4 of an attempt; "3 build" = the flare rose.
+static func _step(x: Sectors.Sector) -> String:
+	var n := int(x.stage.get("n", 0))
+	return "" if n < 2 else "3 build" if n == 3 and x.stage_until else str(n)
+
+
+func _tell_step(x: Sectors.Sector) -> void:
+	var was: String = _steps.get(x.id, "")
+	var now := _step(x)
+	if now == was or now == "":
+		return
+	var row: Array = STEPS["4 lost" if was == "4" else now]
+	said.append({"title": row[0], "mood": row[2], "id": x.id}.merged({"sub": row[1]} if row[1] else {}))
 
 
 func _far_line(s: Sectors, own: Vector2, focus: Sectors.Sector, option: int, awake: bool, t: int) -> Sectors.Sector:
@@ -155,31 +184,37 @@ func _assault(s: Sectors, x: Sectors.Sector) -> Dictionary:
 	return out
 
 
-func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
-	var n := int(x.stage.get("n", 1))
-	var out := {"kind": "stage", "n": n, "id": x.id, "name": x.name, "level": x.level}
-	var holes: Array = x.stage.get("holes", [])
+## The open holes of a sector near the player: {points (the marks), least (m to the nearest one, INF = none)}.
+static func _holes(x: Sectors.Sector, feet: Vector3) -> Dictionary:
 	var points: Array[Array] = []
-	if n <= 2:
-		var least := INF
-		for i in mini(holes.size(), x.breach.size()):
-			if int(holes[i]) == 0:
-				var p: Array = x.breach[i]
-				var at := Vector3(p[0], p[1], p[2])
-				var far := Vector2(at.x - feet.x, at.z - feet.z).length()
-				least = minf(least, far)
-				if far < HOLE:
-					points.append(["hole", at])
-		out.holes = holes.map(func(h: Variant) -> int: return int(h))
-		if n == 2 and least < INF:
-			out.metres = WorldMap.metres(least)
-	else:
-		points.append(["flag", x.sp])
+	var least := INF
+	var holes: Array = x.stage.get("holes", [])
+	for i in mini(holes.size(), x.breach.size()):
+		if int(holes[i]):
+			var p: Array = x.breach[i]
+			var far := Vector2(p[0] - feet.x, p[2] - feet.z).length()
+			least = minf(least, far)
+			if far < HOLE:
+				points.append(["hole", Vector3(p[0], p[1], p[2])])
+	return {"points": points, "least": least}
+
+
+func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
+	var n := int(x.stage.get("n", 0))
+	var out := {"kind": "stage", "n": n, "id": x.id, "name": x.name, "level": x.level}
+	if n == 2:
+		var near := _holes(x, feet)
+		out.points = near.points
+		out.holes = x.stage.get("holes", []).map(func(h: Variant) -> int: return int(h))
+		if near.least < INF:
+			out.metres = WorldMap.metres(near.least)
+	elif n > 2:
+		out.points = [["flag", x.sp]]
+	if n == 3:
 		out.left = ceili(s.left(x.stage_until))
-		if x.stage.has("ready"):
-			out.ready = x.stage.ready
-		if n == 4 and x.fight:
-			out.part = float(x.fight.get("left", 0)) / x.fight.total if x.fight.get("total") else 0.0
-			out.lives = int(x.fight.get("lives", 0))
-	out.points = points
+		out.wait = ceili(s.left(x.wait_until))
+		out.ready = x.ready
+	elif n == 4:
+		out.part = float(x.stage.get("zombies", 0)) / maxi(1, x.stage_most)
+		out.lives = int(x.stage.get("lives", 0))
 	return out

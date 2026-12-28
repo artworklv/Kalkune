@@ -178,7 +178,7 @@ func test_a_hidden_tab_and_a_late_join_make_no_old_sound() -> bool:
 
 
 func test_titles_and_bell_only_where_the_player_is() -> bool:
-	for row: Array in [["contested", "free", "war.freed"], ["assault", "free", "war.holds"], ["assault", "held", "war.lost"], ["free", "threatened", "bell"], ["threatened", "free", ""], ["contested", "held", ""]]:
+	for row: Array in [["contested", "free", "war.freed"], ["assault", "free", "war.holds"], ["assault", "held", "war.lost"], ["free", "threatened", "bell"], ["threatened", "free", ""], ["contested", "held", "war.kept"]]:
 		for near: bool in [true, false]:
 			var s := Ground.open()
 			var me := Ground.at(s, "manor" if near else "strad")
@@ -216,5 +216,114 @@ func test_the_last_stand_and_the_end_of_a_war() -> bool:
 	var rows: Array = Ground.welcome().war.rows
 	s.take({"t": "war", "n": 2, "peace": 7200, "why": "won", "rows": rows})
 	t.equal([s.number, s.left(s.peace_until), s.watch.said[0].title], [2, 7200.0, "war.won"], "the next war")
+	s.free()
+	return true
+
+
+## As the server of protocol 18 writes it: 1 = an open hole, `stages` is a list of pairs.
+func test_an_attempt_from_its_first_stage_to_its_end() -> bool:
+	var s := Ground.open()
+	var me := Ground.at(s, "sidings")
+	var see := func(st: String, stage: Dictionary) -> Dictionary:
+		Ground.clock += 100
+		Ground.row(s, "sidings", st, {"stage": stage})
+		return s.watch.look(s, me, false, 2)
+	var said := func() -> Array:
+		var out := s.watch.said.map(func(x: Dictionary) -> String: return x.get("title", "sound"))
+		s.watch.said.clear()
+		return out
+	s.watch.look(s, me, false, 2)
+	Ground.clock += 3200
+	var x: Dictionary = see.call("held", {"n": 1, "holes": [1, 1], "zombies": 14, "lives": 0})
+	t.equal([x.kind, x.points.size(), said.call()], ["held", 2, []], "stage 1: both holes are nearer than 80 m")
+	x = see.call("contested", {"n": 2, "holes": [0, 1], "zombies": 10, "lives": 0})
+	t.equal([x.kind, x.holes, x.points.size(), x.points[0][1].z < me.z, said.call()], ["stage", [0, 1], 1, true, ["war.shut"]], "stage 2: only the open hole has a mark")
+	x = see.call("contested", {"n": 3, "holes": [0, 0], "zombies": 0, "lives": 0})
+	t.equal([x.points, x.left, x.wait, said.call()], [[["flag", me]], 0, 0, ["war.allShut"]], "stage 3: the way to the flare")
+	x = see.call("contested", {"n": 3, "holes": [0, 0], "left": 20.0, "zombies": 0, "lives": 0})
+	t.equal([x.left, x.ready, said.call()], [20, false, ["war.saw"]], "the flare rose")
+	see.call("contested", {"n": 4, "zombies": 24, "lives": 5})
+	x = see.call("contested", {"n": 4, "zombies": 6, "lives": 3})
+	t.equal([x.part, x.lives, said.call()], [0.25, 3, ["war.counter"]], "stage 4: 6 of 24 are left")
+	x = see.call("contested", {"n": 3, "holes": [0, 0], "wait": 300.0, "zombies": 0, "lives": 0})
+	t.equal([x.wait, x.left, said.call()], [300, 0, ["war.fell"]], "no lives: the flare works later")
+	x = see.call("free", {"n": 0, "zombies": 0, "lives": 0, "why": "won"})
+	t.equal([s.row("sidings").stage, said.call()], [{}, ["war.freed"]], "won")
+	# a page that comes in the middle
+	var late := Ground.welcome()
+	for row: Array in late.war.rows:
+		if row[0] == "sidings":
+			row[1] = "contested"
+	late.war.stages = [["sidings", {"n": 3, "holes": [0, 0], "left": 12.5, "zombies": 0, "lives": 0}]]
+	s.take(late)
+	x = s.watch.look(s, me, false, 2)
+	t.equal([x.kind, x.n, x.left, s.watch.said], ["stage", 3, 13, []], "a late join sees the time that is left, without an old title")
+	s.free()
+	return true
+
+
+func test_the_use_key_works_only_where_the_server_takes_it() -> bool:
+	var s := Ground.open()
+	var hole: Array = s.row("sidings").breach[1]
+	var at := Vector3(hole[0], hole[1], hole[2])
+	var sp := Ground.at(s, "sidings")
+	t.equal(SectorWork.at(s, at), {}, "nobody takes it back")
+	Ground.row(s, "sidings", "contested", {"stage": {"n": 2, "holes": [0, 1], "zombies": 9, "lives": 0}})
+	var job := {"id": "sidings", "hole": 1}
+	t.equal([SectorWork.at(s, at + Vector3(2.2, 0, 0)), SectorWork.at(s, at + Vector3(2.45, 0, 0)), SectorWork.at(s, sp)], [job, {}, {}], "at an open hole")
+	var shut: Array = s.row("sidings").breach[0]
+	t.equal(SectorWork.at(s, Vector3(shut[0], shut[1], shut[2])), {}, "not at a shut one")
+	var said: Array[float] = []
+	var clock := 0.0
+	s.work.press(s, at)
+	while clock < 3.0:
+		var ev := s.work.step(s, at, true, 0.05)
+		if ev:
+			t.equal(ev, {"t": "dig", "sector": "sidings", "hole": 1}, "the message")
+			said.append(clock)
+		clock += 0.05
+	t.check(said.size() >= 6 and range(1, said.size()).all(func(i: int) -> bool: return said[i] - said[i - 1] < 0.9), "more than once in a second: %s" % [said])
+	Ground.row(s, "sidings", "contested", {"stage": {"n": 2, "holes": [0, 1], "zombies": 9, "lives": 0, "work": [[1, 6.0, 1]]}})
+	t.equal(SectorWork.part(s, job), 0.5, "6 of 12 s")
+	Ground.clock += 3000
+	t.equal(SectorWork.part(s, job), 0.75, "… and it goes on without a new message")
+	Ground.row(s, "sidings", "contested", {"stage": {"n": 2, "holes": [0, 1], "zombies": 9, "lives": 0, "work": [[1, 1.0, 2]]}})
+	t.check(absf(SectorWork.part(s, job) - 10.0 / 12.0) < 0.001, "two hands: 1 s is 2 s of work")
+	t.equal([s.work.step(s, at + Vector3(4, 0, 0), true, 1.0), s.work.held, s.work.step(s, at, true, 1.0)], [{}, {}, {}], "a step away ends it until the key is pressed again")
+	Ground.row(s, "sidings", "contested", {"stage": {"n": 3, "holes": [0, 0], "wait": 5.0, "zombies": 0, "lives": 0}})
+	t.equal(SectorWork.at(s, sp), {}, "the flare does not work yet")
+	Ground.clock += 5100
+	s.work.press(s, sp)
+	t.equal(s.work.step(s, sp, true, 0.05), {"t": "flare", "sector": "sidings"}, "now it does, without a new message")
+	Ground.row(s, "sidings", "contested", {"stage": {"n": 3, "holes": [0, 0], "left": 20.0, "zombies": 0, "lives": 0}})
+	t.equal(SectorWork.at(s, sp), {}, "it rose")
+	s.free()
+	return true
+
+
+func test_a_live_assault_goes_back_to_numbers() -> bool:
+	var s := Ground.open()
+	var me := Ground.at(s, "manor")
+	var late := Ground.welcome()
+	for row: Array in late.war.rows:
+		if row[0] == "manor":
+			row[1] = "assault"
+	var fight := {"st": "wave", "sec": "manor", "kind": "assault", "wave": 2, "waves": 3, "left": 5, "total": 18, "lives": 0, "next": 0}
+	late.assaults = [fight]
+	s.take(late)
+	var x := s.watch.look(s, me)
+	t.equal([x.kind, x.wave, x.lives], ["assault", 2, 0], "a late join has the wave")
+	Ground.clock += 100
+	s.take(fight.merged({"t": "siege", "st": "idle"}, true))
+	x = s.watch.look(s, me)
+	t.equal([x.kind, x.has("wave"), x.has("lives"), s.watch.said], ["assault", false, false, []], "numbers: no wave, no lives, no title of an end")
+	Ground.clock += 100
+	Ground.row(s, "manor", "threatened", {"left": 5})
+	s.watch.look(s, me)
+	s.watch.said.clear()
+	s.take({"t": "assault_end", "sec": "manor", "won": false, "why": "feint", "killed": 3, "time": 60.0})
+	Ground.row(s, "manor", "free")
+	s.watch.look(s, me)
+	t.equal(s.watch.said.map(func(e: Dictionary) -> String: return e.title), ["war.feint"], "a feint is no victory")
 	s.free()
 	return true

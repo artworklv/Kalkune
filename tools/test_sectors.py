@@ -85,8 +85,8 @@ class List(unittest.TestCase):
         self.broken(lambda d, r: r['home'].update(gate=True), 'does not touch the fence')
         self.broken(lambda d, r: r['lake'].update(gate=False), 'gates')
         self.broken(lambda d, r: r['sidings'].pop('stand'), 'the place of the gift')
-        self.broken(lambda d, r: d['m1'].append('lake'), 'do not hang together')
-        self.broken(lambda d, r: d.update(m1=d['m1'][:3]), '5 to 7')
+        self.broken(lambda d, r: d['m1'].__setitem__(-1, 'lake'), 'do not hang together')
+        self.broken(lambda d, r: d.update(m1=d['m1'][:3]), '5 to 11')
 
     def test_places(self):
         self.broken(lambda d, r: r['tower']['sp'].update(p=r['manor']['sp']['p']), 'the strongpoint is not in the sector')

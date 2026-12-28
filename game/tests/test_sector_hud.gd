@@ -37,12 +37,11 @@ func test_each_row_of_the_table_in_three_languages() -> bool:
 			s.take(fight), ["Kalkūni manor", "Wave 2 / 3", "Defence", "Lives: 4"], ["Kalkūnes muiža", "2. vilnis no 3", "Aizsardzība", "Dzīvības: 4"], ["Калкунская мыза", "Волна 2 / 3", "Оборона", "Жизней: 4"]],
 		[func(s: Sectors) -> void: Ground.row(s, "manor", "assault", {"D": 40}), ["Kalkūni manor", "Under attack", "Defence"], ["Kalkūnes muiža", "Notiek uzbrukums", "Aizsardzība"], ["Калкунская мыза", "Идёт штурм", "Оборона"]],
 		[func(s: Sectors) -> void: Ground.row(s, "manor", "held"), ["Kalkūni manor", "Find the holes"], ["Kalkūnes muiža", "Atrodiet alas"], ["Калкунская мыза", "Найдите норы"]],
-		[stage.call({"n": 2, "holes": [1, 0]}), ["Kalkūni manor", "Shut the holes", "nearest: 74 m"], ["Kalkūnes muiža", "Aizberiet alas", "tuvākā: 74 m"], ["Калкунская мыза", "Закройте норы", "ближайшая: 74 м"]],
-		[stage.call({"n": 3, "left": 0}), ["Kalkūni manor", "Raise the flare at the strongpoint"], ["Kalkūnes muiža", "Izšaujiet raķeti atbalsta punktā"], ["Калкунская мыза", "Запустите ракету в опорном пункте"]],
-		[stage.call({"n": 3, "left": 60, "ready": [1, 2]}), ["Kalkūni manor", "1:00", "Build before they come", "Ready: 1 of 2"], ["Kalkūnes muiža", "1:00", "Būvējiet, pirms viņi atnāk", "Gatavi: 1 no 2"], ["Калкунская мыза", "1:00", "Стройте, пока они не пришли", "Готовы: 1 из 2"]],
-		[func(s: Sectors) -> void:
-			Ground.row(s, "manor", "contested", {"stage": {"n": 4}})
-			s.take(fight), ["Kalkūni manor", "Counter attack", "Lives: 4"], ["Kalkūnes muiža", "Pretuzbrukums", "Dzīvības: 4"], ["Калкунская мыза", "Контратака", "Жизней: 4"]],
+		[stage.call({"n": 2, "holes": [0, 1]}), ["Kalkūni manor", "Shut the holes", "nearest: 74 m"], ["Kalkūnes muiža", "Aizberiet alas", "tuvākā: 74 m"], ["Калкунская мыза", "Закройте норы", "ближайшая: 74 м"]],
+		[stage.call({"n": 3}), ["Kalkūni manor", "Raise the flare at the strongpoint"], ["Kalkūnes muiža", "Izšaujiet raķeti atbalsta punktā"], ["Калкунская мыза", "Запустите ракету в опорном пункте"]],
+		[stage.call({"n": 3, "left": 60}), ["Kalkūni manor", "1:00", "Build before they come", "I am ready"], ["Kalkūnes muiža", "1:00", "Būvējiet, pirms viņi atnāk", "Esmu gatavs"], ["Калкунская мыза", "1:00", "Стройте, пока они не пришли", "Я готов"]],
+		[stage.call({"n": 4, "zombies": 9, "lives": 4}), ["Kalkūni manor", "Counter attack", "Lives: 4"], ["Kalkūnes muiža", "Pretuzbrukums", "Dzīvības: 4"], ["Калкунская мыза", "Контратака", "Жизней: 4"]],
+		[stage.call({"n": 3, "wait": 280}), ["Kalkūni manor", "The next flare in 4:40"], ["Kalkūnes muiža", "Nākamā raķete pēc 4:40"], ["Калкунская мыза", "Следующая ракета через 4:40"]],
 		[func(s: Sectors) -> void: Ground.row(s, "strad", "threatened", {"left": 90}), ["Strādnieku iela, Randene", "1:30", "700 m · on foot 3:02 · by car 1:16"], ["Strādnieku iela, Randene", "1:30", "700 m · kājām 3:02 · ar auto 1:16"], ["улица Страдниеку, Рандене", "1:30", "700 м · пешком 3:02 · на машине 1:16"]],
 	]
 	for i in cases.size():
@@ -61,18 +60,6 @@ func test_the_texts_have_the_same_keys() -> bool:
 	for key: String in data.en:
 		for l: String in ["lv", "ru"]:
 			t.check(data[l].has(key) and params.call(data[l][key]) == params.call(data.en[key]), "%s in %s" % [key, l])
-	return true
-
-
-func test_a_sector_block_and_the_siege_block_never_show_together() -> bool:
-	var siege := SiegeHud.new()
-	siege.show_state({"st": "wave", "wave": 1, "waves": 10, "left": 5, "total": 13, "lives": 3})
-	siege.tick(0.1, Vector3.ZERO, 0.0)
-	t.check(siege.visible, "the great siege")
-	siege.show_state({"st": "wave", "sec": "manor", "wave": 1, "waves": 3, "left": 5, "total": 13, "lives": 3})
-	siege.tick(0.1, Vector3.ZERO, 0.0)
-	t.check(not siege.visible, "an assault belongs to the block of the sector")
-	siege.free()
 	return true
 
 

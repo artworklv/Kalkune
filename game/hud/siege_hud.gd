@@ -9,7 +9,6 @@ signal beat                 ## one heartbeat of the last seconds
 
 var state := {"st": "idle"}
 var raids: Array[Dictionary] = []      ## {id, p: [x, y, z], left}
-var bosses: Array = []      ## [{name, hp, max}]
 
 var _here := true           ## the horde is at this player, not at others
 var _left := 0.0
@@ -21,7 +20,7 @@ var _angles: Array[float] = []
 var _wave: Label
 var _bar: Control
 var _info: Label
-var _rows := VBoxContainer.new()
+var _rows := BossBars.new()
 var _beat_at := 0.0
 
 
@@ -42,8 +41,6 @@ func _init() -> void:
 	_bar = _track(Vector2(420, 8), Glyphs.CREAM)
 	add_child(_bar)
 	_info = _word(26)
-	_rows.add_theme_constant_override("separation", 8)
-	_rows.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_rows)
 	visible = false
 
@@ -89,13 +86,13 @@ func show_state(event: Dictionary) -> void:
 	state = event
 	_left = event.get("next", 0.0) if event.get("next") != null else 0.0
 	if state.st != "wave":
-		bosses = []
+		_rows.show_list([])
 	_line()
 
 
 ## The bosses of the wave with their health, each frame.
 func show_bosses(list: Array) -> void:
-	bosses = list
+	_rows.show_list(list)
 
 
 ## `left` = 0: it is here.
@@ -108,7 +105,7 @@ func show_raid(event: Dictionary) -> void:
 
 ## `near` = the horde is at this player; `feet`, `yaw`: the arrows show where it comes from.
 func tick(delta: float, feet: Vector3, yaw: float, near := true) -> void:
-	_here = near and not state.has("sec")      # an assault on a sector has its own block (SectorHud)
+	_here = near
 	if waits():
 		_left -= delta
 	for r in raids:
@@ -122,8 +119,6 @@ func tick(delta: float, feet: Vector3, yaw: float, near := true) -> void:
 		_angles.append(yaw - atan2(-(p[0] - feet.x), -(p[2] - feet.z)))      # 0 = straight ahead, clockwise
 	_ways.queue_redraw()
 	_slide(_bar, delta)
-	for row in _rows.get_children():
-		_slide(row.get_child(1), delta)
 	_beat_at = maxf(0.0, _beat_at - delta)
 	var k := 1.0 + 0.16 * maxf(0.0, sin(clampf((1.0 - _beat_at) / 0.28, 0, 1) * PI)) if _last <= LAST and _last > 0 else 1.0
 	_digits.pivot_offset = _digits.size / 2.0
@@ -161,25 +156,6 @@ func _line() -> void:
 		words.append(I18n.text("siege.left", {"n": state.left}))
 	words.append(I18n.text("siege.lives", {"n": state.get("lives", 0)}))
 	_info.text = "  ·  ".join(words)
-	while _rows.get_child_count() < bosses.size():
-		var row := Lines.new()
-		row.gap = 4
-		row.centre = true
-		row.mouse_filter = MOUSE_FILTER_IGNORE
-		var title := Glyphs.label("", 32, 800, Glyphs.CREAM, true)
-		title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.set_meta("line", 32 * 1.1)
-		row.add_child(title)
-		row.add_child(_track(Vector2(640, 14), Glyphs.RED))
-		_rows.add_child(row)
-	for i in _rows.get_child_count():
-		var row := _rows.get_child(i) as Control
-		row.visible = i < bosses.size()
-		if row.visible:
-			(row.get_child(0) as Label).text = bosses[i].name
-			row.get_child(1).set_meta("want", float(bosses[i].hp) / bosses[i].max)
-			row.get_child(1).queue_redraw()
 
 
 func _draw_ways() -> void:

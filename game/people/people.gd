@@ -103,7 +103,7 @@ func _rules() -> Object:
 ## They go in while a horde is at them, not at others far away.
 func _hides() -> bool:
 	var zombies := _world.module(&"zombies")
-	return zombies != null and zombies.state.st == "wave" and zombies.here()
+	return zombies != null and zombies.fight().st == "wave"
 
 
 func _player_at(id: int) -> Vector3:

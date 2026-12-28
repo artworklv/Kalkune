@@ -64,8 +64,8 @@ SECTORS = [
     ('lielaa', ('Lielā iela by the Daugava', 'Lielā iela pie Daugavas', 'улица Лиела у Даугавы'), (-3300, -1230), (-3260, -1230), 3, 'btr'),
 ]
 GATES = ('lielaa', 'jeruzaleme', 'muitas', 'ziedoni', 'lake')
-# the playable test of M1: Home, its neighbours on foot, and two held sectors that attack two of them
-M1 = ('home', 'jubilejas', 'manor', 'tower', 'sidings', 'darza')
+# the sectors with live fights in M1: all land of the start of a war, and two held sectors that attack two of them
+M1 = ('home', 'jubilejas', 'manor', 'tower', 'lake_road', 'south_field', 'brick', 'brick_end', 'strad', 'sidings', 'darza')
 HOUSE16 = (32, 5)                    # the levels count from here
 
 COUNT, NAMES = (24, 30), 3
@@ -298,8 +298,8 @@ def check(data):
     if sum(s['gate'] for s in rows.values()) != len(GATES):
         out.append(f'there are not {len(GATES)} gates')
     m1 = data['m1']
-    if not 5 <= len(set(m1)) == len(m1) <= 7 or 'home' not in m1 or not set(m1) <= set(rows):
-        out.append('the test of M1 needs 5 to 7 sectors with Home')
+    if not 5 <= len(set(m1)) == len(m1) <= 11 or 'home' not in m1 or not set(m1) <= set(rows):
+        out.append('the test of M1 needs 5 to 11 sectors with Home')
     elif len(rings({i: [j for j in near[i] if j in m1] for i in m1})) != len(m1):
         out.append('the sectors of the test of M1 do not hang together')
     return out

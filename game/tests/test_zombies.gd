@@ -16,9 +16,13 @@ class Net extends Node:
 	var seated := false
 	var connected := true
 	var time := INF
+	var clock := INF             ## of the server
 	var sent: Array[Dictionary] = []
 	var frames: Array[PackedByteArray] = []
 	var parts: Array = []
+
+	func server_time() -> float:
+		return clock
 
 	func send(ev: Dictionary) -> void:
 		sent.append(ev)
@@ -35,7 +39,12 @@ class Net extends Node:
 ## The HUD takes the states of the siege.
 class Hud extends Node:
 	var siege := Siege.new()
+	var sector := Siege.new()
+	var notes: Array = []
 	var titles: Array[String] = []
+
+	func note(parts: Array) -> void:
+		notes.append(parts)
 
 	func title(text: String, _mood := "", _sub := "") -> void:
 		titles.append(text)
@@ -357,6 +366,58 @@ func test_a_siege_of_others() -> bool:
 				t.equal([_hud.siege.raid.id, _hud.siege.raid.left], [ev.id, ev.left], "raid %d" % ev.id)
 	t.check(came > 15 and _zombies.all.size() > 0, "%d zombies came, %d are left" % [came, _zombies.all.size()])
 	t.equal([_zombies.state.st, _zombies.here()], ["wave", false], "the horde is in the field, not here")
+	_reset()
+	return true
+
+
+func _dig(own: float, up: float) -> Zombie:
+	return _add(0, _world.player.position + Vector3(0, 0, -9), {"how": 1.0, "own": own, "b": 7.0, "up": up})
+
+
+## The clip of a climb follows the clock of the server: on the page that moves the zombie, on the others, and on one that comes late.
+func test_a_climb_begins_at_the_time_of_the_server() -> bool:
+	await _start()
+	for own: float in [1.0, 2.0]:
+		_reset()
+		_net.clock = 500.0
+		var z := _dig(own, 498.3)
+		_zombies._process(FRAME)
+		t.check(z.mode == Mode.RISE and absf(z.body.shot.time - 1.7) < 0.03, "owner %d: 1.7 s of the clip are over, not %.2f" % [own, z.body.shot.time])
+		_net.clock = 500.6
+		_zombies._process(FRAME)
+		t.check(absf(z.body.shot.time - 2.3) < 0.03, "after a stop of the page it is at 2.3 s, not %.2f" % z.body.shot.time)
+	_reset()
+	_net.clock = 500.0
+	var up := _dig(1.0, 496.0)
+	_zombies._process(FRAME)
+	_zombies._process(FRAME)
+	t.check(up.mode != Mode.RISE and up.body.shot == null, "it stood before this page came: mode %d" % up.mode)
+	_net.clock = INF
+	_reset()
+	return true
+
+
+func test_two_fights_at_one_time() -> bool:
+	await _start()
+	_reset()
+	_hud.titles.clear()
+	var siege := {"t": "siege", "wave": 1.0, "waves": 3.0, "left": 9.0, "total": 9.0, "lives": 5.0, "next": 0.0, "r": 250.0}
+	var horde := siege.merged({"st": "wave", "kind": "horde", "at": [900.0, 0.0, 0.0]})
+	var assault := siege.merged({"st": "wave", "kind": "assault", "sec": "manor", "at": [20.0, 0.0, 0.0], "lives": 0.0})
+	for order: Array in [[horde, assault], [assault, horde]]:
+		_net.event.emit({"t": "welcome", "id": 1.0})
+		for ev: Dictionary in order:
+			_net.event.emit(ev)
+		t.equal([_zombies.state.get("kind"), _zombies.fight().get("sec"), _hud.siege.state.get("sec")], ["horde", "manor", null], "each has its own state")
+		_net.event.emit(assault.merged({"st": "idle"}, true))
+		t.equal([_zombies.state.st, _zombies.fight().st, _zombies.assaults.size()], ["wave", "idle", 0], "the assault goes on as numbers: no fight here, the horde stays")
+	t.equal(_hud.titles, ["Wave 1", "Wave 1"], "one title for each wave here")
+	var boss := _add(7, _world.player.position + Vector3(9, 0, -20), {"hp": 1300.0, "max": 2600.0, "own": 2.0})
+	_net.event.emit({"t": "welcome", "id": 1.0, "zombies": [{"id": 900.0, "k": 7.0, "v": 0.0, "p": [30.0, 0.0, 0.0], "yaw": 0.0, "hp": 1300.0, "max": 2600.0, "how": 0.0, "own": 2.0}], "assaults": [assault.merged({"boss": [900.0]})]})
+	await _run(0.05)
+	t.check(not _zombies.all.has(boss.id) and _hud.sector.bosses.size() == 1 and _hud.siege.bosses.is_empty(), "a late join: the boss is in the block of the sector")
+	_net.event.emit({"t": "nosiege", "why": "fight"})
+	t.equal(_hud.notes.back()[1], "A fight for a sector runs", "why the button does nothing")
 	_reset()
 	return true
 
