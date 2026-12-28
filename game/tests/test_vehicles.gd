@@ -176,12 +176,16 @@ func test_a_dent_is_that_of_the_old_game() -> bool:
 
 # ---------------------------------------------------------------- the drive on a flat ground
 
-func _road(surface := "asphalt") -> Node3D:
+func _empty() -> void:
 	if _ground:
 		_ground.queue_free()
 	Ground.fast(10)
 	_ground = Ground.new()
 	_room().add_child(_ground)
+
+
+func _road(surface := "asphalt") -> Node3D:
+	_empty()
 	_ground.lay(surface)
 	return _ground
 
@@ -266,6 +270,33 @@ func test_flat_tyres_the_handbrake_and_a_swerve() -> bool:
 		c.steer_key = key
 		await _ground.run(1.5, func(_s: float) -> void: up[0] = minf(up[0], c.global_basis.y.y))
 	t.check(up[0] > 0.97, "a swerve at 130 km/h does not roll it over: up %s" % up[0])
+	return true
+
+
+## Holes of 8 cm under the left wheels, then under the right ones: they shake the car and do not turn it.
+func test_potholes_shake_a_car_and_do_not_turn_it() -> bool:
+	_empty()
+	var holes: Array[Vector4] = []
+	for side: float in [-1.0, 1.0]:
+		for i in 5:
+			holes.append(Vector4(side * (0.62 + [0.0, 0.12, -0.12, 0.2, -0.2][i]), -10.0 - 8.3 * holes.size(), [0.3, 0.45, 0.6, 0.35, 0.5][i], 0.08))
+	_ground.lay_holes(holes, -140.0)
+	var c := await _car(Ground.car_kind())
+	var speed := 80.0 / 3.6
+	c.linear_velocity = Vector3(0, 0, -speed)
+	var most := {"aside": 0.0, "jump": 0.0, "hit": 0.0}
+	var before := [0.0, 0.0]
+	await _ground.run(10.0, func(_s: float) -> bool:
+		c.throttle = 1.0 if -c.linear_velocity.z < speed else 0.0
+		most.aside = maxf(most.aside, absf(c.position.x))
+		most.jump = maxf(most.jump, absf(c.angular_velocity.y - before[0]))
+		most.hit = maxf(most.hit, absf(c.linear_velocity.y - before[1]) * 60.0)
+		before[0] = c.angular_velocity.y
+		before[1] = c.linear_velocity.y
+		return c.position.z > -100.0)
+	t.check(c.position.z < -99.0 and most.aside < 0.5, "100 m at 80 km/h over 10 potholes: %s m from its line, at %s" % [most.aside, c.position])
+	t.check(most.jump < 0.15, "the largest jump of its turn rate in one step: %s rad/s" % most.jump)
+	t.check(most.hit > 5.0, "the car still shakes: a vertical hit of %s m/s2" % most.hit)
 	return true
 
 

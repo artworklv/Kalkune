@@ -58,6 +58,42 @@ func lay(surface: String, area := Rect2()) -> void:
 	add_child(body)
 
 
+## An asphalt road of 8 m from z = 20 to `far` with potholes: each is (x, z, radius, depth) in its own row of 2 m. The generator
+## (blender/detail_street.py of kalkune-16) makes a hole of asphalt so: an oval rim, a steep wall, and a flat bottom of 0.74 of it.
+func lay_holes(holes: Array[Vector4], far: float) -> void:
+	const CORNERS := 16
+	var faces := PackedVector3Array()
+	var flat := func(x0: float, x1: float, z0: float, z1: float) -> void:
+		faces.append_array([Vector3(x0, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1), Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1)])
+	var z := 20.0
+	for h in holes:
+		flat.call(-4.0, 4.0, h.y + 1.0, z)
+		z = h.y - 1.0
+		flat.call(-4.0, h.x - 1.0, z, h.y + 1.0)
+		flat.call(h.x + 1.0, 4.0, z, h.y + 1.0)
+		var middle := Vector3(h.x, 0, h.y)
+		for i in CORNERS:
+			var ring: Array[Vector3] = []             # the edge of the cell, the rim, the foot of the wall, for both corners
+			for a: float in [TAU * i / CORNERS, TAU * (i + 1) / CORNERS]:
+				var way := Vector3(cos(a), 0, sin(a))
+				var rim := Vector3(0.85 * h.z * way.x, 0, h.z * way.z)
+				ring.append_array([middle + way / maxf(absf(way.x), absf(way.z)), middle + rim, middle + 0.74 * rim + Vector3(0, -h.w, 0)])
+			for k in 2:
+				faces.append_array([ring[k], ring[k + 3], ring[k + 4], ring[k], ring[k + 4], ring[k + 1]])
+			faces.append_array([ring[2], ring[5], middle + Vector3(0, -h.w, 0)])
+	flat.call(-4.0, 4.0, far, z)
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.set_meta("surface", "asphalt")
+	body.add_child(node)
+	add_child(body)
+
+
 func wall(box: AABB) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
