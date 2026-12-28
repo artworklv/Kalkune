@@ -5,7 +5,7 @@ render_mode cull_disabled, specular_occlusion_disabled;
 // and deeper than this. 1 in the mesh = the rim: a circle at the height of the ground, on which the palms lie (climb.json).
 // INSTANCE_CUSTOM: x = before the break −1..0 how long the cracks are, 0..1 how far it swelled; after it how far the hole is open.
 //   y = s since the break. z = the seed 0..1, and how far it sank in hundredths of 1 as whole numbers.
-//   w = the kind of the ground (module destruction), + 0.5 = it broke.
+//   w = the kind of the ground (module destruction), + 0.5 = it broke; 7 = a crow of assault/signs.gd: one material, no new program.
 #include "res://zombies/light.gdshaderinc"
 
 const float LIFT = 0.02;         // m over the ground
@@ -70,7 +70,10 @@ void vertex() {
 	vec4 g = ground(int(state.w));
 	vec2 p = VERTEX.xz;
 	piece = vec2(UV2.y, UV2.x);
-	if (UV2.x < 0.5) {
+	if (state.w > 6.75) {
+		VERTEX.y += UV2.y * 0.9 * sin(state.y * PI2) * state.x;
+		piece = vec2(3.0, 0.0);
+	} else if (UV2.x < 0.5) {
 		float h = height(p, state, deep), dx = height(p + vec2(0.06, 0.0), state, deep) - h, dz = height(p + vec2(0.0, 0.06), state, deep) - h;
 		VERTEX.y = LIFT + h;
 		NORMAL = normalize(vec3(-dx / 0.06 / rim, 1.0, -dz / 0.06 / rim));
@@ -115,7 +118,8 @@ void fragment() {
 	vec3 soil = kind == 6 ? vec3(0.26, 0.19, 0.105) : kind == 5 ? vec3(0.15, 0.135, 0.115) : kind == 0 ? vec3(0.052, 0.034, 0.021) : vec3(0.075, 0.068, 0.06);
 	vec3 color = soil * (0.5 + 0.7 * grit + 0.35 * clod), shine = vec3(0.0);
 	float roughness = 0.95, metallic = 0.0;
-	if (piece.x < 0.5) {
+	if (piece.x > 2.5) color = vec3(0.010, 0.010, 0.012);
+	else if (piece.x < 0.5) {
 		// cracks: the border of cells, and rays out of the middle
 		float long = 2.3 * clamp(state.x + 1.0, 0.0, 1.0), ray = abs(fract(atan(p.y, p.x) / PI2 * 7.0 + 0.55 * noise(p * 2.2 + seed * 17.0) + seed) - 0.5) / 7.0 * PI2 * u;
 		float web = min(ray, abs(noise(p * 2.4 + seed * 23.0) - 0.5) * 0.55), crack = web - 0.045 * smoothstep(long, long * 0.35, u);

@@ -64,6 +64,9 @@ var _world: World
 var _effects: ZombieEffects
 var _ask_in := 0.0
 var _told_in := 0.0
+var _cracks: Array[Transform3D] = []      ## the spots of an assault that comes, on the ground of this page
+var _crack_spots: Array[Vector4] = []
+var _crack_long := 0.0
 var _bare: Array[Vector3] = []     ## what the lawn knows
 
 
@@ -265,6 +268,22 @@ func start_of(z: Zombie) -> ZombieClimb.Start:
 	return ZombieClimb.Start.LEADER if z.leads else ZombieClimb.Start.FIRST
 
 
+## Thin cracks at `spots`, `long` 0..1 (assault/signs.gd). A spot whose ground is not loaded waits.
+func set_cracks(spots: Array[Vector4], long: float) -> void:
+	_crack_long = long
+	if spots != _crack_spots:
+		_crack_spots = spots.duplicate()
+		_cracks.clear()
+	if long > 0.0 and _cracks.size() < _crack_spots.size():
+		var b := Burrow.new()
+		var spot := _crack_spots[_cracks.size()]
+		b.at = Vector3(spot.x, spot.y, spot.z)
+		b.st = "open"
+		b.place = Transform3D(Basis.IDENTITY, b.at)
+		if b.at.distance_to(_effects.ears()) < SEEN and check(b) != "wait":
+			_cracks.append(b.place)
+
+
 ## The first zombie of the hole `id` breaks the crust `s` after the ground opened.
 func break_crust(id: int, s: float) -> void:
 	if all.has(id):
@@ -349,7 +368,7 @@ func _look(b: Burrow, left: float) -> void:
 func step(delta: float, now: float) -> void:
 	_ask_in -= delta
 	_told_in -= delta
-	if all.is_empty():
+	if all.is_empty() and (_cracks.is_empty() or _crack_long <= 0.0):
 		if visible:
 			_draw()
 		return
@@ -444,6 +463,16 @@ func _draw() -> void:
 		counts[coarse] += 1
 		if b.broke:
 			bare.append(Vector3(b.place.origin.x, b.place.origin.z, b.radius * 1.5))
+	if _crack_long > 0.0:
+		for i in _cracks.size():
+			var p := _cracks[i]
+			if counts[0] + counts[1] >= MOST or all.values().any(func(b: Burrow) -> bool: return b.at.distance_squared_to(p.origin) < 1.0):
+				continue
+			var coarse := int(p.origin.distance_to(eye) > FINE)
+			var to: MultiMesh = _far if coarse else _near
+			to.set_instance_transform(counts[coarse], Transform3D(p.basis.scaled_local(Vector3(0.55, 1.0, 0.55)), p.origin))
+			to.set_instance_custom_data(counts[coarse], Color(_crack_long - 1.0, 0.0, fposmod(i * 0.618 + 0.3, 1.0) * 0.99, _crack_spots[i].w))
+			counts[coarse] += 1
 	if bare != _bare:
 		_bare = bare
 		var plants := _world.module(&"plants")

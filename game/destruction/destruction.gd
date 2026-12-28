@@ -295,7 +295,7 @@ func cut(faces: PackedVector3Array, holes: PackedVector4Array, slab := 0.35) -> 
 ## The camera shakes: `power` 1 = a rocket at `at`.
 func quake(at: Vector3, power: float) -> void:
 	var d := world.player.camera.global_position.distance_to(at)
-	_shake = minf(1.0, _shake + power / (1.0 + d * d / (power * 60.0)))
+	_shake = minf(1.0, _shake + power / (1.0 + d * d / (power * 60.0)) * Options.opts.shake / 100.0)
 
 
 ## The kind of the ground that a blast of radius `radius` at `at` digs (the rule of terrain.js `plan`), −1 = none.

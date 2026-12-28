@@ -15,6 +15,8 @@ var _page: JavaScriptObject
 var _look_at := 0
 var _rate := NAN
 var _volume := NAN
+var _mixed := 1.0
+var part := 1.0                  ## of the volume: the place is hushed
 
 
 func _init(audio: Node, page: JavaScriptObject, name: String) -> void:
@@ -29,8 +31,16 @@ func is_playing() -> bool:
 
 ## The volume (a part of the mix volume) and the cut-off, reached in about `s` s.
 func set_mix(volume: float, cut := 0.0, s := 0.5) -> void:
+	_mixed = volume
 	if _page:
-		_page.mix(id, volume, cut, s)
+		_page.mix(id, volume * part, cut, s)
+
+
+## Only the part `to` of its volume for now, in `s` s.
+func quiet(to: float, s: float) -> void:
+	if part != to:
+		part = to
+		set_mix(_mixed, 0.0, s)
 
 
 func gain(volume: float) -> void:

@@ -27,6 +27,7 @@ var ways := WayFinder.new()
 var brain: ZombieBrain
 var acid: ZombieAcid
 var burrows: ZombieBurrows
+var signs: AssaultSigns
 
 var _world: World
 var _net: Node
@@ -56,6 +57,8 @@ func setup(world: World) -> void:
 	burrows = ZombieBurrows.new(world, _effects)
 	add_child(burrows)
 	burrows.refuses.connect(func(id: int) -> void: _say({"t": "bblock", "b": id}))
+	signs = AssaultSigns.new(world, _effects, burrows)
+	add_child(signs)
 	add_child(ways)
 	ways.setup(world)
 	brain = ZombieBrain.new(world, ways, _effects)
@@ -82,6 +85,10 @@ func setup(world: World) -> void:
 		players.hurt.connect(func(by: int, _damage: float, _way: float) -> void:
 			if by == 0 and _near_own():
 				_effects.sound("z_claw"))
+	var lamps := world.module(&"lamps")
+	var territory := world.module(&"territory")
+	if lamps and territory and lamps.has_signal(&"dipped"):      # the street lamps too, in the same frame
+		lamps.dipped.connect(territory.set.bind(&"_lamp_time", 0.0))
 	# the models come once the game runs
 	if world.has_signal(&"built"):
 		world.built.connect(func() -> void: horde.load_models())
@@ -221,6 +228,7 @@ func clear() -> void:
 	horde.clear()
 	acid.clear()
 	burrows.clear()
+	signs.clear()
 	assaults.clear()
 	_sinking.clear()
 	_leads = false
@@ -706,6 +714,7 @@ func _begin_wave(ev: Dictionary, was: Dictionary) -> void:
 ## its end is over: nothing of it stays.
 func _on_assault(ev: Dictionary, first: bool) -> void:
 	var was: Dictionary = assaults.get(ev.sec, IDLE)
+	signs.take(ev, _net.server_time() if _net else INF)
 	if ev.st == "idle":
 		assaults.erase(ev.sec)
 		return
@@ -798,6 +807,8 @@ func _on_event(ev: Dictionary) -> void:
 			_on_siege(ev)
 		"burrow":
 			burrows.take(ev.b)
+			if signs.first < INF and ev.b and ev.b[0].st == "sign":
+				signs.hand_at(ev.b[0].at)
 		"nosiege":
 			var hud := _world.module(&"hud")
 			if hud:
@@ -954,6 +965,7 @@ func _process(delta: float) -> void:
 	var now := fight()
 	_voices.ambience(delta, all, now.st in ["wave", "prep", "rest"], now.st == "wave", brain.fed_at)
 	burrows.step(delta, _net.server_time() if _net else INF)
+	signs.step(delta, _net.server_time() if _net else INF)
 	_move_daze(delta)
 	horde.begin(delta)
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
