@@ -8,13 +8,13 @@ Date: 2026-12-28. Pull request: [#PR](https://github.com/edgarMeinart/Kalkune/pu
 | --- | --- | --- |
 | Start | no word about the goal | "Hold Kalkūni", "Take the land back", one time |
 | Help for a new player | none | six short lines, only for who needs them |
-| Newspaper | 16 s, also while nobody looks | the war report: it slides in for 12 s and waits for a hidden tab and a menu |
-| First call for help | a card only when it is one of the two nearest missions | always a card |
+| Newspaper | 16 s, also while nobody looks | the war report: it slides in for 12 s and waits for a hidden tab, a menu and the map |
+| First call for help | a card only when it is one of the two nearest missions | always a card, and the first mark after the wounded survivors |
 | Settings, page Screen | | the option "Hints", on at the start |
 
 ### The six lines
 
-A line shows for 5 s, one time. It never shows after the player did the action himself.
+A line shows for 5 s, one time. It never shows after the player did the action himself. A line that shows for less than 2 s, because he dies or a zombie comes, can come again.
 
 | Line | It shows when |
 | --- | --- |
@@ -26,7 +26,9 @@ A line shows for 5 s, one time. It never shows after the player did the action h
 | Map | 60 s after the first call for help |
 
 - "Buy a gun" also marks the nearest dealer in green for 60 s.
-- The last three lines wait until no zombie is within 40 m.
+- The last three lines wait until no zombie is within 40 m, and they go when one comes.
+- The title waits for the end of a siege, a raid or a fight.
+- **Who is not new sees no title and no line.** Without stored hints, the page looks at the kills of the profile (5 or more) and at the purse of the first moment. A purse with a bought gun or not exactly 1000 Ls comes from an earlier visit.
 - **In the rain** a zombie at 50 m or more is a grey spot in the fog. So the nearest zombie that no wall hides gets a red mark after 6 s without a shot, up to 60 m away. The mark stays over his head and does not hide him.
 
 ## How it works
@@ -48,12 +50,17 @@ A line shows for 5 s, one time. It never shows after the player did the action h
   - no line comes after the own action, and none with the option off
   - a text has at most 8 words in each language
   - a zombie that hides or stands behind a wall gets no mark
+  - the title waits for a siege, a zombie and a countdown
+  - a line gives way to a zombie, and a line of less than 2 s comes again
+  - a raid that the server calls off is no second group
+  - a new link keeps what he lived through
+  - a profile with 40 kills and a used purse get nothing
 - New tests of the war report and the cards:
-  - 12 s of the screen, a hidden tab, a menu
+  - 12 s of the screen, a hidden tab, a menu, the map
   - two missions and a call for help in `welcome.quests`
   - the first call for help behind two nearer missions
   - a mission without `by` and `all`
-- `tools/check.sh`: 4614 Godot tests and 112 tests of the workers passed, 0 failed.
+- `tools/check.sh` after the merge of `origin/main` with #104 and the simulation of the war: @@N@@
 - **The first 5 min in the web build**, two times, each with an empty browser and a private server of `feat/missions`. The script turned the view. The mouse and the keys were real.
 
 | Event | Game 1 | Game 2 |
@@ -73,14 +80,14 @@ A line shows for 5 s, one time. It never shows after the player did the action h
 - The mark in game 1 was one version older: it could show a zombie behind a house. Now a wall stops it.
 - Rain, three zombies of the test 54 to 59 m away: the mark came after 6 s, the line at 40 m.
 - War report: a player came back after more than 10 min to a server where a bot won a mission and a call for help. The paper had two lines of the server. It lost 0.0 s of its time while the tab was hidden for 15 s, and 0.0 s under a menu for 6 s.
-- The page of this change on the server of today (`origin/main`, which still sends `npcs`): cards, marks and lines work, 0 faults of the scripts.
+- The page of this change on the server before #100 (it sends `npcs`): cards, marks and lines work, 0 faults of the scripts.
 - One look at the rules with 24 zombies on the site: 0.017 ms (median of 200, without graphics), 4 times in a second.
 
 ## Known limits
 
 - The Latvian and Russian texts are drafts. A native speaker must read them.
 - An empty gun loads by itself. So "Reload" shows only when something stops this, for example a grenade.
-- A player of today who opens the new page sees the title one time too, and a line when its rule fits.
+- A guest is new again after a restart of the server, because his purse is only in its memory. The server thinks the same.
 - If the link breaks while the war report shows, the paper goes. The server sends no second one within 10 min.
 - Six persons who never saw the game did not play it yet.
 

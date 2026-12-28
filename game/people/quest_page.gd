@@ -261,11 +261,12 @@ func _draw_marks() -> void:
 
 # ---------------------------------------------------------------- the frame
 
-func step(delta: float, shows: bool) -> void:
+## `reads` = nothing lies over the picture: no map, no page of another module.
+func step(delta: float, shows: bool, reads := true) -> void:
 	_view.visible = shows
 	_say_for -= delta
 	_say.modulate.a = move_toward(_say.modulate.a, 1.0 if _say_for > 0.0 else 0.0, delta / 0.4)
-	if _report and shows:            # under a menu and in a hidden tab its time stands still
+	if _report and shows and reads:            # under a menu or the map and in a hidden tab its time stands still
 		_report_for -= minf(delta, FRAME)
 		_report.modulate.a = move_toward(_report.modulate.a, 1.0 if _report_for > 0.0 else 0.0, delta / 0.6)
 		var by := SLIDE * (1.0 - smoothstep(0.0, 1.0, _report.modulate.a))

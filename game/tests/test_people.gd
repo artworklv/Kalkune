@@ -11,6 +11,8 @@ class Net extends Node:
 	var mode := "play"
 	var alive := true
 	var seated := false
+	var signed := false
+	var profile := Signed.new()
 	var weapon := 1
 	var kit := {"k": [1, 2, 0, 3, 4], "m": []}
 	var sent: Array[Dictionary] = []
@@ -41,6 +43,16 @@ class Weapons extends Node:
 
 class Zombies extends Node:
 	var all: Dictionary[int, Zombie] = {}
+	var state := {"st": "idle"}
+
+	func here() -> bool:
+		return true
+
+class Map extends Node:
+	var open := false
+
+class Signed extends RefCounted:
+	var stats := {}
 
 ## The module `hud` for the title and the lines of the first steps.
 class Hud extends Node:
@@ -300,7 +312,7 @@ func test_two_missions_and_a_call() -> bool:
 	steps.known = {}
 	_welcome({"quests": [entry.call(1, 100.0, "signal"), entry.call(2, 200.0, "convoy")]})
 	_tell({"t": "quest", "q": entry.call(3, 800.0, "rescue")})
-	t.equal([_cards(), _marks_at()], [[1, 3], [100.0, 800.0, 200.0]], "the first call has a card, also behind two missions")
+	t.equal([_cards(), _marks_at()], [[1, 3], [800.0, 100.0, 200.0]], "the first call has a card and the first mark, also behind two missions")
 	_tell({"t": "quest", "q": entry.call(1, 100.0, "signal", true)})
 	t.equal(_cards(), [1, 3], "... and beside his own mission")
 	_tell({"t": "qend", "id": 3, "ok": true, "text": "Saved."})
@@ -320,8 +332,21 @@ func test_two_missions_and_a_call() -> bool:
 
 
 func _forget() -> void:
-	_people.first_steps.known = {}
+	var steps: FirstSteps = _people.first_steps
+	steps.rest()
+	steps.known = {}
+	steps._judged = false
+	steps._raided = false
+	steps._beaten = false
+	steps._hits = 0
+	steps._called = NAN
+	steps._pause = 0.0
+	_purse()
 	Prefs.put(FirstSteps.STORE, "")
+
+
+func _purse(money := 1000) -> void:
+	_people.first_steps.take({"t": "purse", "money": money, "own": 0b11000111111})
 
 
 ## 12 s of the screen: not of a hidden tab and not under a menu.
@@ -340,7 +365,20 @@ func test_the_war_report() -> bool:
 	t.check(page._report != null and page._report.modulate.a == 1.0 and page._report_for > 9.7, "an hour in a hidden tab counts as one frame")
 	for i in 200:
 		page.step(0.1, false)
-	t.check(page._report_for > 9.7, "under a menu nobody reads: the time stands still")
+		page.step(0.1, true, false)
+	t.check(page._report_for > 9.7, "under a menu or the map nobody reads: the time stands still")
+	var map := Map.new()
+	_world.modules[&"map"] = map
+	map.open = true
+	var was: float = page._report_for
+	_people._process(0.1)
+	var held: float = page._report_for
+	map.open = false
+	_people._process(0.1)
+	t.check(held == was and page._report_for < was, "the module looks at the map")
+	page._report_for = was
+	_world.modules.erase(&"map")
+	map.free()
 	for i in 96:
 		page.step(0.1, true)
 	t.equal(page._report.modulate.a, 1.0, "11.9 s: it is there")
@@ -413,10 +451,10 @@ func test_the_first_steps() -> bool:
 	await (t as SceneTree).physics_frame
 	_pass(20.0)
 	t.equal([hud.tips.size(), steps.marks().size()], [1, 0], "no word of one behind a wall")
-	wall.free()
-	await (t as SceneTree).physics_frame
 	# one that hides
 	zombies.all[1].mode = ZombieKinds.Mode.HIDDEN
+	wall.free()
+	await (t as SceneTree).physics_frame
 	_pass(20.0)
 	t.equal([hud.tips.size(), steps.marks().size()], [1, 0], "no word of one that hides")
 	zombies.all.clear()
@@ -439,7 +477,7 @@ func test_the_first_steps() -> bool:
 	_pass(8.0)
 	# the second group: it comes, it is dead
 	_tell({"t": "purse", "money": 1200, "own": 0b11000111111, "gren": [1, 1, 1], "gain": 25})
-	_tell({"t": "raid", "id": 1, "p": [97, HIGH, 0], "n": 5, "left": 10})
+	_tell({"t": "raid", "id": 1, "p": [97, HIGH, 0], "n": 5, "left": 1})
 	_tell({"t": "raid", "id": 1, "p": [97, HIGH, 0], "n": 5, "left": 0})
 	_pass(3.0)
 	t.equal(hud.now, "", "they are not here yet")
@@ -462,6 +500,7 @@ func test_the_first_steps() -> bool:
 	t.equal(hud.now, I18n.text("hint.car"), "he walked for 15 s")
 	_pass(25.0)
 	t.equal(hud.now, I18n.text("hint.map"), "60 s after the call")
+	_pass(2.0)
 	_people.first_steps.rest()
 	t.equal(hud.now, "", "the dead read nothing")
 	t.equal(hud.tips.size(), 6, "six lines, each once: %s" % [hud.tips])
@@ -511,6 +550,88 @@ func test_the_first_steps() -> bool:
 		_world.modules.erase(title)
 	zombies.free()
 	hud.free()
+	return true
+
+
+## What the review found: a fight, a death, a lost link, a raid that was called off, a player who is not new.
+func test_the_first_steps_in_a_fight() -> bool:
+	await _start()
+	var steps: FirstSteps = _people.first_steps
+	var zombies := Zombies.new()
+	var hud := Hud.new()
+	var folk := Folk.new()
+	_world.modules[&"zombies"] = zombies
+	_world.modules[&"hud"] = hud
+	_world.modules[&"folk"] = folk
+	_net.seated = false
+	_weapons.since_shot = INF
+	_weapons.gun = {"w": 1, "n": 30, "max": 30, "reload": null, "c4": false}
+	_forget()
+	_welcome()
+	_world.player.position.y = HIGH
+	# the title waits for the end of a siege, a raid and a fight
+	zombies.state = {"st": "wave"}
+	_pass(3.0)
+	zombies.state = {"st": "idle"}
+	zombies.all[1] = _zombie(1, 20.0)
+	_pass(3.0)
+	zombies.all.clear()
+	_tell({"t": "raid", "id": 7, "p": [97, HIGH, 0], "n": 5, "left": 10})
+	_pass(3.0)
+	t.equal([hud.titles.size(), steps.known.has("goal")], [0, false], "no title over a siege, a zombie, a countdown")
+	# this raid is called off: no second group
+	_tell({"t": "raid", "id": 7, "p": [97, HIGH, 0], "n": 5, "left": 0})
+	t.check(not steps._raided, "a raid that ends 10 s too early did not come")
+	_pass(1.0)
+	t.equal([hud.titles.size(), steps.known.has("goal")], [1, false], "now the goal; one second is too short to read it")
+	steps.rest()
+	_pass(3.0)
+	t.equal([hud.titles.size(), Prefs.table(FirstSteps.STORE).has("goal")], [2, true], "he died: it comes again, and then it is stored")
+	# "Buy a gun" gives way to a zombie, and a short sight does not count
+	steps._beaten = true
+	_pass(1.0)
+	t.equal([hud.now, steps.known.has("buy")], [I18n.text("hint.buy"), false], "the dealer")
+	zombies.all[2] = _zombie(2, 30.0)
+	_pass(0.5)
+	t.equal([hud.now, steps.known.has("buy")], ["", false], "a zombie is near: the line goes, unread")
+	_pass(6.5)
+	t.equal(hud.now, I18n.text("hint.shoot"), "... and makes room for the other one")
+	zombies.all.clear()
+	_net.closed.emit("")
+	_welcome()
+	_world.player.position.y = HIGH
+	_pass(3.0)
+	t.equal(hud.now, I18n.text("hint.buy"), "after a new link the second group still counts")
+	_pass(1.5)
+	t.check(steps.known.has("buy"), "read")
+	# the mark of the first call stays beside a wounded survivor, the dealer and a nearer mission
+	folk.down = [Vector3(10, HIGH, 0)]
+	_tell(_quest({"type": "reach", "text": "Go there", "p": [200, HIGH, 0]}, {"id": 1, "mine": false}))
+	_tell(_quest({"type": "reach", "text": "Go there", "p": [700, HIGH, 0]}, {"id": 2, "kind": "rescue", "mine": false}))
+	t.check(_people._marks().size() == 3 and _marks_at()[0] == 10.0 and _marks_at()[1] == 700.0, "the wounded, the first call, the dealer: %s" % [_marks_at()])
+	folk.down = []
+	# who is not new
+	for old: Array in [[1000, 40, true], [1350, 0, false], [1000, 4, false], [1000, 40, false]]:
+		_net.closed.emit("")
+		steps.known = {}
+		steps._judged = false
+		hud.titles.clear()
+		_net.signed = old[1] > 0 and old[2] or old[1] == 4
+		_net.profile.stats = {"kills": float(old[1])}
+		_welcome()
+		_pass(1.0)
+		t.equal(hud.titles.size(), 0, "nothing before his purse came")
+		_purse(old[0])
+		_pass(5.0)
+		var is_old: bool = old[2] or old[0] != 1000
+		t.equal([hud.titles.size(), steps.known.has("old")], [0 if is_old else 1, is_old], "money %d, kills %d, signed in: %s" % [old[0], old[1], _net.signed])
+	_net.signed = false
+	_net.closed.emit("")
+	_forget()
+	for title: StringName in [&"zombies", &"hud", &"folk"]:
+		_world.modules.erase(title)
+	for n: Node in [zombies, hud, folk]:
+		n.free()
 	return true
 
 

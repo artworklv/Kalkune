@@ -362,7 +362,8 @@ func _process(delta: float) -> void:
 	elif shows and _world.player.active:
 		first_steps.step(delta)
 	page.show_marks(_marks())
-	page.step(delta, shows)
+	var map := _world.module(&"map")
+	page.step(delta, shows, _world.player.active and not (map and map.open))
 
 
 ## The use key held at a hidden thing, a switch or a wounded survivor.
@@ -381,8 +382,8 @@ func _step_hold(delta: float) -> void:
 		_do(u)
 
 
-## The marks in the view: first the wounded survivors, the nearest first, because they die in less than a minute; then those of the
-## first steps, then the missions.
+## The marks in the view: first the wounded survivors, the nearest first, because they die in less than a minute; then the first
+## call for help of a new player, the marks of the first steps, the missions.
 func _marks() -> Array[Array]:
 	var out: Array[Array] = []
 	if not _lives():
@@ -393,9 +394,11 @@ func _marks() -> Array[Array]:
 		for at: Vector3 in folk.wounded():
 			out.append([at + Vector3(0, 0.9, 0), Color("d8492e")])
 		out.sort_custom(func(a: Array, b: Array) -> bool: return feet.distance_squared_to(a[0]) < feet.distance_squared_to(b[0]))
-	out.append_array(first_steps.marks())
+	var goals: Array[Array] = []
 	for q in _shown:
 		var at := quests.mark(q, feet)
 		if at.is_finite():
-			out.append([at, PeopleUi.BRASS])
+			(out if q.id == quests.first else goals).append([at, PeopleUi.BRASS])
+	out.append_array(first_steps.marks())
+	out.append_array(goals)
 	return out.slice(0, Quests.MARKS)

@@ -116,13 +116,14 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   other one, the rest by distance. The first 2 have a card. The view has at most 3 marks, those of wounded survivors first. A step that the page does
   not know has its text and its mark, but no use key. The page ignores `npcs`, `talk` and `reveal` of a server that still has people of the yard;
   who stands in the yard is a survivor of `folk`. `map_marks()`, `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server,
-  `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab or a menu.
+  `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab, a menu or the map.
   The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
 - **The first steps** (`game/people/first_steps.gd`): the title with the goal and six short lines for who needs them. The server does not tell who
-  is new: the browser keeps in `k16.hints` what the player saw or did himself, and that never comes again. The rules look 4 times in a second at
+  is new: the browser keeps in `k16.hints` what the player saw or did himself, and that never comes again. Who has nothing stored and comes with
+  5 kills in his profile or a used purse is not new and sees none of it. The rules look 4 times in a second at
   what the page has already (zombies, `raid`, `quest`, `purse`, the gun, the car, the map). `Quests.first` = his first call for help: it always has
-  a card. The option `hints` (page Screen) switches the lines off.
+  a card, and its mark comes before those of the other missions. The option `hints` (page Screen) switches the lines off.
 - `kalkune.debug({"call": [module, function, arguments]})` calls a function of a module, only with a server on this computer.
 
 - **The siege is anywhere**: `zombies.here()` = the horde is within `r` of `at` round the eye. The HUD, the titles and the death screen
