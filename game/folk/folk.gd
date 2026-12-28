@@ -105,7 +105,8 @@ func use_at(feet: Vector3) -> Dictionary:
 			continue
 		var down := n.state == "down"
 		var d := Vector2(n.position.x - feet.x, n.position.z - feet.z).length() - (1.0 if down else 0.0)
-		if d < least and (not down or d < REACH):
+		var first := down and best and best.state != "down"      # a wounded one goes before all who stand
+		if (d < least or first) and (not down or d < REACH) and not (best and best.state == "down" and not down):
 			best = n
 			least = d
 	if best == null:
@@ -116,7 +117,7 @@ func use_at(feet: Vector3) -> Dictionary:
 	if best.state == "down":
 		if quests and quests.needs_bag(best.quest):
 			return {}
-		return {"key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
+		return {"rank": UseKey.WOUNDED, "key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
 	if best.quest and best.state != "follow" and quests and quests.leads(best.quest):
 		return {"key": "f%dl" % best.id, "text": "call.lead", "with": who, "hold": 0.0, "event": {"t": "lead", "f": best.id}}
 	if best.quest == 0:

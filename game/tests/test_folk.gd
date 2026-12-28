@@ -173,6 +173,12 @@ func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
 	var u: Dictionary = _folk.use_at(n.position + Vector3(1, 0, 0))
 	t.equal([u.get("text"), u.get("hold"), u.get("event")], ["call.lift", 4.0, {"t": "lift", "f": 60001}], "the key holds 4 s")
 	t.equal(_folk.use_at(n.position + Vector3(4, 0, 0)), {}, "too far")
+	# another one stands nearer, listed before him and after him
+	for id: int in [60000, 60002]:
+		_tell({"t": "folk", "list": [_one({"id": id, "st": "help", "quest": 0, "p": [4 + 1.9, 2.5, -3]})]})
+		var both: Dictionary = _folk.use_at(n.position + Vector3(1.8, 0, 0))
+		t.equal([both.get("text"), both.get("rank")], ["call.lift", UseKey.WOUNDED], "the wounded one goes first")
+		_tell({"t": "fgone", "f": id, "why": "away"})
 	_audio.played.clear()
 	_tell({"t": "folk", "list": [_one({"st": "down", "hp": 0, "left": 40})]})
 	t.equal(_audio.played, [] as Array[String], "news of him while he lies: no word")

@@ -154,23 +154,23 @@ func _process(_delta: float) -> void:
 		_other = {}
 
 
-## What the use key uses: the nearest of a door and of the things that the modules find on the view (`usable`).
+## What the use key uses: a door, or a thing that a module finds on the view (`usable`), in the order of `UseKey`.
 func _aim() -> void:
 	var from := player.camera.global_position
 	var to := from - player.camera.global_basis.z * Player.REACH
 	var hit := world.touch(from, to)
 	_aimed = hit.door if hit else -1
-	_other = {}
-	var nearest := from.distance_to(hit.position) if hit else Player.REACH
+	var list: Array[Dictionary] = []
 	for title in world.modules:
 		var node := world.modules[title]
 		if node.has_method("usable"):
 			var found: Dictionary = node.usable(from, to)
-			if found and found.get("dist", 0.0) <= nearest + 0.1 and not (found.get("last", false) and (_other or _aimed >= 0)):
-				nearest = found.get("dist", 0.0)
-				_other = found
-				_other.module = node
-				_aimed = -1
+			if found:
+				found.module = node
+				list.append(found)
+	_other = UseKey.choose(list, from.distance_to(hit.position) if hit else Player.REACH, _aimed >= 0)
+	if _other:
+		_aimed = -1
 	var hud := world.module(&"hud")
 	if hud == null:
 		hint.text = "F" if _aimed >= 0 or _other else ""

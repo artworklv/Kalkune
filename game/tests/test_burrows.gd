@@ -25,6 +25,13 @@ class Hud:
 	func note(parts: Array) -> void:
 		notes.append(parts)
 
+class Shakes:
+	extends Node
+	var count := 0
+
+	func quake(_at: Vector3, _power: float) -> void:
+		count += 1
+
 class Land:
 	extends Node
 	var loaded := true
@@ -157,6 +164,31 @@ func test_a_page_refuses_only_a_spot_that_it_can_judge() -> bool:
 	_send(6, Vector3(0, 0, 8), "open")
 	_run(3.0)
 	t.equal(_refused, [], "an open hole is not refused")
+	return true
+
+
+func test_a_silent_link_leaves_no_shaking_ground() -> bool:
+	await _start()
+	var shakes := Shakes.new()
+	_world.modules[&"destruction"] = shakes
+	_world.add_child(shakes)
+	_send(1, Vector3(0, 0, 8), "sign")
+	_run(1.0)
+	t.check(shakes.count > 1, "a sign shakes")
+	_run(1.0 + ZombieBurrows.LOST + 0.5)
+	var was := shakes.count
+	_run(10.0)
+	t.equal(shakes.count, was, "the answer never came: it is still")
+	_world.modules.erase(&"destruction")
+	shakes.free()
+	return true
+
+
+func test_a_thing_on_an_open_hole_does_not_hide_it() -> bool:
+	await _start()
+	_send(1, Vector3(-10, 0, 0.2), "open")
+	_run(1.0)
+	t.check(_holes.all[1].stands and absf(_holes.all[1].place.origin.y) < 0.01 and _holes.multimesh.visible_instance_count == 1, "it lies on the ground under the thing")
 	return true
 
 

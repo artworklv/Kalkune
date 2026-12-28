@@ -127,7 +127,7 @@ func _compare(s: Sectors, own: Vector2, focus: Sectors.Sector, awake: bool, t: i
 			continue
 		if x.st == "free" and was == "contested":
 			said.append({"title": "war.freed", "mood": "win", "id": id})
-		elif x.st == "free" and was == "assault":
+		elif x.st == "free" and was == "assault" and not x.feint:
 			said.append({"title": "war.holds", "mood": "win", "id": id})
 		elif x.st == "held" and was in Sectors.OURS:
 			said.append({"title": "war.lost", "mood": "bad", "id": id})
@@ -216,6 +216,7 @@ func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
 		out.wait = ceili(s.left(x.wait_until))
 		out.ready = x.ready
 	elif n == 4:
-		out.part = float(x.stage.get("zombies", 0)) / maxi(1, x.stage_most)
+		if x.stage_most:
+			out.part = float(x.stage.get("zombies", 0)) / x.stage_most
 		out.lives = int(x.stage.get("lives", 0))
 	return out

@@ -266,9 +266,10 @@ func _body(z: Zombie) -> ZombieBody:
 func _dig_out(z: Zombie) -> void:
 	var since := _climbed(z)
 	z.shown = Mode.RISE
+	z.time = CLIMB - since            # also when it stood up while the page was hidden
 	if since >= CLIMB:
 		return
-	z.time = z.body.play("DigOut", 1.0, 0.0) - since
+	z.body.play("DigOut", 1.0, 0.0)
 	z.body.seek(since)
 	if since > 1.0:              # the earth fell before this page came
 		return

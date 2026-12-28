@@ -258,6 +258,13 @@ func test_an_attempt_from_its_first_stage_to_its_end() -> bool:
 	s.take(late)
 	x = s.watch.look(s, me, false, 2)
 	t.equal([x.kind, x.n, x.left, s.watch.said], ["stage", 3, 13, []], "a late join sees the time that is left, without an old title")
+	late.war.stages = [["sidings", {"n": 4, "zombies": 6, "lives": 2}]]
+	s.take(late)
+	t.equal(s.watch.look(s, me, false, 2).has("part"), false, "a late join in stage 4: nobody knows how many there were, so there is no bar")
+	x = see.call("contested", {"n": 4, "zombies": 5, "lives": 2})
+	t.equal([x.has("part"), x.lives], [false, 2], "… also after the next message")
+	see.call("contested", {"n": 3, "zombies": 0, "lives": 0})
+	t.equal(see.call("contested", {"n": 4, "zombies": 24, "lives": 5}).part, 1.0, "the next stage 4 has one")
 	s.free()
 	return true
 
@@ -339,5 +346,19 @@ func test_a_live_assault_goes_back_to_numbers() -> bool:
 	Ground.row(s, "manor", "free")
 	s.watch.look(s, me)
 	t.equal(s.watch.said.map(func(e: Dictionary) -> String: return e.title), ["war.feint"], "a feint is no victory")
+	# the row can come as an assault first, and as free some seconds after the end
+	Ground.row(s, "manor", "assault")
+	s.take({"t": "assault_end", "sec": "manor", "won": false, "why": "feint", "killed": 3, "time": 60.0})
+	s.watch.look(s, me)
+	s.watch.said.clear()
+	Ground.clock += 100
+	Ground.row(s, "manor", "free")
+	s.watch.look(s, me)
+	t.equal(s.watch.said, [], "no title says that the sector holds")
+	for st: String in ["threatened", "assault", "free"]:
+		Ground.clock += 100
+		Ground.row(s, "manor", st)
+		s.watch.look(s, me)
+	t.equal(s.watch.said.back().get("title"), "war.holds", "the next attack is a real one")
 	s.free()
 	return true

@@ -19,6 +19,7 @@ const ANSWER := 0.6                ## s after a blast: a hole that is still open
 const LIES := 20.0                 ## s that the loose soil of a closed hole lies, then it sinks for
 const SINKS := 4.0
 const FALLS := 0.7                 ## s: a hole falls in
+const LOST := 5.0                  ## s after its time a sign that did not break is still: the link is silent
 const TELL := 60.0                 ## m
 const THINGS := Site.LAYER_WORLD | 16 | 128      ## the ground and the houses, vehicles, things of the streets
 
@@ -153,6 +154,9 @@ func check(b: Burrow) -> String:
 	if territory and not territory.ready_at(b.at.x, b.at.z):
 		return "wait"
 	var ray := PhysicsRayQueryParameters3D.create(b.at + Vector3(0, HIGH, 0), b.at + Vector3(0, -1.0, 0), THINGS)
+	if b.st != "sign":               # it is open: a car on it does not hide it
+		ray.from = b.at + Vector3(0, STEP, 0)
+		ray.collision_mask = Site.LAYER_WORLD
 	var hit := _world.get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty():
 		return "wait"
@@ -215,7 +219,7 @@ func step(delta: float, now: float) -> void:
 			"sign":
 				b.swell = move_toward(b.swell, clampf(1.0 - left / SIGN_S, 0.15, 1.0), delta)
 				b.dust_in -= delta
-				if b.dust_in <= 0.0 and d < NEAR:
+				if b.dust_in <= 0.0 and d < NEAR and not (is_finite(now) and now > b.opens + LOST):
 					b.dust_in = 0.3
 					_effects.quake(b.place.origin, 0.05)
 					_crumbs(b, 3, 1.2)

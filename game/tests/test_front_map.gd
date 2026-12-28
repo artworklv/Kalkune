@@ -104,6 +104,20 @@ func test_no_text_lies_over_another() -> bool:
 	return true
 
 
+## A new link to a server without a war: the areas are gone at once, and nothing draws them once more.
+func test_a_server_without_sectors_draws_no_empty_area() -> bool:
+	var s := Ground.open()
+	var map := _open(Vector2(1280, 720), s)
+	await _look(map, 0.5, s.row("manor").at())
+	t.check(map.front._shown, "the front shows")
+	s.take({"t": "welcome"})
+	map.front._make()
+	t.check(not map.front._shown, "without a sector it does not, before the next frame")
+	map.free()
+	s.free()
+	return true
+
+
 func test_a_settlement_and_its_sector_have_one_name() -> bool:
 	var s := Ground.open()
 	var map := _open(Vector2(1920, 1080), s)

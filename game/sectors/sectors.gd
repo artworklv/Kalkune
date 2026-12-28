@@ -47,10 +47,11 @@ class Sector:
 	var stage_at := 0                ## ms: it came
 	var stage_until := 0             ## the end of the time to build; 0 = the flare did not rise yet
 	var wait_until := 0              ## no flare before that
-	var stage_most := 0              ## the most zombies of this stage
+	var stage_most := 0              ## the most zombies of this stage; 0 = not known
 	var ready := false               ## the player of this page needs no more time to build
 	var fight := {}                  ## the event `siege` of its live assault: st, wave, waves, left, total, lives, from
 	var fight_until := 0
+	var feint := false               ## its last attack was one: no title says that it holds
 	var alone := false               ## the players here lost its live fight: the defence goes on without them, as numbers
 
 	func ours() -> bool:
@@ -126,6 +127,7 @@ func take(ev: Dictionary) -> void:
 			if s:
 				_news = true
 				if ev.t == "assault_end" and ev.get("why") == "feint":
+					s.feint = true
 					watch.said.append({"title": "war.feint", "mood": "win", "id": s.id, "near": true})
 				elif s.alone:
 					watch.said.append({"title": "war.squad" if ev.why == "lives" else "war.alone", "mood": "bad", "id": s.id, "near": true}.merged({"sub": "war.alone"} if ev.why == "lives" else {}))
@@ -192,7 +194,7 @@ func _take_war(war: Dictionary) -> void:
 	for row: Array in war.get("rows", []):
 		var s := _take_row(row)
 		if s:
-			_take_stage(s, stages.get(s.id))
+			_take_stage(s, stages.get(s.id), true)
 
 
 func _take_row(row: Array) -> Sector:
@@ -201,6 +203,7 @@ func _take_row(row: Array) -> Sector:
 		return null
 	s.st = row[1]
 	s.alone = s.alone and s.st == "assault"
+	s.feint = s.feint and s.st != "threatened"
 	s.strength = int(row[2])
 	s.defence = int(row[3])
 	s.until = _end(row[4])
@@ -210,14 +213,16 @@ func _take_row(row: Array) -> Sector:
 	return s
 
 
-func _take_stage(s: Sector, stage: Variant) -> void:
+## `late` = the page did not see the start of this stage: nobody knows how many zombies it had.
+func _take_stage(s: Sector, stage: Variant, late := false) -> void:
 	var was := int(s.stage.get("n", 0))
 	s.stage = stage if stage is Dictionary and int(stage.n) > 0 else {}
 	var n := int(s.stage.get("n", 0))
 	s.stage_at = now()
 	s.stage_until = _end(s.stage.get("left"))
 	s.wait_until = _end(s.stage.get("wait"))
-	s.stage_most = maxi(s.stage_most if n == was else 0, int(s.stage.get("zombies", 0)))
+	var here := int(s.stage.get("zombies", 0))
+	s.stage_most = (0 if late else here) if n != was else maxi(s.stage_most, here) if s.stage_most else 0
 	s.ready = s.ready and n == 3 and s.stage_until > 0
 
 
@@ -318,20 +323,23 @@ func _sound(title: String, at: Variant, level := 1.0) -> void:
 		audio.play(title, at, level)
 
 
-## What the use key does here, after all other things: it shuts a hole, or raises the flare.
+## What the use key does here for a sector: it shuts a hole, or raises the flare.
 func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 	var feet := _world.player.position
 	var job := SectorWork.at(self, feet)
 	if job.is_empty():
 		return {}
+	var vehicles := _world.module(&"vehicles")
+	if job.hole < 0 and vehicles and vehicles.seats.in_reach() >= 0:      # the key gets into the vehicle beside him
+		return {}
 	if job.hole == SectorWork.READY:
 		var said := I18n.text("war.ready")
-		return {"dist": 0.0, "last": true, "parts": [&"check", said], "text": said, "use": _say_ready.bind(rows[job.id])}
+		return {"rank": UseKey.REST, "dist": 0.0, "parts": [&"check", said], "text": said, "use": _say_ready.bind(rows[job.id])}
 	var flare: bool = job.hole == SectorWork.FLARE
 	var text := I18n.text("war.raise" if flare else "war.dig")
 	if work.held == job:
 		text += " %d%%" % roundi(100.0 * SectorWork.part(self, job))
-	return {"dist": 0.0, "last": flare, "parts": [&"flare" if flare else &"holeShut", text], "text": text, "use": func() -> void: work.press(self, feet)}
+	return {"rank": UseKey.REST if flare else UseKey.HOLE, "dist": 0.0, "parts": [&"flare" if flare else &"holeShut", text], "text": text, "use": func() -> void: work.press(self, feet)}
 
 
 func _work(delta: float) -> void:

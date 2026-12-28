@@ -227,7 +227,7 @@ func _asked_elsewhere() -> bool:
 	for title: StringName in [&"people", &"weapons", &"sectors"]:
 		var module: Node = vehicles.world.module(title)
 		var found: Dictionary = module.usable(eye, eye - player.camera.global_basis.z * Player.REACH) if module and module.has_method("usable") else {}
-		if found and not found.get("last", false):
+		if UseKey.before_vehicle(found):
 			return true
 	return false
 

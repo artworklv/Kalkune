@@ -395,6 +395,15 @@ func test_a_climb_begins_at_the_time_of_the_server() -> bool:
 	_zombies._process(FRAME)
 	_zombies._process(FRAME)
 	t.check(up.mode != Mode.RISE and up.body.shot == null, "it stood before this page came: mode %d" % up.mode)
+	# the event came while the page was hidden, or before the first snapshot: the clock was not known
+	_reset()
+	_net.clock = INF
+	var hidden := _dig(1.0, 700.0)
+	_net.clock = 712.0
+	_zombies._process(FRAME)
+	_zombies._process(FRAME)
+	_zombies._process(FRAME)
+	t.check(hidden.mode != Mode.RISE, "it climbed long ago and goes at once: %.1f s to wait" % hidden.time)
 	_net.clock = INF
 	_reset()
 	return true
