@@ -12,7 +12,7 @@ uniform vec2 sharp = vec2(0.1, 0.4);      // the radius where the blur begins an
 uniform bool fxaa = false;
 
 // exact inverse of the code of the renderer, also far above 1. A pixel that is no number is black: its exponent has all bits. Not isnan():
-// for a program with it Chrome on a Mac turns off the fast mathematics of the whole program, but only when it does not come from its cache.
+// Chrome on a Mac then turns off the fast mathematics of the whole program (tools/fastMath.mjs).
 vec3 read(vec2 uv) {
 	vec3 s = textureLod(view, uv, 0.0).rgb;
 	if (any(equal(floatBitsToUint(s) & uvec3(0x7F800000u), uvec3(0x7F800000u)))) return vec3(0.0);
