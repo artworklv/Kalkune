@@ -348,8 +348,41 @@ class Proposal(unittest.TestCase):
             for _ in range(minutes * 60 // STEP):
                 w.step(1)
             self.assertEqual(w.last, last - STEP if last else 0)
-        w.step()
-        self.assertEqual(w.grace_s, 31 * 60)                 # the grace is as long as the visit
+        for _ in range(600 // STEP):
+            w.step()
+        self.assertEqual((w.away, w.grace_s), (True, 31 * 60))   # the grace is as long as the visit
+
+    def test_each_clock_stands_still_while_the_other_runs(self):
+        w = war(PROPOSAL)
+        w.last, w.away, w.empty_gap, w.wait, w.day_wait = 0, True, True, 500 * 60.0, 90 * 60.0
+        for minute in range(60):                             # 6 min of play each 20 min
+            for _ in range(60 // STEP):
+                w.step(1 if minute % 20 < 6 else 0)
+        self.assertEqual((w.day_wait, w.wait), (72 * 60, 458 * 60))
+        self.assertEqual(w.assaults, 0)
+
+    def test_a_pause_below_10_min_is_a_part_of_the_visit(self):
+        for play, each in ((1, 9), (5, 6)):                  # a login of 1 min each 9 min, and a new login each 6 min
+            with self.subTest(play=play, each=each):
+                w = war(PROPOSAL)
+                w.last, w.away, w.day_wait = 0, False, 20 * 60.0
+                for t in range(0, 30 * 60, STEP):
+                    w.step(1 if t % (each * 60) < play * 60 else 0)
+                self.assertFalse(w.away)
+                self.assertEqual(w.met_there, 1)
+
+    def test_a_squad_leaves_an_attempt_only_for_a_place_that_falls(self):
+        for answer, attack, left, task in ((True, 90.0, 600, "defend"), (True, 20.0, 600, "free"), (True, 90.0, 200, "free"), (False, 90.0, 600, "free")):
+            with self.subTest(answer=answer, attack=attack, left=left):
+                w = War(RULES, 1, PROPOSAL, answer=answer)
+                set_free(w, RULES.by_distance[:14])
+                w.evening(2, 2 * HOUR)
+                w.squads = [[2, "free", sid("birk"), left]]
+                w.rows[sid("birk")].st = "contested"
+                w.rows[sid("strad")].st, w.rows[sid("strad")].A = "threatened", attack
+                w._squads(2)
+                self.assertEqual(w.squads[0][1], task)
+                self.assertEqual(w.rows[sid("birk")].st, "held" if task == "defend" else "contested")
 
     def test_final_operation_needs_safe_places_and_a_road_to_a_gate(self):
         w = War(RULES, 1, PROPOSAL)

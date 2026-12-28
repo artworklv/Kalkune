@@ -27,6 +27,7 @@ STEP = 20
 HOUR = 3600
 DAY = 24 * HOUR
 MASK = (1 << 64) - 1
+OLD_VISIT_S = 300       # #113 before the rule of the two clocks. The variants without this rule use it
 
 VARIANTS = {
     "current": {},
@@ -52,6 +53,7 @@ PLAYERS = {
     "held_defence": 80,               # after a defence with players
     "freed_turrets": 2,               # #92: "up to 2 of them with 2 spare boxes each"
     "arm_min": 5,                     # one squad arms one sector before it leaves
+    "leave_min": 5,                   # an attempt with less time left goes on, also when a place falls
     "final_min": 25,                  # the final operation with its way
     "last_stand": 0.6,                # chance to win the great siege
     "stock": 8,                       # boxes that the players pay for the stock at the sidings each evening (#157)
@@ -76,6 +78,7 @@ ASSUMPTIONS = [
     "Players at a fight take points from A and use the rule of #106 for the end. Lives are not in the model.",
     "One assault is live at one time. A second squad does not go to a second assault (#109).",
     "A squad finishes its attempt and its rest first. Then a warning or a fight has priority over an attempt.",
+    "Proposal study: a squad leaves an attempt for a place that falls without help (A above D and the rounds), but not in its last 5 min. The time is lost.",
     "A squad selects the held sector with the best chance, then the one nearest to Home.",
     "After a failed attempt the holes are shut, so the strength is 60 % lower (#110).",
     "The players place at most 2 turrets for each player (#137), half Brooms and half machine guns.",
@@ -93,6 +96,7 @@ ASSUMPTIONS = [
     "The last stand is a chance of 60 %.",
     "Proposal: a place that is free for 20 h and has a road to safe land becomes safe. Home and ring 1 are safe from the start.",
     "Proposal: safe land can fall while somebody plays. It is safe again 20 h after the players free it.",
+    "Proposal: the first warning of an evening uses the rest of the gap of the last evening. In the first 5 min nothing starts. A pause below 10 min does not end a visit.",
     "Proposal: the group is the largest number of players at one time in the last 3 days.",
     "Proposal: the final operation takes 25 min. The chance is that of a level 5 sector. After a defeat only the gate falls (#162).",
 ]
@@ -256,16 +260,19 @@ def fight_step(rules, row, help_points=0.0, used=None):
 class War:
     """The front (the rules of the server) and the squads of the players (a model)."""
 
-    def __init__(self, rules, seed=0, variant=None, skill="mid", arm="last"):
+    def __init__(self, rules, seed=0, variant=None, skill="mid", arm="last", answer=False):
         self.rules = rules
         self.variant = dict(variant or {})
         self.skill = skill
         self.arm = arm                 # "last": the players arm places in the last minutes, "no": they do not, "none": no turrets
+        self.answer = answer           # True: a squad leaves an attempt to save a place. "never": nobody defends
+        self.left = 0                  # attempts that ended in this way
         self.rng = Rng(seed * 2 + 1)
         self.luck = Rng(~seed * 2)     # the players have their own numbers, so all variants see the same luck
         self.t = 0
         self.rows = [Row() for _ in rules.sectors]
         self.wait = 0.0                # seconds of the normal rate to the next order
+        self.day_wait = None           # proposal: the same for the hours with players. Each clock stands still while the other runs
         self.last = None               # the last second with an active player, None = never
         self.visit = None              # start of the present visit
         self.away = True               # the absence did not end yet
@@ -292,6 +299,7 @@ class War:
         self.losses = []               # [time, sector, cause, armed]
         self.groups = []               # [last second, players] of the groups of the last days
         self.present = 0               # seconds of the present visit
+        self.seen = 0                  # the last second with a player
         self.grace_s = 0               # the grace that this visit earned
         self.final = None              # [gate, end] of the final operation
         self.finals = 0
@@ -303,10 +311,10 @@ class War:
 
     # -- state
 
-    _PLAIN = ("variant", "skill", "arm", "t", "wait", "last", "visit", "away", "empty_gap", "quiet", "stand", "all_free", "won",
+    _PLAIN = ("variant", "skill", "arm", "answer", "left", "t", "wait", "day_wait", "last", "visit", "away", "empty_gap", "quiet", "stand", "all_free", "won",
               "stock", "p", "end", "squads", "plan", "guns", "wrecks", "lost_last", "gained", "repelled", "tries", "assaults",
               "met", "met_held", "dead", "ls", "stands", "boxes", "sent_boxes", "rounds", "losses", "top_levels", "hours", "groups", "present",
-              "grace_s", "final", "finals", "met_there")
+              "grace_s", "seen", "final", "finals", "met_there")
 
     def save(self):
         out = {k: getattr(self, k) for k in self._PLAIN}
@@ -420,7 +428,7 @@ class War:
             elif row.st == "assault":
                 self._fight(i, row, helpers.get(i, 0))
         self._last_stand(p)
-        self._orders(active and not self.away)
+        self._orders(active and (not self.away or bool(self.plan_of("two_clocks"))))
         if self.free_count() == r.n and not self.plan_of("final_safe"):
             if self.all_free is None:
                 self.all_free = self.t
@@ -432,13 +440,14 @@ class War:
 
     def _presence(self, p):
         rule = self.rules.data["empty"]
-        minimum = self.plan_of("visit_s") or rule["visit_s"]
+        minimum = rule["visit_s"] if self.plan_of("two_clocks") else OLD_VISIT_S
         if p:
             if self.groups and self.groups[-1][1] == p:
                 self.groups[-1][0] = self.t
             else:
                 self.groups.append([self.t, p])
             self.present += STEP
+            self.seen = self.t
             if self.visit is None:
                 self.visit = self.t
                 self.quiet = self.t + rule["quiet_s"]
@@ -446,9 +455,10 @@ class War:
                 self._return(p)
             if not self.away:
                 self.last = self.t
-        else:
+        elif not (self.plan_of("two_clocks") and self.visit is not None and self.t - self.seen < self.rules.data["front"]["active_s"]):
+            # with two clocks a short pause does not end the visit
             if self.visit is not None and not self.away:
-                self.grace_s = min(rule["grace_min"] * 60, self.present) if self.plan_of("visit_s") else rule["grace_min"] * 60
+                self.grace_s = min(rule["grace_min"] * 60, self.present) if self.plan_of("two_clocks") else rule["grace_min"] * 60
             self.visit, self.present = None, 0
             if not self.away and self.t - self.last >= self.rules.data["front"]["active_s"]:
                 self.away = True
@@ -458,7 +468,8 @@ class War:
         """#113: a visit of 5 min ends the absence."""
         self.away = False
         self.last = self.t
-        self.wait = self._gap(1)
+        if not self.plan_of("two_clocks"):
+            self.wait = self._gap(1)
         weak = [i for i, r in enumerate(self.rows) if r.st == "held" and any(self.rows[k].free for k in self.rules.near[i])]
         if weak and self.losses:
             i = self.lost_last if self.lost_last in weak else weak[0]
@@ -472,7 +483,7 @@ class War:
         if self.plan_of("calm_safe_land"):      # safe land does not count for the brake
             free -= sum(r.safe for r in self.rows)
         x = max(0, free - f["from"]) / f["span"]
-        return table_at(rule["gap_min"], p) * 60 / (f["base"] + f["gain"] * x * x) * self.rng.between(*rule["gap_random"])
+        return table_at(rule["gap_min"], p) * 60 / ((self.plan_of("f_base") or f["base"]) + f["gain"] * x * x) * self.rng.between(*rule["gap_random"])
 
     def _rate(self):
         """#156: a slower clock on an empty server."""
@@ -486,20 +497,27 @@ class War:
     def _orders(self, active):
         r = self.rules
         front, empty = r.data["front"], r.data["empty"]
+        clock = "wait"
         if active:
-            self.wait -= STEP
+            if self.plan_of("two_clocks"):
+                clock = "day_wait"
+                if self.day_wait is None:
+                    self.day_wait = self._gap(self.p or 1)
+            setattr(self, clock, getattr(self, clock) - STEP)
             limit = table_at(front["assaults"], max(1, self.p))
         else:
             limit = empty["assaults"]
-            if not self.away:
-                return             # the last player left less than 10 min ago
+            if not self.away:      # the last player left less than 10 min ago
+                if self.day_wait is not None:
+                    self.day_wait -= STEP
+                return
             if not self.empty_gap:
                 if any(x.fight for x in self.rows):
                     return         # the grace starts after an assault that runs (#113)
                 self.empty_gap = True
                 self.wait = float(self.grace_s or empty["grace_min"] * 60)
             self.wait -= STEP * self._rate()
-        if self.wait > 0 or self.stand is not None or self.final is not None:
+        if getattr(self, clock) > 0 or self.stand is not None or self.final is not None:
             return
         if self.visit is not None and self.t < self.quiet:
             return
@@ -511,19 +529,18 @@ class War:
             return
         i, source = order
         row = self.rows[i]
+        send = self.plan_of("send") or front["send"]
         if source is None:
-            row.A = front["gate_strength"] * (front["send"] if active else front["gate_send_empty"])
+            row.A = front["gate_strength"] * (send if active or self.plan_of("send") else front["gate_send_empty"])
         else:
-            row.A = front["send"] * self.rows[source].S
+            row.A = send * self.rows[source].S
             self.rows[source].S -= row.A
         if active:
             self.met_there += 1
-            if self.plan_of("horde_from"):
-                row.A *= max(1.0, self.p / self.plan_of("horde_from"))
         row.st, row.source, row.steps = "threatened", -1 if source is None else source, 0
         self.assaults += 1
         if active:
-            self.wait = self._gap(max(1, self.p))
+            setattr(self, clock, self._gap(max(1, self.p)))
         else:
             gaps = self.plan_of("night_gap_min")
             self.wait = (table_at(gaps, self.group()) if gaps else empty["gap_min"]) * 60 * self.rng.between(*front["gap_random"])
@@ -743,6 +760,15 @@ class War:
             if squad[1] == "free":
                 if self.t >= squad[3]:
                     self._attempt(squad)
+                    continue
+                target = self._alarm(squad)
+                if target is None:
+                    continue
+                self.rows[squad[2]].st = "held"        # it leaves the attempt: the time is lost
+                self.changed()
+                squad[1:] = ["defend", target, self.t + PLAYERS["way_s"] * time_factor]
+                self.met += 1
+                self.left += 1
                 continue
             if self.plan is not None:
                 self._arm(squad)
@@ -750,13 +776,19 @@ class War:
             if self.t < squad[3] or gate is not None:
                 continue               # it rests, or it waits for the others and the final operation
             live = [s[2] for s in self.squads if s[1] == "defend"]
-            if len(live) < self.rules.data["front"]["live_assaults"]:
+            if len(live) < self.rules.data["front"]["live_assaults"] and self.answer != "never":
                 target = next((i for i, r in enumerate(self.rows) if r.fight and i not in live), None)
                 if target is not None:
                     squad[1:] = ["defend", target, self.t + PLAYERS["way_s"] * time_factor]
                     self.met += 1
                     continue
             self._look_for_land(squad, arm_from, time_factor)
+
+    def _alarm(self, squad):
+        """A warning for a place that falls without help. A squad leaves its attempt for it, but not in the last minutes."""
+        if self.answer is not True or squad[3] - self.t < PLAYERS["leave_min"] * 60 or any(s[1] == "defend" for s in self.squads):
+            return None
+        return next((i for i, r in enumerate(self.rows) if r.st == "threatened" and r.A > r.D + self.firepower(r)), None)
 
     def chance(self, p, i):
         """The chance of p players to free a sector."""
@@ -926,7 +958,7 @@ def run_empty(rules, seed, variant, state, hours, from_grace=False, visit=None):
     fallen = set()
     for hour in hours:
         while war.t < hour * HOUR:
-            war.step(1 if visit and war.t >= visit[0] * 60 and war.t % (visit[0] * 60) < visit[1] * 60 else 0)
+            war.step(1 if visit and (war.t >= visit[0] * 60 or visit[0] == visit[1]) and war.t % (visit[0] * 60) < visit[1] * 60 else 0)
         fallen |= {x[1] for x in war.losses}
         out["free"].append(war.free_count())
         out["stand"].append([sum(i not in fallen for i in g) for g in groups])
@@ -939,11 +971,13 @@ def run_empty(rules, seed, variant, state, hours, from_grace=False, visit=None):
     return out
 
 
-def run_campaign(rules, seed, variant, players, times, days, skill="mid", arm="last", free=None, stop=True, guests=None, days_on=None):
+def run_campaign(rules, seed, variant, players, times, days, skill="mid", arm="last", free=None, stop=True, guests=None, days_on=None, answer=False, relog=0):
     """The same evening each day. times = [[start, end], ...] in hours of the day. The run ends with the victory.
     guests: [day, players], strangers who play on this day too and then never come back.
-    days_on: the days with an evening, None = each day."""
-    war = War(rules, seed, variant, skill, arm)
+    days_on: the days with an evening, None = each day.
+    answer: a squad leaves an attempt when a place falls without help. False: it finishes the attempt first. "never": nobody defends.
+    relog: the players go for 20 s each so many minutes, but not while they arm places."""
+    war = War(rules, seed, variant, skill, arm, answer)
     start_state(war)
     if free:
         set_free(war, rules.by_distance[:free])
@@ -964,12 +998,13 @@ def run_campaign(rules, seed, variant, players, times, days, skill="mid", arm="l
                 one["rounds_away"] = {k: v - left["rounds"].get(k, 0) for k, v in war.rounds.items()}
             for row in war.rows:
                 row.armed = False
-            before = {k: getattr(war, k) for k in ("ls", "dead", "boxes", "gained")}
+            before = {k: getattr(war, k) for k in ("ls", "dead", "boxes", "gained", "met_there", "met", "met_held")}
             losses = len(war.losses)
             came = war.t
             war.evening(players, round((end - begin) * HOUR))
             while war.t < came + (end - begin) * HOUR and not (stop and war.won is not None):
-                war.step(players)
+                gone = relog and war.plan is None and war.t > came and (war.t - came) % (relog * 60) == 0
+                war.step(0 if gone else players)
                 if left and one["recovered_min"] is None and war.free_count() >= left["free"]:
                     one["recovered_min"] = (war.t - came) / 60
             played += war.t - came
@@ -1202,19 +1237,21 @@ def study_campaign(pool, seeds):
 
 
 GROUPS = {         # the text, players, hours of the day, days, the target for the evenings to the victory
-    "1x1": ("1 player, 1 h", 1, [[0, 1]], 40, None),
-    "2x2": ("2 players, 2 h", 2, [[0, 2]], 30, (1, 25)),
-    "4x3": ("4 players, 3 h", 4, [[0, 3]], 21, (7, 14)),
-    "8x4": ("8 players, 4 h", 8, [[0, 4]], 14, (4, 14)),
+    "1x1": ("1 player, 1 h", 1, [[0, 1]], 60, None),
+    "1x2": ("1 player, 2 h", 1, [[0, 2]], 45, None),
+    "2x2": ("2 players, 2 h", 2, [[0, 2]], 45, (1, 25)),
+    "4x3": ("4 players, 3 h", 4, [[0, 3]], 40, (7, 14)),
+    "8x4": ("8 players, 4 h", 8, [[0, 4]], 21, (4, 14)),
     "20x24": ("20 players without a break", 20, [[0, 24 * 7]], 1, None),
 }
-PARTS = {          # the proposal without one rule, or with one rule more
-    "without the visit rule": {"visit_s": None},
-    "without safe land": {"keep_h": None, "final_safe": None},
-    "safe land counts for the brake": {"calm_safe_land": None},
-    "without the night by group": {"night_gap_min": None},
-    "without the final operation": {"final_safe": None},
-    "without the larger horde": {"horde_from": None},
+PARTS = {          # the proposal without one rule or one value, or with one rule more
+    "without rule 1, the clocks and the visit": {"two_clocks": None},
+    "without rule 2, safe land": {"keep_h": None, "final_safe": None},
+    "rule 2, but safe land makes the attacks faster": {"calm_safe_land": None},
+    "without rule 3, the night by group": {"night_gap_min": None},
+    "without rule 4, the final operation": {"final_safe": None},
+    "with the old size of an attack": {"send": None},
+    "with the old evening": {"f_base": None},
     "with the slower clock": {"clock": True},
     "with the levels": {"levels": True},
 }
@@ -1225,7 +1262,8 @@ def progress(runs, group):
     _, _, _, days, target = GROUPS[group]
     n = len(runs)
     won = [r for r in runs if r["won_h"] is not None]
-    evenings = [len(r["evenings"]) for r in won]
+    days_of = lambda r: len({e["day"] for e in r["evenings"]})     # two shifts of one day count once
+    evenings = [days_of(r) for r in won]
     steps = [b["start"] - a["start"] for r in runs for a, b in zip(r["evenings"], r["evenings"][1:])]
     still = []                                  # the longest row of evenings without a new best start
     for r in runs:
@@ -1236,11 +1274,20 @@ def progress(runs, group):
         still.append(longest)
 
     def at(k, key):
-        return statistics.median(r["evenings"][k][key] if k < len(r["evenings"]) else 29 for r in runs)
+        first = [[e for x, e in zip([None, *r["evenings"]], r["evenings"]) if x is None or x["day"] != e["day"]] for r in runs]
+        return statistics.median(f[k][key] if k < len(f) else 29 for f in first)
 
     armed = [e["armed"] for r in runs for e in r["evenings"] if e.get("away_h")]
     hours = sum(r["hours_played"] for r in runs)
-    return {"runs": n, "won": len(won), "evenings": spread(evenings) if won else None, "min": min(evenings, default=None), "max": max(evenings, default=None),
+    every = [e for r in runs for e in r["evenings"]]
+    return {"with_assault": round(100 * sum(e["met_there"] > 0 for e in every) / len(every)),
+            "met": round(sum(e["met"] for e in every) / len(every), 2),
+            "met_held": share([[sum(e["met_held"] for e in every), sum(e["met"] for e in every)]]),
+            "gained": round(sum(e["gained"] for e in every) / len(every), 2),
+            "fell": round(statistics.fmean(e["fell"] for e in every if "fell" in e), 2) if any("fell" in e for e in every) else None,
+            "lost_evening": round(sum(e["lost"] for e in every) / len(every), 2),
+            "free_at_victory": statistics.median(r["evenings"][-1]["end"] for r in won) if won else None,
+            "runs": n, "won": len(won), "evenings": spread(evenings) if won else None, "min": min(evenings, default=None), "max": max(evenings, default=None),
             "won_h": spread(round(r["won_h"], 1) for r in won) if won else None,
             "in_target": sum(target[0] <= e <= target[1] for e in evenings) if target else None,
             "start": {k + 1: at(k, "start") for k in (1, 2, 3, 4, 6, 9, 13, 19, 24, 39) if k < days},
@@ -1260,7 +1307,7 @@ def study_proposal(pool, seeds):
         days = more.pop("days", days)
         times = more.pop("times", times)
         players = more.pop("players", players)
-        return pool.run([("campaign", (s, rule, players, times, days, skill, arm, None, True, more.get("guests"), more.get("days_on")))
+        return pool.run([("campaign", (s, rule, players, times, days, skill, arm, None, True, more.get("guests"), more.get("days_on"), more.get("answer", True), more.get("relog", 0)))
                          for s in range(seeds)])
 
     for group in GROUPS:
@@ -1270,9 +1317,9 @@ def study_proposal(pool, seeds):
         for name, change in PARTS.items():
             out["parts"].append({"group": group, "part": name} | progress(campaign(group, PROPOSAL | change), group))
         print("proposal", group, file=sys.stderr)
-    visits = [None, [70, 6], [100, 35], [75, 31]]
+    visits = [None, [70, 6], [100, 35], [75, 31], [10, 1], [6, 5], [HOURS[-1] * 60, HOURS[-1] * 60]]      # the last one stands there all the time
     for state in ("four", "usual", "all"):
-        for name, rule in (("both", VARIANTS["both"]), ("proposal", PROPOSAL), ("proposal without the visit rule", PROPOSAL | {"visit_s": None})):
+        for name, rule in (("both", VARIANTS["both"]), ("proposal", PROPOSAL), ("proposal without the visit rule", PROPOSAL | {"two_clocks": None})):
             for visit in visits if state == "four" else visits[:1]:
                 runs = pool.run([("empty", (s, rule, EMPTY[state][1], HOURS, False, visit)) for s in range(seeds)])
                 out["empty"].append({"state": state, "variant": name, "visit": visit, "hours": {h: {
@@ -1284,10 +1331,23 @@ def study_proposal(pool, seeds):
             ("2 players who do not arm places", "2x2", base, {"arm": "no"}), ("2 players without turrets", "2x2", base, {"arm": "none"}),
             ("4 players who do not arm places", "4x3", base, {"arm": "no"}), ("4 players without turrets", "4x3", base, {"arm": "none"}),
             ("2 players, and 8 guests on evening 3", "2x2", base, {"guests": [2, 8]}),
+            ("1 player, 2 h, with a new login each 29 min", "1x2", base, {"relog": 29}),
+            ("2 players with a new login each 29 min", "2x2", base, {"relog": 29}),
+            ("1 player, 2 h, who ignores the warnings", "1x2", base, {"answer": False}),
+            ("2 players who ignore the warnings", "2x2", base, {"answer": False}),
+            ("4 players who ignore the warnings", "4x3", base, {"answer": False}),
+            ("2 players of low skill who ignore the warnings", "2x2", base, {"answer": False, "skill": "low"}),
+            ("1 player, 2 h, who never defends", "1x2", base, {"answer": "never"}), ("2 players who never defend", "2x2", base, {"answer": "never"}),
+            ("4 players who never defend", "4x3", base, {"answer": "never"}),
+            ("2 players of low skill who never defend", "2x2", base, {"answer": "never", "skill": "low"}),
+            ("2 players of low skill who do not arm places", "2x2", base, {"arm": "no", "skill": "low"}),
+            ("4 players of low skill who never defend", "4x3", base, {"answer": "never", "skill": "low"}),
+            ("4 players of low skill who do not arm places", "4x3", base, {"arm": "no", "skill": "low"}),
+            ("8 people in 4 shifts of 2 players, 1 h each", "8x4", base, {"players": 2, "times": [[k, k + 1] for k in range(4)]}),
             ("4 people in 2 shifts of 3 h, the rule counts the largest number at one time", "4x3", base, {"players": 2, "times": [[0, 3], [3, 6]]}),
             ("4 people in 2 shifts of 3 h, the rule counts different people", "4x3", base | four, {"players": 2, "times": [[0, 3], [3, 6]]}),
-            ("2 players each second evening", "2x2", base, {"days": 60, "days_on": list(range(0, 60, 2))}),
-            ("4 players each second evening", "4x3", base, {"days": 42, "days_on": list(range(0, 42, 2))})):
+            ("2 players each second evening", "2x2", base, {"days": 90, "days_on": list(range(0, 90, 2))}),
+            ("4 players each second evening", "4x3", base, {"days": 80, "days_on": list(range(0, 80, 2))})):
         runs = campaign(group, rule, **more)
         out["exploits"].append({"name": name, "group": group} | progress(runs, group))
     for group in ("4x3", "8x4"):
@@ -1395,9 +1455,13 @@ def report_proposal(p):
             continue
         keys = list(head[0]["start"])
         out.append(md(["Rules", *(f"Free, evening {k}" for k in keys), "Better than the last evening, %", "Worse, %", "Longest standstill, evenings",
-                       "Victories", "Evenings to the victory", *([f"In {target[0]} to {target[1]}"] if target else []), "Armed that stand, %", "Assaults in an hour"],
-                      [[n, *(r["start"][k] for k in keys), r["up"], r["down"], cell(r["still"]), r["won"], victory(r), *([r["in_target"]] if target else []),
+                       "Free at the victory", "Victories", "Evenings to the victory", *([f"In {target[0]} to {target[1]}"] if target else []), "Armed that stand, %", "Assaults in an hour"],
+                      [[n, *(r["start"][k] for k in keys), r["up"], r["down"], cell(r["still"]), r["free_at_victory"], r["won"], victory(r), *([r["in_target"]] if target else []),
                         r["armed"], r["assaults_h"]] for n, r in label]))
+    out.append("### What the evening and the night do\n\nThe values are for one evening. \"Defended\" = the squad went there.\n")
+    out.append(md(["Group", "Rules", "Assaults in an hour", "Evenings with an assault, %", "Defended", "Held of these, %", "Sectors gained", "Lost, players there", "Lost at night", "Armed that stand, %", "Final operations lost"],
+                  [[GROUPS[r["group"]][0], f"{r['variant']}, {r['skill']} skill" if "variant" in r else f"proposal {r['part']}", r["assaults_h"], r["with_assault"], r["met"], r["met_held"], r["gained"],
+                    r["lost_evening"], r["fell"], r["armed"], r["finals_lost"]] for r in p["groups"] + p["parts"] if r["group"] != "20x24"]))
     out.append("### Empty server\n\nA visit is one player who only stands there: [each so many minutes, minutes].\n")
     out.append(md(["State", "Rules", "Visit", *(f"Free, {h} h" for h in HOURS), "Front or armed that stand, 8 / 24 h, %", "Other front sectors, 8 / 24 h, %"],
                   [[r["state"], r["variant"], r["visit"], *(r["hours"][h]["free"]["median"] for h in HOURS), f"{r['hours'][8]['first']} / {r['hours'][24]['first']}",
