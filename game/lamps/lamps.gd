@@ -218,12 +218,24 @@ func setup(world: World) -> void:
 	add_child(curtains)
 	await curtains.setup(world, self)
 	_send()
+	world.built.connect(_listen, CONNECT_ONE_SHOT)
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(_on_event)
 		net.welcomed.connect(func() -> void: _on_welcome(net.welcome))
 		if not net.welcome.is_empty():
 			_on_welcome(net.welcome)
+
+
+## `destruction` starts after this module. A hole at any distance takes its fixtures at once: a lit lamp in the air shows from far away.
+func _listen() -> void:
+	var destruction := _world.module(&"destruction")
+	if destruction:
+		destruction.hole_made.connect(func(_house: int, at: Vector3, radius: float) -> void:
+			for list: Array in [lamps, switches, panels]:
+				for o: Object in list:
+					if o.pos.distance_squared_to(at) < (radius + 1.0) * (radius + 1.0):
+						_look_for_hole(o, destruction))
 
 
 ## The lamps and meters know each other: without this they stay in memory.
@@ -760,10 +772,10 @@ func _build_real() -> void:
 
 
 ## The lamps of the room of the camera first, then the nearest. A floor stops the light: only the lamps of the same
-## storey count, on the stairs also those of the next ones.
+## storey count. A stair hall is open from floor to floor: its lamps, and for an eye in it also those of the flats, count one storey farther.
 func _assign(eye: Vector3) -> void:
 	var here := lamp_at(eye)
-	var storey := {}
+	var in_hall := Array(here).any(func(i: int) -> bool: return lamps[i].stair)
 	var list: Array[Lamp] = []
 	for h in _houses.size():
 		if _away(h) > REAL_REACH:
@@ -776,7 +788,7 @@ func _assign(eye: Vector3) -> void:
 				var d := l.pos.distance_to(eye)
 				if d > REAL_REACH:
 					continue
-				if not l.out and not here.has(l.i) and absf(l.pos.y - 1.0 - eye.y) > (3.6 if l.stair else 1.7):
+				if not l.out and not here.has(l.i) and absf(l.pos.y - 1.0 - eye.y) > (3.6 if l.stair or in_hall else 1.7):
 					continue
 				l.score = d - (100.0 if here.has(l.i) else 0.0) - (KEEP if l.slot else 0.0)
 				list.append(l)
@@ -1422,20 +1434,23 @@ func _look_for_holes() -> void:
 		return
 	for k in mini(24, _near.size()):
 		_hole_at = (_hole_at + 1) % _near.size()
-		var o: Object = _near[_hole_at]
-		if o is Lamp and o.out:
-			continue
-		var gone: bool = destruction.sdf(o.at if o is Lamp else o.pos) < 0.15       # its edge hangs in the hole
-		if gone == o.gone:
-			continue
-		o.gone = gone
-		if o is Lamp:
-			_relight(o)
-		elif o is Switch:
-			_show_switch(o)
-		else:
-			_show_panel(o)
-			_turn_leaf(o)
+		_look_for_hole(_near[_hole_at], destruction)
+
+
+func _look_for_hole(o: Object, destruction: Node) -> void:
+	if o is Lamp and o.out:
+		return
+	var gone: bool = destruction.sdf(o.at if o is Lamp else o.pos) < 0.15       # its edge hangs in the hole
+	if gone == o.gone:
+		return
+	o.gone = gone
+	if o is Lamp:
+		_relight(o)
+	elif o is Switch:
+		_show_switch(o)
+	else:
+		_show_panel(o)
+		_turn_leaf(o)
 
 
 # ---------------------------------------------------------------- halos and the red light of the water tower

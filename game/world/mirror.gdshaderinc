@@ -6,7 +6,9 @@ uniform highp sampler2D mirror_color : hint_screen_texture, repeat_disable, filt
 uniform highp sampler2D mirror_depth : hint_depth_texture, repeat_disable, filter_nearest;
 
 float mirror_z(vec2 uv, mat4 unproject) {
-	vec4 p = unproject * vec4(uv * 2.0 - 1.0, texture(mirror_depth, uv).r * 2.0 - 1.0, 1.0);
+	float depth = texture(mirror_depth, uv).r;
+	if (depth > 0.5) return 1e6;      // the own hands and gun (first_person.gdshaderinc): water does not show them
+	vec4 p = unproject * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
 	return p.w == 0.0 ? 1e6 : -p.z / p.w;
 }
 

@@ -191,6 +191,22 @@ func test_the_key_that_gets_up_does_nothing_more() -> bool:
 	return true
 
 
+func test_a_hand_reaches_through_the_wire_of_a_fence() -> bool:
+	await _start()
+	var wires := 0
+	for node in _world.site.solids:
+		if not node.get_parent().get_meta("see_through", false):
+			continue
+		var f := (node.shape as ConcavePolygonShape3D).get_faces()
+		var middle := (f[0] + f[1] + f[2]) / 3.0
+		var n := (f[1] - f[0]).cross(f[2] - f[0]).normalized() * 0.4
+		t.check(_world.ray(middle + n, middle - n).get("collider") == node.get_parent(), "the wire stops a body")
+		t.check(_world.touch(middle + n, middle - n).get("collider") != node.get_parent(), "and no hand")
+		wires += 1
+	t.check(wires > 0, "the fence of the water tower")
+	return true
+
+
 func test_a_spectator_flies_through_walls() -> bool:
 	await _start()
 	_player.place(Vector3(20.5, 1.0, -3.0), PI)

@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- Far houses have their own colours in place of one pale sand, the lawn does not go away when a street loads late, a hole takes the furniture and a crater the trees, corners are darker, and without the option for shadows the sun stays out of the rooms. [Details](changelog/2026-12-28-boxes-world.md)
 - **The page joins the game server.** Zombies, quests, the people of the yard, calls for help and other players are on the live page now. Players of the three.js page and of this page play together. [Details](changelog/2026-12-28-server.md)
 
 ## 2026-12-27

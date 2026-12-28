@@ -8,6 +8,7 @@ uniform float strength = 0.0;
 void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
 
 void fragment() {
+	if (textureLod(depth, SCREEN_UV, 0.0).r > 0.5) discard;      // the own hands and gun (first_person.gdshaderinc) are nearer than all air
 	vec2 delta = (sun - SCREEN_UV) / 40.0;
 	vec2 uv = SCREEN_UV + delta * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	float acc = 0.0, w = 1.0;

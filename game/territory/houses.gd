@@ -113,6 +113,7 @@ class House:
 	var interiors: Array[Interior] = []
 	var panes: PackedFloat32Array ## middle (3), axis x, z, width, height, room
 	var pane_body: StaticBody3D = null
+	var doors: Vector2i           ## the first row of its doors in the tile, their number
 
 	func local(x: float, z: float) -> Vector2:
 		var d := Vector2(x - rect[0], z - rect[1])
@@ -229,13 +230,18 @@ func hour() -> float:
 
 # ---------------------------------------------------------------- the houses of the loaded tiles
 
-func add(key: String, doc: Dictionary, pack: Pack) -> void:
+## The houses of a tile are here.
+func holds(key: String) -> bool:
+	return not _of_tile.get(key, []).is_empty()
+
+
+## The houses of a tile as `add` takes them, with pauses: nothing of the game knows them yet.
+func prepare(doc: Dictionary, pack: Pack) -> Array[House]:
 	var h: Dictionary = doc.houses
 	var words: Array = h.words
 	var list := pack.floats(h.list)
 	var rooms := pack.floats(h.rooms)
 	var panes := pack.floats(h.panes)
-	var rows := pack.floats(h.doors)
 	var chunks := pack.floats(h.chunks)
 	var made: Array[House] = []
 	for o in range(0, list.size(), 24):
@@ -258,15 +264,21 @@ func add(key: String, doc: Dictionary, pack: Pack) -> void:
 			part.number = int(chunks[c])
 			part.box = AABB(Vector3(chunks[c + 1], chunks[c + 2], chunks[c + 3]), Vector3(chunks[c + 4] - chunks[c + 1], chunks[c + 5] - chunks[c + 2], chunks[c + 6] - chunks[c + 3]))
 			house.interiors.append(part)
-		for k in int(list[o + 21]):
-			_door(house, k, rows, (int(list[o + 20]) + k) * 15, words)
+		house.doors = Vector2i(int(list[o + 20]), int(list[o + 21]))
+		made.append(house)
+		await _pause.call("house")
+	return made
+
+
+func add(key: String, made: Array[House], doc: Dictionary, pack: Pack) -> void:
+	var rows := pack.floats(doc.houses.doors)
+	var now := hour()
+	for house in made:
+		for k in house.doors.y:
+			_door(house, k, rows, (house.doors.x + k) * 15, doc.houses.words)
 		for k in house.panes.size() / 8:
 			if broken_panes.has(house.id * 1024 + k):
 				_set_pane(house, k, true)
-		made.append(house)
-		await _pause.call("house")
-	var now := hour()
-	for house in made:
 		houses[house.id] = house
 		for r in house.rooms:
 			_relight(r, now)
