@@ -89,9 +89,9 @@ func setup(world: World) -> void:
 # ---------------------------------------------------------------- the server
 
 func take(ev: Dictionary) -> void:
-	_news = true
 	match ev.t:
 		"welcome":
+			_news = true
 			rows.clear()
 			edges.clear()
 			lost_at = -1
@@ -105,9 +105,11 @@ func take(ev: Dictionary) -> void:
 				_take_fight(a)
 			war_changed.emit()
 		"sectors":
+			_news = true
 			_take_list(ev)
 			war_changed.emit()
 		"war":
+			_news = true
 			_take_war(ev)
 			if ev.get("why") in ["won", "lost"]:
 				watch.said.append({"title": "war.won" if ev.why == "won" else "war.homeLost", "mood": "win" if ev.why == "won" else "bad", "id": ""})
@@ -115,11 +117,13 @@ func take(ev: Dictionary) -> void:
 		"sector":
 			var s := _take_row(ev.row)
 			if s:
+				_news = true
 				_take_stage(s, ev.get("stage"))
 				changed.emit(s.id)
 		"siege", "assault_end":
 			var s := _take_fight(ev)
 			if s:
+				_news = true
 				if ev.get("why") == "feint":
 					watch.said.append({"title": "war.feint", "mood": "win", "id": s.id, "near": true})
 				changed.emit(s.id)
@@ -348,13 +352,18 @@ func _say_ready(s: Sector) -> void:
 # ---------------------------------------------------------------- each frame: the block of the HUD, the titles, the sounds
 
 func _process(delta: float) -> void:
-	if rows.is_empty() or _world == null:
+	if _world == null:
 		return
 	_work(delta)
 	var hud := _world.module(&"hud")
 	if hud == null or hud.get("sector") == null:
 		return
 	var block: SectorHud = hud.sector
+	if rows.is_empty():      # a new link to a server without a front takes the old block away
+		if block.visible:
+			block.show_state({})
+			block.marks.visible = false
+		return
 	var feet := _world.player.position
 	var t: int = clock.call()
 	if _news or t >= _next_look:
@@ -374,12 +383,13 @@ func _look(hud: Node, block: SectorHud, feet: Vector3, t: int) -> void:
 		_shown = watch.look(self, feet, hud.siege.visible, Options.opts.farWarn)
 		if _shown.get("kind") == "assault":
 			_shown.people = _guards(rows[_shown.id])
+	var ends := watch.said.any(func(x: Dictionary) -> bool: return x.get("id") == "")      # of the war: no title of a sector replaces it
 	for said in watch.said:
 		if said.has("sound"):
 			var audio := _world.module(&"audio")
 			if audio:
 				audio.play(said.sound, null, said.level, 0.0, null, said.rate)
-		elif not said.get("near", false) or watch.takes_part(rows[said.id], Vector2(feet.x, feet.z)):
+		elif said.id == "" or not ends and (not said.get("near", false) or watch.takes_part(rows[said.id], Vector2(feet.x, feet.z))):
 			hud.title(I18n.text(said.title), said.mood, I18n.text(said.sub) if said.has("sub") else rows[said.id].name if said.id else "")
 	watch.said.clear()
 	var map := _world.module(&"map")

@@ -120,6 +120,57 @@ class Sheet:
 	var world_shown := true
 
 
+## The titles that the HUD gets.
+class Titles:
+	extends Node
+	var sector := SectorHud.new()
+	var siege := SiegeHud.new()
+	var heard: Array[String] = []
+
+	func title(text: String, _mood := "", _sub := "") -> void:
+		heard.append(text)
+
+	func away() -> bool:
+		return false
+
+
+func test_news_of_others_wake_nothing_and_the_end_of_a_war_has_the_last_word() -> bool:
+	var world := World.new()
+	(t as SceneTree).root.add_child(world)
+	var player := Player.new()
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	player.add_child(camera)
+	world.player = player
+	world.add_child(player)
+	player.set_physics_process(false)
+	var hud := Titles.new()
+	var s := Ground.open()
+	for row: Array in [[&"hud", hud], [&"sectors", s]]:
+		world.modules[row[0]] = row[1]
+		world.add_child(row[1])
+	s.set_process(false)
+	s.setup(world)
+	player.position = Ground.at(s, "home")
+	Ground.row(s, "home", "assault")
+	s._process(0.016)
+	s.take({"t": "zhurt", "id": 3})
+	s.take({"t": "siege", "st": "wave"})
+	t.check(not s._news, "events of others")
+	var rows: Array = Ground.welcome().war.rows
+	for row: Array in rows:
+		row[1] = "held"
+	s.take({"t": "war", "n": 1, "why": "lost", "rows": rows})
+	t.check(s._news, "an event of the war")
+	Ground.clock += 16
+	s._process(0.016)
+	t.equal(hud.heard, ["Home has fallen"] as Array[String], "one title, and it is that of the war")
+	for n: Node in [hud.sector.marks, hud.sector, hud.siege]:
+		n.free()
+	world.free()
+	return true
+
+
 func test_each_sound_has_its_line_and_a_lost_link_hides_the_block() -> bool:
 	var tree: SceneTree = t
 	var world := World.new()
@@ -145,6 +196,14 @@ func test_each_sound_has_its_line_and_a_lost_link_hides_the_block() -> bool:
 	player.position = Ground.at(s, "manor")
 	see.call(16)
 	t.check(not hud.sector.visible, "the calm")
+	Ground.row(s, "manor", "contested", {"stage": {"n": 2, "holes": [1, 1]}})
+	see.call(16)
+	t.check(hud.sector.visible and hud.sector.marks.visible, "a stage with its marks")
+	s.take({"t": "welcome"})
+	see.call(16)
+	t.check(not hud.sector.visible and not hud.sector.marks.visible, "a new link to a server without a front: both are gone")
+	s.take(Ground.welcome())
+	see.call(5000)
 	Ground.row(s, "manor", "threatened", {"left": 90})
 	see.call(16)
 	t.check(ears.heard == ["heavy_hit_metal"] and hud.sector.visible and "They are coming" in hud.sector.words, "the bell with its line: %s, %s" % [ears.heard, hud.sector.words])

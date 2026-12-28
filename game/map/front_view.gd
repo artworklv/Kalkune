@@ -7,6 +7,7 @@ extends Control
 const PATTERN := 16.0            ## px of the pattern
 const MOVE := 0.6                ## s: a new state comes in
 const FADES := 6.0               ## steps of a line that comes or goes: each one is a new mesh
+const MINI_MORE := 40.0          ## m round the minimap: its line is made again when the player leaves them
 const BLINK := 2.0               ## s
 const APART := 26.0              ## px between the middles of two signs
 const CLOSE := 700.0             ## m: signs farther from each other never touch
@@ -90,9 +91,12 @@ class Look:
 	var began := 0
 	var title := WorldMap.Caption.new()      ## its name
 	var note := WorldMap.Caption.new()       ## beside its sign: the time or the level
+	var safe := false
 	var close: Array[String] = []  ## the sectors whose signs can touch this one
 
 var card := FrontCard.new()
+var signs := Control.new()          ## the line, the arrows and the signs
+var titles := Control.new()         ## the names, over the icons of the map: a car at the house hides no letters
 var hot: Sectors.Sector            ## the cursor is at its sign
 
 var _sectors: Sectors
@@ -115,12 +119,22 @@ var _line_moves := true
 var _line_last := 0
 var _line := Line.new()
 var _mini := Line.new()
+var _near: Array[Array] = []       ## the borders of the minimap
+var _near_area := Rect2()          ## game metres
+var _near_from := -1               ## the _version that they come from
+var _near_version := 0
 var _origin := Vector2.ZERO
 var _scale := 1.0
 var _shown := false
 var _spots: Dictionary[String, Vector2] = {}      ## px of a sign from its strongpoint, for the scale _spots_scale
 var _spots_scale := 0.0
 var _at: Dictionary[String, Vector2] = {}         ## px of each sign in this picture
+var _map: WorldMap
+var _names: Dictionary[String, bool] = {}
+var _signs_seen := []              ## what the picture of the signs shows
+var _news := true                  ## a sector or a colour changed since then
+var _titles_seen := []
+var _drawn := []                   ## the place of the areas in the last picture
 var _titles: Array[WorldMap.Caption] = []         ## the names in this picture
 
 static var _hatch: ImageTexture
@@ -130,6 +144,12 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_repeat = TEXTURE_REPEAT_ENABLED
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for n: Control in [signs, titles]:
+		n.mouse_filter = MOUSE_FILTER_IGNORE
+		n.set_anchors_preset(PRESET_FULL_RECT)
+	signs.draw.connect(_draw_signs)
+	titles.draw.connect(_draw_titles)
+	add_child(signs)
 
 
 func open(sectors: Sectors) -> void:
@@ -139,6 +159,7 @@ func open(sectors: Sectors) -> void:
 	sectors.changed.connect(func(_id: String) -> void:
 		if not _line_moves:      # it stood till now
 			_line_last = Time.get_ticks_msec()
+		_news = true
 		_moving = true
 		_line_moves = true)
 
@@ -159,8 +180,11 @@ func _make() -> void:
 	_spots_scale = 0.0
 	_uv_scale = 0.0
 	hot = null
+	_news = true
+	_names.clear()
 	for id in _sectors.rows:
 		var s := _sectors.rows[id]
+		_names[s.name] = true
 		var look := Look.new()
 		look.first = _points.size()
 		look.count = s.poly.size()
@@ -192,7 +216,7 @@ func _advance_line() -> void:
 	var jump := _line_last == 0 or dt > 1.0
 	_line_last = now
 	_line_moves = false
-	var was := _borders.map(func(b: Array) -> float: return b[2])
+	var was := _borders.duplicate()
 	_borders.clear()
 	for i in _weights.size():
 		var e := _sectors.edges[i]
@@ -206,7 +230,7 @@ func _advance_line() -> void:
 			_line_moves = _line_moves or _weights[i] != want
 		if _weights[i] > 0.0:
 			_borders.append([_seeds[i], e[2], ceilf(_weights[i] * FADES) / FADES])
-	if was != _borders.map(func(b: Array) -> float: return b[2]) or jump or not _line_moves:
+	if was != _borders:
 		_version += 1
 
 
@@ -262,6 +286,7 @@ func recolor() -> void:
 		for look: Look in _looks.values():
 			look.st = ""
 		_last = 0
+		_news = true
 		_moving = true
 
 
@@ -274,15 +299,31 @@ func borders() -> Array[Array]:
 func step(map: WorldMap, on: bool) -> void:
 	_shown = on and shown()
 	visible = _shown
+	titles.visible = _shown
+	_map = map
 	if not _shown:
 		hot = null
 		card.visible = false
 		return
+	var fades := _moving      # its last step has the final colours
 	_advance()
 	_scale = map.scale_now
 	_origin = map.to_px(0, 0)
 	_place()
-	queue_redraw()
+	for id in _looks:
+		var look := _looks[id]
+		var s := _sectors.rows[id]
+		var safe := _sectors.is_safe(s)
+		_news = look.note.write(_count(_sectors, s), 17) or safe != look.safe or _news
+		look.safe = safe
+	var seen := [_origin, _scale, size, hot, _version]
+	if _news or seen != _signs_seen:
+		_news = false
+		_signs_seen = seen
+		signs.queue_redraw()
+	if _drawn != [_origin, _scale, size] or fades or _blinks and not Options.opts.still:
+		_drawn = [_origin, _scale, size]
+		queue_redraw()
 
 
 ## Signs that touch move apart, also when the view does not move them: their distance in px counts.
@@ -336,16 +377,6 @@ func _draw() -> void:
 	if _ink_index:
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _ink_index, _points, _inks, _uv, PackedInt32Array(), PackedFloat32Array(), hatch().get_rid())
 	draw_set_transform(Vector2.ZERO)
-	_line.draw(self, _origin, _scale, 1.0, _borders, _version)
-	var arrows: Array[Array] = []
-	for id in _looks:
-		var s := _sectors.rows[id]
-		if s.st in ["threatened", "assault"]:
-			var from: Vector2 = source_of(s) * _scale + _origin if s.src == "" else _at.get(s.src, _at[id])
-			if from.distance_to(_at[id]) >= 45.0:
-				arrows.append([from, _at[id], FrontSigns.color(s.st)])
-	if arrows:
-		_draw_arrows(arrows)
 
 
 ## Where an attack begins: the strongpoint of its source, or the fence of a gate.
@@ -413,11 +444,13 @@ func reserve(used: Array[Rect2]) -> void:
 	if not _shown:
 		return
 	var r := _radius()
+	var window := Rect2(Vector2.ZERO, size).grow(60.0)
 	for id in _looks:
+		if not window.has_point(_at[id]):
+			continue
 		var side := Vector2(r, r) * 1.2
 		used.append(Rect2(_at[id] - side, side * 2.0))
 		var note := _looks[id].note
-		note.write(_count(_sectors, _sectors.rows[id]), 17)
 		if note.text:
 			var w := note.wide + 6.0
 			used.append(Rect2(_at[id] + (Vector2(-w / 2.0, r + 2.0) if note.text.length() > 1 else Vector2(r + 1.0, -9.0)), Vector2(w, 20)))
@@ -435,14 +468,24 @@ func knows_safe() -> bool:
 
 ## A sector has this name.
 func names(name: String) -> bool:
-	return _shown and _sectors.rows.values().any(func(s: Sectors.Sector) -> bool: return s.name == name)
+	return _shown and _names.has(name)
 
 
 ## `drawn` = the settlements in the picture: a sector with the same name keeps only its sign.
 func place_names(free: Callable, drawn: Array[String]) -> void:
 	_titles.clear()
-	if not _shown or _scale < NAMES:
-		return
+	if _shown and _scale >= NAMES:
+		_find_places(free, drawn)
+	var seen := []
+	for t in _titles:
+		seen.append(t.text)
+		seen.append(t.at)
+	if seen != _titles_seen:
+		_titles_seen = seen
+		titles.queue_redraw()
+
+
+func _find_places(free: Callable, drawn: Array[String]) -> void:
 	var taken := drawn.map(func(name: String) -> String: return name.to_lower().replace("š", "sh"))
 	var r := _radius()
 	for id in _looks:
@@ -460,15 +503,25 @@ func place_names(free: Callable, drawn: Array[String]) -> void:
 				break
 
 
-## After the icons of the map: a car at the house hides no letters.
-func draw_names(on: CanvasItem, map: WorldMap) -> void:
+func _draw_titles() -> void:
 	if _shown:
-		map.captions(on, _titles, Color("f6f3e6"), 5, Color(FrontSigns.DARK, 0.9))
+		_map.captions(titles, _titles, Color("f6f3e6"), 5, Color(FrontSigns.DARK, 0.9))
 
 
-func draw_signs(on: CanvasItem, map: WorldMap) -> void:
+## The front line, the arrows, the signs and their numbers: they stay as they are until something of them changes.
+func _draw_signs() -> void:
 	if not _shown:
 		return
+	_line.draw(signs, _origin, _scale, 1.0, _borders, _version)
+	var arrows: Array[Array] = []
+	for id in _looks:
+		var s := _sectors.rows[id]
+		if s.st in ["threatened", "assault"]:
+			var from: Vector2 = source_of(s) * _scale + _origin if s.src == "" else _at.get(s.src, _at[id])
+			if from.distance_to(_at[id]) >= 45.0:
+				arrows.append([from, _at[id], FrontSigns.color(s.st)])
+	if arrows:
+		_draw_arrows(arrows)
 	var r := _radius()
 	var window := Rect2(Vector2.ZERO, size).grow(2.0 * r)
 	var notes: Array[WorldMap.Caption] = []
@@ -479,8 +532,8 @@ func draw_signs(on: CanvasItem, map: WorldMap) -> void:
 		if note.text:
 			note.at = _at[id] + (Vector2(0, r + 12.0) if note.text.length() > 1 else Vector2(r + 7.0, 1.0))
 			notes.append(note)
-		FrontSigns.sign(on, _sectors.rows[id].st, _at[id], r, _sectors.rows[id].defence, hot == _sectors.rows[id], _sectors.is_safe(_sectors.rows[id]))
-	map.captions(on, notes, Color("fff7d8"), 5, Color(FrontSigns.DARK, 0.95))
+		FrontSigns.sign(signs, _sectors.rows[id].st, _at[id], r, _sectors.rows[id].defence, hot == _sectors.rows[id], _looks[id].safe)
+	_map.captions(signs, notes, Color("fff7d8"), 5, Color(FrontSigns.DARK, 0.95))
 
 
 ## The map shows the last news of a link that broke.
@@ -511,10 +564,27 @@ func point(map: WorldMap, cursor: Vector2) -> void:
 
 # ---------------------------------------------------------------- the minimap
 
-func draw_mini_line(on: CanvasItem, origin: Vector2, s: float) -> void:
-	if shown():
-		_advance_line()
-		_mini.draw(on, origin, s, 1.7, _borders, _version)
+## `side` = px of its square. The mesh has only the borders near the player: the canvas gets all of it again in each picture.
+func draw_mini_line(on: CanvasItem, origin: Vector2, s: float, side: float) -> void:
+	if not shown():
+		return
+	_advance_line()
+	var window := Rect2(-origin / s, Vector2(side, side) / s)
+	if _near_from != _version or not _near_area.encloses(window):
+		_near_from = _version
+		_near_area = window.grow(MINI_MORE)
+		var was := _near
+		_near = _borders.filter(func(b: Array) -> bool: return _box(b[1]).intersects(_near_area))
+		if was != _near:
+			_near_version += 1
+	_mini.draw(on, origin, s, 1.7, _near, _near_version)
+
+
+static func _box(points: PackedVector2Array) -> Rect2:
+	var out := Rect2(points[0], Vector2.ZERO)
+	for p in points:
+		out = out.expand(p)
+	return out.grow(20.0)      # the teeth
 
 
 func draw_mini_signs(on: CanvasItem, own: Vector2, middle: Vector2, s: float, edge: float, unit: float) -> void:

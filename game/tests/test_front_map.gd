@@ -13,6 +13,9 @@ class Paper:
 	func _process(delta: float) -> void:
 		texts.clear()
 		super(delta)
+		front._signs_seen.clear()      # all texts again: these two draw only what changed
+		front._titles_seen.clear()
+		front.signs.queue_redraw()
 
 	func text(on: CanvasItem, s: String, at: Vector2, px: float, color := Glyphs.CREAM, bold := false, space := 0.0, angle := 0.0, halo := 3.0, edge := Color.BLACK) -> void:
 		var w := WorldMap._width(s, px, bold, space)
@@ -78,17 +81,19 @@ func test_no_text_lies_over_another() -> bool:
 		for area: Vector2 in [Vector2(1280, 720), Vector2(1920, 1080), Vector2(2560, 1440)]:
 			var map := _open(area, s)
 			for scale: float in [map._least(), 0.31, 0.7, 1.15, 3.0]:
-				await _look(map, scale, Vector2(-100, -150))
-				var bad: Array[String] = []
-				for i in map.texts.size():
-					for k in i:
-						if map.texts[i][1].intersects(map.texts[k][1]):
-							bad.append("%s / %s" % [map.texts[k][0], map.texts[i][0]])
-				t.check(bad.is_empty(), "%s, %s, %.2f px for a metre: %s" % [language, area, scale, bad])
-				var words := map.texts.map(func(x: Array) -> String: return x[0])
-				t.check(words.any(func(w: String) -> bool: return w.begins_with("1:")), "the countdown shows")
-				if scale > FrontView.NAMES and scale < 1.0:
-					t.check(s.row("manor").name in words, "%s, %s: the name of the manor" % [language, area])
+				for way: Dictionary in [{}, {"x": s.row("manor").sp.x, "z": s.row("manor").sp.z, "name": ""}]:      # and after a click on its sign
+					map.way = way
+					await _look(map, scale, Vector2(-100, -150))
+					var bad: Array[String] = []
+					for i in map.texts.size():
+						for k in i:
+							if map.texts[i][1].intersects(map.texts[k][1]):
+								bad.append("%s / %s" % [map.texts[k][0], map.texts[i][0]])
+					t.check(bad.is_empty(), "%s, %s, %.2f px for a metre: %s" % [language, area, scale, bad])
+					var words := map.texts.map(func(x: Array) -> String: return x[0])
+					t.check(words.any(func(w: String) -> bool: return w.begins_with("1:")), "the countdown shows")
+					if scale > FrontView.NAMES and scale < 1.0 and way.is_empty():
+						t.check(s.row("manor").name in words, "%s, %s: the name of the manor" % [language, area])
 			var spots := map.front._at.values()
 			for i in spots.size():
 				for k in i:
@@ -188,6 +193,7 @@ func test_an_attack_from_outside_begins_at_the_fence() -> bool:
 			least = minf(least, Geometry2D.get_closest_point_to_segment(at, fence[i], fence[(i + 1) % fence.size()]).distance_to(at))
 		t.check(least < 1.0, "%s: %.1f m from the fence" % [id, least])
 	view.card.free()
+	view.titles.free()
 	view.free()
 	s.free()
 	return true
@@ -208,6 +214,61 @@ func test_the_line_and_the_colours_come_in_softly() -> bool:
 	await (t as SceneTree).process_frame
 	t.equal([map.front.borders().size(), map.front.borders().filter(func(b: Array) -> bool: return b[2] < 1.0).size()], [s.front().size(), 0], "after 0.6 s the new line")
 	t.equal(map.front._looks.manor.to, FrontSigns.area("held"), "the colour of the held land")
+	map.free()
+	s.free()
+	return true
+
+
+func test_the_line_is_made_again_only_when_a_border_changes() -> bool:
+	var s := Ground.open()
+	var map := _open(Vector2(1280, 720), s)
+	await _look(map, 0.5, Vector2.ZERO)
+	var front := map.front
+	var was := front._version
+	for defence in [10, 20, 30]:
+		Ground.row(s, "brick", "free", {"D": defence})
+		front._advance_line()
+	t.equal(front._version, was, "another defence")
+	Ground.row(s, "manor", "threatened", {"left": 60, "src": "sidings"})
+	front._advance_line()
+	t.equal(front._version, was, "a warning: the land is still ours")
+	Ground.row(s, "manor", "held")
+	front._line_last = 0
+	front._advance_line()
+	t.check(front._version > was, "lost land")
+	was = front._version
+	Ground.row(s, "manor", "free")      # both sides of its border to the sidings change in one step
+	Ground.row(s, "sidings", "free")
+	Ground.row(s, "manor", "held")
+	front._line_last = 0
+	front._advance_line()
+	t.check(front._version > was, "the same border, the other side is free")
+	map.free()
+	s.free()
+	return true
+
+
+func test_the_line_of_the_minimap_has_only_the_near_borders() -> bool:
+	var s := Ground.open()
+	var map := _open(Vector2(1280, 720), s)
+	await _look(map, 0.5, Vector2.ZERO)
+	var paper := Control.new()
+	map.add_child(paper)
+	var front := map.front
+	var at := [Vector2.ZERO]
+	paper.draw.connect(func() -> void: front.draw_mini_line(paper, Vector2(216, 216) - at[0] * 3.6, 3.6, 432.0))
+	for id: String in ["home", "manor", "strad", "lake", "home"]:
+		at[0] = s.row(id).at()
+		paper.queue_redraw()
+		await (t as SceneTree).process_frame
+		await (t as SceneTree).process_frame
+		var window := Rect2(at[0] - Vector2(60, 60), Vector2(120, 120))
+		for b in front.borders():
+			var hits := false
+			for i in 41:
+				hits = hits or window.has_point((b[1][0] as Vector2).lerp(b[1][-1], i / 40.0))
+			t.check(not hits or b in front._near, "%s: a border in the window is there" % id)
+		t.check(front._near.size() < front.borders().size() / 2, "%s: %d of %d borders" % [id, front._near.size(), front.borders().size()])
 	map.free()
 	s.free()
 	return true
