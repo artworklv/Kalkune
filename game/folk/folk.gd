@@ -241,6 +241,7 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	var to := z.draw + Vector3(0, z.height() * 0.93, 0) if hit == 2 else FolkWatch.chest(z)
 	if hit == 0:
 		to += Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8))
+	n.fires()
 	n.aim = z
 	n.aim_for = 1.6
 	var from := n.position + Vector3(0, 1.4, 0)

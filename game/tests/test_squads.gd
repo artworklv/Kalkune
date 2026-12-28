@@ -234,6 +234,54 @@ func test_the_dead_see_a_hidden_person_low() -> bool:
 	return true
 
 
+## The body follows the pose of the server: at once for a late page, else on the way; a shot that is here brings him up.
+func test_the_body_follows_the_pose() -> bool:
+	await _start()
+	_base._tell(_welcome([_person(60001, {"pose": [1, 1], "st": "shoot", "p": [0, 0, 0]}), _person(60002, {"p": [2, 0, 0], "st": "shoot"})]))
+	var n: Survivor = _folk.all[60001]
+	var other: Survivor = _folk.all[60002]
+	_base._run(0.1)
+	for i in 200:                      # the clips come in the pauses of the frames
+		if CoverClips.ready(n.actor.body):
+			break
+		await (t as SceneTree).process_frame
+	_base._tell(_welcome([_person(60001, {"pose": [1, 1], "st": "shoot", "p": [0, 0, 0]}), _person(60002, {"p": [2, 0, 0], "st": "shoot"})]))
+	n = _folk.all[60001]
+	other = _folk.all[60002]
+	_base._run(0.05)
+	t.equal([n.actor._cover, n.actor._base_key], [1.0, "CoverIdle_lower"], "a late page finds him hidden, without the way down")
+	_zombie(1, Vector3(0, 0, -20))
+	_base._run(1.0)
+	_base._tell({"t": "fpose", "l": [[60001, 0, 1]]})
+	_base._tell({"t": "fshot", "f": 60001, "z": 1, "hit": 1})
+	_base._run(0.25)
+	t.check(n.actor.bone_world("head").origin.y > 1.4, "his shot brings him up at once: %.2f" % n.actor.bone_world("head").origin.y)
+	# he loads when he goes down with less than half of his rounds
+	for i in 16:
+		_base._tell({"t": "fshot", "f": 60001, "z": 1, "hit": 0})
+	_base._tell({"t": "fpose", "l": [[60001, 1, 1]]})
+	t.equal(n.actor._shot.title, "reload", "and loads behind the wall")
+	_base._run(0.6)
+	t.equal(n.actor._cover, 1.0, "down in 0.4 s")
+	# without rounds the squad has pistols
+	_base._tell({"t": "folk", "list": [_person(60002, {"w": 0, "p": [2, 0, 0], "st": "shoot"})]})
+	_base._run(0.1)
+	t.equal(other.actor.gun, "pm", "the pistol is in his hand")
+	# back to the second row: bent, with the gun low
+	_base._tell({"t": "folk", "list": [_person(60001, {"pose": [0, 5], "st": "walk", "p": [0, 0, 0]})]})
+	for i in 30:
+		_base._tell({"t": "fmove", "f": [[60001, 0.0, 0.0, 0.34 * i, 0.0]]})
+		_base._run(0.1)
+	t.equal(n.actor._base_key, "CoverRun_lower", "he runs bent")
+	# after a quiet time the gun hangs on the back, and he looks at who comes near
+	_base._tell({"t": "folk", "list": [_person(60001, {"pose": [0, 1], "p": [0, 0, 10.2]})]})
+	n._fight_at = Survivor.FIGHT
+	_base._run(1.0)
+	t.check(n.actor._slung and n.actor._base_key == "Idle", "in quiet times his gun hangs on the back: %s" % n.actor._base_key)
+	_base._zombies.all.clear()
+	return true
+
+
 func test_end() -> bool:
 	if _base:
 		_folk.clear()

@@ -6,6 +6,13 @@ const SHOW := 160.0                ## m: from here on he has a body, from DROP o
 const DROP := 190.0
 const AIM := 1.45                  ## m: his gun over his feet
 enum Pose { STANDS, HIDDEN, RESTS, CARRIES, BUILDS, LIFTS }      ## of `fpose`
+const FIGHT := 20.0                ## s after a fight in which the gun stays in the hands
+const NEAR := 6.0                  ## m: a player this near gets a look
+const PEEK := 0.6                  ## s of a short look over the wall …
+const PEEK_COVER := 0.3            ## … and how far down he stays
+const SLOT := 0.6                  ## rad: farther aside the gun leaves the slot of the wall
+const LOWEST := 0.65               ## m: over a lower stump he stands
+const STEP_BACK := 0.5             ## m, when a zombie stands at his wall
 const INNER := 4                   ## posts from here on are behind the second row
 
 var id: int
@@ -34,6 +41,21 @@ var voice_in := randf_range(4.0, 10.0)
 var prey := ZombieBrain.Prey.new()
 
 var _yaw := 0.0
+var _pose_at := 0.0                ## s since the pose began
+var _fight_at := FIGHT             ## s since the last fight
+var _rounds := -1                  ## in his magazine, −1 = not known
+var _armed := -1                   ## the gun that the body has
+var _quick := 0.0
+var _look_in := 0.0                ## s to the next place that he looks at
+var _look_at := Vector3.INF
+var _peek_in := 0.0
+var _check_in := 0.0
+var _rest := NAN                   ## the height of the wall for his gun
+var _rest_in := 0.0
+var _back := 0.0
+var _high := 1                     ## the sack that he puts down goes to this height: 0..2 of CoverClips.PUTS
+var _clips := false                ## his body has the clips of CoverClips
+var _luck := RandomNumberGenerator.new()
 var _st := Actor.State.new()
 var _grounded := false
 var _rode := false
@@ -47,6 +69,10 @@ func _init(e: Dictionary) -> void:
 	prey.id = id
 	prey.alive = true
 	prey.folk = true
+	_luck.seed = id
+	_st.pace = _luck.randf_range(0.93, 1.07)
+	_peek_in = _luck.randf_range(3.0, 9.0)
+	_check_in = _luck.randf_range(8.0, 40.0)
 
 
 ## The event `folk`. `first`: he stands there already.
@@ -64,6 +90,8 @@ func take(e: Dictionary, first: bool) -> void:
 	dies_at = Time.get_ticks_msec() + int(float(e.left) * 1000.0) if state == "down" and e.get("left") != null else 0
 	if e.get("pose") is Array:
 		pose_to(int(e.pose[0]), int(e.pose[1]))
+		if first:                      # nobody saw how he came into it
+			_pose_at = INF
 	car = e.car if e.get("car") is Array else []
 	goal = Vector3(e.p[0], e.p[1], e.p[2])
 	goal_yaw = e.get("yaw", goal_yaw)
@@ -75,8 +103,32 @@ func take(e: Dictionary, first: bool) -> void:
 
 ## The event `fpose`. A number of a newer server is a person who stands.
 func pose_to(to: int, at: int) -> void:
+	var was := pose
 	pose = to as Pose if to >= 0 and to <= Pose.LIFTS else Pose.STANDS
 	post = at
+	if pose != was:
+		_pose_at = 0.0
+		_rest_in = 0.0
+		if pose == Pose.HIDDEN:
+			_quick = 0.0
+			_load(0.5)
+
+
+## He changes the magazine when less than `part` of it is left. The server counts the rounds in the same way.
+func _load(part: float) -> void:
+	var full: int = Guns.list[weapon].mag if Guns.held(weapon) else 0
+	if _rounds >= 0 and _rounds < part * full:
+		_rounds = full
+		if actor and actor.has_model():
+			actor.reload(false)
+
+
+## He fires a round.
+func fires() -> void:
+	if Guns.held(weapon):
+		_rounds = maxi(0, (_rounds if _rounds >= 0 else int(Guns.list[weapon].mag)) - 1)
+	_quick = 0.4
+	_fight_at = 0.0
 
 
 ## s until he bleeds to death.
@@ -114,12 +166,24 @@ func step(delta: float, world: World, view: Actor.View, parent: Node3D) -> bool:
 		if players == null:
 			return false
 		actor = players.body(look)
+		actor.far_sight = SHOW
+		actor.phase = (id % 4 + _luck.randf_range(0.2, 0.8)) / 4.0
 		parent.add_child(actor)
+		_armed = -1
+		_clips = CoverClips.ready(actor.body)
+		if sec and pose == Pose.HIDDEN:
+			actor.set_cover(1.0)
+	if sec and not _clips:
+		CoverClips.make(actor.body, parent.get_tree())
+		_clips = CoverClips.ready(actor.body)
 	if _ride(delta, world, view):
 		return false
 	_walk(delta, world)
-	if Guns.held(weapon) and not actor.has_model():
+	if Guns.held(weapon) and (_armed != weapon or not actor.has_model()):
 		actor.set_weapon(weapon, Guns.default_mods(weapon))
+		_armed = weapon
+	if sec:
+		_act(delta, world, view)
 	actor.update(delta, _st, view)
 	return true
 
@@ -159,10 +223,10 @@ func _walk(delta: float, world: World) -> void:
 		position.y = hit.position.y if _grounded else goal.y
 	_tell_prey()
 	_st.position = position
-	_st.velocity = Vector3(moved.x, 0, moved.y) / maxf(delta, 1e-3)
+	_st.velocity = _st.velocity.lerp(Vector3(moved.x, 0, moved.y) / maxf(delta, 1e-3), 1.0 - exp(-12.0 * delta))
 	_st.on_floor = true
 	_st.prone = state == "down"
-	_st.crouched = pose == Pose.HIDDEN if sec else state == "shoot" and id % 2 == 1
+	_st.crouched = pose == Pose.HIDDEN and not _clips if sec else state == "shoot" and id % 2 == 1
 	aim_for -= delta
 	var turn := goal_yaw
 	var pitch := 0.0
@@ -170,9 +234,111 @@ func _walk(delta: float, world: World) -> void:
 		var to := aim.draw - position
 		turn = atan2(-to.x, -to.z)
 		pitch = atan2(to.y + 1.1 - AIM, Vector2(to.x, to.z).length())
-	elif moved.length() > 0.01:
-		turn = atan2(-moved.x, -moved.y)
+	elif _st.velocity.length() > 0.5:
+		turn = atan2(-_st.velocity.x, -_st.velocity.z)
+	elif sec and pose == Pose.HIDDEN:
+		turn = _front()
 	var soft := 1.0 - exp(-8.0 * delta)
 	_yaw = wrapf(_yaw + wrapf(turn - _yaw, -PI, PI) * soft, -PI, PI)
 	_st.yaw = _yaw
 	_st.pitch += (pitch - _st.pitch) * soft
+
+
+## The yaw of the wall that he stands behind.
+func _front() -> float:
+	return Squads.points[sec].yaw if Squads.points.has(sec) else goal_yaw
+
+
+## What a person of a squad does with his body (#133): all of it follows from the pose of the server.
+func _act(delta: float, world: World, view: Actor.View) -> void:
+	_pose_at += delta
+	_quick -= delta
+	_fight_at = 0.0 if state == "shoot" or pose == Pose.HIDDEN else _fight_at + delta
+	var moves := _st.velocity.length() > 0.5
+	var up := state != "down"
+	var at_wall := not moves and up and pose in [Pose.STANDS, Pose.HIDDEN, Pose.RESTS]
+	_st.cover = 0.0
+	_st.quick = _quick > 0.0
+	_st.low = up and moves and _clips and _fight_at < FIGHT
+	_st.calm = up and _fight_at >= FIGHT
+	_st.wall = _front() if at_wall else NAN
+	_st.mounted = false
+	_st.task = _task(moves) if up and _clips else &""
+	if at_wall and _clips and pose == Pose.HIDDEN and _quick <= 0.0:
+		_st.cover = 1.0
+		_peek_in -= delta
+		if _peek_in < PEEK:
+			_st.cover = PEEK_COVER
+			if _peek_in < 0.0:
+				_peek_in = _luck.randf_range(5.0, 11.0)
+	if at_wall and pose == Pose.RESTS:
+		_rest_in -= delta
+		if _rest_in <= 0.0:
+			_rest_in = 0.5
+			_rest = _rest_height(world)
+		_st.sill = _rest
+		_st.mounted = not is_nan(_rest) and absf(wrapf(_yaw - _front(), -PI, PI)) < SLOT
+	if at_wall and pose == Pose.STANDS and _fight_at > 2.0:
+		_load(1.0)
+	_step_back(delta, at_wall)
+	_look_round(delta, moves, view)
+
+
+func _task(moves: bool) -> StringName:
+	match pose:
+		Pose.CARRIES:
+			_st.task_t = _pose_at
+			return &"SackCarry" if moves else &"SackLift"
+		Pose.BUILDS:
+			_st.task_t = _pose_at
+			return CoverClips.NAMES[CoverClips.NAMES.find(&"SackPut0") + _high]
+		Pose.LIFTS:
+			return &"LiftKneel"
+	return &""
+
+
+## m over his feet: the slot of the wall before him, or its top; NAN = there is no wall.
+func _rest_height(world: World) -> float:
+	var works := world.module(&"works")
+	if works == null:
+		return NAN
+	var ahead := position + Vector3(-sin(_front()), 0, -cos(_front())) * 0.55
+	for p: Object in works.near(ahead, 0.4):
+		if p.rows == 0:
+			continue
+		var top: float = minf(float(works.kind_of(p).height), p.rows * WorksLayout.ROW + WorksLayout.LEVEL)
+		var slot: Array = works.kind_of(p).get("slot", [])
+		if slot and top > float(slot[1]):
+			top = slot[1]
+		top += p.place.y - position.y
+		return top if top > LOWEST else NAN
+	return NAN
+
+
+## A zombie at his wall reaches for him: he shoots from half a metre behind it.
+func _step_back(delta: float, at_wall: bool) -> void:
+	var near := at_wall and pose == Pose.STANDS and aim != null and aim_for > 0.0 and aim.draw.distance_to(position) < 1.7
+	_back = move_toward(_back, STEP_BACK if near else 0.0, delta * 1.2)
+	if _back > 0.0:
+		_st.position = position + Vector3(sin(_front()), 0, cos(_front())) * _back
+
+
+## His head: to the player who comes near in quiet times, else here and there.
+func _look_round(delta: float, moves: bool, view: Actor.View) -> void:
+	_st.face = Vector3.INF
+	if state == "down" or moves or pose >= Pose.CARRIES or aim_for > 0.0:
+		return
+	if _st.calm and view.eye.distance_to(position) < NEAR:
+		_st.face = view.eye
+		return
+	_look_in -= delta
+	if _look_in <= 0.0:
+		_look_in = _luck.randf_range(1.5, 4.5)
+		# hidden he sits with the shoulder at the wall and looks along it
+		var way := _front() + (1.4 if pose == Pose.HIDDEN else 0.0) + _luck.randf_range(-0.8, 0.8)
+		_look_at = position + Vector3(-sin(way) * 8.0, _luck.randf_range(0.4, 1.8) if pose == Pose.HIDDEN else 1.6, -cos(way) * 8.0)
+	_st.face = _look_at
+	_check_in -= delta
+	if _check_in < 0.0 and _fight_at > 4.0 and _fight_at < FIGHT:
+		_check_in = _luck.randf_range(20.0, 60.0)
+		actor.check_gun()
