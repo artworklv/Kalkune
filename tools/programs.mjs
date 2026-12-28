@@ -1,36 +1,52 @@
 #!/usr/bin/env bun
 // Writes build/web/programs.bin: the texts of the shaders that the first picture needs (web/src/shaderStore.js). It opens the page in a
 // Chromium with ?collect: the page notes the programs and compiles none, so a computer without a graphics card can do it.
+// Then it opens the page again as on a card with other limits (card.mjs), and fails when that first picture asks for a program that the file does not have.
 //   programs.mjs [--profile <dir of agent_queue.py>]
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { fit, unpack } from '../web/src/shaderStore.js';
+import { MAC } from './card.mjs';
 import { slowMath } from './fastMath.mjs';
 import { open, serve } from './page.mjs';
 
 const ROOT = join(dirname(dirname(fileURLToPath(import.meta.url))), 'build/web');
+const SMALL = 16384;      // bytes in a block of uniforms with the limits of card.mjs
 const { values: o } = parseArgs({ options: { profile: { type: 'string' } } });
 const binary = [process.env.CHROME, '/usr/sbin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((f) => f && existsSync(f));
 if (!binary) throw new Error('no Chromium: set CHROME');
 const own = o.profile ? null : mkdtempSync(join(tmpdir(), 'k16-programs-'));
-// the texts that reach the driver now: those of the engine for its canvas, its sky and its copies
+// the texts that reach the driver now: those that the engine cannot wait for
 const before = `window.sources = new Set(); { const P = WebGL2RenderingContext.prototype, f = P.shaderSource; P.shaderSource = function (s, text) { sources.add(text); f.call(this, s, text); }; }`;
-const server = serve(ROOT), page = await open(`http://127.0.0.1:${server.port}/?debug&collect&server=ws://127.0.0.1:9`, { profile: o.profile ?? own, binary, before, flags: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
-try {
+const server = serve(ROOT), pages = [];
+/** The page after its first picture. */
+async function look(before) {
+  const page = await open(`http://127.0.0.1:${server.port}/?debug&collect&server=ws://127.0.0.1:9`, { profile: o.profile ?? own, binary, before, flags: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+  pages.push(page);
   await page.until(() => page.log.some(([, text]) => /site: ready/.test(text)), 600000);
-  const n = await page.eval('kalkune.programs.counts.asked');
+  return page;
+}
+try {
+  const page = await look(before);
+  const n = await page.eval('kalkune.programs.used.length');
   const file = Buffer.from(await page.eval('kalkune.collected()'), 'base64');
   const bad = [...new Set(page.faults)];      // a world with a hole has not all programs
   if (bad.length) throw new Error(`the page has ${bad.length} faults: ${bad.slice(0, 5).map((t) => t.slice(0, 200)).join('; ')}`);
   if (n < 150) throw new Error(`only ${n} programs, about 200 are normal: the page ended before the whole world was in its picture`);
-  const [texts, slow] = await page.eval(`((slow) => { const all = [...new Set([...sources, ...kalkune.programs.used.flat()])]; return [all.length, all.filter(slow).map((t) => t.split('\\n').find(slow))]; })(${slowMath})`);
+  const [texts, slow] = await page.eval(`((slow) => { const all = [...new Set([...sources, ...kalkune.programs.used.flatMap((p) => p.slice(0, 2))])]; return [all.length, all.filter(slow).map((t) => t.split('\\n').find(slow))]; })(${slowMath})`);
   if (slow.length) throw new Error(`${slow.length} shaders call isnan() or isinf() (tools/fastMath.mjs says why not): ${slow[0]}`);
   await Bun.write(join(ROOT, 'programs.bin'), file);
+  await page.quit();
+  const has = new Set((await unpack(new Blob([file]).stream())).map(([v, f, ...writes]) => JSON.stringify([fit(v, SMALL), fit(f, SMALL), ...writes]))), other = await look(MAC);
+  const asked = await other.eval('kalkune.programs.used.map((p) => JSON.stringify(p))'), missing = asked.filter((p) => !has.has(p));
+  if (missing.length) throw new Error(`the first picture of a card with other limits asks for ${missing.length} programs that are not in the file: ${JSON.stringify(await other.eval('kalkune.programs.file().names'))} ${missing[0].slice(0, 600)}`);
+  console.log(`a card with other limits: ${asked.length} programs, all are in the file`);
   console.log(`programs.bin: ${n} programs, ${texts} texts without slow mathematics, ${(file.length / 1024).toFixed(0)} KB`);
 } finally {
-  page.close();
+  for (const page of pages) page.close();
   server.stop(true);
   if (own) rmSync(own, { recursive: true, force: true });
 }

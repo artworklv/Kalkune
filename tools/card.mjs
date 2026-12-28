@@ -1,10 +1,10 @@
 // The limits of the card of a player on this computer: a script for `before` of page.mjs.
 //
 // A Mac and Direct3D (Chrome on Windows) give one stage of a program 16 textures, a desktop driver of OpenGL gives 32. What the engine does
-// with that number is different then, and no run on such a computer shows it.
+// with that number is different then, and no run on such a computer shows it. A block of uniforms has 16 KB there and not 64.
 export const MAC = `(() => {
   const P = WebGL2RenderingContext.prototype, asked = P.getParameter, link = P.linkProgram, all = [];
-  P.getParameter = function (what) { return what === 0x8872 || what === 0x8B4C ? 16 : what === 0x8B4D ? 32 : asked.call(this, what); };
+  P.getParameter = function (what) { return what === 0x8872 || what === 0x8B4C ? 16 : what === 0x8B4D ? 32 : what === 0x8A30 ? 16384 : asked.call(this, what); };
   P.linkProgram = function (p) { all.push([this, p]); return link.call(this, p); };
   const activate = P.activeTexture, bad = new Set();
   P.activeTexture = function (at) { if (at - 0x84C0 >= 32) bad.add('unit ' + (at - 0x84C0)); activate.call(this, at); };
