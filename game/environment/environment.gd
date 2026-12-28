@@ -78,6 +78,7 @@ var fog_color := Vector3.ZERO             ## of the horizon, linear
 var sun: DirectionalLight3D
 var environment: Environment
 var view: SubViewport
+var covered := false                      ## something opaque lies over the whole window: `cover`
 var graphics := GRAPHICS.duplicate()
 
 var _world: World
@@ -104,6 +105,10 @@ var _sky_k := -1.0
 var _sky_time := -INF
 var _shadow_dir := Vector3.ZERO
 var _final := ShaderMaterial.new()
+var _picture := ColorRect.new()           ## `view` on the screen
+var _fed: Array[RID] = []                 ## the viewports of `feed`
+var _drawn := true                        ## `view` and `_fed` are in the work of the engine
+var _sky_late := false                    ## the light of the sky changed while nothing was drawn
 var _drops: MeshInstance3D
 var _drop: ShaderMaterial
 var _fall := Vector3.ZERO
@@ -146,7 +151,9 @@ func setup(world: World) -> void:
 ## The browser compiles a shader when something is drawn with it for the first time, and again for each kind of light on it: the
 ## picture stood still for seconds at the first lamp of the evening. So one mesh of each shader is drawn now, with a lamp.
 func warm_up() -> void:
-	Shaders.view = view
+	Shaders.loading = true
+	Shaders.resting = false
+	update_view()
 	var lamp := OmniLight3D.new()
 	lamp.shadow_enabled = true
 	lamp.light_energy = 0.0001
@@ -358,6 +365,7 @@ func refresh(real: float) -> void:
 		_sky_day = day
 		_sky_k = _blend_k
 		_sky_time = _time
+		_sky_late = _sky_late or not _drawn
 		_sky.set_shader_parameter("renew", _time)
 		_sky_light(_vec(zenith), fog_color, _vec(ground), to_sun, dusk, up, down)
 
@@ -433,6 +441,7 @@ static func _color(v: Vector3) -> Color:
 
 # ---------------------------------------------------------------- the picture
 func _build_view() -> void:
+	Shaders.picture = self
 	view = SubViewport.new()
 	view.name = "View"
 	view.use_hdr_2d = true
@@ -448,14 +457,13 @@ func _build_view() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = -100
 	add_child(layer)
-	var rect := ColorRect.new()
-	rect.name = "Picture"
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_picture.name = "Picture"
+	_picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_final.shader = load("res://environment/final.gdshader")
 	_final.set_shader_parameter("view", view.get_texture())
-	rect.material = _final
-	layer.add_child(rect)
+	_picture.material = _final
+	layer.add_child(_picture)
 
 
 func _exit_tree() -> void:
@@ -468,7 +476,40 @@ func feed(port: SubViewport) -> void:
 	var rid := port.get_viewport_rid()
 	RenderingServer.viewport_set_parent_viewport(rid, view.get_viewport_rid())
 	RenderingServer.viewport_set_active(rid, false)      # the engine sorts them again only after such a change
-	RenderingServer.viewport_set_active(rid, true)
+	RenderingServer.viewport_set_active(rid, _drawn)
+	_fed.append(rid)
+	port.tree_exiting.connect(_fed.erase.bind(rid), CONNECT_ONE_SHOT)
+
+
+## The world map lies over the whole window, or it is away again: the world is not drawn under it. All else goes on, so the first picture
+## after it is a new one, in the same frame.
+func cover(on: bool) -> void:
+	covered = on
+	update_view()
+
+
+## Nothing of the world is drawn now: what waits for a picture of it has to wait longer.
+func rests() -> bool:
+	return not _drawn
+
+
+## The only place that switches the picture of the world. The driver stops only `view`, by its mode: the map of the lawn needs its programs
+## too. The map stops `view` and all of `feed` by their part in the work of the engine: their modules set the modes of their own.
+func update_view() -> void:
+	if Shaders.loading:
+		view.render_target_update_mode = SubViewport.UPDATE_DISABLED if Shaders.resting else SubViewport.UPDATE_ALWAYS
+	var draw := not covered or Shaders.asks > 0
+	if draw == _drawn:
+		return
+	_drawn = draw
+	_picture.visible = draw
+	for rid: RID in _fed + [view.get_viewport_rid()]:
+		RenderingServer.viewport_set_active(rid, draw)
+	if draw and _sky_late:      # its light comes in 8 parts, one in a frame: now all in one
+		_sky_late = false
+		environment.sky.process_mode = Sky.PROCESS_MODE_QUALITY
+		await RenderingServer.frame_post_draw
+		environment.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 
 
 ## The view has the camera of the player, or the one that is the current camera now (a death, a spectator).
@@ -775,6 +816,9 @@ func _resolution(delta: float) -> void:
 		return
 	var most := _scale_max()
 	_scale = clampf(_scale, minf(SCALE_MIN, most), most)
+	if not _drawn:      # these short frames say nothing of the world
+		_times.clear()
+		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or _times.size() < 30:
 		_slow = 0.0
 		return
