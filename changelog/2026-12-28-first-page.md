@@ -1,6 +1,6 @@
 # The first page of the game on a Mac is as fast as the next one
 
-Date: 2026-12-28. Pull request: [#NN](https://github.com/edgarMeinart/Kalkune/pull/NN). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-28. Pull request: [#85](https://github.com/edgarMeinart/Kalkune/pull/85). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes for the player
 
