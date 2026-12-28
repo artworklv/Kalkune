@@ -12,6 +12,7 @@ const RAGDOLLS := 8                 ## at most so many bodies move at the same t
 const FRESH := 0.5                  ## s: a hit or a blast this long before a death pushes the body
 const DROWNED := 202                ## kill.w of the server
 const NOBODY: Dictionary[int, String] = {200: "car.blast", 201: "car.name"}      ## the name of what killed without a player, beside the zombies
+const REST := 1.0                   ## s in the same pose: the clips have faded into each other
 const FALL := 0.5                   ## s from the death to the sound of the body on the ground
 const OUT_OF_HEAD := 0.5            ## m from the own dead head: nearer, the camera sees the face and the sleeves from inside
 
@@ -25,6 +26,8 @@ var _net: Node
 var _view := Actor.View.new()
 var _shadow: Actor
 var _shadow_look := -1
+var _shadow_pose := []              ## what his pose followed in the last frame
+var _shadow_rest := 0.0             ## s in this pose
 var _own_state := Actor.State.new()
 var _own_ride: Ride
 var _own_seat := {}
@@ -686,6 +689,13 @@ func _look_from(camera: Camera3D) -> void:
 	_view.planes = camera.get_frustum()
 
 
+## What the pose of the own body follows, empty when he moves in any case.
+func _pose_of(st: Actor.State) -> Array:
+	if st.velocity.length_squared() > 1e-4 or st.swims or st.ride or st.thrown:
+		return []
+	return [st.position, st.yaw, st.pitch, st.crouched, st.prone, st.on_floor, st.mounted, st.peek, st.ladder, st.seat, st.car, st.rel_yaw, st.seat_dead]
+
+
 ## The own player has a body that only casts a shadow.
 func _move_shadow(delta: float) -> void:
 	var there: bool = _net == null or _net.mode == "menu" or (_net.mode == "play" and _net.alive)
@@ -699,12 +709,20 @@ func _move_shadow(delta: float) -> void:
 			_shadow.queue_free()
 		_shadow = Actor.new(_world, bodies, guns, look, true)
 		_shadow_look = look
+		_shadow_pose = []
 		add_child(_shadow)
 	var w: int = _net.weapon if _net and _net.mode == "play" else 255
 	_shadow.set_weapon(w, _own_mods(w))
 	if _shadow.armored != _own_armor():
 		_shadow.set_armor(_own_armor())
-	_shadow.update(delta, _own(delta), _view)
+		_shadow_rest = 0.0
+	# The engine draws all 6 sides of the shadow of a lamp again when a body near it moves: one that stands still does not breathe
+	var st := _own(delta)
+	var pose := _pose_of(st)
+	_shadow_rest = _shadow_rest + delta if pose and pose == _shadow_pose and _shadow.rests() else 0.0
+	_shadow_pose = pose
+	if _shadow_rest < REST:
+		_shadow.update(delta, st, _view)
 
 
 func _process(delta: float) -> void:
