@@ -146,6 +146,9 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
   ask it. `light_lamp()`, `daze(k)` and `lured()` (the woman in the fog still weeps) are for `ambush`.
 - **Victims**: a zombie with `target` hunts a survivor (`tgt`, `ztgt` of the server): `folk.prey(id)` gives him as a `ZombieBrain.Prey`, and it goes
   straight on. A zombie with `deep` wakes only by the server; `How.STAND` = it stands in the fog.
+- **The dead of held land**: a zombie with `act` >= 0 is a resident (`Act` in `zombies.gd`, the numbers of the server). With a `stroll` no page moves it: `ZombieStroll.at(time)`
+  gives its place from the server time, with the same result as `Walk::at` of the server (`game/tests/data/walk.json` checks both). `zactivity` changes what it does, `zlost` tells the server
+  that this page lost the player, `torch` tells it that the lamp is on. `tools/horde_ways.py` makes the ways from the map for `data/horde.json` of the server.
 - **Heights**: away from its ground grid the server knows only the height of a player. Zombies, survivors, things and a spawn look for
   the ground of this page (rays from 1, 5 and 14 m over the place), also later when it was not loaded yet.
 
