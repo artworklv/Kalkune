@@ -29,6 +29,8 @@ const KILL_ACID := 240
 
 enum How { FIELD, DIG, DEAD, HIDE, STAND }
 enum Mode { IDLE, WALK, RUN, CRAWL, BASH, HIDDEN, DEAD, RISE, AIR, CHARGE, EAT, STAGGER }
+## What a resident of held land does (`Act` of src/game/roam.rs on the server). NONE = it is no resident.
+enum Act { NONE = -1, WANDER, SLEEP, FEED, LISTEN, LOOK, HUNT, SEARCH, HOME }
 enum Attack { RIGHT, LEFT, BOTH, BITE, SLAM, SPIT, SCREAM, LEAP, ROAR }
 const ATTACKS := {"AttackR": Attack.RIGHT, "AttackL": Attack.LEFT, "AttackBoth": Attack.BOTH, "Bite": Attack.BITE, "CrawlAttack": Attack.BITE, "Slam": Attack.SLAM,
 	"Spit": Attack.SPIT, "Scream": Attack.SCREAM, "Leap": Attack.LEAP, "Roar": Attack.ROAR}

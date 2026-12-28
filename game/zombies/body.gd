@@ -39,6 +39,7 @@ var dead := 0.0                        ## s since the death
 var sunk := 0.0
 var lies := Vector3.INF                ## where the dead one lies: a vehicle feels it there
 var skip := 0.0                        ## s that wait: a far body moves in steps
+var posed := false                     ## its row of the texture has a pose of its own, not that of the body before it
 var swing := Vector3.ZERO              ## the chest after a hit: axis × angle in the world
 var base: Act
 var shot: Act

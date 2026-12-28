@@ -210,11 +210,13 @@ func move(body: ZombieBody, delta: float, at: Vector3, yaw: float) -> void:
 	body.skip += delta
 	if body.visible:
 		_set_level(body, near)
-	if body.skip < ((0.0 if near < 25.0 else 0.05 if near < 60.0 else 0.1) if body.visible else 0.5):
+	# a new body takes its pose at once: until then its row has the pose of the body before it
+	if body.skip < ((0.0 if near < 25.0 else 0.05 if near < 60.0 else 0.1) if body.visible else 0.5) and (body.posed or not body.visible):
 		return
 	body.advance(body.skip)
 	body.skip = 0.0
 	if body.visible:
+		body.posed = true
 		body.write(_state)
 
 

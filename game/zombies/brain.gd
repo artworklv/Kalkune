@@ -13,6 +13,11 @@ const STUCK_M := 0.35
 const HOP_H := 2.35
 const HOP_LEN := 2.4
 const SIGHT := 60.0
+## m by day and by night: how far a resident sees the player who stands, crouches, lies: `horde.sees` of the server.
+const SEES := [[26.0, 13.0, 6.0], [14.0, 7.0, 3.0]]
+const NOTICE := 0.35             ## s of an open sight
+const LOST := 3.0                ## s without a sight
+const SEEK := 1.1                ## m/s
 const BASH_S := 0.75             ## s between two blows on a door
 const BASHES := [4, 7]           ## blows until a door gives way
 const SPIT_T := 1.05
@@ -44,6 +49,7 @@ var ways: WayFinder
 var fed_at := Vector3.ZERO                           ## where the own player died: they eat there …
 var fed_for := 0.0                                   ## … for so many s
 var clock := 0.0
+var night := false
 
 var _world: World
 var _space: PhysicsDirectSpaceState3D
@@ -108,6 +114,78 @@ func sight(z: Zombie, at: Vector3) -> bool:
 	return reach(from, from.direction_to(to), length) >= length - 0.35 and not _door_between(z.position, at)
 
 
+## The resident `z` sees the own player: he is in front of it, near enough for the light and his stance, and nothing is between them.
+func notices(z: Zombie) -> bool:
+	if not prey.alive:
+		return false
+	var far: float = SEES[int(night)][0 if prey.eye > 1.0 else 1 if prey.eye > 0.5 else 2]
+	var way := prey.feet - z.position
+	var d := way.length()
+	if d < 2.0:
+		return true
+	if d > far or way.x * -sin(z.yaw) + way.z * -cos(z.yaw) < 0.57 * d:      # 55 degrees to each side
+		return false
+	_hunt = prey
+	return sight(z, prey.feet)
+
+
+## `h` s more: it looks for the own player and tells the server when it saw him long enough. The server decides who hunts.
+func watch(z: Zombie, h: float) -> void:
+	z.noticed = z.noticed + h if notices(z) else 0.0
+	if z.noticed >= NOTICE:
+		z.noticed = NOTICE - 1.0           # again in a second, if the server says nothing
+		says.emit({"t": "zwake", "z": z.id})
+
+
+## A resident that looks, searches or goes home: a slow walk to its goal.
+func _seek(z: Zombie, h: float) -> void:
+	z.look_in -= h
+	if z.look_in <= 0.0:
+		z.look_in = 0.15
+		watch(z, 0.15)
+	if z.mode in [Mode.HIDDEN, Mode.DEAD]:
+		set_mode(z, Mode.WALK)
+	z.woke = false
+	if z.mode == Mode.STAGGER or z.mode == Mode.RISE:
+		z.velocity *= exp(-4.0 * h)
+		_move(z, h)
+		if z.time <= 0.0:
+			set_mode(z, Mode.WALK)
+		return
+	var to := z.goal
+	if z.act == ZombieKinds.Act.SEARCH and _far(z, to) < 6.5:
+		# round the place where he was: another point each 4 s
+		var k := floori(clock / 4.0) + z.id
+		to += Vector3(4.0 * sin(k * 2.4), 0, 4.0 * cos(k * 2.4))
+	var d := _far(z, to)
+	if d < 1.0:
+		z.velocity = Vector3.ZERO
+		_turn(z, z.yaw + sin(clock * 0.9 + z.id), h, 0.7)
+		set_mode(z, Mode.IDLE)
+		_fall(z, h)
+		return
+	var speed := minf(SEEK, z.kind.speed) * z.pace
+	var face := _apart(z, _feel(z, Vector3(to.x - z.position.x, 0, to.z - z.position.z)).normalized())
+	if z.side_time > 0.0:
+		z.side_time -= h
+		face = face.rotated(Vector3.UP, z.side * 1.1)
+	_turn(z, atan2(-face.x, -face.z), h, 2.5)
+	var ahead := Vector3(-sin(z.yaw), 0, -cos(z.yaw))
+	z.velocity = z.velocity.lerp(ahead * speed * maxf(0.15, ahead.dot(face)), 1.0 - exp(-5.0 * h))
+	set_mode(z, Mode.CRAWL if z.crawls() else Mode.WALK)
+	_move(z, h)
+	z.stuck.t += h
+	if z.stuck.t > STUCK_S:
+		if Vector2(z.position.x - z.stuck.x, z.position.z - z.stuck.z).length() < STUCK_M:
+			z.side = 1.0 if randf() < 0.5 else -1.0
+			z.side_time = randf_range(0.7, 1.4)
+		z.stuck = {"x": z.position.x, "z": z.position.z, "t": 0.0}
+
+
+static func _far(z: Zombie, to: Vector3) -> float:
+	return Vector2(to.x - z.position.x, to.z - z.position.z).length()
+
+
 # ---------------------------------------------------------------- the step
 
 ## Whom it hunts, null = nobody: a survivor, or the player of this page.
@@ -120,6 +198,10 @@ func victim(z: Zombie) -> Prey:
 func think(z: Zombie, h: float) -> void:
 	if not z.landed:
 		_fall(z, h)
+	if z.seeks():
+		z.time -= h
+		_seek(z, h)
+		return
 	var hunt := victim(z)
 	var hunted := hunt != null
 	_hunt = hunt if hunted else prey
@@ -135,7 +217,12 @@ func think(z: Zombie, h: float) -> void:
 		z.look_in -= h
 		if z.look_in <= 0.0:
 			z.look_in = (0.6 if d > 25.0 else 0.2) + randf() * 0.1
+			var last := z.look_in
 			z.sees = d < SIGHT and sight(z, at)
+			z.unseen = 0.0 if z.sees else z.unseen + last
+			if z.act == ZombieKinds.Act.HUNT and z.unseen > LOST:
+				z.unseen = 0.0
+				says.emit({"t": "zlost", "z": z.id})
 	else:
 		z.sees = false
 	var flat := absf(dy) < (1.8 if _hunt.folk else 1.1)
