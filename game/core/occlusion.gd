@@ -10,7 +10,6 @@ const DOOR_NEAR := 30.0              ## m: while a leaf turns nearer than this n
 
 class Part:
 	var nodes: Array[GeometryInstance3D] = []
-	var layers: PackedInt32Array = []      ## of the nodes, while they are hidden
 	var box := AABB()
 	var parent := -1
 	var hidden := false
@@ -223,17 +222,19 @@ func _show(part: Part, on: bool) -> void:
 	if part.hidden != on:
 		return
 	part.hidden = not on
-	if not on:
-		part.layers.resize(part.nodes.size())
-	for i in part.nodes.size():
-		if not is_instance_valid(part.nodes[i]):
+	for node: Variant in part.nodes:
+		if not is_instance_valid(node):
 			continue
-		var node := part.nodes[i]
 		if not on:
-			part.layers[i] = node.layers
+			node.set_meta(&"layers", node.layers)
 			node.layers = HIDDEN
 		elif node.layers == HIDDEN:      # else its module gave it others
-			node.layers = part.layers[i]
+			node.layers = node.get_meta(&"layers")
+
+
+## The visual layers of `node` when it is not hidden, for a copy of it.
+static func layers_of(node: GeometryInstance3D) -> int:
+	return node.get_meta(&"layers") if node.layers == HIDDEN else node.layers
 
 
 func _show_all() -> void:
@@ -241,8 +242,11 @@ func _show_all() -> void:
 		_show(part, true)
 
 
-## A leaf turns near the eye: what is behind it comes in the next frame.
-func _door_turns(eye: Vector3) -> bool:
+## A leaf turns near the eye or somebody draws a curtain: what is behind it comes in the next frame.
+func _opens(eye: Vector3) -> bool:
+	var lamps := _world.module(&"lamps")
+	if lamps and lamps.curtains.move():
+		return true
 	for door: Site.Door in _world.site.turning():
 		if door.closed.origin.distance_squared_to(eye) < DOOR_NEAR * DOOR_NEAR:
 			return true
@@ -262,7 +266,7 @@ func _before_draw() -> void:
 	var weapons := _world.module(&"weapons")
 	var scope: Scope = weapons.scope if weapons else null
 	_hold = maxi(0, _hold - 1)
-	var held := not enabled or _hold > 0 or (scope and scope.active) or _door_turns(camera.global_position)
+	var held := not enabled or _hold > 0 or (scope and scope.active) or _opens(camera.global_position)
 	var size: Vector2i = environment.view.size
 	var at := camera.get_camera_transform()
 	var ty := tan(deg_to_rad(camera.fov) / 2.0)

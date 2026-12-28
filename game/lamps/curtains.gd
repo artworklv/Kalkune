@@ -226,6 +226,11 @@ func _process(delta: float) -> void:
 		Shaders.renew_shadows(get_tree())
 
 
+## A curtain opens or closes now.
+func move() -> bool:
+	return not _moving.is_empty()
+
+
 ## The curtain in front of the eye, not farther than `reach`: only from its room side, not behind a whole pane.
 func aim(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 	if from.distance_squared_to(_near_at) > 1.0:

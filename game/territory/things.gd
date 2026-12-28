@@ -625,7 +625,7 @@ func _fly(l: Layer, n: int, k: int, piece: Array, c: Dictionary, way: Vector3, s
 		for shown in l.tile.instances:
 			if shown.multimesh == own:
 				node.material_override = shown.material_override
-				node.layers = shown.layers
+				node.layers = Occlusion.layers_of(shown)
 		f.body.add_child(node)
 	_put(l, piece[0], piece[1], Transform3D(Basis.from_scale(Vector3.ZERO), turn.origin))
 	add_child(f.body)
