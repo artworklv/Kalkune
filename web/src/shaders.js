@@ -17,6 +17,7 @@
 // Several programs of the engine can share one of the driver (passes.js). Each keeps its own values of the uniforms.
 import { UNITS } from './glState.js';
 import { bodyOf, join, passOf } from './passes.js';
+import { isLast, shareOcclusion } from './post.js';
 
 const COMPLETED = 0x91B1, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
 const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
@@ -85,10 +86,10 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   const used = [], kept = [], missed = [];
   let left = firsts, due = 0, over = true;
   // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
-  const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2;
+  const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2, COLOR = 0x4000;
   // `suns`: this frame has a pass for the sun after that of a lamp; `together`: the last one had, so the pass of the lamp does both (passes.js)
   let suns = false, together = false;
-  let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false;
+  let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false, copied = false;
   let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0;
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
@@ -242,6 +243,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (!s) return true;
     const w = s.work;
     w.seen = true;
+    if (w.post) copied = true;
     if (over) {
       over = false;
       frame++;
@@ -355,7 +357,9 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       s.list = w.list;
       s.blocks = w.blocks;
     } else {
-      s.work = new Work(s.vertex, s.fragment, world, false);
+      const last = !world && isLast(s.fragment);
+      s.work = new Work(s.vertex, last ? shareOcclusion(s.fragment) : s.fragment, world, false);
+      s.work.post = last;
       s.work.program = p;
       Object.assign(s, uniformsOf(s.vertex, s.fragment));
       counts.works++;
@@ -506,6 +510,11 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     gl[k].apply(c, a);
     if (fill) gl.depthMask.call(c, false);
   }
+  // after its last pass the engine copies the depth for things that would be drawn over the picture: this game has none
+  P.blitFramebuffer = function (...a) {
+    if (copied && !(a[8] & COLOR)) copied = false;
+    else gl.blitFramebuffer.apply(this, a);
+  };
   P.depthMask = function (on) { writes = !!on; gl.depthMask.call(this, on); };
   P.enable = function (what) { if (what === BLEND) blend = true; gl.enable.call(this, what); };
   P.disable = function (what) { if (what === BLEND) blend = false; gl.disable.call(this, what); };
