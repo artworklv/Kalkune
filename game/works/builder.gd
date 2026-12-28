@@ -76,7 +76,7 @@ func _ready() -> void:
 	box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	box.offset_bottom = -190.0
+	box.offset_bottom = -290.0        # over the line of advice of the HUD
 	_page.add_child(box)
 	_says = PeopleUi.label("", 34, 600, PeopleUi.RED, true)
 	_says.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

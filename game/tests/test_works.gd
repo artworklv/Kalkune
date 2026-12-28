@@ -676,6 +676,7 @@ func test_a_player_plans_builds_and_takes_apart() -> bool:
 		builder._unhandled_input(event)
 		t.equal(builder.mode, key[1], "the key %s" % OS.get_keycode_string(key[0]))
 	builder.choose(0)
+	builder._over = 0
 	builder._show_row()
 	t.check(builder._row.find_children("*", "Label", true, false).any(func(n: Label) -> bool: return n.text == "J"), "the prompt shows J")
 	builder.end()
