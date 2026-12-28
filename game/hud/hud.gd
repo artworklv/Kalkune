@@ -852,7 +852,7 @@ func _process(delta: float) -> void:
 	var here: bool = zombies == null or not zombies.has_method("here") or zombies.here()
 	siege.tick(delta, world.player.position, _look_yaw(), here)
 	if _dead_from:
-		var fight: Variant = zombies.get("state") if zombies and here else null
+		var fight: Variant = zombies.fight() if zombies else null
 		var left: float = _dead_from.until - Time.get_ticks_msec() / 1000.0
 		if _timers.has(&"title"):
 			dead([])              # "They took the place" stands where the line of the death is
