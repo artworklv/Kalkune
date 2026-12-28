@@ -197,6 +197,51 @@ func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
 	return true
 
 
+## The server turns him, waits 0.25 s and shoots (`folk_fight`): then the barrel is on the way of the round.
+func test_the_barrel_of_a_survivor_is_on_the_way_of_his_round() -> bool:
+	await _start()
+	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one({"p": [0, 0, 0], "yaw": 0}), _one({"id": 60002, "p": [3, 0, 0], "yaw": 0, "w": 1})]})
+	for i in 200:                          # until the files of the guns are here
+		_run(0.05)
+		if _folk.all[60001].actor.has_model() and _folk.all[60002].actor.has_model():
+			break
+		await (t as SceneTree).process_frame
+	var places: Array[Vector3] = []
+	for far: float in [5.0, 10.0, 25.0]:
+		for up: float in [-0.35, 0.0, 0.3]:
+			places.append(Vector3(0, up * far, -far).rotated(Vector3.UP, places.size() * 1.3))
+	places.append_array([Vector3(0, -30, -100), Vector3(-200, 20, 0), Vector3(0, 0, 200)])
+	for id: int in [60001, 60002]:         # one kneels, one stands
+		var n: Survivor = _folk.all[id]
+		for i in places.size():
+			_zombies.all.clear()
+			var at := n.position + places[i]
+			var z := Zombie.new({"id": 5, "k": 0, "v": 0, "p": [at.x, at.y, at.z], "yaw": 0, "hp": 100, "max": 100, "lost": 0, "how": 0, "own": 1})
+			_zombies.all[5] = z
+			var title := "%s at %s" % ["kneels" if n._st.crouched else "stands", places[i]]
+			_tell({"t": "fmove", "f": [[id, n.position.x, 0, n.position.z, atan2(-places[i].x, -places[i].z)]]})
+			var was := n.actor.muzzle_way()
+			var most := 0.0
+			for k in 15:
+				_run(FRAME * 1.01)
+				most = maxf(most, rad_to_deg(was.angle_to(n.actor.muzzle_way())))
+				was = n.actor.muzzle_way()
+			t.check(most < 24.0, "%s: no jump to the target: %.1f° in a frame" % [title, most])
+			for round in 3:
+				if places[i].length() > 32.0 and round == 0:
+					_tell({"t": "fshot", "f": id, "z": 5, "hit": 1})      # the page finds only what the server lets him see
+					_run(0.4)
+				_folk._tracers.clear()
+				var barrel := n.actor.muzzle_way()
+				_tell({"t": "fshot", "f": id, "z": 5, "hit": round})
+				var line: Array = _folk._tracers[0]
+				var off := rad_to_deg(barrel.angle_to(line[0].direction_to(line[1])))
+				t.check(off < 5.0, "%s, round %d: the barrel is %.1f° beside it" % [title, round, off])
+				_run(0.6)
+	_zombies.all.clear()
+	return true
+
+
 func test_a_survivor_rides_in_a_car_and_gets_out() -> bool:
 	await _start()
 	var car := Vehicles.new()

@@ -478,7 +478,7 @@ func _fly_door(d: Door, i: int, speed: float) -> void:
 	var box := _models.door_boxes[i]
 	var leaf := RigidBody3D.new()
 	leaf.collision_layer = 32
-	leaf.collision_mask = Site.LAYER_WORLD | Chassis.LAYER
+	leaf.collision_mask = Site.LAYER_WORLD | Chassis.LAYER_SHELL
 	leaf.mass = 22.0
 	leaf.linear_damp = 0.05
 	leaf.angular_damp = 0.4

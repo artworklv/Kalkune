@@ -20,6 +20,7 @@ const LIES := 20.0                 ## s that the loose soil of a closed hole lie
 const SINKS := 4.0
 const FALLS := 0.7                 ## s: a hole falls in
 const LOST := 5.0                  ## s after its time a sign that did not break is still: the link is silent
+const BOSS := 1.0                  ## m: a larger hole is that of a boss; in an assault it has a sign first
 const TELL := 60.0                 ## m
 const THINGS := Site.LAYER_WORLD | 16 | 128      ## the ground and the houses, vehicles, things of the streets
 
@@ -41,6 +42,7 @@ class Burrow:
 	var open := 0.0
 	var dust_in := 0.0
 	var hit := -1.0                ## s since a blast in it, −1 = none
+	var quiet := false             ## a boss of a counter attack made it: BossEntrance has the sounds and the earth
 
 var all: Dictionary[int, Burrow] = {}
 var material := ShaderMaterial.new()
@@ -111,6 +113,7 @@ func take(list: Array, first := false) -> void:
 			b.radius = e.r
 			b.kind = int(e.g)
 			b.place = Transform3D(Basis.IDENTITY, b.at)
+			b.quiet = e.st == "open" and b.radius > BOSS
 			all[b.id] = b
 		b.opens = e.at
 		if b.st == e.st:
@@ -123,9 +126,9 @@ func take(list: Array, first := false) -> void:
 			if first:
 				b.swell = 1.0
 				b.open = 1.0
-			else:
+			elif not b.quiet:
 				_burst(b, 1.0)
-		elif b.st == "closed" and b.broke:
+		elif b.st == "closed" and b.broke and not b.quiet:
 			_burst(b, 0.7)
 
 

@@ -119,7 +119,8 @@ func yard_place() -> Dictionary:
 	var vehicles := world.module(&"vehicles")
 	for at in places:
 		var ground := world.ray(Vector3(at.x, 1.5, at.y), Vector3(at.x, -5.0, at.y), Site.LAYER_WORLD)
-		if ground.is_empty() or vehicles and vehicles.near(ground.position, CAR_CLEAR) >= 0:
+		# a thing that stands in the yard is no ground
+		if ground.is_empty() or ground.position.y > 0.5 or vehicles and vehicles.near(ground.position, CAR_CLEAR) >= 0:
 			continue
 		return {"p": [at.x, ground.position.y + 0.05, at.y], "yaw": atan2(at.x - HOUSE.x, at.y - HOUSE.y)}
 	var spawn: Dictionary = world.meta.spawn

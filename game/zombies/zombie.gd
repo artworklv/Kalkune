@@ -21,6 +21,8 @@ var deep := false                    ## it sleeps, and only the server wakes it
 var how: int
 var burrow := 0                       ## the hole that it climbs out of, 0 = none
 var up := 0.0                        ## the time of the server when its climb starts, 0 = when this page shows it
+var ready := 0.0                     ## the time of the server when a boss of a counter attack has climbed out and hunts (BossEntrance), 0 = no such one
+var scene := 0                       ## how many of the things of its entrance came
 var mode := ZombieKinds.Mode.WALK
 var shown := -1                      ## the mode whose clips run
 var body: ZombieBody
@@ -79,6 +81,7 @@ func _init(e: Dictionary) -> void:
 	how = int(e.how)
 	burrow = int(e.get("b", 0))
 	up = e.get("up", 0.0)
+	ready = e.get("ready", 0.0)
 	mode = [ZombieKinds.Mode.WALK, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.HIDDEN][how]
 	if mode == ZombieKinds.Mode.WALK and crawls():
 		mode = ZombieKinds.Mode.CRAWL

@@ -4,7 +4,10 @@ extends RefCounted
 
 const SHOW := 160.0                ## m: from here on he has a body, from DROP on none
 const DROP := 190.0
-const AIM := 1.45                  ## m: his gun over his feet
+const AIM := 1.45                  ## m: his gun over his feet, while he has no body
+const SIGHT := 32.0                ## m: the server lets him shoot so far …
+const SIGHT_Y := 9.0               ## … and so high
+const TURN := 24.0                 ## 1/s: a turn takes 0.2 s; the server waits 0.25 s before the first round
 
 var id: int
 var name := ""
@@ -19,12 +22,15 @@ var goal: Vector3                  ## where the server has him
 var goal_yaw := 0.0
 var actor: Actor
 var aim: Zombie
+var aim_at: Vector3                ## the end of his shot against `aim.draw`
 var aim_for := 0.0                 ## s
 var gone_in := 0.0                 ## s that his dead body still lies
 var voice_in := randf_range(4.0, 10.0)
 var prey := ZombieBrain.Prey.new()
 
 var _yaw := 0.0
+var _speed := Vector2.ZERO         ## rad/s of the yaw and the pitch
+var _find_in := 0.0
 var _st := Actor.State.new()
 var _grounded := false
 var _rode := false
@@ -50,11 +56,53 @@ func take(e: Dictionary, first: bool) -> void:
 	quest = int(e.quest) if e.get("quest") != null else 0
 	car = e.car if e.get("car") is Array else []
 	goal = Vector3(e.p[0], e.p[1], e.p[2])
-	goal_yaw = e.get("yaw", goal_yaw)
+	turn_to(e.get("yaw", goal_yaw))
 	if first or goal.distance_to(position) > 8.0:
 		position = goal
 		_grounded = false
 	_tell_prey()
+
+
+## The server turns him to the next target 0.25 s before the first round: the old target is over.
+func turn_to(yaw: float) -> void:
+	if absf(wrapf(yaw - goal_yaw, -PI, PI)) > 0.01:
+		aim = null
+		_find_in = 0.0
+	goal_yaw = yaw
+
+
+## He points his gun at `z` for `seconds`: between the chest and the head, for the page does not know before a round which of them it meets.
+func aim_to(z: Zombie, seconds: float) -> void:
+	aim = z
+	aim_at = (chest(z) + head(z)) / 2.0
+	aim_for = seconds
+
+
+static func chest(z: Zombie) -> Vector3:
+	return Vector3(0, z.height() * (0.3 if z.kind.has("low") else 0.62), 0)
+
+
+static func head(z: Zombie) -> Vector3:
+	return Vector3(0, z.height() * 0.93, 0)
+
+
+## Before the first round the page does not know the target: it is the nearest one that he looks at; for one
+## who walks, or whose target just fell, the nearest of all, as the server takes it.
+func _find(zombies: Dictionary) -> void:
+	var best: Zombie = null
+	var ahead := state == "shoot" and (aim == null or aim.mode != ZombieKinds.Mode.DEAD)
+	var least := SIGHT
+	for id: int in zombies:
+		var z: Zombie = zombies[id]
+		var way := z.draw - position
+		if z.mode in [ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD] or way.length() > least or absf(way.y) > SIGHT_Y:
+			continue
+		if ahead and absf(wrapf(atan2(-way.x, -way.z) - goal_yaw, -PI, PI)) > 0.15:
+			continue
+		best = z
+		least = way.length()
+	if best:
+		aim_to(best, 0.4)
 
 
 func _tell_prey() -> void:
@@ -137,15 +185,30 @@ func _walk(delta: float, world: World) -> void:
 	_st.prone = state == "down"
 	_st.crouched = state == "shoot" and id % 2 == 1
 	aim_for -= delta
+	_find_in -= delta
+	if aim_for <= 0.0:
+		aim = null
+	if (aim == null or aim_for <= 0.2 or aim.mode == ZombieKinds.Mode.DEAD) and _find_in <= 0.0 and Guns.held(weapon) and (state == "shoot" or state == "follow"):
+		_find_in = 0.05 if aim == null else 0.2
+		var zombies := world.module(&"zombies")
+		if zombies:
+			_find(zombies.all)
 	var turn := goal_yaw
 	var pitch := 0.0
-	if aim and aim_for > 0.0:
-		var to := aim.draw - position
+	if aim:
+		var to := aim.draw + aim_at - (actor.butt() if actor else position + Vector3(0, AIM, 0))
 		turn = atan2(-to.x, -to.z)
-		pitch = atan2(to.y + 1.1 - AIM, Vector2(to.x, to.z).length())
+		pitch = atan2(to.y, Vector2(to.x, to.z).length())
 	elif moved.length() > 0.01:
 		turn = atan2(-moved.x, -moved.y)
-	var soft := 1.0 - exp(-8.0 * delta)
-	_yaw = wrapf(_yaw + wrapf(turn - _yaw, -PI, PI) * soft, -PI, PI)
+	_yaw = wrapf(_turned(0, wrapf(_yaw - turn, -PI, PI), delta) + turn, -PI, PI)
 	_st.yaw = _yaw
-	_st.pitch += (pitch - _st.pitch) * soft
+	_st.pitch = _turned(1, _st.pitch - pitch, delta) + pitch
+
+
+## What is left of the way `off` to the target after `delta`: it begins and ends slowly, and never goes past it.
+func _turned(axis: int, off: float, delta: float) -> float:
+	var k := exp(-TURN * delta)
+	var push := (_speed[axis] + TURN * off) * delta
+	_speed[axis] = (_speed[axis] - TURN * push) * k
+	return (off + push) * k
