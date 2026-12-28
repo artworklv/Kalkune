@@ -1,8 +1,8 @@
 // The rows of the parts of a tile (`inst`) as buffers of MultiMesh, and the things of the streets (thingKinds.js) as numbers.
 import { AJAR, CLASSES, frameOf, leavesOf, partOf, restOf, thingId } from './thingKinds.js';
 
-const SEARCH = 8, SQUARE = 32, SURFACES = ['wood', 'metal', 'brick', 'concrete'];      // game/territory/things.gd
-const CLASS = Object.keys(CLASSES), KIND = ['panel', 'post', 'gate', 'wicket', 'thing'];
+const SEARCH = 8, SQUARE = 32, SURFACES = ['wood', 'metal', 'brick', 'concrete', 'soft'];      // game/territory/things.gd
+const CLASS = Object.keys(CLASSES), KIND = ['panel', 'post', 'gate', 'wicket', 'thing', 'loose'];
 
 /** The frame of a row as [columns x, y, z, origin] of Transform3D. */
 const matrixOf = ({ c, n, X, Y, Z, rise }, x, y, z) => [[c * X, rise * X, -n * X], [0, Y, 0], [n * Z, 0, c * Z], [x, y, z]];

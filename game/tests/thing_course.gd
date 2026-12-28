@@ -26,6 +26,7 @@ func course(c: int, rows: Dictionary, kmh: float, length: float, from := -6.0, m
 		_world.modules[&"territory"] = land
 		_world.add_child(land)
 		land.setup(_world)
+		land.things.loose.moved_here.connect(func(rows: Array) -> void: _net.send({"t": "tmove", "m": rows}))
 		land.things.fell_here.connect(func(list: Array, speed: float) -> void: _net.send({"t": "tfell", "f": list, "v": speed}))
 	await land.lay(rows)
 	var v: Vehicle = _v.list[c]
