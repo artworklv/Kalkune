@@ -3,7 +3,7 @@
 //   bosses.mjs --prepare --server <dir of the server repository> [--bosses glutton,brute] [--mates 0] [--sector sidings]
 //   bosses.mjs --profile <dir of agent_queue.py> --tiles <dir> [the same options] [--late] [--hour 13]
 // The first command needs no browser: a private server, and a bot that shuts the holes. It ends when one hole is left; its server goes on.
-// The second one must follow in 5 min. The bot leaves, or `--mates` bots stay. The page raises the flare with E and holds the strongpoint:
+// The second one can run at the same time, or must follow in 5 min. The bot leaves, or `--mates` bots stay. The page raises the flare with E and holds the strongpoint:
 // it shoots with the mouse, reloads with R and steps back with S. --late: a second page joins in the climb of the first boss.
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
@@ -68,7 +68,7 @@ try {
   // between the strongpoint and the first breach place: a boss needs 12 m
   const post = sp.map((c, k) => c + (near[k] - c) * Math.max(0, d - 17) / d);
   let s;
-  await a.page.until(async () => { s = stageOf(await a.state()); return s?.n === 3; }, 180000);
+  await a.page.until(async () => { s = stageOf(await a.state()); return s?.n === 3; }, 300000);
   await a.ask(`player.place(Vector3(${post[0]}, ${post[1] + 25}, ${post[2]}), 0.0)`);
   await a.page.until(async () => (await a.ask(`module("territory").ready_at(${post[0]}, ${post[2]})`)) === 'true', 60000);
   const floor = Number(await a.ask(`world.ray(Vector3(${post[0]}, ${post[1] + 20}, ${post[2]}), Vector3(${post[0]}, ${post[1] - 20}, ${post[2]}), 1).position.y`));

@@ -43,6 +43,10 @@ const DRY_S := 3.0
 const FLOOD_S := 18.0
 const DRAIN_S := 10.0
 const DEEP := 1.7                         ## m of water over the ground that cover the roof
+# a body that lies: half its width along the way of a wheel, half its length across it, the time for which the wheels find it
+const LIES_WIDE := 0.45
+const LIES_LONG := 0.85
+const LIES_S := 3.0
 const REST_S := 1.0                       ## s: a vehicle without a driver sleeps after this time at rest
 
 class Hit:
@@ -53,6 +57,12 @@ class Hit:
 	var points: Array[Vector3] = []       ## in the frame of the vehicle
 	var other: Chassis
 	var other_before: Vector3
+
+## Somebody whom it knocked down.
+class Lying:
+	var at: Vector3
+	var way: Vector2                      ## of the vehicle: he lies across it
+	var until: float
 
 ## It hit something: the message `crash` of the server without its type.
 signal crashed(report: Dictionary)
@@ -96,6 +106,9 @@ var crash_at := -INF
 var time := 0.0
 var has_prev := false
 var rest_t := 0.0
+var bodies: Array[Lying] = []             ## that it knocked down: the wheels climb over them
+var corpses := PackedVector3Array()       ## others that lie near it
+var choke := 0.0                          ## s for which a crowd holds it: the gas does nothing, the way back is free
 var hull_nodes: Array[CollisionShape3D] = []
 var hull_points: Array[PackedVector3Array]
 
@@ -309,6 +322,8 @@ func step(dt: float) -> void:
 	_c = global_position + _turn * kind.com
 	_v = linear_velocity
 	_w = angular_velocity
+	if bodies and bodies[0].until < time:
+		bodies.pop_front()
 	for r: Array in _reaction:
 		_impulse(r[0], r[1])
 	_reaction.clear()
@@ -354,6 +369,12 @@ func kick(j: Vector3, at: Vector3, spin := Vector3.ZERO) -> void:
 	angular_velocity += _spin((at - global_position - _turn * kind.com).cross(j) + spin)
 
 
+## As `kick`, by a body that the vehicle goes over: this change of its speed is no crash, so a crowd throws nobody out of it.
+func yields(j: Vector3, at: Vector3) -> void:
+	kick(j, at)
+	_water_dv += j / kind.mass
+
+
 # ---------------------------------------------------------------- the drive
 
 func forward() -> Vector3:
@@ -387,6 +408,9 @@ func _drive(dt: float) -> void:
 	engine_on = driven and not stalled
 	var gas := throttle if driven else 0.0
 	var pedal_back := back if driven else 0.0
+	choke = 0.0 if pedal_back > 0.0 else maxf(0.0, choke - dt)
+	if choke > 0.0:
+		gas = 0.0
 	var pedal_foot := only_brake if driven else 0.0
 	var held := driven and hand_key
 	# (the soft hull of the BTR lifts its nose under load: its way tells the slope)
@@ -502,6 +526,8 @@ func _cast(i: int, radius: float, angle: float, is_round: bool) -> void:
 			least = length
 			first = hit
 	_hard[i] = hard
+	if least < INF and (bodies or corpses):
+		least -= _body_under(hard) * k.body_h
 	contact[i] = least <= k.rest
 	if contact[i]:
 		_touch[i] = first.position
@@ -512,6 +538,30 @@ func _cast(i: int, radius: float, angle: float, is_round: bool) -> void:
 		_touch[i] = hard - up * (k.rest + radius)
 		_normal[i] = up
 		susp[i] = k.rest
+
+
+## 0..1: how high the wheel at `p` stands on somebody who lies there. He is no part of the physics: he cannot stop or turn a wheel.
+func _body_under(p: Vector3) -> float:
+	var out := 0.0
+	for b in bodies:
+		var d := Vector2(p.x - b.at.x, p.z - b.at.z)
+		if absf(d.cross(b.way)) < LIES_LONG and absf(p.y - b.at.y) < 2.0:
+			out = maxf(out, 1.0 - (d.dot(b.way) / LIES_WIDE) ** 2)
+	for c in corpses:
+		if absf(p.y - c.y) < 2.0:
+			out = maxf(out, 1.0 - Vector2(p.x - c.x, p.z - c.z).length_squared() / (LIES_WIDE * LIES_WIDE))
+	return out
+
+
+## It knocked somebody down at `at`, on its way `way`.
+func goes_over(at: Vector3, way: Vector3) -> void:
+	var b := Lying.new()
+	b.at = at
+	b.way = Vector2(way.x, way.z).normalized()
+	b.until = time + LIES_S
+	bodies.append(b)
+	if bodies.size() > 12:
+		bodies.pop_front()
 
 
 ## One ray under the hub sees a step only when the hub is over it, and the spring lifts the car onto it. So a slow wheel looks

@@ -3,11 +3,12 @@ extends MultiMeshInstance3D
 ## The burning gas at the muzzles, after photos of real shots (changelog/2026-12-28-muzzle-flash.md): a short core, jets by the form of
 ## the muzzle, and in some shots a second, larger flame. All flashes of a node are one draw call.
 
-enum Form { PLAIN, SLOTS, BRAKE, CONE, PORTS }
+enum Form { PLAIN, SLOTS, BRAKE, CONE, PORTS, TORCH }
 ## The muzzle of a gun: its form, and the length of its flash for 1 m of `flashSize`.
 const FORMS: Dictionary[String, Form] = {"pm": Form.PLAIN, "tt": Form.PLAIN, "deagle": Form.PLAIN, "mp5": Form.PLAIN, "ak74m": Form.BRAKE, "rpk74m": Form.SLOTS, "m16": Form.SLOTS,
 	"m249": Form.SLOTS, "svd": Form.SLOTS, "pkp": Form.SLOTS, "aks74u": Form.CONE, "rpg7": Form.CONE}
 const SCALE: Array[float] = [2.1, 1.5, 1.5, 1.6, 1.6]
+const TORCH_CLOCK := 40.0         ## s: the instance data has 16 bits a number
 const LIFE := 0.045              ## s: at least one frame, and the longest that a photo of 1/30 s shows
 ## How often the gas burns a second time in the air, in the dark and by day.
 const SECOND: Array[Vector2] = [Vector2(0.55, 0.15), Vector2(0.3, 0.08), Vector2(0.35, 0.1), Vector2(0.95, 0.5), Vector2(0.4, 0.12)]
@@ -16,6 +17,7 @@ static var _material: ShaderMaterial
 
 var _own: bool
 var _live: Array[Shot] = []
+var _torches: Array[Shot] = []           ## for one frame
 
 
 ## One shot: no two are alike.
@@ -27,6 +29,7 @@ class Shot:
 	var seed := randf()
 	var time := -1.0             ## s, below 0 = not drawn yet
 	var frame := Transform3D.IDENTITY
+	var near := false            ## over the world, as the own hands
 
 	## `day` = the light round the gun, 0..1: the eye sees less of a flash by day.
 	func _init(form_: Form, length_: float, day: float) -> void:
@@ -85,6 +88,16 @@ func add(frame: Transform3D, one: Shot) -> void:
 	_send()
 
 
+## The flame of a hand flare in this frame, `seconds` after it was lit.
+func torch(frame: Transform3D, length: float, seconds: float, strength: float, near: bool) -> void:
+	var one := Shot.new(Form.TORCH, 0.0, 0.0)
+	one.frame = frame.scaled_local(Vector3.ONE * length)
+	one.seed = fmod(seconds, TORCH_CLOCK)
+	one.core = strength
+	one.near = near
+	_torches.append(one)
+
+
 ## It stands still: for the first compilation of the shader.
 func hold() -> void:
 	add(Transform3D.IDENTITY, Shot.new(Form.PLAIN, 0.3, 0.0))
@@ -92,20 +105,22 @@ func hold() -> void:
 
 
 func _process(delta: float) -> void:
-	if _live.is_empty():
+	if _live.is_empty() and _torches.is_empty() and not visible:
 		return
 	for one in _live:
 		one.time = one.time + delta if one.time >= 0.0 else 0.0         # the first frame shows the whole flash
 	while _live and _live[0].time >= LIFE:
 		_live.pop_front()
 	_send()
+	_torches.clear()
 
 
 func _send() -> void:
-	for i in _live.size():
-		var one := _live[i]
+	var all: Array[Shot] = _live + _torches.slice(0, multimesh.instance_count - _live.size())
+	for i in all.size():
+		var one: Shot = all[i]
 		multimesh.set_instance_transform(i, one.frame)
 		multimesh.set_instance_color(i, Color(one.form, one.seed, maxf(0.0, one.time) / LIFE, one.core))
-		multimesh.set_instance_custom_data(i, Color(1.0 if _own else 0.0, one.second, 0.0))
-	multimesh.visible_instance_count = _live.size()
-	visible = not _live.is_empty()
+		multimesh.set_instance_custom_data(i, Color(1.0 if _own or one.near else 0.0, one.second, 0.0))
+	multimesh.visible_instance_count = all.size()
+	visible = not all.is_empty()
