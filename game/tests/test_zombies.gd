@@ -63,6 +63,9 @@ class Siege extends RefCounted:
 	func show_bosses(list: Array) -> void:
 		bosses = list
 
+	func bosses_here() -> Array:
+		return state.get("boss", [])
+
 	func show_raid(ev: Dictionary) -> void:
 		raid = ev
 
@@ -434,6 +437,59 @@ func test_two_fights_at_one_time() -> bool:
 		_net.event.emit(siege.merged({"st": "wave", "at": [20.0, 0.0, 0.0]}))
 		_net.event.emit(siege.merged({"st": "lost", "at": [20.0, 0.0, 0.0]}).merged({"why": row[0]} if row[0] else {}))
 		t.equal(_hud.subs.back(), row[1], "why the siege is lost")
+	_reset()
+	return true
+
+
+## A boss of a counter attack (#192): grey and safe until its chest is free, no way from its hole until it stands, its sounds in time.
+func test_a_boss_climbs_out() -> bool:
+	await _start()
+	_reset()
+	var at := _world.player.position + Vector3(0, 0, -14)
+	_net.clock = 500.0
+	_net.event.emit({"t": "burrow", "b": [{"id": 77.0, "p": [at.x, at.y, at.z], "r": 1.4, "g": 0.0, "st": "open", "at": 500.0}]})
+	var z := _add(9, at, {"how": 1.0, "hp": 1020.0, "max": 1020.0, "b": 77.0, "up": 500.0, "ready": 503.4})
+	_hud.sector.state = {"boss": [float(z.id)]}
+	await _run(0.1)
+	t.check(_zombies.burrows.all[77].quiet, "the hole leaves the sounds to the entrance")
+	t.equal([_hud.sector.bosses.size(), _hud.sector.bosses[0].shut, _hud.sector.bosses[0].id], [1, true, z.id], "a grey bar")
+	t.check(_zombies.car_bodies().is_empty(), "a car does not hit it")
+	var target := {"id": z.id, "part": "chest", "position": at + Vector3(0, 1, 0)}
+	_zombies._last_hits.clear()
+	t.equal(_zombies.shot(target, Vector3.FORWARD), [z.id, 0], "the server hears of the hit")
+	t.check(_zombies._last_hits.is_empty(), "but it makes no wound")
+	for x: float in [501.0, 502.1]:
+		_net.clock = x
+		await _run(0.05)
+		t.check(_hud.sector.bosses[0].shut, "grey at %.1f s" % (x - 500.0))
+	_net.clock = 502.2
+	await _run(0.05)
+	t.check(not _hud.sector.bosses[0].shut and z.mode == Mode.RISE, "red, and it still climbs")
+	_zombies.shot(target, Vector3.FORWARD)
+	t.equal(_zombies._last_hits.size(), 1, "now it can be hurt")
+	t.check(Vector2(z.position.x - at.x, z.position.z - at.z).length() < 0.01, "it is at its hole")
+	t.equal(z.scene, BossEntrance.SHOWS[9].filter(func(s: Dictionary) -> bool: return s.at <= 2.2).size(), "each part of its entrance came once")
+	_net.clock = 503.5
+	await _run(4.0, func() -> bool: return z.mode != Mode.RISE)
+	t.check(z.mode != Mode.RISE and _zombies.car_bodies().size() == 1, "it hunts")
+	# each one has at most 36 particles, 5 of them are the dust of the hole
+	for k in BossEntrance.SHOWS:
+		var n := BossEntrance.SHOWS[k].reduce(func(sum: int, s: Dictionary) -> int: return sum + s.get("chips", 0) + s.get("dust", 0), 0) as int
+		t.check(n <= 31, "kind %d: %d particles" % [k, n])
+	_reset()
+	return true
+
+
+## Who joins in the middle of a climb has its pose of this moment, and hears nothing of the past.
+func test_a_late_page_sees_the_climb_of_a_boss() -> bool:
+	await _start()
+	var at := _world.player.position + Vector3(0, 0, -14)
+	for since: float in [0.4, 1.7, 2.9]:
+		_reset()
+		_net.clock = 800.0 + since
+		var z := _add(7, at, {"how": 1.0, "hp": 850.0, "max": 850.0, "up": 800.0, "ready": 803.4, "own": 2.0})
+		await _run(0.034)
+		t.check(z.body.shot != null and z.body.shot.clip == "DigOut" and absf(z.body.shot.time - since) <= 0.07, "%.1f s: the clip is at %s" % [since, z.body.shot.time if z.body.shot else null])
 	_reset()
 	return true
 

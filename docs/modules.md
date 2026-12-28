@@ -171,7 +171,8 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
   its px are those of the page of the browser. A part of the HUD has the scale `menu.hud_scale`. `Stage.sharpen(node, k)` makes the letters
   for the page that shows; the menu does it for its pages and for the HUD.
 - **The mouse**: a page of a module calls `menu.take_mouse(self)` and later `menu.give_back(self)`; the menu then keeps the
-  player still and catches the mouse again.
+  player still, wakes him and catches the mouse again. If the browser refuses it, the menu asks again for 2 s, then at each key and
+  click. `tools/mouse.mjs` tests each such page in the web build.
 - **Parts** of a line of the HUD (`note`, `tip`, `feed`, `hint`): a String is a text, a StringName is a pictogram, `{icon, cls}`,
   `{gun, cls}`, `{key: action}`, `{text, cls}` or a Control. `cls` has the words `ban`, `bad`, `dim`, `off`.
 - **HUD states**: `body`, `gun`, `nades`, `slots`, `purse`, `acts`, `car`, `crew`, `sight`, `breath`, `air`, `dead`, `title`,

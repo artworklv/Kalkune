@@ -23,8 +23,22 @@
  "fight": {"law": 0.045, "attackers_random": [0.75, 1.25], "attackers_end": 5, "defence_end": 3, "limit_s": 720, "left": [25, 60]},
  "assault": {"places": [[48], [28, 20], [20, 16, 12]], "base": 3, "waves": 3, "waves_big": 4, "big": 0.67, "rest_s": 25, "resume_s": 5, "first_hand_s": 8, "dig": 0.75, "feint": [6, 10], "feint_s": 60, "probe": [4, 8], "alone_s": 30, "silent_s": 15, "held_r": 30, "overrun_r": 15, "overrun_n": 4, "overrun_s": 20, "weak_hp": 40, "weak_pack_s": 8, "weak_wave_s": 24, "horde_r": 600},
  "burrows": {"zombies": 8, "most": 16, "open": [[20, 3], [30, 4], [45, 5], [null, 6]], "clear": 12, "car": 3, "sign_s": [1.5, 3], "next_s": [3, 5], "gap_s": 1.5, "shock": 0.25, "wait_s": 4, "blast_r": 1.5, "blast_late_s": 6, "blast_calm_s": 20, "build_clear": 6},
- "capture": {"area": 250, "near": 25, "wake": 45, "holes": [[1, 2], [3, 3]], "guards": [4, 2], "hole": [5, 1], "hold": [16, 4], "crowd": [0.7, 0.3], "alone": 0.5, "boss": [[1, 0], [4, 0.35], [5, 1]], "strength": 0.6, "hand_s": 12, "hand_r": 2.5, "flare_s": 5, "flare_r": 9, "build_s": 20, "wave_wait_s": 20, "lives": [3, 2], "again_s": 300, "away_s": 90, "shut_s": 600, "member_s": 60, "back_s": 120},
- "pay": {"freed": 400, "freed_level": 100, "freed_again": 0.5, "again_s": 7200, "hole": 0},
+ "capture": {"area": 250, "near": 25, "wake": 45, "holes": [[1, 2], [3, 3]], "guards": [4, 2], "hole": [5, 1], "hold": [16, 4], "crowd": [0.7, 0.3], "alone": 0.5, "strength": 0.6, "hand_s": 12, "hand_r": 2.5, "flare_s": 5, "flare_r": 9, "build_s": 20, "wave_wait_s": 20, "lives": [3, 2], "again_s": 300, "away_s": 90, "shut_s": 600, "member_s": 60, "back_s": 120},
+ "bosses": {
+  "groups": [1, 2, 5, 10],
+  "chance": [
+   [[80, 20, 0, 0], [65, 25, 10, 0], [50, 30, 15, 5], [40, 30, 20, 10]],
+   [[65, 28, 7, 0], [45, 33, 17, 5], [35, 33, 22, 10], [25, 30, 27, 18]],
+   [[50, 38, 12, 0], [30, 37, 23, 10], [20, 35, 28, 17], [10, 30, 35, 25]],
+   [[30, 50, 20, 0], [15, 37, 33, 15], [10, 30, 35, 25], [5, 20, 40, 35]],
+   [[0, 70, 30, 0], [0, 40, 40, 20], [0, 25, 45, 30], [0, 10, 45, 45]]
+  ],
+  "kinds": [[45, [7]], [30, [8]], [25, [9]], [40, [9, 7]], [35, [7, 8]], [25, [9, 8]], [100, [9, 7, 8]]],
+  "hp": [[7, 850], [8, 510], [9, 1020]], "each": 0.5, "many": [1.0, 0.72, 0.6],
+  "gap_s": [[2, 8], [5, 5], [10, 4]], "alone_s": 6, "search_s": 4, "apart": 18,
+  "crawlers": [[1, 2], [2, 3], [5, 5]], "calls": [4, 3]
+ },
+ "pay": {"freed": 400, "freed_level": 100, "freed_boss": 100, "freed_again": 0.5, "again_s": 7200, "hole": 0},
  "live": {"wait_s": 5, "soon_s": 30, "beside": 8, "zombies_per_point": 1.6, "rounds_per_zombie": 20},
  "guards": {"base": 4, "level": 2, "alone": 0.7, "player": 0.3, "wait_s": 5, "clear": 12, "back_s": 600},
  "empty": {"grace_min": 60, "gap_min": 75, "assaults": 1, "safe_ring": 1, "visit_s": 1800, "quiet_s": 300, "weak_spot": 25},
