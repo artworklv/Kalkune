@@ -292,11 +292,13 @@ func test_a_vehicle_knocks_them_down() -> bool:
 	t.check(near.size() == 1 and near[0].kg == 75.0 and near[0].heavy == 1.0, "a vehicle finds it: %s" % [near])
 	t.equal(_zombies.car_bodies(at, 3.0).size(), 0, "none within 3 m")
 	# it lives: it falls and gets up
+	z.yaw = PI - 1.4
 	_zombies.run_over(z.id, push, z.draw + Vector3.UP, 40.0, false)
 	t.equal(z.mode, Mode.DEAD, "it lies at once")
 	_net.event.emit({"t": "zhurt", "z": float(z.id), "hp": 60.0, "part": 4.0, "by": 1.0, "lost": 0.0, "cut": 0.0, "w": 201.0})
 	await _run(ZombieBrain.FELLED_S - 0.3)
 	t.check(z.mode == Mode.DEAD and z.hp == 60.0, "it still lies")
+	t.check(absf(angle_difference(z.yaw, PI)) < 0.05, "on its back, the feet to the vehicle: %.2f" % z.yaw)
 	await _run(0.5)
 	t.equal(z.mode, Mode.RISE, "then it gets up")
 	await _run(4.0, func() -> bool: return z.mode == Mode.WALK or z.mode == Mode.RUN)

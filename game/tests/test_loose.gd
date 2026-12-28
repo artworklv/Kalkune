@@ -139,3 +139,48 @@ func test_no_more_than_the_limit_moves() -> bool:
 	var own := land.things.loose._moving.filter(func(p: LooseThings.Prop) -> bool: return p.own).size()
 	t.check(own > 6 and own <= LooseThings.MOST, "%d of 30 move" % own)
 	return true
+
+
+func test_a_blast_throws_the_light_and_moves_the_heavy() -> bool:
+	await _join()
+	await course(0, {"barrel": [[HOME.x, 0.0, HOME.z, 0.0]], "tractor_wreck": [[HOME.x - 5.0, 0.0, HOME.z, 0.0]]}, 0.0, 5.0, 40.0, 0.1)
+	_net.sent.clear()
+	land.things.blast(HOME + Vector3(-1.5, 0.2, 0.0), 6.0, true)
+	await _pass(0.2)
+	var all := land.things.loose.props
+	t.equal(all.size(), 2, "both feel it")
+	await _settle()
+	var way := {}
+	for p: LooseThings.Prop in all.values():
+		way[p.title] = p.pose.origin.distance_to(p.home.origin)
+	t.check(way.barrel > 2.0 and way.barrel > way.tractor, "the barrel flies away, the tractor hardly moves: %s" % way)
+	t.check(not _net.got("tmove").is_empty(), "the server hears of it")
+	land.things.loose.set_server([])
+	_net.sent.clear()
+	land.things.blast(HOME + Vector3(-1.5, 0.2, 0.0), 6.0, false)
+	await _pass(2.0)
+	t.check(all.is_empty() and _net.got("tmove").is_empty(), "a blast of another page: that page moves them")
+	return true
+
+
+func test_nothing_goes_home_into_a_vehicle() -> bool:
+	await course(0, _one("barrel"), 0.0, 5.0, 40.0, 0.1)
+	var loose := land.things.loose
+	var id := int(land.things.layers.test.ids[0])
+	loose.take([[float(id), 3.0, 0.0, -30.0, 0.0, 0.0, 0.0, 1.0, float(LooseThings.RESTS)]])
+	await _pass(0.4)
+	var car: Vehicle = _v.list[0]
+	car.put(Transform3D(Basis.IDENTITY, HOME + Vector3(0, 0.02, 0)))
+	car.body.put(car.transform)
+	await _pass(0.5)
+	loose.reset(id)
+	var top := 0.0
+	for i in 30:
+		await _pass(TICK)
+		top = maxf(top, car.body.global_position.y)
+	var from := HOME + Vector3(0, 3, 0)
+	t.check(top < 0.05 and _world.ray(from, HOME, TownTile.LAYER_THINGS).is_empty(), "the car stands there: the barrel is not solid, no jump: %.2f m" % top)
+	_away()
+	await _pass(0.3)
+	t.check(not _world.ray(from, HOME, TownTile.LAYER_THINGS).is_empty(), "the car is gone: it is solid")
+	return true

@@ -504,6 +504,9 @@ func _enter(z: Zombie) -> void:
 			_effects.sound("boss_brute_charge", z.draw)
 		Mode.STAGGER:
 			z.body.play("Stagger", 1.0, 0.06)
+		Mode.DEAD:
+			if was >= 0 and z.body.has("CarFold"):      # a vehicle knocked it down
+				z.body.play("CarFold", 1.0, 0.07)
 		Mode.RISE:
 			if was == Mode.DEAD:
 				z.body.play("GetUpBack", 1.0, 0.0)
