@@ -489,7 +489,7 @@ func test_a_late_page_sees_the_climb_of_a_boss() -> bool:
 		_net.clock = 800.0 + since
 		var z := _add(7, at, {"how": 1.0, "hp": 850.0, "max": 850.0, "up": 800.0, "ready": 803.4, "own": 2.0})
 		await _run(0.034)
-		t.check(z.body.shot != null and z.body.shot.clip == "DigOut" and absf(z.body.shot.time - since) <= FRAME * 2.0, "%.1f s: the clip is at %s" % [since, z.body.shot.time if z.body.shot else null])
+		t.check(z.body.shot != null and z.body.shot.clip == "DigOut" and absf(z.body.shot.time - since) <= 0.07, "%.1f s: the clip is at %s" % [since, z.body.shot.time if z.body.shot else null])
 	_reset()
 	return true
 
