@@ -28,12 +28,12 @@ func _init() -> void:
 	add_child(_sample)
 	_choice("war.far", "farWarn", 3)
 	var still := Pill.make("war.still", Options.opts.still)
-	still.toggled.connect(func(on: bool) -> void: _set("still", on))
+	still.toggled.connect(func(on: bool) -> void: _pick("still", on))
 	add_child(still)
 	_show()
 
 
-func _set(option: String, value: Variant) -> void:
+func _pick(option: String, value: Variant) -> void:
 	Options.opts[option] = value
 	_show()
 	changed.emit()
@@ -66,7 +66,7 @@ func _choice(key: String, option: String, count: int) -> void:
 		b.pressed.connect(func() -> void:
 			for other in buttons:
 				other.chosen = other == b
-			_set(option, i))
+			_pick(option, i))
 		row.add_child(b)
 
 
@@ -84,6 +84,6 @@ func _colors(key: String, option: String) -> Control:
 		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(state, Stage.flat(FrontSigns.OWN[i], Glyphs.CREAM if "pressed" in state else Color.TRANSPARENT, 6, 6))
 		b.add_theme_stylebox_override("focus", Stage.focus_box())
-		b.pressed.connect(func() -> void: _set(option, i))
+		b.pressed.connect(func() -> void: _pick(option, i))
 		row.add_child(b)
 	return row
