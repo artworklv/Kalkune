@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- The commander and the troops of the BTR-80 fire their own guns through the firing ports. The lean key (Q) puts the gun into the port of the seat. The places and the angles follow the Soviet manual. The others see the barrel and the flash. [Details](changelog/2026-12-29-btr-ports.md)
 - Red hand flares: each player has 5. The key L lights one, it burns for 60 s in the hand or where you throw it, and all players see its red light and smoke. The dealers sell more. The page needs a server with flares, and without one it shows none. [Details](changelog/2026-12-29-flares.md)
 - The loose things of the fields and yards move: a vehicle throws barrels, rolls hay and shoves wrecks and tractors by their mass. All players see the same place, also who comes later. [Details](changelog/2026-12-29-loose-things.md)
 - Bosses come in the counter attack of a sector that you take back. The level of the sector and the size of your group decide how many: up to two against one player, up to three against others. Each one climbs out of its own hole. Its bar is grey while nothing can hurt it. Each dead boss adds 100 to the reward. [Details](changelog/2026-12-29-boss-hold.md)

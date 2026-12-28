@@ -200,8 +200,24 @@ func exit_point(c: int, s: int) -> Vector3:
 	return list[c].exit_point(s)
 
 
-func facing(c: int, s: int) -> float:
-	return list[c].facing(s)
+func facing(c: int, s: int, lean := false) -> float:
+	return list[c].facing(s, lean)
+
+
+## The gun of a player in a port of a BTR: {at, way, up}; {} = there is none.
+func port_gun(c: int, s: int, yaw: float, pitch: float) -> Dictionary:
+	return list[c].port_gun(s, yaw, pitch)
+
+
+## Somebody fired through a port of vehicle `c`: smoke in the hull, and the ears of those in it.
+func port_shot(c: int, own: bool, quiet := false) -> void:
+	list[c].port_shot()
+	if seats.v != list[c] or seats.view != "fp":
+		return
+	sound("lmg_clank", null, 0.6)              # the bolt and the case in a steel box
+	var audio := world.module(&"audio")
+	if audio and not quiet:
+		audio.deafen(0.10 if own else 0.06, 0.0, 0.5)
 
 
 func hold_door(c: int, s: int, seconds: float) -> void:
