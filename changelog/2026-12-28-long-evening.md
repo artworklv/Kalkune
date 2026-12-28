@@ -1,6 +1,6 @@
 # An evening of two players on two computers: 71 minutes without a reload
 
-Date: 2026-12-28. Pull request: (number follows)
+Date: 2026-12-28. Pull request: [#88](https://github.com/edgarMeinart/Kalkune/pull/88)
 
 ## What changes for the player
 
