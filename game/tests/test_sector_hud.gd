@@ -1,0 +1,120 @@
+extends RefCounted
+## The block of a sector in the HUD: each row of the table of #111 in 3 languages, its size, its place beside the other parts.
+
+const Ground := preload("res://tests/front_ground.gd")
+
+var t: Object
+
+
+## What the block says for the manor in a state.
+func _say(language: String, set_up: Callable, id := "manor") -> Array[String]:
+	I18n.language = language
+	var s := Ground.open(language)
+	var me := Ground.at(s, id)
+	s.watch.look(s, me)
+	Ground.clock += 100
+	set_up.call(s)
+	s.watch.look(s, me)
+	Ground.clock += 400
+	var block := SectorHud.new()
+	block.show_state(s.watch.look(s, me))
+	var out := block.words.duplicate()
+	block.marks.free()
+	block.free()
+	s.free()
+	I18n.language = "en"
+	return out
+
+
+func test_each_row_of_the_table_in_three_languages() -> bool:
+	var fight := {"t": "siege", "sec": "manor", "kind": "assault", "st": "wave", "wave": 2, "waves": 3, "left": 9, "total": 18, "lives": 4}
+	var stage := func(x: Dictionary) -> Callable: return func(s: Sectors) -> void: Ground.row(s, "manor", "contested", {"stage": x})
+	var cases: Array[Array] = [
+		[func(_s: Sectors) -> void: pass, [], [], []],
+		[func(s: Sectors) -> void: Ground.row(s, "manor", "threatened", {"left": 72.4}), ["Kalkūni manor", "They are coming", "1:12"], ["Kalkūnes muiža", "Viņi nāk", "1:12"], ["Калкунская мыза", "Они идут", "1:12"]],
+		[func(s: Sectors) -> void:
+			Ground.row(s, "manor", "assault", {"D": 40})
+			s.take(fight), ["Kalkūni manor", "Wave 2 / 3", "Defence", "Lives: 4"], ["Kalkūnes muiža", "2. vilnis no 3", "Aizsardzība", "Dzīvības: 4"], ["Калкунская мыза", "Волна 2 / 3", "Оборона", "Жизней: 4"]],
+		[func(s: Sectors) -> void: Ground.row(s, "manor", "assault", {"D": 40}), ["Kalkūni manor", "Under attack", "Defence"], ["Kalkūnes muiža", "Notiek uzbrukums", "Aizsardzība"], ["Калкунская мыза", "Идёт штурм", "Оборона"]],
+		[func(s: Sectors) -> void: Ground.row(s, "manor", "held"), ["Kalkūni manor", "Find the holes"], ["Kalkūnes muiža", "Atrodiet alas"], ["Калкунская мыза", "Найдите норы"]],
+		[stage.call({"n": 2, "holes": [1, 0]}), ["Kalkūni manor", "Shut the holes", "nearest: 74 m"], ["Kalkūnes muiža", "Aizberiet alas", "tuvākā: 74 m"], ["Калкунская мыза", "Закройте норы", "ближайшая: 74 м"]],
+		[stage.call({"n": 3, "left": 0}), ["Kalkūni manor", "Raise the flare at the strongpoint"], ["Kalkūnes muiža", "Izšaujiet raķeti atbalsta punktā"], ["Калкунская мыза", "Запустите ракету в опорном пункте"]],
+		[stage.call({"n": 3, "left": 60, "ready": [1, 2]}), ["Kalkūni manor", "1:00", "Build before they come", "Ready: 1 of 2"], ["Kalkūnes muiža", "1:00", "Būvējiet, pirms viņi atnāk", "Gatavi: 1 no 2"], ["Калкунская мыза", "1:00", "Стройте, пока они не пришли", "Готовы: 1 из 2"]],
+		[func(s: Sectors) -> void:
+			Ground.row(s, "manor", "contested", {"stage": {"n": 4}})
+			s.take(fight), ["Kalkūni manor", "Counter attack", "Lives: 4"], ["Kalkūnes muiža", "Pretuzbrukums", "Dzīvības: 4"], ["Калкунская мыза", "Контратака", "Жизней: 4"]],
+		[func(s: Sectors) -> void: Ground.row(s, "strad", "threatened", {"left": 90}), ["Strādnieku iela, Randene", "700 m · on foot 3:02 · by car 1:16", "1:30"], ["Strādnieku iela, Randene", "700 m · kājām 3:02 · ar auto 1:16", "1:30"], ["улица Страдниеку, Рандене", "700 м · пешком 3:02 · на машине 1:16", "1:30"]],
+	]
+	for i in cases.size():
+		for k in 3:
+			t.equal(_say(Ground.LANGS[k], cases[i][0]), Array(cases[i][k + 1], TYPE_STRING, "", null), "row %d, %s" % [i, Ground.LANGS[k]])
+	return true
+
+
+## The texts of the war exist in each language with the same parameters.
+func test_the_texts_have_the_same_keys() -> bool:
+	var data: Dictionary = (load("res://menu/lang/war.json") as JSON).data
+	var params := func(s: String) -> Array:
+		var out := I18n._param.search_all(s).map(func(m: RegExMatch) -> String: return m.get_string())
+		out.sort()
+		return out
+	for key: String in data.en:
+		for l: String in ["lv", "ru"]:
+			t.check(data[l].has(key) and params.call(data[l][key]) == params.call(data.en[key]), "%s in %s" % [key, l])
+	return true
+
+
+func test_a_sector_block_and_the_siege_block_never_show_together() -> bool:
+	var siege := SiegeHud.new()
+	siege.show_state({"st": "wave", "wave": 1, "waves": 10, "left": 5, "total": 13, "lives": 3})
+	siege.tick(0.1, Vector3.ZERO, 0.0)
+	t.check(siege.visible, "the great siege")
+	siege.show_state({"st": "wave", "sec": "manor", "wave": 1, "waves": 3, "left": 5, "total": 13, "lives": 3})
+	siege.tick(0.1, Vector3.ZERO, 0.0)
+	t.check(not siege.visible, "an assault belongs to the block of the sector")
+	siege.free()
+	return true
+
+
+func test_the_block_is_beside_the_other_parts_in_each_language() -> bool:
+	var hud: Node = load("res://hud/hud.gd").new()
+	var tree: SceneTree = t
+	tree.root.add_child(hud)
+	for zoom: float in [1.05, 1.0]:      # 1280 × 720 and from 1920 × 1080 on, as Menu.fit
+		hud._zoom = zoom
+		for language: String in Ground.LANGS:
+			I18n.language = language
+			var s := Ground.open(language)
+			hud.purse(123456, 5000)
+			hud._zoom = zoom
+			for i in 5:
+				hud.feed(["Aleksandrs", &"skull", "Konstantīns"])
+			for id in s.rows:
+				for state: Dictionary in [{"kind": "warn", "left": 72, "from": s.rows[id].breach}, {"kind": "far", "metres": "3.5 km", "walk": 915, "drive": 380, "left": 88},
+						{"kind": "assault", "wave": 2, "waves": 3, "rests": false, "left": 0, "part": 0.5, "lives": 11, "defence": 40, "people": 3}, {"kind": "held", "level": 5, "barred": "behind"}]:
+					state.name = s.rows[id].name
+					hud.sector.show_state(state)
+					hud._place(hud.sector)
+					hud._place(hud._purse)
+					hud._place(hud._feed)
+					var box := Rect2(hud.sector.position, hud.sector.size * zoom)
+					for other: Control in [hud._purse, hud._feed]:
+						t.check(not box.intersects(Rect2(other.position, other.size * zoom)), "%s %s %s: %s over %s %s" % [language, id, state.kind, box, other.position, other.size * zoom])
+					t.check(box.position.x > 50.0 + 460.0 * zoom, "%s %s %s: the list of the quests ends at 510 px, the block begins at %.0f" % [language, id, state.kind, box.position.x])
+			s.free()
+	hud.sector.narrow = true
+	hud.sector.show_state({"kind": "warn", "name": "Kalkūni manor", "left": 72, "from": [[0, 0, 0]]})
+	hud._place(hud.sector)
+	t.check(hud.sector.position.y + hud.sector.size.y < 60.0, "in the outer view of a vehicle it ends at %.0f of 1080 px" % (hud.sector.position.y + hud.sector.size.y))
+	I18n.language = "en"
+	hud.free()
+	return true
+
+
+func test_a_mark_is_at_its_place_and_away_from_the_crosshair() -> bool:
+	var view := Vector2(1920, 1080)
+	var eye := Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
+	t.check(SectorMarks.place(eye, 70.0, Vector3(0, 1.6, -40), view).distance_to(view / 2.0) < 0.1, "straight ahead")
+	t.check(SectorMarks.place(eye, 70.0, Vector3(30, 1.6, 10), view).x > 1800.0, "behind to the right: at the right rim")
+	t.check(SectorMarks.place(eye, 70.0, Vector3(-30, 1.6, 10), view).x < 120.0, "… to the left")
+	return true

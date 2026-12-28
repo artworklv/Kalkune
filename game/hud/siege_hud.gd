@@ -108,7 +108,7 @@ func show_raid(event: Dictionary) -> void:
 
 ## `near` = the horde is at this player; `feet`, `yaw`: the arrows show where it comes from.
 func tick(delta: float, feet: Vector3, yaw: float, near := true) -> void:
-	_here = near
+	_here = near and not state.has("sec")      # an assault on a sector has its own block (SectorHud)
 	if waits():
 		_left -= delta
 	for r in raids:
