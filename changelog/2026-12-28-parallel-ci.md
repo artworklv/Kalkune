@@ -1,6 +1,6 @@
 # The tests and the web build run at the same time
 
-Date: 2026-12-28. Pull request: [#PR](https://github.com/edgarMeinart/Kalkune/pull/PR).
+Date: 2026-12-28. Pull request: [#167](https://github.com/edgarMeinart/Kalkune/pull/167).
 
 ## What changes
 
@@ -12,7 +12,7 @@ The two steps ran one after the other. In [the run of pull request 152](https://
 
 ## Checks
 
-RESULT
+The run of this pull request: both parts passed, `check` in 406 s and `build` in 134 s. The whole run took 412 s, without `deploy`, which runs only on `main`.
 
 No screenshots: the change is not visible.
 
