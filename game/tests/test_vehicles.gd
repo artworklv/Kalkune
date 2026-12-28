@@ -300,6 +300,23 @@ func test_potholes_shake_a_car_and_do_not_turn_it() -> bool:
 	return true
 
 
+func test_a_slow_car_climbs_a_curb_but_no_high_step() -> bool:
+	for flat in [0, 3]:
+		for h: float in [0.135, 0.24]:
+			for yaw: float in [0.0, 0.7]:
+				_road()
+				_ground.wall(AABB(Vector3(-40, -1, -44), Vector3(80, 1.0 + h, 40)))
+				var c := await _car(Ground.car_kind(), Vector3(0, 0.02, 0), yaw)
+				c.flat = flat
+				var top := [0.0]
+				await _ground.run(8.0, func(_s: float) -> void:
+					c.throttle = 1.0 if Ground.kmh(c) < 10.0 else 0.0
+					top[0] = maxf(top[0], c.position.y))
+				var title := "a step of %s m at 10 km/h, yaw %s, flat tyres %d: at %s, highest %s" % [h, yaw, flat, c.position, top[0]]
+				t.check(top[0] > h - 0.08 and c.position.z < -6.0 if h < 0.2 else top[0] < 0.06, title)
+	return true
+
+
 func test_the_btr_drives_as_in_the_old_game() -> bool:
 	_road()
 	var c := await _car(Ground.btr_kind())
