@@ -1,6 +1,6 @@
 # The list of the 29 sectors
 
-Date: 2026-12-28. Issue: [#105](https://github.com/edgarMeinart/Kalkune/issues/105), part of [#92](https://github.com/edgarMeinart/Kalkune/issues/92). Pull request: not open yet.
+Date: 2026-12-28. Issue: [#105](https://github.com/edgarMeinart/Kalkune/issues/105), part of [#92](https://github.com/edgarMeinart/Kalkune/issues/92). Pull request: [#168](https://github.com/edgarMeinart/Kalkune/pull/168).
 
 ## What changes
 
