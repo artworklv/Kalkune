@@ -41,6 +41,34 @@
    "sha256": "562b71300faeeadb97a64f55a35b514f8521a06f01be56773b933fa5611cfbe9",
    "size": 3875976
   },
+  "climb_avg.glb": {
+   "sha256": "c6748217c34372566843d8d88a002b0c5b682906406ededde6d8abef61723e54",
+   "size": 162772
+  },
+  "climb_brute.glb": {
+   "sha256": "504348e2232bd1a990c2b051fb5c5b925b193bd8faf1c152fbb81486e50fb362",
+   "size": 67548
+  },
+  "climb_fat.glb": {
+   "sha256": "d254ebd48720a19fcceafd0b6d48efe2a310a252a7915f3c9ded8e1ddadf7b55",
+   "size": 93224
+  },
+  "climb_fem.glb": {
+   "sha256": "725de9fdce6ac8b2ef04cd0b70aa63d54b4292f939b2a6fdba6e4f0cbe8c745d",
+   "size": 180800
+  },
+  "climb_glutton.glb": {
+   "sha256": "063ce7dc007cd833b68f61a88e7b12347f976f495b9aec3246b1ac58fdfe46cb",
+   "size": 67804
+  },
+  "climb_siren.glb": {
+   "sha256": "e5b2bc0aa3ec40cb9d0374d5d725e026972c91fc059142e9329366cf2ef7e57b",
+   "size": 25604
+  },
+  "climb_thin.glb": {
+   "sha256": "2e286d27b1e4cf3b6a6d4a144e1ffb830c626678331c50364413954ef5392137",
+   "size": 45288
+  },
   "data.tar.gz": {
    "sha256": "5c57abf2d018d136cd02301845fe0eb5de8c1f51b701590be8bca71f1e214500",
    "size": 33288726

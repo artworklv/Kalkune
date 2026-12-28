@@ -157,7 +157,7 @@ func think(z: Zombie, h: float) -> void:
 				wake(z)
 			return
 		Mode.RISE:
-			if z.time <= 0.0:
+			if z.climb == null and z.time <= 0.0:
 				set_mode(z, Mode.WALK)
 			return
 		Mode.STAGGER:

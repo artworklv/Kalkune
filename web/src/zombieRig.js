@@ -7,6 +7,8 @@ import { multiply } from './readFlat.js';
 import { unpackGlb } from './unpackGlb.js';
 
 export const FPS = 30;
+/** The size of a texture that each WebGL 2 has. */
+export const MOST_ROWS = 2048;
 /** The bones of the hit capsules and of the ragdoll: the first ones of the table `poses`. */
 export const LARGE = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', 'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r',
   'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
@@ -49,11 +51,12 @@ function sample({ times, values, n }, t) {
 
 /**
  * @param {ArrayBuffer} data zombies_<rig>.glb
+ * @param {ArrayBuffer} [climb] climb_<rig>.glb: the pieces of the climb, bones and tracks only; they replace `DigOut`
  * @returns {Promise<ArrayBuffer>} a pack: { bones: [name], info: [bits for the shader], rest: run (16 floats for each bone), rows, matrices: run (half
  *   floats, RGBA, 3 texels for each bone), poses: run (12 floats for each bone of LARGE), clips: { name: [first row, frames, seconds] },
  *   hits: { name: [first row, frames, seconds] }, meshes: { name: { pos, nor, tan, uv, bones, weights, idx, material } }, materials, images }
  */
-export async function buildRig(data) {
+export async function buildRig(data, climb) {
   const src = open(await unpackGlb(data)), pack = createPack(), { doc } = src, skin = doc.skins[0], count = skin.joints.length;
   const names = skin.joints.map((j) => doc.nodes[j].name), parent = new Map();
   doc.nodes.forEach((n, i) => n.children?.forEach((c) => parent.set(c, i)));
@@ -64,19 +67,23 @@ export async function buildRig(data) {
 
   const inverseBind = src.read(skin.inverseBindMatrices), bind = names.map((_, i) => inverse(inverseBind.slice(16 * i, 16 * i + 16)));
   const local = skin.joints.map((j) => ({ rotation: doc.nodes[j].rotation ?? [0, 0, 0, 1], translation: doc.nodes[j].translation ?? [0, 0, 0] }));
-  const read = new Map(), values = (i) => { if (!read.has(i)) read.set(i, src.read(i)); return read.get(i); };
-  const clips = doc.animations.map((a) => {
-    const tracks = names.map(() => ({}));
-    let dur = 0;
-    for (const { sampler, target } of a.channels) {
-      const bone = skin.joints.indexOf(target.node), s = a.samplers[sampler];
-      if (bone < 0 || target.path === 'scale') continue;      // a torn limb is a matter of the shader: no clip sets a scale
-      const times = values(s.input);
-      dur = Math.max(dur, times.at(-1));
-      tracks[bone][target.path] = { times, values: values(s.output), n: target.path === 'rotation' ? 4 : 3 };
-    }
-    return { name: a.name, tracks, dur, frames: Math.round(dur * FPS) + 1 };
-  });
+  const clipsOf = (src) => {
+    const { doc } = src, read = new Map(), values = (i) => { if (!read.has(i)) read.set(i, src.read(i)); return read.get(i); };
+    return doc.animations.map((a) => {
+      const tracks = names.map(() => ({}));
+      let dur = 0;
+      for (const { sampler, target } of a.channels) {
+        const bone = names.indexOf(doc.nodes[target.node].name), s = a.samplers[sampler];
+        if (bone < 0 || target.path === 'scale') continue;      // a torn limb is a matter of the shader: no clip sets a scale
+        const times = values(s.input);
+        dur = Math.max(dur, times.at(-1));
+        tracks[bone][target.path] = { times, values: values(s.output), n: target.path === 'rotation' ? 4 : 3 };
+      }
+      return { name: a.name, tracks, dur, frames: Math.round(dur * FPS) + 1 };
+    });
+  };
+  const clips = clipsOf(src);
+  if (climb) clips.splice(clips.findIndex((c) => c.name === 'DigOut'), 1, ...clipsOf(open(await unpackGlb(climb))));
   /** The matrices bone × inverse bind at the time `t`; `only(bone)` = the bones that move, the others stay at the time 0. */
   const pose = (clip, t, only = () => true) => {
     const at = new Array(count);
@@ -91,6 +98,7 @@ export async function buildRig(data) {
   const plain = clips.filter((c) => !HITS.includes(c.name)), hits = clips.filter((c) => HITS.includes(c.name));
   const rows = clips.reduce((n, c) => n + c.frames, 0), width = 3 * count;
   const matrices = new Uint16Array(rows * width * 4), poses = new Float32Array(plain.reduce((n, c) => n + c.frames, 0) * LARGE.length * 12);
+  if (rows > MOST_ROWS) throw new Error(`zombies: ${rows} rows, a texture has at least ${MOST_ROWS}`);
   const large = LARGE.map((n) => names.indexOf(n));
   if (large.includes(-1)) throw new Error('zombies: a bone is missing');
   const write = (row, bone, m) => {

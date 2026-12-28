@@ -25,7 +25,7 @@ import { weatherNoise } from '../web/src/weatherNoise.js';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DIR = join(ROOT, 'models'), LOCK = join(ROOT, 'models.lock.json'), REPO = 'edgarMeinart/Kalkune';
 const STREAMED = ['detail', 'water', 'town'];                        // the host serves them
-const SKELETON = /^(chars|anims)_/;
+const SKELETON = /^(chars|anims)_/, CLIMB = /^climb_/;
 const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const lock = () => JSON.parse(readFileSync(LOCK, 'utf8'));
 const remote = (name, sha) => name.replace(/(\.tar\.gz|\.glb)$/, `.${sha.slice(0, 16)}$1`);
@@ -77,10 +77,11 @@ async function native() {
   const from = (n) => join(CAPS[n] ? join(ROOT, 'build/models') : DIR, n);      // the textures as in the web build
   const make = { flat: flattenGlb, scene: unpackGlb, rig: buildRig };
   const code = Math.max(...['unpackGlb.js', 'flattenGlb.js', 'zombieRig.js'].map((n) => statSync(join(ROOT, 'web/src', n)).mtimeMs));
-  for (const n of Object.keys(lock().files).filter((f) => f.endsWith('.glb'))) {
+  for (const n of Object.keys(lock().files).filter((f) => f.endsWith('.glb') && !CLIMB.test(f))) {
     const how = /^zombies_(?!gore)/.test(n) ? 'rig' : SKELETON.test(n) ? 'scene' : 'flat', to = join(ROOT, 'build', how, n);
-    if (existsSync(to) && statSync(to).mtimeMs > Math.max(code, statSync(from(n)).mtimeMs)) continue;
-    await Bun.write(to, await make[how](await Bun.file(from(n)).arrayBuffer()));
+    const all = how === 'rig' ? [from(n), from(n.replace('zombies_', 'climb_'))] : [from(n)];
+    if (existsSync(to) && statSync(to).mtimeMs > Math.max(code, ...all.map((f) => statSync(f).mtimeMs))) continue;
+    await Bun.write(to, await make[how](...await Promise.all(all.map((f) => Bun.file(f).arrayBuffer()))));
     // game/tests/test_textures.gd compares its images after GLTFDocument
     if (n === 'zombies_glutton.glb') await Bun.write(join(ROOT, 'build/scene', n), await unpackGlb(await Bun.file(join(DIR, n)).arrayBuffer()));
   }

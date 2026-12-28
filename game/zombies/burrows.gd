@@ -146,6 +146,16 @@ func blast(at: Vector3) -> void:
 			b.hit = 0.0
 
 
+## How the zombie `z` starts: its hole broke for it, or was open.
+func start_of(z: Zombie) -> ZombieClimb.Start:
+	var b: Burrow = all.get(z.burrow)
+	if b == null:
+		return ZombieClimb.Start.LATER if z.burrow else ZombieClimb.Start.ALONE
+	if z.up - b.opens > ZombieClimb.FIRST:
+		return ZombieClimb.Start.LATER
+	return ZombieClimb.Start.LEADER if z.leads else ZombieClimb.Start.FIRST
+
+
 # ---------------------------------------------------------------- the ground of this page
 
 ## "" = the place is free, "wait" = its ground is not loaded, "thing" = something is on it. Puts the hole on the ground.

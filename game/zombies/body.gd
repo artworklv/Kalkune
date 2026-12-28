@@ -27,6 +27,7 @@ var size: float                 ## against a player of 1.75 m
 var parts: Array[Dictionary] = []      ## the hit capsules: `Actor.BODY` in the size of this body
 var position := Vector3.ZERO
 var yaw := 0.0
+var lean := Basis.IDENTITY            ## with the ground, while it climbs
 var velocity := Vector3.ZERO
 var lost := 0
 var alive := true
@@ -37,6 +38,7 @@ var ragdoll: ZombieRagdoll
 var frozen := PackedFloat32Array()     ## the move of the 11 parts of a dead body
 var dead := 0.0                        ## s since the death
 var sunk := 0.0
+var sinks := 0.12                      ## m/s, after its time
 var skip := 0.0                        ## s that wait: a far body moves in steps
 var swing := Vector3.ZERO              ## the chest after a hit: axis × angle in the world
 var base: Act
@@ -122,13 +124,15 @@ func play(clip: String, rate := 1.0, fade := 0.12, hold := false) -> float:
 	_hold = hold
 	if base:
 		_set_goal(base, 0.0, maxf(fade, 0.01))
-	return shot.length / rate
+	return shot.length / maxf(rate, 0.001)
 
 
-## The clip of `play` is at its second `t` in this frame, also when this body rested for some frames.
-func seek(t: float) -> void:
+## The clip `clip` stands at its second `t` in this frame: somebody else counts the time (a climb).
+func pose(clip: String, t: float, fade := 0.0) -> void:
+	if shot == null or shot.clip != clip:
+		play(clip, 0.0, fade, true)
 	if shot:
-		shot.time = clampf(t - skip, 0.0, shot.length)
+		shot.time = clampf(t, 0.0, shot.length)
 
 
 func stop(fade := 0.18) -> void:
@@ -142,7 +146,7 @@ func stop(fade := 0.18) -> void:
 
 
 func advance(delta: float) -> void:
-	if shot and shot.time / shot.rate >= shot.length / shot.rate - 0.15 and not _hold:
+	if shot and not _hold and shot.time / shot.rate >= shot.length / shot.rate - 0.15:
 		stop(0.2)
 	var over := false
 	for a in _acts:
@@ -200,7 +204,7 @@ func _hit_state() -> PackedFloat32Array:
 # ---------------------------------------------------------------- the places
 
 func transform() -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, yaw + PI), position - Vector3(0, sunk, 0))
+	return Transform3D(lean * Basis(Vector3.UP, yaw + PI), position - Vector3(0, sunk, 0))
 
 
 ## The place of a joint of the skeleton in the world.
@@ -297,7 +301,8 @@ func write(to: PackedFloat32Array) -> void:
 	var i := 4 * ZombieRig.STATE * row
 	var m := mix()
 	var hit := _hit_state()
-	var turned := swing.rotated(Vector3.UP, -(yaw + PI))
+	var turned := lean.inverse() * swing
+	turned = turned.rotated(Vector3.UP, -(yaw + PI))
 	for k in 7:
 		to[i + k] = m[k]
 	to[i + 7] = lost

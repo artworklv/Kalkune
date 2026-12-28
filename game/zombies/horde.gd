@@ -13,6 +13,7 @@ const LIVE_RAGDOLLS := 6
 const CORPSES := 16
 const CORPSE_S := 40.0
 const SINK_S := 4.0
+const HANGS_S := 2.0
 const FALL_FAR := 110.0                ## m: farther away the dead lie down without physics
 const GIBS := 48
 const GIB_OF := ["gib_head", "gib_arm", "gib_arm", "gib_leg", "gib_leg"]
@@ -342,6 +343,18 @@ func die(body: ZombieBody, cause := {}) -> void:
 		live.pop_front().ragdoll.freeze()
 
 
+## It dies in its hole: no parts that fly. `falls`: the chest falls on the edge. After HANGS_S it sinks, and the next one can come.
+func hang(body: ZombieBody, falls: bool) -> void:
+	body.alive = false
+	body.swing = Vector3.ZERO
+	if falls and body.has("HangDead"):
+		body.play("HangDead", 1.0, 0.12, true)
+	body.dead = CORPSE_S - HANGS_S
+	body.sinks = 0.4
+	body.write(_state)
+	corpses.append(body)
+
+
 ## The dead whose parts move.
 func falling() -> Array[ZombieBody]:
 	return corpses.filter(func(b: ZombieBody) -> bool: return b.ragdoll != null and not b.ragdoll.frozen)
@@ -371,7 +384,7 @@ func _lie(body: ZombieBody, delta: float) -> void:
 	if body.dead > CORPSE_S:
 		if r:
 			r.freeze()
-		body.sunk += delta * 0.12
+		body.sunk += delta * body.sinks
 	if body.dead > CORPSE_S + SINK_S:
 		dispose(body)
 
