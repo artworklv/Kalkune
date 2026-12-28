@@ -1,6 +1,6 @@
 # The first five minutes, the war report, two missions at one time
 
-Date: 2026-12-28. Pull request: [#PR](https://github.com/edgarMeinart/Kalkune/pull/PR). Issues [#100](https://github.com/edgarMeinart/Kalkune/issues/100), [#101](https://github.com/edgarMeinart/Kalkune/issues/101) and [#102](https://github.com/edgarMeinart/Kalkune/issues/102), part of [#91](https://github.com/edgarMeinart/Kalkune/issues/91). The server part is on the branch `feat/missions` of the server repository.
+Date: 2026-12-28. Pull request: [#175](https://github.com/edgarMeinart/Kalkune/pull/175). Issues [#100](https://github.com/edgarMeinart/Kalkune/issues/100), [#101](https://github.com/edgarMeinart/Kalkune/issues/101) and [#102](https://github.com/edgarMeinart/Kalkune/issues/102), part of [#91](https://github.com/edgarMeinart/Kalkune/issues/91). The server part is live (server pull request 32).
 
 ## What changes for the player
 
