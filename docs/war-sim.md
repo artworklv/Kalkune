@@ -66,6 +66,19 @@ The proposal also has the rule of the server for the rounds of a squad. `SQUAD` 
 
 The old variants and the tables of #92 do not have this rule.
 
+## Checks of later rules
+
+These keys of a variant are off in the studies, except where a line names them.
+
+| Key | Rule |
+| --- | --- |
+| `weak_first` | A visit after 2 h without players makes the place that fell last weak: strength 25 or less. This comes at most once in 8 h (#113). |
+| `stock` | The spare boxes that the players pay for each evening. `NIGHT` has 0, because the server cannot sell them yet (#157). |
+| `longer` | An attempt and a defence with players take so many minutes more (#185). |
+| `boss` | `[less chance, more minutes]` for each boss that an attempt has more than before (#192). `BOSSES` has the chances of the issue. Two bosses count as 1.44 and three as 1.8, as their health. |
+
+`longer` and `boss` are assumptions about players. They are no measurement.
+
 ## State
 
 One step is 20 s. The class `War` has the full state. `save()` writes it as text and `restore()` reads it.

@@ -37,7 +37,14 @@ VARIANTS = {
     "both": {"levels": True, "clock": True},
 }
 SQUAD = {"rounds": 1500, "back": 20, "empty": 1.5}      # #131: full rounds, back in a quiet step, the loss of a squad without rounds
-PROPOSAL = {"proposal": True, "squad": SQUAD}      # the section "proposal" of data/war.json instead of levels and clock
+PROPOSAL = {"proposal": True, "squad": SQUAD}
+NIGHT = {"weak_first": True, "routes": True, "stock": 0}      # #113, #157 as the server has them: nobody can pay for the stock yet
+# #192: the chances for 0, 1, 2 and 3 bosses in the counterattack by level, for one player and for 2 to 4 (a squad has at most 4)
+BOSSES = {1: ((80, 20, 0, 0), (65, 25, 10, 0)), 2: ((65, 28, 7, 0), (45, 33, 17, 5)), 3: ((50, 38, 12, 0), (30, 37, 23, 10)),
+          4: ((30, 50, 20, 0), (15, 37, 33, 15)), 5: ((0, 70, 30, 0), (0, 40, 40, 20))}
+BOSS_HP = (0, 1, 2 * 0.72, 3 * 0.6)              # the health of all bosses together, 1 = one boss alone
+BOSS_TODAY = {4: 0.35, 5: 1.0}                   # one boss with this chance: the model of the players has it already
+WEAK_AWAY_S, WEAK_AGAIN_S = 2 * HOUR, 8 * HOUR      # the section "proposal" of data/war.json instead of levels and clock
 
 # The model of the players. No issue defines it. "mid" is fitted to the first table of #92, not measured in play.
 PLAYERS = {
@@ -115,6 +122,11 @@ def table_at(table, n):
     return value
 
 
+def boss_load(level, players):
+    """The health of the bosses that an attempt has more than today, on average. 1 = one boss."""
+    return sum(c * hp for c, hp in zip(BOSSES[level][players > 1], BOSS_HP)) / 100 - BOSS_TODAY.get(level, 0)
+
+
 class Rules:
     def __init__(self, data, sectors):
         self.data = data
@@ -169,7 +181,7 @@ class Rng:
 
 class Row:
     __slots__ = ("st", "S", "people", "wall", "turrets", "calm", "level", "wins",
-                 "ammo", "A", "source", "steps", "counts", "armed", "kept", "safe")
+                 "ammo", "A", "source", "steps", "counts", "armed", "kept", "fell", "safe")
 
     def __init__(self):
         self.st = "held"       # free, threatened, assault, held, contested
@@ -187,6 +199,7 @@ class Row:
         self.counts = False    # this fight can count for the next level
         self.armed = False     # the players armed it before they left
         self.kept = 0          # seconds that it was free, without a fight and with a road to Home
+        self.fell = 0          # the horde took it at this second
         self.safe = False      # kept long enough, and the road is there: nothing attacks it on an empty server
 
     @property
@@ -311,6 +324,7 @@ class War:
         self.stale = True              # the map changed: safe land needs a new look
         self.together = [0, 0]         # the players of this visit and their seconds with this number
         self.present = 0               # seconds of the present visit
+        self.weak_at = None            # the last weak neighbour (`weak_first`)
         self.seen = 0                  # the last second with a player
         self.grace_s = 0               # the grace that this visit earned
         self.final = None              # [gate, end] of the final operation
@@ -326,7 +340,7 @@ class War:
     _PLAIN = ("variant", "skill", "arm", "answer", "left", "t", "wait", "day_wait", "last", "visit", "away", "empty_gap", "quiet", "stand", "all_free", "won",
               "stock", "p", "end", "squads", "plan", "guns", "wrecks", "lost_last", "gained", "repelled", "tries", "assaults",
               "met", "met_held", "dead", "ls", "stands", "boxes", "sent_boxes", "rounds", "losses", "top_levels", "hours", "groups", "stale", "together", "present",
-              "grace_s", "seen", "final", "finals", "met_there")
+              "grace_s", "weak_at", "seen", "final", "finals", "met_there")
 
     def save(self):
         out = {k: getattr(self, k) for k in self._PLAIN}
@@ -469,6 +483,8 @@ class War:
                     self.groups[-1][0] = self.t
                 else:
                     self.groups.append([self.t, p])
+            if self.present == 0 and self.variant.get("weak_first"):
+                self._weak()
             self.present += STEP
             self.seen = self.t
             if self.visit is None:
@@ -493,10 +509,26 @@ class War:
         self.last = self.t
         if not self.plan_of("two_clocks"):
             self.wait = self._gap(1)
-        weak = [i for i, r in enumerate(self.rows) if r.st == "held" and any(self.rows[k].free for k in self.rules.near[i])]
+        if self.variant.get("weak_first"):
+            return
+        weak = self._beside()
         if weak and self.losses:
             i = self.lost_last if self.lost_last in weak else weak[0]
             self.rows[i].S = min(self.rows[i].S, self.rules.data["empty"]["weak_spot"])
+
+    def _beside(self):
+        """The held sectors beside a free one."""
+        return [i for i, r in enumerate(self.rows) if r.st == "held" and any(self.rows[k].free for k in self.rules.near[i])]
+
+    def _weak(self):
+        """The first step of a visit after 2 h without players, at most once in 8 h: the place that fell last is weak."""
+        if not self.losses or self.t - self.seen < WEAK_AWAY_S or self.weak_at is not None and self.t - self.weak_at < WEAK_AGAIN_S:
+            return
+        weak = self._beside()
+        if weak:
+            i = max(weak, key=lambda k: self.rows[k].fell)
+            self.rows[i].S = min(self.rows[i].S, self.rules.data["empty"]["weak_spot"])
+            self.weak_at = self.t
 
     def _gap(self, p):
         """The seconds to the next order with p active players."""
@@ -640,7 +672,7 @@ class War:
                 self.met_held += 1
                 self._restore(i, row, PLAYERS["held_defence"])
         if squad:
-            self._rest(squad)
+            self._rest(squad, self.variant.get("longer", 0))
 
     def _calm(self, row):
         """The sector stays free. A squad has at least D 20."""
@@ -664,6 +696,7 @@ class War:
         row.st, row.S = "held", min(high, max(low, row.A))
         row.people = row.wall = row.A = 0.0
         row.turrets, row.level, row.wins, row.armed, row.kept, row.safe = [], 0, 0, False, 0, False
+        row.fell = self.t
         self.lost_last = i
         self.changed()
 
@@ -671,7 +704,7 @@ class War:
         row = self.rows[i]
         row.st, row.S, row.people, row.wall = "free", 0.0, people, wall
         row.calm = self.t + self.rules.data["front"]["calm_s"]
-        row.level, row.wins, row.kept, row.ammo = 1, 0, 0, None
+        row.level, row.wins, row.kept, row.fell, row.ammo = 1, 0, 0, 0, None
         self.changed()
         for other in self.rows:
             if other.st == "threatened" and other.source == i:
@@ -706,7 +739,7 @@ class War:
             self.wrecks += [g[0] for g in row.turrets]
             armed = row.armed
             self.rows[gate] = Row()
-            self.rows[gate].S = 60.0
+            self.rows[gate].S, self.rows[gate].fell = 60.0, self.t
             self.losses.append([self.t, gate, "final", armed])
             self.lost_last = gate
             self.changed()
@@ -814,6 +847,8 @@ class War:
         level, strength = self.rules.sectors[i]["level"], self.rows[i].S
         win = (table_at(PLAYERS["win"], p) - PLAYERS["win_level"] * max(0, level - 2)
                - PLAYERS["win_strength"] * max(0.0, strength - 50) / 100)
+        if "boss" in self.variant:               # [less chance, more minutes] for one boss: an assumption
+            win -= self.variant["boss"][0] * boss_load(level, p)
         return min(0.97, win * SKILLS[self.skill]["win"])
 
     def _look_for_land(self, squad, arm_from, time_factor):
@@ -829,7 +864,9 @@ class War:
             return
         i = best[1]
         level = self.rules.sectors[i]["level"]
-        minutes = table_at(PLAYERS["free_min"], squad[0]) + PLAYERS["free_min_level"] * max(0, level - 2)
+        minutes = self.variant.get("longer", 0) + table_at(PLAYERS["free_min"], squad[0]) + PLAYERS["free_min_level"] * max(0, level - 2)
+        if "boss" in self.variant:
+            minutes += self.variant["boss"][1] * boss_load(level, squad[0])
         seconds = minutes * 60 * time_factor * self.luck.between(*PLAYERS["free_random"])
         if self.t + seconds > arm_from:
             return
@@ -848,8 +885,9 @@ class War:
             row.st, row.S = "held", row.S * 0.4
         self._rest(squad)
 
-    def _rest(self, squad):
-        squad[1:] = ["rest", -1, self.t + PLAYERS["rest_min"] * 60 * SKILLS[self.skill]["time"]]
+    def _rest(self, squad, longer=0):
+        """longer = minutes of a live fight above those of the numbers (#185: larger waves). The squad is busy in this time."""
+        squad[1:] = ["rest", -1, self.t + (PLAYERS["rest_min"] + longer) * 60 * SKILLS[self.skill]["time"]]
 
     def _restore(self, i, row, defence, turrets=PLAYERS["freed_turrets"]):
         """The players repair a sector: people, wall, turrets, rounds. They pay for it."""
@@ -896,7 +934,7 @@ class War:
                 self.guns += row.turrets
                 row.turrets = []
         if self.variant.get("routes"):
-            missing = PLAYERS["stock"] - self.stock
+            missing = self.variant.get("stock", PLAYERS["stock"]) - self.stock
             self.stock += missing
             self.ls += missing * self.rules.data["turrets"]["broom"]["box_price"]
 
@@ -1274,6 +1312,7 @@ PARTS = {          # the proposal without one rule or one value, or with one rul
     "with the slower clock": {"clock": True},
     "with the levels": {"levels": True},
     "without the rounds of the squads": {"squad": None},
+    "with the weak neighbour and the routes of the server": NIGHT,
     "with 900 rounds for a squad": {"squad": SQUAD | {"rounds": 900}},
 }
 

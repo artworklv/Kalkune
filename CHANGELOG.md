@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- For the developers: the simulation of the war checks the rules of the night, larger hordes and bosses. Nothing changes in the game. [Details](changelog/2026-12-29-war-checks.md)
+
 ## 2026-12-28
 
 - For the developers: the simulation of the war counts the rounds of the squads. A squad has 1500 rounds: with 900, small groups of low skill win far fewer campaigns. Nothing changes in the game. [Details](changelog/2026-12-28-war-squads.md)

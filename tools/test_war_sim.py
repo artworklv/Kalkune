@@ -1,7 +1,7 @@
 """Tests of tools/war_sim.py: python3 -m unittest discover -s tools -p 'test_*.py'"""
 import unittest
 
-from war_sim import (HOUR, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, night_state, run_campaign, run_empty, set_free,
+from war_sim import (HOUR, NIGHT, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, night_state, run_campaign, run_empty, set_free,
                      start_state, turret_step)
 
 RULES = load_rules()
@@ -86,6 +86,46 @@ class Fight(unittest.TestCase):
         lose(RULES, row, 41)
         self.assertAlmostEqual(row.wall, 14)
         self.assertAlmostEqual(row.people, 45)
+
+
+class Night(unittest.TestCase):
+    def test_the_weak_neighbour_comes_with_the_first_step(self):
+        i, k = sid("sidings"), sid("strad")
+        for lost, away, again, want in ((True, 2, None, 25), (True, 1.9, None, 60), (False, 9, None, 60), (True, 7, 1, 60), (True, 9, 0, 25)):
+            with self.subTest(lost=lost, away=away, again=again):
+                w = war(PROPOSAL | NIGHT)
+                for t, n in ((HOUR, k), (2 * HOUR, i)) if lost else ():
+                    w.t = t
+                    w.rows[n].A = 60.0
+                    w._lose(n, w.rows[n], None)
+                w.t = 20 * HOUR
+                for n in (i, k):
+                    w.rows[n].st, w.rows[n].S = "held", 60.0
+                w.changed()
+                w.seen, w.weak_at = w.t - int(away * HOUR), None if again is None else int((11.9 + again) * HOUR)
+                w._presence(1)
+                self.assertEqual((w.rows[i].S, w.rows[k].S), (want, 60))   # the place that fell last
+
+    def test_a_beaten_attack_on_a_cut_place_still_leaves_20_points(self):
+        w = war(PROPOSAL | NIGHT)
+        i = sid("sidings")
+        for name in ("manor", "tirgonu", "brick"):
+            w.rows[sid(name)].st = "held"
+        w.changed()
+        self.assertNotIn(i, w.routes())
+        w.rows[i].st, w.rows[i].people, w.rows[i].wall = "assault", 5.0, 0.0
+        w._calm(w.rows[i])
+        self.assertEqual(w.rows[i].D, 20)
+
+
+class Bosses(unittest.TestCase):
+    def test_the_load_of_the_table(self):
+        from war_sim import BOSSES, boss_load
+        for rows in BOSSES.values():
+            self.assertEqual([sum(r) for r in rows], [100, 100])
+            self.assertEqual(rows[0][3], 0)                  # one player never meets three
+        self.assertAlmostEqual(boss_load(1, 1), 0.2)
+        self.assertAlmostEqual(boss_load(5, 4), 0.4 + 0.4 * 1.44 + 0.2 * 1.8 - 1)
 
 
 class Squads(unittest.TestCase):
@@ -191,7 +231,7 @@ class Seed(unittest.TestCase):
 
     def test_restart_changes_nothing(self):
         """The state goes to text and back at each hour, and in fights and attempts too."""
-        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL):
+        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL, PROPOSAL | NIGHT):
             whole, cut = War(RULES, 3, variant), War(RULES, 3, variant)
             seen = set()
             for w in (whole, cut):
