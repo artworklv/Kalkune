@@ -29,7 +29,7 @@ func setup(world: World) -> void:
 	page = QuestPage.new(world)
 	shop_page = ShopPage.new(world)
 	things = QuestThings.new(world)
-	for n: Node in [shops, page, shop_page, things]:
+	for n: Node in [shops, page, shop_page, things, first_steps]:
 		add_child(n)
 	shops.setup(world)
 	first_steps.setup(world, quests, shops)      # before `_pick` below: the first call for help takes its card

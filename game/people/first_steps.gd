@@ -1,5 +1,5 @@
 class_name FirstSteps
-extends RefCounted
+extends Node
 ## The first minutes of a player: the title with the goal, and six short lines that help only who needs them. The server does not tell who
 ## is new, so the browser keeps what this player saw and what he did himself: neither comes again. All of it reads what the page knows
 ## already, 4 times in a second.
@@ -51,19 +51,29 @@ func setup(world: World, quests: Quests, shops: Shops) -> void:
 	_world = world
 	_quests = quests
 	_shops = shops
-	# his first call for help always has a card, also with two nearer missions
-	quests.came.connect(func(q: Quests.Quest) -> void:
-		if q.data.get("kind") == "rescue":
-			if is_nan(_called):
-				_called = 0.0
-			if not known.has("call") and quests.first == 0:
-				quests.first = q.id)
-	quests.ended.connect(func(q: Quests.Quest) -> void:
-		if q.id == quests.first:
-			_did("call"))
-	quests.gone.connect(func(q: Quests.Quest) -> void:
-		if q.id == quests.first:
-			quests.first = 0)
+	quests.came.connect(_on_came)
+	quests.ended.connect(_on_ended)
+	quests.gone.connect(_on_gone)
+
+
+## His first call for help always has a card, also with two nearer missions.
+func _on_came(q: Quests.Quest) -> void:
+	if q.data.get("kind") != "rescue":
+		return
+	if is_nan(_called):
+		_called = 0.0
+	if not known.has("call") and _quests.first == 0:
+		_quests.first = q.id
+
+
+func _on_ended(q: Quests.Quest) -> void:
+	if q.id == _quests.first:
+		_did("call")
+
+
+func _on_gone(q: Quests.Quest) -> void:
+	if q.id == _quests.first:
+		_quests.first = 0
 
 
 ## He did it himself, or saw it: it does not come any more.
