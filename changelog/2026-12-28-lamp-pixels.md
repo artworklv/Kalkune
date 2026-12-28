@@ -24,6 +24,8 @@ A pixel goes on when a pixel beside it has light, because the graphics card take
 
 ## Measurement
 
+**Correction:** the build "before" always ran first or after the old game, and the port is slower then. So these differences are too large. All 4 pull requests together were [measured again](2026-12-28-mac-again.md).
+
 Mac with an M1 Pro, Chrome with Metal, window 1728 x 1000 at pixel ratio 2, no other browser on the computer. Median time between two frames in ms, 2 rounds in turn. The old game ran without its dynamic resolution, with the same number of pixels.
 
 | Place | Before | After | Old game |
