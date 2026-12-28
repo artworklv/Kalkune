@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- The game was looked at on a Mac beside our Linux computer at 17 places: the pictures are the same. A first visit takes 34 to 42 s there, a return visit 20 to 22 s. [Details](changelog/2026-12-28-mac.md)
 - The yard and the streets at night need 4 to 20 ms less for a frame on a Mac: a pixel asks only the lamps that reach it, not all lamps of the yard. The picture is the same. [Details](changelog/2026-12-28-yard-lamps.md)
 - Rooms, stairs and the yard at night need up to a third less time for a frame on a Mac: a pixel that the light of a lamp does not reach ends early. The picture is the same. [Details](changelog/2026-12-28-lamp-pixels.md)
 - A diver in the lake sees no upright stripes on the surface over him. [Details](changelog/2026-12-28-lake-from-below.md)
