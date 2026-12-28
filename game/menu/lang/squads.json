@@ -1,0 +1,23 @@
+{
+ "en": {
+  "squad.role.0": "Gunner",
+  "squad.role.1": "Rifleman",
+  "squad.role.2": "Medic",
+  "squad.map": "Squad: {n}",
+  "squad.mapHurt": "Squad: {n}, wounded: {w}"
+ },
+ "lv": {
+  "squad.role.0": "Ložmetējnieks",
+  "squad.role.1": "Strēlnieks",
+  "squad.role.2": "Sanitārs",
+  "squad.map": "Vienība: {n}",
+  "squad.mapHurt": "Vienība: {n}, ievainoti: {w}"
+ },
+ "ru": {
+  "squad.role.0": "Пулемётчик",
+  "squad.role.1": "Стрелок",
+  "squad.role.2": "Медик",
+  "squad.map": "Отряд: {n}",
+  "squad.mapHurt": "Отряд: {n}, раненых: {w}"
+ }
+}

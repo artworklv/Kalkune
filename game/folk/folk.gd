@@ -1,6 +1,6 @@
 extends Node3D
-## The survivors (folk.js): people in different parts of the map who are under attack, shoot back and call for help; the saved
-## ones stand at house 16 and shoot in the next siege. The server owns their health, their shots and their ways (they follow
+## The survivors (folk.js): people in different parts of the map who are under attack, shoot back and call for help, and the squads
+## of the strongpoints (#95; squads.gd). The server owns their health, their shots and their ways (they follow
 ## the trail of a player); this page draws them, their shots, their wounds and the signal rockets.
 
 const LIFT := 4.0                  ## s of the held key
@@ -22,6 +22,7 @@ class Flare:
 	var lean := randf() * TAU
 
 var all: Dictionary[int, Survivor] = {}
+var squads := Squads.new()
 
 var _world: World
 var _net: Node
@@ -38,6 +39,7 @@ func setup(world: World) -> void:
 	_world = world
 	_effects = ZombieEffects.new(world)
 	_net = world.module(&"net")
+	squads.setup(world, self)
 	var node := MeshInstance3D.new()
 	node.mesh = _lines
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -133,7 +135,7 @@ func wounded() -> PackedVector3Array:
 
 
 func stats() -> Dictionary:
-	return {"folk": all.values().map(func(n: Survivor) -> Array: return [n.id, n.name, n.state, ZombieBrain.rounded(n.position), n.hp, n.quest, n.actor != null]), "flares": _flares.size()}
+	return {"squads": squads.stats(), "folk": all.values().map(func(n: Survivor) -> Array: return [n.id, n.name, n.state, ZombieBrain.rounded(n.position), n.hp, n.quest, n.actor != null]), "flares": _flares.size()}
 
 
 # ---------------------------------------------------------------- the server
@@ -183,6 +185,7 @@ func clear() -> void:
 	_flares.clear()
 	_tracers.clear()
 	_lines.clear_surfaces()
+	squads.clear()
 
 
 func _on_event(ev: Dictionary) -> void:
@@ -200,6 +203,10 @@ func _on_event(ev: Dictionary) -> void:
 				if all.has(int(row[0])):
 					all[int(row[0])].goal = Vector3(row[1], row[2], row[3])
 					all[int(row[0])].goal_yaw = row[4]
+		"fpose":
+			for row: Array in ev.l:
+				if all.has(int(row[0])):
+					all[int(row[0])].pose_to(int(row[1]), int(row[2]))
 		"fshot":
 			if n:
 				_shot(n, int(ev.z), int(ev.hit))
@@ -219,6 +226,7 @@ func _on_event(ev: Dictionary) -> void:
 				_drop(n)
 		"flare":
 			_fire_flare(Vector3(ev.p[0], ev.p[1], ev.p[2]))
+	squads.take(ev)
 
 
 ## One round at zombie `id`: `hit` = 0 a miss, 1 the body, 2 the head.

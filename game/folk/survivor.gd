@@ -5,14 +5,23 @@ extends RefCounted
 const SHOW := 160.0                ## m: from here on he has a body, from DROP on none
 const DROP := 190.0
 const AIM := 1.45                  ## m: his gun over his feet
+enum Pose { STANDS, HIDDEN, RESTS, CARRIES, BUILDS, LIFTS }      ## of `fpose`
+const INNER := 4                   ## posts from here on are behind the second row
 
 var id: int
 var name := ""
 var look := 0
 var weapon := 0
-var state := ""                    ## stand, shoot, down, follow, ride, wait, dead
+var state := ""                    ## stand, shoot, down, follow, ride, wait, walk, dead
 var hp := 0.0
 var quest := 0                     ## his call for help, 0 = he helps at the house
+var sec := ""                      ## the sector of his squad, "" = he is in none
+var role := 1                      ## 0 gunner, 1 rifleman, 2 medic
+var battles := 0                   ## his record
+var saves := 0
+var pose := Pose.STANDS
+var post := 0                      ## 0..3 the front, 4..7 the second row
+var dies_at := 0                   ## ms: he bleeds until then, 0 = he does not
 var car: Array = []                ## [car, seat] while he rides
 var position: Vector3
 var goal: Vector3                  ## where the server has him
@@ -48,6 +57,13 @@ func take(e: Dictionary, first: bool) -> void:
 	state = str(e.st)
 	hp = e.hp
 	quest = int(e.quest) if e.get("quest") != null else 0
+	sec = str(e.sec) if e.get("sec") != null else ""
+	role = int(e.get("role", 1))
+	battles = int(e.get("battles", 0))
+	saves = int(e.get("saves", 0))
+	dies_at = Time.get_ticks_msec() + int(float(e.left) * 1000.0) if state == "down" and e.get("left") != null else 0
+	if e.get("pose") is Array:
+		pose_to(int(e.pose[0]), int(e.pose[1]))
 	car = e.car if e.get("car") is Array else []
 	goal = Vector3(e.p[0], e.p[1], e.p[2])
 	goal_yaw = e.get("yaw", goal_yaw)
@@ -55,6 +71,17 @@ func take(e: Dictionary, first: bool) -> void:
 		position = goal
 		_grounded = false
 	_tell_prey()
+
+
+## The event `fpose`. A number of a newer server is a person who stands.
+func pose_to(to: int, at: int) -> void:
+	pose = to as Pose if to >= 0 and to <= Pose.LIFTS else Pose.STANDS
+	post = at
+
+
+## s until he bleeds to death.
+func left() -> float:
+	return maxf(0.0, (dies_at - Time.get_ticks_msec()) / 1000.0) if dies_at else 0.0
 
 
 func _tell_prey() -> void:
@@ -135,7 +162,7 @@ func _walk(delta: float, world: World) -> void:
 	_st.velocity = Vector3(moved.x, 0, moved.y) / maxf(delta, 1e-3)
 	_st.on_floor = true
 	_st.prone = state == "down"
-	_st.crouched = state == "shoot" and id % 2 == 1
+	_st.crouched = pose == Pose.HIDDEN if sec else state == "shoot" and id % 2 == 1
 	aim_for -= delta
 	var turn := goal_yaw
 	var pitch := 0.0

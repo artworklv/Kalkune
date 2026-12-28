@@ -42,6 +42,8 @@ class Sector:
 	var until := 0                   ## ms of `now()`: the next state; 0 = open
 	var src := ""                    ## where an attack comes from; "" = from outside the fence
 	var by := 0                      ## players there
+	var squad := -1                  ## living people of its squad, −1 = the server does not say
+	var hurt := 0                    ## … of them with less than half of their health
 	var safe_at := UNKNOWN           ## ms: safe land from then on; NEVER = not now, UNKNOWN = the server does not say
 	var stage := {}                  ## players take it back: the last `stage` of the server, {} = nobody does
 	var stage_at := 0                ## ms: it came
@@ -228,6 +230,8 @@ func _take_row(row: Array) -> Sector:
 	s.until = _end(row[4])
 	s.src = row[5] if row[5] is String else ""
 	s.by = int(row[6])
+	s.squad = int(row[8]) if row.size() > 9 else -1
+	s.hurt = int(row[9]) if row.size() > 9 else 0
 	s.safe_at = UNKNOWN if row.size() < 8 else NEVER if float(row[7]) < 0.0 else now() + int(float(row[7]) * 1000.0)
 	return s
 
@@ -316,7 +320,7 @@ static func span(s: float) -> String:
 	return minutes(s) if s < 3600.0 else I18n.text("war.hours", {"h": int(s) / 3600, "m": int(s) % 3600 / 60})
 
 
-## The survivors who stand at the strongpoint; −1 = none is known there.
+## The survivors who stand at the strongpoint; far from it the number of the server; −1 = none is known there.
 func _guards(s: Sector) -> int:
 	var folk := _world.module(&"folk")
 	if folk == null:
@@ -327,7 +331,7 @@ func _guards(s: Sector) -> int:
 		if n.position.distance_to(s.sp) < GUARDS:
 			known += 1
 			stand += int(not n.state in ["down", "dead"])
-	return stand if known else -1
+	return stand if known else s.squad
 
 
 func stats() -> Dictionary:

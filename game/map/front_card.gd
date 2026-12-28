@@ -43,6 +43,8 @@ static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Arra
 		if s.st != "free":
 			out.append([I18n.text("war.attackers"), Glyphs.CREAM, ceilf(s.strength / 20.0) / STEPS, STEPS])
 		out.append(["%s %d" % [I18n.text("war.defence"), s.defence], Glyphs.CREAM, s.defence / 100.0, 1])
+	if s.ours() and s.squad >= 0:
+		out.append([I18n.text("squad.mapHurt" if s.hurt else "squad.map", {"n": s.squad, "w": s.hurt}), Glyphs.CREAM if s.squad > 1 else NOTE, -1.0, 0])
 	if s.st == "free" and left > 0.0:
 		out.append([I18n.text("war.calm", {"t": Sectors.minutes(left)}), Glyphs.CREAM, -1.0, 0])
 	if all.is_safe(s):
