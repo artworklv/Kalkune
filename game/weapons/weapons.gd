@@ -65,6 +65,12 @@ var page_open: bool:
 var aimed: float:
 	get:
 		return _eased
+var aim_held: bool:
+	get:
+		return _aim_held
+var since_shot: float:              ## s
+	get:
+		return _since
 
 var _pref := 1
 var _mode_at: Array[int] = []
@@ -80,7 +86,7 @@ var _eased := 0.0
 var _ads_gun := -1
 var _heat := 0.0
 var _debt := 0.0
-var _since := 1.0
+var _since := INF
 var _recover := RECOVER_DELAY
 var _still := 0.0
 var _legs_open := false
