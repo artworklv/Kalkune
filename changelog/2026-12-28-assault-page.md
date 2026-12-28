@@ -34,14 +34,14 @@ All texts are in English, Latvian and Russian.
 
 ## Checks
 
-- `tools/check.sh` passed: CHECKNUM checks of the game and 112 tests of the worker.
+- `tools/check.sh` passed: 11087 checks of the game and 112 tests of the worker.
 - We broke the new code in 11 places, one after the other. The tests found 10 of them. The last line had no effect, and we removed it.
 - `tools/burrows.mjs` opened all 608 spots of the 29 sectors. No spot is under a roof, in a house, in water, on a thing or on a slope above 20°. A control list with 4 bad spots (in house 16, on its attic floor, in the air, in the lake) gave 4 faults, and its good spot gave none.
 - Two pages at one assault, the second one 60 ms farther from the server in each direction. The start of 12 climbs differed by 3 ms in the median and by 26 ms at most. The limit is 100 ms.
 - One assault of the front on a private server: the warning, 3 waves with 69 zombies, "The sector holds". No fault in the console.
 - The player left an assault. After 30 s the page showed the numbers. He came back, and the fight went on.
 - The player did not fight. After his last life the page said that the squad has fallen, and no zombie or hole stayed.
-- One player freed the railway sidings (level 2) from the first hole to the reward on a private server (`m1` at e38abf3). A script pressed the real keys and the real mouse button. It took 337 s and 46 kills, without a death: 32 s to find a hole, 161 s for both holes by hand, 29 s for the flare, 114 s for the counter attack. The reward was 600 Ls. No fault in the console.
+- One player freed the railway sidings (level 2) from the first hole to the reward on a private server (`m1` at e38abf3). A script pressed the real keys and the real mouse button. It took 337 s and 46 kills, without a death. The stages took 32 s, 161 s, 29 s and 114 s. The reward was 600 Ls. No fault in the console.
 
 ## Frame time
 
