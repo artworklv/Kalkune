@@ -56,6 +56,16 @@ The option `routes` adds the supply routes of #157. All variants use the same se
 | `f_base` | Replaces `front.f.base`. A larger value gives more attacks in the evening. |
 | `send` | Replaces `front.send` and `front.gate_send_empty`: the part of its strength that a held place sends. |
 
+## The rounds of the squads (#131)
+
+The proposal also has the rule of the server for the rounds of a squad. `SQUAD` in the tool has its numbers.
+
+- A squad has 900 rounds and uses 20 for each zombie that it kills. The rounds of the turrets are separate.
+- Without rounds, its sector loses 1.5 times as much in each step of a fight.
+- A free sector gets 20 rounds back in each step without a fight.
+
+The old variants and the tables of #92 do not have this rule.
+
 ## State
 
 One step is 20 s. The class `War` has the full state. `save()` writes it as text and `restore()` reads it.

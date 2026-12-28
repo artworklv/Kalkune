@@ -36,7 +36,8 @@ VARIANTS = {
     "clock": {"clock": True},
     "both": {"levels": True, "clock": True},
 }
-PROPOSAL = {"proposal": True}      # the section "proposal" of data/war.json instead of levels and clock
+SQUAD = {"rounds": 900, "back": 20, "empty": 1.5}      # #131: full rounds, back in a quiet step, the loss of a squad without rounds
+PROPOSAL = {"proposal": True, "squad": SQUAD}      # the section "proposal" of data/war.json instead of levels and clock
 
 # The model of the players. No issue defines it. "mid" is fitted to the first table of #92, not measured in play.
 PLAYERS = {
@@ -74,7 +75,8 @@ ASSUMPTIONS = [
     "Held sectors start at their upper limit of strength.",
     "Each step of a fight: turrets, wear of the turrets, players, then A and D at the same time, with the values at half of the step (as the server).",
     "The loss of D goes to the wall down to 35 %, then to people, then to the rest of the wall (#131).",
-    "The rounds of the squad do not limit it. The numbers of #106 have no place for them.",
+    "The rounds of the squad do not limit it in the tables and the old variants.",
+    "Proposal (#131): a squad has 900 rounds and uses 20 for each zombie that it kills. Without rounds its sector loses 1.5 times as much. It gets 20 rounds back in each quiet step of 20 s.",
     "The 14 free sectors of #92 are the 14 with the shortest distance to Home. Then 7 front sectors are outside ring 1.",
     "Players at a fight take points from A and use the rule of #106 for the end. Lives are not in the model.",
     "One assault is live at one time. A second squad does not go to a second assault (#109).",
@@ -167,7 +169,7 @@ class Rng:
 
 class Row:
     __slots__ = ("st", "S", "people", "wall", "turrets", "calm", "level", "wins",
-                 "A", "source", "steps", "counts", "armed", "kept", "safe")
+                 "ammo", "A", "source", "steps", "counts", "armed", "kept", "safe")
 
     def __init__(self):
         self.st = "held"       # free, threatened, assault, held, contested
@@ -175,6 +177,7 @@ class Row:
         self.people = 0.0      # 15 points for each of 4 defenders
         self.wall = 0.0        # 0 to 40
         self.turrets = []      # [kind, rounds, spare boxes, health]
+        self.ammo = None       # rounds of the squad (#131), None = nobody counts them
         self.calm = 0
         self.level = 0         # 0 to 4 (#156)
         self.wins = 0
@@ -238,17 +241,21 @@ def turret_step(rules, row, a, used=None):
     return taken
 
 
-def fight_step(rules, row, help_points=0.0, used=None):
-    """One step of a fight. The result is None, "held" or "lost"."""
+def fight_step(rules, row, help_points=0.0, used=None, empty=1.0):
+    """One step of a fight. The result is None, "held" or "lost". empty = the loss of a squad without rounds (#131)."""
     if row.turrets:
         row.A = max(0.0, row.A - turret_step(rules, row, row.A, used))
-    a = max(0.0, row.A - help_points)
+    start = a = max(0.0, row.A - help_points)
     d = row.D
     # the values at half of the step: the result is within 1 point of the exact law of #106
     half = rules.law / 2
     a_mid, d_mid = max(0.0, a - half * math.sqrt(a) * d), max(0.0, d - half * math.sqrt(d) * a)
-    lose(rules, row, rules.law * math.sqrt(d_mid) * a_mid)
+    people = row.people > 0
+    lose(rules, row, rules.law * math.sqrt(d_mid) * a_mid * (empty if row.ammo == 0 and people else 1))
     row.A = a = max(0.0, a - rules.law * math.sqrt(a_mid) * d_mid)
+    if row.ammo and people:
+        live = rules.data["live"]
+        row.ammo -= min(row.ammo, math.floor((start - a) * live["zombies_per_point"] + 0.5) * live["rounds_per_zombie"])
     row.steps += 1
     if a <= rules.a_end:
         return "held"
@@ -265,6 +272,7 @@ class War:
     def __init__(self, rules, seed=0, variant=None, skill="mid", arm="last", answer=False):
         self.rules = rules
         self.variant = dict(variant or {})
+        self.squad = self.variant.get("squad")
         self.skill = skill
         self.arm = arm                 # "last": the players arm places in the last minutes, "no": they do not, "none": no turrets
         self.answer = answer           # True: a squad leaves an attempt to save a place. "never": nobody defends
@@ -332,6 +340,7 @@ class War:
         war = cls(rules)
         for k in cls._PLAIN:
             setattr(war, k, data[k])
+        war.squad = war.variant.get("squad")
         war.rng, war.luck = (Rng(s) for s in data["seed_state"])
         for s, row in zip(rules.sectors, war.rows):
             for k, v in data["rows"][s["id"]].items():
@@ -419,6 +428,8 @@ class War:
                 if row.S < cap:
                     row.S = min(cap, row.S + s_step)
             elif row.st == "free":
+                if self.squad and row.ammo != self.squad["rounds"]:
+                    row.ammo = self.squad["rounds"] if row.ammo is None else min(self.squad["rounds"], row.ammo + self.squad["back"])
                 if i in self.routes():
                     row.kept += STEP
                 if row.people + row.wall < d_max:
@@ -607,7 +618,7 @@ class War:
         r = self.rules
         help_points = table_at(PLAYERS["takes"], players) * SKILLS[self.skill]["takes"] if players else 0.0
         before = living(r, row.people)
-        end = fight_step(r, row, help_points, self.rounds)
+        end = fight_step(r, row, help_points, self.rounds, self.squad["empty"] if self.squad else 1.0)
         self.dead += before - living(r, row.people)
         if end is None:
             return
@@ -660,7 +671,7 @@ class War:
         row = self.rows[i]
         row.st, row.S, row.people, row.wall = "free", 0.0, people, wall
         row.calm = self.t + self.rules.data["front"]["calm_s"]
-        row.level, row.wins, row.kept = 1, 0, 0
+        row.level, row.wins, row.kept, row.ammo = 1, 0, 0, None
         self.changed()
         for other in self.rows:
             if other.st == "threatened" and other.source == i:
@@ -1262,6 +1273,8 @@ PARTS = {          # the proposal without one rule or one value, or with one rul
     "with the old evening": {"f_base": None},
     "with the slower clock": {"clock": True},
     "with the levels": {"levels": True},
+    "without the rounds of the squads": {"squad": None},
+    "with 1500 rounds for a squad": {"squad": SQUAD | {"rounds": 1500}},
 }
 
 

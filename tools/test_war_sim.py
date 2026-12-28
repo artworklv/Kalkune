@@ -88,6 +88,31 @@ class Fight(unittest.TestCase):
         self.assertAlmostEqual(row.people, 45)
 
 
+class Squads(unittest.TestCase):
+    def test_table_of_131(self):
+        """The rows of the server: people, walls, attackers, the defence without the rule, with 900 rounds (None = lost)."""
+        for people, wall, a, free, rounds in ((30, 30, 40, 37, 35), (30, 30, 50, 24, 20), (30, 30, 60, 20, None), (60, 40, 80, 44, 26), (60, 40, 100, 20, None)):
+            for ammo, want in ((None, free), (900, rounds)):
+                with self.subTest(people=people, a=a, ammo=ammo):
+                    w = war(PROPOSAL)
+                    row = w.rows[sid("strad")]
+                    row.st, row.A, row.people, row.wall, row.ammo = "assault", float(a), float(people), float(wall), ammo
+                    while row.st == "assault":
+                        w._fight(sid("strad"), row, 0)
+                    self.assertEqual(round(row.D) if row.st == "free" else None, want)
+
+    def test_only_a_quiet_step_brings_rounds(self):
+        w = war(PROPOSAL)
+        w.last, w.away = 0, False                            # nothing attacks
+        quiet, fight = w.rows[sid("strad")], w.rows[sid("sidings")]
+        quiet.ammo, fight.ammo, fight.st, fight.A = 100, 100, "threatened", 50.0
+        w.step()
+        self.assertEqual((quiet.ammo, fight.ammo), (120, 100))
+        quiet.ammo = 890
+        w.step()
+        self.assertEqual(quiet.ammo, 900)
+
+
 class Front(unittest.TestCase):
     def test_growth_without_players(self):
         w = war()
