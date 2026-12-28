@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- The dead live on all of the held land, and the attacks have twice as many zombies. [Details](changelog/2026-12-29-horde.md)
+
 ## 2026-12-28
 
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)

@@ -25,6 +25,7 @@ var since := 0.0                      ## … by the clock of the server
 var noticed := 0.0                    ## s that it sees the own player
 var unseen := 0.0                     ## s that it does not see its victim
 var sent_at := 0.0
+var food := -1                        ## the turn at the food that this page showed last
 var lift := 0.0                      ## m of the ground of this page over the height of `stroll`
 var how: int
 var burrow := 0                       ## the hole that it climbs out of, 0 = none

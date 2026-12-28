@@ -207,7 +207,7 @@ func stats() -> Dictionary:
 	var eye := _world.player.position
 	var near := all.values().filter(func(z: Zombie) -> bool: return z.draw.distance_to(eye) < 60.0)
 	near.sort_custom(func(a: Zombie, b: Zombie) -> bool: return a.draw.distance_squared_to(eye) < b.draw.distance_squared_to(eye))
-	return {"siege": state, "assaults": assaults, "burrows": burrows.stats(), "near": near.slice(0, 12).map(func(z: Zombie) -> Array: return [z.id, z.k, z.mode, ZombieBrain.rounded(z.draw), z.hp, z.lost, z.own]), "zombies": all.size(), "own": _own().size(), "corpses": horde.corpses.size(), "ragdolls": horde.falling().size(), "gibs": horde.gibs.size(), "acid": acid.drops.size() + acid.pools.size(),
+	return {"siege": state, "assaults": assaults, "burrows": burrows.stats(), "near": near.slice(0, 12).map(func(z: Zombie) -> Array: return [z.id, z.k, z.mode, ZombieBrain.rounded(z.draw), z.hp, z.lost, z.own, z.act]), "zombies": all.size(), "own": _own().size(), "corpses": horde.corpses.size(), "ragdolls": horde.falling().size(), "gibs": horde.gibs.size(), "acid": acid.drops.size() + acid.pools.size(),
 		"ready": horde.ready_to_draw, "ways": ways.places}
 
 
@@ -402,8 +402,8 @@ func _animate(z: Zombie, delta: float) -> void:
 			if z.stroll and speed > 0.05:
 				_go(z, z.walk, speed)
 				return _drawn(z, delta, speed)
-			if _feeds(z):
-				body.loop("Eat", 0.92 + (z.look % 16) / 100.0)
+			if z.act >= Act.WANDER:
+				body.loop(_rest(z), 0.92 + (z.look % 16) / 100.0)
 				return _drawn(z, delta, speed)
 			body.loop("Weep" if stands and z.k == ZombieKinds.SCREAMER and body.has("Weep") else "Hide" if not stands and body.has("Hide") else "Idle1")
 		Mode.DEAD:
@@ -960,15 +960,40 @@ func _wander(z: Zombie, delta: float, eye: Vector3) -> void:
 		return
 	z.look_in = 0.15 if near else randf_range(0.8, 1.2)
 	_stand(z)
+	if near and _feeds(z):
+		_lay_food(z)
 	if near and (z.act != Act.SLEEP or z.draw.distance_squared_to(brain.prey.feet) < 4.0):
 		brain.watch(z, 0.15)
 
 
+## The clip of a resident that stays at its place.
+func _rest(z: Zombie) -> String:
+	if z.crawls():
+		return "CrawlIdle"
+	if _at_food(z):
+		return "Eat" if _feeds(z) else "Hide"          # the other one squats and watches
+	return "Idle2" if z.act == Act.SLEEP else "Idle1" if z.look & 1 or z.act == Act.LISTEN else "Idle2"
+
+
+func _at_food(z: Zombie) -> bool:
+	return z.act == Act.FEED and z.draw.distance_squared_to(z.goal) < 1.5
+
+
 ## The two at the food feed in turns: the one and the other have numbers side by side.
 func _feeds(z: Zombie) -> bool:
-	if z.act != Act.FEED or z.draw.distance_squared_to(z.goal) > 1.5:
-		return false
-	return (floori(((_net.server_time() if _net else _clock) + z.goal.x) / 18.0) + z.id) % 2 == 0
+	return _at_food(z) and (floori(((_net.server_time() if _net else _clock) + z.goal.x) / 18.0) + z.id) % 2 == 0
+
+
+## What they feed on: blood on the ground, and with each turn a piece that lies there.
+func _lay_food(z: Zombie) -> void:
+	var turn := floori(((_net.server_time() if _net else _clock) + z.goal.x) / 18.0)
+	if z.food == turn or not horde.ready_to_draw:
+		return
+	var at := Vector3(z.goal.x, z.draw.y, z.goal.z)
+	if z.food < 0:
+		_effects.stain(at, ZombieEffects.Mark.BLOOD_A if z.id & 2 else ZombieEffects.Mark.BLOOD_B, 1.1)
+	z.food = turn
+	horde.throw(["gib_arm", "gib_rib", "gib_leg"][turn % 3], at + Vector3(0, 0.25, 0), Vector3(0, 0.3, 0))
 
 
 ## The server says what residents do.
