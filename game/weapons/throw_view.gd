@@ -25,6 +25,8 @@ const FINGERS: Array[String] = ["thumb_01", "thumb_02", "thumb_03", "index_01", 
 # (right), f = wrist → knuckles, p = out of the palm, e = the way of the elbow, g = the fingers: 0 as on the gun, 1 round
 # the thing, o = open. `gun`: the hand is on the gun. `ring`: at the ring, `pull` = so far from it.
 const HOLD := {"at": Vector3(-0.215, 0.015, -0.375), "f": Vector3(0.12, 0.86, -0.42), "p": Vector3(0.86, 0.02, 0.22), "e": Vector3(-0.7, -1, 0.15), "g": 1.0, "o": 0.0}
+## A burning flare stands upright in the fist, away from the face.
+const HOLD_FLARE := {"at": Vector3(-0.21, -0.1, -0.44), "f": Vector3(0.25, -0.1, -0.95), "p": Vector3(0.95, 0.0, 0.25), "e": Vector3(-0.5, -1, 0.1), "g": 1.0, "o": 0.0}
 const DRAW_L: Array[Array] = [
 	[0.0, {"gun": true}],
 	[0.13, {"at": Vector3(-0.27, -0.36, -0.28), "f": Vector3(0.25, -0.25, -0.95), "p": Vector3(0.95, 0.1, 0.2), "g": 0.7}],
@@ -150,7 +152,7 @@ func start(kind: int) -> bool:
 		for i in bones.get_bone_count():
 			_clean.append(bones.get_bone_pose(i))
 	_go("draw")
-	_keys_l = _ready_keys(DRAW_L, "l", _vec(_hold.p))
+	_keys_l = _ready_keys(DRAW_L if kind < 3 else DRAW_L.slice(0, -1) + ([[DRAW, HOLD_FLARE]] as Array[Array]), "l", _vec(_hold.p))
 	_keys_r = _ready_keys(DRAW_R, "r", _vec((_body().cap if _parts.has("cap") else _body().ring).p))
 	return true
 

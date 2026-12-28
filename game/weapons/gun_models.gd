@@ -357,7 +357,7 @@ func held(title: String, own := false) -> Node3D:
 	var node := model({"charge": "c4", "detonator": "detonator"}.get(title, HELD.get(title, title)), own)
 	if node and title == "flare":
 		var tube := Node3D.new()
-		node.scale = Vector3(0.72, 1.15, 0.72)
+		node.scale = Vector3(0.6, 1.1, 0.6)
 		tube.add_child(node)
 		for part: MeshInstance3D in tube.find_children("*", "MeshInstance3D", true, false):
 			for i in part.get_surface_override_material_count():

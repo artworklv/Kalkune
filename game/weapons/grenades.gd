@@ -262,6 +262,8 @@ func _burn(g: Grenade, dt: float) -> void:
 	var strength := minf(1.0, minf((g.end - g.t) / 5.0 + 0.15, 0.3 + 1.4 * (g.t - g.end + FLARE_S)))
 	var way := (tube.global_basis * g.tip).normalized() if tube else Vector3.UP
 	var at := tube.global_transform * g.tip if tube else g.p + Vector3(0, 0.1, 0)
+	if g.rest:                 # the flame rises
+		way = (way + Vector3.UP * 0.7).normalized()
 	var near := g.own and g.held
 	if g.lamp:
 		# over the ground, so that a flare that lies there lights it
@@ -276,7 +278,7 @@ func _burn(g: Grenade, dt: float) -> void:
 	g.puff += dt * PUFFS * (1.0 if far < 40.0 else 0.6 if far < 120.0 else 0.3)
 	if g.puff >= 1.0:
 		g.puff = fmod(g.puff, 1.0)
-		combat.fx_call(&"flare_smoke", [at, way, (0.3 if near else 0.6) * strength])
+		combat.fx_call(&"flare_smoke", [at, way, (0.34 if near else 0.45) * strength])
 	if far < 60.0 and randf() < dt * 14.0 * strength:
 		combat.fx_call(&"flare_sparks", [at, way, randi_range(1, 3)])
 
