@@ -19,6 +19,7 @@ const SKY := Vector3.UP
 
 var world: World
 var marks: FxMarks
+var flashes: MuzzleFlash
 var soot: FxSoot
 var rubble: FxRubble
 var _mix: FxParticles
@@ -44,7 +45,8 @@ func setup(game: World) -> void:
 	marks = FxMarks.new(world, images["decals.png"], images["decals_n.png"], images["pits.webp"], images["pits_n.webp"])
 	soot = FxSoot.new(world, marks.flat_material(), Rect2(Mark.SCORCH % 4 * 0.25, Mark.SCORCH / 4 * 0.25, 0.25, 0.25))
 	rubble = FxRubble.new(world)
-	for node: Node in [marks, soot, rubble, _smoke, _mix, _add, _fire]:
+	flashes = MuzzleFlash.new(false, 16)
+	for node: Node in [marks, soot, rubble, flashes, _smoke, _mix, _add, _fire]:
 		add_child(node)
 	# `destruction` starts after this module
 	_listen.call_deferred()
@@ -92,7 +94,7 @@ func _process(delta: float) -> void:
 	if marks == null:
 		return
 	_clock += delta
-	var light := _ambient()
+	var light := ambient()
 	for set_: FxParticles in [_mix, _add, _fire, _smoke]:
 		set_.step(delta, light)
 	marks.step()
@@ -106,7 +108,7 @@ func _process(delta: float) -> void:
 
 
 ## The light on smoke, dust and chips.
-func _ambient() -> Color:
+func ambient() -> Color:
 	var environment := world.module(&"environment")
 	if environment == null:
 		return Color(0.95, 0.95, 0.95)
@@ -333,23 +335,40 @@ func armor_hit(at: Vector3, normal: Vector3, way: Vector3) -> void:
 	sparks(at, way.bounce(normal).normalized(), 3, [3.0, 5.0], 0.015)
 
 
-## The flash of gun `w` at `at`. `own`: the own hands show their flame themselves; here only the smoke of the RPG-7.
-func muzzle(at: Vector3, way: Vector3, w := 1, own := false) -> void:
-	var l: float = Arsenal.guns[w].get("flashSize", 0.25)
+## Gun `w` with the modules `mods` fires at `at`. `own`: the own hands show the flash, and here is only the smoke of the RPG-7.
+func muzzle(at: Vector3, way: Vector3, w := 1, own := false, mods: Array = []) -> void:
+	if marks == null:
+		return
 	if not own:
-		_flame(at, way, l, FLASH_SIDE + randi() % 4)
+		var look := MuzzleFlash.shot(w, mods, ambient().r)
+		flash_at(at, way, look)
+		if w == Arsenal.RPG:
+			flash_at(at, -way, MuzzleFlash.Shot.new(MuzzleFlash.Form.CONE, 1.5, ambient().r))
+		else:
+			gas(at, way, look)
 	if w == Arsenal.RPG:
-		if not own:
-			_flame(at, -way, 1.5, JET_TILE)
 		# the blast behind the tube: grey smoke in a cone, a puff before it
 		particles({"n": 8, "p": at - way * 0.9, "dir": -way, "cone": 0.3, "speed": [5.0, 16.0], "tile": SMOKE_BOOK, "color": 0xb8b4ac, "alpha": 0.6, "size": [0.35, 1.9], "life": [0.9, 1.8], "drag": 3.0, "spin": 0.8})
 		particles({"n": 3, "p": at + way * 1.3, "dir": way, "cone": 0.4, "speed": [2.0, 5.0], "tile": SMOKE_BOOK, "color": 0x9a968e, "alpha": 0.45, "size": [0.25, 1.0], "life": [0.6, 1.1], "drag": 3.0, "spin": 0.8})
-	if not own:
-		particles({"p": at + way * 0.02, "tile": FLASH_FRONT + randi() % 4, "color": 0xffe0a0, "size": 0.15, "life": 0.05, "additive": true})
 
 
-func _flame(at: Vector3, way: Vector3, l: float, tile: int) -> void:
-	particles({"p": at + way * l / 2.0, "tile": tile, "color": 0xffe0a0, "size": l * 0.5, "axis": way, "axis_len": 2.0, "life": 0.05, "additive": true, "size_jitter": 0.1})
+## The flash of a gun that is not in the own hands.
+func flash_at(at: Vector3, way: Vector3, look: MuzzleFlash.Shot) -> void:
+	if flashes:
+		flashes.add(Transform3D(Basis.looking_at(way, Vector3.RIGHT if absf(way.y) > 0.99 else SKY), at), look)
+
+
+## What a shot blows out beside its flash: thin gas that stays in the air, and in some shots grains of powder that still burn.
+func gas(at: Vector3, way: Vector3, look: MuzzleFlash.Shot) -> void:
+	particles({"p": at + way * 0.05, "dir": way, "cone": 0.35, "speed": [1.5, 4.5], "tile": SMOKE_BOOK, "color": 0xc4c4c2, "alpha": randf_range(0.08, 0.2), "size": [0.05, randf_range(0.3, 0.55)], "life": [0.6, 1.3], "drag": 4.0, "gravity": -0.02, "spin": 0.8})
+	var grains := randi_range(0, 3) + (randi_range(3, 9) if look.second > 0.0 else 0) + (4 if look.form == MuzzleFlash.Form.CONE else 0)
+	if look.length > 0.0 and grains:
+		particles({"n": grains, "p": at + way * 0.04, "dir": way, "cone": 0.42, "speed": [9.0, 38.0], "tile": SPARK, "color": 0xff9a30, "alpha": 1.6, "size": 0.008, "size_jitter": 0.5, "life": [0.03, 0.11], "gravity": 1.0, "drag": 9.0, "stretch": 0.5, "additive": true})
+
+
+## Smoke out of a hot barrel; `heat` 0..1.
+func wisp(at: Vector3, heat: float) -> void:
+	particles({"p": at, "v": Vector3(0, 0.25, 0), "spread": 0.06, "tile": SMOKE_BOOK, "color": 0xc8c8c6, "alpha": 0.14 + 0.2 * heat, "size": [0.03, 0.26], "life": [0.9, 1.5], "drag": 0.8, "gravity": -0.02, "spin": 0.8})
 
 
 ## The way of a rocket in one frame. `stage` 0: no flame, no smoke; 1: the motor burns; 2: only the tracer glows. At 294 m/s

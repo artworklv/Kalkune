@@ -248,6 +248,7 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	var fx := _world.module(&"fx")
 	if n.actor and fx:
 		fx.flash(from + way * 0.25, Guns.id(n.weapon), 1.0, [from])
+		fx.muzzle(from, way, n.weapon)
 	_tracers.append([from, to, TRACER])
 	if hit:
 		_effects.blood(to, way)
