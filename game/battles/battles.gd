@@ -19,7 +19,7 @@ const FALL := 0.7
 const LIES := 6.0
 const COLUMN := 60.0               ## s of fight before the smoke stands
 const COLUMN_HIGH := 50.0          ## m
-const PUFF := 0.8                  ## s
+const PUFF := 0.4                  ## s
 const LOOK := 1.0                  ## s between two looks at what hides a battle
 const DAY := 0.35                  ## the part of the light by day
 ## sound: from, to (m), its volume at the ears at 250 m
@@ -104,6 +104,7 @@ var _night := 0.0
 var _cover := 0.0
 var _sight := FAR                    ## m: how far tracers and flashes are seen in this weather
 var _glow_sight := FAR
+var _haze := 1.0                     ## the glow in thick fog is weak
 var _shots := 0
 
 
@@ -440,6 +441,7 @@ func _weather() -> void:
 	var fog := maxf(environment.fog, 1e-4)
 	_sight = minf(FAR, 6.0 / fog)
 	_glow_sight = clampf(9.0 / fog, 400.0, FAR)
+	_haze = clampf(0.02 / fog, 0.4, 1.0)
 	for w: Dictionary in environment.WEATHERS:
 		if w.id == environment.weather:
 			_cover = w.cover
@@ -466,7 +468,7 @@ func _shine(s: Spot, delta: float) -> void:
 	if k > 0.01 and d >= LIVE:
 		# over the roofs and the hills that hide the place
 		var at := Vector3(s.at.x, maxf(s.at.y + 30.0 + 20.0 * _cover, minf(s.horizon, _eye.y + 0.6 * d)), s.at.z)
-		sparks.draw(at, at, BattleSparks.GLOW, lerpf(160.0, 300.0, minf(1.0, s.power)), 0.0, BattleSparks.ORANGE * (0.5 * k))
+		sparks.draw(at, at, BattleSparks.GLOW, lerpf(160.0, 300.0, minf(1.0, s.power)), 0.0, BattleSparks.EMBER * (0.25 * k * _haze))
 
 
 func _turn(f: Fight) -> void:
@@ -626,7 +628,7 @@ func _smoke(f: Fight, age: float, delta: float) -> void:
 	if age < COLUMN or f.puff_in > 0.0 or fx == null:
 		return
 	# who comes later finds the column there
-	var some := 1 if f.column or age < COLUMN + 2.0 else 12
+	var some := 1 if f.column or age < COLUMN + 2.0 else 30
 	f.column = true
 	f.puff_in = PUFF
 	var environment := _world.module(&"environment")
@@ -642,7 +644,7 @@ func _smoke(f: Fight, age: float, delta: float) -> void:
 		var gone := lerpf(low, 1.0, float(i) / some)
 		var at := foot + v * life * gone
 		at += Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
-		fx.smoke(_eye + (at - _eye) * k, v * k, life * (1.0 - gone) + 1.0, (4.0 + 12.0 * gone) * k, 18.0 * k, Color(0.035, 0.033, 0.031), 0.6 * (1.0 - smoothstep(0.4 * _glow_sight, 1.1 * _glow_sight, foot.distance_to(_eye))))
+		fx.smoke(_eye + (at - _eye) * k, v * k, life * (1.0 - gone) + 1.0, (4.0 + 12.0 * gone) * k, 18.0 * k, Color(0.09, 0.086, 0.08), 0.32 * (1.0 - smoothstep(0.4 * _sight, 1.1 * _sight, foot.distance_to(_eye))))
 
 
 # ---------------------------------------------------------------- for the tests

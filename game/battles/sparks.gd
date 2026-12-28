@@ -15,6 +15,7 @@ const BLAST := 0.25
 const RED := Color(1.0, 0.25, 0.07)
 const YELLOW := Color(1.0, 0.72, 0.38)
 const ORANGE := Color(1.0, 0.55, 0.24)
+const EMBER := Color(1.0, 0.42, 0.14)
 
 class Spark:
 	extends RefCounted

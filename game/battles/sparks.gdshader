@@ -42,7 +42,7 @@ void fragment() {
 	float r = length(at), k;
 	if (kind == 0.0) k = 1.0 - smoothstep(0.35, 1.0, abs(at.x));
 	else if (kind == 1.0) k = exp(-3.5 * r * r) * (1.0 - smoothstep(0.7, 1.0, r));
-	else k = exp(-6.0 * r * r) * (1.0 - smoothstep(0.5, 1.0, r));
+	else k = exp(-8.0 * r * r) * (1.0 - smoothstep(0.4, 1.0, r));
 	ALBEDO = to_srgb_step(light * k);
 	ALPHA = 1.0;
 }
