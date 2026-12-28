@@ -211,6 +211,7 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
   smaller. `BattleRelief` knows what hides a place that is farther than that.
 - The row of a sector has its new state at the start of the last step. `BattleNews` (in `Sectors.fights`) keeps the row until that step is over.
 - `audio.far(title, at, heard, hidden)` plays a sound of a battle with a given volume at the ears. The page plays at most 8 of them at one time, the loudest.
+- The survivors of a call for help fire by `clock()` while its step is `reach`: the server lets them fight only from 110 m on.
 - `tools/figures.mjs` draws `figures.webp` from the rigs of the zombies.
 
 ## Holes, craters, glass

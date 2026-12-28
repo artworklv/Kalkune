@@ -45,8 +45,8 @@ void fragment() {
 	else if (kind == 1.0) k = exp(-3.5 * r * r) * (1.0 - smoothstep(0.7, 1.0, r));
 	else {
 		// soft in the numbers of the picture and not in the light: else the root of the sRGB code gives it an edge; the noise hides the steps of 8 bits
-		float soft = max(0.0, 1.0 - r * r), noise = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-		ALBEDO = max(vec3(0.0), to_srgb_step(light) * soft * soft * soft * soft + (noise - 0.5) / 255.0 * step(0.001, soft));
+		float soft = max(0.0, 1.0 - r * r) * exp(-3.4 * r), noise = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		ALBEDO = max(vec3(0.0), to_srgb_step(light) * soft + (noise - 0.5) / 255.0 * step(0.001, soft));
 		k = -1.0;
 	}
 	if (k >= 0.0) ALBEDO = to_srgb_step(light * k);

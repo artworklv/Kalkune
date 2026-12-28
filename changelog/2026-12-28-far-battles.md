@@ -12,7 +12,8 @@ You see and hear a fight for a sector from up to 2 km away. All of it comes from
 - **From 600 m:** small dark figures. When you come within 250 m, the zombies of the real fight stand where the figures stood.
 - **Rain and fog:** the light does not come so far. In fog only a weak glow stays at 300 m.
 - **The map** shows the result of a fight only when its last step is over. Before, it knew it up to 20 s too early.
-- Shots and blasts of other players and of people who call for help have the same light from far away.
+- Shots and blasts of other players and of people who call for help have the same light from far away. From 250 m on their shots are louder than before.
+- People who call for help shoot until somebody comes. You hear them from 110 to 1300 m. Each one fires 3 rounds in 8 s.
 
 Nothing of this shows until the server sends the war for the sectors.
 
@@ -22,9 +23,10 @@ Nothing of this shows until the server sends the war for the sectors.
 - A late page starts in the middle of the step. A hidden tab makes no events and goes on with the present. After a lost link the last step plays to its end.
 - `sparks.gd` draws all light in one call, `figures.gd` all figures in one call. The smoke uses the particles that the game has.
 - The camera sees 1200 m. Light from farther is drawn at 1100 m, smaller, in the same direction. `relief.gd` knows which hill or house hides it.
+- The feet of a figure stand where the server has them. The page gives each one its own height, step, lean and tone.
 - `battle_news.gd` keeps the row of a sector until its fight is over.
 - `tools/figures.mjs` draws the picture of the figures (32 kB) from the models of the zombies.
-- In `game/folk/folk.gd` the random far fight of a survivor is gone. His real shots make the light and the sound now.
+- In `game/folk/folk.gd` the random far fight of a survivor is gone. Before the fight the clock of the server drives his shots, so all pages hear the same. The server does not know of these shots.
 
 ## Checks
 
@@ -105,6 +107,6 @@ The houses hide this fight at house 16, 900 m away: the glow shows, the flashes 
 
 ![Behind houses](img/2026-12-28-far-battles/night-900h.webp)
 
-The cards of the figures, put 25 m before the eye for this picture:
+The figures of a real fight, held still, with the eye 45 m away for this picture:
 
-![The cards](img/2026-12-28-far-battles/near-day.webp)
+![The crowd](img/2026-12-28-far-battles/crowd.webp)
