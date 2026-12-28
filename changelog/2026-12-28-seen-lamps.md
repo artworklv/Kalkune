@@ -4,7 +4,7 @@ Date: 2026-12-28. Pull request: [82](https://github.com/edgarMeinart/Kalkune/pul
 
 ## What changes
 
-- A frame in a flat, on the stairs and in the yard at night takes less time.
+- A frame in a flat at night takes less time.
 - The window of the stairs mirrors the lamp of the stairs again, as in the old game.
 
 ## Cause
@@ -21,13 +21,15 @@ A lamp of the room of the player always counts. A lamp without a shadow shines i
 
 ## Measurement
 
-Mac with an M1 Pro, Chrome with Metal, window 1728 x 1000 at pixel ratio 2, no other browser on the computer. Median time between two frames in ms, 2 rounds in turn. The old game ran without its dynamic resolution, with the same number of pixels.
+Mac with an M1 Pro, Chrome with Metal, window 1728 x 1000 at pixel ratio 2, no other browser on the computer. The first page of the browser does not count. The builds ran in a mixed order, and each page was at each place 2 times. Each value is the median of the 4 medians of 100 frames, in ms, with the range. The old game ran without its dynamic resolution, with the same number of pixels.
 
 | Place | Before | After | Old game |
 | --- | --- | --- | --- |
-| Flat at night | 32, 36 | 23, 25 | 17, 17 |
-| Stairs at night | 46, 42 | 35, 38 | 27, 27 |
-| Yard at night | 47, 48 | 42, 42 | 38, 38 |
+| Flat at night | 29.7 (29.7 to 29.7) | 22.8 (22.6 to 23.2) | 17.0 (16.8 to 17.6) |
+| Stairs at night | 37.7 (37.0 to 38.5) | 37.5 (36.9 to 38.0) | 27.5 (26.8 to 27.6) |
+| Yard at night | 42.8 (42.7 to 42.9) | 42.4 (42.4 to 43.1) | 38.1 (37.5 to 38.6) |
+
+On the stairs and in the yard the time is the same.
 
 ## Pictures
 
