@@ -474,7 +474,7 @@ func _shine(s: Spot, delta: float) -> void:
 	s.carpet_in -= delta
 	s.look_in -= delta
 	if s.look_in <= 0.0:
-		s.look_in = LOOK
+		s.look_in = LOOK * randf_range(0.8, 1.2)      # not all battles in one frame
 		s.horizon = relief.hidden_below(_eye, s.at) if relief else -INF
 		s.hidden = s.horizon > s.at.y + 1.0
 	s.power = minf(3.0, s.power * exp(-delta / 0.3))
@@ -539,7 +539,7 @@ func _range(at: Vector3) -> float:
 	return 1.0 - smoothstep(CARDS.x, CARDS.y, at.distance_to(_eye))
 
 
-func _draw_figure(f: Fight, k: int, time: float, alpha: float, right: bool) -> Vector3:
+func _draw_figure(f: Fight, k: int, time: float, alpha: float, right: bool) -> void:
 	var walk := f.walk(k)
 	var p := walk.at(time)
 	if time > walk.looked + 0.25 or p.z < 0.5:      # the ground under who walks changes slowly
@@ -548,7 +548,6 @@ func _draw_figure(f: Fight, k: int, time: float, alpha: float, right: bool) -> V
 	var at := Vector3(p.x, walk.ground, p.y)
 	# it goes away at the wall and comes again at the breach place
 	figures.draw(at, k, time, alpha * _range(at) * clampf(minf(p.z, p.w) / FADE, 0.0, 1.0), right)
-	return at
 
 
 func _draw_fallen(time: float) -> void:
@@ -570,15 +569,13 @@ func _draw_leavers(time: float, delta: float, zombies: Node) -> void:
 		if one.age > LEAVES:
 			one.alpha -= delta / FADE
 		var right := (one.fight.sp - one.fight.from).dot(_right) >= 0.0
-		var at := _draw_figure(one.fight, one.k, time, one.alpha, right)
 		if one.alpha <= 0.0:
 			_leavers.remove_at(i)
 			continue
-		if zombies == null:
-			continue
+		var at := _foot(one.fight, one.k, time)
 		var best := 0
 		var least := SAME * SAME
-		for id: int in zombies.all:
+		for id: int in zombies.all if zombies else {}:
 			var z: Zombie = zombies.all[id]
 			var d := Vector2(z.draw.x - at.x, z.draw.z - at.z).length_squared()
 			if d >= least or z.body == null and z.draw.distance_to(_eye) <= BODY * _zoom:
@@ -597,6 +594,8 @@ func _draw_leavers(time: float, delta: float, zombies: Node) -> void:
 			card.figure = true
 			_cards[best] = card
 			_leavers.remove_at(i)
+		else:
+			_draw_figure(one.fight, one.k, time, one.alpha, right)
 
 
 ## A zombie that is too far for its body is a card.

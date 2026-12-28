@@ -36,17 +36,18 @@ The page ran with `feat/assault-page` (protocol 18) and the server `m1` at dcaf0
 | 1000 random steps | the rounds, the falls and the grenades are those of the step |
 | Two pages, one with a link of 121 ms | the same list in 204 of 204 looks. The clocks differ by 5.5 ms (median) and 16 ms (95 %) |
 | A page that joins 2.5 s after the start of a step | it starts at event 40 of the step |
-| A walk to a fight, the change at 247 m | 20 figures become 20 zombies. The longest way of a figure between two looks is 0.72 m in 144 ms |
+| A walk to a fight, the change at 247 m | 20 figures become 20 zombies. The longest way of a figure between two looks is 0.72 m in 144 ms, and 0.46 m in 76 ms in a later walk |
 | The first sound of a shot at 1029 m | 3.0 s after its light (test of `audio.js`) |
 
-Frame time with three battles against none, by turns on one page, Linux computer, 1920 × 1080:
+Frame time with three battles against none, by turns on one page, 300 m from the nearest battle. Linux computer, 1920 × 1080, 30 turns in each run. Other programs ran at the same time.
 
-| Place | None | Three battles | Difference in a pair |
-| --- | --- | --- | --- |
-| 300 m from a battle, night | 15.1 ms | 14.7 ms | 0.1 ms |
-| The same, day | 9.9 ms | 10.3 ms | 0.5 ms |
+| Run | Night: none, three battles | Difference in a pair | Day: none, three battles | Difference in a pair |
+| --- | --- | --- | --- | --- |
+| 1 | 14.1 ms, 14.2 ms | 0.1 ms | 15.8 ms, 16.3 ms | 0.2 ms |
+| 2 | 15.1 ms, 14.7 ms | 0.1 ms | 9.9 ms, 10.3 ms | 0.5 ms |
+| 3 | 10.6 ms, 11.0 ms | 0.5 ms | 19.5 ms, 20.5 ms | 0.5 ms |
 
-Light and figures are 2 draw calls and at most 640 triangles. The script needs 0.05 ms for a frame without a browser. An earlier run on a busier computer gave differences of 0.1 and 0.2 ms. The limit of the issue is 0.35 ms on a Mac.
+The script of the module needs 0.15 to 0.17 ms for a frame in the browser. The limit of the issue is 0.35 ms on a Mac, and nobody measured it there. Light and figures are 2 draw calls and at most 640 triangles.
 
 The level at the ears, 1000 m away, by day: −33.6 dB on the side of the battle, and −39.0 dB without it.
 
