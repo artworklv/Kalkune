@@ -182,6 +182,7 @@ func _make() -> void:
 	hot = null
 	_news = true
 	_names.clear()
+	_shown = _shown and not _sectors.rows.is_empty()      # the areas are gone now, `visible` follows in the next frame
 	for id in _sectors.rows:
 		var s := _sectors.rows[id]
 		_names[s.name] = true

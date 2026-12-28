@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- Milestone 1, the war for Kalkūni: the map shows the front, and the dead attack the free sectors in waves out of holes in the ground. You hold a sector, or you take one back from them. You see and hear a fight from up to 2 km away. The page needs a server with protocol 18. [Details](changelog/2026-12-28-milestone-1.md)
 - The world is not drawn under the open world map any more: a frame needs 3.8 ms on our Linux computer, before 5.8 ms, and 4.6 ms in a large window, before 8.6 ms. A pause over the map does not flicker. [Details](changelog/2026-12-28-map-rests.md)
 - The page can show the war for the sectors on both maps and in the HUD: the front line, attacks, warnings and safe land. Each sector has a card, and you can choose the colours. Nothing shows until the server sends the war. [Details](changelog/2026-12-28-front-map.md)
 - A new player learns the goal in a real fight: the title "Hold Kalkūni" and six short lines that help only who needs them. The war report replaces the newspaper, and its 12 s wait for a hidden tab. The first call for help always has a card. The option "Hints" switches the lines off. [Details](changelog/2026-12-28-first-steps.md)

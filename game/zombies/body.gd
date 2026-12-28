@@ -125,6 +125,12 @@ func play(clip: String, rate := 1.0, fade := 0.12, hold := false) -> float:
 	return shot.length / rate
 
 
+## The clip of `play` is at its second `t` in this frame, also when this body rested for some frames.
+func seek(t: float) -> void:
+	if shot:
+		shot.time = clampf(t - skip, 0.0, shot.length)
+
+
 func stop(fade := 0.18) -> void:
 	if shot == null:
 		return

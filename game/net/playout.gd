@@ -26,6 +26,11 @@ func time(now: float, delta: float) -> float:
 	return now + _offset - BUFFER
 
 
+## The time of the server at `now` without the way of the snapshot; INF = no snapshot yet.
+func server(now: float) -> float:
+	return INF if is_nan(_offset) else now + _offset
+
+
 func reset() -> void:
 	_best = NAN
 	_offset = NAN

@@ -93,8 +93,10 @@ func _door_between(a: Vector3, b: Vector3) -> bool:
 	if hit.collider.has_meta("door"):
 		var door := _world.site.doors[hit.collider.get_meta("door")]
 		return not door.gone and not door.hatch and door.target == 0.0 and absf(door.angle) < 0.5
-	var town: Object = hit.collider.get_meta("town_door", null)
-	return town != null and town.target == 0.0 and absf(town.angle) < 0.5
+	if not hit.collider.has_meta("town_door"):
+		return false
+	var town: Object = hit.collider.get_meta("town_door")
+	return town.target == 0.0 and absf(town.angle) < 0.5
 
 
 func sight(z: Zombie, at: Vector3) -> bool:

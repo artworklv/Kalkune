@@ -230,7 +230,7 @@ func _far() -> float:
 ## A zombie is near, or a siege or a raid has the title and the countdown of the screen.
 func _fights() -> bool:
 	var zombies := _world.module(&"zombies")
-	return _far() < NEAR or not _raids.is_empty() or zombies != null and zombies.state.st in ["prep", "wave", "rest"] and zombies.here()
+	return _far() < NEAR or not _raids.is_empty() or zombies != null and zombies.fight().st in ["prep", "wave", "rest"]
 
 
 ## What he does, and what he does not do.

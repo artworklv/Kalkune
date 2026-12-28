@@ -17,7 +17,7 @@ const OWN_NAMES: Dictionary[int, String] = {10: "menu.look10", 12: "menu.look12"
 const NAME_X := 60.0
 const NIGHT := Color("0b1210")
 const REFUSED := 0.4              ## s
-const STATS: Array[String] = ["kills", "heads", "deaths", "waves", "sieges", "quests", "best"]
+const STATS: Array[String] = ["kills", "heads", "deaths", "waves", "sieges", "freed", "quests", "best"]
 
 var name_input: LineEdit
 var code_input: LineEdit

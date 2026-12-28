@@ -28,6 +28,7 @@ const RAIN_INDOORS = [0.3, 700];      // the rain in a house: volume, cut-off
 const OUT_INDOORS = [0.3, 650, 0.15];      // the open air in a house: volume, cut-off, part of its reverb
 const MASTER = 0.8;
 const CLEAR = new Set(['bubbles', 'choke']);      // the own sounds that the water does not dull
+const FAR_VOICES = 8;       // sounds of far battles at one time
 const DECODERS = 6;         // titles that are read at one time
 
 const airCut = (d) => Math.max(AIR_MIN, OPEN * Math.exp(-d / AIR));
@@ -65,7 +66,7 @@ export function impulse(ctx, seconds, rt60, early, tail, damp) {
 /** `read(file)` gives the bytes of a sound file. */
 export function createAudio({ read, Context = globalThis.AudioContext }) {
   const buffers = new Map();      // title -> AudioBuffer of each take
-  const lastTake = new Map(), loops = new Map(), queue = [];
+  const lastTake = new Map(), loops = new Map(), queue = [], distant = [];
   const at = { x: 0, y: 0, z: 0 };      // the ears
   let ctx = null, mix = {}, last = 0, reading = 0, place = 'yard', inside = false, volume = 1;
   let master, hearCut, hearGain, outVolume, ringBus, wetIn, places, outCut, outGain, outWet, rainGain, rainCut, humGain;
@@ -140,19 +141,26 @@ export function createAudio({ read, Context = globalThis.AudioContext }) {
     });
   }
 
-  /** The way from a place to the ears for the node `out`. `keep` = the wall can come and go (a loop). */
+  /** The way from a place to the ears for the node `out`. `wall` = true, or the volume behind it. `keep` = the wall can come and go (a loop). */
   function route(out, x, y, z, ref, far, wall, keep) {
     const d = away(x, y, z), air = lowpass(airCut(d));
     let node = out.connect(air), wallCut = null, wallGain = null;
     if (wall || keep) {
       wallCut = lowpass(wall ? OCC_CUT : OPEN);
-      wallGain = gain(wall ? OCC_GAIN : 1);
+      wallGain = gain(wall === true ? OCC_GAIN : wall || 1);
       node = node.connect(wallCut).connect(wallGain);
     }
     const pan = panner(x, y, z, ref, far), send = gain(wetOf(ref, d));
     node.connect(pan).connect(master);
     node.connect(send).connect(wetIn);
     return { d, pan, air, send, wallCut, wallGain };
+  }
+
+  function next(title, takes) {
+    let i = Math.floor(Math.random() * takes.length);
+    if (i === lastTake.get(title)) i = (i + 1) % takes.length;      // not the same take two times in sequence
+    lastTake.set(title, i);
+    return takes[i];
   }
 
   /**
@@ -163,21 +171,41 @@ export function createAudio({ read, Context = globalThis.AudioContext }) {
     const takes = buffers.get(title);
     if (!takes || ctx.state !== 'running') return;
     const [loud, ref, far] = mix[title];
-    let i = Math.floor(Math.random() * takes.length);
-    if (i === lastTake.get(title)) i = (i + 1) % takes.length;      // not the same take two times in sequence
-    lastTake.set(title, i);
-    const source = new AudioBufferSourceNode(ctx, { buffer: takes[i], playbackRate: rate * (0.95 + Math.random() * 0.1) }), out = source.connect(gain(loud * level));
+    const buffer = next(title, takes);
+    const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: rate * (0.95 + Math.random() * 0.1) }), out = source.connect(gain(loud * level));
     let start = ctx.currentTime + delay;
     if (placed) {
       const way = route(out, x, y, z, ref, far, wall, false);
       start += way.d / SOUND_SPEED;
-      if (moves) sweep(way.pan, [x, y, z], [tx, ty, tz], start, start + takes[i].duration / source.playbackRate.value);
+      if (moves) sweep(way.pan, [x, y, z], [tx, ty, tz], start, start + buffer.duration / source.playbackRate.value);
     } else {
       const clear = CLEAR.has(title);
       out.connect(clear ? ringBus : master);
       if (ref > 0 && !clear) out.connect(gain(REVERB[place].own)).connect(wetIn);      // not the sounds of the HUD
     }
     source.start(start);
+  }
+
+  /** One take of a battle far away. `heard` = its volume at the ears, `open` = 1, or the part that comes round a hill or a wall. The loudest FAR_VOICES stay. */
+  function far(title, x, y, z, heard, rate, open) {
+    const takes = buffers.get(title);
+    if (!takes || ctx.state !== 'running') return false;
+    const [, ref, most] = mix[title], buffer = next(title, takes), now = ctx.currentTime, d = away(x, y, z), start = now + d / SOUND_SPEED, end = start + buffer.duration / rate;
+    heard *= open;
+    for (let i = distant.length - 1; i >= 0; i--) if (distant[i].end < now) distant.splice(i, 1);
+    const beside = distant.filter((o) => o.end > start && o.start < end);
+    if (beside.length >= FAR_VOICES) {
+      const weak = beside.reduce((a, b) => (b.heard < a.heard ? b : a));
+      if (weak.heard >= heard) return false;
+      glide(weak.level.gain, 0, 0.03, Math.max(now, start - 0.1));
+      weak.source.stop(Math.max(now, start) + 0.1);
+      distant.splice(distant.indexOf(weak), 1);
+    }
+    const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: rate }), level = gain(heard / open * Math.max(d, ref) / ref);
+    route(source.connect(level), x, y, z, ref, most, open < 1 && open, false);
+    source.start(start);
+    distant.push({ start, end, heard, level, source });
+    return true;
   }
 
   function keep(one, source) {
@@ -263,7 +291,7 @@ export function createAudio({ read, Context = globalThis.AudioContext }) {
   }
 
   return {
-    open, load, play, voice, loop,
+    open, load, play, far, voice, loop,
     /** A new volume (a part of that of the table) and cut-off (0 = as it is) of a voice or a loop, reached in about `s` s. */
     mix(id, v, c, s) { loops.get(id)?.mix(v, c, s); },
     move(id, x, y, z, s) { loops.get(id)?.move(x, y, z, s); },
