@@ -13,6 +13,9 @@ class Paper:
 	func _process(delta: float) -> void:
 		texts.clear()
 		super(delta)
+		front._signs_seen.clear()      # all texts again: these two draw only what changed
+		front._titles_seen.clear()
+		front.signs.queue_redraw()
 
 	func text(on: CanvasItem, s: String, at: Vector2, px: float, color := Glyphs.CREAM, bold := false, space := 0.0, angle := 0.0, halo := 3.0, edge := Color.BLACK) -> void:
 		var w := WorldMap._width(s, px, bold, space)
@@ -78,17 +81,19 @@ func test_no_text_lies_over_another() -> bool:
 		for area: Vector2 in [Vector2(1280, 720), Vector2(1920, 1080), Vector2(2560, 1440)]:
 			var map := _open(area, s)
 			for scale: float in [map._least(), 0.31, 0.7, 1.15, 3.0]:
-				await _look(map, scale, Vector2(-100, -150))
-				var bad: Array[String] = []
-				for i in map.texts.size():
-					for k in i:
-						if map.texts[i][1].intersects(map.texts[k][1]):
-							bad.append("%s / %s" % [map.texts[k][0], map.texts[i][0]])
-				t.check(bad.is_empty(), "%s, %s, %.2f px for a metre: %s" % [language, area, scale, bad])
-				var words := map.texts.map(func(x: Array) -> String: return x[0])
-				t.check(words.any(func(w: String) -> bool: return w.begins_with("1:")), "the countdown shows")
-				if scale > FrontView.NAMES and scale < 1.0:
-					t.check(s.row("manor").name in words, "%s, %s: the name of the manor" % [language, area])
+				for way: Dictionary in [{}, {"x": s.row("manor").sp.x, "z": s.row("manor").sp.z, "name": ""}]:      # and after a click on its sign
+					map.way = way
+					await _look(map, scale, Vector2(-100, -150))
+					var bad: Array[String] = []
+					for i in map.texts.size():
+						for k in i:
+							if map.texts[i][1].intersects(map.texts[k][1]):
+								bad.append("%s / %s" % [map.texts[k][0], map.texts[i][0]])
+					t.check(bad.is_empty(), "%s, %s, %.2f px for a metre: %s" % [language, area, scale, bad])
+					var words := map.texts.map(func(x: Array) -> String: return x[0])
+					t.check(words.any(func(w: String) -> bool: return w.begins_with("1:")), "the countdown shows")
+					if scale > FrontView.NAMES and scale < 1.0 and way.is_empty():
+						t.check(s.row("manor").name in words, "%s, %s: the name of the manor" % [language, area])
 			var spots := map.front._at.values()
 			for i in spots.size():
 				for k in i:
@@ -188,6 +193,7 @@ func test_an_attack_from_outside_begins_at_the_fence() -> bool:
 			least = minf(least, Geometry2D.get_closest_point_to_segment(at, fence[i], fence[(i + 1) % fence.size()]).distance_to(at))
 		t.check(least < 1.0, "%s: %.1f m from the fence" % [id, least])
 	view.card.free()
+	view.titles.free()
 	view.free()
 	s.free()
 	return true
