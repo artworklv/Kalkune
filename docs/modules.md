@@ -16,7 +16,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `audio` | `audio.js`, `ambience.js` | `play(sound: String, at: Variant = null, volume := 1.0)`, `step(surface, at)`; more below. |
 | `fx` | `fx.js`, `rubble.js`, `pits.js`, `soot.js` | `impact(at, normal, surface, w, way, thing)`, `ricochet(at, normal, way, surface, thing) -> bool` (sparks), `glance(...)`, `blood(at, way, size)`, `armor_hit(at, normal, way)`, `blast(at, kind, surface, normal, jet, ground, hole)` with `kind` heat, c4, car, frag, collapse, `trail(from, to, stage, head)`, `muzzle(at, way, w, own)`, `particles(spec)`, `flash(at, kind, strength, also) -> Object`, `marks` (`wipe(gone: Callable)`), `clear()`. |
 | `territory` | `town.js`, `townWorker.js`, `detail.js`, `city.js`, `siteRoads.js`, `things.js` | The map outside the site. `ready_at(x, z, y := NAN) -> bool` (with `y` the rooms of a house too), `ground(x, z) -> float`, `water_depth(at) -> float`, `address(from, to) -> String`; `built(x, z)`, `room_at(at) -> {house, name}`, `aim_house(from, to) -> int`, `usable(from, to) -> {kind, open, wait, dist, use}`, `use(from, to)`, `ground_grid(x, z)`, `blocks()`, `stream(x, z, r)`; for weapons `shot(from, to, damage)`, `blast(at, radius, own, hole)`, `add_hole(at, radius)`, `glass_between(from, to)`; for `glass` `panes_near(feet, radius)`, `smash(index, way)`; for cars `things.drive(…)`, `velocity`. Signals `tile_loaded(key, rect)`, `tile_unloaded(key)`. Bodies have the metas `surface`, `ground`, `tile`. File `territory/town.gdshaderinc`. |
-| `plants` | `trees.js`, `grass.js`, `reeds.js`, `treeFall.js`, `pond.js`, `props.js`, `furniture.js` | Trees, grass, reeds, willows, the water, the furniture of the planner. `add_trees(key, rows)`, `add_reeds`, `add_ground(key, meshes)` and `remove_*` for the tiles; `shot(from, to, damage) -> {tr}`, `wall(from, to) -> float`, `blast(at, radius, own)`, `vehicle(id, kind, own, mass, pose, velocity, delta) -> Vector3` (each vehicle in each physics step), `set_vehicles([[place, nose, kind]])` (the lawn under them), `set_sight(half field)`, `water_depth(at)`, `trees_near(x, z, reach)`. Static: `plants/water.gd` `material("river"/"lake"/"flow")`. |
+| `plants` | `trees.js`, `grass.js`, `reeds.js`, `treeFall.js`, `pond.js`, `props.js`, `furniture.js` | Trees, grass, reeds, willows, the water, the furniture of the planner. `add_trees(key, rows)`, `add_reeds`, `add_ground(key, meshes)` and `remove_*` for the tiles; `shot(from, to, damage) -> {tr}`, `wall(from, to) -> float`, `blast(at, radius, own)`, `vehicle(id, kind, own, mass, pose, velocity, delta) -> Vector3` (each vehicle in each physics step), `set_vehicles([[place, nose, kind]])` (the lawn under them), `set_bare([Vector3(x, z, radius)])` (no lawn there), `set_sight(half field)`, `water_depth(at)`, `trees_near(x, z, reach)`. Static: `plants/water.gd` `material("river"/"lake"/"flow")`. |
 | `destruction` | `destruction.js`, `terrain.js`, `plans.js`, `ground.js` | See "Holes, craters, glass" below. File `world/holes.gdshaderinc`. |
 | `glass` | `glass.js`, `windows.js` | See "Holes, craters, glass" below. |
 | `players` | `actors.js`, `ride.js`, `deathView.js` | The other players and the bodies. `list: Dictionary[int, RemotePlayer]`, `get_player(id)`, `name_of(id)`, `online()`, `crowd()`, `plan_dots()`, `living() -> Array[Dictionary]`, `hit(from, to, skip_vehicle) -> Dictionary` ({id, part, position, dist}), `struck(id, part, at, way, w)`, `fired(id, w)`, `muzzle(id)`, `blasted(at)`, `planted(id)`, `act(name)` (Actor.ACTS), `mods(id, w)`, `body(look) -> Node3D`, `first_person(look) -> Arms` (`pose(gun, idle_t, still, clip, clip_t, w)`), `vest_item()`, `throw_data()`, `set_shadows(on)`. Signals `killed(by, id, w)`, `died(by, w, seconds)`, `revived`, `hurt(by, damage, way)`, `grade(gray, flash)`. It asks `weapons` for `fitted(w, mods)` and `held_model(name)`; `vehicles` for `pose(c)`, `kind(c)`, `flood(c)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `lower_window(c, s, down)`, `throw_point(c, s, way, v)`. |
@@ -102,13 +102,18 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
 
 - **`zombies`**, for the weapons: `hit(from, to) -> {id, part, position, dist}`, `shot(target, way, gun) -> [id, part]` (the wound at once; the answer
   is `land.z` for the server), `blast(at, radius, own)` (throws the bodies of those who die of it). For the vehicles: `car_bodies() -> [{id, feet, velocity,
-  crouched}]`; a car that hits one sends `zrun`. For the HUD: `state` (the last event `siege`), `bosses() -> [{name, hp, max}]`, `kills`, `heads`,
+  crouched}]`; a car that hits one sends `zrun`. For the HUD: `state` (the great siege or a horde), `assaults` (the live assaults by their
+  sector), `fight()` (that of them in which this player is), `bosses(fight) -> [{name, hp, max}]`, `kills`, `heads`,
   signal `siege_changed(state)`; the module calls `hud.siege.show_state`, `show_bosses`, `show_raid`, `hud.title`, `hud.hit`. For the menu: `siege_can()
   -> "start" | "stop" | ""`, `siege(on)`. `set_shadows(on)`, `stats()`. `ZombieKinds.killer(w)` = the text key of
   what killed a player.
 - **Bodies** (`horde.gd`): all bodies of one look at one level are one MultiMesh. A body is a row of the texture `state`
   (`skin.gdshaderinc`): the frames of two clips, the swing after a hit, the lost parts, the wounds, the moves of a dead body.
   The clips are a texture of bone matrices (`web/src/zombieRig.js`, `Files.RIG`). There are no skeletons and no animation nodes.
+- **Holes** (`burrows.gd`): `welcome.burrows` and `burrow` give the holes of an assault and of a held sector, one draw call for all. The page puts them on its
+  own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. `net.server_time()` is
+  the clock of `at` and of `up` of a zombie: the clip of a climb shows the moment `server_time() - up` on each page. `tools/burrows.mjs` opens all spots of
+  `data/sectors.json` once in the web build. The broken ground of #119 comes later.
 - **Ways** (`way_finder.gd`): the worker `waysWorker.js` searches. It gets each `CollisionShape3D` of layer 1 round the player by itself,
   also those that come later; a new shape on the same node or a new layer counts as a change, so no module must tell of a hole or a tile. A
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
@@ -177,7 +182,10 @@ of the vehicles for the players (they stand on them, and do not hold them up), 4
 - `rows` has a `Sector` for each id: the fixed data and the state. `row(id)`, `sector_at(at)`, `left(until)`, `front()` (the borders between
   our land and theirs), `barred(sector)` (why nobody can take it), `urgent(own)`. Signals `changed(id)`, `war_changed`.
 - `now()` is a clock and not a sum of frames, so a hidden tab stays right. After a lost link it stands until the next `welcome`.
-- The event `siege` with `sec` is the live assault of a sector: it goes to its `fight`, and the block of the great siege does not show it.
+- The event `siege` with `sec` is the live assault of a sector: it goes to its `fight` here and to `assaults` of `zombies`. `st` = `idle` without
+  `assault_end`: the fight goes on as numbers, and no title says that somebody won.
+- `stage` of a sector is an attempt to take it back (#110); in `holes` 1 = open. `SectorWork` knows what the use key does there: `dig` and `flare` while it is
+  down (the server counts the time and the hands), `ready` once. `usable` with `last` = only when the key has nothing else to do.
 - `SectorWatch` selects one thing for the HUD, 10 times a second and at each news. `SectorHud` writes it. `SectorMarks` draws the holes and the strongpoint.
 - `FrontSigns` has the outlines, the pictograms and the palettes for the HUD and both maps. Take a colour of a state only from there.
 - `FrontView` draws the areas, the line, the arrows and the signs of the world map, and the line of the minimap.
