@@ -50,6 +50,7 @@ func clear() -> void:
 	if tile:
 		things.remove("test")
 		things.fell.clear()
+		things.loose.set_server([])
 		tile.free()
 		tile = null
 
