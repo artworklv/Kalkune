@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- The page plays the fight for a sector: assaults with waves, holes from which the dead climb out, and the four stages to take a sector back. Nothing shows until the server sends the war, and the page needs protocol 18. [Details](changelog/2026-12-28-assault-page.md)
 - The page can show the war for the sectors on both maps and in the HUD: the front line, attacks, warnings and safe land. Each sector has a card, and you can choose the colours. Nothing shows until the server sends the war. [Details](changelog/2026-12-28-front-map.md)
 - A new player learns the goal in a real fight: the title "Hold Kalkūni" and six short lines that help only who needs them. The war report replaces the newspaper, and its 12 s wait for a hidden tab. The first call for help always has a card. The option "Hints" switches the lines off. [Details](changelog/2026-12-28-first-steps.md)
 - For the developers: a simulation of the planned war for the 29 sectors. It compares sets of rules for 1 to 20 players and has a proposal for a campaign that a small group can finish. Nothing changes in the game. [Details](changelog/2026-12-28-war-sim.md)

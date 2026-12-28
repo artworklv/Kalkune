@@ -41,6 +41,10 @@ func test_each_row_of_the_table_in_three_languages() -> bool:
 		[stage.call({"n": 3}), ["Kalkūni manor", "Raise the flare at the strongpoint"], ["Kalkūnes muiža", "Izšaujiet raķeti atbalsta punktā"], ["Калкунская мыза", "Запустите ракету в опорном пункте"]],
 		[stage.call({"n": 3, "left": 60}), ["Kalkūni manor", "1:00", "Build before they come"], ["Kalkūnes muiža", "1:00", "Būvējiet, pirms viņi atnāk"], ["Калкунская мыза", "1:00", "Стройте, пока они не пришли"]],
 		[stage.call({"n": 4, "zombies": 9, "lives": 4}), ["Kalkūni manor", "Counter attack", "Lives: 4"], ["Kalkūnes muiža", "Pretuzbrukums", "Dzīvības: 4"], ["Калкунская мыза", "Контратака", "Жизней: 4"]],
+		[stage.call({"n": 4, "zombies": 9, "lives": 4, "full": true}), ["Kalkūni manor", "Counter attack", "Lives: 4", "More of them are on the way"], ["Kalkūnes muiža", "Pretuzbrukums", "Dzīvības: 4", "Viņu vēl nāk vairāk"], ["Калкунская мыза", "Контратака", "Жизней: 4", "Подходят новые"]],
+		[func(s: Sectors) -> void:
+			Ground.row(s, "manor", "assault", {"D": 40})
+			s.take({"t": "siege", "sec": "manor", "st": "idle", "why": "lives"}), ["Kalkūni manor", "Under attack", "Defence", "The defence holds on alone"], ["Kalkūnes muiža", "Notiek uzbrukums", "Aizsardzība", "Aizsardzība turas viena pati"], ["Калкунская мыза", "Идёт штурм", "Оборона", "Оборона держится сама"]],
 		[stage.call({"n": 3, "wait": 280}), ["Kalkūni manor", "The next flare in 4:40"], ["Kalkūnes muiža", "Nākamā raķete pēc 4:40"], ["Калкунская мыза", "Следующая ракета через 4:40"]],
 		[func(s: Sectors) -> void: Ground.row(s, "strad", "threatened", {"left": 90}), ["Strādnieku iela, Randene", "1:30", "700 m · on foot 3:02 · by car 1:16"], ["Strādnieku iela, Randene", "1:30", "700 m · kājām 3:02 · ar auto 1:16"], ["улица Страдниеку, Рандене", "1:30", "700 м · пешком 3:02 · на машине 1:16"]],
 	]

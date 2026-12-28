@@ -4,7 +4,7 @@ extends Node
 ## the time down. A server without sectors gives no data: `rows` is empty, and the maps and the HUD show no front.
 ##
 ## `welcome.sectors`, `sectors` = {m1, list, edges}; `welcome.war` = {n, peace, rows, stages}; `sector` = {row, stage}, `stage` of a sector that players take back = {n, holes
-## (1 = open), left, wait, zombies, lives, work ([[hole or -1 = the flare, s left, hands]]), why}; `war` = {n, peace,
+## (1 = open), left, wait, zombies, lives, work ([[hole or -1 = the flare, s left, hands]]), full, why}; `war` = {n, peace,
 ## why, rows, stand}. A row is [id, st, S, D, left, src, by]: S = the horde of a held sector, of an attacked one those who attack; left (s) =
 ## to the assault, to the end of the calm of a free sector, or to the time limit of an assault. An eighth number tells of safe land, which
 ## nobody attacks while no player is there: 0 = safe, more = s until then, −1 = it cannot become safe now.
@@ -51,6 +51,7 @@ class Sector:
 	var ready := false               ## the player of this page needs no more time to build
 	var fight := {}                  ## the event `siege` of its live assault: st, wave, waves, left, total, lives, from
 	var fight_until := 0
+	var alone := false               ## the players here lost its live fight: the defence goes on without them, as numbers
 
 	func ours() -> bool:
 		return st in OURS
@@ -124,17 +125,20 @@ func take(ev: Dictionary) -> void:
 			var s := _take_fight(ev)
 			if s:
 				_news = true
-				if ev.get("why") == "feint":
+				if ev.t == "assault_end" and ev.get("why") == "feint":
 					watch.said.append({"title": "war.feint", "mood": "win", "id": s.id, "near": true})
+				elif s.alone:
+					watch.said.append({"title": "war.squad" if ev.why == "lives" else "war.alone", "mood": "bad", "id": s.id, "near": true}.merged({"sub": "war.alone"} if ev.why == "lives" else {}))
 				changed.emit(s.id)
 
 
-## The live fight of a sector. `idle` = it goes on as numbers: nothing of it stays.
+## The live fight of a sector. `idle` = it goes on as numbers: nothing of it stays; `why` = lives, time or empty: the players lost it.
 func _take_fight(ev: Dictionary) -> Sector:
 	var s: Sector = rows.get(str(ev.get("sec", "")))
 	if s:
 		s.fight = ev if ev.get("st") in ["prep", "wave", "rest"] else {}
 		s.fight_until = _end(ev.get("next"))
+		s.alone = ev.get("st") == "idle" and ev.get("why") in ["lives", "time", "empty"]
 	return s
 
 
@@ -196,6 +200,7 @@ func _take_row(row: Array) -> Sector:
 	if s == null:
 		return null
 	s.st = row[1]
+	s.alone = s.alone and s.st == "assault"
 	s.strength = int(row[2])
 	s.defence = int(row[3])
 	s.until = _end(row[4])

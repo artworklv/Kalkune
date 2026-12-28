@@ -206,22 +206,25 @@ static func _parts(s: Dictionary) -> Array:
 				out.append({"icon": "stand", "cls": "" if i < people else "dim"})
 			if s.has("lives"):
 				out.append(I18n.text("siege.lives", {"n": s.lives}))
+			elif s.get("alone", false):
+				out.append(I18n.text("war.alone"))
 			return out
 		"stage":
+			var more: Array = [I18n.text("war.more")] if s.get("full", false) else []      # a zombie waits for a free place
 			if s.n == 2:
 				var out := [I18n.text("war.shut")]
 				for open: int in s.holes:
 					out.append(&"hole" if open else &"holeShut")
 				if s.has("metres"):
 					out.append(I18n.text("war.nearest", {"far": s.metres}))
-				return out
+				return out + more
 			if s.n == 3:
 				if s.wait > 0:
 					return [&"flare", I18n.text("war.flareIn", {"t": Sectors.minutes(s.wait)})]
 				if s.left <= 0:
 					return [&"flare", I18n.text("war.flare")]
 				return [I18n.text("war.build")] + ([&"check", I18n.text("war.waits")] if s.ready else [])
-			return [I18n.text("siege.lives", {"n": s.lives})] if s.has("lives") else []
+			return [I18n.text("siege.lives", {"n": s.lives})] + more
 	return []
 
 

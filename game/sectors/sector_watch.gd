@@ -174,7 +174,7 @@ func _far_line(s: Sectors, own: Vector2, focus: Sectors.Sector, option: int, awa
 
 
 func _assault(s: Sectors, x: Sectors.Sector) -> Dictionary:
-	var out := {"kind": "assault", "id": x.id, "name": x.name, "defence": x.defence}
+	var out := {"kind": "assault", "id": x.id, "name": x.name, "defence": x.defence, "alone": x.alone}
 	if x.fight:
 		out.merge({"wave": int(x.fight.get("wave", 0)), "waves": int(x.fight.get("waves", 0)), "rests": x.fight.st != "wave",
 			"part": float(x.fight.get("left", 0)) / x.fight.total if x.fight.get("total") else 0.0, "lives": int(x.fight.get("lives", 0))})
@@ -210,6 +210,7 @@ func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
 			out.metres = WorldMap.metres(near.least)
 	elif n > 2:
 		out.points = [["flag", x.sp]]
+	out.full = bool(x.stage.get("full", false))
 	if n == 3:
 		out.left = ceili(s.left(x.stage_until))
 		out.wait = ceili(s.left(x.wait_until))

@@ -318,7 +318,19 @@ func test_a_live_assault_goes_back_to_numbers() -> bool:
 	Ground.clock += 100
 	s.take(fight.merged({"t": "siege", "st": "idle"}, true))
 	x = s.watch.look(s, me)
-	t.equal([x.kind, x.has("wave"), x.has("lives"), s.watch.said], ["assault", false, false, []], "numbers: no wave, no lives, no title of an end")
+	t.equal([x.kind, x.has("wave"), x.has("lives"), x.alone, s.watch.said], ["assault", false, false, false, []], "numbers: no wave, no lives, no title of an end")
+	for why: String in ["lives", "time", "empty", "siege"]:
+		s.take(fight.merged({"t": "siege"}))
+		t.equal(s.watch.look(s, me).alone, false, "a live fight again")
+		s.take(fight.merged({"t": "siege", "st": "idle", "why": why}, true))
+		t.equal([s.watch.look(s, me).alone, s.watch.said.map(func(e: Dictionary) -> Array: return [e.title, e.get("sub", "")])],
+			[why != "siege", {"lives": [["war.squad", "war.alone"]], "siege": []}.get(why, [["war.alone", ""]])], "the players lost it: %s" % why)
+		s.watch.said.clear()
+	s.take(fight.merged({"t": "siege", "st": "idle", "why": "time"}, true))
+	Ground.row(s, "manor", "free")
+	t.equal(s.row("manor").alone, false, "the end of the fight ends it")
+	s.watch.look(s, me)
+	s.watch.said.clear()
 	Ground.clock += 100
 	Ground.row(s, "manor", "threatened", {"left": 5})
 	s.watch.look(s, me)
