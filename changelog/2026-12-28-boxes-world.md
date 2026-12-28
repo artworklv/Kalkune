@@ -1,6 +1,6 @@
 # Houses, streets and glass: the small differences that were left
 
-Date: 2026-12-28. Pull request: [NN](https://github.com/edgarMeinart/Kalkune/pull/NN). Part of [#45](https://github.com/edgarMeinart/Kalkune/issues/45), [#46](https://github.com/edgarMeinart/Kalkune/issues/46), [#47](https://github.com/edgarMeinart/Kalkune/issues/47), [#53](https://github.com/edgarMeinart/Kalkune/issues/53).
+Date: 2026-12-28. Pull request: [80](https://github.com/edgarMeinart/Kalkune/pull/80). Part of [#45](https://github.com/edgarMeinart/Kalkune/issues/45), [#46](https://github.com/edgarMeinart/Kalkune/issues/46), [#47](https://github.com/edgarMeinart/Kalkune/issues/47), [#53](https://github.com/edgarMeinart/Kalkune/issues/53).
 
 ## What changes for the player
 
