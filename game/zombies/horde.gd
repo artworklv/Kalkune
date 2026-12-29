@@ -262,10 +262,17 @@ func _draw() -> void:
 			_far += 1
 			if _rests:
 				continue
-		var at := body.transform()
-		var title := "%s_%d" % [body.look.id, body.level]
-		_put(title, body.rig.looks[body.look.id][body.level], null, at, body.row, body.soil, body.shine)
+		if body.crowd == null or body.crowd_level != body.level:
+			var title := "%s_%d" % [body.look.id, body.level]
+			_put(title, body.rig.looks[body.look.id][body.level], null, body.transform(), body.row, body.soil, body.shine)
+			body.crowd = _crowds.get(title)
+			body.crowd_level = body.level
+		elif body.lean == Basis.IDENTITY:
+			_put_upright(body.crowd, body)
+		else:
+			_put_in(body.crowd, body.transform(), body.row, body.soil, body.shine)
 		if body.lost and body.level < 2:
+			var at := body.transform()
 			for cut in ZombieRig.CUTS.size():
 				if body.lost >> cut & 1:
 					_put("stump_" + body.look.rig, _gore.get("stump"), body.rig.stumps, at, body.row, cut, ZombieRig.STUMPS[cut] * body.size)
@@ -301,6 +308,37 @@ func _put(key: String, mesh: Mesh, material: Material, at: Transform3D, row: int
 		c.node.material_override = material
 		add_child(c.node)
 		_crowds[key] = c
+	_put_in(c, at, row, x, y)
+
+
+## Most of them stand: no transform is made for them.
+func _put_upright(c: Crowd, body: ZombieBody) -> void:
+	var i := 16 * c.count
+	c.count += 1
+	if c.data.size() < i + 16:
+		c.data.resize(maxi(4 * 16, 2 * c.data.size()))
+	var d := c.data
+	var s := -sin(body.yaw)
+	var k := -cos(body.yaw)
+	var p := body.position
+	d[i] = k
+	d[i + 1] = 0.0
+	d[i + 2] = s
+	d[i + 3] = p.x
+	d[i + 4] = 0.0
+	d[i + 5] = 1.0
+	d[i + 6] = 0.0
+	d[i + 7] = p.y - body.sunk
+	d[i + 8] = -s
+	d[i + 9] = 0.0
+	d[i + 10] = k
+	d[i + 11] = p.z
+	d[i + 12] = body.row
+	d[i + 13] = body.soil
+	d[i + 14] = body.shine
+
+
+func _put_in(c: Crowd, at: Transform3D, row: int, x: float, y: float) -> void:
 	var i := 16 * c.count
 	c.count += 1
 	if c.data.size() < i + 16:

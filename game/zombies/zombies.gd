@@ -628,7 +628,7 @@ func _animate(z: Zombie, delta: float) -> void:
 		Mode.CHARGE:
 			_go(z, "Charge", speed)
 		Mode.EAT:
-			body.loop("Eat")
+			body.loop("Eat" if body.has("Eat") else "Idle1")
 		Mode.RISE, Mode.STAGGER:
 			if body.base == null:
 				body.loop("CrawlIdle" if low else "Idle1")
@@ -1404,8 +1404,6 @@ func _process(delta: float) -> void:
 	if _close_in <= 0.0:
 		_close_in = 0.25
 		_close = _crowd_radius(eye)
-	var ease := 1.0 - exp(-9.0 * delta)
-	var ring_ease := 1.0 - exp(-14.0 * delta)
 	var parked := not hulls.is_empty()
 	var mounted := not riders.list.is_empty()
 	for id: int in all.keys():
@@ -1419,7 +1417,7 @@ func _process(delta: float) -> void:
 		if z.glides and z.wait + delta < z.step and z.rest + delta < z.pose_each and z.shown == z.mode and z.dodge == null and z.body and not scenes:
 			z.wait += delta
 			z.rest += delta
-			z.draw = z.draw.lerp(z.position, ease if z.cheap else ring_ease)
+			z.draw = z.draw.lerp(z.position, delta / maxf(z.step - z.wait, delta))      # steadily: it is there when it thinks again
 			z.body.position = z.draw + z.aside
 			z.body.yaw = z.yaw
 			continue
@@ -1584,11 +1582,14 @@ func _show_name(z: Zombie, eye: Vector3) -> void:
 
 
 func _simulate(z: Zombie, delta: float, eye: Vector3) -> void:
-	# near ones think 30 times in a second, those from 25 m 10 to 15 times, from 40 m 7 times, from 70 m 5 times. The sight of a gun counts.
+	# near ones think 30 times in a second, those from 25 m 7 to 15 times, from 40 m 5 to 7 times, from 70 m 4 to 5 times. The sight of a gun counts.
 	var far := z.position.distance_squared_to(eye) / (horde.zoom * horde.zoom)
 	var slow := z.mode != Mode.AIR and z.mode != Mode.CHARGE and z.dodge == null and far > _close * _close
 	z.cheap = far > _close * _close
-	var step := (6.0 if far > 4900.0 else 4.0 if far > 1600.0 else 3.0 if all.size() > MANY else 2.0) * STEP if slow else STEP
+	var many := all.size() > MANY
+	var step := STEP
+	if slow:
+		step *= (8.0 if far > 4900.0 else 6.0 if far > 1600.0 else 4.0) if many else 6.0 if far > 4900.0 else 4.0 if far > 1600.0 else 2.0
 	var ring := not slow and all.size() > MANY and far > maxf(_inner * _inner, 64.0) and z.mode in [Mode.WALK, Mode.RUN, Mode.CRAWL] and not z.attack and z.dodge == null
 	if ring:
 		step = 2.0 * STEP
@@ -1600,4 +1601,4 @@ func _simulate(z: Zombie, delta: float, eye: Vector3) -> void:
 		z.wait -= step
 		brain.think(z, step)
 		z.thought = true
-	z.draw = z.draw.lerp(z.position, 1.0 - exp(-(6.0 if step > 0.15 else 9.0 if slow else 14.0 if ring else 20.0) * delta))
+	z.draw = z.draw.lerp(z.position, minf(delta / maxf(step - z.wait, delta), 1.0) if slow or ring else 1.0 - exp(-20.0 * delta))

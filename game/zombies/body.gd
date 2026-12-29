@@ -46,6 +46,8 @@ var lies := Vector3.INF                ## where the dead one lies: a vehicle fee
 var skip := 0.0                        ## s that wait: a far body moves in steps
 var _plain := false                    ## what `write` wrote the last time: one clip and nothing else
 var _told := -1                        ## … and with these parts lost
+var crowd: RefCounted                  ## where ZombieHorde draws it at `crowd_level`
+var crowd_level := -1
 var tall := 0.0                        ## m, `look.h`
 var posed := false                     ## its row of the texture has a pose of its own, not that of the body before it
 var swing := Vector3.ZERO              ## the chest after a hit: axis × angle in the world
