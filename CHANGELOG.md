@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- For the developer: the list of the things that walls hide has one box for each house again. The number of the house was read together with the digits of its section. [Details](changelog/2026-12-29-whole-houses.md)
 - The game is faster in Chrome on a Mac where many houses of the site are in the view: a frame at the manor needs 19 ms, before 25 ms. The small meshes of a house are one mesh for each material. [Details](changelog/2026-12-29-draw-calls.md)
 - Who comes back after 2 h or more learns which sectors have no road to Home and where the dead are weak now. The card of the map says what opens a road. [Details](changelog/2026-12-29-away-report.md)
 - A fight at house 16 needs fewer render pipelines, so fewer moments of it are slow in Chrome on a Mac. The picture stays the same. [Details](changelog/2026-12-29-fight-pipelines.md)
