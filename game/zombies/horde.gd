@@ -5,7 +5,8 @@ extends Node3D
 ## The graphics card moves the skin. All bodies of one look at one level of detail are one MultiMesh; a body is a row of the
 ## texture `state` (skin.gdshaderinc): which frames of which clips, what is torn off, the wounds. Here a body costs its clock.
 
-const ROWS := 160
+const ROWS := 208                ## 160 and the dead bodies
+const MANY := 48                 ## more bodies of level 2 than this: they come into the picture in each second frame
 const LEVELS := [9.0, 24.0]            ## m: from here the level 1, 2
 const FAR := 220.0                     ## m: farther a body is 2 pixels in the fog
 const SHADOW := 28.0
@@ -31,6 +32,7 @@ class Crowd:
 	var node: MultiMeshInstance3D
 	var data := PackedFloat32Array()
 	var count := 0
+	var far := false             ## of level 2
 
 var ready_to_draw := false
 var bodies: Array[ZombieBody] = []
@@ -231,6 +233,10 @@ func _set_level(body: ZombieBody, d: float) -> void:
 	body.level = 0 if d < LEVELS[0] else 1 if d < LEVELS[1] else 2
 
 
+var _far := 0                       ## bodies of level 2 in the picture
+var _rests := false                 ## this frame leaves them as they are
+
+
 ## Draws the bodies as they are now: after all moves of the frame.
 ## A body is in the picture.
 func shows() -> bool:
@@ -242,11 +248,18 @@ func finish() -> void:
 
 
 func _draw() -> void:
+	_rests = _far > MANY and not _rests
+	_far = 0
 	for key in _crowds:
-		_crowds[key].count = 0
+		if not (_rests and _crowds[key].far):
+			_crowds[key].count = 0
 	for body in bodies:
 		if not body.visible:
 			continue
+		if body.level == 2:
+			_far += 1
+			if _rests:
+				continue
 		var at := body.transform()
 		var title := "%s_%d" % [body.look.id, body.level]
 		_put(title, body.rig.looks[body.look.id][body.level], null, at, body.row, body.soil, body.shine)
@@ -258,13 +271,13 @@ func _draw() -> void:
 		var c := _crowds[key]
 		var m := c.node.multimesh
 		c.node.visible = c.count > 0
-		if c.count == 0:
+		if c.count == 0 or _rests and c.far:
 			continue
 		if m.instance_count * 16 != c.data.size():
 			m.instance_count = c.data.size() / 16
 		m.visible_instance_count = c.count
 		m.buffer = c.data
-		c.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and not key.ends_with("_2") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and not c.far else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_image.set_data(ZombieRig.STATE, ROWS, false, Image.FORMAT_RGBAF, _state.to_byte_array())
 	_texture.update(_image)
 
@@ -277,6 +290,7 @@ func _put(key: String, mesh: Mesh, material: Material, at: Transform3D, row: int
 		c = Crowd.new()
 		c.node = MultiMeshInstance3D.new()
 		c.node.name = key
+		c.far = key.ends_with("_2")
 		c.node.multimesh = MultiMesh.new()
 		c.node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		c.node.multimesh.use_custom_data = true

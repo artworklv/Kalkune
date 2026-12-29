@@ -1,0 +1,104 @@
+class_name Guide
+extends RefCounted
+## The cards that show a new player what he can do (#225): their keys, when they may come, and their pictures. FirstSteps decides which one
+## shows, GuideWatch knows when it is useful and when it is learned, GuideCard draws it, GuidePage is the list of all in the menu.
+
+const FILE := "guide.webp"        ## 5 x 4 pictures in the order of CARDS; the page loads it when the first card is due
+const CELL := Vector2i(120, 68)   ## real pixels, as large as those of the first page
+const COLUMNS := 5
+const SHARP := 4
+const AGAIN := 30000              ## ms after a fault of the network
+
+## keys: actions, or a pictogram as a String. basic: a player who is not new knows it. calm: only without a zombie near. life: at once, large
+## and also in a fight. wait: s that it must be useful before it comes. In the order of the pictures.
+const CARDS: Dictionary[String, Dictionary] = {
+	"walk": {"keys": [&"forward", &"left", &"back", &"right"], "basic": true, "calm": true, "wait": 5.0},
+	"shoot": {"keys": ["click"], "page": true},
+	"lamp": {"keys": [&"device"], "basic": true, "wait": 4.0},
+	"map": {"keys": [&"map"], "basic": true, "calm": true, "wait": 0.0},
+	"kit": {"keys": [&"inventory"], "basic": true, "calm": true, "wait": 5.0},
+	"buy": {"keys": [&"use"], "basic": true, "calm": true, "wait": 0.0},
+	"build": {"keys": [&"build"], "calm": true, "wait": 1.5},
+	"turret": {"keys": [&"build"], "calm": true, "wait": 1.5},
+	"squad": {"keys": [&"squad_order"], "wait": 1.5},
+	"flare": {"keys": [&"flare"], "wait": 2.0},
+	"grenade": {"keys": [&"grenade"], "wait": 0.0},
+	"c4": {"keys": [&"weapon_5", "click"], "calm": true, "wait": 0.5},
+	"car": {"keys": [&"use"], "basic": true, "calm": true, "wait": 0.0},
+	"btr": {"keys": [&"use"], "calm": true, "wait": 1.0},
+	"port": {"keys": [&"lean"], "wait": 2.0},
+	"sector": {"keys": [&"use"], "wait": 2.0},
+	"door": {"keys": [&"use"], "life": true, "wait": 0.0},
+	"throw": {"keys": [&"use"], "life": true, "wait": 0.0},
+	"back": {"keys": [&"left", &"right"], "calm": true, "wait": 3.0},
+}
+## Who has the first right to the screen.
+const ORDER: Array[String] = ["throw", "door", "port", "c4", "squad", "sector", "grenade", "back", "buy", "turret", "build", "lamp", "flare", "btr", "car", "map", "walk", "kit"]
+const START: Array[String] = ["walk", "shoot", "car", "build", "map"]      ## the page of the first visit
+
+static var _sheet: Image
+static var _pictures: Dictionary[String, Texture2D] = {}
+static var _asked := false
+static var _not_before := 0
+
+
+## Loads the pictures, one time. After a fault a later call asks again.
+static func load_pictures() -> void:
+	if _asked or Time.get_ticks_msec() < _not_before:
+		return
+	_asked = true
+	var bytes: PackedByteArray = await Files.fetch("models/ui/" + FILE) if OS.has_feature("web") else FileAccess.get_file_as_bytes(ProjectSettings.globalize_path("res://").path_join("../data/ui/" + FILE))
+	var image := Image.new()
+	if bytes.is_empty() or image.load_webp_from_buffer(bytes) != OK:
+		_asked = false
+		_not_before = Time.get_ticks_msec() + AGAIN
+		return
+	image.convert(Image.FORMAT_RGB8)
+	_sheet = image
+
+
+static func ready() -> bool:
+	return _sheet != null
+
+
+## The picture of a card, null = not loaded yet.
+static func picture(id: String) -> Texture2D:
+	if not _pictures.has(id) and _sheet:
+		var n := CARDS.keys().find(id)
+		var cell := _sheet.get_region(Rect2i(Vector2i(n % COLUMNS, n / COLUMNS) * CELL, CELL))
+		cell.resize(CELL.x * SHARP, CELL.y * SHARP, Image.INTERPOLATE_NEAREST)
+		cell.generate_mipmaps()
+		_pictures[id] = ImageTexture.create_from_image(cell)
+	return _pictures.get(id)
+
+
+static func title(id: String) -> String:
+	return I18n.text("guide." + id)
+
+
+## The text with the keys that the player has now: `{use}` = the key of the action `use`.
+static func words(id: String) -> String:
+	var keys := {}
+	for action: StringName in Binds.ACTIONS:
+		keys[String(action)] = Binds.action_label(action)
+	return I18n.text("guide.%s.text" % id, keys)
+
+
+## The keys of a card as controls, `px` = the size of their letters.
+static func keycaps(id: String, px: int, shadow := false) -> Array[Control]:
+	var out: Array[Control] = []
+	for key: Variant in CARDS[id].keys:
+		if key is StringName:
+			out.append(Glyphs.keycap(Binds.action_label(key), px, Glyphs.BRASS, shadow))
+		else:
+			var n := Glyphs.icon(key, px * 1.5, "", shadow)
+			n.tint = Glyphs.BRASS
+			out.append(n)
+	return out
+
+
+static func image_rect(id: String, side: Vector2) -> TextureRect:
+	var n := Stage.picture(picture(id))
+	n.custom_minimum_size = side
+	n.set_meta("card", id)
+	return n

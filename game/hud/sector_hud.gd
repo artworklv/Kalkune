@@ -200,12 +200,17 @@ static func _what_now(s: Dictionary) -> String:
 ## The second line, as parts of Glyphs.controls.
 static func _parts(s: Dictionary) -> Array:
 	match s.kind:
-		"enter":
-			return [FrontCard.gives(s.gives)] if s.gives else []
 		"warn":
-			return [&"eye", I18n.text("war.lookout")] if s.get("lookout", false) else []
+			var out := [&"skull", I18n.text("war.chief")] if s.get("chief", false) else []
+			return out + ([&"eye", I18n.text("war.lookout")] if s.get("lookout", false) else [])
+		"enter":
+			return _sign_of(s) if s.get("sign") else [FrontCard.gives(s.gives)] if s.gives else []
 		"held":
-			return [I18n.text("war.%s" % (s.barred if s.barred else "find"))]
+			if s.get("nest", false):
+				return [&"nest", I18n.text("war.nest")]
+			if s.get("task"):      # the task shows before the fight begins
+				return [&"panel" if s.task == "pump" else &"people", I18n.text("task.%s" % s.task)]
+			return [I18n.text("war.%s" % (s.barred if s.barred else "find"))] + _sign_of(s)
 		"assault":
 			var out := [I18n.text("war.defence"), {"defence": s.defence}]
 			var people: int = s.get("people", -1)
@@ -219,6 +224,8 @@ static func _parts(s: Dictionary) -> Array:
 		"stage":
 			var more: Array = [I18n.text("war.more")] if s.get("full", false) else []      # a zombie waits for a free place
 			if s.n == 2:
+				if s.has("task"):
+					return _task(s.task) + [I18n.text("task.short")] + s.holes.map(func(open: int) -> StringName: return &"hole" if open else &"holeShut") + more
 				var out := [I18n.text("war.shut")]
 				for open: int in s.holes:
 					out.append(&"hole" if open else &"holeShut")
@@ -233,6 +240,23 @@ static func _parts(s: Dictionary) -> Array:
 				return [I18n.text("war.brace")] + ([&"check", I18n.text("war.waits")] if s.ready else [])
 			return [I18n.text("siege.lives", {"n": s.lives})] + more
 	return []
+
+
+## The task of stage 2 with its pictures: the switches with a tick when they are on, or the survivor and the gate.
+static func _task(t: Dictionary) -> Array:
+	var out: Array = []
+	if t.k == "pump":
+		for on: bool in t.on:
+			out.append(&"check" if on else &"panel")
+		out.append(I18n.text("task.pump"))
+	else:
+		out = [&"gate", I18n.text("task.go")] if t.step == "go" else [&"people", I18n.text("task.rescue")]
+	return out + ([t.metres] if t.metres else [])
+
+
+## What the horde did here last.
+static func _sign_of(s: Dictionary) -> Array:
+	return [StringName(FrontSigns.MARKS[s.sign]), I18n.text("war.sign.%s" % s.sign)] if s.get("sign") else []
 
 
 func _defence(value: int) -> Control:

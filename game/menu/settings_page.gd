@@ -25,6 +25,7 @@ var _presets: Dictionary[WordButton, Dictionary] = {}
 var _digits: Array[Label] = []
 var _disc: ColorRect
 var _ms: Label
+var _checks: Dictionary[String, Pill] = {}
 var _languages: Dictionary[String, WordButton] = {}
 var _profile_name: Label
 var _profile_note: Label
@@ -122,6 +123,7 @@ func _check(box: Control, key: String, option: String) -> void:
 		Options.opts[option] = on
 		options_changed.emit())
 	box.add_child(n)
+	_checks[option] = n
 
 
 func _build_graphics(box: Control) -> void:
@@ -193,6 +195,8 @@ func _changed() -> void:
 
 ## The controls show the options.
 func sync() -> void:
+	for option in _checks:
+		_checks[option].button_pressed = Options.opts[option]
 	for name in _breakers:
 		_breakers[name].set_pressed_no_signal(Options.gfx[name])
 		_breakers[name].queue_redraw()

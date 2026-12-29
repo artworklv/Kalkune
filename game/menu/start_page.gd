@@ -203,6 +203,7 @@ func _build_list() -> void:
 	_add("spectate", "menu.spectate", false, _join).pressed.connect(spectate.emit)
 	_add("kit", "menu.kit", false, _list)
 	_add("page:controls", "menu.controls", false, _list)
+	_add("page:guide", "menu.guide", false, _list)
 	_add("page:settings", "menu.settings", false, _list)
 	_add("page:envpage", "menu.env", false, _list)
 	_add("siege", "siege.start", false, _list)

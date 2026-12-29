@@ -1,8 +1,9 @@
 class_name FirstSteps
 extends Node
-## The first minutes of a player: the title with the goal, and six short lines that help only who needs them. The server does not tell who
-## is new, so the browser keeps what this player saw and what he did himself: neither comes again. Who comes with the kills or the purse of
-## an earlier visit, and has nothing stored, is not new: he gets none of it. All of it reads what the page knows already, 4 times in a second.
+## All that teaches the player, one thing at a time: the pictures of the first visit, the title with the goal, three short lines in a fight and
+## the cards of the guide (`Guide`, #225). The server does not tell who is new, so the browser keeps what this player saw and what he did
+## himself: a thing that he did never comes again, a card comes at most two times. Who comes with the kills or the purse of an earlier visit,
+## and has nothing stored, is not new: he gets only the cards of things that he never did here. It looks 4 times in a second.
 
 const STORE := "k16.hints"       ## {id: true}
 const LOOK := 0.25               ## s between two looks
@@ -19,18 +20,24 @@ const PRICE := 800               ## the cheapest gun of the dealers
 const KILLS := 5                 ## of a profile, as the server counts who is new
 const START := 1000              ## Ls of a new purse
 const OFF := 1500                ## ms: a raid that ends so much before its time was called off
-const CALM: Array[String] = ["buy", "car", "map"]      ## not while a zombie is near
+const CARD_S := 9.0              ## s of a card
+const CARD_GAP := 25.0           ## s between two cards, also after the start
+const BEGIN := 8.0               ## s of the game without a card
+const TIMES := 2                 ## a card comes so often …
+const AGAIN := 180.0             ## … so many s apart
+const FRESH := 8.0               ## s of a fight without a card, but for those that save the life
+const GOES: Array[String] = ["port", "c4", "squad"]      ## only while they are useful
+const LATE := 6.0                ## s: later the pictures of the first visit do not come any more
+const SEEN := "seen"             ## in `known`: {card: how often}
 const DEALER := 60.0             ## s: his mark
 const AT_DEALER := 8.0           ## m
-const DRIVE := 400.0             ## m to the goal
-const WALK := 15.0               ## s
-const CALL := 60.0               ## s after the first call for help
 
-## The lines, first who has the first right to the screen: what stands before the text `hint.<id>`.
-const LINES: Dictionary[String, Variant] = {"shoot": &"click", "reload": {"key": &"reload"}, "head": &"aim", "buy": &"shop", "car": &"car", "map": {"key": &"map"}}
+## The lines of a fight, first who has the first right to the screen: what stands before the text `hint.<id>`.
+const LINES: Dictionary[String, Variant] = {"shoot": &"click", "reload": {"key": &"reload"}, "head": &"aim"}
 
 var known: Dictionary = Prefs.table(STORE)      ## `old` = he is not new
-var line := ""                   ## the one that shows
+var line := ""                   ## the line or the card that shows
+var watch: GuideWatch
 
 var _world: World
 var _quests: Quests
@@ -39,17 +46,19 @@ var _judged := false             ## his first purse came: it tells if he is new
 var _title := 0.0                ## s until the title with the goal counts as read, 0 = it does not show
 var _since := 0.0                ## the last look
 var _left := 0.0                 ## of the line
+var _counted := false            ## … he saw this card
 var _pause := 0.0                ## after it
 var _still := 0.0
 var _hits := 0
 var _empty := 0.0
-var _walked := 0.0
-var _called := NAN               ## s since the first call, NAN = none came
+var _useful: Dictionary[String, float] = {}      ## card -> s that it is useful without a break
+var _next: Dictionary[String, float] = {}        ## card -> s of `_clock`: not before
+var _clock := 0.0
+var _quiet := BEGIN              ## s until the next card
+var _fight := 0.0                ## s that zombies are near
 var _raids: Dictionary[int, int] = {}      ## the announced raids: when they come (ms)
 var _raided := false             ## a raid came …
 var _met := false                ## … its zombies are here …
-var _beaten := false             ## … and now they are not
-var _money := 0
 var _dealer := 0.0               ## s that his mark still shows
 var _nearest: Zombie
 var _target: Zombie              ## the nearest one without a wall before it
@@ -59,6 +68,7 @@ func setup(world: World, quests: Quests, shops: Shops) -> void:
 	_world = world
 	_quests = quests
 	_shops = shops
+	watch = GuideWatch.new(world)
 	quests.came.connect(_on_came)
 	quests.ended.connect(_on_ended)
 	quests.gone.connect(_on_gone)
@@ -68,15 +78,15 @@ func setup(world: World, quests: Quests, shops: Shops) -> void:
 func _on_came(q: Quests.Quest) -> void:
 	if q.data.get("kind") != "rescue":
 		return
-	if is_nan(_called):
-		_called = 0.0
+	if is_nan(watch.called):
+		watch.called = 0.0
 	if not known.has("call") and not known.has("old") and _quests.first == 0:
 		_quests.first = q.id
 
 
 func _on_ended(q: Quests.Quest) -> void:
 	if q.id == _quests.first:
-		_did("call")
+		did("call")
 
 
 func _on_gone(q: Quests.Quest) -> void:
@@ -85,9 +95,9 @@ func _on_gone(q: Quests.Quest) -> void:
 
 
 ## He did it himself: its line goes at once.
-func _did(id: String) -> void:
+func did(id: String) -> void:
 	if line == id:
-		_hide()
+		_hide(true)
 	_store(id)
 
 
@@ -98,15 +108,37 @@ func _store(id: String) -> void:
 		Prefs.put(STORE, JSON.stringify(known))
 
 
-func _hide() -> void:
+## How often card `id` came.
+func seen(id: String) -> int:
+	return int(known.get(SEEN, {}).get(id, 0))
+
+
+func _count(id: String) -> void:
+	var all: Dictionary = known.get_or_add(SEEN, {})
+	all[id] = seen(id) + 1
+	Prefs.put(STORE, JSON.stringify(known))
+	_next[id] = _clock + AGAIN
+
+
+func _hide(learned := false) -> void:
+	var was := line
 	line = ""
 	_pause = PAUSE
 	var hud := _world.module(&"hud")
-	if hud:
+	if hud == null:
+		return
+	if Guide.CARDS.has(was) and not LINES.has(was):
+		_quiet = 0.0 if learned and Guide.CARDS[was].get("life", false) else CARD_GAP
+		hud.guide("", learned)
+	else:
 		hud.tip([])
 
 
 func take(ev: Dictionary) -> void:
+	var own := _world.module(&"net")
+	var done := watch.of_event(ev, own.my_id if own else 0)
+	if done:
+		did(done)
 	match ev.t:
 		"welcome":
 			for r: Dictionary in ev.get("raids", []):
@@ -117,20 +149,20 @@ func take(ev: Dictionary) -> void:
 			var net := _world.module(&"net")
 			if net and int(ev.by) == net.my_id:
 				if int(ev.part) == ZombieKinds.HEAD:
-					_did("head")
+					did("head")
 				elif ev.t == "zhurt":
 					_hits += 1
 		"purse":
-			_money = int(ev.money)
+			watch.money = int(ev.money)
 			var bought := false
 			for w in Guns.list.size():
 				bought = bought or Guns.list[w].has("price") and int(ev.own) >> w & 1
-			if not _judged and known.is_empty() and (bought or _money != START or _kills() >= KILLS):
-				_did("old")
+			if not _judged and known.is_empty() and (bought or watch.money != START or _kills() >= KILLS):
+				did("old")
 				_quests.first = 0
 			_judged = true
 			if bought:
-				_did("buy")
+				did("buy")
 
 
 ## Of his profile, 0 = a guest.
@@ -159,7 +191,8 @@ func rest() -> void:
 	_title = 0.0
 	_still = 0.0
 	_empty = 0.0
-	_walked = 0.0
+	_useful.clear()
+	watch.rest()
 	_nearest = null
 	_target = null
 
@@ -173,13 +206,20 @@ func clear() -> void:
 
 ## Each frame while he lives and the game shows. A hidden page has no frames, and the engine makes `delta` short after it.
 func step(delta: float) -> void:
+	_clock += delta
+	_quiet -= delta
+	if _starts(delta):
+		return
 	_left -= delta
 	_pause -= delta
 	_dealer -= delta
-	if line and _left <= SHOW - READ:
+	if line and LINES.has(line) and _left <= SHOW - READ:
 		_store(line)
-		if _left <= 0.0:
-			_hide()
+	if line and not LINES.has(line) and not _counted and _left <= CARD_S - READ:
+		_counted = true
+		_count(line)
+	if line and _left <= 0.0:
+		_hide()
 	if _title > 0.0:
 		_title -= delta
 		if _title <= 0.0:
@@ -191,35 +231,160 @@ func step(delta: float) -> void:
 
 
 func _look(dt: float) -> void:
-	if not _judged or known.has("old"):
+	if not _judged:
 		return
 	_watch(dt)
 	if not Options.opts.hints:
 		if line:
 			_hide()
 		return
-	if not known.has("goal") and _title <= 0.0 and not _fights():
+	Guide.load_pictures()
+	var is_new := not known.has("old")
+	if is_new and not known.has("first") and not known.has("goal") and _title <= 0.0 and not _fights() and _begins():
+		return
+	if is_new and not known.has("goal") and _title <= 0.0 and not _fights():
 		_title = READ
 		var hud := _world.module(&"hud")
 		if hud:
 			hud.title(I18n.text("hint.goal"), "", I18n.text("hint.goalSub"))
-	if line in CALM and _far() < NEAR:
+	var far := _far()
+	if line and not LINES.has(line) and _breaks(line, far):
 		_hide()
 		_pause = 0.0
-	var map := _world.module(&"map")
-	if line or _pause > 0.0 or map and map.open:
+	if _is_away():
+		return
+	if line in ["build", "turret"] and watch.builds():
+		_left = maxf(_left, READ)      # its words are of use until the thing stands
+	var card := _card(dt, far)
+	if card and Guide.CARDS[card].get("life", false) and card != line:      # at once
+		if line:
+			_hide()
+		_show(card)
+	if line or _pause > 0.0:
 		return
 	for id in LINES:
-		if not known.has(id) and _needs(id):
+		if is_new and not known.has(id) and _needs(id):
 			line = id
 			_left = SHOW
-			if id == "buy":
-				_dealer = DEALER
 			var hud := _world.module(&"hud")
 			if hud:
 				var text := I18n.text("hint." + id)
 				hud.tip([LINES[id], text], text)
 			return
+	if card and _quiet <= 0.0:
+		_show(card)
+
+
+## A map, the inventory or the menu of a turret lies over the game: nobody reads a card there.
+func _is_away() -> bool:
+	var map := _world.module(&"map")
+	var weapons := _world.module(&"weapons")
+	var turrets := _world.module(&"turrets")
+	return map != null and map.open or weapons != null and weapons.get("page_open") == true or turrets != null and turrets.page.visible
+
+
+# ---------------------------------------------------------------- the first visit
+
+## The pictures of the first visit begin: true = nothing else may show in this moment.
+func _begins() -> bool:
+	var hud := _world.module(&"hud")
+	if hud == null or hud.get("start") == null or _clock > LATE:
+		_store("first")                # the pictures did not come in time
+		return false
+	if Guide.ready():
+		hud.start.begin()
+	return true
+
+
+## They show: all else waits.
+func _starts(delta: float) -> bool:
+	var hud := _world.module(&"hud")
+	var start: GuideStart = hud.get("start") if hud else null
+	if start == null or not start.open:
+		return false
+	if _far() < NEAR or not Options.opts.hints:
+		start.close()
+	_since += delta
+	if _since >= LOOK:
+		_nearest = _find()
+		_since = 0.0
+	_store("first")
+	_quiet = BEGIN
+	return true
+
+
+## All keys do their work too: the event goes on to the game.
+func _input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo() or not (event is InputEventKey or event is InputEventMouseButton):
+		return
+	var hud := _world.module(&"hud") if _world else null
+	if hud == null or not _judged or not _world.player.active:
+		return
+	if hud.get("start") and hud.start.open:
+		hud.start.pressed()
+	if line and not LINES.has(line) and event.is_action_pressed(&"hints_off"):
+		turn_off()
+		get_viewport().set_input_as_handled()
+		return
+	var id := watch.of_key(event)
+	if id and not known.has(id):
+		did(id)
+
+
+## "Do not show again": the option of the settings, and a word how it comes back.
+func turn_off() -> void:
+	Options.opts.hints = false
+	Options.store_opts()
+	_hide()
+	var hud := _world.module(&"hud")
+	if hud:
+		hud.note([&"check", I18n.text("guide.off")])
+
+
+# ---------------------------------------------------------------- the cards
+
+## Card `id` must go before its time.
+func _breaks(id: String, far: float) -> bool:
+	var c: Dictionary = Guide.CARDS[id]
+	if c.get("calm", false) and far < NEAR:
+		return true
+	return (c.get("life", false) or id in GOES) and not watch.wants(id, far)
+
+
+## The card with the first right to the screen that he needs now, "" = none.
+func _card(dt: float, far: float) -> String:
+	var zombies := _world.module(&"zombies")
+	_fight = _fight + dt if far < NEAR else 0.0
+	var wave: bool = zombies != null and zombies.fight().st == "wave"
+	var out := ""
+	for id in Guide.ORDER:
+		var c: Dictionary = Guide.CARDS[id]
+		if known.has(id) or c.get("basic", false) and known.has("old") or seen(id) >= TIMES or _clock < _next.get(id, 0.0) and id != line:
+			continue
+		var life: bool = c.get("life", false)
+		var fits: bool = life or (far >= NEAR and not wave if c.get("calm", false) else _fight == 0.0 or _fight > FRESH)
+		# the ground and the crowd are read only when a card can come
+		if not fits or not life and (line or _quiet > c.wait + LOOK) or not watch.wants(id, far):
+			_useful.erase(id)
+			continue
+		_useful[id] = _useful.get(id, 0.0) + dt
+		if out == "" and _useful[id] >= c.wait:
+			out = id
+	return out
+
+
+func _show(id: String) -> void:
+	var hud := _world.module(&"hud")
+	if hud == null or not Guide.ready() or not hud.guide(id):
+		return
+	line = id
+	_left = CARD_S
+	_counted = false
+	if id == "buy":
+		_dealer = DEALER
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.play("cloth", null, 0.35)
 
 
 ## m to the nearest zombie, INF = there is none.
@@ -235,19 +400,18 @@ func _fights() -> bool:
 
 ## What he does, and what he does not do.
 func _watch(dt: float) -> void:
-	var player := _world.player
 	var net := _world.module(&"net")
 	var weapons := _world.module(&"weapons")
-	var map := _world.module(&"map")
 	var gun: Dictionary = weapons.gun_state() if weapons else {}
 	if weapons and is_finite(weapons.since_shot):
-		_did("shoot")
+		did("shoot")
 	if gun.get("reload") != null and int(gun.n) > 0:      # an empty gun loads by itself
-		_did("reload")
-	if net.seated:
-		_did("car")
-	if map and map.open:
-		_did("map")
+		did("reload")
+	watch.goal = _goal()
+	watch.step(dt)
+	for id: String in Guide.CARDS:
+		if not known.has(id) and watch.done(id):
+			did(id)
 	_nearest = _find()
 	var far := _far()
 	_target = _find(FAR, true) if far < FAR and (line == "shoot" or not known.has("shoot")) else null
@@ -260,14 +424,7 @@ func _watch(dt: float) -> void:
 		_met = true
 	elif _raided and _met:
 		_raided = false
-		_beaten = true
-	var moves := Vector2(player.velocity.x, player.velocity.z).length() > 1.0
-	if _goal() <= DRIVE:
-		_walked = 0.0
-	elif moves and not net.seated:
-		_walked += dt
-	if not is_nan(_called):
-		_called += dt
+		watch.beaten = true
 
 
 func _needs(id: String) -> bool:
@@ -278,15 +435,6 @@ func _needs(id: String) -> bool:
 			return _hits >= HITS
 		"reload":
 			return _empty >= EMPTY
-	if _far() < NEAR:
-		return false
-	match id:
-		"buy":
-			return _beaten and _money >= PRICE
-		"car":
-			return _walked >= WALK
-		"map":
-			return not is_nan(_called) and _called >= CALL
 	return false
 
 

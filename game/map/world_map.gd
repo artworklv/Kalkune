@@ -36,6 +36,8 @@ const KINDS: Dictionary[String, Array] = {
 	"turret": ["tur_mg", Color("1a2119"), Color("c9d08a"), "map.turret"],
 	"turret_other": ["tur_mg", Color("d8d8d0"), Color("5a5f5a"), "map.turret.other"],
 	"fog": ["skull", Color("e6ecec"), Color("4a5357"), "map.fog"],
+	"cut": ["roadblock", Color("1a2119"), Color("f1ecdd"), "map.cut"],
+	"march": ["march", Color("1a2119"), Color("e8913a"), "map.march"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
 
@@ -397,6 +399,17 @@ static func fan(on: CanvasItem, at: Vector2, m: Dictionary, s: float) -> void:
 	on.draw_polyline(points, Color(color, 0.75), 1.4, true)
 
 
+## The next part of the way of a group, with a head: `points` in px, the first one is the group.
+static func track(on: CanvasItem, points: PackedVector2Array, color: Color, wide: float) -> void:
+	if points.size() < 2:
+		return
+	on.draw_polyline(points, Color(DARK, 0.8), wide * 2.4, true)
+	on.draw_polyline(points, color, wide, true)
+	var end := points[-1]
+	var ahead := points[-2].direction_to(end) * wide
+	on.draw_colored_polygon(PackedVector2Array([end + ahead * 4.0, end + ahead.orthogonal() * 2.6, end - ahead.orthogonal() * 2.6]), color)
+
+
 static func arrow(on: CanvasItem, at: Vector2, yaw: float, side: float) -> void:
 	var shape := PackedVector2Array()
 	for p: Vector2 in [Vector2(0, -1.05), Vector2(0.72, 0.86), Vector2(0, 0.44), Vector2(-0.72, 0.86)]:
@@ -645,6 +658,11 @@ func _draw_top() -> void:
 			hover = b
 	front.point(self, _cursor if _cursor_shown and not _dragged and not hover else Vector2.INF)
 	for b in icons:
+		if b.kind == "march":
+			var points := PackedVector2Array([to_px(b.x, b.z)])
+			for p: Vector2 in b.way:
+				points.append(to_px(p.x, p.y))
+			track(on, points, KINDS.march[2], 3.0)
 		if b.has("arc"):
 			fan(on, to_px(b.x, b.z), b, scale_now)
 	for b in icons:
@@ -805,7 +823,7 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 	for b in all:
 		if b.has("arc") and Vector2(b.x, b.z).distance_to(own) * s < side:
 			fan(on, middle + (Vector2(b.x, b.z) - own) * s, b, s)
-	for kind: String in ["car", "btr", "shop", "turret_other", "turret", "fog", "goal", "sos"]:
+	for kind: String in ["car", "btr", "shop", "turret_other", "turret", "fog", "cut", "march", "goal", "sos"]:
 		var near: Array[Array] = []
 		for b in all:
 			if b.kind == kind:
@@ -814,7 +832,7 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 		for i in near.size():
 			var by: Vector2 = (Vector2(near[i][1].x, near[i][1].z) - own) * s
 			var out := by.length() > edge
-			if out and not kind in ["sos", "goal"] and (kind in ["car", "fog", "turret", "turret_other"] or i < near.size() - 1 or near[i][0] > 600.0):
+			if out and not kind in ["sos", "goal", "march"] and (kind in ["car", "fog", "turret", "turret_other"] or i < near.size() - 1 or near[i][0] > 600.0):
 				continue
 			blip(on, kind, middle + by.limit_length(edge), (7.5 if out else 8.0 if kind == "car" else 10.0) * u, false, near[i][1])
 	front.draw_mini_signs(on, own, middle, s, edge, u)

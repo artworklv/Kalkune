@@ -179,15 +179,23 @@ func tick(q: Quests.Quest) -> void:
 
 # ---------------------------------------------------------------- lines and the war report
 
-func show_line(who: String, text: String, radio: bool) -> void:
+## Somebody speaks now.
+func speaks() -> bool:
+	return _say_for > 0.0
+
+
+## `sign` = the pictogram of who speaks, "" = none.
+func show_line(who: String, text: String, radio: bool, sign := "") -> void:
 	PeopleUi.empty(_say)
 	if radio:
 		_say.add_child(PeopleUi.icon("radio", 34, PeopleUi.CREAM))
+	if sign:
+		_say.add_child(PeopleUi.icon(sign, 34, PeopleUi.CREAM))
 	var name_ := PeopleUi.bold(PeopleUi.label(who + ":", 27, 800, Color("e8d9ae"), true))
 	_say.add_child(name_)
 	var words := keyed(text)
 	var wide := Glyphs.font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 8.0
-	_say.add_child(PeopleUi.lines(words, 27, minf(wide, 860.0 - name_.get_combined_minimum_size().x), PeopleUi.TEXT, true))
+	_say.add_child(PeopleUi.lines(words, 27, minf(wide, 900.0 - name_.get_combined_minimum_size().x), PeopleUi.TEXT, true))
 	var hud := world.module(&"hud")
 	if hud and hud.has_method("say"):
 		hud.say("%s: %s" % [who, words])
@@ -242,11 +250,11 @@ static func pin(camera: Camera3D, at: Vector3, size: Vector2) -> Array:
 
 
 ## The parts of the screen that a mark must not cover: those of the HUD, the cards and a line of somebody who speaks.
-func areas() -> Array[Rect2]:
+func areas(guide := true) -> Array[Rect2]:
 	var hud := world.module(&"hud") if world else null
 	var out: Array[Rect2] = []
 	if hud and hud.has_method("areas"):
-		out = hud.areas()
+		out = hud.areas(guide)
 	for card: PanelContainer in _card_of.values():
 		out.append(card.get_global_rect())
 	if _say.modulate.a > 0.05:
