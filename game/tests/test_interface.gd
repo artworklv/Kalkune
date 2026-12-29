@@ -240,6 +240,30 @@ func test_the_next_code_word_replaces_the_wrong_one() -> bool:
 	return true
 
 
+func test_a_window_that_a_death_closes_does_not_wake_the_dead() -> bool:
+	await _start()
+	var net: Node = load("res://net/net.gd").new()
+	_world.modules[&"net"] = net
+	_world.add_child(net)
+	net.mode = "play"
+	net.alive = true
+	var ran: bool = _menu._running
+	_menu._running = true
+	_menu.take_mouse(self)
+	t.check(not _world.player.active, "he stands while the window is open")
+	_menu.give_back(self)
+	t.check(_world.player.active, "he walks again")
+	_menu.take_mouse(self)
+	net.alive = false
+	_menu.give_back(self)
+	t.check(not _world.player.active, "a dead player waits for his spawn")
+	_menu._running = ran
+	_world.modules.erase(&"net")
+	net.free()
+	_menu.resume()
+	return true
+
+
 func test_a_new_key_is_taken_on_the_page() -> bool:
 	await _start()
 	_menu.show_page("controls")
@@ -352,6 +376,55 @@ func test_the_map_shows_the_plan_in_a_house_and_the_world_outside() -> bool:
 	await _press(KEY_M)
 	t.check(not _map.world_shown and _map._sheet.visible and _map._caption.text.contains("Floor 3"), "the landing: the plan of floor 3: %s" % _map._caption.text)
 	await _press(KEY_M)
+	return true
+
+
+func test_the_marks_of_goals_leave_the_hud_free() -> bool:
+	await _start()
+	var tree: SceneTree = t
+	var was := tree.root.size
+	var page := QuestPage.new(_world)
+	_world.add_child(page)
+	var camera := _world.player.camera
+	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(3440, 1440)]:
+		tree.root.size = size
+		await tree.process_frame
+		for l: String in ["en", "lv", "ru"]:
+			I18n.language = l
+			_hud._view.visible = true
+			_hud.body("stand", 100, 40)
+			_hud.gun({"w": 1, "n": 30, "max": 30, "mode": "auto"})
+			_hud.nades([1, 1, 1], 0, 5)
+			await tree.process_frame
+			await tree.process_frame
+			_hud.body("stand", 100, 40)
+			_hud.gun({"w": 1, "n": 30, "max": 30, "mode": "auto"})
+			var parts: Array[Rect2] = page.areas()
+			var view: Vector2 = page._marks.get_viewport_rect().size
+			t.check(parts.size() >= 3, "%s %s: health, gun, grenades: %d parts" % [size, l, parts.size()])
+			var box := Rect2(-34, -13, 68, 49)
+			var covered := 0
+			for i in 72:      # a goal all round the player, near and far
+				var way := Vector3(sin(TAU * i / 72.0), -0.05, cos(TAU * i / 72.0))
+				var at: Vector2 = QuestPage.pin(camera, camera.global_transform * (way * 700.0), view)[0]
+				at = MarkPlace.clear_of(at, box, parts, view)
+				var own := Rect2(at + box.position, box.size)
+				covered += int(parts.any(func(p: Rect2) -> bool: return p.intersects(own)) or not Rect2(Vector2.ZERO, view).grow(0.1).encloses(own))
+			t.equal(covered, 0, "%s %s: no mark on the HUD" % [size, l])
+	tree.root.size = was
+	I18n.language = "en"
+	page.queue_free()
+	return true
+
+
+func test_a_mark_goes_the_shortest_way() -> bool:
+	var view := Vector2(1000, 600)
+	var box := Rect2(-20, -10, 40, 30)
+	var parts: Array[Rect2] = [Rect2(700, 500, 280, 80), Rect2(760, 420, 220, 70)]
+	t.equal(MarkPlace.clear_of(Vector2(300, 300), box, parts, view), Vector2(300, 300), "a free place stays")
+	t.equal(MarkPlace.clear_of(Vector2(710, 540), box, parts, view), Vector2(700 - 20 - MarkPlace.GAP, 540), "out at the near side")
+	var out := MarkPlace.clear_of(Vector2(900, 520), box, parts, view)
+	t.check(not parts.any(func(p: Rect2) -> bool: return p.intersects(Rect2(out + box.position, box.size))), "not from one part into the other: %s" % out)
 	return true
 
 

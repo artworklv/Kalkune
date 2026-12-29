@@ -8,6 +8,7 @@ const FRAME := 0.25              ## s: a longer frame was a stop of the page, an
 const SLIDE := 80.0              ## px: so far the paper comes from the right
 const SAY := 6.5
 const SMALL := 20
+const BLEEDS := 40.0             ## s from the fall of a survivor to his death
 
 var world: World
 
@@ -216,13 +217,14 @@ func show_report(title: String, items: Array) -> void:
 
 # ---------------------------------------------------------------- the marks
 
-## The marks of this frame: [place in the world, colour], and `true` = the mark and its text stay over the place: they do not hide it.
+## The marks of this frame: [place in the world, colour], `true` = the mark and its text stay over the place: they do not hide it, and the s
+## that a wounded person has to live (0 = nobody knows).
 func show_marks(list: Array[Array]) -> void:
 	_pins.clear()
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		for m in list:
-			_pins.append([m[0], m[1], roundi((m[0] as Vector3).distance_to(camera.global_position)), m.size() > 2 and m[2]])
+			_pins.append([m[0], m[1], roundi((m[0] as Vector3).distance_to(camera.global_position)), m.size() > 2 and m[2], m[3] if m.size() > 3 else 0.0])
 	_marks.queue_redraw()
 
 
@@ -239,21 +241,51 @@ static func pin(camera: Camera3D, at: Vector3, size: Vector2) -> Array:
 	return [Vector2((x / k + 1.0) * size.x / 2.0, (1.0 - y / k) * size.y / 2.0), k > 1.0]
 
 
+## The parts of the screen that a mark must not cover: those of the HUD, the cards and a line of somebody who speaks.
+func areas() -> Array[Rect2]:
+	var hud := world.module(&"hud") if world else null
+	var out: Array[Rect2] = []
+	if hud and hud.has_method("areas"):
+		out = hud.areas()
+	for card: PanelContainer in _card_of.values():
+		out.append(card.get_global_rect())
+	if _say.modulate.a > 0.05:
+		for n: Control in _say.get_children():
+			out.append(n.get_global_rect())
+	if _report:
+		out.append(_report.get_global_rect())
+	return out
+
+
 func _draw_marks() -> void:
 	var camera := get_viewport().get_camera_3d()
 	var font := _marks.get_theme_default_font()
 	var px := Stage.page_px(_marks)
+	if _pins.is_empty():
+		return
+	var parts := areas()
 	for m in _pins:
 		var at := pin(camera, m[0], _marks.size)
 		var over: bool = m[3] and not at[1]
 		if over:
 			at[0].y -= 14.0 * px
+		var text := I18n.text("dist", {"n": m[2]})
+		if m[4] > 0.0:
+			text = "%s · %s" % [I18n.text("squad.seconds", {"n": ceili(m[4])}), text]
+		var half := maxf(13.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x / 2.0 + 3.0)
+		var ring := 10.0 if m[4] > 0.0 else 0.0
+		var box := Rect2(Vector2(-half, -36.0 if over else -13.0 - ring) * px, Vector2(2.0 * half, 49.0 + 2.0 * ring) * px)
+		at[0] = MarkPlace.clear_of(at[0], box, parts, _marks.size)
+		if at[1]:
+			parts.append(Rect2(at[0] + box.position, box.size))      # two goals behind the player: two marks side by side
 		_marks.draw_set_transform(at[0], PI / 4.0, Vector2(px, px))
 		_marks.draw_rect(Rect2(-9, -9, 18, 18), PeopleUi.INK)
 		_marks.draw_rect(Rect2(-7, -7, 14, 14), PeopleUi.CREAM if at[1] else m[1])
 		_marks.draw_set_transform(at[0], 0.0, Vector2(px, px))
-		var text := I18n.text("dist", {"n": m[2]})
-		var line := Vector2(-60, -18 if over else 30)
+		if m[4] > 0.0:                      # a ring that runs out, and the time beside it
+			_marks.draw_arc(Vector2.ZERO, 17.0, 0.0, TAU, 40, Color(0, 0, 0, 0.55), 6.0, true)
+			_marks.draw_arc(Vector2.ZERO, 17.0, -PI / 2.0, -PI / 2.0 + TAU * minf(1.0, m[4] / BLEEDS), 40, m[1], 3.5, true)
+		var line := Vector2(-60, -18 if over else 40 if m[4] > 0.0 else 30)
 		_marks.draw_string_outline(font, line, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, 5, Color(0, 0, 0, 0.8))
 		_marks.draw_string(font, line, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PeopleUi.TEXT)
 	_marks.draw_set_transform(Vector2.ZERO)

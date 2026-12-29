@@ -21,6 +21,7 @@ var _page: JavaScriptObject
 var _parts: Dictionary[int, Part] = {}
 var _holders: Dictionary[int, AABB] = {}         ## the houses, then their sections: others are in them
 var _tiles: Dictionary[int, Array] = {}          ## the instance of a tile -> [its part, how many nodes]
+var _walls: Dictionary[int, Array] = {}          ## the instance of a cell of walls -> [its part, its version]
 var _movers: Dictionary[int, Array] = {}         ## the instance of a body -> [its part, the body]
 var _city := -1
 var _last := -1
@@ -113,17 +114,25 @@ static func _drawn(from: Node, to: Array[GeometryInstance3D]) -> void:
 func _read_site() -> void:
 	var of: Array[Dictionary] = [{}, {}]             # the walls of the sections, the rest: key -> nodes
 	var whole: Dictionary[int, AABB] = {}
+	var joined: Dictionary[int, Array] = {}          # what site.js joined over the sections of a house
 	for from: Node in [_world.site, _world.module(&"lamps")]:
 		for node in from.get_children() if from else []:
 			if not node.has_meta(&"part"):
 				continue
 			var key: String = node.get_meta(&"part")
 			var walls: bool = from == _world.site and node.name.contains("_static_")
+			if key.ends_with("|"):
+				joined.get_or_add(int(key), []).append(node)
+				if walls and int(key) >= 0:
+					whole[int(key)] = whole[int(key)].merge(box_of(node)) if whole.has(int(key)) else box_of(node)
+				continue
 			of[0 if walls else 1].get_or_add(key, []).append(node)
 			if walls and int(key) >= 0:
 				whole[int(key)] = whole[int(key)].merge(box_of(node)) if whole.has(int(key)) else box_of(node)
 	for house in whole:
-		_holders[_add([], false, whole[house])] = whole[house]
+		var nodes: Array[GeometryInstance3D] = []
+		nodes.assign(joined.get(house, []))
+		_holders[_add(nodes, false, whole[house])] = whole[house]
 	for list in of:
 		var made: Dictionary[int, AABB] = {}
 		for key: String in list:
@@ -175,6 +184,19 @@ func _look() -> void:
 		nodes.append_array(tile.instances)
 		_tiles[key] = [_add(nodes), n]
 	_forget(_tiles, found)
+	var works := _world.module(&"works")
+	found = {}
+	for cell: WorksHeap in works.cells.values() if works else []:
+		if cell.drawn == 0:
+			continue
+		var key := cell.get_instance_id()
+		found[key] = true
+		if _walls.has(key):
+			if _walls[key][1] == cell.version:
+				continue
+			_drop(_walls[key][0])
+		_walls[key] = [_add(cell.nodes(), false, cell.box), cell.version]
+	_forget(_walls, found)
 	var vehicles := _world.module(&"vehicles")
 	found = {}
 	for body: Node3D in vehicles.list if vehicles else []:

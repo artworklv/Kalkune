@@ -25,7 +25,7 @@ func reach(from: Vector3, way: Vector3, length: float, cars := true) -> Dictiona
 			return {}
 		var body: Object = hit.collider
 		var door: int = body.get_meta("door", -1)
-		if body.get_meta("see_through", false) or door >= 0 and _open_glass(door, from, from + way * length):
+		if body.get_meta("see_through", false) or door >= 0 and _open_glass(door, from, from + way * length) or _through_hole(body, from, from + way * length):
 			skipped.append(hit.rid)
 			continue
 		var car: bool = body is CollisionObject3D and (body as CollisionObject3D).collision_layer & CARS
@@ -45,22 +45,28 @@ func _thing(hit: Dictionary) -> int:
 	return territory.thing_of(hit) if territory and hit.collider is CollisionObject3D and hit.collider.collision_layer & (128 | Site.LAYER_DOORS) and territory.has_method("thing_of") else -1
 
 
+## The dead beat a hole into the leaf.
+func _through_hole(body: Object, from: Vector3, to: Vector3) -> bool:
+	var zombies := world.module(&"zombies")
+	return zombies != null and zombies.get("doors") != null and zombies.doors.lets_through(body, from, to)
+
+
 func _open_glass(door: int, from: Vector3, to: Vector3) -> bool:
 	var glass := world.module(&"glass")
 	return glass != null and glass.has_method("leaf_open") and glass.leaf_open(door, from, to)
 
 
-## The leaves of the water tower and the lids are steel, the others wood.
+## The lids are steel, a leaf is what its largest faces are.
 func _door_surface(door: int) -> String:
 	if world.site == null or door >= world.site.doors.size():
 		return "wood"
 	var d := world.site.doors[door]
-	return "metal" if d.house == 4 or d.kind == "hatch" else "wood"
+	return "metal" if d.steel or d.kind == "hatch" else "wood"
 
 
 ## The nearest living player or zombie: {id, part, position, dist, zombie (bool)} or {}.
-## `holder` = the player whose laser or lamp it is: his own body does not stop it.
-func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1) -> Dictionary:
+## `holder` = the player whose laser or lamp it is: his own body does not stop it. `poses` = the answer of `seen` when the bullet left.
+func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1, poses: Array[Dictionary] = []) -> Dictionary:
 	var best := {}
 	if holder >= 0:
 		var own := living(from, to, skip_vehicle)
@@ -77,7 +83,7 @@ func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1) -> Dic
 		var module := world.module(title)
 		if module == null or not module.has_method("hit"):
 			continue
-		var hit: Dictionary = module.hit(from, to, skip_vehicle) if title == &"players" else module.hit(from, to)
+		var hit: Dictionary = module.hit(from, to, skip_vehicle) if title == &"players" else module.hit(from, to, poses) if poses else module.hit(from, to)
 		if hit.is_empty():
 			continue
 		hit.dist = from.distance_to(hit.position)
@@ -85,6 +91,12 @@ func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1) -> Dic
 		if best.is_empty() or hit.dist < best.dist:
 			best = hit
 	return best
+
+
+## The bodies of the zombies near the line of a shot as they are now (ZombieDodges.seen).
+func seen(from: Vector3, way: Vector3) -> Array[Dictionary]:
+	var zombies := world.module(&"zombies")
+	return zombies.dodges.seen(from, way) if zombies and zombies.get("dodges") else ([] as Array[Dictionary])
 
 
 ## The parts of the cars on the way, the nearest first: {dist, car, kind ("pane", "body", "wheel"), pane, part, position,

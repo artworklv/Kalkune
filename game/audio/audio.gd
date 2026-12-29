@@ -26,7 +26,7 @@ const AIR_MIN := 500.0
 const WALL: Array[float] = [0.45, 700.0]     ## a sound behind a wall: volume, cut-off
 const HIDDEN := 0.6                     ## the volume of a far battle behind a hill or a house
 const INSIDE_RPM := 700.0
-const LATE := "^(z|boss|siege|amb|call)_"      ## the sounds of the siege, the ambushes and the calls: they load when the first one starts
+const LATE := "^(z|boss|siege|amb|call|dig)_"      ## the sounds of the siege, the ambushes and the calls: they load when the first one starts
 const IMPACTS: Dictionary[String, String] = {"flesh": "hit_flesh", "armor": "hit_armor", "wood": "hit_wood", "glass": "hit_glass", "metal": "hit_metal"}
 
 var world: World
@@ -541,7 +541,7 @@ func _place(delta: float) -> void:
 		return
 	_inside_at = 0.1
 	var was := inside
-	inside = indoors(ears())
+	inside = indoors(ears()) or _at_a_port()
 	submerge(water_over(ears()) > 0.0 and not _in_dry_cabin())
 	var env := world.module(&"environment")
 	var rain: float = env.rain if env and env.get("rain") != null else 0.0
@@ -549,6 +549,12 @@ func _place(delta: float) -> void:
 		_rain = rain
 		_page.indoors(inside)
 		_page.rain(rain)
+
+
+## The own gun is in a port of a BTR: it sounds in the hull.
+func _at_a_port() -> bool:
+	var vehicles := world.module(&"vehicles")
+	return vehicles != null and bool(vehicles.seat_state().get("port", false))
 
 
 ## The eye in a car can be under the water outside while the head is still dry.

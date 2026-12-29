@@ -8,6 +8,7 @@ const LOWER := ["Root", "pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foo
 const LEGS := ["Idle", "Walk", "Jog", "Sprint", "CrouchIdle", "CrouchWalk", "Jump", "Sit", "Drive", "ProneIdle", "ProneCrawl", "SwimIdle",
 	"Sill0", "Sill1", "Sill2", "Sill3", "Sill4", "Sill5", "StepL", "StepR", "JumpStart", "JumpLand", "TurnL", "TurnR"]
 const HITS := ["HitChest", "HitHead"]
+const UNPACKED := 64      ## IMPORT_FORCE_DISABLE_MESH_COMPRESSION of EditorSceneFormatImporter, a class that only the editor has
 const OVER_WORLD := "res://weapons/first_person.gdshaderinc"      ## of the module `weapons`
 const SOFT := "hair|eyebrow|eyelash|ponytail|bob0|short0|long0|braid|afro"
 
@@ -25,8 +26,9 @@ class Body:
 	var aim: Dictionary               ## gun -> {pos, quat}: the gun in the space of the actor
 	var hits: Dictionary[String, Dictionary] = {}      ## clip -> bone -> Animation track
 	var hands: Dictionary[String, Transform3D] = {}    ## gun -> the gun in the space of the right hand
+	var lines: Dictionary[String, Quaternion] = {}     ## gun -> its barrel to the look
 	var solid: Dictionary[String, Array] = {}          ## mesh -> [faces, uv of each corner] at rest
-	var seat: Dictionary[String, Vector3] = {}         ## clip -> the pelvis of its first frame
+	var pelvis: Dictionary[String, Transform3D] = {}   ## clip -> the pelvis of its first frame
 
 ## A look with the meshes of another one: it has a portrait of its own, but no body yet (#153). The server knows its number (`MAX_LOOK`).
 const SAME: Dictionary[int, int] = {12: 3}
@@ -69,7 +71,8 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 	body.key = key
 	var state := GLTFState.new()
 	var doc := GLTFDocument.new()
-	var err := doc.append_from_buffer(pack.bytes(pack.doc.glb), "", state)
+	# without compressed vertices, as all other meshes of the game: another form is one more pipeline for each kind of pass (docs/modules.md)
+	var err := doc.append_from_buffer(pack.bytes(pack.doc.glb), "", state, UNPACKED)
 	if err != OK:
 		push_error("bodies: chars_%s.glb: %s" % [key, error_string(err)])
 		return
@@ -101,6 +104,7 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 			load_ms += Time.get_ticks_msec() - began
 			await tree.process_frame
 			began = Time.get_ticks_msec()
+	_add_pulls(body)
 	for title: String in HITS:
 		body.hits[title] = _moving(body, title)
 	_bodies[key] = body
@@ -189,7 +193,7 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 	var d: Dictionary = state.json.materials[index]
 	var pbr: Dictionary = d.pbrMetallicRoughness
 	var head := ""
-	for flag: Array in [["HAIR", hair], ["ARMS", arms], ["HAS_NORMAL", from.normal_texture != null], ["HAS_ORM", pbr.has("metallicRoughnessTexture")]]:
+	for flag: Array in [["HAIR", hair], ["ARMS", arms]]:
 		if flag[1]:
 			head += "#define %s\n" % flag[0]
 	# the arms and the gun in them need the same way to draw over the world
@@ -210,6 +214,7 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 	out.set_shader_parameter("rough", pbr.get("roughnessFactor", 1.0))
 	out.set_shader_parameter("metal", pbr.get("metallicFactor", 1.0))
 	if from.normal_texture:
+		out.set_shader_parameter("has_normal", true)
 		out.set_shader_parameter("normal_map", _shared(from.normal_texture, state, pack))
 		out.set_shader_parameter("normal_scale", from.normal_scale)
 	if pbr.has("metallicRoughnessTexture"):
@@ -229,6 +234,30 @@ func _clip(pack: Pack, clip: Dictionary, legs: bool) -> Animation:
 		a.track_set_interpolation_loop_wrap(i, false)
 		a.set("tracks/%d/keys" % i, pack.floats(t[2]))
 	return a
+
+
+## The clips of a player whom a zombie pulls out of a car (`players/pulls.json`).
+func _add_pulls(body: Body) -> void:
+	var file := CarPulls.data()
+	var names: Array = file.bones[body.key]
+	for title: String in file.clips[body.key]:
+		var clip: Dictionary = file.clips[body.key][title]
+		var turns := Marshalls.base64_to_raw(clip.q)
+		var places := Marshalls.base64_to_raw(clip.p)
+		var rows := int(clip.rows)
+		var a := Animation.new()
+		a.length = (rows - 1) / float(clip.fps)
+		for b in names.size():
+			var track := a.add_track(Animation.TYPE_ROTATION_3D)
+			a.track_set_path(track, NodePath("S:" + str(names[b])))
+			for r in rows:
+				var at := 8 * (r * names.size() + b)
+				a.rotation_track_insert_key(track, r / float(clip.fps), Quaternion(turns.decode_s16(at), turns.decode_s16(at + 2), turns.decode_s16(at + 4), turns.decode_s16(at + 6)).normalized())
+		var hips := a.add_track(Animation.TYPE_POSITION_3D)
+		a.track_set_path(hips, NodePath("S:pelvis"))
+		for r in rows:
+			a.position_track_insert_key(hips, r / float(clip.fps), Vector3(places.decode_s16(6 * r), places.decode_s16(6 * r + 2), places.decode_s16(6 * r + 4)) / 8192.0)
+		body.library.add_animation(title, a)
 
 
 ## The bones of the upper body that a hit clip moves against its first frame.

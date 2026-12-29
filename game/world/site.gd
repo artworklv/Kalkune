@@ -36,6 +36,9 @@ class Door:
 	var angle := 0.0
 	var target := 0.0
 	var gone := false
+	var veiled := false       ## its pieces are drawn in its place (zombies/door_view.gd)
+	var steel := false
+	var blows := 0            ## that it stands (web/src/doorKinds.js), 0 = the dead do not touch it
 	var body: StaticBody3D
 
 	func pose() -> Transform3D:
@@ -62,8 +65,13 @@ var _textures: Array[ImageTexture] = []
 var _of_house: Dictionary[int, Array] = {}             ## house -> its ShaderMaterials
 var _image: Image
 var _parts: ImageTexture
+## For the materials without moving parts. A sampler without a texture gets the white one of the engine, and `orm_map` has it too, with another filter:
+## the engine changed the filter 2 times for each draw call, 13,000 calls of WebGL in a frame.
+var _no_parts := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
 var _moving: Dictionary[int, Door] = {}
 var _changed := false
+var _slots: Array[int] = []                            ## free places of `parts` (take_slots)
+var _pieces: Dictionary[String, ShaderMaterial] = {}   ## for the pieces of doors: name|house
 var _shaders: Dictionary[String, Shader] = {}
 var _wardrobe: Dictionary[int, Array] = {}             ## house -> [mesh, material of all whole houses, material of this house]
 var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
@@ -99,7 +107,7 @@ func build(pack: Pack) -> void:
 		var own: Array[ShaderMaterial] = []
 		for house: int in [-1, int(b.house)] if b.house >= 0 else [-1]:
 			var quarter := int(b.house) == QUARTER      # its lamps are in the shader only there
-			var worn: bool = m.name == "k16_asphalt" and b.has("col")      # the drives, not the pads of the houses
+			var worn: bool = m.name == "k16_asphalt" and b.painted      # the drives, not the pads of the houses
 			var key := "%s|%s|%d|%s|%s" % [m.name, b.kind, house, quarter, worn]
 			if not materials.has(key):
 				materials[key] = material(m.name, house, {"part": Role.PART, "prop": Role.PROP}.get(b.kind, Role.STATIC))
@@ -108,7 +116,7 @@ func build(pack: Pack) -> void:
 			own.append(materials[key])
 		var node := MeshInstance3D.new()
 		node.name = "%s_%s_%d" % [b.section, b.kind, i]
-		node.set_meta(&"part", "%d|%s" % [int(b.house), b.section])      # core/occlusion.gd
+		node.set_meta(&"part", "%d|%s" % [int(b.house), "" if b.get("whole", false) else b.section])      # core/occlusion.gd
 		node.mesh = _mesh(pack, b)
 		node.material_override = own[0]
 		if own.size() > 1:
@@ -155,14 +163,10 @@ func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	if b.has("uv"):
 		a[Mesh.ARRAY_TEX_UV] = pack.vec2(b.uv)
 	a[Mesh.ARRAY_INDEX] = pack.ints(b.idx)
-	if b.has("col"):
+	if b.has("col"):      # not the casters of the shadow
 		a[Mesh.ARRAY_COLOR] = pack.colors(b.col)
-	var flags := 0
-	if b.has("part"):
-		a[Mesh.ARRAY_CUSTOM0] = pack.floats(b.part)
-		flags = Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	a[Mesh.ARRAY_CUSTOM1] = pack.floats(b.cut)
-	flags |= (Mesh.ARRAY_CUSTOM_RG_FLOAT if b.kind == "prop" else Mesh.ARRAY_CUSTOM_R_FLOAT) << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+	var flags := Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT      # one form for all: another one is one more pipeline of each shader
 	var lods := {}
 	for l: Array in b.get("lods", []):
 		lods[float(l[0])] = pack.ints(l[1])
@@ -227,8 +231,7 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 	out.set_shader_parameter("waves", WAVES.has(m.name))
 	out.set_shader_parameter("lamp_places", 1 if house == QUARTER else 0)
 	out.set_shader_parameter("crater_tone", TONES[int(m.ground)] if m.ground != null and int(m.ground) < TONES.size() else TONES[0])
-	if role == Role.PART:
-		out.set_shader_parameter("parts", _parts)
+	out.set_shader_parameter("parts", _parts if role == Role.PART else _no_parts)
 	adopt(out, house)
 	if dress.is_valid():
 		dress.call(out)
@@ -307,6 +310,8 @@ func _build_doors(list: Array) -> void:
 		door.hatch = d.kind == "hatch" or d.kind == "lift"
 		door.fixed = d.fixed
 		door.open_angle = d.open
+		door.steel = d.steel
+		door.blows = int(d.blows)
 		door.closed = Transform3D(Basis(Quaternion(d.quat[0], d.quat[1], d.quat[2], d.quat[3]).normalized()), Vector3(d.at[0], d.at[1], d.at[2]))
 		door.axis = door.closed.basis.x if door.hatch else Vector3.UP
 		var lo := Vector3(d.box[0][0], d.box[0][1], d.box[0][2])
@@ -334,7 +339,7 @@ func _build_doors(list: Array) -> void:
 func _write(door: Door) -> void:
 	var at := door.closed.origin
 	_image.set_pixel(door.index, 0, Color(at.x, at.y, at.z, door.angle))
-	_image.set_pixel(door.index, 1, Color(door.axis.x, door.axis.y, door.axis.z, 1.0 if door.gone else 0.0))
+	_image.set_pixel(door.index, 1, Color(door.axis.x, door.axis.y, door.axis.z, 1.0 if door.gone or door.veiled else 0.0))
 	_image.set_pixel(door.index, 3, Color(0, 0, 0, 0))
 
 
@@ -353,6 +358,57 @@ func show_leaf(index: int, on: bool) -> void:
 		_moving[index] = door
 	_write(door)
 	_changed = true
+
+
+## The leaf is not drawn: its pieces are.
+func veil(index: int, on: bool) -> void:
+	var door := doors[index]
+	if door.veiled != on:
+		door.veiled = on
+		_write(door)
+		_changed = true
+
+
+## `count` free places in a row of the texture `parts`, for pieces that move alone; −1 = there are no more.
+func take_slots(count: int) -> int:
+	if _slots.is_empty():
+		for i in range(doors.size(), mini(_image.get_width(), 4095) - count + 1, count):      # a vertex has 12 bits for its number
+			_slots.append(i)
+		_slots.reverse()
+	return _slots.pop_back() if _slots.size() > 1 else -1
+
+
+func free_slots(first: int, count: int) -> void:
+	for i in count:
+		_image.set_pixel(first + i, 1, Color(0, 1, 0, 1))
+	_slots.append(first)
+	_changed = true
+
+
+## The piece of the place `slot` goes the way `to` in the world; `about` = a point near it.
+func place_slot(slot: int, about: Vector3, to: Transform3D) -> void:
+	var turned := Quaternion(to.basis.orthonormalized())
+	var axis := turned.get_axis() if turned.get_angle() > 1e-5 else Vector3.UP
+	var off := to * about - about
+	_image.set_pixel(slot, 0, Color(about.x, about.y, about.z, turned.get_angle()))
+	_image.set_pixel(slot, 1, Color(axis.x, axis.y, axis.z, 0.0))
+	_image.set_pixel(slot, 3, Color(off.x, off.y, off.z, 0.0))
+	_changed = true
+
+
+## A mesh of pieces from the worker, in the form of the doors.
+func piece_mesh(pack: Pack, m: Dictionary) -> ArrayMesh:
+	m.kind = "part"
+	var mesh := _mesh(pack, m)
+	mesh.custom_aabb = mesh.get_aabb().grow(2.4)      # they fall into the room
+	return mesh
+
+
+func piece_material(title: String, house: int) -> ShaderMaterial:
+	var key := "%s|%d" % [title, house]
+	if not _pieces.has(key):
+		_pieces[key] = material(title, house, Role.PART)
+	return _pieces[key]
 
 
 ## A leaf that a blast tore off flies or lies at `pose` (its frame, not its middle); it hangs again after `show_leaf(index, true)`.

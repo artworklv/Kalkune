@@ -150,11 +150,21 @@ func _part(from: Array) -> Part:
 				surfaces[m] = arrays
 	var maker := ImporterMesh.new()
 	for m in surfaces:
+		_paint(surfaces[m])
 		maker.add_surface(Mesh.PRIMITIVE_TRIANGLES, surfaces[m])
 		out.materials.append(m)
 	maker.generate_lods(25.0, 60.0, [])
 	out.mesh = maker.get_mesh()
 	return out
+
+
+## The car has no colours in its vertices, the BTR has: white ones give both the same form, so one pipeline (docs/modules.md, "Rules of the shaders").
+static func _paint(arrays: Array) -> void:
+	if arrays[Mesh.ARRAY_COLOR] == null:
+		var white := PackedColorArray()
+		white.resize(arrays[Mesh.ARRAY_VERTEX].size())
+		white.fill(Color.WHITE)
+		arrays[Mesh.ARRAY_COLOR] = white
 
 
 static func _join(to: Array, more: Array) -> void:
@@ -199,6 +209,7 @@ func _build_glass(by_name: Dictionary[String, Dictionary]) -> void:
 			all[Mesh.ARRAY_TEX_UV2] = had
 	var part := Part.new()
 	part.mesh = ArrayMesh.new()
+	_paint(all)
 	part.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
 	part.mesh.custom_aabb = part.mesh.get_aabb().grow(1.2)      # an open door
 	part.materials = [2]
@@ -307,8 +318,6 @@ func _shader(flags: Array[String], both := false) -> Shader:
 
 func _material(glb: Glb, index: int, flags: Array[String]) -> ShaderMaterial:
 	var from := glb.material(index)
-	if from.normal_enabled:
-		flags.append("HAS_NORMAL")
 	var m := ShaderMaterial.new()
 	m.resource_name = from.resource_name
 	m.shader = _shader(flags, from.cull_mode == BaseMaterial3D.CULL_DISABLED)
@@ -320,28 +329,27 @@ func _material(glb: Glb, index: int, flags: Array[String]) -> ShaderMaterial:
 	m.set_shader_parameter("orm_map", from.roughness_texture)
 	if from.normal_enabled:
 		m.set_shader_parameter("normal_map", from.normal_texture)
+		m.set_shader_parameter("has_normal", true)
 	return m
 
 
 ## The materials of car `number`: its dents, lamps and panes are its own. body, wheel (without dents), glass, lamp_front, lamp_rear.
 func car_materials(number: int) -> Dictionary[String, ShaderMaterial]:
 	var out: Dictionary[String, ShaderMaterial] = {}
-	var painted: Array[String] = ["DENTS_ON"]
-	if number >= YARD_CARS:
-		painted.append("PAINT")
-	out.body = _material(_car, 0, painted)
+	out.body = _material(_car, 0, [])
 	if number >= YARD_CARS:
 		var c := Color(PAINTS[(number - YARD_CARS) % PAINTS.size()]).srgb_to_linear()
+		out.body.set_shader_parameter("painted", true)
 		out.body.set_shader_parameter("coat", Vector3(c.r, c.g, c.b))
 	out.wheel = _material(_car, 0, [])
-	out.glass = _material(_car, 2, ["DENTS_ON", "GLASS"])
+	out.glass = _material(_car, 2, ["GLASS"])
 	out.glass.set_shader_parameter("alpha", 0.35)
 	var hinges := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 	for title in DOORS:
 		hinges.append(car_parts[title].hinge)
 	out.glass.set_shader_parameter("hinges", hinges)
-	out.lamp_front = _material(_car, 3, ["DENTS_ON"])
-	out.lamp_rear = _material(_car, 4, ["DENTS_ON"])
+	out.lamp_front = _material(_car, 3, [])
+	out.lamp_rear = _material(_car, 4, [])
 	return out
 
 
@@ -352,10 +360,11 @@ func btr_material(index: int, burnt := false, own := false) -> ShaderMaterial:
 		return _shared[key]
 	var title: String = _btr.doc.materials[index].name
 	var glass := title.contains("glass")
-	var flags: Array[String] = ["VERTEX_COLOR"]
+	var flags: Array[String] = []
 	if glass:
 		flags.append("GLASS")
 	var m := _material(_btr, index, flags)
+	m.set_shader_parameter("vertex_color", true)
 	if glass:
 		m.set_shader_parameter("alpha", _btr.material(index).albedo_color.a)
 	if burnt:
@@ -364,6 +373,14 @@ func btr_material(index: int, burnt := false, own := false) -> ShaderMaterial:
 	if not own:
 		_shared[key] = m
 	return m
+
+
+## The enamel of the walls of the cabin.
+func btr_enamel() -> ShaderMaterial:
+	for i in _btr.doc.materials.size():
+		if btr_material_name(i).ends_with("_enamel"):
+			return btr_material(i)
+	return null
 
 
 ## One material for each shader of a BTR.

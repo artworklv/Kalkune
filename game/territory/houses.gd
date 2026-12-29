@@ -85,10 +85,20 @@ class Door:
 	var room: int
 	var angle := 0.0
 	var target := 0.0
+	var broken := false
+	var pieces: Array[Transform3D] = []      ## it is drawn in pieces, or as one leaf that left its frame (zombies/door_view.gd)
 	var body: StaticBody3D
 
 	func pose() -> Transform3D:
 		return Transform3D(Basis(Vector3.UP, yaw + angle), hinge)
+
+	## It breaks to pieces: the styles of `TORN` in web/src/territory/parts.js.
+	func tears() -> bool:
+		return style in ["inner", "padded", "board", "panel"]
+
+	## The blows of the dead that it stands, as in web/src/doorKinds.js.
+	func blows() -> int:
+		return 7 if style == "metal" or style == "gate" else 6 if outside else 5 if style == "padded" else 4
 
 class Interior:
 	var house: House
@@ -133,6 +143,7 @@ var doors: Dictionary[int, Door] = {}
 var holes: Array[Vector4] = []       ## the oldest first, as the server has them
 var _hole_reaches: Dictionary[Vector4, bool] = {}   ## a blast at a placeholder house or in a field cuts nothing here
 var door_state: Dictionary[int, float] = {}
+var broken_doors: Dictionary[int, bool] = {}       ## the dead broke them: the frame is empty
 var switch_state: Dictionary[int, Array] = {}      ## key -> [on, game hour]
 var broken_panes: Dictionary[int, bool] = {}
 var broken_lamps: Dictionary[int, bool] = {}
@@ -167,7 +178,7 @@ func setup(world: World, files: TownFiles, materials: TownMaterials, parts: Dict
 	files.arrived.connect(_arrived)
 	var leaf := materials.variant(&"inside", ["ROOM_OF_INSTANCE"])
 	for title in parts:
-		if not title.begins_with("leaf_"):
+		if not (title.begins_with("leaf_") or title.begins_with("piece_")):
 			continue
 		var list: Array = []
 		for part: Array in parts[title]:
@@ -332,6 +343,7 @@ func _door(house: House, k: int, v: PackedFloat32Array, o: int, words: Array) ->
 	d.room = house.room_base + int(v[o + 14])
 	d.angle = door_state.get(d.key, 0.0)
 	d.target = d.angle
+	d.broken = broken_doors.has(d.key)
 	doors[d.key] = d
 	if d.outside:
 		_solid_door(d)
@@ -344,7 +356,7 @@ func _solid_door(d: Door) -> void:
 	node.shape = shape
 	node.position = Vector3(d.size.x / 2.0, d.size.y / 2.0, 0)
 	d.body = StaticBody3D.new()
-	d.body.collision_layer = Site.LAYER_DOORS
+	d.body.collision_layer = 0 if d.broken else Site.LAYER_DOORS
 	d.body.collision_mask = 0
 	d.body.set_meta("surface", "metal" if d.style in ["metal", "gate"] else "wood")
 	d.body.set_meta("town_door", d)
@@ -591,10 +603,16 @@ func _fill(multi: MultiMesh, rows: Array[Array]) -> void:
 func _draw_doors(eye: Vector3) -> void:
 	var rows: Dictionary[String, Array] = {}
 	for d: Door in doors.values():
-		if d.body == null or d.hinge.distance_to(eye) > (3.0 if d.outside else 1.0) * DOOR_FAR or sdf(d.hinge + Vector3.UP) < -0.3:
+		if d.body == null or (d.broken and d.pieces.is_empty()) or d.hinge.distance_to(eye) > (3.0 if d.outside else 1.0) * DOOR_FAR or sdf(d.hinge + Vector3.UP) < -0.3:
 			continue
+		var size := Basis.from_scale(d.size)
 		var list: Array[Array] = []
-		rows.get_or_add(d.style if _pools.has(d.style) else "inner", list).append([d.pose() * Transform3D(Basis.from_scale(d.size)), d.tint, float(d.room)])
+		if d.pieces:
+			for k in d.pieces.size():
+				var own: Array[Array] = []
+				rows.get_or_add("piece_%s_%d" % [d.style, k] if d.pieces.size() > 1 else d.style, own).append([d.pieces[k] * Transform3D(size), d.tint, float(d.room)])
+			continue
+		rows.get_or_add(d.style if _pools.has(d.style) else "inner", list).append([d.pose() * Transform3D(size), d.tint, float(d.room)])
 	for style in _pools:
 		var list: Array[Array] = []
 		for multi: MultiMesh in _pools[style]:
@@ -925,6 +943,10 @@ func room_at(at: Vector3) -> Room:
 	return null
 
 
+func touch_doors() -> void:
+	_doors_dirty = true
+
+
 ## The interior behind the door is there.
 func usable(d: Door) -> bool:
 	for c in d.house.interiors:
@@ -945,6 +967,21 @@ func use_door(d: Door, eye: Vector3) -> void:
 		angle = d.open_angle if signf(d.open_angle) == signf(away) or not in_sweep else away
 	set_door(d.key, angle)
 	door_used.emit(d.key, angle)
+
+
+## The leaf is out of its frame, or hangs there again.
+func break_door(key: int, on: bool) -> void:
+	if on:
+		broken_doors[key] = true
+	else:
+		broken_doors.erase(key)
+	var d: Door = doors.get(key)
+	if d == null:
+		return
+	d.broken = on
+	if d.body:
+		d.body.collision_layer = 0 if on else Site.LAYER_DOORS
+	_doors_dirty = true
 
 
 func set_door(key: int, angle: float) -> void:

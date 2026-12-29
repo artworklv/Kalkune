@@ -11,6 +11,7 @@ const MORE_IS_BETTER: Array[bool] = [true, true, true, false, false, true, false
 const SIDE := 330.0            ## px of a column, at most this part of the page
 const SIDE_PART := 0.3
 const LEAST := Vector2(960, 480)
+const DAY_EXPOSURE := 1.15       ## of the environment: the brightness of the gun was chosen with it
 const FOOT := 64.0
 
 var open := false
@@ -29,7 +30,7 @@ var _rows: Dictionary[int, Control] = {}
 var _points: Array[Dictionary] = []       ## {slot, at (in the axes of the gun), button}
 var _holder := Node3D.new()
 var _gun: Node3D
-var _light: Object
+var _lit: Dictionary[Material, ShaderMaterial] = {}       ## the materials of the guns with the lamps of this page
 var _yaw := 0.35
 var _pitch := 0.12
 var _dist := 1.0
@@ -114,6 +115,12 @@ func toggle() -> void:
 		_start()
 
 
+func _input(event: InputEvent) -> void:
+	if open and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		close()
+
+
 func _start() -> void:
 	open = true
 	visible = true
@@ -124,7 +131,6 @@ func _start() -> void:
 	_zoom = 1.0
 	_idle = 0.0
 	combat.world.player.camera.add_child(_holder)
-	_light = combat.flash("inspect", combat.view.origin)
 	var menu := combat.world.module(&"menu")
 	if menu:
 		menu.take_mouse(self)
@@ -149,9 +155,6 @@ func close() -> void:
 		_gun.queue_free()
 		_gun = null
 	_holder.get_parent().remove_child(_holder)
-	if _light:
-		_light.end()
-		_light = null
 	combat.flush_kit()
 	combat._show_hands()
 	var menu := combat.world.module(&"menu")
@@ -507,6 +510,7 @@ func _build_gun() -> void:
 		var part := at * m.mesh.get_aabb()
 		box = part if first else box.merge(part)
 		first = false
+	_light_up()
 	_dist = maxf(0.45, 0.95 * maxf(box.size.z, box.size.y * 1.6))
 	_gun.position = -box.get_center()
 	_holder.add_child(_gun)
@@ -521,6 +525,21 @@ func _build_gun() -> void:
 	if mag:
 		var mesh: MeshInstance3D = mag if mag is MeshInstance3D else mag.get_child(0)
 		_add_point(Arsenal.MAG, mag, (mesh.transform if mesh != mag else Transform3D.IDENTITY) * mesh.mesh.get_aabb().get_center())
+
+
+## The gun is as bright at night as by day: it has lamps of its own, and they follow the exposure of the picture.
+func _light_up() -> void:
+	var environment := combat.world.module(&"environment")
+	var strength: float = DAY_EXPOSURE / environment.exposure if environment else 1.0
+	for m: MeshInstance3D in _gun.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_surface_override_material_count():
+			var from := m.get_surface_override_material(i) as ShaderMaterial
+			if from == null or not from.shader.code.contains("weapons/gun.gdshaderinc"):
+				continue
+			if not _lit.has(from):
+				_lit[from] = from.duplicate()
+			_lit[from].set_shader_parameter("studio", strength)
+			m.set_surface_override_material(i, _lit[from])
 
 
 func _add_point(s: int, node: Node3D, offset := Vector3.ZERO) -> void:
@@ -545,8 +564,6 @@ func _process(delta: float) -> void:
 		_yaw += delta * 0.25
 	# the muzzle to the left, the gun from its left side: the side of the module on it
 	_holder.transform = Transform3D(Basis.from_euler(Vector3(_pitch, _yaw + PI / 2.0, 0), EULER_ORDER_XYZ), Vector3(0, 0.04 * _dist, -_dist * _zoom))
-	if _light:
-		_light.position = combat.view * Vector3(0.35 * _dist, 0.5 * _dist, 0.1)
 	var camera := combat.world.player.camera
 	for p in _points:
 		var at: Vector3 = p.node.global_transform * p.offset

@@ -13,6 +13,7 @@ const LIVE_RAGDOLLS := 6
 const CORPSES := 16
 const CORPSE_S := 40.0
 const SINK_S := 4.0
+const HANGS_S := 2.0
 const FALL_FAR := 110.0                ## m: farther away the dead lie down without physics
 const GIBS := 48
 const GIB_OF := ["gib_head", "gib_arm", "gib_arm", "gib_leg", "gib_leg"]
@@ -210,12 +211,20 @@ func move(body: ZombieBody, delta: float, at: Vector3, yaw: float) -> void:
 	body.skip += delta
 	if body.visible:
 		_set_level(body, near)
-	if body.skip < ((0.0 if near < 25.0 else 0.05 if near < 60.0 else 0.1) if body.visible else 0.5):
+	# a new body takes its pose at once: until then its row has the pose of the body before it
+	if body.skip < ((0.0 if near < 25.0 else 0.05 if near < 60.0 else 0.1) if body.visible else 0.5) and (body.posed or not body.visible):
 		return
 	body.advance(body.skip)
 	body.skip = 0.0
 	if body.visible:
+		body.posed = true
 		body.write(_state)
+
+
+## Between two calls of `move`: only the place. The next `move` gets the time of all.
+func glide(body: ZombieBody, at: Vector3, yaw: float) -> void:
+	body.position = at
+	body.yaw = yaw
 
 
 func _set_level(body: ZombieBody, d: float) -> void:
@@ -240,7 +249,7 @@ func _draw() -> void:
 			continue
 		var at := body.transform()
 		var title := "%s_%d" % [body.look.id, body.level]
-		_put(title, body.rig.looks[body.look.id][body.level], null, at, body.row, 0.0, 0.0)
+		_put(title, body.rig.looks[body.look.id][body.level], null, at, body.row, body.soil, body.shine)
 		if body.lost and body.level < 2:
 			for cut in ZombieRig.CUTS.size():
 				if body.lost >> cut & 1:
@@ -342,6 +351,18 @@ func die(body: ZombieBody, cause := {}) -> void:
 		live.pop_front().ragdoll.freeze()
 
 
+## It dies in its hole: no parts that fly. `falls`: the chest falls on the edge. After HANGS_S it sinks, and the next one can come.
+func hang(body: ZombieBody, falls: bool) -> void:
+	body.alive = false
+	body.swing = Vector3.ZERO
+	if falls and body.has("HangDead"):
+		body.play("HangDead", 1.0, 0.12, true)
+	body.dead = CORPSE_S - HANGS_S
+	body.sinks = 0.4
+	body.write(_state)
+	corpses.append(body)
+
+
 ## The dead whose parts move.
 func falling() -> Array[ZombieBody]:
 	return corpses.filter(func(b: ZombieBody) -> bool: return b.ragdoll != null and not b.ragdoll.frozen)
@@ -365,13 +386,14 @@ func _lie(body: ZombieBody, delta: float) -> void:
 		# the pelvis: where the first part went
 		middle = body.transform() * (Transform3D(Vector3(body.frozen[0], body.frozen[4], body.frozen[8]), Vector3(body.frozen[1], body.frozen[5], body.frozen[9]),
 			Vector3(body.frozen[2], body.frozen[6], body.frozen[10]), Vector3(body.frozen[3], body.frozen[7], body.frozen[11])) * body.rig.rest[0])
+	body.lies = middle
 	var d := middle.distance_to(_eye)
 	body.visible = d / zoom < FAR and (d < 8.0 or _seen(middle, 1.6 * body.size))
 	_set_level(body, maxf(d / zoom, 5.0))
 	if body.dead > CORPSE_S:
 		if r:
 			r.freeze()
-		body.sunk += delta * 0.12
+		body.sunk += delta * body.sinks
 	if body.dead > CORPSE_S + SINK_S:
 		dispose(body)
 

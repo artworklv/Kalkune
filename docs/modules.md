@@ -14,15 +14,16 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `environment` | `autumn.js`, `vertexLight.js`, `resolution.js` | The clock and the weather: `hour`, `abs` (hours since the first midnight), `goal`, `clock: String`, `rushing`, `night` (0..1), `wet`, `rain`, `fog`, `weather` (id), `wind: Vector3`, `light: Color` (linear, for smoke), `exposure`, `sun: DirectionalLight3D`. `set_env({hour, rate, weather}, now, run)`, `choose({hour, weather})` (a player: the clock runs there), `set_clock(hour, rate, weather)`, `set_graphics(options)`, `set_aim(a, scoped, lens_radius)`. The 3D picture is in its SubViewport `view`. Only `update_view()` switches it on and off: `cover(on)` = something opaque lies over the window, `rests()` = nothing is drawn now. A picture that the world shows goes through `feed(port)`: it rests with it. Shader globals `env_*`. Files `world/weather.gdshaderinc` (`env_surface`, `ENV_OUTPUT`), `world/light.gdshaderinc`, `world/mirror.gdshaderinc`. `Lit.from(material)` = a standard material in the light of the game; `EnvironmentWeather.row(name)`, `.dress(material, name)`. |
 | `lamps` | `lights.js`, `beacon.js`, `curtains.js` | Lamps, switches, panels, meters, `curtains`. `flash(at, kind, strength, also) -> Object` (`position`, `gain`, `end()`), `usable(from, to) -> {kind, i, parts, use, dist, on}`, `lamp_at(at) -> PackedInt32Array`, `lamps[i].lit`, `units`, `windows()`. Damage: `shot(from, to)`, `blast(at, radius, hole)` -> `{l, m}` for the server, `break_list({l, m}, way)`, `break_lamps(at, radius) -> Array`, `rebuild(house)`. File `world/lamplight.gdshaderinc` (`lamp_surface`, `lamp_yard`); `world/lamp_rules.gdshaderinc` comes from `tools/lamp_rules.mjs`. |
 | `audio` | `audio.js`, `ambience.js` | `play(sound: String, at: Variant = null, volume := 1.0)`, `step(surface, at)`; more below. |
-| `fx` | `fx.js`, `rubble.js`, `pits.js`, `soot.js` | `impact(at, normal, surface, w, way, thing)`, `ricochet(at, normal, way, surface, thing) -> bool` (sparks), `glance(...)`, `blood(at, way, size)`, `armor_hit(at, normal, way)`, `blast(at, kind, surface, normal, jet, ground, hole)` with `kind` heat, c4, car, frag, collapse, `trail(from, to, stage, head)`, `muzzle(at, way, w, own)`, `particles(spec)`, `flash(at, kind, strength, also) -> Object`, `marks` (`wipe(gone: Callable)`), `clear()`. |
+| `fx` | `fx.js`, `rubble.js`, `pits.js`, `soot.js` | `impact(at, normal, surface, w, way, thing)`, `ricochet(at, normal, way, surface, thing) -> bool` (sparks), `glance(...)`, `blood(at, way, size)`, `armor_hit(at, normal, way)`, `blast(at, kind, surface, normal, jet, ground, hole)` with `kind` heat, c4, car, frag, collapse, `trail(from, to, stage, head)`, `muzzle(at, way, w, own, mods)`, `flash_at(at, way, look)`, `gas(at, way, look)`, `torch(at, way, seconds, strength, near)`, `flare_smoke(at, way, alpha)`, `particles(spec)`, `flash(at, kind, strength, also) -> Object`, `marks` (`wipe(gone: Callable)`), `clear()`. |
 | `territory` | `town.js`, `townWorker.js`, `detail.js`, `city.js`, `siteRoads.js`, `things.js` | The map outside the site. `ready_at(x, z, y := NAN) -> bool` (with `y` the rooms of a house too), `ground(x, z) -> float`, `water_depth(at) -> float`, `address(from, to) -> String`; `built(x, z)`, `room_at(at) -> {house, name}`, `aim_house(from, to) -> int`, `usable(from, to) -> {kind, open, wait, dist, use}`, `use(from, to)`, `ground_grid(x, z)`, `blocks()`, `stream(x, z, r)`; for weapons `shot(from, to, damage)`, `blast(at, radius, own, hole)`, `add_hole(at, radius)`, `glass_between(from, to)`; for `glass` `panes_near(feet, radius)`, `smash(index, way)`; for cars `things.drive(…)`, `velocity`. Signals `tile_loaded(key, rect)`, `tile_unloaded(key)`. Bodies have the metas `surface`, `ground`, `tile`. File `territory/town.gdshaderinc`. |
 | `plants` | `trees.js`, `grass.js`, `reeds.js`, `treeFall.js`, `pond.js`, `props.js`, `furniture.js` | Trees, grass, reeds, willows, the water, the furniture of the planner. `add_trees(key, rows)`, `add_reeds`, `add_ground(key, meshes)` and `remove_*` for the tiles; `shot(from, to, damage) -> {tr}`, `wall(from, to) -> float`, `blast(at, radius, own)`, `vehicle(id, kind, own, mass, pose, velocity, delta) -> Vector3` (each vehicle in each physics step), `set_vehicles([[place, nose, kind]])` (the lawn under them), `set_bare([Vector3(x, z, radius)])` (no lawn there), `set_sight(half field)`, `water_depth(at)`, `trees_near(x, z, reach)`. Static: `plants/water.gd` `material("river"/"lake"/"flow")`. |
 | `destruction` | `destruction.js`, `terrain.js`, `plans.js`, `ground.js` | See "Holes, craters, glass" below. File `world/holes.gdshaderinc`. |
 | `glass` | `glass.js`, `windows.js` | See "Holes, craters, glass" below. |
-| `players` | `actors.js`, `ride.js`, `deathView.js` | The other players and the bodies. `list: Dictionary[int, RemotePlayer]`, `get_player(id)`, `name_of(id)`, `online()`, `crowd()`, `plan_dots()`, `living() -> Array[Dictionary]`, `hit(from, to, skip_vehicle) -> Dictionary` ({id, part, position, dist}), `struck(id, part, at, way, w)`, `fired(id, w)`, `muzzle(id)`, `blasted(at)`, `planted(id)`, `act(name)` (Actor.ACTS), `mods(id, w)`, `body(look) -> Node3D`, `first_person(look) -> Arms` (`pose(gun, idle_t, still, clip, clip_t, w)`), `vest_item()`, `throw_data()`, `set_shadows(on)`. Signals `killed(by, id, w)`, `died(by, w, seconds)`, `revived`, `hurt(by, damage, way)`, `grade(gray, flash)`. It asks `weapons` for `fitted(w, mods)` and `held_model(name)`; `vehicles` for `pose(c)`, `kind(c)`, `flood(c)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `lower_window(c, s, down)`, `throw_point(c, s, way, v)`. |
+| `players` | `actors.js`, `ride.js`, `deathView.js` | The other players and the bodies. `list: Dictionary[int, RemotePlayer]`, `get_player(id)`, `name_of(id)`, `online()`, `crowd()`, `plan_dots()`, `living() -> Array[Dictionary]`, `hit(from, to, skip_vehicle) -> Dictionary` ({id, part, position, dist}), `struck(id, part, at, way, w)`, `fired(id, w)`, `muzzle(id)`, `blasted(at)`, `planted(id)`, `act(name)` (Actor.ACTS), `mods(id, w)`, `body(look) -> Node3D`, `first_person(look) -> Arms` (`pose(gun, idle_t, still, clip, clip_t, w)`), `vest_item()`, `throw_data()`, `set_shadows(on)`. Signals `killed(by, id, w)`, `died(by, w, seconds)`, `revived`, `hurt(by, damage, way)`, `grade(gray, flash)`. It asks `weapons` for `fitted(w, mods)` and `held_model(name)`; `vehicles` for `pose(c)`, `kind(c)`, `flood(c)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `pull_pose(id)` and `pulls` (`CarPulls`: a zombie pulls a player out of a car, both bodies by the clock of the server; `players/pulls.json` from `blender/build_pulls.py` of kalkune-16), `lower_window(c, s, down)`, `throw_point(c, s, way, v)`. |
 | `weapons` | `game.js`, `arsenal.*`, `ballistics.js`, `scope.js`, `attachments.js`, `devices.js`, `inventory.js`, `wheel.js`, `grenades.js`, `throwView.js` | The guns of the own player, bullets, rockets, C4, grenades, armor. State: `alive`, `hp`, `armor`, `money`, `kit`, `current` (255 = none), `aimed`, `state_flags()`. Life: `revive()`, `die()`. For the player: `sensitivity`, `move_factor`, `aiming`, `view_offset`, `wheel_open`, `page_open`, `sill_gun()`. For the other players: `fitted(w, mods) -> {node, S}`, `held_model(name)`. For the HUD: `shots.streak(a, b, bright, seconds)` (the line of a round of another module), `gun_state()`, `nades_state()`, `breath_state()`, `slots_state()`, `usable(from, to)`. Input: `trigger(down)`, `hold_aim(down)`, `select(w)`, `grip(down)`, `detonate()`, `light_torch()`. Files `weapons/first_person.gdshaderinc` (own hands over the world), `weapons/arsenal.gd`, `weapons/ballistics.gd`. |
 | `vehicles` | `vehicles.js`, `drive.js`, `dent.js`, `dash.js`, `btr.js`, `btrGuns.js`, `tracks.js` | Moskvich (vehicles 0 to 12) and BTR-80. `list: Array[Vehicle]`, `pose(c)`, `kind(c)`, `flood(c)`, `velocity` of a `Vehicle`; `near(at, reach)`, `aimed(from, way, reach)`; `seat_state() -> {c, s, view, lean, btr}` ({} = on foot; `view` is board, fp, sight, tp or drone), `eye_of(seat)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `throw_point(c, s, way, v)`; `ray(from, way, length, skip) -> Array` of {dist, car, kind (pane, body, wheel), pane, part, position, normal, armour, burning, node}, the last one stops the bullet; `skip` −1 = also the own car, as for the shot of a passenger; `break_pane(c, pane, at, way)`, `body_of(c) -> Node3D` (what is stuck to it goes with it), `blast(at, radius, own)`, `map_marks()`, `seated()`. Signals `seat_changed(c, s)`, `exploded(c, at)`. It has the guns of the BTR with their own flight of the bullets. `probe({"put": [c, x, y, z, yaw, m/s, roll]})` for the checks in a browser. It asks `plants`, `territory` (`water_depth`, `ready_at`, `ground`), `lamps` (`flash`), `fx`, `audio`, `hud`. |
 | `garages` | `garages.js` | The 117 boxes: `boxes`, `box_at(p)`, `inside(p)`, `openness(box)`, `hides(at, eye)` (a car in a shut box is not drawn). The leaves of a gate turn together: `Site.gates`. It gives `lamps.set_sky(lamp, part)` the day in a box and hears `hole_made` and `restored` of `destruction`. |
+| `works` | new | The sandbag walls of the players and squads; see "The sandbag walls" below. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
 | `folk` | `folk.js` | The survivors, their shots, the signal rockets; see "Ambushes and survivors". |
 | `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers, the war report, the lines for a new player; see below. |
@@ -46,14 +47,45 @@ Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 de
 256 trunks round the player, 512 trunks that stop a vehicle and logs that lie, 1024 the shore where nobody goes on, 2048 the bodies
 of the vehicles for the players (they stand on them, and do not hold them up), 4096 the bumper of a BTR (only for cars).
 
-## The models of the sandbag walls
+## The sandbag walls
 
-`Sacks` (`game/works/sacks.gd`) is no module yet: it loads `sacks.glb` for the walls. `await Sacks.open(tree)` gives `sack(shape, level)` (one of
-`SHAPES`, level 0 below 12 m, level 1 below 40 m and for all shadows), `piece(kind, stage)` (a whole piece from 40 m on: `kind` as `k` of the server, `stage` 0 whole,
-1 torn, 2 half, 3 stump, 4 heap), `near_material` and `far_material`. Both materials have one shader, `game/works/sack.gdshader`: in a MultiMesh
-`INSTANCE_CUSTOM` is tone (−1..1), dirt, sag and wear (0..1). The file is not in `EARLY`. The script `blender/build_sacks.py` of `kalkune-16` makes
-the models and fails when a number of issue #123 or of `data/prices.json` of the server does not hold. `tools/sacks.mjs` takes pictures of them in the web build
-(`game/tests/sack_wall.gd` puts them there).
+The module `works` (`game/works/`) shows the walls of the server: `welcome.works`, `bnew`, `bhp`, `bgone` (README of `kalkune-16-server`, "Sandbag walls").
+
+- `works.gd` has the list `pieces: Dictionary[int, Piece]`, a `StaticBody3D` for each piece (layer 1, metas `surface` = "sandbag" and `work` = its number) and the levels of
+  detail. For the others: `piece_at(at) -> int` (0 = none), `near(at, radius) -> Array[Piece]`, `top_at(at) -> float` (NAN = no wall), the signals `changed(id)` and `gone(id)`,
+  `on` (the server has walls), `walls` (`data/prices.json` of the server), `demo(rows)` for walls without a server.
+- `layout.gd` computes the sacks and the boxes of a piece. Its functions are pure and the numbers come from the number of the piece, so each page sees the same wall. A change
+  there changes the walls of all players: a page with the old rule and one with the new rule see other sacks, but the same boxes.
+- `heap.gd` draws a cell of 32 m: one MultiMesh for each mesh and level. Boxes inside the sacks (`WorksLayout.shade_of`) cast the shadow, the sacks do not. `Occlusion` has one box for each cell.
+- **Pipelines.** Chrome on a Mac keeps 96 (program, vertex form, blending and target). All of a wall has `sack.gdshader` and one vertex form: 2 pipelines (depth, colour), also with sites. The shadow comes from a mesh of corners without a material, and its pipeline is there for the houses too. Make
+  a new part with `Sacks.alike(points)`, in a MultiMesh with custom data. The outline has 1 more while the build mode is on.
+- `builder.gd` is the build mode of the own player (#125): `mode` (off, wheel, outline), `aim(eye, way, feet, yaw, snap)` gives the place of the outline, `plan()` sends `bplan`,
+  `begin_work(id, apart)` sends `bwork` or `bfree` while the use key is down. The server decides: a site shows only after `bnew`, and `bno` gives the reason.
+- `ground.gd`: `check(kind, pose, feet, money) -> StringName`, `&""` = a piece can stand there, else the text `works.why.<reason>`. A new thing with a foot on the ground
+  can use the same function with its own row in `walls.kinds`. The places where players come (`YARD`) are a copy of the list in `src/game.rs` of the server.
+- `work_view.gd` moves the own hands over `ThrowView`. `weapons.lend(view)` gives the hands away: no shot, no aim and no grenade until `view.active` is false.
+- A change of the stage makes new shape resources: `WayFinder` compares the resource and not its size.
+- `sacks.gd` loads `sacks.glb` when the first piece comes; the file is not in `EARLY`. `sack(shape, level)` is one of `SHAPES`, `piece(kind, stage)` a whole piece for more than
+  40 m (`stage` 0 whole, 1 torn, 2 half, 3 stump, 4 heap). In a MultiMesh `INSTANCE_CUSTOM` of `sack.gdshader` is tone (−1..1), dirt, sag and wear (0..1).
+- `blender/build_sacks.py` of `kalkune-16` makes the models. `tools/sacks.mjs` takes pictures of the models, `tools/works.mjs` pictures of walls, and with `--frames` the time of a frame.
+
+## The squads of the strongpoints
+
+The people of a squad are survivors of the module `folk` with a sector (`Survivor.sec`). The server decides where they stand, what they do and whom they hit (README of
+`kalkune-16-server`, "The squads"); the page draws them and answers what only a page can know.
+
+- `game/folk/squads.gd` has what belongs to a whole squad: `of(sec) -> Array[Survivor]`, `points[sec]` (the crate, the yaw of the front), `stores`, `rounds`, `orders`, `watch`,
+  the lines over the heads, `card(n)` and `rank(battles)`. `strongpoints.json` and `menu/lang/barks.json` are copies: after a change of the server run
+  `bun tools/squad_data.mjs ../kalkune-16-server`.
+- `watch.gd` answers `fwatch` with `fsee` two times a second. Without this answer a squad does not shoot. Houses, doors and vehicles stop a ray, the wall before a person does not, and a
+  player within 0.6 m closes the line. At most 6 rays in a frame.
+- `survivor.gd` makes the state of the body from `fpose` (`_act`): `State.cover` (1 = hidden), `mounted` and `sill` (the gun rests on the wall), `task` (a clip for the whole body),
+  `low` (a bent run), `calm` (the gun on the back), `wall` (the feet keep this yaw), `face` (the head turns to a place).
+- `cover_clips.gd` makes the clips `CoverIdle`, `CoverRise`, `CoverRun`, `SackLift`, `SackCarry`, `SackPut0..2`, `LiftKneel` from the clips of the body, with key poses and inverse
+  kinematics, when the first squad comes. A bone of these poses is up to half a turn from its rest: `Actor` goes to them and from them with `_melt`, and not with the mix of the engine.
+- `store.gd` draws the cart, the crate and all loose sacks of a strongpoint in 2 draw calls, with the meshes, the materials and the vertex form of the walls.
+- `orders.gd`: `look()` = the order for what the player looks at, `press()` sends `forder`. `hud.offer(action, icon, class, text)` shows a key with words for one frame.
+- `tools/squads.mjs` takes pictures of all poses, measures the time of a frame, and plays an assault on a private server with real keys.
 
 ## Rules of the shaders
 
@@ -71,13 +103,33 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - A loop with a constant end in a shader stays a loop (`steady` in `passes.js`): the driver of NVIDIA copied its body before. The same function
   called 4 times in a row is 4 copies too: write a loop.
 - Each new shader costs about 4 programs at the first visit: use a uniform in place of a new shader when the render modes are the same.
+- A view has at most 96 render pipelines. A pipeline is one program with one form of the vertices, one blending, one colour mask and one format of the target.
+  Chrome on a Mac (ANGLE with Metal) has a list of them for each WebGL context: at 96 it drops all but the 64 that it used last. A frame uses its pipelines in the
+  same order as the frame before. So a view with more than 96 finds none of them and makes all of them again in each frame: 10 ms on an M1 Pro.
+  A new shader costs 2 pipelines (depth and colours), and 1 more when it has a shadow. To have few:
+  - Use a uniform in place of a `#define` when the render modes are the same. `cull_disabled` alone makes no other program (`join` in `passes.js`).
+  - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
+  - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
+  - A shader with `unshaded` has no depth of its own: its colours write the depth.
+  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 5 worst places over a turn of 360 degrees, with SwiftShader or a
+    graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh. `?pipelines` in the address has the same counter.
+- Give each sampler a texture, also a 1 x 1 one. The engine has one white texture for all samplers without one. The filter belongs to the texture, so two
+  samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
 - `web/src/passes.js` makes one program of the variants that the engine has for each light pass, for the shadow and for a MultiMesh.
   It edits the text of the shader of Godot 4.7; when a place in the text is missing (another engine version) the variant stays alone.
 - `programs.bin` in the web build has the texts of the programs that the first picture needs. The driver makes them while the world is
   built. It is a head start and no more: a program that is not in it, or has another text, compiles as before, and nothing waits for
   a text that no draw call uses. `tools/programs.mjs` makes it (it opens the build with `?collect`, SwiftShader is enough), and
-  `tools/build.sh` calls it on GitHub from the same build, or stops. On a computer of a developer: `tools/build.sh --programs <profile>`.
+  `tools/build.sh` calls it on GitHub from the same build, or stops. The tool opens the page a second time with the limits of a Mac (`tools/card.mjs`) and
+  fails when that first picture asks for a program that is not in the file. A `#define` that the engine writes by a limit of the card goes into `fit` (`shaderStore.js`). On a computer of a developer: `tools/build.sh --programs <profile>`.
   With `?debug` the log has a line `programs:`: how many are in the file, how many of them no draw call used, how many it does not have.
+- A copy of a mesh for `warm_up` takes `material_override` and the material of each surface (`get_surface_override_material`). Without them the engine draws
+  its grey material, makes programs that nobody needs, and does not prepare the right one.
+- A frame can have the depth of a thing whose colours are not ready: a black shape, or a black world after a change of the light. `shaders.js` does not show such a frame:
+  the last picture stays, and the next 6 frames draw no depth first. A new pass that draws to the screen needs nothing for this.
+- `game/environment/picture_size.gd` sets the size of the 3D picture. It gets smaller only when the frames come late and the graphics card is the cause. OpenGL and Direct3D
+  tell the time of the card (`web/src/cardTime.js`). With Metal this time is wrong (90 ms at 60 frames in a second), so there the work of the page in its frame decides:
+  when it is 70 % of a late frame, the size stays.
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
 - A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
@@ -113,17 +165,25 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - **`zombies`**, for the weapons: `hit(from, to) -> {id, part, position, dist}`, `shot(target, way, gun) -> [id, part]` (the wound at once; the answer
   is `land.z` for the server), `blast(at, radius, own)` (throws the bodies of those who die of it). For the vehicles: `car_bodies() -> [{id, feet, velocity,
   crouched}]`; a car that hits one sends `zrun`. For the HUD: `state` (the great siege or a horde), `assaults` (the live assaults by their
-  sector), `fight()` (that of them in which this player is), `bosses(fight) -> [{name, hp, max}]`, `kills`, `heads`,
+  sector), `fight()` (that of them in which this player is), `bosses(fight) -> [{id, name, hp, max, shut}]` (`shut`: nothing hurts it yet), `kills`, `heads`,
   signal `siege_changed(state)`; the module calls `hud.siege.show_state`, `show_bosses`, `show_raid`, `hud.title`, `hud.hit`. For the menu: `siege_can()
   -> "start" | "stop" | ""`, `siege(on)`. `set_shadows(on)`, `stats()`. `ZombieKinds.killer(w)` = the text key of
   what killed a player.
 - **Bodies** (`horde.gd`): all bodies of one look at one level are one MultiMesh. A body is a row of the texture `state`
   (`skin.gdshaderinc`): the frames of two clips, the swing after a hit, the lost parts, the wounds, the moves of a dead body.
   The clips are a texture of bone matrices (`web/src/zombieRig.js`, `Files.RIG`). There are no skeletons and no animation nodes.
-- **Holes** (`burrows.gd`): `welcome.burrows` and `burrow` give the holes of an assault and of a held sector, one draw call for all. The page puts them on its
-  own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. `net.server_time()` is
-  the clock of `at` and of `up` of a zombie: the clip of a climb shows the moment `server_time() - up` on each page. `tools/burrows.mjs` opens all spots of
-  `data/sectors.json` once in the web build. The broken ground of #119 comes later.
+- **Holes** (`burrows.gd`): `welcome.burrows`, `welcome.scars` and `burrow` give the holes of an assault and of a held sector. The page puts them on its
+  own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. One material
+  (`burrow.gdshader`) draws the cracks, the mound, the plates, the soil and the crows of the signs, near the eye with a fine mesh, else with a coarse one. The hole in the ground is a matter
+  of `destruction` (`prepare_burrow`). `tools/burrows.mjs` opens all spots of `data/sectors.json` once in the web build.
+- **The climb** (`climb.gd`, `climb.json`): a chain of short clips that meet in the same poses. `ZombieClimb.new(kind, id, v, start).at(s)` gives the clip, its
+  second, the phase and how far the root is from the hole, `s` seconds after `up` by `net.server_time()`: all pages and the server count the same.
+  **The rim** is a circle of 0.55 m (boss 1.10 m) round the middle of the hole at the height of the ground: the palms lie on it, and the soil has its edge
+  there. `climb.json` comes from `blender/build_climb.py make` of `kalkune-16` and the clips from `blender/build_clips.py`:
+  change them together. `clips_<rig>.bin` holds all clips that came after `zombies_<rig>.glb`: a new group is one module of `build_clips.py`, not a new
+  file. A rig has 2048 rows in its texture; the script counts them.
+- **The signs** (`assault/signs.gd`): all of them come from the time of the first hand and the breach place. `assault/voices.gd`: which climbs sound.
+  `tools/climbs.mjs` shows climbs in the web build without a server, and measures a frame.
 - **Ways** (`way_finder.gd`): the worker `waysWorker.js` searches. It gets each `CollisionShape3D` of layer 1 round the player by itself,
   also those that come later; a new shape on the same node or a new layer counts as a change, so no module must tell of a hole or a tile. A
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
@@ -132,7 +192,7 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
   other one, the rest by distance. The first 2 have a card. The view has at most 3 marks, those of wounded survivors first. A step that the page does
   not know has its text and its mark, but no use key. The page ignores `npcs`, `talk` and `reveal` of a server that still has people of the yard;
   who stands in the yard is a survivor of `folk`. `map_marks()`, `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server,
-  `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab, a menu or the map.
+  `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab, a menu or the map. The event `report` comes after it: `Away.lines(ev, sectors)` gives its lines about a long absence, sectors without a road and the weak neighbour.
   The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
 - **The first steps** (`game/people/first_steps.gd`): the title with the goal and six short lines for who needs them. The server does not tell who
@@ -144,8 +204,14 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 
 - **The siege is anywhere**: `zombies.here()` = the horde is within `r` of `at` round the eye. The HUD, the titles and the death screen
   ask it. `light_lamp()`, `daze(k)` and `lured()` (the woman in the fog still weeps) are for `ambush`.
+- **Doors** (`zombies/doors.gd`, `door_view.gd`): `zombies.doors.all` = the damaged doors by the news `breach` of the server; the key is the
+  number of a door of the site, or −1 − key of one of the territory. The brain brings a zombie to its place at the leaf, the server
+  decides the blows (`at`). `lets_through(body, from, to)`: a hole or a fallen leaf lets a shot out. `web/src/destruction/leaf.js` cuts a leaf.
 - **Victims**: a zombie with `target` hunts a survivor (`tgt`, `ztgt` of the server): `folk.prey(id)` gives him as a `ZombieBrain.Prey`, and it goes
   straight on. A zombie with `deep` wakes only by the server; `How.STAND` = it stands in the fog.
+- **The dead of held land**: a zombie with `act` >= 0 is a resident (`Act` in `zombies.gd`, the numbers of the server). With a `stroll` no page moves it: `ZombieStroll.at(time)`
+  gives its place from the server time, with the same result as `Walk::at` of the server (`game/tests/data/walk.json` checks both). `zactivity` changes what it does, `zlost` tells the server
+  that this page lost the player, `torch` tells it that the lamp is on. `tools/horde_ways.py` makes the ways from the map for `data/horde.json` of the server.
 - **Heights**: away from its ground grid the server knows only the height of a player. Zombies, survivors, things and a spawn look for
   the ground of this page (rays from 1, 5 and 14 m over the place), also later when it was not loaded yet.
 
@@ -155,7 +221,7 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
   gives no throttle in these frames. `inside` 0..1, `map_marks()`.
 - **The bank** is in `env_fog_at` (`world/bank.gdshaderinc`, `environment.set_bank(at, radius, color, density)`), so each surface with
   `ENV_OUTPUT` has it, and the sky, the city and the particles too. A shader with its own fog code needs `env_bank_at(at, eye)`.
-- **`folk`** (`folk.js`): `all: Dictionary[int, Survivor]`, `prey(id)`, `name_of(id)`, `usable(feet)` (for `people`), `wounded()`. A survivor has the body of
+- **`folk`** (`folk.js`): `all: Dictionary[int, Survivor]`, `prey(id)`, `name_of(id)`, `use_at(feet)` (for `people`), `wounded() -> Array[Survivor]`, `left()` of each one = the s to his death. A survivor has the body of
   `players.body(look)`; numbers from 60000 are survivors, also in the seats of cars. `people.quests.leads(id)` and `needs_bag(id)` tell it what
   the use key does.
 
@@ -171,7 +237,8 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
   its px are those of the page of the browser. A part of the HUD has the scale `menu.hud_scale`. `Stage.sharpen(node, k)` makes the letters
   for the page that shows; the menu does it for its pages and for the HUD.
 - **The mouse**: a page of a module calls `menu.take_mouse(self)` and later `menu.give_back(self)`; the menu then keeps the
-  player still and catches the mouse again.
+  player still, wakes him and catches the mouse again. If the browser refuses it, the menu asks again for 2 s, then at each key and
+  click. `tools/mouse.mjs` tests each such page in the web build.
 - **Parts** of a line of the HUD (`note`, `tip`, `feed`, `hint`): a String is a text, a StringName is a pictogram, `{icon, cls}`,
   `{gun, cls}`, `{key: action}`, `{text, cls}` or a Control. `cls` has the words `ban`, `bad`, `dim`, `off`.
 - **HUD states**: `body`, `gun`, `nades`, `slots`, `purse`, `acts`, `car`, `crew`, `sight`, `breath`, `air`, `dead`, `title`,
@@ -180,7 +247,7 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - **Marks**: only `aim_marks` in `game/hud/hud.gd` decides if the dot, the ring of the BTR and the X of a hit show. `seats.aim_state()` gives it the seat.
 - **Sounds**: `audio.gd` has a function for each kind of event: `shot`, `foley`, `impact`, `ricochet`, `flyby`, `blast`,
   `deafen`, `submerge`, `loop` (a sound that moves: `move`, `rate`, `gain`, `stop`), `voice` (a sound of the place), `walker(own)` (the steps of
-  one body). `audio.play` takes a name of `game/audio/mix.json`. `load_siege()` loads the sounds of the zombies.
+  one body). `audio.play` takes a name of `game/audio/mix.json`. `ambience.hush(s)`: the place falls silent. `load_siege()` loads the sounds of the zombies.
 - **What is heard**: the page plays all sounds (`web/src/audio.js`), not the engine: do not add an `AudioStreamPlayer`. `tools/hear.mjs` records
   this game and the old one at the same places and measures the echo, the levels and "indoors or not".
 - **`usable(from: Vector3, to: Vector3) -> Dictionary`** of any module: the thing in front of the eye that the use key uses, `{}` =
@@ -234,7 +301,8 @@ process of Bun, `native.js`). `game/destruction/cutter.gd` asks it with JSON and
 - `set_state(holes, craters)`, `restore(house := -1)`. The events `welcome` and `rebuild` of module `net` call them.
 - `in_hole(at) -> bool`, `sdf(at) -> float` (m to the nearest hole, negative inside), `dug(x, z) -> bool`, `surface(x, z) -> float`, `is_free(x, z) -> bool`, `ground_kind(at, radius) -> int`, `crater_list()` ({at, radius, bowl, kind}).
 - `await faces_near(at, radius)`: the triangles there after the cut (marks on walls). `await cut(faces, holes, slab)`: a body of a house of the territory without its holes.
-- `quake(at, power)`: the camera shakes. `debris.throw(kind, at, speed, size)`, `shapes` ({mesh, material} of each piece).
+- `prepare_burrow(id, at, radius) -> bool`, `open_burrow(id)`, `close_burrow(id)`: a hole of the dead. It is not in the list of the craters, because it can close; the craters beside it stay.
+- `quake(at, power)`: the camera shakes, by the option `shake` of the player. `debris.throw(kind, at, speed, size)`, `shapes` ({mesh, material} of each piece).
 - `warm(materials)`: compiles the shaders of materials before they are needed. `give_rules(material, house)`: a material of `Site.material()` that is made later.
 - Signals `hole_made(house, at, radius)`, `crater_made(at, radius, bowl, kind)`, `restored(house)`; `gates.gate_torn(index)`: a gate of the garages flew off. A lamp, a mark or a curtain in a hole asks `in_hole` or `sdf` after them.
 - The physics has the holes: each ray, body and player meets what is left. The body meta `ground` = the kind of the ground (100 = a curb), `pit` = the soil of a crater.

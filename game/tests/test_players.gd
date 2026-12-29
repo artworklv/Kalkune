@@ -60,7 +60,7 @@ class Vehicles extends Node:
 	func exit_point(_c: int, s: int) -> Vector3:
 		return Vector3(1.25 * Ride.side_of(s), 0, 0)
 
-	func facing(_c: int, _s: int) -> float:
+	func facing(_c: int, _s: int, _lean := false) -> float:
 		return 0.0
 
 	func seat_pose(_c: int, s: int, _leans: bool) -> Transform3D:
@@ -213,6 +213,72 @@ func test_the_gun_follows_the_look() -> bool:
 		_run(a, st, 2.0)
 		t.check(a.muzzle_way().dot(Vector3(-sin(2.0), 0, -cos(2.0)) * cos(0.6) + Vector3(0, sin(0.6), 0)) > 0.95, "%s points along the yaw" % a.gun)
 		a.free()
+	return true
+
+
+## Degrees between the barrel and the look of `st`.
+func _beside(a: Actor, st: Actor.State) -> float:
+	return rad_to_deg(a.muzzle_way().angle_to(Vector3(-sin(st.yaw) * cos(st.pitch), sin(st.pitch), -cos(st.yaw) * cos(st.pitch))))
+
+
+## The left hand against the gun.
+func _grip(a: Actor) -> Vector3:
+	return a._gun_node.global_transform.affine_inverse() * a.bone_world("hand_l").origin
+
+
+func test_the_barrel_the_hands_and_the_head_go_to_the_shot_in_each_stance() -> bool:
+	await _start()
+	var stances: Dictionary[String, Dictionary] = {
+		"stands": {}, "crouches": {"crouched": true}, "lies": {"prone": true}, "walks": {"velocity": Vector3(0, 0, -1.6)},
+		"runs aside": {"velocity": Vector3(2, 0, -2)}, "walks crouched": {"crouched": true, "velocity": Vector3(0, 0, -1.3)},
+		"round a corner": {"peek": 1.0}, "round a corner, crouched": {"crouched": true, "peek": -1.0}, "at a sill": {"mounted": true, "sill": 0.9},
+		"out of a car": {"seat": "sit", "window": -PI / 2.0, "rel_yaw": -0.6, "yaw": -0.6}, "out of a car, back": {"seat": "sit", "window": -PI / 2.0, "rel_yaw": -2.8, "yaw": -2.8},
+	}
+	for w in Guns.list.size():
+		if not Guns.held(w):
+			continue
+		var a: Actor = await _actor(w % 2, w)
+		_run(a, Actor.State.new(), 0.5)
+		var turned := a.bone_world("head").basis.get_rotation_quaternion()
+		for title in stances:
+			var st := Actor.State.new()
+			for key: String in stances[title]:
+				st.set(key, stances[title][key])
+			var worst := 0.0
+			var nod := 0.0
+			var slip := 0.0
+			var hand := Vector3.INF
+			for pitch: float in [-0.35, 0.0, 0.6] if st.prone else [-0.9, -0.3, 0.0, 0.3, 0.9]:
+				st.pitch = pitch
+				_run(a, st, 0.9)
+				for i in 8:                        # over a step
+					_run(a, st, 0.1)
+					worst = maxf(worst, _beside(a, st))
+					if hand == Vector3.INF:
+						hand = _grip(a)
+					slip = maxf(slip, hand.distance_to(_grip(a)))
+				var look := Quaternion(Vector3.UP, st.yaw) * Quaternion(Vector3.RIGHT, pitch) * turned
+				nod = maxf(nod, rad_to_deg(look.angle_to(a.bone_world("head").basis.get_rotation_quaternion())))
+			t.check(worst < 5.0, "%s, %s: the barrel is %.1f° beside the shot" % [a.gun, title, worst])
+			t.check(slip < 0.02, "%s, %s: the left hand slips %.3f m on the gun" % [a.gun, title, slip])
+			if st.peek == 0.0 and not st.prone:    # round a corner the head leans; who lies holds it another way
+				t.check(nod < 12.0, "%s, %s: the head is %.1f° beside the look" % [a.gun, title, nod])
+		a.free()
+	return true
+
+
+func test_a_change_of_the_stance_does_not_throw_the_barrel() -> bool:
+	var a: Actor = await _actor(0, 1)
+	var st := Actor.State.new()
+	_run(a, st, 0.5)
+	var worst := 0.0
+	for down: bool in [true, false]:
+		st.crouched = down
+		for i in 40:
+			_run(a, st, FRAME * 1.01)
+			worst = maxf(worst, _beside(a, st))
+	t.check(worst < 5.0, "down and up: %.1f°" % worst)
+	a.free()
 	return true
 
 

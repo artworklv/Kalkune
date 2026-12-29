@@ -30,7 +30,6 @@ const ROW_MAX := 60
 const HOUSE_ROWS := 4
 const DRY_MAX := 36
 const LAYER_SCREEN := 1 << 18             ## quads over the whole picture: no light, no shadow
-const SCALE_MIN := 0.6
 const SHARPEST := 1.5             ## pixels of the 3D picture in a point of the page, as in the old game: a Retina display has 2, which is 1.8 times the work
 
 const WEATHERS: Array[Dictionary] = [
@@ -117,14 +116,8 @@ var _row_sizes := PackedVector4Array()
 var _rays: MeshInstance3D
 var _camera_rid := RID()
 var _aim := 0.0
-var _scale := 1.0
-var _times: Array[float] = []
-var _slow := 0.0
-var _probe := 0.0
-var _check := -1.0
-var _block := 0.0
-var _cool := 0.0
-var _scale_before := 1.0
+var _size := PictureSize.new()
+var _page: JavaScriptObject
 var _dry := {}
 var _sun_mirror := Vector3.UP
 var _wear: Texture2D
@@ -192,6 +185,8 @@ func warm_up() -> void:
 		else:
 			probe = MeshInstance3D.new()
 			probe.mesh = mesh
+			for i in mesh.get_surface_count():      # without them the engine draws its grey material, and nobody prepares the right one
+				probe.set_surface_override_material(i, node.get_surface_override_material(i))
 		probe.material_override = node.material_override
 		probe.extra_cull_margin = 16384.0
 		probe.layers = node.layers
@@ -522,7 +517,7 @@ func _follow_camera() -> void:
 	if camera.get_camera_rid() != _camera_rid:
 		_camera_rid = camera.get_camera_rid()
 		RenderingServer.viewport_attach_camera(view.get_viewport_rid(), _camera_rid)
-	var size := Vector2i((Vector2(get_tree().root.size) * _scale * _sharp()).round()).max(Vector2i(16, 16))
+	var size := Vector2i((Vector2(get_tree().root.size) * _size.scale * _sharp()).round()).max(Vector2i(16, 16))
 	if view.size != size:
 		view.size = size
 	_final.set_shader_parameter("aim", _aim if graphics.dof else 0.0)
@@ -786,7 +781,7 @@ func set_graphics(options: Dictionary) -> void:
 	view.mesh_lod_threshold = 1.0 if graphics.lod else 0.0
 	_final.set_shader_parameter("fxaa", graphics.fxaa)
 	if not graphics.dynres:
-		_scale = _scale_max()
+		_size.scale = _scale_max()
 	if _world.site:
 		for m in site_materials():
 			_options(m)
@@ -799,50 +794,24 @@ func _sharp() -> float:
 
 ## The size of the 3D picture as the player set it or as the frame time made it, 0..1.
 func picture_scale() -> float:
-	return _scale
+	return _size.scale
 
 
 func _scale_max() -> float:
 	return clampf(float(graphics.scale) / 100.0, 0.5, 1.0)
 
 
-## The median of the last 30 frames gives the size of the 3D picture; a step up is taken back when it does not hold
-## (resolution.js without its GPU timer).
 func _resolution(delta: float) -> void:
-	_times.append(delta * 1000.0)
-	if _times.size() > 30:
-		_times.pop_front()
-	if not graphics.dynres:
-		return
-	var most := _scale_max()
-	_scale = clampf(_scale, minf(SCALE_MIN, most), most)
 	if not _drawn:      # these short frames say nothing of the world
-		_times.clear()
-		return
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or _times.size() < 30:
-		_slow = 0.0
-		return
-	var sorted := _times.duplicate()
-	sorted.sort()
-	var m: float = sorted[15]
-	_cool -= delta
-	_block -= delta
-	_probe += delta
-	_slow = _slow + delta if m > 18.5 else 0.0
-	if _check > 0.0:
-		_check -= delta
-		if _check <= 0.0 and m > 18.5:
-			_scale = _scale_before
-			_block = 30.0
-			_cool = 1.0
-			return
-	if _cool <= 0.0 and _slow >= 1.0 and _scale > SCALE_MIN:
-		_scale = maxf(SCALE_MIN, _scale - 0.05)
-		_cool = 1.0
-		_slow = 0.0
-	elif _probe >= 5.0 and _block <= 0.0 and m <= 17.2 and _scale < most:
-		_scale_before = _scale
-		_scale = minf(most, _scale + 0.05)
-		_check = 2.0
-		_probe = 0.0
-		_cool = 1.0
+		_size.forget()
+	elif graphics.dynres:
+		_size.step(delta, _scale_max(), Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, _needs)
+
+
+## The ms of the graphics card and of the page for a frame (web/src/cardTime.js).
+func _needs() -> Array:
+	if not OS.has_feature("web"):
+		return [-1.0, 0.0]
+	if _page == null:
+		_page = JavaScriptBridge.get_interface("kalkune")
+	return [float(_page.card()), float(_page.work())]

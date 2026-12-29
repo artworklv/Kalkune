@@ -38,7 +38,7 @@ test.skipIf(!existsSync(`${DIR}k16.glb`))('the ways on the site are those of the
     console.log(`player ${s}: ${ways.stats().places} places in ${Math.round(performance.now() - began)} ms`);
     from.forEach((p, i) => {
       const now = walk(ways, player, p), was = old[s][i];
-      if (was?.left > 53) return;      // the search ends at 55 m
+      if (was?.left > 53 || (!was && now?.left > 45)) return;      // the old search ended at 55 m
       expect({ s, i, found: now !== null }).toEqual({ s, i, found: was !== null });
       if (!was) return;
       found++;
@@ -90,3 +90,30 @@ test('a door whose tile went away does not stand in the way of the one that come
   ways.ask({ op: 'world', away: [2] });
   expect(ways.doorBetween(a, b)).toBe(null);
 });
+
+test('a strong door is worth a longer way, and a broken one is a way at once', () => {
+  const ways = createWays(), quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
+  const wall = (x0, x1) => quad([x0, 0, 3], [x1, 0, 3], [x1, 3, 3], [x0, 3, 3]), leaf = (id, x) => [id, [1, 0, 0, 0, 1, 0, 0, 0, 1], [x, 0, 3], [0, 0, -0.05], [1, 2, 0.05]];
+  // door 1 before the player, door 2 four metres beside it
+  ways.ask({ op: 'world', add: [['all', base64(new Float32Array([...quad([-9, 0, -9], [9, 0, -9], [9, 0, 9], [-9, 0, 9]), ...wall(-9, 0), ...wall(1, 4), ...wall(5, 9)]))]], doors: [leaf(1, 0), leaf(2, 4)] });
+  const through = (turn) => {
+    ways.ask({ op: 'world', turn });
+    ways.ask({ op: 'ways', p: [0.5, 0, 0], z: [] });
+    while (ways.work(1000));
+    const a = new Float32Array(ways.ask({ op: 'ways', p: [0.5, 0, 0], z: [1, 0.5, 0, 5] })), seen = [];
+    for (let i = 0; i < a[1]; i++) if (a[5 + 5 * i] >= 0) seen.push(a[5 + 5 * i]);
+    return seen[0] ?? 0;
+  };
+  expect(through([[1, 0, 0, false, 8], [2, 0, 0, false, 8]])).toBe(1);      // the near one
+  expect(through([[1, 0, 0, false, 30], [2, 0, 0, false, 8]])).toBe(1);     // a new strength alone starts no search
+  expect(through([[2, 0, 0, true, 8]])).toBe(2);                            // broken: the way goes round to it
+  expect(through([[2, 0, 0, false, 8], [1, 0, 0, true, 8]])).toBe(1);       // restored, and the other one is gone
+});
+
+test.skipIf(!existsSync(`${DIR}k16.glb`))('a player on the fifth floor is no safer than one on the ground: the way goes to the street on both sides of the house', async () => {
+  const { bodies, doors } = await siteWorld(DIR), ways = createWays(), flat = [33.6, 11.2, 6.9];
+  ways.ask({ op: 'world', add: bodies.map((f, i) => [i, base64(f)]), doors: doors.map((d) => [d.id, matrix(d.quat), d.at, d.box[0], d.box[1]]) });
+  ways.ask({ op: 'ways', p: flat, z: [] });
+  while (ways.work(1000));
+  for (const from of [[24, -0.96, -14], [50, -0.96, -12]]) expect(walk(ways, flat, from)).toMatchObject({ end: [expect.closeTo(33.6, 0), expect.closeTo(11.2, 0), expect.closeTo(6.9, 0)] });
+}, 60000);

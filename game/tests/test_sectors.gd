@@ -50,6 +50,25 @@ func test_the_sector_of_a_place() -> bool:
 	return true
 
 
+## The server takes 70 % for a wall in a free sector with a route, while the brick works has one too.
+func test_a_supply_route_to_the_brick_works_makes_walls_cheaper() -> bool:
+	var s := Ground.open()
+	var at: Vector3 = s.row("manor").sp
+	t.equal([s.wall_part(at), s.wall_part(s.row("sidings").sp)], [0.7, 1.0], "a free sector, a held one")
+	s.take({"t": "route", "s": "brick", "ok": false, "by": "tower"})
+	s.take({"t": "war", "n": 1, "peace": 0, "why": "off"})
+	t.equal(s.wall_part(at), 1.0, "the brick works has no route")
+	s.take({"t": "route", "s": "brick", "ok": true})
+	Ground.row(s, "brick", "held")
+	t.equal(s.wall_part(at), 1.0, "the dead have the brick works")
+	var again := Ground.welcome()
+	again.war.routes = [{"s": "manor", "ok": false}]
+	s.take(again)
+	t.equal([s.wall_part(at), s.wall_part(s.row("home").sp)], [1.0, 0.7], "the routes of the join")
+	s.free()
+	return true
+
+
 func _front(s: Sectors) -> Array:
 	var out := s.front().map(func(e: Array) -> String: return "%s>%s" % [e[0], e[1]])
 	out.sort()

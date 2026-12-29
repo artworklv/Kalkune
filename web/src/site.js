@@ -1,5 +1,5 @@
 // The site (k16.glb and kvartal.glb: 8 houses, the garages, the yard, the quarter) as few meshes for Godot, which has no
-// BatchedMesh. The meshes of one section and one material are one mesh. The leaves of the doors and the panes are such
+// BatchedMesh. The meshes of one section and one material are one mesh, small ones over all sections of a house. The leaves of the doors and the panes are such
 // meshes too: each vertex has the number of its door and of its pane, and the shader turns or hides it
 // (game/world/site.gdshader). The numbers are those of the server: the order of the houses, then `n` of the build.
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -10,8 +10,9 @@ import { CLASSES, surfaceOf } from './surfaces.js';
 import { laySiteRoads } from './territory/siteRoads.js';
 import { thin } from './territory/solid.js';
 import { createHouses, cutKind, floorCode, houseOf } from './destruction/houses.js';
+import { blowsOf, forced } from './doorKinds.js';
 import { groundOf, SITE_RECT } from './destruction/ground.js';
-import { vertexCode } from './destruction/plans.js';
+import { leafCode, vertexCode } from './destruction/plans.js';
 import { siteGrid } from './destruction/siteGrid.js';
 
 const sectionOf = (name) => /__(K0_-?\d+_-?\d+|[KJTNQ]\d|V\d\d|[A-D])(?:_|$)/.exec(name)?.[1] ?? 'col';
@@ -69,6 +70,25 @@ const BODY = [8, 3, 8], GROUND_BODY = [16, 1000, 16], WHOLE_BODY = [32, 1000, 32
 
 const RIM = 0.035, OVER = 0.01;      // m: the rim of a leaf goes so far over the gap round it and over the leaf
 
+/** The leaf is steel: the material with the largest faces says it, not the handle. */
+export function steelLeaf(parts, materials) {
+  let best = 0, steel = false;
+  for (const [{ pos, idx }, , mat] of parts) {
+    let area = 0;
+    for (let t = 0; t < idx.length; t += 3) {
+      const [a, b, c] = [3 * idx[t], 3 * idx[t + 1], 3 * idx[t + 2]], u = [0, 1, 2].map((k) => pos[b + k] - pos[a + k]), v = [0, 1, 2].map((k) => pos[c + k] - pos[a + k]);
+      area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+    }
+    if (area > best) { best = area; steel = surfaceOf(materials[mat].name) === 'metal'; }
+  }
+  return steel;
+}
+
+/** What `breakLeaf` (destruction/leaf.js) needs of a door: its meshes as copies, their materials, the pane of each; its frame. */
+export function leafOf({ parts, box, quat, at, steel, house, kind }, materials) {
+  return { parts: parts.map(([{ pos, nor, uv, idx }, m, mat, pane]) => ({ name: materials[mat].name, pos: pos.slice(), nor: nor.slice(), uv: uv?.slice(), idx: idx.slice(), m, pane })), box, quat, at, steel, house, kind };
+}
+
 /** A frame round the leaf of a door, in its plane, only for the shadows: without it a lamp shone through the gap of 1 cm and drew bright lines on the walls behind a shut door. */
 export function rimOf({ box: [lo, hi], quat, at }, part, code) {
   const size = [0, 1, 2].map((a) => hi[a] - lo[a]), thin = size.indexOf(Math.min(...size)), [u, v] = [0, 1, 2].filter((a) => a !== thin);
@@ -81,7 +101,7 @@ export function rimOf({ box: [lo, hi], quat, at }, part, code) {
     pos.push(...place(m, ...p));
   }
   for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; idx.push(k, n, 4 + n, k, 4 + n, 4 + k, k, 4 + n, n, k, 4 + k, 4 + n); }      // both sides
-  return { pos: Float32Array.from(pos), nor: Float32Array.from({ length: 24 }, (_, k) => +(k % 3 === 1)), idx: Uint32Array.from(idx), cut: new Float32Array(8).fill(code), part: Float32Array.from({ length: 24 }, (_, k) => part[k % 3]) };
+  return { pos: Float32Array.from(pos), nor: Float32Array.from({ length: 24 }, (_, k) => +(k % 3 === 1)), idx: Uint32Array.from(idx), cut: Float32Array.from({ length: 16 }, (_, k) => (k % 2 ? leafCode(part) : code)) };
 }
 
 const SHEETS = /^k16_gar_(slate|zinc|white|blue|maroon)/, DROP = 0.05;      // m: the step between the sheets of two garages is 4 cm
@@ -158,6 +178,29 @@ export function hemmed(p) {
   return out;
 }
 
+const SMALL = 1000;       // triangles: a draw call of fewer costs a slow processor more than they cost the card
+
+/**
+ * The small meshes of a house with the same material as one, over its sections: at the manor the site had 1,600 draw calls. Not the
+ * glass, which the engine sorts by distance, nor what throws its own shadow. `of` = the meshes in it, `whole` = it belongs to no section.
+ */
+export function joinSmall(batches, materials) {
+  const groups = new Map(), out = [];
+  for (const b of batches) {
+    const small = b.kind !== 'prop' && materials[b.material].alpha === 'OPAQUE' && b.batch.i < 3 * SMALL && !b.batch.hasLevels();
+    const key = small ? `${b.kind}|${b.house}|${b.material}|${b.batch.painted()}` : b;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(b);
+  }
+  for (const of of groups.values()) {
+    if (of.length === 1) { out.push(of[0]); continue; }
+    const { kind, house, material } = of[0], batch = new Batch();
+    for (const b of of) batch.take(b.batch);
+    out.push({ section: kind === 'part' ? `D${house}_all` : 'all', kind, material, house, whole: true, of, batch });
+  }
+  return out;
+}
+
 /** One mesh for the shadows of all opaque materials of a section: a light draws it in one call in place of 10. `rims` = { section, house, made } of the doors. */
 function casters(batches, materials, pack, rims) {
   const groups = new Map();
@@ -182,7 +225,7 @@ function casters(batches, materials, pack, rims) {
       for (const i of b.idx) idx[at++] = i + first;
       first += b.pos.length / 3;
     }
-    return { ...rest, pos: join('pos'), nor: join('nor'), cut: join('cut'), idx: pack.add(idx), ...(list[0].part && { part: join('part') }) };
+    return { ...rest, pos: join('pos'), nor: join('nor'), cut: join('cut'), idx: pack.add(idx) };
   });
 }
 
@@ -190,33 +233,37 @@ function casters(batches, materials, pack, rims) {
 class Batch {
   constructor() { this.list = []; this.n = 0; this.i = 0; }
   add(p, m, part, code = 0, lod = null) { this.list.push([p, m, part, code, lod]); this.n += p.pos.length / 3; this.i += p.idx.length; }
+  hasLevels() { return !!this.list[0][4]; }
+  painted() { return this.list.some(([p]) => p.col); }
+  take(b) { this.list.push(...b.list); this.n += b.n; this.i += b.i; }
+  /** The part of `made` that came from the batch `b`, `v` vertices and `t` numbers after its start. */
+  give(b, v, t) {
+    const { pos, nor, idx, cut } = this.made;
+    b.made = { pos: pos.subarray(3 * v, 3 * (v + b.n)), nor: nor.subarray(3 * v, 3 * (v + b.n)), cut: cut.subarray(2 * v, 2 * (v + b.n)), idx: idx.subarray(t, t + b.i).map((i) => i - v) };
+  }
   write(pack) {
     const pos = new Float32Array(3 * this.n), nor = new Float32Array(3 * this.n), uv = new Float32Array(2 * this.n), idx = new Uint32Array(this.i);
-    const col = this.list.some(([p]) => p.col) ? new Float32Array(4 * this.n).fill(1) : null;
-    const parts = this.list[0][2] ? new Float32Array(3 * this.n) : null;
-    // a plant or a manhole goes with the ground under it: it has the place of its middle
-    const cut = new Float32Array((this.middle ? 2 : 1) * this.n);
+    const col = new Float32Array(4 * this.n).fill(1);      // also when none has a colour: another form of the vertices is a pipeline more for each shader (docs/modules.md)
+    // [how holes cut it, the leaf]; a plant or a manhole goes with the ground under it: it has the place of its middle
+    const cut = new Float32Array(2 * this.n);
     let v = 0, t = 0;
     for (const [p, m, part, code] of this.list) {
       const count = p.pos.length / 3;
       for (let i = 0; i < count; i++) {
         pos.set(place(m, p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]), 3 * (v + i));
         if (p.nor) nor.set(turn(m, p.nor[3 * i], p.nor[3 * i + 1], p.nor[3 * i + 2]), 3 * (v + i));
-        if (parts) parts.set(part, 3 * (v + i));
       }
       if (this.middle) for (let i = 0; i < count; i++) cut.set(code, 2 * (v + i));
-      else if (typeof code === 'number') cut.fill(code, v, v + count); else cut.set(code, v);
+      else for (let i = 0, leaf = part ? leafCode(part) : 0; i < count; i++) { cut[2 * (v + i)] = typeof code === 'number' ? code : code[i]; cut[2 * (v + i) + 1] = leaf; }
       if (p.uv) uv.set(p.uv, 2 * v);
       if (p.col) col.set(p.col, 4 * v);
       for (let i = 0; i < p.idx.length; i++) idx[t + i] = p.idx[i] + v;
       v += count;
       t += p.idx.length;
     }
-    this.made = { pos, nor, idx, cut, part: parts };
-    const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx), cut: pack.add(cut) };
-    if (col) out.col = pack.add(col);
-    if (parts) out.part = pack.add(parts);
-    if (this.list[0][4]) {
+    this.made = { pos, nor, idx, cut };
+    const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx), cut: pack.add(cut), col: pack.add(col), painted: this.painted() };
+    if (this.hasLevels()) {
       out.lods = this.list[0][4].edges.map((edge, n) => {
         const index = new Uint32Array(this.list.reduce((sum, [, , , , lod]) => sum + lod.levels[n].length, 0));
         let at = 0, first = 0;
@@ -384,6 +431,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
 
   // the number of a door = its place in this list
   doors.sort((a, b) => a.house - b.house || a.n - b.n);
+  for (const d of doors) { d.steel = steelLeaf(d.parts, materials); d.blows = blowsOf(d.kind, d.steel); }
   const rims = [];
   for (const [i, d] of doors.entries()) {
     const lid = d.kind === 'hatch' || d.kind === 'lift', section = `D${d.house}_${d.section}`, code = vertexCode(houses[d.house].key === 'G' ? 0 : 2);
@@ -421,7 +469,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
   };
   for (const { material, ...road } of laid.solids) solids.set(road, { house: -1, ...road, surface: CLASSES.indexOf(surfaceOf(material)), yard: true });
   const bodies = [...solids.values()].flatMap(({ list, ...b }) => divide(list).map((part) => ({ ...b, faces: Float32Array.from(part) })));
-  keep?.(bodies);
+  keep?.(bodies, doors.map((d) => (d.blows && !forced(d.kind) ? leafOf(d, materials) : null)));
   const ground = siteGrid(bodies.filter((b) => b.house < 0 && b.ground !== null).map((b) => ({ pos: b.faces })), SITE_RECT, 1);
   const collision = bodies.map((b) => ({ ...b, faces: pack.add(b.faces) }));
   const facesOf = (list) => {
@@ -436,11 +484,17 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     for (const [p] of list) for (const v of p.idx) { if (p.col) colors.set(p.col.subarray(4 * v, 4 * v + 4), at); at += 4; }
     return pack.add(colors);
   };
+  const written = joinSmall([...batches.values()], materials).map(({ batch: b, of, ...rest }) => {
+    const out = { ...rest, ...b.write(pack) };
+    let v = 0, t = 0;
+    for (const { batch } of of ?? []) { b.give(batch, v, t); v += batch.n; t += batch.i; }      // for the casters: they stay in their sections
+    return out;
+  });
   return pack.finish({
     ground: { ...ground, h: pack.add(ground.h) },
     materials, images, classes: CLASSES,
     lawn: [...[...lawn].map(([mat, list]) => ({ material: materials[mat].name, faces: facesOf(list), colors: colorsOf(list) })), { block: true, faces: facesOf(block) }],
-    batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
+    batches: written,
     casters: casters([...batches.values()], materials, pack, rims),
     doors: doors.map(({ parts, node, ...d }) => d), collision, floors: pack.add(new Float32Array(floors.flat())),
   });

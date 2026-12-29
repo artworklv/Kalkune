@@ -16,6 +16,7 @@ var _world: World
 var _net: Node
 var _view := Actor.View.new()
 var _open := false               ## the server sent its `welcome`
+var _paper: Array = []             ## the lines of the war report of this join, until `report` adds its own
 var _hold := 0.0                 ## s that the use key is down for `_hold_for`
 var _hold_for := ""
 var _real := RealClock.new()
@@ -264,7 +265,7 @@ func take_gun(w: int) -> void:
 
 func _on_purse(ev: Dictionary) -> void:
 	var fresh := Shops.bought(int(purse.own), int(ev.own))
-	purse = {"money": int(ev.money), "own": int(ev.own), "gren": ev.gren}
+	purse = {"money": int(ev.money), "own": int(ev.own), "gren": ev.gren, "flares": int(ev.get("flares", -1))}
 	if not shop_open():
 		return
 	_read_kit()
@@ -290,6 +291,7 @@ func _on_event(ev: Dictionary) -> void:
 		"welcome":
 			clear()
 			_open = true
+			_paper = []
 			for q: Dictionary in ev.get("quests", []):
 				quests.take(q)
 			for c: Dictionary in ev.get("crates", []):
@@ -306,9 +308,22 @@ func _on_event(ev: Dictionary) -> void:
 				var audio := _world.module(&"audio")
 				page.show_line(survivor if survivor else I18n.text("radio"), str(ev.text), radio)
 				_sound("cloth" if not radio else "call_radio" if audio and audio.has("call_radio") else "light_click")
+		"bark":
+			var folk := _world.module(&"folk")
+			var words := Barks.text(ev, folk.squads.name_of) if folk and ev.get("radio", false) else ""      # the squads show their own lines
+			if words:
+				page.show_line(I18n.text("radio"), words, true)
+				var audio := _world.module(&"audio")
+				_sound("call_radio" if audio and audio.has("call_radio") else "light_click")
 		"news":
 			if ev.get("items"):
+				_paper = ev.items
 				page.show_report(str(ev.title), ev.items)
+		"report":
+			var more := Away.lines(ev, _world.module(&"sectors"))
+			if more:
+				page.show_report(I18n.text("away.title"), _paper + more)
+			_paper = []
 		"crate":
 			_put_crate(ev)
 		"crateoff":
@@ -392,9 +407,12 @@ func _marks() -> Array[Array]:
 	var feet := _world.player.position
 	var folk := _world.module(&"folk")
 	if folk:
-		for at: Vector3 in folk.wounded():
-			out.append([at + Vector3(0, 0.9, 0), Color("d8492e")])
+		for n: Survivor in folk.wounded():
+			out.append([n.position + Vector3(0, 0.9, 0), Color("d8492e"), false, n.left()])
 		out.sort_custom(func(a: Array, b: Array) -> bool: return feet.distance_squared_to(a[0]) < feet.distance_squared_to(b[0]))
+		var target: Vector3 = folk.squads.orders.marked() if folk.get("squads") else Vector3.INF
+		if target != Vector3.INF:
+			out.push_front([target, PeopleUi.CREAM, true])
 	var goals: Array[Array] = []
 	for q in _shown:
 		var at := quests.mark(q, feet)

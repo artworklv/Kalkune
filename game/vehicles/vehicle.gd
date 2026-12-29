@@ -6,6 +6,8 @@ extends Node3D
 ## Panes: 0 windshield, 1 rear window, 2..5 the doors FL FR RL RR. Wheels FL FR RL RR. Seats: 0 driver, 1 front right, 2 rear
 ## left, 3 rear middle, 4 rear right; those of the BTR are in vehicle_kind.gd.
 
+const FUMES_SHOT := 0.05                    ## a magazine makes the hull grey …
+const FUMES_S := 7.0                         ## … and the fan takes it out
 const MAX_DENTS := 8                         ## as the server
 const LOST_WINDSHIELD := 1 << 4
 const WINDOW_DROP := 0.45
@@ -90,11 +92,15 @@ var rest_sent := false
 var flood_sent := 0.0
 var deep_sent := false
 var flood_t := 0.0
-var runs: Dictionary[int, float] = {}        ## when it ran over a player
+var runs: Dictionary[int, float] = {}        ## when it ran over a player (his number) or a zombie (−1 − its number)
+var crowd: Array[float] = []                 ## the times of the last quick hits of zombies with the nose
+var stains := 0                              ## of blood on it
 var wakes: Dictionary[int, float] = {}
 var bases: Array[Vector2] = []               ## of the wheels: a dent moves them
 
 var _models: VehicleModels
+var fumes := 0.0                             ## 0..1: the smoke of the shots in the hull of a BTR
+var _rock := Vector2.ZERO                    ## the blows of the dead rock the car: rad, rad/s (only the picture)
 var _shell: TriangleMesh                     ## for the bullets; null = make it at the next shot
 var _wheels: Array[Node3D] = []
 var _steering: Node3D
@@ -475,7 +481,7 @@ func _fly_door(d: Door, i: int, speed: float) -> void:
 	var box := _models.door_boxes[i]
 	var leaf := RigidBody3D.new()
 	leaf.collision_layer = 32
-	leaf.collision_mask = Site.LAYER_WORLD | Chassis.LAYER
+	leaf.collision_mask = Site.LAYER_WORLD | Chassis.LAYER_SHELL
 	leaf.mass = 22.0
 	leaf.linear_damp = 0.05
 	leaf.angular_damp = 0.4
@@ -653,6 +659,23 @@ func take_pose(time: float, dt: float) -> void:
 		velocity = track.velocity
 		if track.bytes.size() == 34:
 			_read_bytes(track.bytes, dt)
+	_rock_it(dt)
+
+
+## A body falls against the car from the left (1) or from the right (−1).
+func knock(side: float) -> void:
+	_rock.y -= 0.35 * side
+
+
+func _rock_it(dt: float) -> void:
+	if _rock.is_zero_approx():
+		return
+	var h := minf(dt, 0.04)
+	_rock.y += (-_rock.x * 260.0 - _rock.y * 9.0) * h
+	_rock.x = clampf(_rock.x + _rock.y * h, -0.026, 0.026)
+	if _rock.length_squared() < 1e-7:
+		_rock = Vector2.ZERO
+	transform = transform * Transform3D(Basis(Vector3.BACK, _rock.x), Vector3.ZERO)
 
 
 ## In a shut box of the garages, and the eye is not in it.
@@ -672,6 +695,7 @@ func smokes() -> bool:
 
 ## A vehicle at rest without anybody changes nothing: it gets two updates in a second.
 func update(dt: float, eye: Vector3) -> void:
+	fumes = maxf(0.0, fumes * exp(-dt / FUMES_S) - 0.01 * dt)
 	_idle = _idle + dt if asleep and lost == 0 and not smokes() and _moved.is_empty() and seats.max() == 0 else 0.0
 	_skipped += dt
 	if _idle > 1.5 and _skipped < 0.5:
@@ -806,13 +830,18 @@ func gun_way() -> Vector3:
 
 # ---------------------------------------------------------------- the seats
 
-## Where seat `s` looks against the hull (rad, + = left); the gunner turns with the turret.
-func facing(s: int) -> float:
+## Where seat `s` looks against the hull (rad, + = left); the gunner turns with the turret. `lean` = out of the window, or at the port.
+func facing(s: int, lean := false) -> float:
+	if lean and kind.ports.has(s):
+		return kind.ports[s].middle
 	return kind.seat_yaw[s] + (turret_yaw if kind.armour and s == 2 else 0.0)
 
 
 func seat_pose(s: int, lean: bool) -> Transform3D:
-	var turn := basis * Basis(Vector3.UP, facing(s))
+	var turn := basis * Basis(Vector3.UP, facing(s, lean))
+	if lean and kind.ports.has(s):
+		var at := kind.ports[s].at + Vector3(0, 0, VehicleKind.PORT_BACK).rotated(Vector3.UP, kind.ports[s].middle)
+		return Transform3D(turn, transform * Vector3(at.x, VehicleKind.PORT_HIPS, at.z))
 	if kind.armour and s == 2:
 		return Transform3D(turn, turret_point(kind.seats[2], false))
 	if lean and kind.leans.has(s):
@@ -823,7 +852,25 @@ func seat_pose(s: int, lean: bool) -> Transform3D:
 func eye(s: int, lean: bool) -> Vector3:
 	if kind.armour and s == 2:
 		return turret_point(kind.eyes[2], false)
+	if lean and kind.ports.has(s):
+		return transform * kind.ports[s].eye
 	return transform * (kind.leans[s] if lean and kind.leans.has(s) else kind.eyes[s])
+
+
+## The gun of seat `s` in its port, for the others: {at (its ball), way}. `yaw`, `pitch` = the look of the player in the world.
+func port_gun(s: int, yaw: float, pitch: float) -> Dictionary:
+	var port: VehicleKind.Port = kind.ports.get(s)
+	if port == null:
+		return {}
+	var turn := basis.orthonormalized()
+	var way := turn.inverse() * (Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3.FORWARD)
+	var held := port.held(port.middle + wrapf(atan2(-way.x, -way.z) - port.middle, -PI, PI), asin(clampf(way.y, -1.0, 1.0)))
+	return {"at": transform * port.at, "way": turn * (Basis.from_euler(Vector3(held.y, held.x, 0)) * Vector3.FORWARD), "up": turn.y}
+
+
+## A shot through a port: a part of its smoke stays in the hull.
+func port_shot() -> void:
+	fumes = minf(1.0, fumes + FUMES_SHOT)
 
 
 ## The two ankles of the player of seat `s` with the soles on the floor.

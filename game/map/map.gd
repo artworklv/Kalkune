@@ -116,6 +116,11 @@ func _build_mini() -> void:
 	_hud.add_child(_marker)
 
 
+## Where the minimap lies on the screen; an empty one = it does not show.
+func minimap_rect() -> Rect2:
+	return _mini_view.get_global_rect() if _mini_view.is_visible_in_tree() else Rect2()
+
+
 func _head_parts(box: HBoxContainer, color: Color) -> void:
 	var text := RichTextLabel.new()
 	text.bbcode_enabled = true
@@ -671,6 +676,8 @@ func _process(delta: float) -> void:
 		_mini_plan.visible = _indoors
 		_mini_ground.visible = not _indoors
 		_mini_signs.visible = not _indoors
+		# the ground covers all of it. Then it has the format of the screen and no pipelines of its own (docs/modules.md, "Rules of the shaders")
+		_mini_port.transparent_bg = _indoors
 		_mini_ground.queue_redraw()
 		_mini_signs.queue_redraw()
 		_mini_port.render_target_update_mode = SubViewport.UPDATE_ONCE

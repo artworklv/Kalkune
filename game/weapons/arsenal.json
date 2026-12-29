@@ -92,6 +92,7 @@
  {"id": "f1", "name": "Ф-1", "price": 250, "max": 4},
  {"id": "rgd5", "name": "РГД-5", "price": 200, "max": 4},
  {"id": "rdg2", "name": "РДГ-2", "price": 150, "max": 4},
+ {"id": "flare", "name": "Фальшфейер", "price": 100, "max": 10},
  {"id": "vest", "name": "Бронежилет", "price": 500, "max": 1}
 ]
 }

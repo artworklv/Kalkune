@@ -108,7 +108,10 @@ static func seat_state(vehicles: Node, st: Actor.State, c: int, s: int, leans: b
 	st.position = at.origin
 	st.car = at.basis.get_rotation_quaternion()
 	st.ankles.assign(vehicles.foot_points(c, s))
-	st.rel_yaw = wrapf(turn - vehicles.pose(c).basis.get_euler().y - vehicles.facing(c, s), -PI, PI)
+	var port: bool = leans and vehicles.kind(c) == 1
+	st.rel_yaw = wrapf(turn - vehicles.pose(c).basis.get_euler().y - vehicles.facing(c, s, port), -PI, PI)
+	st.port = vehicles.port_gun(c, s, turn, st.pitch) if port and not dead else {}
+	st.window = -PI / 2.0 * Ride.side_of(s) if leans and not port else 0.0
 	st.seat_dead = dead
 
 
@@ -125,6 +128,13 @@ func state(world: World, delta: float) -> Actor.State:
 	st.peek = peek
 	st.swims = swims
 	var vehicles := world.module(&"vehicles")
+	if vehicles and vehicles.has_method("pull_pose"):
+		st.pull = vehicles.pull_pose(id)
+		if st.pull:
+			ride = null
+			position = st.pull.at
+			st.position = position
+			return st
 	if vehicles and _ride_state(vehicles, st, delta):
 		return st
 	if vehicles and seat:

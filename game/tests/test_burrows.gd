@@ -32,6 +32,23 @@ class Shakes:
 	func quake(_at: Vector3, _power: float) -> void:
 		count += 1
 
+## The ground that breaks: module `destruction`.
+class Ground:
+	extends Shakes
+	var asked: Array[int] = []
+	var opened: Array[int] = []
+	var closed: Array[int] = []
+
+	func prepare_burrow(id: int, _at: Vector3, _radius: float) -> bool:
+		asked.append(id)
+		return true
+
+	func open_burrow(id: int) -> void:
+		opened.append(id)
+
+	func close_burrow(id: int) -> void:
+		closed.append(id)
+
 class Land:
 	extends Node
 	var loaded := true
@@ -112,7 +129,7 @@ func test_the_states() -> bool:
 	_run(1.0)
 	_send(1, Vector3(3, 0.1, 5), "open")
 	_run(60.0)
-	t.check(b.open == 1.0 and _holes.multimesh.visible_instance_count == 1, "a hole that gives nothing for a minute stays open")
+	t.check(b.open == 1.0 and _holes._near.visible_instance_count + _holes._far.visible_instance_count == 1, "a hole that gives nothing for a minute stays open")
 	_send(1, Vector3(3, 0.1, 5), "closed")
 	_run(5.0)
 	t.check(b.open == 0.0 and b.swell == 1.0, "closed: loose soil")
@@ -123,6 +140,45 @@ func test_the_states() -> bool:
 	_send(2, Vector3(3, 0, 5), "closed")
 	_run(1.0)
 	t.equal(_holes.all.size(), 0, "a sign that moved is gone at once")
+	return true
+
+
+func test_the_ground_opens_at_the_break_and_closes_after_it() -> bool:
+	await _start()
+	var ground := Ground.new()
+	_world.modules[&"destruction"] = ground
+	_send(1, Vector3(3, 0.0, 5), "sign", {"at": _now + 3.0})
+	_run(0.8)
+	t.equal(ground.asked, [], "3 s before the break nobody asks for the hole")
+	_run(0.5)
+	t.equal([ground.asked, ground.opened], [[1], []], "2 s before it the hole is made, and waits")
+	_run(1.8)
+	_send(1, Vector3(3, 0.0, 5), "open", {"at": _now})
+	_run(1.0)
+	t.equal(ground.opened, [], "the crust still covers it")
+	_run(0.5)
+	t.equal([ground.opened, snappedf(_holes.all[1].since, 0.1)], [[1], 1.5], "it opens once, when the crust goes")
+	_send(1, Vector3(3, 0.0, 5), "closed")
+	_run(2.0)
+	t.equal(ground.closed, [1], "closed: the ground is whole")
+	_run(1.0)
+	t.equal(ground.closed, [1], "once")
+	_send(2, Vector3(3, 0.0, 5), "open", {"at": _now - 40.0})
+	_run(0.5)
+	t.equal([ground.asked, ground.opened], [[1, 2], [1, 2]], "a page that comes late gets the hole at once")
+	_holes.clear()
+	t.equal(ground.closed, [1, 2], "nothing stays after the link")
+	_world.modules.erase(&"destruction")
+	ground.free()
+	return true
+
+
+## The rim of the soil and of the clips is the same circle.
+func test_the_rim() -> bool:
+	t.check(absf(ZombieBurrows.RIM_OF * 0.7 - float(ZombieClimb.data.rim)) < 1e-6 and absf(ZombieBurrows.RIM_OF * 1.4 - float(ZombieClimb.data.big_rim)) < 1e-6, "0.55 m, and 1.1 m for a boss")
+	var plates := ZombieBurrows._plates()
+	for p in plates:
+		t.check(p.ring.size() >= 3 and Geometry2D.is_point_in_polygon(p.middle, p.ring), "a plate is round its middle")
 	return true
 
 
@@ -188,7 +244,7 @@ func test_a_thing_on_an_open_hole_does_not_hide_it() -> bool:
 	await _start()
 	_send(1, Vector3(-10, 0, 0.2), "open")
 	_run(1.0)
-	t.check(_holes.all[1].stands and absf(_holes.all[1].place.origin.y) < 0.01 and _holes.multimesh.visible_instance_count == 1, "it lies on the ground under the thing")
+	t.check(_holes.all[1].stands and absf(_holes.all[1].place.origin.y) < 0.01 and _holes._near.visible_instance_count + _holes._far.visible_instance_count == 1, "it lies on the ground under the thing")
 	return true
 
 

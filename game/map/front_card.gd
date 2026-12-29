@@ -43,6 +43,8 @@ static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Arra
 		if s.st != "free":
 			out.append([I18n.text("war.attackers"), Glyphs.CREAM, ceilf(s.strength / 20.0) / STEPS, STEPS])
 		out.append(["%s %d" % [I18n.text("war.defence"), s.defence], Glyphs.CREAM, s.defence / 100.0, 1])
+	if s.ours() and s.squad >= 0:
+		out.append([I18n.text("squad.mapHurt" if s.hurt else "squad.map", {"n": s.squad, "w": s.hurt}), Glyphs.CREAM if s.squad > 1 else NOTE, -1.0, 0])
 	if s.st == "free" and left > 0.0:
 		out.append([I18n.text("war.calm", {"t": Sectors.minutes(left)}), Glyphs.CREAM, -1.0, 0])
 	if all.is_safe(s):
@@ -51,6 +53,9 @@ static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Arra
 		out.append([I18n.text("war.safeIn", {"t": Sectors.span(all.left(s.safe_at))}), Glyphs.CREAM, -1.0, 0])
 	elif s.st == "free" and s.safe_at == Sectors.NEVER:
 		out.append([I18n.text("war.cut"), NOTE, -1.0, 0])
+		if s.via:
+			var names := s.via.filter(func(id: String) -> bool: return all.rows.has(id)).map(func(id: String) -> String: return all.rows[id].name)
+			out.append([I18n.text("war.via", {"names": ", ".join(names)}), NOTE, -1.0, 0])
 	if s.gives:
 		out.append([gives(s.gives), Glyphs.CREAM, -1.0, 0])
 	var way := Sectors.travel(own, s)
@@ -61,7 +66,7 @@ static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Arra
 		out.append([I18n.text("war.source", {"name": all.rows[s.src].name}) if all.rows.has(s.src) else I18n.text("war.outside"), NOTE, -1.0, 0])
 	elif s.st == "held":
 		var why := all.barred(s)
-		out.append([I18n.text("war.%s" % (why if why else "take")), NOTE, -1.0, 0])
+		out.append([I18n.text("war.%s" % (why if why else "weak" if s.weak else "take")), NOTE, -1.0, 0])
 	return out
 
 

@@ -145,7 +145,7 @@ static func paint(home: Node, models: VehicleModels) -> void:
 
 static func _plate(models: VehicleModels, picture: Texture2D, glow: Texture2D) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = models._shader(["DENTS_ON"], true)
+	m.shader = models._shader([], true)
 	m.set_shader_parameter("albedo_map", picture)
 	m.set_shader_parameter("rough", 0.6)
 	if glow:

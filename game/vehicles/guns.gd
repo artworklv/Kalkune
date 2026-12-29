@@ -22,12 +22,9 @@ const MAX_RICOCHETS := 2
 const SLOWEST := 80.0                     ## m/s: a slower bullet stops
 const MAX_PANELS := 4
 # the tiles of the particles (module `fx`)
-const GLOW := 7
 const SPARK := 2
 const CHIP := 4
 const SHARD := 6
-const FLASH_SIDE := 8
-const FLASH_FRONT := 12
 const SMOKE_BOOK := 17
 const DUST_BOOK := 18
 
@@ -75,6 +72,7 @@ class Bullet:
 	var ricochets := 0
 	var heard := false
 	var stopped := false
+	var poses: Array[Dictionary] = []     ## the zombies near its line when it left (weapons/shots.gd)
 	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": []}
 	var town := {"g": [], "l": []}
 
@@ -310,6 +308,8 @@ func _add(own: bool, s: int, id: int, k: int, from: Vector3, way: Vector3, skip:
 	b.start = from
 	b.v = way.normalized() * GUNS[k].v0
 	b.k = GUNS[k].k
+	if own:
+		b.poses = _trace.seen(from, b.v.normalized())
 	flying.append(b)
 	return b
 
@@ -382,6 +382,7 @@ func on_rico(ev: Dictionary) -> void:
 
 func _turn(b: Bullet, at: Vector3, v: Vector3) -> void:
 	b.ricochets += 1
+	b.poses = []
 	b.p = at
 	b.v = v
 	b.k *= 3.0                                # it tumbles
@@ -448,7 +449,7 @@ func _move(dt: float) -> void:
 func _advance(b: Bullet, from: Vector3, way: Vector3, length: float, over: bool) -> bool:
 	var hit := _trace.reach(from, way, length, false)
 	var near: float = hit.dist if hit else length
-	var target := _trace.living(from, from + way * near, b.skip)
+	var target := _trace.living(from, from + way * near, b.skip, -1, b.poses)
 	if target:
 		near = target.dist
 	var cars: Array = vehicles.ray(from, way, near, b.skip)
@@ -619,11 +620,10 @@ func _sparks(at: Vector3, way: Vector3, count: int, speed: Array, size: float) -
 func _flame(v: Vehicle, k: int, at: Vector3, way: Vector3) -> void:
 	var big := k == 0
 	var eye := get_viewport().get_camera_3d().global_position
-	var length := 1.9 if big else 0.55
 	var thin := 0.3 if eye.distance_squared_to(at) < 9.0 else 1.0      # the smoke does not close the sight
-	_particles({"n": 1, "p": at + way * length * 0.45, "tile": FLASH_SIDE + randi() % 3, "color": 0xffd9a0, "alpha": 1.6, "size": length * 0.55, "axis": way, "axis_len": 2.1, "life": 0.045, "additive": true})
-	_particles({"n": 1, "p": at + way * 0.05, "tile": FLASH_FRONT + randi() % 4, "color": 0xffd9a0, "alpha": 1.5, "size": 0.8 if big else 0.24, "life": 0.055, "additive": true})
-	_particles({"n": 1, "p": at, "tile": GLOW, "color": 0xffb060, "alpha": 0.9 if big else 0.45, "size": 1.5 if big else 0.5, "life": 0.05, "additive": true})
+	var fx: Node = vehicles.world.module(&"fx")
+	if fx and fx.has_method("flash_at"):
+		fx.flash_at(at, way, MuzzleFlash.Shot.new(MuzzleFlash.Form.CONE if big else MuzzleFlash.Form.SLOTS, 1.9 if big else 0.55, fx.ambient().r))
 	_particles({"n": 2 if big else 1, "p": at, "dir": way, "cone": 0.5, "speed": [2, 7] if big else [1, 3], "tile": SMOKE_BOOK, "color": 0xb4b0a8, "alpha": (0.3 if big else 0.14) * thin,
 		"size": [0.25, 1.5] if big else [0.1, 0.6], "life": [0.5, 1.2], "drag": 3.2, "spin": 0.8})
 	if big:

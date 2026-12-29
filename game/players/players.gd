@@ -200,9 +200,12 @@ func fired(id: int, w: int) -> void:
 	if p == null or not p.alive or p.actor == null or p.actor.gun.is_empty():
 		return
 	p.actor.fire()
+	var vehicles := _world.module(&"vehicles")
+	if p.lean and p.seat and vehicles and vehicles.kind(p.seat.c) == 1:
+		vehicles.port_shot(p.seat.c, false, Guns.effect(w, p.mods_of(w)).quiet)
 	var fx := _world.module(&"fx")
-	if fx and p.actor.visible and not Guns.effect(w, p.mods_of(w)).quiet:
-		fx.muzzle(p.actor.muzzle_world(), p.actor.muzzle_way(), w)
+	if fx and p.actor.visible:
+		fx.muzzle(p.actor.muzzle_world(), p.actor.muzzle_way(), w, false, p.mods_of(w))
 
 
 ## Player `id` was hit: the wound, the blood, the flinch, the sound, and the push if he dies of it. `part` = "": the nearest.
@@ -669,6 +672,10 @@ func _own(delta: float) -> Actor.State:
 	var vehicles := _world.module(&"vehicles")
 	if vehicles == null:
 		return st
+	st.pull = vehicles.pull_pose(_net.my_id) if _net and vehicles.has_method("pull_pose") else {}
+	if st.pull:
+		_own_ride = null
+		return st
 	if _own_ride:
 		match _own_ride.step(delta, vehicles.pose(_own_ride.car), st.position):
 			Ride.Phase.WALK:
@@ -693,7 +700,7 @@ func _look_from(camera: Camera3D) -> void:
 
 ## What the pose of the own body follows, empty when he moves in any case.
 func _pose_of(st: Actor.State) -> Array:
-	if st.velocity.length_squared() > 1e-4 or st.swims or st.ride or st.thrown:
+	if st.velocity.length_squared() > 1e-4 or st.pull or st.swims or st.ride or st.thrown:
 		return []
 	return [st.position, st.yaw, st.pitch, st.crouched, st.prone, st.on_floor, st.mounted, st.peek, st.ladder, st.seat, st.car, st.rel_yaw, st.seat_dead]
 
@@ -735,7 +742,7 @@ func _process(delta: float) -> void:
 			var st := _own(delta)
 			st.seat_dead = true
 			_corpse.update(delta, st, _view)
-		else:
+		elif not _corpse.alive:        # a body whose seat became free keeps its pose until he lives again
 			_corpse.update(delta, null, _view)
 	_move_shadow(delta)
 	var time: float = _net.time if _net else INF

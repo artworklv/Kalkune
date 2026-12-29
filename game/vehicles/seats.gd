@@ -6,10 +6,12 @@ extends Node
 ## In a car the mouse turns the head against the car (`_yaw`, `_pitch`) or the camera of the outer views. The camera in a BTR has 4
 ## modes: `cabin` (the eye in the seat), `sight` (the sight of the guns: the seat of the gunner, or the right mouse button of the
 ## player who works the guns), `tp` (behind the hull) and `drone`. In `sight` and `tp` the look is free of the hull, and the turret
-## comes after it.
+## comes after it. `port` = the lean key put the own gun into the firing port of the seat: the look stays in the angle of the port.
 
+const JOLT_S := 0.16
 const VIEWS: Array[String] = ["fp", "tp", "drone"]
 const LEAN_SIDE: Dictionary[int, float] = {1: -PI / 2.0, 2: PI / 2.0, 4: -PI / 2.0}
+const TO_PORT := 0.30                      ## s: the eye between the seat and the port
 const REACH := 2.6                         ## m on the view
 const BESIDE := 2.2                        ## m from the feet
 const BOARD := 0.8                         ## s: the eye on its way into the seat
@@ -26,6 +28,7 @@ const CHASE_UP := 3.3
 const OVER_ROOF := Vector2(3.0, 1.2)       ## m: a camera nearer than this to the middle of a car would be in it: it goes up to so much
 const SEAT_NAMES: Array[Array] = [["seat.0", "seat.1", "seat.2", "seat.3", "seat.4"], ["seat.0", "btr.commander", "btr.gunner", "btr.troop1", "btr.troop2", "btr.troop3", "btr.troop4", "btr.troop5"]]
 
+var _jolt := Vector3.ZERO                ## the side, the power, s that are left
 var vehicles: Node
 var player: Player
 var v: Vehicle                             ## null = on foot
@@ -57,6 +60,9 @@ var _hip_fov := 0.0
 var _down := 0.0
 var _boom := CameraBoom.new()             ## the arm of the camera behind the vehicle and over it
 var _mast := CameraBoom.new()             ## from the hull of a BTR up to the point that the arm begins at
+var _port := 0.0                           ## 0 = the eye is at the seat, 1 = at the port
+var _port_from := Vector2.ZERO             ## the look (yaw, pitch) that turns to the port
+var _port_frame: PortFrame
 var _own_body: Node3D
 var _own_look := -1
 
@@ -76,18 +82,28 @@ func _init(module: Node) -> void:
 func state() -> Dictionary:
 	if v == null:
 		return {}
-	return {"c": v.c, "s": s, "view": view if _board.is_empty() else "board", "lean": lean, "btr": v.kind.armour}
+	return {"c": v.c, "s": s, "view": view if _board.is_empty() else "board", "lean": lean, "btr": v.kind.armour, "port": at_port()}
 
 
 ## What `Hud.aim_marks` needs of the seat, also on foot: `state` is empty while he comes out of a car or flies out of it.
 func aim_state() -> Dictionary:
-	return {"seat": s if v else -1, "view": view if v else "fp", "btr": crew(), "lean": lean, "works": works(), "zoom": sight_zoom(), "since": vehicles.guns.since_use,
+	return {"seat": s if v else -1, "view": view if v else "fp", "btr": crew() and not at_port(), "lean": lean, "works": works(), "zoom": sight_zoom(), "since": vehicles.guns.since_use,
 		"moves": eye_moves() or not thrown.is_empty(), "wheel": wheel.open}
 
 
 ## In a BTR.
 func crew() -> bool:
 	return v != null and v.kind.armour
+
+
+## The own gun is in the port of his seat.
+func at_port() -> bool:
+	return lean and crew()
+
+
+## `way` of a shot (unit, in the world) inside the angle of the port.
+func in_port(way: Vector3) -> Vector3:
+	return v.port_gun(s, atan2(-way.x, -way.z), asin(clampf(way.y, -1.0, 1.0))).way
 
 
 ## He works the guns of a BTR.
@@ -101,7 +117,7 @@ func boarding() -> bool:
 
 ## The eye goes into a seat or comes out of one: no gun in the picture, no shot.
 func eye_moves() -> bool:
-	return not _board.is_empty() or not _alight.is_empty()
+	return not _board.is_empty() or not _alight.is_empty() or vehicles.pulls.own != null or (crew() and _port != float(lean))
 
 
 ## Where the guns must point: what the turret of his BTR follows.
@@ -174,11 +190,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("lights") and s == 0:
 		v.set_lights(not v.lights)
 	elif event.is_action_pressed("lean"):
-		if crew():
-			_head_back = not _head_back if s == 2 else _head_back
+		if crew() and s == 2:
+			_head_back = not _head_back
 		else:
 			toggle_lean()
-	elif crew():
+	elif crew() and not lean:
 		if event.is_action_pressed("vehicle_gun"):
 			vehicles.guns.next()
 		elif event.is_action_pressed("reload"):
@@ -327,6 +343,8 @@ func leave() -> void:
 
 
 func next_view() -> void:
+	if at_port():
+		toggle_lean()
 	view = VIEWS[(VIEWS.find(view) + 1) % VIEWS.size()]
 	_last_view = view
 	if view != "fp" and not crew():
@@ -334,7 +352,19 @@ func next_view() -> void:
 		_cam_yaw = vehicles.yaw_of(v) + _yaw
 
 
+## Out of the window of a car, or the gun into the port of a BTR, and back.
 func toggle_lean() -> void:
+	if crew():
+		if not v.kind.ports.has(s) or not _board.is_empty():
+			return
+		lean = not lean
+		view = "fp"
+		_last_view = view
+		aim_held = false
+		vehicles.guns.trigger(false)
+		vehicles.sound("bipod" if lean else "light_click", null)
+		_tell_net()
+		return
 	if not LEAN_SIDE.has(s):
 		return
 	lean = not lean
@@ -354,6 +384,10 @@ func look(d_yaw: float, d_pitch: float) -> void:
 	if view == "drone":
 		_drone += d_yaw
 		_drone_h = clampf(_drone_h - d_pitch * 6.0, 4.0, 20.0)
+	elif at_port():
+		var held := v.kind.ports[s].held(_yaw + d_yaw, _pitch + d_pitch)
+		_yaw = held.x
+		_pitch = held.y
 	elif crew() and mode != "cabin":
 		_crew.x = wrapf(_crew.x + d_yaw, -PI, PI)
 		_crew.y = clampf(_crew.y + d_pitch, -0.35 if mode == "sight" else -0.9, 1.05)
@@ -402,6 +436,7 @@ func _enter(t: Vehicle, to: int) -> void:
 	lean = false
 	thrown = {}
 	_alight = {}
+	_port = 0.0
 	_yaw = 0.0
 	_pitch = 0.0
 	_cam_yaw = vehicles.yaw_of(v)
@@ -477,6 +512,26 @@ func throw_out(from: Dictionary) -> void:
 	vehicles.seat_changed.emit(-1, -1)
 
 
+## A zombie has him: he is out of the seat, and `CarPulls` moves him and his eye.
+func let_go() -> void:
+	if wheel.open:
+		_close_wheel()
+	if v:
+		if lean:
+			vehicles.lower_window(v.c, s, false)
+		vehicles.guns.trigger(false)
+		v.set_seat(s, 0, true)
+	v = null
+	lean = false
+	_board = {}
+	_alight = {}
+	thrown = {}
+	_down = 0.0
+	_end_view()
+	_tell_net()
+	vehicles.seat_changed.emit(-1, -1)
+
+
 func leave_all() -> void:
 	if wheel.open:
 		_close_wheel()
@@ -497,6 +552,9 @@ func _tell_net() -> void:
 func _end_view() -> void:
 	aim_held = false
 	mode = ""
+	_port = 0.0
+	if _port_frame:
+		_port_frame.visible = false
 	_look_through(null)
 	if _hip_fov > 0.0:
 		player.camera.fov = _hip_fov
@@ -545,6 +603,7 @@ func update(dt: float) -> void:
 		v.horn = f.call(&"horn") > 0.0
 	_place()
 	_camera(dt)
+	_move_jolt(dt)
 	player.breathe(dt, v.head_under(s, lean))
 	_tell_net()
 	_show_body(dt)
@@ -699,6 +758,8 @@ func _move_alight(dt: float) -> void:
 # ---------------------------------------------------------------- the crew of a BTR
 
 func _mode_now() -> String:
+	if at_port():
+		return "port"
 	if view == "drone":
 		return "drone"
 	if works() and _board.is_empty() and (aim_held or (s == 2 and view == "fp" and not _head_back)):
@@ -724,6 +785,10 @@ func _crew_frame() -> void:
 	if to == "cabin":
 		_yaw = wrapf(_crew.x - vehicles.yaw_of(v), -PI, PI)
 		_pitch = clampf(_crew.y, -1.2, 1.1)
+	elif to == "port":
+		_port_from = Vector2(wrapf(_crew.x - vehicles.yaw_of(v), -PI, PI), _crew.y)
+		_yaw = v.kind.ports[s].middle
+		_pitch = 0.0
 	elif to == "sight":
 		if mode == "tp":                          # the same target stays in the middle
 			_crew = _way
@@ -735,8 +800,25 @@ func _crew_frame() -> void:
 	mode = to
 
 
+## A hit moves the picture for a moment, not the aim: a dip of the nose and a roll to the side of the hit (−1 left, 1 right).
+func jolt(side: float, power: float) -> void:
+	_jolt = Vector3(side, maxf(power, _jolt.y if _jolt.z > 0.0 else 0.0), JOLT_S)
+
+
+func _move_jolt(dt: float) -> void:
+	if _jolt.z <= 0.0 or v == null:
+		return
+	_jolt.z -= dt
+	var part := 1.0 - maxf(0.0, _jolt.z) / JOLT_S
+	var k := _jolt.y * sin(PI * part) * (1.0 - 0.5 * part)
+	if mode != "sight" and not (s != 0 and aim_held):
+		player.camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(-0.7) * k)
+		player.camera.rotate_object_local(Vector3.BACK, deg_to_rad(-0.4) * k * _jolt.x)
+
+
 func _crew_camera(dt: float) -> void:
 	_crew_frame()
+	_port = move_toward(_port, float(lean), dt / TO_PORT)
 	if mode != "cabin":                           # the camera key on the way into the seat
 		_board = {}
 	var camera := player.camera
@@ -745,8 +827,11 @@ func _crew_camera(dt: float) -> void:
 		_drone += 0.2 * dt
 		camera.global_position = _behind(v.position + Vector3(0, 1.2, 0), Vector3(22.0 * sin(_drone), 4.8 + _drone_h, 22.0 * cos(_drone)), 1.2, dt)
 		camera.look_at(v.position + Vector3(0, 1.2, 0))
-	elif mode == "cabin":
-		camera.global_transform = Transform3D(v.basis.orthonormalized() * Basis.from_euler(Vector3(_pitch, _yaw, 0)), v.eye(s, false))
+	elif mode == "cabin" or mode == "port":
+		var k := smoothstep(0.0, 1.0, _port)
+		var look_now := Vector2(lerp_angle(_port_from.x, _yaw, k), lerpf(_port_from.y, _pitch, k)) if mode == "port" else Vector2(_yaw, _pitch)
+		var at := v.eye(s, false).lerp(v.eye(s, true), k) if k > 0.0 else v.eye(s, false)
+		camera.global_transform = Transform3D(v.basis.orthonormalized() * Basis.from_euler(Vector3(look_now.y, look_now.x, 0) + (_recoil_view() if mode == "port" else Vector3.ZERO)), at)
 		if _board:
 			_move_board(dt)
 		var ahead := -camera.global_basis.z
@@ -764,10 +849,23 @@ func _crew_camera(dt: float) -> void:
 			camera.global_position = _behind(start, -ahead * CHASE, 1.2, dt) + vehicles.guns.shake()
 	# the guns go to what the line of sight meets behind the own hull
 	if works() and _board.is_empty() and mode != "drone":
-		_way = vehicles.guns.aim(v, start if mode != "cabin" else camera.global_position, -camera.global_basis.z)
+		_way = vehicles.guns.aim(v, start if mode not in ["cabin", "port"] else camera.global_position, -camera.global_basis.z)
 	elif mode != "drone":
 		_way = _crew
+	_show_port()
 	_zoom(dt)
+
+
+## The port round the picture, when the eye is there.
+func _show_port() -> void:
+	var on := at_port() and _port > 0.7
+	if on and _port_frame == null and vehicles.models.btr_parts:
+		_port_frame = PortFrame.new(vehicles.models)
+		player.camera.add_child(_port_frame)
+	if _port_frame:
+		_port_frame.visible = on
+		if on:
+			_port_frame.turn(Vector2(_yaw - v.kind.ports[s].middle, _pitch))
 
 
 func _zoom(dt: float) -> void:
@@ -820,12 +918,14 @@ func _show_hud() -> void:
 		hud.car({})
 		hud.crew({})
 		hud.sight(0)
+		hud.fumes(0.0)
 		return
+	hud.fumes(v.fumes if crew() and view == "fp" else 0.0)
 	if not crew():
 		hud.car(v.hud(), s, v.seats, v.lights, v.c, v.locked())
 		return
 	var h := v.hud()
-	h.merge({"id": v.c, "s": s, "ids": v.seats, "lights": v.lights, "turret": v.turret_yaw, "look": _crew.x - vehicles.yaw_of(v), "pitch": v.turret_pitch, "fires": works(),
+	h.merge({"id": v.c, "s": s, "ids": v.seats, "lights": v.lights, "turret": v.turret_yaw, "look": _crew.x - vehicles.yaw_of(v), "pitch": v.turret_pitch, "fires": works(), "port": 0 if not v.kind.ports.has(s) else 2 if at_port() else 1,
 		"gun": vehicles.guns.gun, "belts": vehicles.guns.belts(v), "swims": v.body.wade > 1.1 or vehicles.water_depth(v.position) > 1.1})
 	hud.crew(h)
 	hud.sight(sight_zoom())

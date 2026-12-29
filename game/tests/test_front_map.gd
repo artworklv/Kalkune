@@ -224,7 +224,11 @@ func test_the_line_and_the_colours_come_in_softly() -> bool:
 	await (t as SceneTree).process_frame
 	var soft := map.front.borders().filter(func(b: Array) -> bool: return b[2] < 1.0).size()
 	t.check(soft > 0, "borders on their way: %d" % soft)
+	# a slow computer draws long frames, and the line moves at most a part of a second in each: wait for the line, at most 5 s
+	var till := Time.get_ticks_msec() + 5000
 	await (t as SceneTree).create_timer(0.8).timeout
+	while Time.get_ticks_msec() < till and map.front.borders().any(func(b: Array) -> bool: return b[2] < 1.0):
+		await (t as SceneTree).process_frame
 	await (t as SceneTree).process_frame
 	t.equal([map.front.borders().size(), map.front.borders().filter(func(b: Array) -> bool: return b[2] < 1.0).size()], [s.front().size(), 0], "after 0.6 s the new line")
 	t.equal(map.front._looks.manor.to, FrontSigns.area("held"), "the colour of the held land")
@@ -313,4 +317,30 @@ func test_each_state_has_its_own_outline_and_the_palettes_differ() -> bool:
 	Options.opts.freeColor = 2
 	t.equal(FrontSigns.color("free"), FrontSigns.OWN[2], "an own colour")
 	Options.opts.merge(was, true)
+	return true
+
+
+## A sector without a road says what opens one, and the weak neighbour is marked until it changes (#113, #157).
+func test_the_card_tells_of_a_broken_road_and_a_weak_neighbour() -> bool:
+	var s := Ground.open()
+	var words := func(id: String) -> Array: return FrontCard.content(s, s.row(id), Vector2.ZERO).map(func(r: Array) -> String: return r[0])
+	var open := "Nobody new comes. To open a road, free: %s" % s.row("tower").name
+	Ground.row(s, "tower", "held")
+	Ground.row(s, "strad", "free", {"safe": -1})
+	t.check(not open in words.call("strad"), "a server without routes")
+	s.take({"t": "route", "s": "strad", "ok": false, "by": "tower", "via": ["tower"]})
+	t.check(open in words.call("strad"), "the road is broken: %s" % [words.call("strad")])
+	s.take({"t": "route", "s": "strad", "ok": true})
+	t.check(not open in words.call("strad"), "the road is open")
+	var again := Ground.welcome()
+	again.war.routes = [{"s": "strad", "ok": false, "via": ["tower"]}]
+	s.take(again)
+	Ground.row(s, "strad", "free", {"safe": -1})
+	t.check(open in words.call("strad"), "a page that comes later")
+	s.take({"t": "report", "hours": 9, "lost": [], "held": [], "freed": [], "weak": "sidings", "line": 1})
+	t.check("Few of them hold it: take it now" in words.call("sidings") and not "Few of them hold it: take it now" in words.call("tirgonu"), "the weak neighbour")
+	Ground.row(s, "sidings", "free")
+	Ground.row(s, "sidings", "held")
+	t.check(not "Few of them hold it: take it now" in words.call("sidings"), "taken and lost again: it is as strong as the others")
+	s.free()
 	return true

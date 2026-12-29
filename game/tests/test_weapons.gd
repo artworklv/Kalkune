@@ -322,6 +322,76 @@ func test_an_own_blast_hurts_and_the_vest_helps() -> bool:
 	return true
 
 
+func test_a_flare_burns_in_the_hand_and_on_the_ground() -> bool:
+	await _start()
+	await _stand(0.0, 0.2)
+	while not _guns.models.has("gr_rdg2"):
+		await _wait(0.1)
+	_guns.select(1)
+	t.equal(_guns.flares, 5, "five at the start")
+	_guns.flare_key(true)
+	_guns.flare_key(false)
+	await _wait(0.8)
+	var lit: Grenades.Grenade = _guns.grenades.in_hand()
+	t.check(lit != null and _guns.throw_view.phase == "hold" and _guns.flares == 4, "it burns in the hand, one less")
+	if lit == null:
+		return true
+	var hand := lit.p
+	await _wait(0.5)
+	t.check(lit.p.distance_to(_guns.view.origin) < 1.0 and lit.held, "it stays in the hand: %s" % hand)
+	_guns.flare_key(true)
+	_guns.flare_key(false)
+	await _wait(0.4)
+	t.check(not lit.held and _guns.grenades.in_hand() == null, "it flies")
+	await _wait(4.0)
+	t.check(lit.rest and lit.p.distance_to(hand) > 8.0 and _guns.grenades.flying.has(lit.id), "it burns where it lies, %.1f m away" % lit.p.distance_to(hand))
+	t.check(not _guns.throw_view.active and _guns.hands.gun.visible, "the gun is back")
+	lit.t = lit.end
+	await _wait(0.1)
+	t.check(_guns.grenades.flying.is_empty(), "burnt out")
+	# a server without flares: the key does nothing
+	_guns._set_purse({"money": 0, "own": _guns.own, "gren": [1, 1, 1]})
+	_guns.flare_key(true)
+	t.check(not _guns.throw_view.active and _guns.nades_state().flares == -1, "an older server")
+	return true
+
+
+func test_the_gun_of_the_loadout_has_its_own_light() -> bool:
+	await _start()
+	_guns.inventory.toggle()
+	var lit := 0
+	for m: MeshInstance3D in _guns.inventory._gun.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_surface_override_material_count():
+			var skin := m.get_surface_override_material(i) as ShaderMaterial
+			lit += int(skin != null and skin.get_shader_parameter("studio") != null and skin.get_shader_parameter("studio") > 0.0)
+	t.check(lit > 0, "%d surfaces" % lit)
+	_guns.inventory.toggle()
+	var own := 0
+	for m: MeshInstance3D in _guns.hands.gun.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_surface_override_material_count():
+			own += int((m.get_surface_override_material(i) as ShaderMaterial).get_shader_parameter("studio") != null)
+	t.equal(own, 0, "the gun in the hands keeps the light of the world")
+	return true
+
+
+func test_a_flare_of_another_player() -> bool:
+	await _start()
+	while not _guns.models.has("gr_rdg2"):
+		await _wait(0.1)
+	var at := [24.0, 1.0, -30.0]
+	_guns._on_event({"t": "hflare", "id": 900, "by": 77, "left": 40.0, "held": true, "p": at, "v": [0, 0, 0]})
+	var g: Grenades.Grenade = _guns.grenades.flying[900]
+	await _wait(0.2)
+	t.check(g.held and not g.own and absf(g.end - g.t - 40.0) < 0.5, "a late page sees the rest of its time")
+	_guns._on_event({"t": "hflare", "id": 900, "by": 77, "left": 39.0, "p": at, "v": [0, 0, 0]})
+	await _wait(1.5)
+	t.check(not g.held and g.node.visible and g.p.y < 0.5, "a dead hand drops it: %s" % g.p)
+	_guns._on_event({"t": "gmove", "id": 900, "p": [20.0, 0.0, -30.0], "v": [0, 0, 0]})
+	t.check(is_equal_approx(g.p.x, 20.0), "its bounces come as those of a grenade")
+	_guns.grenades.clear()
+	return true
+
+
 func test_a_grenade_leaves_the_hand_and_explodes() -> bool:
 	await _start()
 	await _stand(0.0, 0.2)       # away from the house
@@ -385,6 +455,20 @@ func test_the_inventory_can_be_read_in_a_small_window() -> bool:
 	_guns.inventory.close()
 	tree.root.size = was
 	await tree.process_frame
+	return true
+
+
+func test_esc_closes_the_inventory() -> bool:
+	await _start()
+	_guns.inventory.toggle()
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await _wait(0.1)
+	t.check(not _guns.inventory.open, "Esc closes it, as I and the button")
+	_guns.inventory.close()
 	return true
 
 
