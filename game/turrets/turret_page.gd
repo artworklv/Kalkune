@@ -181,7 +181,7 @@ func _button(title: String, words: String, act: Callable, on := true, chosen := 
 func _line(word: String, part: float, numbers: String, button: Button, bad: bool) -> void:
 	var row := PeopleUi.row(16)
 	var n := PeopleUi.label(word, 24)
-	n.custom_minimum_size.x = 150
+	n.custom_minimum_size.x = 185
 	row.add_child(n)
 	var bar := Control.new()
 	bar.custom_minimum_size = Vector2(190, 20)
@@ -260,7 +260,7 @@ func _priced(key: String, price: int) -> String:
 func _modes(t: Turret) -> void:
 	var row := PeopleUi.row(12)
 	var n := PeopleUi.label(I18n.text("turret.mode"), 24)
-	n.custom_minimum_size.x = 150
+	n.custom_minimum_size.x = 185
 	row.add_child(n)
 	for mode: String in ["zombies", "off"]:
 		row.add_child(_button("mode_" + mode, I18n.text("turret.mode." + mode), _turrets.set_mode.bind(of, mode), t.me, t.mode == mode, 180))

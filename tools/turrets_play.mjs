@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // The turrets with real keys and clicks against a private server of kalkune-16-server (#138 to #142): buy, place, turn, a fight, fill, repair, the menu,
 // a second page, a reload of the page, a new start of the server, pick up. It writes what each side says and takes pictures: LOOK at them.
-//   turrets_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--second <another dir>] [--sector manor] [--size 0.3 (0 to 1, with :boss)] [--boss brute] [--out build/turrets-play]
+//   turrets_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--second <another dir>] [--sector manor] [--size 0.3 (0 to 1, with :boss)] [--boss brute] [--lang lv] [--small] [--out build/turrets-play]
 //   turrets_play.mjs … --old        a server without turrets: no event of the turrets goes out, and no fault shows
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,8 +13,8 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { binary: { type: 'string' }, profile: { type: 'string' }, second: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/turrets-play') },
-  sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, boss: { type: 'string' }, old: { type: 'boolean' } } });
-const PORT = 5197, GAME = 8797, WS = `ws://127.0.0.1:${GAME}/ws`, WORD = 'berzs-4711', SIZE = [1600, 900];
+  sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, boss: { type: 'string' }, lang: { type: 'string', default: 'en' }, small: { type: 'boolean' }, old: { type: 'boolean' } } });
+const PORT = 5197, GAME = 8797, WS = `ws://127.0.0.1:${GAME}/ws`, WORD = 'berzs-4711', SIZE = o.small ? [1280, 720] : [1600, 900];
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), sector = sectors.find((s) => s.id === o.sector);
 const shops = JSON.parse(readFileSync(join(ROOT, 'game/people/shops.json'), 'utf8'));
 mkdirSync(o.out, { recursive: true });
@@ -90,6 +90,7 @@ async function run() {
     one.purse = { ...(one.purse ?? {}), money: 9000 };
     writeFileSync(file, JSON.stringify(all));
     await up({ K16_ASSAULT: `${o.sector}:${o.size}`, ...(o.boss && { K16_BOSSES: o.boss }) });
+    await page.eval(`localStorage.setItem('k16.lang', '${o.lang}')`);
     page.log.length = 0;
     await page.send('Page.reload');
     await Bun.sleep(1500);
@@ -99,7 +100,7 @@ async function run() {
     // the dealer
     const shop = shops[1], c = [shop.x + 1.1 * Math.sin(shop.yaw) * -1, shop.z - 1.1 * Math.cos(shop.yaw)];
     await stand(shop.x - 2.6 * Math.sin(shop.yaw), shop.z - 2.6 * Math.cos(shop.yaw), c, 1.1);
-    await page.until(async () => /ealer|orgov|irgot/.test(await ask('module("hud").hint_text')), 30000).catch(() => {});
+    await page.until(async () => (await ask('module("hud").hint_text')).length > 3, 30000).catch(() => {});
     say('at the counter:', await ask('module("hud").hint_text'));
     await press('KeyF');
     await Bun.sleep(1500);
