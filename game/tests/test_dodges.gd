@@ -312,3 +312,14 @@ func test_the_aim_goes_to_the_server() -> bool:
 	_world.modules.erase(&"weapons")
 	weapons.free()
 	return true
+
+
+## The last one: its world goes, because the bodies of the worlds of all suites together must stay below the limit of the physics.
+func test_the_world_goes() -> bool:
+	if _stage:
+		_world.queue_free()
+		await (t as SceneTree).process_frame
+		await (t as SceneTree).process_frame
+	t.check(not is_instance_valid(_world), "the world of this suite is free")
+	_stage = null
+	return true
