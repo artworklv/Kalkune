@@ -18,6 +18,9 @@ const BLOCK_READY := 0.45
 const BLOCK_COST := 20.0
 const BLOODY := 12.0               ## s that the blade is wet
 const RAYS := 17                   ## over the sweep
+const DRAWN := 1.05                ## rad: the arc of the picture before and after the part that cuts
+const THROUGH := 0.55
+const BEFORE := 0.85               ## the part of the sweep that is over when the page tells the server: no body parts before the edge was there
 const TRAIL := 26
 ## s from the release to the first contact, the length of the sweep, to the next cut; half of the sweep (rad), reach (m), damage in order, stop of the hands (s).
 const CUTS: Array[Dictionary] = [
@@ -185,7 +188,7 @@ func _release() -> void:
 	_n += 1
 	var eye := combat.view
 	var d := -eye.basis.z.normalized()
-	_cut = {"rule": rule, "heavy": heavy, "o": eye.origin, "d": d, "a": angle, "plane": plane_of(eye.origin, d, angle), "way": way_of(d, angle), "done": false, "n": _n}
+	_cut = {"rule": rule, "heavy": heavy, "o": eye.origin, "d": d, "a": angle, "plane": plane_of(eye.origin, d, angle), "way": way_of(d, angle), "done": false, "gone": 0, "n": _n}
 	combat.tell({"t": "slash", "n": _n, "held": snappedf(_t, 0.01), "o": Combat.point(eye.origin), "d": Combat.unit(d), "a": snappedf(angle, 0.001)})
 	_go("sweep")
 	combat.sound(&"play", ["z_swing", null, 1.0 if heavy else 0.7, maxf(0.0, float(rule.contact) - 0.09), null, 0.8 if heavy else 1.15])
@@ -228,10 +231,17 @@ func _process(delta: float) -> void:
 				_release()
 		"sweep":
 			var rule: Dictionary = _cut.rule
+			var over := _over()
+			if over > 0.0 and not _cut.has("met"):
+				_cut.met = sweep(_cut.o, _cut.d, _cut.a, rule)
+				_cut.met.z.resize(mini(_cut.met.z.size(), rule.dmg.size()))
+			while _cut.has("met") and _cut.gone < _cut.met.z.size() and over >= _cut.met.z[_cut.gone][4]:
+				_gash(_cut.met.z[_cut.gone], _cut.gone)
+				_cut.gone += 1
 			if not _cut.done and _t >= rule.contact:
 				_cut.done = true
 				_meet()
-			if _t >= rule.contact + rule.sweep:
+			if over >= 1.0:
 				_go("back")
 		"back":
 			if _now >= _ready_at:
@@ -246,6 +256,12 @@ func _process(delta: float) -> void:
 	_page.queue_redraw()
 
 
+## The part of the sweep that is over.
+func _over() -> float:
+	var rule: Dictionary = _cut.rule
+	return (_t - rule.contact) / rule.sweep + BEFORE
+
+
 ## After FirstPerson.update, while the hands are free for it.
 func show_hands(dt: float) -> void:
 	var rule: Dictionary = _cut.get("rule", CUTS[int(_t >= HEAVY)])
@@ -254,7 +270,7 @@ func show_hands(dt: float) -> void:
 		"charge":
 			k = _t / HEAVY
 		"sweep":
-			k = clampf((_t - rule.contact + 0.05) / (rule.sweep + 0.05), 0.0, 1.0)
+			k = clampf(_over(), 0.0, 1.0)
 		"back":
 			k = clampf(1.0 - (_ready_at - _now) / 0.3, 0.0, 1.0)
 		"block":
@@ -271,7 +287,7 @@ func show_hands(dt: float) -> void:
 
 # ---------------------------------------------------------------- the contact
 
-## What the edge meets, from the beginning of the sweep to its end: {z: [[id, part, at]], wall: {}, tree: []}.
+## What the edge meets, from the beginning of the sweep to its end: {z: [[id, part, at, how far, the part of the sweep]], wall: {}, tree: []}.
 func sweep(o: Vector3, d: Vector3, a: float, rule: Dictionary) -> Dictionary:
 	var way := way_of(d, a)
 	var zombies := combat.world.module(&"zombies")
@@ -297,8 +313,14 @@ func sweep(o: Vector3, d: Vector3, a: float, rule: Dictionary) -> Dictionary:
 				var h := z.body.raycast(o, ray, far)
 				if h.is_empty():
 					continue
+				for p in z.body.parts:                 # an arm before the chest does not stop the edge
+					if _worth(p.part) > _worth(h.part) and not z.body.gone(p.part):
+						var ends := z.body.capsule(p)
+						var s := Actor.ray_capsule(o, ray, ends[0], ends[1], p.r)
+						if s >= 0.0 and s <= far:
+							h = {"part": p.part, "position": o + ray * s, "dist": s}
 				if not seen.has(id):
-					seen[id] = [id, h.part, h.position, h.dist]
+					seen[id] = [id, h.part, h.position, h.dist, inverse_lerp(-rule.half - DRAWN, rule.half + THROUGH, turn)]
 					out.z.append(seen[id])
 				elif _worth(h.part) > _worth(seen[id][1]):
 					seen[id][1] = h.part
@@ -315,30 +337,32 @@ static func _worth(part: String) -> int:
 	return 3 if part == "head" else 2 if part in ["chest", "pelvis"] else 1
 
 
+## The edge is at the body `h` of `sweep`, the number `k` of this stroke.
+func _gash(h: Array, k: int) -> void:
+	combat.world.module(&"zombies").blade(h[0], h[1], h[2], _cut.plane, _cut.way)
+	_marks.append(0.5)
+	_wet = BLOODY
+	combat.sound(&"play", ["z_limb", h[2], 0.8])
+	if k:
+		return
+	_stop = _cut.rule.stop
+	combat.sound(&"play", ["z_claw", h[2], 0.9, 0.0, null, 0.9])
+	combat.sound(&"impact", ["flesh", h[2]])
+	_kick(1.0 if _cut.heavy else 0.55)
+	if Options.opts.gore:
+		var hud := combat.world.module(&"hud")
+		if hud:
+			hud.blood(22.0 if _cut.heavy else 10.0)
+
+
 func _meet() -> void:
 	var rule: Dictionary = _cut.rule
 	var o: Vector3 = _cut.o
 	var d: Vector3 = _cut.d
-	var met := sweep(o, d, _cut.a, rule)
+	var met: Dictionary = _cut.met
 	var zombies := combat.world.module(&"zombies")
-	var list: Array = met.z.slice(0, rule.dmg.size())
+	var list: Array = met.z
 	var ev := {"t": "cut", "n": _cut.n, "z": list.map(func(h: Array) -> Array: return [h[0], ZombieKinds.wire(h[1])])}
-	if list:
-		_stop = rule.stop
-		_wet = BLOODY
-		var k := 0
-		for h: Array in list:
-			zombies.blade(h[0], h[1], h[2], _cut.plane, _cut.way)
-			_marks.append(0.5 + 0.06 * k)      # they light in order
-			k += 1
-		combat.sound(&"play", ["z_claw", list[0][2], 0.9, 0.0, null, 0.9])
-		combat.sound(&"play", ["z_limb", list[0][2], 0.8, 0.03])
-		combat.sound(&"impact", ["flesh", list[0][2]])
-		_kick(1.0 if _cut.heavy else 0.55)
-		if Options.opts.gore:
-			var hud := combat.world.module(&"hud")
-			if hud:
-				hud.blood(22.0 if _cut.heavy else 10.0)
 	if zombies and zombies.slice_dead(o, d, _cut.plane, _cut.way, rule) and list.is_empty():
 		_stop = rule.stop * 0.6
 		_wet = BLOODY
@@ -414,9 +438,7 @@ func _draw_arc() -> void:
 	if _cut.is_empty() or not phase in ["sweep", "back"] or not holds():
 		return
 	var rule: Dictionary = _cut.rule
-	var from: float = rule.contact - 0.05
-	var now: float = _t if phase == "sweep" else rule.contact + rule.sweep + _t
-	var head: float = (now - from) / (rule.sweep + 0.05)
+	var head := _over() if phase == "sweep" else 1.0 + _t / float(rule.sweep)
 	var fade := clampf(1.0 - (head - 1.0) / 0.9, 0.0, 1.0)
 	if head <= 0.0 or fade <= 0.0:
 		return
@@ -425,7 +447,7 @@ func _draw_arc() -> void:
 	for i in TRAIL + 1:
 		var k := i / float(TRAIL)
 		var at := lerpf(maxf(0.0, head - 0.75), minf(1.0, head), k)
-		var pose := KatanaView.on_way(_cut.a, lerpf(-rule.half - 1.05, rule.half + 0.55, at))
+		var pose := KatanaView.on_way(_cut.a, lerpf(-rule.half - DRAWN, rule.half + THROUGH, at))
 		var light := k * k * fade * (0.55 if _cut.heavy else 0.36)
 		mesh.surface_set_color(Color(0.86, 0.93, 1.0, light))
 		mesh.surface_add_vertex(view * (pose * Vector3(0, KatanaView.LONG, 0.0)))

@@ -214,3 +214,30 @@ func test_it_has_its_own_place() -> bool:
 	_guns._on_event({"t": "purse", "money": 100, "own": Arsenal.free_guns(), "gren": [1, 1, 1], "flares": 1})
 	t.equal(_guns.carried.size(), 5, "who has none has five places")
 	return true
+
+
+## The player sees what he cuts: in each frame of each stroke both fists are in the lower third of the view, and the point crosses the dot.
+func test_the_hands_stay_low() -> bool:
+	await _start()
+	var view := _blade.hands
+	var high := -INF
+	var near := INF
+	for i in 16:
+		var a := i / 16.0 * TAU
+		var least := INF
+		for step in [["charge", 40], ["sweep", 20], ["back", 40]]:
+			for k in int(step[1]) + 1:
+				view.show_blade(step[0], a, k / float(step[1]), 0.96, 0.012)
+				for m: float in [KatanaView.GRIP, KatanaView.LEFT]:
+					var p := view.blade * Vector3(0, m, 0)
+					high = maxf(high, (p.y + 0.045) / -p.z)
+					near = minf(near, -p.z)
+				if step[0] == "sweep":
+					for m: float in [0.4, 0.5, 0.6, 0.7]:
+						var tip := view.blade * Vector3(0, m, 0)
+						if tip.z < -0.2:
+							least = minf(least, Vector2(tip.x, tip.y).length() / -tip.z)
+		t.check(least < 0.12, "stroke %d: the blade goes through the dot: %.2f" % [i, least])
+	t.check(high < -tan(deg_to_rad(36.0)) / 3.0, "the fists: %.3f" % high)
+	t.check(near > 0.25, "not before the eye: %.2f m" % near)
+	return true

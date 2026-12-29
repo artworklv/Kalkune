@@ -106,6 +106,7 @@ func setup(world: World, trees: Trees) -> void:
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = Color("b08d5e")
 	paint.roughness = 0.95
+	paint.vertex_color_use_as_albedo = true
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = _wood
@@ -124,18 +125,26 @@ func setup(world: World, trees: Trees) -> void:
 	add_child(clean)
 
 
-## A cut face of the radius 1: a little higher at the bark, and it closes the trunk on both sides.
+## A cut face of the radius 1: the rings of the wood, the dark bark at the edge, and a low rim that closes the trunk.
 func _face() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 24:
-		var a := i / 24.0 * TAU
-		var b := (i + 1) / 24.0 * TAU
-		var p := Vector3(cos(a), 0.0, sin(a))
-		var q := Vector3(cos(b), 0.0, sin(b))
-		for v: Vector3 in [Vector3.ZERO, p, q, p, p + Vector3.DOWN * 0.5, q, q, p + Vector3.DOWN * 0.5, q + Vector3.DOWN * 0.5]:
+	var bark := Color(0.26, 0.20, 0.15)
+	var rings: Array[Array] = [[0.0, 0.10, Color(0.62, 0.50, 0.38)], [0.10, 0.26, Color(1.12, 1.08, 1.0)], [0.26, 0.31, Color(0.80, 0.70, 0.56)], [0.31, 0.50, Color(1.16, 1.12, 1.04)],
+		[0.50, 0.54, Color(0.82, 0.72, 0.58)], [0.54, 0.70, Color(1.18, 1.14, 1.06)], [0.70, 0.735, Color(0.84, 0.74, 0.60)], [0.735, 0.90, Color(1.22, 1.18, 1.10)], [0.90, 1.0, bark]]
+	for i in 20:
+		var p := Vector3.RIGHT.rotated(Vector3.UP, i / 20.0 * TAU)
+		var q := Vector3.RIGHT.rotated(Vector3.UP, (i + 1) / 20.0 * TAU)
+		for ring in rings:
+			st.set_color(ring[2])
+			st.set_normal(Vector3.UP)
+			for v: Vector3 in [p * ring[0], p * ring[1], q * ring[1], p * ring[0], q * ring[1], q * ring[0]]:
+				st.add_vertex(v)
+		st.set_color(bark)
+		var low := Vector3.DOWN * 0.12
+		for v: Vector3 in [p, p + low, q, q, p + low, q + low]:
+			st.set_normal(Vector3(v.x, 0, v.z).normalized())
 			st.add_vertex(v)
-	st.generate_normals()
 	return st.commit()
 
 
@@ -158,6 +167,7 @@ func clean(list: Array) -> void:
 func _splinters() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_color(Color.WHITE)
 	var random := func(k: float) -> float: return fposmod(sin(k * 91.7 + 3.1) * 43758.5, 1.0)
 	var spike := func(a: float, r: float, w: float, h: float, lean: float) -> void:
 		var at := func(u: float, v: float, y: float) -> Vector3: return Vector3(cos(a) * v - sin(a) * u, y, sin(a) * v + cos(a) * u)
@@ -182,7 +192,7 @@ func _show_wood() -> void:
 			continue
 		if cuts.has(t.id) and faces < _faces.instance_count - 1:
 			# both faces lie in the plane of the stroke, across the fall
-			var r_ := t.r * 1.03
+			var r_ := 1.04 * t.r * (1.0 - 0.8 * t.fall.z / t.h)      # as Trees.hit has the trunk
 			var tilt := cuts[t.id] / 64.0 * PI
 			tilt = clampf(tilt if tilt < PI / 2.0 else tilt - PI, -0.8, 0.8)
 			var to := Vector2(t.fall.x, t.fall.y)
