@@ -163,11 +163,11 @@ void fragment() {
 	int from = int(maps.x + 0.5);
 	// each picture is read at each pixel: in a branch the gradients are not defined
 	vec3 near = texel_near(UV, vec2(256.0));
-	vec4 picture = texture(albedo_256, vec3(near.xy, maps.y), near.z);
-	vec3 relief = texture(normal_256, vec3(near.xy, maps.w), near.z).rgb;
+	vec4 picture = retro_texels > 0.0 ? RETRO_LAYER(albedo_256, UV, maps.y) : texture(albedo_256, vec3(near.xy, maps.y), near.z);
+	vec3 relief = (retro_texels > 0.0 ? RETRO_LAYER(normal_256, UV, maps.w) : texture(normal_256, vec3(near.xy, maps.w), near.z)).rgb;
 	if (from == 1) texel = picture;
 #ifdef LAYER_TOWN
-	vec4 sign_picture = NEAR_TEXELS(signs, UV);
+	vec4 sign_picture = texture(signs, TEXEL_AT(signs, UV).xy, TEXEL_AT(signs, UV).z);      // also in the retro look: a player reads them
 	if (from == 2) texel = sign_picture;
 #endif
 	from = int(maps.z + 0.5);
@@ -183,7 +183,7 @@ void fragment() {
 #endif
 	float alpha = 1.0;
 #ifdef HAS_MAP
-	texel = texture(map, UV);
+	texel = SMOOTH_TEXELS(map, UV);
 #ifdef COVERAGE
 	// the cards keep their leaves far away: more alpha for each mip level
 	vec2 size = fwidth(UV * vec2(textureSize(map, 0)));

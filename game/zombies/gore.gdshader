@@ -16,11 +16,11 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(albedo_map, UV);
+	vec4 texel = SMOOTH_TEXELS(albedo_map, UV);
 	if (texel.a < 0.5) discard;
-	vec4 orm = texture(orm_map, UV);
+	vec4 orm = SMOOTH_TEXELS(orm_map, UV);
 	vec3 color = PAINT(texel.rgb), shine = vec3(0.0);
 	float roughness = orm.g, metallic = orm.b;
-#define GRAIN texture(normal_map, UV).rgb
+#define GRAIN SMOOTH_TEXELS(normal_map, UV).rgb
 #include "res://zombies/lit.gdshaderinc"
 }

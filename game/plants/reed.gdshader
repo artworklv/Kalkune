@@ -32,7 +32,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 c = texture(atlas, UV);
+	vec4 c = SMOOTH_TEXELS(atlas, UV);
 	vec2 size = vec2(textureSize(atlas, 0)), texels = fwidth(UV * size);
 	float lod = max(0.0, log2(max(max(texels.x, texels.y), 1e-6)));
 	// where a stalk is thinner than a pixel the threshold is random for each cell of the picture: a far clump thins out

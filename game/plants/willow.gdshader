@@ -5,6 +5,7 @@ render_mode specular_occlusion_disabled, cull_back;
 #define LIGHT_WRAP 0.2
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 #include "res://plants/veil.gdshaderinc"
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo : source_color = vec4(1.0);
@@ -23,7 +24,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(albedo_map, UV);
+	vec4 texel = SMOOTH_TEXELS(albedo_map, UV);
 	vec2 texels = fwidth(UV * vec2(textureSize(albedo_map, 0)));
 	// more alpha for each mip level: a far crown keeps its leaves
 	ALPHA = texel.a * (1.0 + max(0.0, log2(max(max(texels.x, texels.y), 1e-6))) * 0.22);

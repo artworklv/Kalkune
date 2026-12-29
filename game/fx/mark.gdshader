@@ -4,6 +4,7 @@ render_mode blend_mix, depth_draw_never, cull_back;
 // has the uv of its own mesh (`tiled` = false).
 #include "res://world/weather.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
@@ -26,7 +27,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(albedo_map, UV);
+	vec4 texel = SMOOTH_TEXELS(albedo_map, UV);
 	vec3 color = env_linear(texel.rgb), face = normalize(game_normal), bump = vec3(0.0);
 	float roughness = rough, metallic = 0.0;
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);

@@ -11,7 +11,7 @@ signal forget
 
 const BREAKERS: Array[Array] = [
 	["aa", "edge"], ["fxaa", "edge"], ["dynres", "gauge"], ["ao", "ao"], ["shadows", "shadow"], ["bump", "bump"], ["lod", "far"],
-	["grass", "grass"], ["trees3d", "tree"], ["ssr", "puddle"], ["bloom", "glow"], ["rays", "rays"], ["dof", "blur"],
+	["grass", "grass"], ["trees3d", "tree"], ["ssr", "puddle"], ["bloom", "glow"], ["rays", "rays"], ["dof", "blur"], ["retro", "pixels"],
 ]
 const TABS: Array[Array] = [["gfx", "", "set.gfx"], ["sound", "", "set.sound"], ["mouse", "", "set.mouse"], ["screen", "", "set.screen"], ["front", "", "war.tab"], ["lang", "", "menu.language"], ["profile", "", "profile.title"]]
 const MS_MAX := 20.0         ## ms of a frame at the right end of the meter
@@ -21,6 +21,7 @@ var _front_tab: Control
 var _pages: Dictionary[String, Control] = {}
 var _breakers: Dictionary[String, Breaker] = {}
 var _scale: HSlider
+var _lines: HSlider
 var _presets: Dictionary[WordButton, Dictionary] = {}
 var _digits: Array[Label] = []
 var _disc: ColorRect
@@ -174,6 +175,11 @@ func _build_graphics(box: Control) -> void:
 	_scale.value_changed.connect(func(v: float) -> void:
 		Options.gfx.scale = int(v)
 		_changed())
+	_lines = Stage.slider(180, 1080, 30)
+	Stage.put(box, Stage.slide("set.retroLines", _lines, 490), 1270, 600)
+	_lines.value_changed.connect(func(v: float) -> void:
+		Options.gfx.retroLines = int(v)
+		_changed())
 	var row := HBoxContainer.new()
 	row.custom_minimum_size.x = 490
 	Stage.put(box, row, 1270, 508, 490)
@@ -202,6 +208,8 @@ func sync() -> void:
 		_breakers[name].queue_redraw()
 	_scale.set_value_no_signal(Options.gfx.scale)
 	(_scale.get_parent().get_meta("output") as Label).text = "%d %%" % Options.gfx.scale
+	_lines.set_value_no_signal(Options.gfx.retroLines)
+	(_lines.get_parent().get_meta("output") as Label).text = str(Options.gfx.retroLines)
 	for b in _presets:
 		b.chosen = _presets[b].keys().all(func(k: String) -> bool: return Options.gfx[k] == _presets[b][k])
 

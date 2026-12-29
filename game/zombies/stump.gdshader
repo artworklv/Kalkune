@@ -24,8 +24,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 orm = texture(orm_map, UV);
-	vec3 color = PAINT(texture(albedo_map, UV).rgb), shine = vec3(0.0);
+	vec4 orm = SMOOTH_TEXELS(orm_map, UV);
+	vec3 color = PAINT(SMOOTH_TEXELS(albedo_map, UV).rgb), shine = vec3(0.0);
 	float roughness = orm.g, metallic = orm.b;
 #include "res://zombies/lit.gdshaderinc"
 }

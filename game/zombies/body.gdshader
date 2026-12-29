@@ -37,9 +37,9 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(albedo_map, UV);
+	vec4 texel = SMOOTH_TEXELS(albedo_map, UV);
 	if (texel.a < cutoff) discard;
-	vec4 orm = texture(orm_map, UV);
+	vec4 orm = SMOOTH_TEXELS(orm_map, UV);
 	vec3 color = PAINT(texel.rgb);
 	float roughness = orm.g, metallic = orm.b, wet = 0.0;
 	for (int i = 0; i < 8; i++) {
@@ -64,6 +64,6 @@ void fragment() {
 		metallic *= 1.0 - lies;
 	}
 	vec3 shine = PAINT(texture(glow_map, UV).rgb) * glow * (1.0 + body_soil.y);
-#define GRAIN texture(normal_map, UV).rgb
+#define GRAIN SMOOTH_TEXELS(normal_map, UV).rgb
 #include "res://zombies/lit.gdshaderinc"
 }
