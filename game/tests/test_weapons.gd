@@ -165,6 +165,7 @@ func _start() -> void:
 
 ## In the yard before house 16; `pitch` < 0 looks down.
 func _stand(yaw := 0.0, pitch := 0.0) -> void:
+	(_world.player.get_node("Camera") as Camera3D).make_current()      # not that of another suite: holes and sounds count from it
 	_world.player.place(Vector3(24, -0.9, -9), yaw)
 	_world.player.pitch = pitch
 	await _wait(0.4)
