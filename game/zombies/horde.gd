@@ -5,7 +5,7 @@ extends Node3D
 ## The graphics card moves the skin. All bodies of one look at one level of detail are one MultiMesh; a body is a row of the
 ## texture `state` (skin.gdshaderinc): which frames of which clips, what is torn off, the wounds. Here a body costs its clock.
 
-const ROWS := 208                ## 160 and the dead bodies
+const ROWS := 240                ## 160, the dead bodies and the figures of an ambush
 const MANY := 48                 ## more bodies of level 2 than this: they come into the picture in each second frame
 const LEVELS := [9.0, 24.0]            ## m: from here the level 1, 2
 const FAR := 220.0                     ## m: farther a body is 2 pixels in the fog
