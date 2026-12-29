@@ -2,7 +2,7 @@
  "force": {"start": 40, "most": 100, "minute": 3, "player": 0.6, "minute_most": 8, "think": 45, "least": 10},
  "cost": {"probe": 6, "assault": 20, "assault_size": 20, "feint": 10, "reinforce": 12, "nest": 18, "cut_road": 10, "retreat": 0, "boss": 25, "wait": 0},
  "time": {"events_s": 20, "small_s": 300, "feint_before_s": 360, "feint_s": 60, "calm_s": 300, "boss_s": 2400, "picture_s": 1200, "block_s": 480, "help_s": 300, "regroup_s": 1800, "rule_h": 72, "falls_h": 6, "change_s": 600},
- "help": 15, "help_below": 70, "nest": 1, "nest_most": 80, "night": 0.2, "retreat_below": 15, "falls": 5, "feint_after": 3, "regroup": 0.5,
+ "help": 15, "help_below": 70, "nest": 1, "nest_most": 80, "retreat_below": 15, "falls": 5, "feint_after": 3, "regroup": 0.5,
  "seen": {"none": 1.0, "weak": 0.9, "unknown": 0.6, "firm": 0.4, "strong": 0.08}, "seen_from": [10, 40, 70],
  "heard": {"nobody": 0.7, "few": 1.0, "many": 0.6}, "same_sector": 0.3, "same_kind": 0.6, "cut": 0.25, "wait": 0.1,
  "commanders": [

@@ -534,10 +534,10 @@ class Commander(unittest.TestCase):
         self.assertNotEqual(w.mind["who"], first)
         self.assertGreaterEqual(w.quiet, w.t + 600)
 
-    def test_a_nest_grows_to_80_and_a_fifth_as_fast_by_night(self):
+    def test_a_nest_grows_only_while_somebody_plays(self):
         w = self.led()
         i = sid("birk")
-        for active, want in ((True, 41.0), (False, 40.2)):
+        for active, want in ((True, 41.0), (False, 40.0)):
             w.mind["nests"], w.rows[i].S = [i], 40.0
             w.day_wait = w.wait = 9e9
             w.mind["small_at"] = w.t

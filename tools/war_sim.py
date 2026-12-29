@@ -1146,7 +1146,7 @@ class Led(War):
 
     def _orders(self, active):
         d, m = self.data, self.mind
-        minutes, part = STEP / 60, 1.0 if active else d["night"]
+        minutes = STEP / 60
         if active:
             m["force"] = min(d["force"]["most"], m["force"] + self._growth() * minutes)
             m["rules_s"] += STEP
@@ -1157,12 +1157,12 @@ class Led(War):
             row = self.rows[i]
             if until and (self.t >= until or row.st != "held"):
                 m["helps"][i] = 0
-            elif until:
-                row.S = min(100.0, row.S + part * d["help"] * STEP / d["time"]["help_s"])
-        for i in m["nests"]:
+            elif until and active:                 # nothing grows faster in the night
+                row.S = min(100.0, row.S + d["help"] * STEP / d["time"]["help_s"])
+        for i in m["nests"] if active else ():
             row = self.rows[i]
             if row.st == "held":
-                row.S = max(row.S, min(row.S + part * d["nest"] * minutes, d["nest_most"]))
+                row.S = max(row.S, min(row.S + d["nest"] * minutes, d["nest_most"]))
         before = self.assaults
         super()._orders(active)
         if self.assaults > before:
@@ -1193,7 +1193,7 @@ class Led(War):
         for i, row in enumerate(self.rows):
             beside = [k for k in r.near[i] if self.rows[k].st == "held"]
             if row.st == "held":
-                if row.S < d["help_below"] and not m["helps"][i]:
+                if active and row.S < d["help_below"] and not m["helps"][i]:
                     orders.append(["reinforce", i, None, 0, False])
                 if r.sectors[i]["ring"] >= 2 and i not in m["nests"] and len(m["nests"]) < self.person.get("nests", 2):
                     orders.append(["nest", i, None, 0, False])

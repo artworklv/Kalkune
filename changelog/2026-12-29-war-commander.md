@@ -10,15 +10,15 @@ Nothing changes for the player. `tools/war_sim.py` can calculate a war where the
 
 100 simulated campaigns for each line, with all accepted rules. They are no measurement in the game.
 
-| Group | Skill | Without him: victories, median evenings, armed places that stand | With him, his `night` 0 |
+| Group | Skill | Without him: victories, median evenings, armed places that stand | With him |
 | --- | --- | --- | --- |
-| 1 player, 2 h | low | 98, 23, 100 % | 100, 18.5, 100 % |
-| 2 players, 2 h | low | 99, 22, 89 % | 98, 19, 92 % |
-| 4 players, 3 h | middle | 100, 9, 73 % | 100, 7, 80 % |
-| 8 players, 4 h | low | 100, 7, 56 % | 100, 7, 50 % |
-| 8 players, 4 h | middle | 100, 4, 72 % | 100, 4, 64 % |
+| 1 player, 2 h | low | 98, 23, 100 % | 100, 17, 100 % |
+| 2 players, 2 h | low | 99, 22, 89 % | 99, 19, 93 % |
+| 4 players, 3 h | middle | 100, 9, 73 % | 100, 7, 82 % |
+| 8 players, 4 h | low | 100, 7, 56 % | 100, 9, 39 % |
+| 8 players, 4 h | middle | 100, 4, 72 % | 100, 4, 57 % |
 
-With his present value `night` 0.2, 8 players of low skill win 95 campaigns, and 36 % of their armed places stand.
+The target for armed places is 60 to 80 %. 8 players are outside of it with him. If his last order does not count in the night, 64 % stand with middle skill and 48 % with low skill.
 
 ## Checks
 
