@@ -6,6 +6,7 @@ extends RefCounted
 
 const TREE_S := 22.0                ## a tree burns so long; the fire is in the crown after CLIMB_S
 const CLIMB_S := 4.0
+const BLACK_S := 7.5                ## then its lowest leaves go black, 9 s later the highest ones
 const CHAR_S := 300.0
 const LOOK_S := 0.8                 ## s between two looks at a square
 const SEES := 60.0                  ## m: from here this page knows the walls
@@ -247,11 +248,13 @@ func _step_tree(b: Burning, delta: float, eye: Vector3, fx: Node) -> void:
 	var crown: Vector2 = all.crown(t)
 	var far: float = t.at.distance_to(eye)
 	# the fire climbs the trunk, then the whole crown burns; its places move with a tree that falls
-	var parts := 7 if far < FireModule.NEAR else 4
+	var parts := 9 if far < FireModule.NEAR else 4
+	var front := clampf((age - CLIMB_S) / 12.0, 0.0, 1.0)      # it goes up through the crown
 	if b.blazes.size() != parts:
 		b.blazes.clear()
 		for i in parts:
 			b.blazes.append(_fire._blaze(b.id * 8 + i, 0.0, 0.4))
+			b.blazes[i].hangs = true
 	var top := clampf(age / CLIMB_S, 0.05, 1.0)
 	var fades := clampf((b.until - _now) / 6.0, 0.15, 1.0)
 	for i in parts:
@@ -264,11 +267,12 @@ func _step_tree(b: Burning, delta: float, eye: Vector3, fx: Node) -> void:
 		else:
 			var turn: float = TAU * (i * 0.618 + t.hash)
 			var out: float = crown.x * (0.35 + 0.4 * fmod(i * 0.37, 1.0))
-			z.at = t.point(crown.y + crown.x * 0.5 * sin(turn * 1.7)) + Vector3(cos(turn), 0, sin(turn)) * out
+			z.at = t.point(crown.y + crown.x * (0.35 * sin(turn * 1.7) + lerpf(-0.5, 0.5, front))) + Vector3(cos(turn), 0, sin(turn)) * out
 			z.wide = crown.x * 0.45
 			z.size = HEAD * fades
+	if age > BLACK_S:
+		all.burn(t, clampf((age - BLACK_S) / 9.0, 0.0, 1.0))
 	if age > CLIMB_S * 0.7:
-		all.burn(t, clampf((age - CLIMB_S * 0.7) / 9.0, 0.0, 1.0))
 		b.leaves -= delta
 		if fx and b.leaves <= 0.0 and far < 70.0 and age < 16.0:      # burning leaves fall
 			b.leaves = 0.12
