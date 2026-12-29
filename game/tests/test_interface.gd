@@ -369,6 +369,7 @@ func test_the_map_shows_the_plan_in_a_house_and_the_world_outside() -> bool:
 	_map.world_map.move(Vector2(0, -18))
 	_map.world_map.press()
 	_map.world_map.release()
+	_map.world_map.way = {}
 	await _press(KEY_M)
 	t.check(not _map.open and _world.player.blind.is_empty(), "closed")
 	_world.player.place(Vector3(8.0, 5.65, 4.2), PI)
@@ -376,6 +377,62 @@ func test_the_map_shows_the_plan_in_a_house_and_the_world_outside() -> bool:
 	await _press(KEY_M)
 	t.check(not _map.world_shown and _map._sheet.visible and _map._caption.text.contains("Floor 3"), "the landing: the plan of floor 3: %s" % _map._caption.text)
 	await _press(KEY_M)
+	return true
+
+
+## The card of the first evening on the real map: beside its panels and the ring, and a click on the ring hits the icon (#262).
+func test_the_first_evening_on_the_map() -> bool:
+	await _start()
+	var tree: SceneTree = t
+	var was := tree.root.size
+	_world.player.active = true
+	_world.player.place(Vector3(24, -0.9, -9), PI)
+	_map.show_map(true)
+	await Guide.load_pictures()
+	var view_map: WorldMap = _map.world_map
+	var shop: Dictionary = view_map.shops[1]
+	for size: Vector2i in [Vector2i(1024, 768), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1080), Vector2i(3440, 1440)]:
+		tree.root.size = size
+		for hud: int in [100, 130, 160]:
+			Options.opts.hud = hud
+			_menu.fit()
+			_menu.options_changed.emit()
+			for l: String in ["en", "lv", "ru"]:
+				I18n.language = l
+				_menu.language_changed.emit()
+				view_map.reopen()
+				view_map.show_goal({})
+				view_map.show_goal({"kind": "shop", "x": shop.x, "z": shop.z})
+				for i in 3:
+					await tree.process_frame
+				_hud._timers.clear()
+				t.check(_hud.guide("pin"), "%s %s %d%%: the card has a place on the map" % [size, l, hud])
+				_hud.guide_note(7, I18n.named(shop.name), false)
+				for i in 20:
+					await tree.process_frame
+				var card: Rect2 = _hud._guide.get_global_rect()
+				var on: Array = _map.areas().filter(func(p: Rect2) -> bool: return p.intersects(card))
+				t.check(_hud._guide.get_parent() == _map._layer and _hud._guide.visible and on.is_empty(), "%s %s %d%%: %s lies on %s" % [size, l, hud, card, on])
+				var at := view_map.goal_px()
+				t.check(Rect2(Vector2.ZERO, view_map.size).grow(-WorldMap.RING).has_point(at), "%s: the ring is in the view: %s" % [size, at])
+	view_map._cursor = view_map.goal_px()
+	view_map._cursor_shown = true
+	await tree.process_frame
+	await tree.process_frame
+	t.check(view_map.hover.get("x") == shop.x, "the icon is in the ring: %s" % view_map.hover)
+	view_map.press()
+	view_map.release()
+	t.check(Vector2(view_map.way.x - shop.x, view_map.way.z - shop.z).length() < Evening.PIN, "the click")
+	view_map.way = {}
+	view_map.show_goal({})
+	_hud.guide("")
+	_map.show_map(false)
+	tree.root.size = was
+	Options.opts.hud = 100
+	I18n.language = "en"
+	_menu.fit()
+	_menu.options_changed.emit()
+	_menu.language_changed.emit()
 	return true
 
 

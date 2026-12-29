@@ -463,6 +463,10 @@ func _marks() -> Array[Array]:
 		var at := quests.mark(q, feet)
 		if at.is_finite():
 			(out if q.id == quests.first else goals).append([at, PeopleUi.BRASS])
-	out.append_array(first_steps.marks())
+	var steps := first_steps.marks()
+	if first_steps.evening.on and steps:      # after two wounded his step still has its mark
+		out.insert(mini(out.size(), Quests.MARKS - 1), steps[0])
+	else:
+		out.append_array(steps)
 	out.append_array(goals)
 	return out.slice(0, Quests.MARKS)
