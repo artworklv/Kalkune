@@ -25,7 +25,7 @@ const page = await open(url, { profile: o.profile, before: KEEP });
 const ask = async (c = {}) => JSON.parse(await page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`));
 const rows = [];
 const emit = (ev) => {
-  const text = JSON.stringify(ev, (key, v) => { if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`event ${ev.t}: ${key} is ${v}`); return v; }).replace(/"z":(\d+)(?=[,}])/g, '"z":$1.0');      // the net gives floats, and the zombies take only such a number
+  const text = JSON.stringify(ev, (key, v) => { if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`event ${ev.t}: ${key} is ${v}`); return v; }).replace(/"z":(\d+)(?=[,}])/, '"z":$1.0');      // the page knows the number of a zombie as the float of the wire
   return ask({ run: `module("net").event.emit(${text})` });
 };
 /** A wall of each kind on each side of the player, a site and the four people of a squad with their store. */

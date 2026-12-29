@@ -444,8 +444,8 @@ static func _holds(body: ZombieBody, limb: int) -> bool:
 
 
 ## A blade goes through a dead body or a piece at `plane` (world): each part that hangs together falls by itself. `way` = where the blade
-## goes, `at` = where it met the body, `plain` = no flesh is shown. Returns the pieces, [] = it did not divide it.
-func slice(body: ZombieBody, plane: Plane, at: Vector3, way: Vector3, plain := false) -> Array[ZombieBody]:
+## goes, `at` = where it met the body. Returns the pieces, [] = it did not divide it.
+func slice(body: ZombieBody, plane: Plane, at: Vector3, way: Vector3) -> Array[ZombieBody]:
 	var out: Array[ZombieBody] = []
 	if body.cut and body.cut.planes.size() >= Slice.PLANES or body.ragdoll and body.cut == null and body.moves.is_empty():
 		return out
@@ -487,7 +487,7 @@ func slice(body: ZombieBody, plane: Plane, at: Vector3, way: Vector3, plain := f
 			bodies.append(one)
 			one.write_wounds(_state)
 		var row: int = body.cut.row if i == 0 and body.cut else _cut_rows.pop_back()
-		one.become(pieces[i], from, own, anchor, row, plain)
+		one.become(pieces[i], from, own, anchor, row)
 		one.dead = 0.0
 		if not one in corpses:
 			corpses.append(one)

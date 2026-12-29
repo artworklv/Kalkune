@@ -19,7 +19,6 @@ class Cut:
 	var whole: Dictionary[String, PackedVector3Array] = {}      ## the capsules before the first cut
 	var joints: Array[Array] = []
 	var moves: Array[Transform3D] = []     ## of the 11 parts since the death
-	var plain := false                 ## no flesh is shown
 
 ## One clip on its way.
 class Act:
@@ -434,10 +433,9 @@ func open_cut() -> Cut:
 
 
 ## This body is now the piece `piece` of what `from` was; `at` = the plane in the space of the body, `anchor` = the part that it went through.
-func become(piece: Slice.Piece, from: Cut, at: Plane, anchor: String, r: int, plain: bool) -> void:
+func become(piece: Slice.Piece, from: Cut, at: Plane, anchor: String, r: int) -> void:
 	cut = Cut.new()
 	cut.row = r
-	cut.plain = plain
 	cut.whole = from.whole
 	cut.joints = from.joints
 	cut.planes = from.planes.duplicate()
@@ -518,4 +516,4 @@ func write_cut(to: PackedFloat32Array, first: int) -> void:
 	to[i] = bits
 	to[i + 1] = cut.planes.size()
 	to[i + 2] = shown
-	to[i + 3] = float(cut.plain)
+	to[i + 3] = 0.0

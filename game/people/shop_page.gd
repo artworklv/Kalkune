@@ -167,7 +167,7 @@ func _tile(id: String) -> Button:
 	if n >= 0:
 		foot.add_child(PeopleUi.label("%d/%d" % [n, it.max], 22, 600, PeopleUi.GREEN))
 	elif why == "full":
-		foot.add_child(PeopleUi.icon("check", 26, PeopleUi.GREEN))
+		foot.add_child(PeopleUi.icon("check", 26))
 	var cost := PeopleUi.label(Shops.price(it.price), 22, 800, PeopleUi.RED if why == "money" else PeopleUi.BRASS)
 	if why == "full":
 		cost.modulate.a = 0.35
@@ -206,7 +206,7 @@ func draw() -> void:
 	if shop == null:
 		return
 	PeopleUi.empty(_head)
-	_head.add_child(PeopleUi.icon("shop", 54, PeopleUi.BRASS))
+	_head.add_child(PeopleUi.icon("shop", 54))
 	var sign := PeopleUi.label(title, 52, 800)
 	sign.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_head.add_child(sign)
@@ -270,7 +270,7 @@ func _draw_card() -> void:
 	var pic := PeopleUi.row()
 	pic.custom_minimum_size.y = 160
 	pic.alignment = BoxContainer.ALIGNMENT_CENTER
-	pic.add_child(PeopleUi.gun(it.w, 140, ink) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 128, ink))
+	pic.add_child(PeopleUi.gun(it.w, 140, ink) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 144))
 	_card.add_child(pic)
 	_card.add_child(PeopleUi.label(I18n.named(it.name), 42, 800, ink))
 	var blade: bool = it.w >= 0 and Guns.list[it.w].cls == "blade"

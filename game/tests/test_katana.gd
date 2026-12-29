@@ -247,14 +247,24 @@ func test_the_hands_stay_low() -> bool:
 	return true
 
 
-func test_without_gore_nothing_flies() -> bool:
+## "Reduced gore": the damage and the messages are the same, and each body stays whole.
+func test_reduced_gore() -> bool:
 	await _start()
-	Options.opts.gore = false
+	Options.opts.lessGore = true
+	var horde: ZombieHorde = _base._zombies.horde
 	var z := _stand(FEET + Vector3(0, 0, -1.2))
-	var gibs: int = _base._zombies.horde.gibs.size()
-	_base._net.event.emit({"t": "zdie", "z": float(z.id), "by": 7, "w": 15, "part": 0, "p": [0, 0, 0], "gib": false, "b": {"o": [24, 0.3, -9], "d": [0, 0, -1], "a": 0.1}})
-	Options.opts.gore = true
-	t.check(z.body.cut != null and z.body.cut.plain, "he parts, with a plain dark face")
-	t.equal(_base._zombies.horde.gibs.size(), gibs, "no pieces of flesh")
+	var s := _stroke(0.5, Vector2(1, 0.1))
+	_blade.show_hands(0.01)
+	var red := GunModels.part(_guns.hands.gun, "blood") if _guns.hands.gun else null
+	t.check(s.cut.z.size() == 1 and z.body.wound_count() == 0, "the server hears of the cut, and no wound shows")
+	t.check(red == null or not red.visible, "the blade stays clean")
+	var body := z.body
+	_base._net.event.emit({"t": "zdie", "z": float(z.id), "by": 1, "w": 15, "part": 1, "p": [0, 0, 0], "gib": false, "b": {"o": s.slash.o, "d": s.slash.d, "a": s.slash.a}})
+	t.check(body.cut == null and body.lost == 0 and body.ragdoll != null and body in horde.corpses, "he falls whole")
+	var eye := body.middle() + Vector3(0, 1.4, 0.5)
+	var d := eye.direction_to(body.middle())
+	_base._zombies.slice_dead(eye, d, Katana.plane_of(eye, d, 0.3), Katana.way_of(d, 0.3), Katana.CUTS[1])
+	t.equal([body.cut, horde.corpses.size(), horde.gibs.size()], [null, 1, 0], "and a stroke at the dead divides nobody")
+	Options.opts.lessGore = false
 	_base._reset(FEET)
 	return true

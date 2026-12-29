@@ -138,13 +138,12 @@ vec3 flesh_at(vec3 p, int row, int count, out float out_of, out float high) {
 }
 
 void fragment() {
-	bool face_of_cut = false, plain = false;
+	bool face_of_cut = false;
 	vec3 surface = normalize(game_normal), inner = vec3(0.0);
 	float edge = 9.0;
 	if (body_cut.x > 0) {
 		vec4 what = texelFetch(state, ivec2(0, body_cut.x), 0);
 		int planes = int(what.y + 0.5), at = -1;
-		plain = what.w > 0.5;
 		float enters = 0.0;
 		vec3 normal = vec3(0.0);
 		if (cut_at.w > 0.5) discard;
@@ -169,7 +168,7 @@ void fragment() {
 			face_of_cut = out_of < 1.0 || !FRONT_FACING && out_of < 1.7;
 			if (face_of_cut) {
 				vec3 rough = vec3(high - grain_of(p.xyz * 170.0 + 5.0), 0.0, high - grain_of(p.zyx * 170.0));
-				surface = normalize(-normal + (plain ? 0.0 : 0.35) * rough);
+				surface = normalize(-normal + 0.35 * rough);
 			}
 		}
 	}
@@ -191,14 +190,14 @@ void fragment() {
 		wet = max(wet, s);
 	}
 	if (face_of_cut) {
-		color = plain ? vec3(0.030, 0.010, 0.009) : inner;
+		color = inner;
 		metallic = 0.0;
 		roughness = 0.17;
-		wet = plain ? 0.0 : 1.0;
+		wet = 1.0;
 	} else if (edge < 0.12) {               // the edge of the skin: torn, and blood runs from it
 		float ragged = grain_of(cut_at.xyz * 90.0);
 		float s = smoothstep(0.012 + 0.10 * ragged * ragged, 0.004 + 0.05 * ragged * ragged, edge);
-		color = mix(color, plain ? vec3(0.030, 0.010, 0.009) : mix(vec3(0.30, 0.03, 0.02), vec3(0.07, 0.004, 0.003), smoothstep(0.002, 0.007, edge)), s);
+		color = mix(color, mix(vec3(0.30, 0.03, 0.02), vec3(0.07, 0.004, 0.003), smoothstep(0.002, 0.007, edge)), s);
 		wet = max(wet, s);
 	}
 	roughness = mix(roughness, face_of_cut ? 0.17 : 0.22, wet);

@@ -17,6 +17,7 @@ var pixel := false           ## the letters of the first page
 static func make(key: String, px: int, color := Glyphs.PAINT, weight := 600) -> WordButton:
 	var b := WordButton.new()
 	b.text = key
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.heavy = weight == 800
 	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
@@ -62,8 +63,7 @@ func _draw() -> void:
 	var color := get_theme_color("font_color")
 	if marked and not disabled and (has_focus() or is_hovered()):
 		var k := 0.2 if px > 90.0 else 0.26
-		var x := -16.0
-		var y := size.y / 2.0
-		draw_colored_polygon([Vector2(x - k * 1.4 * px, y - k * px), Vector2(x, y), Vector2(x - k * 1.4 * px, y + k * px)], Glyphs.BRASS)
+		var side := 2.4 * k * px
+		Glyphs.stamp(self, "nav.pick", Vector2(-12.0 - side / 2.0, size.y / 2.0), side)
 	if line and not disabled and (chosen or is_hovered()):
 		draw_rect(Rect2(0, size.y - 1.0, size.x, 5.0), color)

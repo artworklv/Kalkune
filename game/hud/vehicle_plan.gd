@@ -1,12 +1,16 @@
 class_name VehiclePlan
 extends Control
-## The own vehicle from above, the front up: tyres, engine, seats; of the BTR the turret and the view too.
+## The own vehicle from above, the front up: tyres, engine, seats; of the BTR the turret and the view too. A seat with somebody is bright.
 
-const TYRES: Array[Rect2] = [Rect2(3, 48, 15, 34), Rect2(112, 48, 15, 34), Rect2(3, 172, 15, 34), Rect2(112, 172, 15, 34)]
-const SEATS: Array[Rect2] = [Rect2(34, 98, 27, 27), Rect2(69, 98, 27, 27), Rect2(27, 150, 22, 27), Rect2(54, 150, 22, 27), Rect2(81, 150, 22, 27)]
-const BTR_Y: Array[float] = [44, 82, 128, 166]
-const BTR_SEATS: Array[Vector2] = [Vector2(46, 50), Vector2(84, 50), Vector2(65, 84), Vector2(53, 122), Vector2(77, 122), Vector2(53, 144), Vector2(77, 144), Vector2(53, 166)]
-const EDGE := "stroke=\"#f1ecdd\" fill=\"none\""
+const AREA := Vector2(130, 250)      ## the units of all places here
+const HULL := Rect2(-5, 0, 140, 250)
+const TYRES: Array[Rect2] = [Rect2(6, 44, 17, 38), Rect2(107, 44, 17, 38), Rect2(6, 172, 17, 38), Rect2(107, 172, 17, 38)]
+const SEATS: Array[Rect2] = [Rect2(37, 112, 27, 32), Rect2(66, 112, 27, 32), Rect2(32, 160, 21, 28), Rect2(54.5, 160, 21, 28), Rect2(77, 160, 21, 28)]
+const BTR_Y: Array[float] = [46, 88, 132, 174]
+const BTR_SEATS: Array[Vector2] = [Vector2(49, 68), Vector2(81, 68), Vector2(65, 108), Vector2(52, 147), Vector2(78, 147), Vector2(52, 171), Vector2(78, 171), Vector2(52, 195)]
+const TURRET := Vector2(65, 104)
+const PIVOT := Vector2(26, 64)       ## of the turret, in px of its picture
+const LOST := Color(1.0, 0.36, 0.3)
 
 var btr := false
 var flat := 0                 ## bits: the tyres without air
@@ -28,42 +32,39 @@ static func make(is_btr: bool) -> VehiclePlan:
 
 func _draw() -> void:
 	var k := size.y / (290.0 if btr else 250.0)
-	var at := Vector2(14, 44 if btr else 0) * k
-	draw_set_transform(at, 0, Vector2(k, k))
-	var cream := Glyphs.CREAM
-	for i in 8 if btr else 4:
-		var box := Rect2(6 if i % 2 == 0 else 110, BTR_Y[i >> 1], 14, 31) if btr else TYRES[i]
-		var bad := (flat >> i) & 1 == 1
-		draw_style_box(Stage.flat(Glyphs.RED if bad else cream, Color.TRANSPARENT, 0, 4), box.grow(3.5 if bad else 0.0))
-	var hull := "M47 12h36l17 24v178l-10 16H40l-10-16V36z" if btr else "M36 10Q65 0 94 10q12 6 12 30v170q0 28-14 32-27 6-54 0-14-4-14-32V40q0-24 12-30z"
-	var line := "M32 38h66" if btr else "M32 82q33-14 66 0"
-	var fill := Color(16 / 255.0, 19 / 255.0, 24 / 255.0, 0.6)
-	if btr:
-		fill = Color(200 / 255.0, 40 / 255.0, 30 / 255.0, 0.75).lerp(fill, engine / 100.0)
-	draw_texture_rect(Glyphs.svg("<path d=\"%s\" fill=\"#fff\"/>" % hull, Vector2(130, 250)), Rect2(0, 0, 130, 250), false, fill)
-	draw_texture_rect(Glyphs.svg("<path d=\"%s\" stroke-width=\"4\" %s/><path d=\"%s\" stroke-width=\"3\" %s/>" % [hull, EDGE, line, EDGE], Vector2(130, 250)), Rect2(0, 0, 130, 250), false)
+	var base := Transform2D(0.0, Vector2(k, k), 0.0, Vector2(14, 44 if btr else 0) * k)
+	paint(self, base, btr, func(i: int) -> bool: return i < taken.size() and bool(taken[i]), own, flat, engine if btr else 100.0)
 	if not btr:
-		draw_style_box(Stage.flat(Color(cream, 0.22), Color.TRANSPARENT, 0, 4), Rect2(44, 26, 42, 36))
-		var h := 36.0 * clampf(engine / 100.0, 0.0, 1.0)
-		if h > 0.5:
-			draw_style_box(Stage.flat(Glyphs.RED if engine < 35.0 else cream, Color.TRANSPARENT, 0, 4), Rect2(44, 62 - h, 42, h))
-		for i in SEATS.size():
-			var on: bool = i < taken.size() and taken[i]
-			draw_style_box(Stage.flat(cream if on else Color.TRANSPARENT, cream, 3, 5), SEATS[i])
+		draw_rect(Rect2(45, 24, 40, 8), Color(0.08, 0.09, 0.12, 0.8))
+		draw_rect(Rect2(46, 25, 38.0 * clampf(engine / 100.0, 0.0, 1.0), 6), Glyphs.RED if engine < 35.0 else Color("8fdc8f"))
+		draw_set_transform(Vector2.ZERO)
 		return
-	for i in BTR_SEATS.size():
-		var on: bool = i < taken.size() and taken[i]
-		var color := Glyphs.BRASS if i == own else cream
-		if on or i == own:
-			draw_circle(BTR_SEATS[i], 7.0, color)
-		draw_arc(BTR_SEATS[i], 7.0, 0, TAU, 24, color, 2.5, true)
-	var middle := Vector2(65, 84)
-	draw_set_transform(at + middle * k, -look, Vector2(k, k))
+	draw_set_transform_matrix(base * Transform2D(-look, TURRET))
 	var cone := PackedVector2Array([Vector2.ZERO])
 	for i in 9:
-		cone.append(Vector2(0, -122).rotated(lerpf(-0.18, 0.18, i / 8.0)))
+		cone.append(Vector2(0, -142).rotated(lerpf(-0.18, 0.18, i / 8.0)))
 	draw_colored_polygon(cone, Color(Glyphs.BRASS, 0.3))
-	draw_set_transform(at + middle * k, -turret, Vector2(k, k))
-	draw_arc(Vector2.ZERO, 22.0, 0, TAU, 40, cream, 4.0, true)
-	draw_rect(Rect2(-2.5, -92, 5, 70), cream)
-	draw_rect(Rect2(7, -58, 3, 38), cream)
+	draw_set_transform_matrix(base * Transform2D(-turret, TURRET))
+	var side := Vector2(52, 92) * 0.92
+	draw_texture_rect(Glyphs.texture("plan.turret"), Rect2(-PIVOT * 0.92, side), false)
+	draw_set_transform_matrix(base)
+	_seat(self, Rect2(BTR_SEATS[2] - Vector2(9, 10), Vector2(18, 20)), 2 < taken.size() and bool(taken[2]), own == 2, 1.0)
+	draw_set_transform(Vector2.ZERO)
+
+
+## The vehicle without its turret, in the units of `AREA` under `base`: `sits.call(i)` = somebody sits there, `mine` = the seat with the red edge.
+static func paint(on: CanvasItem, base: Transform2D, is_btr: bool, sits: Callable, mine: int, no_air := 0, health := 100.0, alpha := 1.0) -> void:
+	on.draw_set_transform_matrix(base)
+	for i in 8 if is_btr else 4:
+		var box := Rect2(4 if i % 2 == 0 else 109, BTR_Y[i >> 1], 17, 36) if is_btr else TYRES[i]
+		var bad := (no_air >> i) & 1 == 1
+		on.draw_texture_rect(Glyphs.mask("tyre") if bad else Glyphs.texture("tyre"), box.grow(4.0) if bad else box, false, Color(Glyphs.RED if bad else Color.WHITE, alpha))
+	on.draw_texture_rect(Glyphs.texture("plan.btr" if is_btr else "plan.car"), HULL, false, Color(LOST.lerp(Color.WHITE, clampf(health / 60.0, 0.0, 1.0)), alpha))
+	for i in BTR_SEATS.size() if is_btr else SEATS.size():
+		_seat(on, Rect2(BTR_SEATS[i] - Vector2(10, 11), Vector2(20, 22)) if is_btr else SEATS[i], sits.call(i), i == mine, alpha)
+
+
+static func _seat(on: CanvasItem, box: Rect2, sits: bool, mine: bool, alpha: float) -> void:
+	if mine:
+		on.draw_texture_rect(Glyphs.mask("seat"), box.grow(6.0), false, Color(Glyphs.RED, alpha))
+	on.draw_texture_rect(Glyphs.texture("seat"), box, false, Color(Color(1.25, 1.1, 0.8) if sits or mine else Color(0.42, 0.45, 0.55), alpha))

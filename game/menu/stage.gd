@@ -200,12 +200,12 @@ static func head(page: Control, key := "") -> HBoxContainer:
 
 ## The round button that goes back.
 static func back() -> Button:
-	var b := icon_button("left", 60, Glyphs.PAINT)
+	var b := icon_button("left", 60)
 	b.tooltip_text = "menu.back"
 	return b
 
 
-static func icon_button(name: String, side: int, color: Color) -> Button:
+static func icon_button(name: String, side: int) -> Button:
 	var b := Button.new()
 	b.icon = Glyphs.texture(name)
 	b.expand_icon = true
@@ -214,8 +214,7 @@ static func icon_button(name: String, side: int, color: Color) -> Button:
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
 		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	for state: String in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
-		b.add_theme_color_override(state, color)
+	b.add_theme_color_override("icon_normal_color", Color(0.86, 0.86, 0.86))      # brighter under the mouse
 	b.add_theme_stylebox_override("focus", focus_box())
 	return b
 
@@ -246,8 +245,10 @@ static func tabs(parent: Container, list: Array, pick: Callable) -> Callable:
 			box.content_margin_top = 14
 			b.add_theme_stylebox_override(state, box)
 		b.add_theme_stylebox_override("focus", focus_box())
-		for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 			b.add_theme_color_override(state, TEXT if "pressed" in state else Color(Glyphs.PAINT, 0.72))
+		for state: String in ["icon_normal_color", "icon_hover_color", "icon_focus_color"]:
+			b.add_theme_color_override(state, Color(1, 1, 1, 0.72))
 		b.pressed.connect(set_tab.bind(row[0]))
 		nodes[row[0]] = b
 		parent.add_child(b)

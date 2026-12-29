@@ -11,9 +11,6 @@ const GAP := 0.018
 const ICON := Vector2(150, 62)
 const LEAST := Vector2(552, 552)      ## px of the page
 const GOLD := Color(0.94, 0.84, 0.59, 0.95)
-## Seats of the car in its frame: x forward, y to the right (m).
-const CAR_SEATS: Array[Rect2] = [Rect2(0.05, -0.62, 0.57, 0.54), Rect2(0.05, 0.08, 0.57, 0.54), Rect2(-0.95, -0.66, 0.55, 0.42), Rect2(-0.95, -0.21, 0.55, 0.42), Rect2(-0.95, 0.24, 0.55, 0.42)]
-const BTR_SEATS: Array[Vector2] = [Vector2(1.93, -0.36), Vector2(1.93, 0.34), Vector2(0.80, -0.1), Vector2(-0.1, 0.3), Vector2(-0.1, -0.3), Vector2(-0.6, 0.3), Vector2(-0.6, -0.3), Vector2(-1.1, 0.3)]
 
 var open := false
 var hover := 0
@@ -25,6 +22,7 @@ var _travel := 0.0
 
 
 func _init() -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
@@ -95,32 +93,12 @@ func _key(i: int) -> String:
 	return str(i + 1)
 
 
-# the vehicle from above with this seat in red, its front to the right
+# the vehicle from above with this seat bright, its front to the right
 func _icon(at: Vector2, seat: int, scale_: float, alpha: float) -> void:
-	var size_m := Vector2(7.64, 2.9) if _kind else Vector2(4.165, 1.55)
-	var k := minf(ICON.x / size_m.x, ICON.y / size_m.y) * scale_
-	var hull := StyleBoxFlat.new()
-	hull.bg_color = Color(0.157, 0.173, 0.18, 0.85 * alpha)
-	hull.border_color = Color(0.86, 0.88, 0.89, 0.9 * alpha)
-	hull.set_border_width_all(1)
-	hull.set_corner_radius_all(roundi(0.3 * k))
-	draw_style_box(hull, Rect2(at - size_m * k / 2.0, size_m * k))
-	var plain := Color(0.59, 0.61, 0.63, 0.9 * alpha)
-	var red := Color(0.784, 0.208, 0.173, alpha)
-	if _kind:
-		draw_arc(at + Vector2(0.95, 0) * k, 0.65 * k, 0, TAU, 32, Color(0.86, 0.88, 0.89, 0.7 * alpha), 1.5, true)
-		draw_line(at + Vector2(1.6, 0) * k, at + Vector2(2.9, 0) * k, Color(0.86, 0.88, 0.89, 0.7 * alpha), 2.0, true)
-		for i in BTR_SEATS.size():
-			draw_circle(at + BTR_SEATS[i] * k, (0.3 if i == seat else 0.22) * k, red if i == seat else plain, true, -1.0, true)
-		return
-	draw_line(at + Vector2(0.95, -0.62) * k, at + Vector2(0.95, 0.62) * k, Color(0.86, 0.88, 0.89, 0.9 * alpha), 1.2)
-	draw_line(at + Vector2(-1.95, -0.6) * k, at + Vector2(-1.95, 0.6) * k, Color(0.86, 0.88, 0.89, 0.9 * alpha), 1.2)
-	for i in CAR_SEATS.size():
-		var r := Rect2(at + CAR_SEATS[i].position * k, CAR_SEATS[i].size * k)
-		draw_rect(r, red if i == seat else plain)
-		if i == seat:
-			draw_rect(r, Color(1, 1, 1, alpha), false, 2.0)
-	draw_arc(at + Vector2(0.78, -0.35) * k, 0.18 * k, 0, TAU, 20, Color(0.91, 0.91, 0.91, alpha), 1.5, true)
+	var k := ICON.y / VehiclePlan.AREA.x * scale_ * 1.08
+	var base := Transform2D(PI / 2.0, Vector2(k, k), 0.0, at) * Transform2D(0.0, -VehiclePlan.AREA / 2.0)
+	VehiclePlan.paint(self, base, _kind == 1, func(i: int) -> bool: return i == seat, seat, 0, 100.0, alpha)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _write(words: String, at: Vector2, points: int, color: Color, most := 0.0) -> void:

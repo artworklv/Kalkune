@@ -278,7 +278,7 @@ func show_hands(dt: float) -> void:
 	hands.show_blade(phase, _cut.a if phase in ["sweep", "back"] and _cut else angle, k, rule.half, 0.0 if _stop > 0.0 else dt)
 	var gore := GunModels.part(combat.hands.gun, "blood") if combat.hands.gun else null
 	if gore:
-		gore.visible = _wet > 0.0 and Options.opts.gore
+		gore.visible = _wet > 0.0 and not Options.opts.lessGore
 	_drip -= dt
 	if gore and gore.visible and _wet > BLOODY - 5.0 and _drip <= 0.0:
 		_drip = randf_range(0.12, 0.4)
@@ -349,7 +349,7 @@ func _gash(h: Array, k: int) -> void:
 	combat.sound(&"play", ["z_claw", h[2], 0.9, 0.0, null, 0.9])
 	combat.sound(&"impact", ["flesh", h[2]])
 	_kick(1.0 if _cut.heavy else 0.55)
-	if Options.opts.gore:
+	if not Options.opts.lessGore:
 		var hud := combat.world.module(&"hud")
 		if hud:
 			hud.blood(22.0 if _cut.heavy else 10.0)

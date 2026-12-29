@@ -13,6 +13,9 @@ Date: 2026-12-29. Issue #260.
 - A tree burns after 1.5 s in the stream. The fire climbs into the crown, then the leaves go black from below and fall, and the tree stays black for 5 minutes. A crown right beside it can catch fire too.
 - The walls of the wooden houses burn, and the fire goes on along the wall, first upwards. Brick houses do not burn. Fences and wooden doors burn alone. A fire makes no hole, and no house falls.
 - Black smoke stands over a burning tree and a burning house. Zombies and turrets do not see through it.
+- The stream roars and hisses, and a valve is heard before it. Something near that catches fire makes a short rush.
+- A fat zombie that burns bursts into flames.
+- Settings, page Screen: "Reduced gore". No blood sprays, no part comes off, and no wound shows. A hit makes dust, and each body stays whole and falls. The fire stays. The rules of the game are the same.
 - Rain makes all of it harder to burn, and the fire does not spread.
 - At house 16 and at the dealers no player, no car, no tree and no house burns.
 
@@ -23,6 +26,7 @@ The owner played with the first flames and asked for a more real fire. Now the s
 ![The stream from the side, by day](img/2026-12-29-flamethrower/side.webp)
 ![A burning zombie and burning ground at night](img/2026-12-29-flamethrower/night.webp)
 ![A wooden house burns](img/2026-12-29-flamethrower/house.webp)
+![A fat zombie bursts into flames](img/2026-12-29-flamethrower/burst.webp)
 
 ## How it works
 
@@ -44,7 +48,7 @@ The owner played with the first flames and asked for a more real fire. Now the s
 ## Known limits
 
 - Seen in the web build on an RTX 4060 with still pictures, by day and at night. The largest view of an assault has 89 render pipelines, of 96. The frame time of the new flames and their look on a Mac are `Not measured`.
-- The sounds are those that the game has: the fire of a car, the hiss of a smoke grenade, the empty gun.
+- The sounds are those that the game has, with another speed: a rocket that flies, a smoke grenade, a burning car.
+- "Reduced gore" does not change the bodies that lost a part before the player turned it on.
 - A far tree goes black, but its leaves do not fall in its far picture.
 - Without a server (a visitor who plays alone) trees and houses do not burn.
-- The setting for less gore of the issue is not there.

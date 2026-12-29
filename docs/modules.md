@@ -227,7 +227,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **Bodies** (`horde.gd`): all bodies of one look at one level are one MultiMesh. A body is a row of the texture `state`
   (`skin.gdshaderinc`): the frames of two clips, the swing after a hit, the lost parts, the wounds, the moves of a dead body.
   The clips are a texture of bone matrices (`web/src/zombieRig.js`, `Files.RIG`). There are no skeletons and no animation nodes.
-- **Cuts** (`slice.gd`): `horde.slice(body, plane, at, way, plain) -> pieces` divides a dead body by a plane of the world. A piece is a body of the same mesh
+- **Cuts** (`slice.gd`): `horde.slice(body, plane, at, way) -> pieces` divides a dead body by a plane of the world. A piece is a body of the same mesh
   with up to 4 planes (`Slice.PLANES`), in one of the 16 rows for cuts of `state`. `body.gdshader` drops what is behind a plane and draws the wet face. `[]` = the
   plane does not go through it. Any tool with an edge can use it: `Zombies.blade` for a body that lives, `b` in `zhurt` and `zdie` for what the server says.
 - **Holes** (`burrows.gd`): `welcome.burrows`, `welcome.scars` and `burrow` give the holes of an assault and of a held sector. The page puts them on its
@@ -326,6 +326,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   click. `tools/mouse.mjs` tests each such page in the web build.
 - **Parts** of a line of the HUD (`note`, `tip`, `feed`, `hint`): a String is a text, a StringName is a pictogram, `{icon, cls}`,
   `{gun, cls}`, `{key: action}`, `{text, cls}` or a Control. `cls` has the words `ban`, `bad`, `dim`, `off`.
+- **Icons** (`hud/art/`, made by `tools/icons.py`): `Glyphs.icon(name, side, cls)` is a Control that moves by itself, `Glyphs.stamp` draws a still one, `Glyphs.mask` is its white
+  outline. An icon has its own colours: a tint changes only its alpha, and `bad` gives a red edge. For less than 26 px on a coloured plate take `ink.<name>`, 24 px in white. A new icon needs a
+  sheet on the branch `issue-assets/icon-art`, a row in `tools/icons.py` and a run of it. All icons share 48 colours.
 - **HUD states**: `body`, `gun`, `nades`, `slots`, `purse`, `acts`, `car`, `crew`, `sight`, `breath`, `air`, `dead`, `title`,
   `tip` (one line of advice until the next call), `siege.show_state`, `siege.show_bosses`, `siege.show_raid`. The comment above each function in `game/hud/hud.gd` gives
   its fields. The HUD draws only when a value changes, so a module may call it each frame.
