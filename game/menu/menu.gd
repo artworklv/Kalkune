@@ -51,6 +51,7 @@ var _frames := 0
 var _frames_from := 0
 var _part := 0.0
 var _by_key := true
+var _heard: JavaScriptObject        ## takes the numbers of the server
 
 
 func _init() -> void:
@@ -135,7 +136,17 @@ func open(at: World) -> void:
 		if not I18n.chosen():
 			_start.ask_language(func() -> void:
 				_start.first().grab_focus())
+	_ask_numbers()
 	await _load_pictures()
+
+
+## Who plays and how the war is, for the line below the title. Nothing waits for the answer, and without one there is no line.
+func _ask_numbers() -> void:
+	var url: String = _net().health_url() if _net() and OS.has_feature("web") and not debug else ""
+	if url:
+		if _heard == null:
+			_heard = JavaScriptBridge.create_callback(func(args: Array) -> void: _start.tell_front.call_deferred(str(args[0])))
+		JavaScriptBridge.get_interface("kalkune").health(url, _heard)
 
 
 func _load_pictures() -> void:
@@ -559,6 +570,7 @@ func _on_mode(mode: String, problem: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	world.player.active = false
 	show_page("menu")
+	_ask_numbers()
 	_start.say(problem, {}, true)
 	_start.say("")
 

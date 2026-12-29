@@ -347,6 +347,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   (the picture of a shared link). Run it after a change of `menu/art` or of these words. `loader.js` takes the words from `FRONT_WORDS`.
 - **The language of a first visit** is the first one of the browser that the game has (`I18n.first_of`). The player still says yes to it.
 - **The sound behind the first page** is `web/src/menuSound.js`, with a sound graph of its own. It begins after a click or a key and ends when the game starts.
+- **The line below the title** (`StartPage.tell_front`) comes from `/healthz` of the server: who plays, and how many sectors are free. The page asks once at the start and after
+  a game. It waits for 3 s at most, and nothing waits for it. An older server, no answer or a page that plays alone has no line.
 - `tools/menu.mjs` takes pictures of all these pages in three languages and two sizes.
 
 ## The commander of the horde

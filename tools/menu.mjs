@@ -67,6 +67,7 @@ async function first() {
     await load(langs, NEW, `?${HERE}`);
     await there();
     await snap(`visit-${l}`);
+    if (o.binary && l === 'en') say('the numbers:', await (await fetch(`http://127.0.0.1:${GAME}/healthz`)).text());
     check((await page.eval('document.documentElement.lang')) === l, `the first visit with ${langs} marks ${l}`);
     if (l !== 'en') continue;
     check((await page.eval('SOUNDS.length')) === 0, 'no sound before a click');
