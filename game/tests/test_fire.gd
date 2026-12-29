@@ -187,6 +187,127 @@ func test_the_news_of_the_server() -> bool:
 	return true
 
 
+## A row of two trees and one far away.
+class Woods extends Node:
+	const Trees := preload("res://plants/trees.gd")
+	var by_id := {}
+	var burnt := {}
+
+	func add(id: int, at: Vector3) -> Object:
+		var t := Trees.Plant.new()
+		t.id = id
+		t.at = at
+		t.h = 9.0
+		t.r = 0.2
+		by_id[id] = t
+		return t
+
+	func near(x: float, z: float, r: float) -> Array:
+		return by_id.values().filter(func(t: Object) -> bool: return Vector2(t.at.x - x, t.at.z - z).length() < r)
+
+	func crown(_t: Object) -> Vector2:
+		return Vector2(2.0, 5.0)
+
+	func burn(t: Object, part: float) -> void:
+		burnt[t.id] = part
+
+	func through(from: Vector3, to: Vector3) -> Array:
+		var out := []
+		for t: Object in by_id.values():
+			var s: float = (t.at - from).dot(from.direction_to(to))
+			if s > 0.0 and s < from.distance_to(to) and absf(t.at.x - from.x) < 0.3:
+				out.append({"t": t, "s": s, "y": 1.0, "r": 0.2})
+		return out
+
+
+class Plants extends Node:
+	var trees := Woods.new()
+
+	func _init() -> void:
+		add_child(trees)
+
+
+class Town extends Node:
+	var house := 100
+
+	func aim_house(_from: Vector3, _to: Vector3) -> int:
+		return house
+
+	func ready_at(_x: float, _z: float, _y := NAN) -> bool:
+		return true
+
+	func water_depth(_at: Vector3) -> float:
+		return 0.0
+
+
+func test_trees_burn() -> bool:
+	await _start()
+	_fire.clear()
+	var plants := Plants.new()
+	_world.modules[&"plants"] = plants
+	_world.add_child(plants)
+	var eye := Vector3(24, 0.6, -30)
+	plants.trees.add(5, Vector3(24, -0.9, -24))
+	plants.trees.add(6, Vector3(29, -0.9, -22))
+	plants.trees.add(7, Vector3(60, -0.9, -24))
+	_fire.valve(true, false)
+	_fire.streams[-1].from -= 2.0
+	var out := _fire.report(eye, Vector3(0, 0, 1))
+	t.equal([out.get("tr", -1), out.get("nt", -1)], [5, 6], "the tree and the crown beside it")
+	t.check(out.p[2] < -23.9, "it stops the stream")
+	_fire.valve(false, false)
+	_fire.take({"t": "burn", "r": [[5, 12.0]]})
+	_fire.wood.step(0.1, _fire._now, eye, null)
+	t.check(plants.trees.burnt.get(5, 0.0) > 0.5, "10 s old: its leaves are gone")
+	t.check(_fire.wood.blazes().size() >= 4, "it burns up to the crown")
+	t.check(_fire.smokes(Vector3(24, 0, -34), Vector3(24, 0, -14)), "its smoke hides who is behind it")
+	t.check(not _fire.smokes(Vector3(20, 0, -34), Vector3(20, 0, -14)), "beside it one sees him")
+	_fire.wood.trees[5].until = 0.0
+	_fire.wood.step(0.1, _fire._now, eye, null)
+	t.check(_fire.wood.trees.is_empty() and _fire.wood.charred.has(5), "it burnt out and stays black")
+	_fire.wood.charred[5] = _fire._now - 301.0
+	_fire.wood._fade_in = 0.0
+	_fire.wood.step(0.1, _fire._now, eye, null)
+	t.equal([plants.trees.burnt[5], _fire.wood.charred.size()], [0.0, 0], "after 300 s it is as before")
+	var plant: Object = plants.trees.by_id[5]
+	plant.hash = 0.7
+	plant.burnt = 0.5
+	t.check(absf(plant.custom().r - 4.7) < 0.001, "4 eighths of char and the hash in one number")
+	_world.modules.erase(&"plants")
+	plants.queue_free()
+	_fire.clear()
+	return true
+
+
+func test_a_wooden_wall_burns_and_a_hole_does_not() -> bool:
+	await _start()
+	await _stand(PI, 0.0)
+	_fire.clear()
+	t.equal([FireWood.is_wooden(100), FireWood.is_wooden(1017), FireWood.is_wooden(1045), FireWood.is_wooden(2622)], [true, true, false, false], "the houses of the issue")
+	var town := Town.new()
+	_world.modules[&"territory"] = town
+	_world.add_child(town)
+	var eye := Vector3(24, 0.5, -9)
+	var end := _fire.follow(eye, Vector3(0, 0, 1), 12.0)
+	t.equal(_fire.wood.meets(eye, end).get("w", [])[0], 100, "a face of wood")
+	town.house = 1045
+	t.equal(_fire.wood.meets(eye, end), {}, "brick does not burn")
+	var normal: Vector3 = end.normal
+	var a := atan2(normal.z, normal.x)
+	var p: Vector3 = end.p
+	_fire._burn({"w": [[1, p.x, p.y, p.z, a, 24.0, 100], [2, p.x, p.y + 90.0, p.z, a, 24.0, 100]]})
+	_fire.wood.squares[2].blaze.at = p + normal * 3.0      # no wall is there
+	_fire.wood.step(0.1, _fire._now, eye, null)
+	t.equal(_fire.wood.squares.keys(), [1] as Array[int], "only the one on the wall")
+	t.check(_fire.wood.squares[1].known and _fire.wood.blazes().size() == 1, "it burns")
+	_fire._burn({"wo": [1]})
+	t.check(_fire.wood.squares.is_empty(), "the server let it go out")
+	_world.modules.erase(&"territory")
+	town.queue_free()
+	_fire.clear()
+	return true
+
+
 func test_128_fires_do_not_fill_the_page() -> bool:
 	await _start()
 	_fire.clear()

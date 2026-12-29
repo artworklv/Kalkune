@@ -40,6 +40,8 @@ class Blaze:
 	var until := 0.0
 	var next := 0.0
 	var smoke := 0.0
+	var size := 1.0                ## of a flame
+	var normal := Vector3.ZERO     ## it burns on a wall
 	var far := 0.0                 ## m to the eye
 	var body: Object               ## Zombie, RemotePlayer, Vehicle, null = it does not move
 
@@ -57,6 +59,7 @@ class Stream:
 	var due := 0.0
 	var splash := 0.0
 
+var wood: FireWood                 ## the trees, the wooden walls, the fences
 var patches: Dictionary[int, Blaze] = {}
 var zombies_: Dictionary[int, Blaze] = {}
 var people: Dictionary[int, Blaze] = {}
@@ -75,12 +78,16 @@ var _beat := {}                    ## {id, t, at}: the own hands beat out flames
 func setup(world: World) -> void:
 	_world = world
 	_now = Time.get_ticks_msec() / 1000.0
+	wood = FireWood.new(world, self)
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(take)
 	var weapons := world.module(&"weapons")
 	if weapons:
 		weapons.set(&"fire", self)
+	var zombies := world.module(&"zombies")
+	if zombies and zombies.get("brain"):
+		zombies.brain.fire = self
 
 
 func warm_up() -> void:
@@ -109,15 +116,19 @@ func take(ev: Dictionary) -> void:
 			people.erase(int(ev.id))
 		"rebuild":
 			corpses.clear()
+			wood.clear()
 
 
 func clear() -> void:
 	for all: Dictionary in [patches, zombies_, people, cars, streams]:
 		all.clear()
 	corpses.clear()
+	if wood:
+		wood.clear()
 
 
 func _burn(ev: Dictionary) -> void:
+	wood.take(ev)
 	for row: Array in ev.get("p", []):
 		var id := int(row[0])
 		var b: Blaze = patches.get(id)
@@ -246,6 +257,8 @@ func report(eye: Vector3, way: Vector3) -> Dictionary:
 	if end.car >= 0:
 		out.c = end.car
 		out.erase("y")
+	else:
+		out.merge(wood.meets(eye, end))
 	var z: Array[int] = []
 	var zombies := _world.module(&"zombies")
 	if zombies:
@@ -278,6 +291,7 @@ func follow(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 	var trace: ShotTrace = _world.module(&"weapons").trace if _world.module(&"weapons") else ShotTrace.new(_world)
 	var glass := _world.module(&"glass")
 	var territory := _world.module(&"territory")
+	var plants := _world.module(&"plants")
 	var a := from
 	for i in LEGS:
 		var s0 := reach * i / LEGS
@@ -288,12 +302,16 @@ func follow(from: Vector3, way: Vector3, reach: float) -> Dictionary:
 		var pane: Dictionary = glass.first_pane(a, b) if glass else {}
 		if pane and (hit.is_empty() or a.distance_to(pane.position) < hit.dist):
 			return {"p": pane.position, "s": s0 + a.distance_to(pane.position), "normal": -dir, "car": -1}
+		var trunks: Array = plants.trees.through(a, b) if plants and plants.get("trees") else []
+		if trunks and (hit.is_empty() or trunks[0].s < hit.dist):
+			var t: Dictionary = trunks[0]
+			return {"p": a + dir * t.s, "s": s0 + t.s, "normal": -dir, "car": -1, "tree": t.t}
 		if hit:
 			if hit.surface == "metal" and hit.node:
 				var car := _car_of(hit.node)
 				if car >= 0:
 					return {"p": hit.position, "s": s0 + hit.dist, "normal": hit.normal, "car": car}
-			return {"p": hit.position, "s": s0 + hit.dist, "normal": hit.normal, "car": -1}
+			return {"p": hit.position, "s": s0 + hit.dist, "normal": hit.normal, "car": -1, "surface": hit.surface}
 		if territory and territory.has_method("glass_between") and territory.glass_between(a, b):
 			return {"p": a, "s": s0, "normal": -dir, "car": -1}
 		a = b
@@ -323,10 +341,11 @@ func _meets(eye: Vector3, way: Vector3, feet: Vector3, tall: float, wide: float,
 
 func _process(delta: float) -> void:
 	_now = Time.get_ticks_msec() / 1000.0
-	if patches.is_empty() and zombies_.is_empty() and people.is_empty() and cars.is_empty() and streams.is_empty() and corpses.is_empty() and _lights.is_empty() and _loops.is_empty():
+	if patches.is_empty() and zombies_.is_empty() and people.is_empty() and cars.is_empty() and streams.is_empty() and corpses.is_empty() and wood.quiet() and _lights.is_empty() and _loops.is_empty():
 		return
 	var eye := _eye()
 	var fx := _world.module(&"fx")
+	wood.step(delta, _now, eye, fx)
 	var all := _all_fires(eye)
 	for i in all.size():
 		_flames(fx, all[i], i < DETAILED)
@@ -337,6 +356,11 @@ func _process(delta: float) -> void:
 		_lights_in = 0.12
 		_shine(all, eye)
 	_beat_out(delta)
+
+
+## A column of black smoke is on the line (`smoke_between` of the server).
+func smokes(from: Vector3, to: Vector3) -> bool:
+	return wood != null and wood.smokes(from, to)
 
 
 func _eye() -> Vector3:
@@ -377,7 +401,7 @@ func _all_fires(eye: Vector3) -> Array[Blaze]:
 			var v: Vehicle = vehicles.list[c]
 			cars[c].at = v.position + v.basis.y * 0.55
 			cars[c].wide = 1.6 if v.kind.armour else 0.9
-	for list: Array in [patches.values(), zombies_.values(), people.values(), cars.values(), corpses]:
+	for list: Array in [patches.values(), zombies_.values(), people.values(), cars.values(), corpses, wood.blazes()]:
 		for b: Blaze in list:
 			b.far = b.at.distance_to(eye)
 			if b.far < FAR:
@@ -398,7 +422,9 @@ func _flames(fx: Node, b: Blaze, full: bool) -> void:
 	if own:                    # not before the eye: at the legs
 		up *= 0.45
 	var at := b.at + Vector3(spot.x, up + 0.08, spot.y)
-	var size := (0.45 if b.tall else 0.63) * randf_range(0.8, 1.25) * dying * (1.0 if full else 1.7)
+	if b.normal != Vector3.ZERO:          # the flames climb along the boards
+		at = b.at + b.normal.cross(Vector3.UP) * spot.x * 1.1 + Vector3(0, spot.y, 0) + b.normal * 0.12
+	var size := b.size * (0.45 if b.tall else 0.63) * randf_range(0.8, 1.25) * dying * (1.0 if full else 1.7)
 	fx.flame(at, Vector3(spot.x * -0.6, randf_range(0.9, 1.7), spot.y * -0.6), randf_range(1.0, 1.75) * (1.0 if full else 1.5), size, size * (2.4 if b.tall == 0.0 else 1.9), 1.0)
 	if randf() < 0.3:
 		fx.glow(at, 0.5, 1.2 * dying)

@@ -38,6 +38,7 @@ class Plant:
 	var fall := Vector4(0, 0, 0, 1)       ## the turn (rad) towards x and z, the height where it begins, the length of the bow
 	var down := false
 	var shown := true
+	var burnt := 0.0                      ## 0..1: its leaves are gone and its bark is char
 	var chunk: MultiMesh
 	var slot: int
 	var near: MultiMesh
@@ -49,7 +50,7 @@ class Plant:
 		return Transform3D(Vector3(c * width, 0, -s * width) * scale, Vector3(lean.x, 1.0, lean.y) * height * scale, Vector3(s * width, 0, c * width) * scale, at)
 
 	func custom() -> Color:
-		return Color(hash, scale if shown else 0.0, height, kind)
+		return Color(minf(hash, 0.999) + floorf(burnt * 8.0), scale if shown else 0.0, height, kind)
 
 	func turn() -> Color:
 		return Color(fall.x, fall.y, fall.z, fall.w)
@@ -329,6 +330,16 @@ func bend(t: Plant, x: float, z: float, y0: float, length: float) -> void:
 	t.chunk.set_instance_color(t.slot, t.turn())
 	if t.near:
 		t.near.set_instance_color(t.near_slot, t.turn())
+
+
+## The fire took the part `part` of the leaves of `t`.
+func burn(t: Plant, part: float) -> void:
+	if floorf(t.burnt * 8.0) == floorf(part * 8.0):
+		return
+	t.burnt = part
+	t.chunk.set_instance_custom_data(t.slot, t.custom())
+	if t.near:
+		t.near.set_instance_custom_data(t.near_slot, t.custom())
 
 
 func recheck() -> void:

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, skip_vertex_transform, ambient_light_disabled, specular_disabled;
 // A far tree: one card with the picture of the whole tree from the nearest of 8 directions, lit with a normal map. In a shadow
-// map it is there at each distance, turned to the light, without the wind. INSTANCE_CUSTOM = hash, scale, height, kind.
+// map it is there at each distance, turned to the light, without the wind. INSTANCE_CUSTOM = hash + eighths of char, scale, height, kind.
 #define TREE
 #define LEAF_SHADE 0.25
 #include "res://plants/leaf.gdshaderinc"
@@ -26,7 +26,7 @@ varying vec3 seen;                        // the place in the view
 void vertex() {
 	vec4 fall = COLOR;
 	int kind = int(INSTANCE_CUSTOM.w + 0.5);
-	float hash = INSTANCE_CUSTOM.x, s = INSTANCE_CUSTOM.y, tall = INSTANCE_CUSTOM.z, h = kind_h[kind] * s * tall;
+	float hash = fract(INSTANCE_CUSTOM.x), burnt = floor(INSTANCE_CUSTOM.x) / 8.0, s = INSTANCE_CUSTOM.y, tall = INSTANCE_CUSTOM.z, h = kind_h[kind] * s * tall;
 	mat3 m = mat3(MODEL_MATRIX);
 	vec3 foot = MODEL_MATRIX[3].xyz, lean = m[1] / max(m[1].y, 1e-3), mid = foot + bent(lean * 0.5 * h, fall), eye = CAMERA_POSITION_WORLD, to_eye;
 	float wide = length(m[0]) / max(s, 1e-3);
@@ -72,7 +72,7 @@ void vertex() {
 			up_g = turned(up, full, fall);
 			eye_g = normalize(cross(right_g, up_g));
 			lamp_g = lamps_on(mid);
-			tone = tone_of(trans, hash) * lift * kind_tone[kind];
+			tone = tone_of(trans, hash) * lift * kind_tone[kind] * mix(vec3(1.0), vec3(0.12, 0.10, 0.09), burnt);
 			back = 0.8 * trans * pow(max(dot(-to_eye, env_sun), 0.0), 3.0);
 		}
 		vec4 v = VIEW_MATRIX * vec4(pos, 1.0);
