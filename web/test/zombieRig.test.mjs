@@ -35,3 +35,15 @@ test.skipIf(!existsSync(`${DIR}zombies_fat.glb`))('zombies_fat.glb: 2 looks with
   const row = doc.hits.HitChest[0], at = 4 * (row * 3 * doc.bones.length + 3 * doc.bones.indexOf('head'));
   [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].forEach((v, i) => expect(Math.abs(f16(half[at + i]) - v)).toBeLessThan(0.002));
 });
+
+test.skipIf(!existsSync(`${DIR}clips_thin.bin`))('clips_<rig>.bin: more clips with their lengths, and no rig is higher than the texture of a small graphics card', async () => {
+  const read = async (name) => Bun.file(`${DIR}${name}`).arrayBuffer(), ways = await Bun.file(new URL('../../game/zombies/dodge_clips.json', import.meta.url)).json();
+  for (const rig of ['thin', 'avg', 'fat', 'fem', 'brute', 'siren', 'glutton']) {
+    const out = await buildRig(await read(`zombies_${rig}.glb`), await read(`clips_${rig}.bin`)), doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, new DataView(out).getUint32(0, true))));
+    expect(doc.rows).toBeLessThanOrEqual(2048);
+    for (const [frames, seconds, fps] of Object.values(doc.clips).map((c) => c.slice(1))) expect((frames - 1) / fps).toBeCloseTo(seconds, 1);
+    const has = Object.keys(ways).filter((n) => doc.clips[n]);
+    expect(has.length).toBe({ thin: 5, fem: 5, avg: 2 }[rig] ?? 0);
+    for (const n of has) expect(doc.clips[n][2]).toBeCloseTo(ways[n].s, 2);
+  }
+});
