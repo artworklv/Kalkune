@@ -399,6 +399,16 @@ func _on_event(ev: Dictionary) -> void:
 			var p: RemotePlayer = list.get(int(ev.id))
 			if p and p.alive and p.actor:
 				p.actor.reload(bool(ev.full))
+		"slash", "block":
+			var p: RemotePlayer = list.get(int(ev.id))
+			if p and p.alive and p.actor:
+				if ev.t == "slash":
+					p.actor.slash(float(ev.a), bool(ev.heavy))
+					var audio := _world.module(&"audio")
+					if audio:
+						audio.play("z_swing", p.actor.global_position + Vector3(0, 1.3, 0), 0.9, 0.0, null, 0.8 if ev.heavy else 1.15)
+				else:
+					p.actor.slash(NAN, false)
 		"act":
 			# seen as late as his moves
 			var id := int(ev.id)

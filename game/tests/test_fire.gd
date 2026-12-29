@@ -348,6 +348,9 @@ class Ears extends Node:
 	func play(title: String, _at: Variant = null, _level := 1.0, _delay := 0.0, _to: Variant = null, _rate := 1.0) -> void:
 		played.append(title)
 
+	func foley(_id: String, _event: String, _at: Variant = null) -> void:
+		pass
+
 	func loop(title: String, _at: Vector3) -> Loop:
 		var l := Loop.new()
 		l.title = title
