@@ -85,9 +85,17 @@ func _init() -> void:
 	if OS.has_feature("web"):
 		_page = JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))", true))
 		published = JavaScriptBridge.eval("location.hostname", true) == PUBLISHED
+	elif OS.has_feature("template"):      # `Kalkune -- join=<name>`: the app has no address
+		for arg in OS.get_cmdline_user_args():
+			_page[arg.get_slice("=", 0)] = arg.get_slice("=", 1)
 	_enter_room(_page)
 	add_child(report)
 	_url = _page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
+
+
+## He enters without the menu.
+func joins() -> bool:
+	return _page.has("join")
 
 
 func _enter_room(page: Dictionary) -> void:
