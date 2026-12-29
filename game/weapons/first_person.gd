@@ -159,7 +159,7 @@ func hold(number: int, mods: Array) -> void:
 		var node := GunModels.part(gun, role)
 		if node:
 			_parts[role] = node
-	var id: String = Arsenal.guns[number].id
+	var id := Arsenal.poses(number)
 	_set_actor()
 	var aim: Dictionary = aims.aim[body][id]
 	_rest = Transform3D(Basis(Quaternion(aim.quat[0], aim.quat[1], aim.quat[2], aim.quat[3]).normalized()), Vector3(aim.pos[0], aim.pos[1], aim.pos[2]))
@@ -259,7 +259,7 @@ func lower_gun(pivot: Vector3, k: float, w: float) -> void:
 func play(title: String, dur := 0.0, fade := FADE_IN) -> bool:
 	if w < 0:
 		return false
-	var set_: Dictionary = clips[Arsenal.guns[w].id].clips
+	var set_: Dictionary = clips[Arsenal.poses(w)].clips
 	if not set_.has(title):
 		return false
 	_clip = title
@@ -298,6 +298,11 @@ func fire(look: MuzzleFlash.Shot) -> void:
 	_kick_v += Vector3(r[0], r[1], randf_range(-1.0, 1.0) * r[2]) * 25.0 * k
 	if _flash:
 		_flash.add(Transform3D.IDENTITY, look)
+
+
+## The hose and the pressure shake the gun a little.
+func shake_gun(dt: float) -> void:
+	_kick_v += Vector3(randf_range(0.0, 1.0) * 0.25, randf_range(-1.0, 1.0) * 0.2, randf_range(-1.0, 1.0) * 0.2) * dt * 60.0 * 0.1
 
 
 ## The breath for the HUD: 1..0 while it is held, −1..0 in the pause after it, NAN = neither.
@@ -377,7 +382,7 @@ func _breathe(dt: float, move: Motion, e: float) -> void:
 func _step_clip(dt: float) -> void:
 	if _clip == "":
 		return
-	var clip: Dictionary = clips[Arsenal.guns[w].id].clips[_clip]
+	var clip: Dictionary = clips[Arsenal.poses(w)].clips[_clip]
 	var from := _clip_t
 	_clip_t += dt
 	var k := _clip_dur / float(clip.duration)
@@ -391,7 +396,7 @@ func _step_clip(dt: float) -> void:
 
 ## The pose of the arms, the parts and the holder for the state of now.
 func _place(e: float, bob := Vector2.ZERO) -> void:
-	var id: String = Arsenal.guns[w].id
+	var id := Arsenal.poses(w)
 	var weight := 0.0
 	var at := 0.0
 	var own := _rest
@@ -421,7 +426,7 @@ func _place(e: float, bob := Vector2.ZERO) -> void:
 
 ## A track of weapon_anims.json at `t` s: {p: [x, y, z, …], q: [x, y, z, w, …]}.
 func _track(track: Dictionary, t: float) -> Transform3D:
-	var fps: float = clips[Arsenal.guns[w].id].fps
+	var fps: float = clips[Arsenal.poses(w)].fps
 	var p: Array = track.p
 	var q: Array = track.q
 	var last := p.size() / 3 - 1

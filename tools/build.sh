@@ -9,11 +9,12 @@ rm -rf build/web && mkdir -p build/web
 (cd web && bun install --frozen-lockfile && bun run build)
 godot --headless --path game --import
 godot --headless --path game --export-$how Web ../build/web/index.html
+perl -pi -e "s/__VERSION__/$(git rev-parse --short HEAD)/" build/web/loader.js      # for the reports of the page (web/src/faults.js)
 test -s build/web/index.pck
 tools/engine.mjs build/web/index.js
 mkdir build/web/models
 tar -C models --exclude=data.tar.gz -cf - . | tar -C build/web/models -xf -
-cp data/ui/guide.webp data/ui/wars.webp build/web/models/ui/
+cp data/ui/guide.webp data/ui/evening.webp data/ui/wars.webp build/web/models/ui/
 cp data/ui/front.webp data/ui/front.woff2 data/ui/share.png build/web/
 tools/credits.mjs models build/web/models/ui/credits.json
 tools/textures.mjs build/web/models

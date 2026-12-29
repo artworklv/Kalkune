@@ -52,6 +52,7 @@ const FLASHES := {
 	"frag": {"color": 0xffe6b8, "power": 260.0, "range": 20.0, "life": 0.07, "tail": {"color": 0xff8a3a, "power": 30.0, "life": 0.25}},
 	"shoplamp": {"color": 0xffb060, "power": 9.0, "range": 9.0, "flicker": 0.06, "hold": true}, "kpvt": {"color": 0xffc27a, "power": 34.0, "range": 18.0, "life": 0.07},
 	"handflare": {"color": 0xff1a0c, "power": 32.0, "range": 20.0, "flicker": 0.22, "hold": true},
+	"flame": {"color": 0xff7a2a, "power": 26.0, "range": 11.0, "flicker": 0.35, "hold": true},
 	"carfire": {"color": 0xff7a2a, "power": 60.0, "range": 14.0, "flicker": 0.5, "hold": true},
 }
 

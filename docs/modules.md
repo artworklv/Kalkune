@@ -42,7 +42,8 @@ fields for all: `position` (the feet), `velocity`, `yaw`, `pitch`, `crouched`, `
 him, {} = none), `flies` (spectator), `active` (the keys work), `punch` (the view after a hit).
 
 `?debug` in the address gives `kalkune.debug(command)` (`game/net/debug.gd`; on a server of this computer `{"run": code}` runs a GDScript expression on the `world`), `?join=<name>&look=<n>` enters without the menu and
-`?server=<ws url>` or the environment variable `KALKUNE_SERVER` selects a server.
+`?server=<ws url>` or the environment variable `KALKUNE_SERVER` selects a server. `?room=<id>` opens a test room (`net.tests`, `net.room`): `Prefs.apart` keeps all choices in the memory of the page.
+Use `push_error` and `push_warning` for faults: `game/net/report.gd` and `web/src/faults.js` send them to the server (`clog`).
 
 Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets,
 256 trunks round the player, 512 trunks that stop a vehicle and logs that lie, 1024 the shore where nobody goes on, 2048 the bodies
@@ -259,12 +260,17 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab, a menu or the map. The event `report` comes after it: `Away.lines(ev, sectors)` gives its lines about a long absence, sectors without a road and the weak neighbour.
   The rules of the shop are static functions of `Shops`. It uses `players.folk_body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
-- **The first steps** (`game/people/first_steps.gd`): the only place that decides what teaches the player, one thing at a time: the pictures of the
-  first visit, the title with the goal, three lines in a fight and the cards of the guide. The server does not tell who is new: the browser keeps in
-  `k16.hints` what the player saw or did himself, and that never comes again (`seen` = how often a card came, at most 2 times). Who has nothing
-  stored and comes with 5 kills in his profile or a used purse is not new: he sees only cards without `basic`. The rules look 4 times in a second.
+- **The first steps** (`game/people/first_steps.gd`): the only place that decides what teaches the player, one thing at a time: the first evening, then
+  three lines in a fight and the cards of the guide. The browser keeps in `k16.hints` what the player saw or did himself, and that never comes again
+  (`seen` = how often a card came, at most 2 times). The server tells who is new (`welcome.beginner`). With a server that does not say it, 5 kills in the
+  profile or a used purse mean "not new". Who is not new sees only cards without `basic`. The rules look 4 times in a second.
   `Quests.first` = his first call for help: it always has a card, and its mark comes before those of the other missions. The option `hints`
   (page Screen, page Guide, the key `hints_off` while a card shows) switches all of it off.
+- **The first evening** (`game/guide/evening.gd`, #262): eight steps in the real yard for who never played. `look` says which step shows. A step ends only by the
+  deed (`_try`, `take`). `k16.hints` has a record for each name under `evening`: `{step: s of play}`, `over` = `done` or `skip`, `assist` = a friend ended the
+  kill, `no_fight` = nobody came. While it runs, only the cards that save the life come between. A zombie within 40 m brings the step of the fight, and the
+  progress stays. The words are `evening.<step>`, at most 8 in each language. The pictures are `data/ui/evening.webp`, 4 x 2 in the order of `Guide.STEPS`.
+  On the world map the same card lies in `map.guide_layer()`, and `WorldMap.show_goal` draws the ring and brings the goal into the view.
 - **The guide** (`game/guide/`, #225): `Guide.CARDS` is the table of the cards. A new card needs a row there, its place in `ORDER`, the texts `guide.<id>` and
   `guide.<id>.text` in `menu/lang/guide.json` (`{use}` = the key of the action `use`), a condition in `GuideWatch.wants`, a proof that he did it in `done`,
   `of_key` or `of_event`, and a picture. Do not show another text that teaches beside it. `hud.guide(id)` shows a card: `GuideCard.place` looks for a free place at the right or left, never in the
@@ -455,3 +461,7 @@ process of Bun, `native.js`). `game/destruction/cutter.gd` asks it with JSON and
 - `break_pane(index, at, way, power := 1.0, from := null, clear := false)`, `knock_out(index)`, `mend(index)`, `set_broken(list)`. The events `welcome`, `mend` and `smash` call them. Signals `broke(index, at, still)`, `mended(index)`.
 - `window_at(feet, forward) -> Dictionary`, {} = none: `index`, `centre`, `along` (unit, along the sill), `out` (unit, the way through), `width`, `height`, `dist` (m to the glass), `lat` (the place along `along`, beside a bar), `sill` (game height), `rest` (a gun can lie there), `jump` (the way is free), `land` (the feet behind it), `town` (a pane of the territory). `window_point(win, out, lat, up)`, `window_gone(win)`, `smash(win, at, way)`.
 - From `territory`: `panes_near(feet, radius) -> Array` of {town: true, index, centre, along, normal, width, height} and `smash(index, way)`.
+
+## The check runs in parts
+
+`tools/check.sh` gives each suite of the game a process of its own, three at a time (`JOBS`). A suite must pass alone: it makes its own world, camera and stubs. On GitHub four machines share the suites (`tools/suites.mjs`, `PART=2/4`), and the job `check` sums them up. A new suite that needs more than 10 s gets its time in `tools/suites.mjs`.

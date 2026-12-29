@@ -19,12 +19,13 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
-  # the tests and the web build at the same time: `deploy` waits for both
-  build:
+  # the tests and the web build at the same time: `check` sums the parts up, `deploy` waits for all
+  work:
     name: ${{ matrix.part }}
     strategy:
+      fail-fast: false
       matrix:
-        part: [check, build]
+        part: [1/4, 2/4, 3/4, 4/4, build]      # four parts of the suites of the game (tools/suites.mjs), and the web build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,7 +34,7 @@ jobs:
           fetch-depth: 2
       # a merge on main with exactly the files that passed the check in the pull request: no second check
       - id: passed
-        if: matrix.part == 'check' && github.event_name == 'push'
+        if: matrix.part != 'build' && github.event_name == 'push'
         run: |
           if head=$(git rev-parse -q --verify 'HEAD^2') && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'HEAD^2^{tree}')" ] &&
             [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=check" -q '.check_runs[0].conclusion')" = success ]; then
@@ -63,7 +64,9 @@ jobs:
           path: models
           key: models-${{ hashFiles('models.lock.json') }}
       - run: tools/models.mjs pull
-      - if: matrix.part == 'check' && steps.passed.outputs.same != 'true'
+      - if: matrix.part != 'build' && steps.passed.outputs.same != 'true'
+        env:
+          PART: ${{ matrix.part }}
         run: tools/models.mjs native && tools/check.sh
       - if: matrix.part == 'build'
         run: tools/build.sh
@@ -78,9 +81,17 @@ jobs:
         with:
           path: build/web
 
+  # one name for all parts: a merge asks for `check`
+  check:
+    if: always()
+    needs: work
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.work.result }}" = success
+
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [work, check]
     runs-on: ubuntu-latest
     permissions:
       pages: write

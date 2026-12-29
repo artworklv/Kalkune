@@ -44,13 +44,14 @@ func test_modules_give_the_numbers_of_the_old_game() -> bool:
 
 
 func test_kits_are_checked_as_on_the_server() -> bool:
-	for w in Arsenal.guns.size():
+	var known: int = _cases.options.size()        # the old game has no flamethrower
+	for w in known:
 		for s in 7:
 			t.equal(Array(Arsenal.options(w, s)), _ints(_cases.options[w][s]), "options of gun %d, slot %d" % [w, s])
 	t.equal(Arsenal.free_guns(), int(_cases.free), "free guns")
 	for c: Dictionary in _cases.kits:
 		var out := Arsenal.sanitize(c.kit, int(c.own))
-		t.equal([out.k, out.m], [_ints(c.out.k), c.out.m.map(_ints)], "kit %s of the owner of %d" % [c.kit, c.own])
+		t.equal([out.k, out.m.slice(0, known)], [_ints(c.out.k), c.out.m.map(_ints)], "kit %s of the owner of %d" % [c.kit, c.own])
 	for c: Dictionary in _cases.effects:
 		t.equal(Arsenal.effects(int(c.w), int(c.s), int(c.v)).map(func(e: Array) -> bool: return e[2]), c.good, "effects of %s %s %s" % [c.w, c.s, c.v])
 	return true

@@ -277,8 +277,8 @@ func set_armor(on: bool) -> void:
 
 ## `w` = the number of a gun that the arms hold, or anything else for empty hands.
 func set_weapon(w: int, mods: Array = []) -> void:
-	var id := Guns.id(w) if Guns.held(w) else ""
-	var key := "%s|%s" % [id, mods] if id else "c4" if w == Guns.C4 else ""
+	var id := Guns.poses(w) if Guns.held(w) else ""
+	var key := "%s|%s" % [Guns.id(w), mods] if id else "c4" if w == Guns.C4 else ""
 	if key == _gun_key and (id.is_empty() or _gun_node):
 		return
 	var model := _guns.model(_world, w, mods) if id else {}

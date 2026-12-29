@@ -17,6 +17,7 @@ class Frame:
 
 var state := CLOSED
 var ping := -1.0                 ## ms, the smoothed round trip; −1 = no answer yet
+var why := ""                    ## how the link ended: the code of the WebSocket, with the words of the server
 var serial := 0                  ## counts the calls of `open` and `close`
 
 var _page: JavaScriptObject      ## pageLink of link.js
@@ -31,6 +32,7 @@ func _init() -> void:
 
 func open(url: String) -> void:
 	close()
+	why = ""
 	state = CONNECTING
 	if _page:
 		_page.open(url)
@@ -100,6 +102,8 @@ func _of_page() -> Array[Frame]:
 	var now: int = _page.state()             # of WebSocket: 0 connecting, 1 open, 2 closing, 3 closed
 	state = CONNECTING if now == 0 else OPEN if now == 1 else CLOSED
 	ping = _page.ping()
+	if state == CLOSED:
+		why = str(_page.why())
 	return out
 
 
@@ -124,5 +128,6 @@ func _of_peer() -> Array[Frame]:
 				_peer.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_usec() / 1000.0}, "", false, true))
 		WebSocketPeer.STATE_CLOSED:
 			state = CLOSED
+			why = ("%d %s" % [_peer.get_close_code(), _peer.get_close_reason()]).strip_edges()
 			_peer = null
 	return out

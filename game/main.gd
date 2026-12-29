@@ -2,7 +2,7 @@ extends Node3D
 ## The page: loads the site, then starts the modules in their order (docs/modules.md).
 
 const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", &"fx", &"territory", &"plants", &"destruction", &"glass",
-	&"players", &"weapons", &"vehicles", &"garages", &"works", &"turrets", &"zombies", &"folk", &"people", &"ambush", &"sectors", &"commander", &"campaign", &"local", &"battles", &"hud", &"map", &"menu"]
+	&"players", &"weapons", &"vehicles", &"garages", &"works", &"turrets", &"zombies", &"fire", &"folk", &"people", &"ambush", &"sectors", &"commander", &"campaign", &"local", &"battles", &"hud", &"map", &"menu"]
 
 ## The files of the start in the order in which the modules take them (Files.prepare).
 const EARLY: Array[String] = ["raw models/fx/decals.png", "raw models/fx/decals_n.png", "raw models/fx/particles.png", "raw models/fx/volumes.png", "raw models/fx/pits.webp", "raw models/fx/pits_n.webp",
@@ -43,6 +43,9 @@ func _ready() -> void:
 			_download()
 		_read_scripts()
 		await menu.chosen
+	var net := world.module(&"net")
+	if net:
+		net.report.chosen = Time.get_ticks_msec()
 	var pack := Pack.open(await _site_file())
 	while pack == null:
 		if menu == null:
