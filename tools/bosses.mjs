@@ -3,7 +3,7 @@
 //   bosses.mjs --prepare --server <dir of the server repository> [--bosses glutton,brute] [--mates 0] [--sector sidings]
 //   bosses.mjs --profile <dir of agent_queue.py> --tiles <dir> [the same options] [--late] [--hour 13]
 // The first command needs no browser: a private server, and a bot that shuts the holes. It ends when one hole is left; its server goes on.
-// The second one can run at the same time, or must follow in 5 min. The bot leaves, or `--mates` bots stay. The page raises the flare with E and holds the strongpoint:
+// The second one can run at the same time, or must follow in 5 min. The bot leaves, or `--mates` bots stay. The page raises the flare with F and holds the strongpoint:
 // it shoots with the mouse, reloads with R and steps back with S. --late: a second page joins in the climb of the first boss.
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
@@ -76,7 +76,7 @@ try {
   // the flare, with the use key
   await a.ask(`player.place(Vector3(${sp[0] + 2}, ${sp[1] + 1.5}, ${sp[2]}), 0.0)`);
   await Bun.sleep(1500);
-  await a.press('KeyE', 6200);
+  await a.press('KeyF', 6200);
   await a.page.shot(join(o.out, 'flare.png'));
   await a.ask(`player.place(Vector3(${post[0]}, ${floor + 0.05}, ${post[2]}), 0.0)`);
   await a.ask(`module("environment").set_env({"hour":${o.hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
