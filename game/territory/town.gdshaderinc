@@ -47,6 +47,9 @@ uniform vec4 color = vec4(1.0);      // linear
 #ifdef USES_ROOMS
 uniform sampler2D rooms : filter_nearest, repeat_disable;      // (place of the lamp, its power), (its light on all sides, the sky); a sky below 0 = the interior is loaded
 #endif
+#ifdef LAYER_INSIDE
+uniform bool earth = false;           // the ground of a tile: one shader with the interiors (docs/modules.md, "Rules of the shaders")
+#endif
 #ifdef LAYER_FIXTURE
 uniform float emissive = 0.0;
 #endif
@@ -193,9 +196,13 @@ void fragment() {
 #endif
 	vec3 c = texel.rgb, glow = vec3(0.0), bump = vec3(0.0), smooth_normal = NORMAL;
 	float sky = 1.0, broken = 10.0;
-#if defined(LAYER_GROUND) || defined(LAYER_DECAL)
+#ifdef LAYER_DECAL
 	float cover = 0.0;
 	if (dug(game_at, 0.45, cover)) discard;
+#endif
+#ifdef LAYER_INSIDE
+	float cover = 0.0;
+	if (earth && dug(game_at, 0.45, cover)) discard;
 #endif
 #ifdef LAYER_SHRUB
 	float cover = 0.0;
@@ -268,8 +275,11 @@ void fragment() {
 #else
 	if ((flags & 4) == 4) c *= COLOR.rgb;
 #endif
-#if defined(LAYER_GROUND) || defined(LAYER_DECAL) || defined(LAYER_SHRUB)
+#if defined(LAYER_DECAL) || defined(LAYER_SHRUB)
 	c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
+#endif
+#ifdef LAYER_INSIDE
+	if (earth) c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
 #endif
 #ifdef CUT
 	if (broken < 0.5) {
@@ -286,6 +296,9 @@ void fragment() {
 	glow = texel.rgb * emissive;
 #endif
 #ifdef USES_ROOMS
+#ifdef LAYER_INSIDE
+	if (!earth)
+#endif
 	{
 		// The lamp of the room of the surface: its light does not go through walls.
 		ivec2 at = room_texel(part);
