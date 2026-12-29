@@ -6,8 +6,8 @@ extends RefCounted
 const EVERY := 500                 ## ms between two reports
 const FAR := 60.0                  ## m
 const ZOMBIES := 6                 ## the nearest ones of a report
-const RAYS := 6                    ## in one frame, for all squads
-const EYE := 1.5                   ## m over the feet
+const RAYS := 12                    ## in one frame, for all squads
+const EYE := 1.42                  ## m over the feet: the barrel of a gun at the shoulder
 const OWN_WALL := 1.6              ## m: over a wall this near he leans and shoots
 const FREE := 0.6                  ## m between a player and a line of fire …
 const PLAYERS := 25.0              ## … in its first part, m
@@ -21,6 +21,7 @@ class Look:
 	var next := 0                  ## ms: the next report starts
 	var pairs: Array[Array] = []   ## [Survivor, Zombie] without a ray yet
 	var sees: Dictionary[int, Array] = {}
+	var aside: Dictionary[int, Array] = {}      ## survivor -> [those whom he sees when he leans to the left, … to the right]
 
 var looks: Dictionary[String, Look] = {}
 var rays := 0                      ## of the last frame, for the tests
@@ -28,7 +29,6 @@ var rays := 0                      ## of the last frame, for the tests
 var _world: World
 var _squads: Squads
 var _send: Callable
-var _query := PhysicsRayQueryParameters3D.new()
 var _own: Dictionary[int, Array] = {}      ## survivor -> the bodies of the walls before him
 var _turn := 0
 
@@ -37,7 +37,6 @@ func _init(world: World, squads: Squads, send: Callable) -> void:
 	_world = world
 	_squads = squads
 	_send = send
-	_query.collision_mask = MASK
 
 
 func take(ev: Dictionary) -> void:
@@ -71,8 +70,14 @@ func step() -> void:
 			var pair: Array = l.pairs.pop_back()
 			var n: Survivor = pair[0]
 			var z: Zombie = pair[1]
-			if _free(n, z, players):
+			if FolkLines.line(_world, n.position, z, 0, players, own(n)):
 				l.sees[n.id].append(z.id)
+			elif not FolkLines.is_free(_world, FolkLines.gun(n.position, z.draw, 0), z.draw + Survivor.chest(z), own(n)):      # not for a player in the way
+				for i_ in 2:
+					if FolkLines.line(_world, n.position, z, [-1, 1][i_], players, own(n)):
+						l.aside[n.id][i_].append(z.id)
+						break
+			rays += 3
 			if l.pairs.is_empty():
 				_tell(l)
 	_turn += 1
@@ -80,10 +85,12 @@ func step() -> void:
 
 func _begin(l: Look) -> void:
 	l.sees.clear()
+	l.aside.clear()
 	var people := _squads.of(l.sec).filter(func(n: Survivor) -> bool: return n.state != "down")
 	var zombies := _near(people)
 	for n: Survivor in people:
 		l.sees[n.id] = []
+		l.aside[n.id] = [[], []]
 		_own[n.id] = _walls(n)
 	# from the back: the nearest one comes first in the answer
 	for i in range(zombies.size() - 1, -1, -1):
@@ -96,10 +103,16 @@ func _begin(l: Look) -> void:
 
 func _tell(l: Look) -> void:
 	var out: Array[Array] = []
+	var corners: Array[Array] = []
 	for id in l.sees:
 		if l.sees[id]:
 			out.append([id, l.sees[id]])
-	_send.call({"t": "fsee", "s": l.sec, "l": out})
+			continue
+		var i := 1 if l.aside[id][1].size() >= l.aside[id][0].size() else 0
+		if l.aside[id][i]:                 # only round the edge of something
+			out.append([id, l.aside[id][i]])
+			corners.append([id, 0.0, 0.0, 0.0, [-1, 1][i]])
+	_send.call({"t": "fsee", "s": l.sec, "l": out, "c": corners})
 
 
 ## The zombies nearest to the squad, those that sleep not among them.
@@ -120,6 +133,11 @@ func _near(people: Array) -> Array[Zombie]:
 	return out
 
 
+## The walls over which he leans his gun.
+func own(n: Survivor) -> Array[RID]:
+	return _own.get(n.id, [] as Array[RID])
+
+
 func _walls(n: Survivor) -> Array[RID]:
 	var out: Array[RID] = []
 	var works := _world.module(&"works")
@@ -128,25 +146,6 @@ func _walls(n: Survivor) -> Array[RID]:
 			if p.body:
 				out.append(p.body.get_rid())
 	return out
-
-
-func _free(n: Survivor, z: Zombie, players: Array[Vector4]) -> bool:
-	var from := n.position + Vector3(0, EYE, 0)
-	var to := z.draw + Survivor.chest(z)
-	if meets(from, to, players, FREE):
-		return false
-	_query.to = to
-	_query.exclude = _own.get(n.id, [])
-	while true:                            # wire hides nobody
-		_query.from = from
-		rays += 1
-		var hit := _world.get_world_3d().direct_space_state.intersect_ray(_query)
-		if hit.is_empty():
-			return true
-		if not hit.collider.get_meta("see_through", false) or rays >= RAYS + 3:
-			return false
-		from = hit.position + from.direction_to(to) * 0.02
-	return false
 
 
 ## The living players who are not in a vehicle: their feet, w = how high they are.

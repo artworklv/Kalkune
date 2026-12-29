@@ -106,6 +106,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - `game/folk/squads.gd` has what belongs to a whole squad: `of(sec) -> Array[Survivor]`, `points[sec]` (the crate, the yaw of the front), `stores`, `rounds`, `orders`, `watch`,
   the lines over the heads, `card(n)` and `rank(battles)`. `strongpoints.json` and `menu/lang/barks.json` are copies: after a change of the server run
   `bun tools/squad_data.mjs ../kalkune-16-server`.
+- `lines.gd` (`FolkLines`) does the same for the people without a squad: `fsee` with an empty sector, from the page of the nearest player. `FolkLines.line()` is the only test for a free line of a gun, also for the
+  squads. Without a line it looks for a corner; the server sends him there with the poses `CORNER` and `LEANS`, and `Survivor` leans with `Actor.State.peek`, as a player does.
 - `watch.gd` answers `fwatch` with `fsee` two times a second. Without this answer a squad does not shoot. Houses, doors and vehicles stop a ray, the wall before a person does not, and a
   player within 0.6 m closes the line. At most 6 rays in a frame.
 - `survivor.gd` makes the state of the body from `fpose` (`_act`): `State.cover` (1 = hidden), `mounted` and `sill` (the gun rests on the wall), `task` (a clip for the whole body),

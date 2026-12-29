@@ -135,7 +135,7 @@ const REACH := 0.92                       ## of the arm: a hand that is farther 
 const SLIDE := 0.10                       ## m: … at most so far
 const UPRIGHT := 0.8                      ## the part of the lean of the hips that a person who stands and aims takes back …
 const OVER_FEET := 0.5                    ## … and of their way behind the feet
-const KICK := Vector2(0.022, 0.035)       ## m back and rad up of a round
+const KICK := Vector2(0.022, 0.02)       ## m back and rad up of a round
 const LEGS_TIME := 0.25                 ## s: the legs of a bipod open or fold
 
 var look: int
