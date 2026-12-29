@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- Cards with pictures show you what you can do and with which key, at the moment when you can do it: a wall, a turret, an order for a squad, a flare and more. They go when you do it, the key K switches them off, and the page "Guide" in the menu has all of them. [Details](changelog/2026-12-29-guide.md)
 - A free sector helps you: a crate with health and a vest, a place to come back after a death, and in some sectors an arms dealer, a car or an earlier warning. Two cards let you choose the yard or the front. Nothing of this shows until the server sends it. [Details](changelog/2026-12-29-sector-gifts.md)
 - At night your lamp goes on by itself while you build a wall, the hints at a squad are fewer and readable on a white door, and the guards of a squad look to the front. [Details](changelog/2026-12-29-squad-look.md)
 - For the developer: the list of the things that walls hide has one box for each house again. The number of the house was read together with the digits of its section. [Details](changelog/2026-12-29-whole-houses.md)

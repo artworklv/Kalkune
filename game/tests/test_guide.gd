@@ -291,6 +291,29 @@ func test_who_knows_the_game_gets_only_what_is_new_for_him() -> bool:
 	return true
 
 
+func test_after_a_death_with_a_choice() -> bool:
+	await _start()
+	Prefs.put(ComeBack.KEY, "")
+	var players := Dead.new()
+	_world.modules[&"players"] = players
+	players.back.offers = true
+	_steps.rest()
+	players.back.clear()              # he lives again
+	_pass(4.0)
+	t.equal(_steps.line, "back", "the yard or the front")
+	Prefs.put(ComeBack.KEY, "front")
+	_pass(0.5)
+	t.equal([_steps.line, _steps.known.has("back")], ["", true], "he chose")
+	Prefs.put(ComeBack.KEY, "")
+	_world.modules.erase(&"players")
+	players.free()
+	return true
+
+
+class Dead extends Node:
+	var back := ComeBack.new()
+
+
 func test_the_switch_and_the_keys_of_the_player() -> bool:
 	await _start()
 	_weapons.dark = true

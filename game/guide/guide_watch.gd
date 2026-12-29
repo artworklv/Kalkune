@@ -25,6 +25,7 @@ var beaten := false               ## the first groups are dead: money for a gun
 var money := 0
 var goal := 0.0                   ## m
 var moved := 0.0                  ## m on foot
+var offered := false              ## at his last death he could choose his place
 
 var _world: World
 var _was := Vector3.INF
@@ -38,10 +39,13 @@ func _module(title: StringName) -> Node:
 	return _world.module(title)
 
 
-## A new link or a new life: he did not walk from his grave to here.
+## Each frame while he is dead, and at a new link: he does not walk from his grave to his new place.
 func rest() -> void:
 	walked = 0.0
 	_was = Vector3.INF
+	var players := _module(&"players")
+	if players and players.get("back") != null and players.back.offers:
+		offered = true
 
 
 func step(dt: float) -> void:
@@ -123,6 +127,8 @@ func done(id: String) -> bool:
 		"door":
 			var zombies := _module(&"zombies")
 			return zombies != null and zombies.get("doors") != null and zombies.doors.holds()
+		"back":
+			return offered and Prefs.text(ComeBack.KEY) != ""
 	return false
 
 
@@ -174,6 +180,8 @@ func wants(id: String, far: float) -> bool:
 			return walked >= WALK or _beside(feet, false) < CAR
 		"btr":
 			return _beside(feet, true) < BTR
+		"back":                         # he lives again, and the other place was free to him
+			return offered
 		"map":
 			return not is_nan(called) and called >= CALL or played >= FIRST
 		"kit":
@@ -222,7 +230,7 @@ func _dealer(feet: Vector3) -> float:
 	var people := _module(&"people")
 	var best := INF
 	for s in people.shops.list if people else []:
-		if s.get("open") != false and s.built:
+		if s.open and s.built:
 			best = minf(best, s.counter.distance_to(feet))
 	return best
 

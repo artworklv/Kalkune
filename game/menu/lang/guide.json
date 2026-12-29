@@ -40,7 +40,7 @@
   "guide.throw": "Throw it off!",
   "guide.throw.text": "Press the key now. Friends can shoot it.",
   "guide.back": "Choose where you come back",
-  "guide.back.text": "{left}: in the yard at home. {right}: at the front."
+  "guide.back.text": "After a death press {left} for the yard at home or {right} for the front."
  },
  "lv": {
   "guide.never": "Vairs nerādīt padomus",
@@ -83,7 +83,7 @@
   "guide.throw": "Nomet to!",
   "guide.throw.text": "Spied taustiņu tūlīt. Draugi var to nošaut.",
   "guide.back": "Izvēlies, kur atgriezties",
-  "guide.back.text": "{left}: pagalmā mājās. {right}: frontē."
+  "guide.back.text": "Pēc nāves spied {left}, lai būtu pagalmā mājās, vai {right}, lai būtu frontē."
  },
  "ru": {
   "guide.never": "Больше не показывать",
@@ -126,6 +126,6 @@
   "guide.throw": "Сбросьте его!",
   "guide.throw.text": "Нажмите клавишу сейчас. Друзья могут его застрелить.",
   "guide.back": "Выберите, где вернуться",
-  "guide.back.text": "{left}: во двор, домой. {right}: на фронт."
+  "guide.back.text": "После смерти нажмите {left}, чтобы вернуться во двор, или {right} — на фронт."
  }
 }

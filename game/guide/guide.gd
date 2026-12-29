@@ -30,10 +30,10 @@ const CARDS: Dictionary[String, Dictionary] = {
 	"sector": {"keys": [&"use"], "wait": 2.0},
 	"door": {"keys": [&"use"], "life": true, "wait": 0.0},
 	"throw": {"keys": [&"use"], "life": true, "wait": 0.0},
-	"back": {"keys": [&"left", &"right"], "life": true, "wait": 0.5},
+	"back": {"keys": [&"left", &"right"], "calm": true, "wait": 3.0},
 }
 ## Who has the first right to the screen.
-const ORDER: Array[String] = ["throw", "door", "back", "port", "c4", "squad", "sector", "grenade", "buy", "turret", "build", "lamp", "flare", "btr", "car", "map", "walk", "kit"]
+const ORDER: Array[String] = ["throw", "door", "port", "c4", "squad", "sector", "grenade", "back", "buy", "turret", "build", "lamp", "flare", "btr", "car", "map", "walk", "kit"]
 const START: Array[String] = ["walk", "shoot", "car", "build", "map"]      ## the page of the first visit
 
 static var _sheet: Image
