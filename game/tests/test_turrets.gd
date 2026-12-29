@@ -48,10 +48,15 @@ class Fake:
 	extends Node
 	var shops := {"list": []}
 	var st := "free"
+	var stage := {}
+	var breach: Array = []
 	const FIGHTS: Array[String] = ["assault", "contested", "threatened"]
 
 	func shop_open() -> bool:
 		return false
+
+	func ours() -> bool:
+		return st != "held" and st != "contested"
 
 	func sector_at(_at: Vector3) -> String:
 		return "manor"
@@ -1064,5 +1069,64 @@ func test_the_smoke_of_a_wreck_has_the_pipeline_of_the_marks() -> bool:
 	_net.event.emit({"t": "turgone", "g": 59000, "why": "lost"})
 	_run(0.1)
 	t.check(not smoke.visible, "it goes with the turret")
+	await _close()
+	return true
+
+
+# ---------------------------------------------------------------- held land (#222)
+
+func _hello_held(new := true) -> void:
+	var more := {"people": PEOPLE}
+	if new:
+		more.merge({"hole_r": 3, "alone_r": 300, "target": TurretEyes.DEFAULTS.target.merged({"calm": 3})})
+	_net.event.emit({"t": "welcome", "id": 3, "turrets": [_row(59000, 1, -60, -4)], "turretkinds": {"rules": RULES.merged(more), "kinds": KINDS}, "prices": {"walls": WorksLayout.WALLS, "turrets": COST}})
+
+
+func test_the_residents_of_held_land_are_targets() -> bool:
+	await _open()
+	var sectors: Fake = _module(&"sectors", Fake.new())
+	_hello_held()
+	await _steps(2)
+	var turret: Turret = _turrets.all[59000]
+	var calm := _dead.put(7, 0, Vector3(-60, 0, -12))
+	calm.deep = true
+	calm.own = 0
+	t.equal(_turrets.eyes.look(turret, _turrets.all), null, "on free land a sleeper is no target")
+	for st: String in ["held", "contested"]:
+		sectors.st = st
+		t.equal(_turrets.eyes.look(turret, _turrets.all), calm, "%s: it is one" % st)
+	var hunter := _dead.put(8, 0, Vector3(-62, 0, -20))
+	t.equal(_turrets.eyes.look(turret, _turrets.all), hunter, "one that hunts comes first, also from farther away")
+	_dead.all.erase(8)
+	calm.mode = ZombieKinds.Mode.RISE
+	t.equal(_turrets.eyes.look(turret, _turrets.all), null, "not while it comes out of the ground")
+	calm.mode = ZombieKinds.Mode.WALK
+	_hello_held(false)
+	t.equal(_turrets.eyes.look(_turrets.all[59000], _turrets.all), null, "an older server counts it as a fault: no word")
+	await _close()
+	return true
+
+
+func test_a_place_on_held_land() -> bool:
+	await _open()
+	var sectors: Fake = _module(&"sectors", Fake.new())
+	_hello_held()
+	_net.event.emit({"t": "turstock", "list": [[1, 150, 0, 400]]})
+	await _steps(2)
+	var plan := _turrets.plan
+	plan.begin(1)
+	plan.pose = Transform3D(Basis.IDENTITY, Vector3(-60, 0, 0))
+	sectors.st = "held"
+	t.equal(plan.check(_world.player.position), &"", "the land of the dead is a good place")
+	t.equal(plan.note(), I18n.text("turret.held", {"m": 300}), "with a word about it")
+	sectors.breach = [[-60.0, 0.0, 2.9]]
+	t.equal(plan.check(_world.player.position), &"hole", "not on a hole")
+	sectors.breach = [[-60.0, 0.0, 3.1]]
+	t.equal(plan.check(_world.player.position), &"", "3 m beside it")
+	for language: String in ["en", "lv", "ru"]:
+		t.check(I18n.has("turret.why.hole") and I18n.has("turret.radio.down"), "words in %s" % language)
+	_hello_held(false)
+	_net.event.emit({"t": "turstock", "list": [[1, 150, 0, 400]]})
+	t.equal(plan.check(_world.player.position), &"held", "an older server refuses it")
 	await _close()
 	return true

@@ -86,7 +86,10 @@ func muzzle(t: Turret) -> Vector3:
 
 ## The s to the contact with the factors of the rules, INF = no target.
 func value_of(t: Turret, z: Zombie, all: Dictionary[int, Turret]) -> float:
-	if z.mode in FolkWatch.ASLEEP or z.deep and not z.woke or z.mode == ZombieKinds.Mode.RISE or z.climb and not z.climb.is_out():
+	var calm := z.idles()              # a resident that hunts nobody: only a turret on held land fires at it (#222)
+	if calm and not (rules.target.has("calm") and _turrets_held(t)):
+		return INF
+	if z.mode in FolkWatch.ASLEEP or z.deep and not z.woke and not calm or z.mode == ZombieKinds.Mode.RISE or z.climb and not z.climb.is_out():
 		return INF
 	var shun: Vector2 = _shun.get(t.id, Vector2.ZERO)
 	if int(shun.x) == z.id and _clock < shun.y:
@@ -112,9 +115,16 @@ func value_of(t: Turret, z: Zombie, all: Dictionary[int, Turret]) -> float:
 			out *= float(w.first)
 	elif z.boss():
 		out *= float(w.boss)
+	if calm:
+		out *= float(w.calm)
 	if z.k == ZombieKinds.FAT and _friends().any(func(f: Vector4) -> bool: return Vector3(f.x, f.y, f.z).distance_to(z.draw) < float(w.fat_r)):
 		out *= float(w.fat)
 	return out
+
+
+func _turrets_held(t: Turret) -> bool:
+	var turrets := _world.module(&"turrets")
+	return turrets != null and turrets.held(t.place)
 
 
 ## How far it sees toward `to` in this weather.

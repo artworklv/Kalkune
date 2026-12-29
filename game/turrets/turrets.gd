@@ -296,6 +296,10 @@ func _turned(t: Turret, was: StringName) -> void:
 			_effects.particles({"n": 14, "p": at, "dir": Vector3.UP, "cone": 1.4, "speed": [2.0, 6.0], "tile": ZombieEffects.Tile.SPARK, "color": 0xffb050, "alpha": 2.0, "size": 0.02, "life": [0.3, 0.9], "gravity": 1.0, "stretch": 0.05, "additive": true})
 			if t.me:
 				_feed([_pic(t.k), {"icon": "skull", "cls": "bad"}, {"text": I18n.text("turret.down", {"name": t.called()}), "cls": "bad"}])
+				if t.place.distance_to(_world.player.global_position) > OWN:      # he is far away: the place in words
+					var sectors := _world.module(&"sectors")
+					var s: Variant = sectors.row(sectors.sector_at(t.place)) if sectors else null
+					_radio(I18n.text("turret.radio.down", {"name": t.called(), "place": s.name if s else ""}))
 		&"hot":
 			_sound("smoke_start", at, 1.0, 0.0, 1.5)
 		&"empty":
@@ -790,6 +794,13 @@ func prey(id: int) -> ZombieBrain.Prey:
 	out.feet = t.at()
 	out.eye = 0.8
 	return out
+
+
+## `at` is on land that the horde has, or that players take back now.
+func held(at: Vector3) -> bool:
+	var sectors := _world.module(&"sectors")
+	var s: Variant = sectors.row(sectors.sector_at(at)) if sectors else null
+	return s != null and s.st in ["held", "contested"]
 
 
 static func is_turret(id: int) -> bool:
