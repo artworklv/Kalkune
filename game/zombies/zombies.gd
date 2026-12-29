@@ -41,6 +41,7 @@ var horde: ZombieHorde
 var ways := WayFinder.new()
 var brain: ZombieBrain
 var doors: ZombieDoors
+var _specialists: ZombieSpecialists
 var acid: ZombieAcid
 var hulls := ZombieHulls.new()
 var riders: ZombiesOnCars
@@ -81,6 +82,9 @@ func setup(world: World) -> void:
 	_effects = ZombieEffects.new(world)
 	_voices = ZombieVoices.new(_effects)
 	horde = ZombieHorde.new(_effects)
+	if _net and _net.get("specialists"):
+		_specialists = ZombieSpecialists.new()
+		horde.specialists = true
 	add_child(horde)
 	burrows = ZombieBurrows.new(world, _effects)
 	add_child(burrows)
@@ -315,6 +319,8 @@ func clear() -> void:
 	riders.take_all([])
 	heaves.take_all([])
 	acid.clear()
+	if _specialists:
+		_specialists.clouds.clear()
 	dodges.clear()
 	burrows.clear()
 	doors.clear()
@@ -338,7 +344,9 @@ func clear() -> void:
 func add(e: Dictionary) -> void:
 	if all.has(int(e.id)):
 		return
-	var z := Zombie.new(e)
+	var z := Zombie.new(e, _specialists != null)
+	if z.specialist:
+		z.name = I18n.text("z.special." + z.specialist)
 	all[z.id] = z
 	if e.get("dg"):
 		dodges.start(z, e.dg)
@@ -377,7 +385,7 @@ func _body(z: Zombie) -> ZombieBody:
 		return null
 	if z.body or not horde.ready_to_draw:
 		return z.body
-	z.body = horde.create(z.k, z.look)
+	z.body = horde.create(z.k, z.look, z.specialist)
 	if z.body == null:
 		return null
 	z.body.position = z.draw
@@ -542,6 +550,8 @@ func _show(z: Zombie, a: int) -> void:
 		body.play(title if body.has(title) else "AttackR", rate, 0.1)
 	var at := z.draw + Vector3(0, z.height() * 0.85, 0)
 	var d := at.distance_to(_effects.ears())
+	if z.specialist and d < 28.0:
+		ZombieSpecialists.wind_up(z, a, at, _effects)
 	match a:
 		Attack.SCREAM:
 			var siren := z.k == ZombieKinds.SIREN
@@ -645,7 +655,7 @@ func _animate(z: Zombie, delta: float) -> void:
 			elif z.k == ZombieKinds.SIREN:
 				_go(z, "SirenRun" if z.mode == Mode.RUN else "Walk1" if speed < 0.8 else "Walk3", speed)
 			else:
-				_go(z, z.walk, speed)
+				_go(z, ZombieSpecialists.stride(z, speed) if z.specialist else z.walk, speed)
 	_drawn(z, delta, speed)
 
 
@@ -875,6 +885,8 @@ func _enter(z: Zombie) -> void:
 	z.wall_t = -1.0
 	z.blow = 0
 	z.seen = null
+	if was == Mode.AIR and z.mode in [Mode.RUN, Mode.WALK] and z.specialist in ["frog", "jumper"]:
+		ZombieSpecialists.land(z, _effects)
 	if was == Mode.BASH or was == Mode.AIR and z.body.shot and z.body.shot.clip in ZombieWalls.CLIPS:
 		z.body.stop(0.15)
 	match z.mode:
@@ -1033,6 +1045,8 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 	if ev.has("sec"):
 		_on_assault(ev, first)
 		return
+	if _specialists and ev.st != "wave":
+		_specialists.clouds.clear()
 	var was := state
 	state = ev
 	siege_changed.emit(state)
@@ -1268,6 +1282,12 @@ func _on_event(ev: Dictionary) -> void:
 				_on_die(z, ev)
 		"zblast":
 			_smash(ev)
+		"zfumes":
+			if _specialists:
+				_specialists.fumes(Vector3(ev.p[0], ev.p[1], ev.p[2]), ev.r, ev.seconds)
+		"zmend":
+			if _specialists and z:
+				ZombieSpecialists.mend(z, int(ev.hp), _effects, all.get(int(ev.source)))
 		"zspit":
 			acid.spit(Vector3(ev.o[0], ev.o[1], ev.o[2]), Vector3(ev.d[0], ev.d[1], ev.d[2]))
 
@@ -1418,6 +1438,8 @@ func _process(delta: float) -> void:
 	_move_daze(delta)
 	doors.step(delta)
 	horde.begin(delta)
+	if _specialists:
+		_specialists.step(delta, _effects)
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
 		if horde.shows() or horde.gibs:          # the picture of the last body goes with it, the torn parts still lie there
 			horde.finish()
@@ -1626,6 +1648,10 @@ func _show_name(z: Zombie, eye: Vector3) -> void:
 		add_child(z.tag)
 	z.tag.visible = z.mode != Mode.HIDDEN and not (z.climb and z.climb.phase == ZombieClimb.Phase.HAND) and z.draw.distance_squared_to(eye) < NAMED
 	z.tag.position = z.draw + Vector3(0, z.height() + 0.3, 0)
+	if z.specialist and z.tag.visible:
+		z.tag.text = I18n.text("z.special." + z.specialist)
+		var camera := get_viewport().get_camera_3d()
+		z.tag.visible = camera != null and -camera.global_basis.z.dot(eye.direction_to(z.draw + Vector3.UP)) > 0.982
 
 
 func _simulate(z: Zombie, delta: float, eye: Vector3) -> void:

@@ -1,0 +1,113 @@
+class_name ZombieSpecialists
+extends RefCounted
+## Local siege revision 1. The server chooses a role. Keep the ten wire
+## families and the original dictionaries intact for ordinary arrivals.
+
+const ROLES := {
+	"sprinter": {"family": 1, "speed": 4.6, "burst": 9.2, "reach": 1.4, "cd": 0.9, "rate": 1.24, "walk": ["Run1"]},
+	"jumper": {"family": 5, "speed": 4.3, "reach": 1.8, "cd": 1.6, "from": 3.2, "to": 9.5, "apex": 1.85, "jump_gap": 4.7},
+	"frog": {"family": 5, "speed": 3.3, "reach": 1.6, "cd": 1.1, "from": 1.85, "to": 5.4, "apex": 0.89, "jump_gap": 1.75, "walk": ["Run1"], "attacks": ["Bite"]},
+	"vomit": {"family": 2, "speed": 1.65, "reach": 1.7, "cd": 2.0, "rate": 1.0, "spit": 5.0, "from": 3.0, "to": 18.0},
+	"gas": {"family": 2, "speed": 1.9, "reach": 1.7, "cd": 2.1, "rate": 1.0, "spit": 8.3, "from": 0.0, "to": 4.7},
+	"sharkhead": {"family": 1, "speed": 3.9, "frenzy": 6.8, "reach": 1.95, "cd": 1.55, "walk": ["Run1"], "attacks": ["Bite"]},
+	"chainsawhead": {"family": 0, "speed": 2.65, "reach": 2.05, "cd": 1.2, "walk": ["Walk2"], "attacks": ["Bite"]},
+	"pinhead": {"family": 7, "speed": 2.6, "charge": 9.4, "reach": 2.45, "cd": 2.3, "attacks": ["Slam"]},
+	"succubus": {"family": 1, "speed": 4.45, "reach": 1.65, "cd": 1.65, "walk": ["Run2"], "attacks": ["Bite"]},
+	"incubus": {"family": 0, "speed": 2.9, "reach": 1.75, "cd": 1.8, "walk": ["Walk3"], "scream": 12.5},
+	"witch": {"family": 6, "speed": 2.25, "reach": 1.6, "cd": 1.8, "walk": ["Walk1"], "scream": 16.0},
+}
+
+
+static func accepts(id: String, family: int) -> bool:
+	return ROLES.has(id) and ROLES[id].family == family
+
+
+## Only the owner simulates a burst. The other pages choose the gait
+## from the measured speed so they can also enter halfway through it.
+static func speed(z: Zombie, distance: float) -> float:
+	if z.specialist == "sprinter":
+		if z.special <= 0.0 and z.sees and distance > 3.0:
+			z.special = 5.4
+		if z.special > 4.0:
+			return z.kind.burst
+	elif z.specialist == "sharkhead" and z.hp * 2 <= z.most:
+		return z.kind.frenzy
+	return z.kind.speed
+
+
+static func stride(z: Zombie, speed_now: float) -> String:
+	if z.specialist in ["sprinter", "sharkhead"] and speed_now > 5.3:
+		return "Run2"
+	return z.walk
+
+
+## Clouds are visual only on this page. The server decides whom they hurt.
+var clouds: Array[Dictionary] = []
+
+
+func fumes(at: Vector3, radius: float, seconds: float) -> void:
+	clouds.append({"at": at, "r": radius, "left": seconds, "next": 0.0, "phase": 0.0})
+
+
+func step(delta: float, fx: ZombieEffects) -> void:
+	for i in range(clouds.size() - 1, -1, -1):
+		var c := clouds[i]
+		c.left -= delta
+		if c.left <= 0.0:
+			clouds.remove_at(i)
+			continue
+		c.next -= delta
+		if c.next > 0.0:
+			continue
+		c.next = 0.13
+		c.phase += 0.67
+		# A low rim outlines the dangerous area, with slower rising vapour inside it.
+		for j in 7:
+			var a: float = c.phase + TAU * j / 7.0
+			var axis := Vector3(cos(a), 0.0, sin(a))
+			var puff: Vector3 = c.at + axis * c.r * (0.82 if j % 2 else 0.43)
+			fx.particles({"n": 2, "p": puff + Vector3.UP * 0.22, "v": Vector3.UP * 0.8 + axis * 0.17,
+				"spread": 0.22, "tile": ZombieEffects.Tile.SMOKE, "color": 0x9ea842 if j % 2 else 0x647829,
+				"alpha": 0.39, "size": [0.86, 2.0], "life": minf(1.4, c.left), "drag": 0.45, "jitter": 0.25})
+
+
+static func mend(z: Zombie, hp: int, fx: ZombieEffects, source: Zombie = null) -> void:
+	z.hp = minf(z.most, hp)
+	if source and source != z:
+		var from := source.draw + Vector3.UP * 1.4
+		var distance := z.draw + Vector3.UP * z.height() * 0.6 - from
+		fx.particles({"n": 9, "p": from, "v": distance / 0.38, "spread": 0.31,
+			"tile": ZombieEffects.Tile.SPARK, "color": 0xe7a881, "stretch": 0.028,
+			"size": 0.038, "life": 0.38, "gravity": 0.0, "drag": 0.0})
+	fx.particles({"n": 14, "p": z.draw + Vector3.UP * z.height() * 0.6, "dir": Vector3.UP, "cone": 0.75,
+		"speed": [0.4, 1.1], "tile": ZombieEffects.Tile.SPARK, "color": 0xd74555,
+		"size": 0.038, "life": 0.7, "gravity": 0.08, "jitter": 0.24})
+
+
+## Local tells for the start of a skill. Damage, clouds and heals wait for
+## confirmation from the server. A feint must give the player time to move.
+static func wind_up(z: Zombie, attack: int, at: Vector3, fx: ZombieEffects) -> void:
+	var ahead := Vector3(-sin(z.yaw), 0.0, -cos(z.yaw))
+	if attack == ZombieKinds.Attack.SPIT:
+		var gas := z.specialist == "gas"
+		fx.particles({"n": 13, "p": at + ahead * 0.2, "dir": ahead + Vector3.DOWN * 0.3,
+			"speed": [0.2, 0.8], "cone": 0.77, "color": 0xb7bd4c if gas else 0x9cac32,
+			"tile": ZombieEffects.Tile.SMOKE if gas else ZombieEffects.Tile.DROP,
+			"size": [0.07, 0.17] if gas else [0.015, 0.049], "alpha": 0.67,
+			"life": 0.82, "gravity": -0.02 if gas else 0.45, "drag": 0.3})
+	elif attack == ZombieKinds.Attack.SCREAM:
+		fx.particles({"n": 24, "p": z.draw + Vector3.UP * 0.2, "dir": Vector3.UP,
+			"speed": [1.5, 2.4], "cone": 0.25, "jitter": 0.45,
+			"tile": ZombieEffects.Tile.SPARK, "color": 0x97e893 if z.specialist == "witch" else 0xe7a881,
+			"stretch": 0.032, "size": 0.025, "life": 0.73, "gravity": 0.0, "drag": 0.25})
+	elif attack == ZombieKinds.Attack.BITE and z.specialist == "chainsawhead":
+		fx.particles({"n": 10, "p": at + ahead * 0.32, "dir": Vector3.DOWN,
+			"speed": [1.0, 3.4], "cone": 0.78, "tile": ZombieEffects.Tile.SPARK,
+			"color": 0xffaa45, "stretch": 0.045, "size": 0.023, "life": 0.38, "gravity": 0.64})
+
+
+static func land(z: Zombie, fx: ZombieEffects) -> void:
+	fx.particles({"n": 15, "p": z.draw + Vector3.UP * 0.06, "jitter": 0.2,
+		"dir": Vector3.UP, "speed": [0.75, 2.8], "cone": 1.46, "tile": ZombieEffects.Tile.DUST,
+		"color": 0x94846b, "alpha": 0.5, "size": [0.08, 0.31], "life": 0.5,
+		"gravity": 0.36, "drag": 1.6})

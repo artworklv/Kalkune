@@ -76,11 +76,12 @@ async function readClips(data) {
 /**
  * @param {ArrayBuffer} data zombies_<rig>.glb
  * @param {ArrayBuffer} [more] clips_<rig>.bin: more clips, and the names of those in `data` that go out or need only 15 rows a second
+ * @param {string[]} [keep] actions used by this look even when its family omits them
  * @returns {Promise<ArrayBuffer>} a pack: { bones: [name], info: [bits for the shader], rest: run (16 floats for each bone), rows, matrices: run (half
  *   floats, RGBA, 3 texels for each bone), poses: run (12 floats for each bone of LARGE), clips: { name: [first row, frames, seconds, frames a second] },
  *   more: { name: {what clips_<rig>.bin says of a clip} }, hits: { name: [first row, frames, seconds] }, meshes: { name: { pos, nor, tan, uv, bones, weights, idx, material } }, materials, images }
  */
-export async function buildRig(data, more) {
+export async function buildRig(data, more, keep = []) {
   const src = open(await unpackGlb(data)), pack = createPack(), { doc } = src, skin = doc.skins[0], count = skin.joints.length;
   const names = skin.joints.map((j) => doc.nodes[j].name), parent = new Map();
   doc.nodes.forEach((n, i) => n.children?.forEach((c) => parent.set(c, i)));
@@ -93,7 +94,7 @@ export async function buildRig(data, more) {
   const local = skin.joints.map((j) => ({ rotation: doc.nodes[j].rotation ?? [0, 0, 0, 1], translation: doc.nodes[j].translation ?? [0, 0, 0] }));
   const { out, slow, clips: added } = more ? await readClips(more) : { out: [], slow: [], clips: [] };
   const read = new Map(), values = (i) => { if (!read.has(i)) read.set(i, src.read(i)); return read.get(i); };
-  const clips = doc.animations.filter((a) => !out.includes(a.name)).map((a) => {
+  const clips = doc.animations.filter((a) => !out.includes(a.name) || keep.includes(a.name)).map((a) => {
     const tracks = names.map(() => ({})), fps = slow.includes(a.name) ? FPS / 2 : FPS;
     let dur = 0;
     for (const { sampler, target } of a.channels) {

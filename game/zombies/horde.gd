@@ -36,6 +36,7 @@ class Crowd:
 	var far := false             ## of level 2
 	var torn := false            ## torn parts
 
+var specialists := false
 var ready_to_draw := false
 var bodies: Array[ZombieBody] = []
 var corpses: Array[ZombieBody] = []
@@ -74,6 +75,13 @@ func load_models() -> void:
 		return
 	_loading = true
 	var meta: Dictionary = await Files.json("models/zombies_meta.json")
+	var extra: Array = []
+	if specialists:
+		var extension: Dictionary = await Files.json("models/specialists/specialists.json")
+		for look: Dictionary in extension.looks:
+			extra.append(look.rig)
+		meta.looks.append_array(extension.looks)
+		meta.clips.merge(extension.clips)
 	var gore := Glb.open(await Files.fetch("models/zombies_gore.glb", Files.FLAT))
 	if gore == null:
 		push_error("zombies: zombies_gore.glb did not load")
@@ -87,7 +95,8 @@ func load_models() -> void:
 		if not l.rig in names:
 			names.append(l.rig)
 	for title in names:
-		var pack := Pack.open(await Files.fetch("models/zombies_%s.glb" % title, Files.RIG))
+		var dir := "models/specialists/" if title in extra else "models/"
+		var pack := Pack.open(await Files.fetch(dir + "zombies_%s.glb" % title, Files.RIG))
 		if pack == null:
 			push_error("zombies: zombies_%s.glb did not load" % title)
 			return
@@ -164,10 +173,11 @@ func _place(body: ZombieBody) -> void:
 
 
 ## A new body of the kind `kind`; `v` = the random number of the server for the look. null while the models load, or when too many are there.
-func create(kind: int, v: int) -> ZombieBody:
+func create(kind: int, v: int, specialist := "") -> ZombieBody:
 	if not ready_to_draw or _rows.is_empty():
 		return null
-	var list: Array = _by_kind[ZombieKinds.KINDS[kind].id]
+	var role := specialists and ZombieSpecialists.accepts(specialist, kind)
+	var list: Array = _by_kind[specialist if role else ZombieKinds.KINDS[kind].id]
 	var l: Dictionary = list[v % list.size()]
 	var body := ZombieBody.new(kind, l, _rigs[l.rig])
 	_place(body)

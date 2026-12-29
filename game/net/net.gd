@@ -91,6 +91,11 @@ func _init() -> void:
 	_enter_room(_page)
 	add_child(report)
 	_url = _page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
+	if OS.has_feature("web") and not tests and _page.get("specialists") == "1" and is_local(_url):
+		specialists = JavaScriptBridge.eval("""
+			['127.0.0.1', 'localhost'].includes(location.hostname) &&
+			document.querySelector('meta[name="k16-specialists"]')?.content === '1'
+		""", true)
 
 
 ## He enters without the menu.
@@ -148,6 +153,7 @@ const ACCEPTED := true
 var accepted := ACCEPTED            ## a test changes it
 ## Only the published page joins the players: a build on the computer of a developer, a test and the CI never do.
 const PUBLISHED := "edgarmeinart.github.io"
+var specialists := false            ## Only an explicit local preview can negotiate this roster.
 var published := false              ## this page is it; a test changes it
 
 
@@ -408,6 +414,8 @@ static func is_local(url: String) -> bool:
 
 func _join() -> void:
 	var ev := {"t": "join", "name": player_name, "spec": mode == "spec", "look": look, "lang": language, "v": PROTO, "n": part_counts(_world.meta, _world.kv)}
+	if specialists:
+		ev.specialists = 1
 	if kit.has("k"):
 		ev.k = kit.k
 		ev.m = kit.m

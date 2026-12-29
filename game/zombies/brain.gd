@@ -453,7 +453,7 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 		return
 	if z.cheap and _stride(z, h, at, d):
 		return
-	var speed: float = z.kind.speed * z.pace
+	var speed: float = ZombieSpecialists.speed(z, d) if z.specialist else z.kind.speed * z.pace
 	var run: bool = z.kind.has("run")
 	if z.rage and z.kind.has("rage"):
 		speed = z.kind.rage
@@ -546,6 +546,8 @@ func _stride(z: Zombie, h: float, at: Vector3, d: float) -> bool:
 	var low := z.crawls()
 	var run: bool = not low and (z.kind.has("run") or z.rage)
 	var speed: float = (minf(1.0, z.kind.speed) if low else z.kind.speed) * z.pace
+	if z.specialist and not low:
+		speed = ZombieSpecialists.speed(z, d)
 	if d > 32.0 and not z.kind.has("run"):
 		speed *= 2.0 if low else 2.1
 	var face := Vector3(at.x - z.position.x, 0, at.z - z.position.z).normalized()
@@ -893,8 +895,16 @@ func _strike(z: Zombie, h: float, hunted: bool, d: float, dy: float) -> void:
 
 
 func _special(z: Zombie, at: Vector3, d: float, flat: bool) -> bool:
-	if z.kind.has("leap") and z.sees and flat and d > 2.8 and d < 6.5 and z.special <= 0.0:
-		z.special = randf_range(4.0, 7.0)
+	if z.specialist and z.crawls():
+		return false
+	if z.specialist and z.kind.has("spit") and z.sees and z.special <= 0.0 and d > z.kind.from and d < z.kind.to:
+		z.special = z.kind.spit
+		attack(z, "Spit")
+		return true
+	if z.kind.has("leap") and z.sees and flat and d > z.kind.get("from", 2.8) and d < z.kind.get("to", 6.5) and z.special <= 0.0:
+		if z.specialist and not _arc_free(z, at, d):
+			return false
+		z.special = z.kind.jump_gap if z.specialist else randf_range(4.0, 7.0)
 		_leap(z, at, d)
 		return true
 	if z.kind.has("scream") and z.sees and d < 24.0 and z.special <= 0.0:
@@ -904,9 +914,26 @@ func _special(z: Zombie, at: Vector3, d: float, flat: bool) -> bool:
 	return false
 
 
+## Sample the same parabola as _fly. A clear view of the target does
+## not guarantee enough headroom for the high jumper under a ceiling.
+func _arc_free(z: Zombie, at: Vector3, d: float) -> bool:
+	var landing := z.position.lerp(at, (d - 0.7) / d)
+	landing.y = at.y
+	var from: Vector3 = z.position + Vector3.UP * z.kind.h
+	for i in range(1, 7):
+		var t := i / 6.0
+		var to: Vector3 = z.position.lerp(landing, t) + Vector3.UP * (z.kind.h + 4.0 * z.kind.apex * t * (1.0 - t))
+		if reach(from, from.direction_to(to), from.distance_to(to)) < from.distance_to(to) - 0.01:
+			return false
+		from = to
+	return true
+
+
 func _leap(z: Zombie, at: Vector3, d: float) -> void:
 	var k := maxf(0.0, (d - 0.7) / d)
-	z.hop = {"a": z.position, "b": Vector3(lerpf(z.position.x, at.x, k), at.y, lerpf(z.position.z, at.z, k)), "t": 0.0, "dur": 0.35 + d * 0.05, "up": 0.55, "hit": false}
+	z.hop = {"a": z.position, "b": Vector3(lerpf(z.position.x, at.x, k), at.y, lerpf(z.position.z, at.z, k)), "t": 0.0, "dur": 0.35 + d * 0.05, "up": z.kind.get("apex", 0.55), "hit": false}
+	if z.specialist:
+		z.hop.dur = sqrt(8.0 * z.hop.up / GRAVITY)
 	z.yaw = _yaw_to(z.position, at)
 	shows.emit(z, Attack.LEAP)
 	says.emit({"t": "zatk", "z": z.id, "a": Attack.LEAP})
@@ -1052,6 +1079,9 @@ static func rounded(v: Vector3) -> Array:
 
 func _spit(z: Zombie) -> void:
 	var from := z.body.joint("head") if z.body else z.position + Vector3(0, 1.9, 0)
+	if z.specialist == "gas":
+		says.emit({"t": "zspit", "z": z.id, "o": rounded(from), "d": [0.0, 0.0, 0.0]})
+		return
 	var v := (_hunt.feet + Vector3(0, 0.2, 0) - from) / SPIT_T
 	v.y += GRAVITY * SPIT_T / 2.0
 	says.emit({"t": "zspit", "z": z.id, "o": rounded(from), "d": rounded(v)})
