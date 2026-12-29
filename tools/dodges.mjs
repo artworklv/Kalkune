@@ -20,7 +20,9 @@ mkdirSync(o.out, { recursive: true });
 const CLIPS = ['DodgeLeft', 'DodgeRight', 'DodgeDuck', 'DodgeLow', 'DodgeFail'], SIZE = [1280, 720], net = 'module("net")', zombies = 'module("zombies")';
 const at0 = (z) => `${zombies}.all[${z}]`;
 const GRASS = [-23.75, 18.25];
-let page, gd;
+let page, gd, close = () => page?.close();
+// the queue ends a run that is too long: no browser and no server stays
+process.on('SIGTERM', () => { close(); process.exit(1); });
 /** A list or a table of the game. */
 const json = async (code) => { const text = await gd(`str(${code})`); try { return JSON.parse(text.replaceAll('<null>', 'null')); } catch { throw new Error(`${code}: ${text.slice(0, 300)}`); } };
 
@@ -174,6 +176,8 @@ async function play() {
   const PORT = 5191, at = '127.0.0.1:8791', log = openSync(join(o.out, 'server.log'), 'w');
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: at, K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_FRONT: '0', K16_SIEGE_FAST: '1', K16_SIEGE_WAVE: o.wave, ...(o.off && { K16_DODGE: '0' }) };
   const srv = spawn(o.binary ?? join(o.server, 'target/debug/k16-server'), [], { env, cwd: o.server, stdio: ['ignore', log, log] }), web = serve(o.web, { port: PORT });
+  let other = null;
+  close = () => { page?.close(); other?.close(); srv.kill(); web.stop(true); };
   try {
     await Bun.sleep(1200);
     page = await open(`http://127.0.0.1:${PORT}/?debug&join=Anna&server=ws://${at}/ws`, { profile: o.profile, size: SIZE });
@@ -189,7 +193,7 @@ async function play() {
     await gd(`${net}.send({"t":"siege","on":true})`);
     await gd(`module("environment").set_env({"hour":${o.hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
     if (+o.hour < 6 || +o.hour > 20) await key('KeyN');      // the torch
-    let other = null, watch = null, over = false;
+    let watch = null, over = false;
     if (o.pair) {
       other = await open(`http://127.0.0.1:${PORT}/?debug&join=Boris&server=ws://${at}/ws`, { profile: `${o.profile}-2`, size: [640, 360] });
       await other.until(() => other.log.some(([, t]) => /site: ready/.test(t)), 240000);
@@ -231,12 +235,11 @@ async function play() {
       await Bun.sleep(20000);
       over = true;
       console.log(JSON.stringify(await watch));
-      other.close();
     } else await page.shot(join(o.out, 'play-end.png'));
     console.log(JSON.stringify(tally));
     for (const [kind, text] of page.log) if (/ERROR|exception/i.test(`${kind} ${text}`)) console.log(kind, text.slice(0, 300));
     if (!o.off && !seen.size) { console.log('NO DODGE'); process.exitCode = 1; }
-  } finally { page?.close(); srv.kill(); web.stop(true); }
+  } finally { close(); }
 }
 if (o.looks) await looks();
 if (o.speed) await speed();

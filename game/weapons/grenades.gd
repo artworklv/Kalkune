@@ -12,7 +12,7 @@ const KINDS: Array[Dictionary] = [
 const SMOKE := 2
 const FLARE := 3               ## a hand flare: `hflare` in place of `gren`, it burns in the hand and where it lies
 const FLARE_S := 60.0
-const PUFFS := 8.0             ## of the smoke of a flare in a second
+const PUFFS := 11.0            ## of the smoke of a flare in a second
 const STEP := 1.0 / 120.0
 const TELL_V := 0.8            ## m/s: slower bounces are not told
 const HOLD_S := 2.5            ## s: a grenade without an answer of the server goes
@@ -278,7 +278,7 @@ func _burn(g: Grenade, dt: float) -> void:
 	g.puff += dt * PUFFS * (1.0 if far < 40.0 else 0.6 if far < 120.0 else 0.3)
 	if g.puff >= 1.0:
 		g.puff = fmod(g.puff, 1.0)
-		combat.fx_call(&"flare_smoke", [at, way, (0.34 if near else 0.45) * strength])
+		combat.fx_call(&"flare_smoke", [at, way, (0.3 if near else 0.42) * strength, g.t])
 	if far < 60.0 and randf() < dt * 14.0 * strength:
 		combat.fx_call(&"flare_sparks", [at, way, randi_range(1, 3)])
 
