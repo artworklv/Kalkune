@@ -212,7 +212,8 @@ func shot(target: Dictionary, way: Vector3, gun := "") -> Array:
 		return [z.id, ZombieKinds.wire(target.part)]
 	var w := Guns.number(gun)
 	var k := minf(1.8, float(Guns.list[w].get("flinch", 1.0)) if w >= 0 else 1.0)
-	horde.wound(z.body, target.get("mark", target.position), target.part, 0.045 if target.part == "head" else 0.055)
+	if not Options.opts.lessGore:
+		horde.wound(z.body, target.get("mark", target.position), target.part, 0.045 if target.part == "head" else 0.055)
 	z.body.flinch(target.part, way, k)
 	if target.part == "head":
 		_effects.sound("z_gore", target.position, 0.7)
@@ -382,7 +383,7 @@ func _body(z: Zombie) -> ZombieBody:
 		return null
 	z.body.position = z.draw
 	z.body.yaw = z.yaw
-	if z.lost:
+	if z.lost and not Options.opts.lessGore:
 		horde.set_lost(z.body, z.lost)
 	z.fresh = false
 	return z.body
@@ -963,9 +964,10 @@ func _wound(z: Zombie, ev: Dictionary, own: bool, cut: int, lost: int) -> void:
 		if by:
 			way = Vector3(at.x - by.position.x, 0, at.z - by.position.z).normalized()
 			z.body.flinch(part, way)
-			horde.wound(z.body, at, part)
+			if not Options.opts.lessGore:
+				horde.wound(z.body, at, part)
 			_effects.blood(at, way, Arsenal.blood(by.weapon))
-	if cut:
+	if cut and not Options.opts.lessGore:
 		horde.set_lost(z.body, lost, true, way)
 		_effects.sound("z_limb", at)
 
@@ -998,8 +1000,10 @@ func _collapse(z: Zombie, body: ZombieBody, head: bool, gib: bool) -> void:
 	var at := body.joint("spine_03") if z.climb else z.draw + Vector3(0, z.height() * 0.5, 0)
 	body.position = z.draw + z.aside
 	body.yaw = z.yaw
-	horde.set_lost(body, z.lost | (ZombieKinds.HEAD if head and not z.boss() else 0), true)
-	if gib or z.k == ZombieKinds.FAT:
+	var mild: bool = Options.opts.lessGore      # each body stays whole and falls
+	if not mild:
+		horde.set_lost(body, z.lost | (ZombieKinds.HEAD if head and not z.boss() else 0), true)
+	if not mild and (gib or z.k == ZombieKinds.FAT):
 		var fat := z.k == ZombieKinds.FAT
 		horde.burst(at, 1.5 if fat else 1.0, fat)
 		_effects.sound("z_fat_burst" if fat else "z_gore", at)
@@ -1012,7 +1016,8 @@ func _collapse(z: Zombie, body: ZombieBody, head: bool, gib: bool) -> void:
 			horde.hang(body, z.climb.phase == ZombieClimb.Phase.BREAK)
 		else:
 			horde.die(body, last if last and _clock - last.t < FRESH else {"blast": _blast} if _clock - _blast_t < FRESH else {})
-		_effects.sound("z_gore" if head else "z_limb", at, 0.6)
+		if not mild:
+			_effects.sound("z_gore" if head else "z_limb", at, 0.6)
 
 
 # ---------------------------------------------------------------- the siege
@@ -1566,7 +1571,7 @@ func _feeds(z: Zombie) -> bool:
 ## What they feed on: blood on the ground, and with each turn a piece that lies there.
 func _lay_food(z: Zombie) -> void:
 	var turn := floori(((_net.server_time() if _net else _clock) + z.goal.x) / 18.0)
-	if z.food == turn or not horde.ready_to_draw:
+	if z.food == turn or not horde.ready_to_draw or Options.opts.lessGore:
 		return
 	var at := Vector3(z.goal.x, z.draw.y, z.goal.z)
 	if z.food < 0:

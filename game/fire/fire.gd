@@ -24,7 +24,7 @@ const FX_GROUND := 17              ## Burn.GROUND and Burn.TALL of fx
 const FX_TALL := 18
 const LIGHT_APART := 5.0
 const LIGHT_FAR := 70.0
-const LOOPS := 3
+const LOOPS := 4
 const LOOP_FAR := 55.0
 const CORPSE_S := 3.0
 const CHAR_S := 3.0
@@ -32,6 +32,12 @@ const BEAT_S := 1.5
 const BEAT_R := 1.5
 const BEAT_MOVE := 0.4
 const W := 14                      ## the number of the gun
+## The voices are sounds that the game has, with another speed: the flight of a rocket is the roar of a stream, the smoke grenade its hiss,
+## the burning car all other fires. [the sound, its speed, its level]
+const ROAR: Array = ["rocket_fly_loop", 1.6, 0.4]
+const HISS: Array = ["smoke_loop", 1.35, 1.6]
+const CRACKLE: Array = ["car_fire_loop", 0.85, 0.7]
+const CATCH_FAR := 40.0            ## m: something near catches fire with a whoosh
 ## s that a zombie loses its head, by its kind; the others go on.
 const PANIC: Dictionary[int, float] = {0: 0.8, 1: 0.6, 4: 0.8, 5: 0.6, 6: 1.0}
 
@@ -65,6 +71,7 @@ class Stream:
 	var due := 0.0
 	var splash := 0.0
 	var smoke := 0.0
+	var lit := false               ## the fuel burns: it was heard
 
 var wood: FireWood                 ## the trees, the wooden walls, the fences
 var patches: Dictionary[int, Blaze] = {}
@@ -163,6 +170,8 @@ func _burn(ev: Dictionary) -> void:
 			if z:
 				b.at = z.draw
 				_ignites(z, row[2])
+				if row[2] >= 0.0 and row[2] < 0.5 and b.at.distance_to(_eye()) < CATCH_FAR:
+					_sound("rocket_launch", b.at + Vector3.UP, 0.16, 1.4)
 		b.body = z
 		b.until = _now + row[1]
 	for row: Array in ev.get("b", []):
@@ -202,12 +211,37 @@ func _died(ev: Dictionary) -> void:
 	var id := int(ev.z)
 	var had: Blaze = zombies_.get(id)
 	zombies_.erase(id)
-	if had == null and int(ev.w) != W or ev.get("gib", false):
+	if had == null and int(ev.w) != W:
+		return
+	var zombies := _world.module(&"zombies")
+	var z: Zombie = had.body if had and had.body else zombies.all.get(id) if zombies else null
+	if z and z.k == ZombieKinds.FAT:
+		_fat_burst((had.at if had else z.draw) + Vector3(0, z.height() * 0.5, 0))
+	if ev.get("gib", false):
 		return
 	var b := _blaze(id, 0.0, 0.55)
 	b.at = Vector3(ev.p[0], ev.p[1], ev.p[2]) if had == null else had.at
 	b.until = _now + CORPSE_S
 	corpses.append(b)
+
+
+## The fat of a burning body bursts into flames. `horde.burst` throws the body itself.
+func _fat_burst(at: Vector3) -> void:
+	var fx := _world.module(&"fx")
+	if fx == null or fx.marks == null or at.distance_to(_eye()) > FAR:
+		return
+	for i in 16:
+		var way := Vector3(randfn(0, 1), absf(randfn(0, 1)) * 0.8 + 0.2, randfn(0, 1)).normalized()
+		fx.roll(at + way * 0.2, way * randf_range(3.0, 8.0), randf_range(0.7, 1.3), 0.6, randf_range(1.6, 2.8), 2.5, -1.0)
+	fx.glow(at, 0.5, 4.0)
+	fx.embers(at, 24)
+	fx.drops(at, Vector3(0, 3.5, 0), 14)
+	for i in 3:
+		fx.roll(at + Vector3(randf() - 0.5, 0.6 + 0.4 * i, randf() - 0.5), Vector3(0.3, 1.6, 0.1), randf_range(1.8, 2.8), 1.2, 3.4, 0.4, -0.3, 0.8, 0.5)
+	_sound("rocket_launch", at, 0.8, 0.7)
+	var lamps := _world.module(&"lamps")
+	if lamps:
+		lamps.flash(at, "frag", 0.3)
 
 
 func _other(id: int, on: bool) -> void:
@@ -468,8 +502,14 @@ func _flow(fx: Node, s: Stream, eye: Vector3, dt: float) -> void:
 	if far > FAR:
 		return
 	if t < VALVE:              # the pilot flares
+		if s.due == 0.0:
+			s.due = 0.01
+			_sound("smoke_start", s.muzzle, 0.35, 1.8)
 		fx.fuel(s.muzzle, s.muzzle + s.way * (0.15 + 0.4 * t / VALVE), 0.6)
 		return
+	if not s.lit:
+		s.lit = true
+		_sound("rocket_launch", s.muzzle, 0.3, 1.1)
 	var near := far < NEAR
 	var stop := minf(s.stop, s.reach)
 	var there := minf(stop, (t - VALVE) * SPEED)
@@ -541,7 +581,8 @@ func _shine(all: Array[Blaze], eye: Vector3) -> void:
 	for s: Stream in streams.values():
 		if s.muzzle.distance_to(eye) < LIGHT_FAR and at.size() < 2 and _now - s.from > VALVE:
 			at.append(path(s.muzzle, s.way, minf(s.stop, s.reach) * 0.6) + Vector3(0, 0.4, 0))
-			voices.append([s.muzzle, 1.75, 1.5])
+			voices.append([s.muzzle, ROAR])
+			voices.append([s.muzzle, HISS])
 	for b in all:
 		if at.size() >= LIGHTS or b.far > LIGHT_FAR:
 			break
@@ -549,7 +590,7 @@ func _shine(all: Array[Blaze], eye: Vector3) -> void:
 		if at.all(func(p: Vector3) -> bool: return p.distance_to(place) > LIGHT_APART):
 			at.append(place)
 			if b.far < LOOP_FAR:
-				voices.append([place, 0.85, 0.7])
+				voices.append([place, CRACKLE])
 	var lamps := _world.module(&"lamps")
 	while _lights.size() > at.size():
 		_lights.pop_back().end()
@@ -560,24 +601,34 @@ func _shine(all: Array[Blaze], eye: Vector3) -> void:
 			var light: Object = lamps.flash(at[i], "flame")
 			if light:
 				_lights.append(light)
+	_speak(voices.slice(0, LOOPS))
+
+
+## `voices`: [place, one of the voices]. A loop that goes on keeps its sound: a new stream does not start the other fires again.
+func _speak(voices: Array[Array]) -> void:
 	var audio := _world.module(&"audio")
-	while _loops.size() > mini(voices.size(), LOOPS):
-		_loops.pop_back().voice.stop()
-	for i in mini(voices.size(), LOOPS):
-		if i >= _loops.size():
-			var voice: Object = audio.loop("car_fire_loop", voices[i][0]) if audio else null
+	var kept: Array[Dictionary] = []
+	for row in voices:
+		var at := _loops.find_custom(func(l: Dictionary) -> bool: return l.title == row[1][0])
+		var one: Dictionary = _loops.pop_at(at) if at >= 0 else {}
+		if one.is_empty():
+			var voice: Object = audio.loop(row[1][0], row[0]) if audio else null
 			if voice == null:
-				break
-			_loops.append({"voice": voice})
-		_loops[i].voice.move(voices[i][0])
-		_loops[i].voice.rate(voices[i][1])
-		_loops[i].voice.gain(voices[i][2])
+				continue
+			one = {"title": row[1][0], "voice": voice}
+			voice.rate(row[1][1])
+			voice.gain(row[1][2])
+		one.voice.move(row[0])
+		kept.append(one)
+	for old in _loops:
+		old.voice.stop()
+	_loops = kept
 
 
-func _sound(title: String, at: Vector3, level: float) -> void:
+func _sound(title: String, at: Vector3, level: float, rate := 1.0) -> void:
 	var audio := _world.module(&"audio")
 	if audio:
-		audio.play(title, at, level)
+		audio.play(title, at, level, 0.0, null, rate)
 
 
 # ---------------------------------------------------------------- beat out the flames
