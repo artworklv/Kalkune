@@ -69,6 +69,9 @@ var _answered := 0
 var _doors: Dictionary[int, Array] = {}      ## the leaves that the worker does not know yet
 var _turned: Array = []           ## … and those that moved
 var _away: Array[int] = []        ## … and those whose tile went away
+var _walls: Dictionary[int, Array] = {}      ## the sandbag walls that the worker knows, as ZombieWalls.row_of
+var _built: Array = []            ## … those that are new or worn
+var _fell: Array[int] = []        ## … and those that are gone
 
 signal _native(id: int, bytes: PackedByteArray)
 
@@ -107,7 +110,7 @@ func _on_added(node: Node) -> void:
 	if body.has_meta("door") or body.has_meta("town_door"):
 		_add_leaf(body, node)
 		return
-	if body.collision_layer & Site.LAYER_WORLD == 0:
+	if body.collision_layer & Site.LAYER_WORLD == 0 or body.has_meta("work"):      # a sandbag wall: `_look_at_walls`
 		return
 	_next += 1
 	var s := Solid.new()
@@ -253,9 +256,11 @@ func _tell() -> void:
 		for i in ceili(faces.size() / float(PIECE)):
 			add.append(["%d:%d" % [s.id, i], Marshalls.raw_to_base64(faces.slice(i * PIECE, (i + 1) * PIECE).to_byte_array())])
 			s.pieces = i + 1
-	if add.is_empty() and _dropped.is_empty() and _doors.is_empty() and _turned.is_empty() and _away.is_empty():
+	if add.is_empty() and _dropped.is_empty() and _doors.is_empty() and _turned.is_empty() and _away.is_empty() and _built.is_empty() and _fell.is_empty():
 		return
-	var question := {"op": "world", "add": add, "drop": _dropped.duplicate(), "doors": _doors.values(), "turn": _turned.duplicate(), "away": _away.duplicate()}
+	var question := {"op": "world", "add": add, "drop": _dropped.duplicate(), "doors": _doors.values(), "turn": _turned.duplicate(), "away": _away.duplicate(), "walls": _built.duplicate(), "fell": _fell.duplicate()}
+	_built.clear()
+	_fell.clear()
 	_dropped.clear()
 	_doors.clear()
 	_turned.clear()
@@ -306,6 +311,26 @@ func _look_at_doors(eye: Vector3) -> void:
 			_turned.append([id] + now)
 
 
+## The sandbag walls near the player: a wall stops nobody for ever, so the worker knows what a step over it is worth.
+func _look_at_walls(eye: Vector3) -> void:
+	var works := _world.module(&"works")
+	if works == null or works.pieces.is_empty() and _walls.is_empty():
+		return
+	for id: int in _walls.keys():
+		var p: Object = works.pieces.get(id)
+		if p == null or ZombieWalls.top_of(works, p) < ZombieWalls.LOW or p.place.distance_squared_to(eye) > LEAVE * LEAVE:
+			_walls.erase(id)
+			_fell.append(id)
+	for id: int in works.pieces:
+		var p: Object = works.pieces[id]
+		if p.rows == 0 or absf(p.place.x - eye.x) > RADIUS or absf(p.place.z - eye.z) > RADIUS or ZombieWalls.top_of(works, p) < ZombieWalls.LOW:
+			continue
+		var row := ZombieWalls.row_of(works, p)
+		if _walls.get(id) != row:
+			_walls[id] = row
+			_built.append(row)
+
+
 static func shut(leaf: Leaf, site: Site) -> bool:
 	var s := leaf.state(site)
 	return not s[2] and s[1] == 0.0 and absf(s[0]) < 0.5
@@ -323,6 +348,7 @@ func step(delta: float, eye: Vector3, list: Array[Zombie]) -> void:
 	if _look_in <= 0.0:
 		_look_in = EACH
 		_look_at_doors(eye)
+		_look_at_walls(eye)
 	_tell()
 	if _wait > 0.0 or _asking or _rounds == 0 or _queue.size() > 0:
 		return

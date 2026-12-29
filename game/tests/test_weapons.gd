@@ -165,6 +165,7 @@ func _start() -> void:
 
 ## In the yard before house 16; `pitch` < 0 looks down.
 func _stand(yaw := 0.0, pitch := 0.0) -> void:
+	(_world.player.get_node("Camera") as Camera3D).make_current()      # not that of another suite: holes and sounds count from it
 	_world.player.place(Vector3(24, -0.9, -9), yaw)
 	_world.player.pitch = pitch
 	await _wait(0.4)
@@ -356,6 +357,45 @@ func test_a_flare_burns_in_the_hand_and_on_the_ground() -> bool:
 	return true
 
 
+func test_the_torch_of_the_work_goes_back() -> bool:
+	await _start()
+	var sky := Node.new()
+	sky.set_script(load("res://tests/night_sky.gd"))
+	var had: Node = _guns.world.modules.get(&"environment")
+	_guns.world.modules[&"environment"] = sky
+	_guns._torch = false
+	_guns.work_light(true)
+	t.check(not _guns.torch_on(), "by day no lamp")
+	sky.night = 1.0
+	_guns.work_light(true)
+	t.check(_guns.torch_on(), "at night the lamp goes on")
+	_guns.work_light(false)
+	t.check(not _guns.torch_on(), "and off after the work")
+	_guns._torch = true
+	_guns.work_light(true)
+	_guns.work_light(false)
+	t.check(_guns.torch_on(), "his own lamp stays on")
+	_guns._torch = false
+	_guns.work_light(true)
+	_guns.toggle_device()
+	t.check(not _guns.torch_on(), "his key switches it off")
+	_guns.toggle_device()
+	_guns.work_light(false)
+	t.check(_guns._torch or _guns._device, "and a light that he switched on again is his")
+	_guns._torch = false
+	_guns._device = false
+	_guns.work_light(true)
+	_guns.light_torch()
+	_guns.work_light(false)
+	t.check(_guns.torch_on(), "a wave came: it stays on")
+	_guns._torch = false
+	_guns.world.modules.erase(&"environment")
+	if had:
+		_guns.world.modules[&"environment"] = had
+	sky.free()
+	return true
+
+
 func test_the_gun_of_the_loadout_has_its_own_light() -> bool:
 	await _start()
 	_guns.inventory.toggle()
@@ -415,6 +455,58 @@ func test_a_grenade_leaves_the_hand_and_explodes() -> bool:
 	await _wait(1.0)
 	t.check(_guns.grenades.flying.is_empty(), "exploded")
 	t.check(not _guns.throw_view.active and _guns.hands.gun.visible, "the gun is back")
+	return true
+
+
+class Dead:
+	extends Node
+	var burrows: ZombieBurrows
+	var doors: Object = null
+
+
+## A grenade that comes over the mouth of a hole of the dead rolls down out of sight, and a charge flies in from 4 m (#221).
+func test_what_falls_into_a_hole_of_the_dead() -> bool:
+	await _start()
+	await _stand(0.0, 0.0)
+	while not _guns.models.has("gr_f1"):
+		await _wait(0.1)
+	var dead := Dead.new()
+	dead.burrows = ZombieBurrows.new(_world, ZombieEffects.new(_world))
+	_world.add_child(dead)
+	dead.add_child(dead.burrows)
+	_world.modules[&"zombies"] = dead
+	var feet := _world.player.position
+	var at := feet + Vector3(0, 0, -4)
+	dead.burrows.take([{"id": 9.0, "p": [at.x, at.y, at.z], "r": 0.7, "g": 0.0, "st": "open", "at": 0.0}], true)
+	dead.burrows.step(0.1, 1000.0)
+	var hole := dead.burrows.all[9]
+	t.check(hole.stands, "it is on the ground")
+	# a grenade that rolls over the edge
+	_guns.local.purse.gren = [1, 1, 1]
+	_guns._on_event({"t": "gren", "id": 70, "by": 77, "k": 0, "o": Combat.point(hole.place.origin + Vector3(0, 0.9, 1.2)), "v": [0, 0, -2.6], "fuse": 9.0})
+	var g: Grenades.Grenade = _guns.grenades.flying[70]
+	await _wait(1.6)
+	t.check(g.down == hole and not g.node.visible and g.p.distance_to(hole.place.origin - Vector3(0, ZombieBurrows.DOWN, 0)) < 0.5, "it lies out of sight: %s" % (g.p - hole.place.origin))
+	_guns._on_event({"t": "gblast", "id": 70, "by": 77, "k": 0, "p": Combat.point(g.p), "deep": 9})
+	t.check(not _guns.grenades.flying.has(70), "it explodes in the hole")
+	# a charge
+	_take(Arsenal.C4)
+	var eye := feet + Vector3(0, 1.63, 0)
+	_world.player.pitch = asin(eye.direction_to(hole.place.origin).y)
+	_guns.select(Arsenal.C4)
+	await _wait(1.0)
+	_guns._plant()
+	await _wait(0.2)
+	var c: Charges.Charge = _guns.charges.all.values()[0] if _guns.charges.all else null
+	t.check(c != null and c.fall < 1.0 and c.node.visible, "the charge is in the air")
+	await _wait(0.8)
+	t.check(c != null and not c.node.visible and dead.burrows.charge_place(hole).distance_to(c.node.global_position) < 0.6, "then nobody sees it")
+	t.equal(_guns.charges.radio(), 1, "and it waits for the radio")
+	_guns._on_event({"t": "blast", "id": c.id if c else 0, "p": Combat.point(hole.at), "hole": 0.0, "crater": 2.0, "deep": 9})
+	t.equal([_guns.charges.all.size(), hole.st, hole.blown], [0, "closed", 2], "the hole is gone")
+	_world.modules.erase(&"zombies")
+	dead.free()
+	_guns.select(1)
 	return true
 
 

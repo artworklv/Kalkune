@@ -29,7 +29,11 @@ func _init() -> void:
 	add_child(_box)
 
 
-## The lines of a card: [text, colour, part of a bar or −1, steps of the bar].
+## What a sector gives -> its pictogram.
+const GIFTS: Dictionary[String, StringName] = {"crate": &"vest", "back": &"back", "dealer": &"shop", "car": &"car", "btr": &"btr", "volunteer": &"stand", "lookout": &"eye"}
+
+
+## The lines of a card: [text, colour, part of a bar or −1, steps of the bar, pictogram].
 static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Array]:
 	var out: Array[Array] = []
 	var left := all.left(s.until)
@@ -45,6 +49,12 @@ static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Arra
 		out.append(["%s %d" % [I18n.text("war.defence"), s.defence], Glyphs.CREAM, s.defence / 100.0, 1])
 	if s.ours() and s.squad >= 0:
 		out.append([I18n.text("squad.mapHurt" if s.hurt else "squad.map", {"n": s.squad, "w": s.hurt}), Glyphs.CREAM if s.squad > 1 else NOTE, -1.0, 0])
+	if s.st == "threatened" and s.fight.get("chief", false):
+		out.append([I18n.text("war.chief"), NOTE, -1.0, 0])
+	if s.nest:
+		out.append([I18n.text("war.nest"), NOTE, -1.0, 0])
+	if s.sign:
+		out.append([I18n.text("war.sign.%s" % s.sign), NOTE, -1.0, 0])
 	if s.st == "free" and left > 0.0:
 		out.append([I18n.text("war.calm", {"t": Sectors.minutes(left)}), Glyphs.CREAM, -1.0, 0])
 	if all.is_safe(s):
@@ -56,8 +66,16 @@ static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Arra
 		if s.via:
 			var names := s.via.filter(func(id: String) -> bool: return all.rows.has(id)).map(func(id: String) -> String: return all.rows[id].name)
 			out.append([I18n.text("war.via", {"names": ", ".join(names)}), NOTE, -1.0, 0])
-	if s.gives:
+	if all.gifts:
+		var now := s.st == "free"
+		if not now:
+			out.append([I18n.text("war.whenFree"), Glyphs.BRASS, -1.0, 0])
+		for g: String in ["crate", "back"] + s.gives:
+			out.append([I18n.text("war.gift.%s" % g), Color(Glyphs.CREAM, 1.0 if now else 0.6), -1.0, 0, GIFTS[g]])
+	elif s.gives:
 		out.append([gives(s.gives), Glyphs.CREAM, -1.0, 0])
+	if s.st == "threatened" and all.looked_out(s):
+		out.append([I18n.text("war.lookout"), Glyphs.CREAM, -1.0, 0, GIFTS.lookout])
 	var way := Sectors.travel(own, s)
 	out.append(["%s · %s · %s" % [WorldMap.metres(way.far), I18n.text("war.walk", {"t": Sectors.minutes(way.walk)}), I18n.text("war.drive", {"t": Sectors.minutes(way.drive)})], Glyphs.BRASS, -1.0, 0])
 	if s.st == "threatened" and way.walk > left:
@@ -120,11 +138,21 @@ func _fill(s: Sectors.Sector, rows: Array[Array]) -> void:
 	_box.add_child(head)
 	for r in rows:
 		lines.append(r[0])
-		if r[2] < 0.0:
+		if r[2] < 0.0 and r.size() < 5:
 			_box.add_child(_text(r[0], 18, 600, r[1]))
 			continue
 		var row := HBoxContainer.new()
 		row.mouse_filter = MOUSE_FILTER_IGNORE
+		if r.size() > 4:
+			row.add_theme_constant_override("separation", 9)
+			var pic := Glyphs.icon(r[4], 24)
+			pic.tint = r[1]
+			row.add_child(pic)
+			var gift := _text(r[0], 18, 600, r[1])
+			gift.custom_minimum_size.x = WIDE - 33.0
+			row.add_child(gift)
+			_box.add_child(row)
+			continue
 		var word := _text(r[0], 18, 600, r[1], false)
 		word.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(word)

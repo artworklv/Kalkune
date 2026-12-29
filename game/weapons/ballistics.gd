@@ -27,7 +27,7 @@ const LIFT_OVER := 0.13
 const LIFT_UNDER := 0.3
 const NADE_DRAG := 0.012
 const NADE_REST := 0.45
-const NADE_SOFT: Array[String] = ["grass", "soft", "sand"]
+const NADE_SOFT: Array[String] = ["grass", "soft", "sand", "sandbag"]
 
 
 ## A thing in flight. `hard`: how much it bounces.

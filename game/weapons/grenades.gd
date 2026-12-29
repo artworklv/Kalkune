@@ -30,6 +30,7 @@ class Grenade:
 	var t := 0.0
 	var end := INF
 	var left := 0.0
+	var down: ZombieBurrows.Burrow = null      ## it rolls into this hole of the dead
 	var done := 0.0            ## s since its end, 0 = it flies
 	var laid := false
 	var axis := Vector3.RIGHT
@@ -153,6 +154,8 @@ func add(ev: Dictionary, own: bool) -> void:
 	g.id = int(ev.id)
 	g.end = g.t + float(ev.fuse)
 	flying[g.id] = g
+	if own and g.down:
+		_tell_down(g)
 
 
 func move(ev: Dictionary) -> void:
@@ -184,6 +187,9 @@ func clear() -> void:
 
 func _fly(g: Grenade, dt: float) -> void:
 	g.t += dt
+	if g.down:
+		_roll(g, dt)
+		return
 	g.left += minf(dt, 0.1)
 	var hit := {}
 	while g.left >= STEP:
@@ -202,6 +208,10 @@ func _fly(g: Grenade, dt: float) -> void:
 		g.spin = minf(g.spin * (0.35 if hit.soft else 0.75), g.v.length() / g.r * 0.5)
 		if g.own and g.id and (hit.speed > TELL_V or g.rest):
 			combat.tell({"t": "gmove", "id": g.id, "p": Combat.point(g.p), "v": Combat.point(g.v)})
+	if g.k != FLARE:
+		g.down = combat.mouth(g.p)
+		if g.down and g.own and g.id:
+			_tell_down(g)
 	g.node.position = g.p
 	if not g.rest:
 		g.node.basis = Basis(g.axis, g.spin * dt) * g.node.basis
@@ -213,6 +223,25 @@ func _fly(g: Grenade, dt: float) -> void:
 		g.node.basis = Basis(Quaternion(Vector3.UP, lie.normalized() if lie.length_squared() > 1e-4 else Vector3.RIGHT))
 	if g.k == SMOKE and g.t > 0.6 and randf() < dt * 30.0:
 		_puff(g.p, 0.15, 0.7, 1.6)
+
+
+# over the edge of a hole of the dead: down to its bottom, out of sight
+func _roll(g: Grenade, dt: float) -> void:
+	var middle := g.down.place.origin
+	var bottom := middle - Vector3(0, ZombieBurrows.DOWN, 0)
+	if g.p.y > bottom.y + 0.01:
+		var away := Vector2(g.p.x - middle.x, g.p.z - middle.z).move_toward(Vector2.ZERO, 1.6 * dt)
+		g.p = Vector3(middle.x + away.x, move_toward(g.p.y, bottom.y, (1.2 + 3.0 * (middle.y + 0.2 - g.p.y)) * dt), middle.z + away.y)
+		g.node.basis = Basis(g.axis, 14.0 * dt) * g.node.basis
+		if g.p.y <= bottom.y + 0.01:
+			combat.sound(&"grenade_bounce", [g.p, false, 0.35])
+	g.node.position = g.p
+	g.node.visible = g.p.y > middle.y - 0.62
+
+
+func _tell_down(g: Grenade) -> void:
+	combat.sound(&"grenade_bounce", [g.p, false, 0.5])
+	combat.tell({"t": "gmove", "id": g.id, "p": Combat.point(g.down.at - Vector3(0, ZombieBurrows.DOWN, 0)), "v": [0, 0, 0]})
 
 
 func _puff(p: Vector3, from: float, to: float, life: float, alpha := 0.55) -> void:
@@ -281,6 +310,12 @@ func _burn(g: Grenade, dt: float) -> void:
 		combat.fx_call(&"flare_smoke", [at, way, (0.3 if near else 0.42) * strength, g.t])
 	if far < 60.0 and randf() < dt * 14.0 * strength:
 		combat.fx_call(&"flare_sparks", [at, way, randi_range(1, 3)])
+
+
+## The event `gblast` of one that lay in a hole of the dead: the module of the holes has the picture.
+func gone(id: int) -> void:
+	if flying.has(id):
+		_remove(flying[id])
 
 
 ## The event `gblast`: the blast, or the cloud. Returns its place.

@@ -2,12 +2,16 @@ class_name Shops
 extends Node3D
 ## The arms dealers (shops.js): a tent with a counter, a rack with real guns, the dealer behind it. The places are in shops.json,
 ## which the server has too. The customer stands on the −z side of the tent.
+## Free sectors have dealers too (`welcome.dealers`, `dealer`, #112). A tent comes and goes while nobody of this page looks, or after `PATIENCE`.
 
 const REACH := 2.6               ## m from the counter
 const SHOW := 70.0               ## m: the dealer moves
 const LAMP := 45.0               ## m: his lamp shines at night
 const ON_SHOW := ["pkp", "rpk74m", "m249", "svd", "val", "m16", "deagle", "ak74m"]
 const LOOKS := [2, 0, 4]
+const PATIENCE := 15.0           ## s that a tent waits for a moment without eyes
+const FAR := 90.0                ## m: nobody sees a tent come or go from here on
+const SIDE := 2.6                ## m round the middle of a tent
 const NADES := ["f1", "rgd5", "rdg2"]
 
 class Shop:
@@ -25,6 +29,13 @@ class Shop:
 	var lamp_at: Vector3
 	var lamp: Object
 	var racks: Array[Node3D] = []
+	var tent: Node3D
+	var sec := ""                ## the sector that has him; "" = the yard, he is always there
+	var open := true             ## he sells; the server says it
+	var waits := 0.0             ## s that the tent waits to come or to go
+
+static var turrets: Array = []       ## [{id, price, k, max}] of this server; `turrets.gd` sets it
+static var turrets_own := 0          ## in the stock and in the world
 
 var list: Array[Shop] = []
 
@@ -32,6 +43,7 @@ var _world: World
 var _model: Glb
 var _boxes: Array = []
 var _check_in := 0.0
+var _yard := 0                   ## dealers of shops.json
 
 
 func setup(world: World) -> void:
@@ -49,6 +61,63 @@ func setup(world: World) -> void:
 		s.turn = p.yaw
 		s.at = Transform3D(Basis(Vector3.UP, p.yaw), Vector3(p.x, 0, p.z))
 		list.append(s)
+	_yard = list.size()
+
+
+# ---------------------------------------------------------------- the dealers of the sectors
+
+## All of them, as the server tells it at the join: [{s, sec, p, yaw, open}]. [] = the server has none.
+func take(rows: Array) -> void:
+	for s in list.slice(_yard):
+		_pack(s)
+	list.resize(_yard)
+	for d: Dictionary in rows:
+		var s := Shop.new()
+		s.index = int(d.s)
+		s.id = "sector_%s" % d.sec
+		s.sec = d.sec
+		s.yaw = d.yaw
+		s.turn = s.yaw
+		s.at = Transform3D(Basis(Vector3.UP, s.yaw), Vector3(d.p[0], d.p[1], d.p[2]))
+		s.open = d.open
+		s.waits = PATIENCE           # he is there already
+		list.append(s)
+
+
+## The dealer with the number `index` comes or goes. Returns him, null = not known.
+func change(index: int, open: bool) -> Shop:
+	for s in list.slice(_yard):
+		if s.index == index:
+			s.open = open
+			s.waits = 0.0
+			return s
+	return null
+
+
+func title(s: Shop) -> String:
+	var sectors := _world.module(&"sectors") as Sectors
+	return sectors.rows[s.sec].name if s.sec and sectors and sectors.rows.has(s.sec) else I18n.named(s.name)
+
+
+## The tent goes, with all that belongs to it.
+func _pack(s: Shop) -> void:
+	if s.lamp:
+		s.lamp.end()
+		s.lamp = null
+	if s.dealer:
+		s.dealer.queue_free()
+		s.dealer = null
+	if s.tent:
+		s.tent.queue_free()
+		s.tent = null
+	s.racks.clear()
+	s.built = false
+
+
+## The tent may come or go now: nobody here sees it.
+func _unseen(s: Shop, view: Actor.View) -> bool:
+	var at := s.at.origin + Vector3(0, 1.3, 0)
+	return s.waits >= PATIENCE or at.distance_to(view.eye) > FAR or view.planes.any(func(p: Plane) -> bool: return p.distance_to(at) > SIDE)
 
 
 ## The models load once the game runs.
@@ -57,11 +126,12 @@ func load_models() -> void:
 	_model = Glb.open(await Files.fetch("models/gear.glb", Files.FLAT))
 
 
-func _ground(x: float, z: float) -> float:
+## The ground below `top`.
+func _ground(x: float, z: float, top := 250.0) -> float:
 	var territory := _world.module(&"territory")
 	if territory and not territory.ready_at(x, z):
 		return NAN
-	var hit := _world.ray(Vector3(x, 250, z), Vector3(x, -150, z), Site.LAYER_WORLD)
+	var hit := _world.ray(Vector3(x, top, z), Vector3(x, -150, z), Site.LAYER_WORLD)
 	return hit.position.y if hit else NAN
 
 
@@ -73,13 +143,14 @@ func _index(title: String) -> int:
 
 
 func _build(s: Shop) -> void:
-	var y := _ground(s.at.origin.x, s.at.origin.z)
+	var y := _ground(s.at.origin.x, s.at.origin.z, s.at.origin.y + 2.0 if s.sec else 250.0)
 	if is_nan(y):
 		return
 	s.built = true
 	s.at.origin.y = y
 	var tent := Node3D.new()
 	tent.name = "shop_" + s.id
+	s.tent = tent
 	tent.transform = s.at
 	add_child(tent)
 	for c: float in _model.nodes[_index("shop")].children:
@@ -142,8 +213,14 @@ func step(delta: float, view: Actor.View, players: Node) -> void:
 	if _check_in <= 0.0:
 		_check_in = 1.0
 		for s in list:
-			if not s.built:
-				_build(s)
+			s.waits += 1.0
+			if s.built != s.open:
+				if s.sec and not _unseen(s, view):
+					continue
+				if s.open:
+					_build(s)
+				else:
+					_pack(s)
 			elif s.racks and s.racks[0].get_child_count() == 0:
 				_hang_guns(s)
 	for s in list:
@@ -191,7 +268,7 @@ func _move_dealer(s: Shop, delta: float, view: Actor.View, players: Node, d: flo
 ## The shop whose counter the player at `feet` can reach, or null.
 func at(feet: Vector3) -> Shop:
 	for s in list:
-		if s.built and absf(feet.y - s.at.origin.y) < 2.0 and Vector2(feet.x - s.counter.x, feet.z - s.counter.z).length() < REACH:
+		if s.built and s.open and absf(feet.y - s.at.origin.y) < 2.0 and Vector2(feet.x - s.counter.x, feet.z - s.counter.z).length() < REACH:
 			return s
 	return null
 
@@ -211,7 +288,23 @@ static func item(id: String) -> Dictionary:
 	for g: Dictionary in Guns.data.gear:
 		if g.id == id:
 			return {"id": id, "name": g.name, "price": int(g.price), "w": -1, "max": int(g.max)}
+	for t: Dictionary in turrets:
+		if t.id == id:
+			return {"id": id, "name": Turret.kind_name(t.k), "price": t.price, "w": -1, "max": t.max}
 	return {}
+
+
+## The turrets of this server, `own` = how many the player has; [] = it sells none.
+static func set_turrets(rows: Array, own: int) -> void:
+	turrets = rows
+	turrets_own = own
+
+
+static func turret_goods() -> Array[String]:
+	var out: Array[String] = []
+	for t: Dictionary in turrets:
+		out.append(t.id)
+	return out
 
 
 ## The guns of a class (pistol, rifle, heavy) that have a price.
@@ -234,6 +327,8 @@ static func gear(purse := {}) -> Array[String]:
 
 ## How many grenades or flares of the kind `id` are in the purse, -1 = it is not counted.
 static func count(id: String, purse: Dictionary) -> int:
+	if turrets.any(func(t: Dictionary) -> bool: return t.id == id):
+		return turrets_own
 	var n := NADES.find(id)
 	return int(purse.gren[n]) if n >= 0 else int(purse.get("flares", 0)) if id == "flare" else -1
 

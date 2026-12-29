@@ -9,6 +9,7 @@ extends Node
 ## to the assault, to the end of the calm of a free sector, or to the time limit of an assault. An eighth number tells of safe land, which
 ## nobody attacks while no player is there: 0 = safe, more = s until then, −1 = it cannot become safe now.
 ## `welcome.war.routes`, `route` = {s, ok, by, via}: a free sector without a road to Home, and the sectors that open one again (#157).
+## `welcome.dealers` = the free sectors give what `gives` says, a crate and a place to come back to life (#112); an older server has none of it.
 ## `report` = {hours, lost, held, freed, cut, weak, line}: what a player missed (#113).
 
 signal changed(id: String)
@@ -35,6 +36,7 @@ class Sector:
 	var level := 1
 	var gate := false
 	var sp := Vector3.ZERO           ## the strongpoint
+	var yaw := 0.0                   ## … and its look
 	var breach: Array = []           ## [[x, y, z]]
 	var near: Array[String] = []
 	var poly := PackedVector2Array()
@@ -61,6 +63,8 @@ class Sector:
 	var cut := false                 ## a free sector without a road to Home
 	var via: Array[String] = []      ## without a road to Home: the held sectors that open the shortest one
 	var weak := false                ## few of them hold it: it was so when this player came back
+	var nest := false                ## `commander`: the players know a nest of the horde here
+	var sign := ""                   ## `commander`: what the horde did here last: strong, left, probe, feint
 	var alone := false               ## the players here lost its live fight: the defence goes on without them, as numbers
 
 	func ours() -> bool:
@@ -73,12 +77,14 @@ var rows: Dictionary[String, Sector] = {}
 var edges: Array[Array] = []        ## [id, id, PackedVector2Array]: the border of two sectors
 var number := 0                     ## of the war
 var peace_until := 0                ## ms; 0 = war
+var gifts := false                  ## this server gives something for a free sector
 var fights := BattleNews.new()      ## the result of a fight waits for the end of its picture
 var stand_until := 0                ## ms: the last stand at home begins; 0 = none
 var lost_at := -1                   ## ms: the link broke, the clocks stand; −1 = there is news
 var clock: Callable = Time.get_ticks_msec
 var watch := SectorWatch.new()
 var work := SectorWork.new()
+var marks: Array[Array] = []        ## more marks in the view (`commander`): [kind, place]
 
 var _news := true                  ## of the server since the last look of `watch`
 var _next_look := 0                ## ms
@@ -107,6 +113,7 @@ func take(ev: Dictionary) -> void:
 			_news = true
 			rows.clear()
 			edges.clear()
+			gifts = ev.has("dealers")
 			lost_at = -1
 			watch = SectorWatch.new()
 			work = SectorWork.new()
@@ -160,6 +167,7 @@ func _take_fight(ev: Dictionary) -> Sector:
 	if s:
 		s.fight = ev if ev.get("st") in ["prep", "wave", "rest"] else {}
 		s.fight_until = _end(ev.get("next"))
+		s.feint = s.feint or ev.get("kind") == "feint"      # the server says it at the first hand
 		s.alone = ev.get("st") == "idle" and ev.get("why") in ["lives", "time"]
 	return s
 
@@ -194,6 +202,7 @@ func _take_list(data: Dictionary) -> void:
 		s.level = int(d.level)
 		s.gate = d.get("gate", false)
 		s.sp = Vector3(d.sp.p[0], d.sp.p[1], d.sp.p[2])
+		s.yaw = d.sp.get("yaw", 0.0)
 		s.breach = d.get("breach", [])
 		s.near.assign(d.near.map(func(n: Array) -> String: return n[0]))
 		s.poly = PackedVector2Array(d.poly.map(_point))
@@ -313,6 +322,11 @@ func left(until: int) -> float:
 
 func is_safe(s: Sector) -> bool:
 	return s.ours() and s.safe_at >= 0 and s.safe_at <= now()
+
+
+## People on the water tower see the attack on `s` 30 s earlier.
+func looked_out(s: Sector) -> bool:
+	return gifts and s.near.any(func(id: String) -> bool: return rows.has(id) and rows[id].st == "free" and "lookout" in rows[id].gives)
 
 
 ## The borders between our land and theirs: [our id, their id, points].
@@ -437,7 +451,7 @@ func _process(delta: float) -> void:
 	if rows.is_empty():      # a new link to a server without a front takes the old block away
 		if block.visible:
 			block.show_state({})
-			block.marks.visible = false
+		block.marks.visible = false
 		return
 	var feet := _world.player.position
 	var t: int = clock.call()
@@ -445,15 +459,16 @@ func _process(delta: float) -> void:
 		_news = false
 		_next_look = t + LOOK
 		_look(hud, block, feet, t)
-	if block.visible:
-		block.turn(feet, _world.player.camera.global_rotation.y)
-		var points: Array = _shown.get("points", [])
+	block.turn(feet, _world.player.camera.global_rotation.y)
+	var points: Array = _shown.get("points", []) if block.visible else []
+	var map := _world.module(&"map")
+	if marks and not hud.away() and not (map and map.get("world_shown")):
+		points = points + marks
+	if points or block.marks.visible:
 		var parts: Array[Rect2] = []
 		if points:
 			parts = hud.areas()
 		block.marks.show_points(points, _world.player.camera, parts)
-	elif block.marks.visible:
-		block.marks.visible = false
 
 
 func _look(hud: Node, block: SectorHud, feet: Vector3, t: int) -> void:

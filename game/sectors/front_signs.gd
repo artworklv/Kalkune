@@ -20,6 +20,9 @@ const SHAPES: Dictionary[String, Array] = {
 	"contested": ["M24 0L48 24 24 48 0 24z", "flag", Glyphs.CREAM, 0.58, Vector2(24, 24)],
 }
 const BARS: Array[String] = ["M14 32h20v5H14z", "M13 23h22v5H13z", "M13 14h22v5H13z"]      ## of the shield: the defence
+## What the commander of the horde did at a sector -> its pictogram, at the corner of the sign.
+const MARKS: Dictionary[String, String] = {"nest": "nest", "strong": "stronger", "left": "exit", "probe": "eye", "feint": "feint"}
+const LEAST_MARK := 9.0           ## px: half of the side of such a mark
 
 static var _sheet: Texture2D
 static var _cells: Dictionary[String, int] = {}
@@ -39,6 +42,8 @@ static func sheet() -> Texture2D:
 			var at: Vector2 = shape[4]
 			parts.append(["sign." + st, "<g transform=\"translate(%s %s) scale(%s)\">%s</g>" % [at.x - 24.0 * k, at.y - 24.0 * k, k, Glyphs._shapes[shape[1]]]])
 	parts.append(["safe", "<circle cx=\"24\" cy=\"24\" r=\"24\" fill=\"%s\"/><path d=\"M12 25l9 9 16-19\" fill=\"none\" stroke=\"#fff\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" % ("#" + DARK.to_html(false))])
+	for mark in MARKS:
+		parts.append(["mark." + mark, "<circle cx=\"24\" cy=\"24\" r=\"24\" fill=\"%s\"/><circle cx=\"24\" cy=\"24\" r=\"21.5\" fill=\"none\" stroke=\"%s\" stroke-width=\"3\"/><g transform=\"translate(9 9) scale(0.625)\">%s</g>" % ["#" + DARK.to_html(false), "#" + Glyphs.CREAM.to_html(false), Glyphs._shapes[MARKS[mark]]]])
 	for i in 3:
 		parts.append(["bar.%d" % i, "<path d=\"%s\" fill=\"#fff\"/>" % BARS[i]])
 	for i in parts.size():
@@ -90,6 +95,19 @@ static func sign(on: CanvasItem, st: String, at: Vector2, r: float, defence := 1
 		ring(on, at, r, defence)
 	if safe:
 		_put(on, "safe", at + Vector2(0.85, 0.75) * r, 0.62 * r, Color.WHITE)
+
+
+## The marks of the commander at the upper corners of a sign: the nest on the left, the last deed on the right.
+static func marks(on: CanvasItem, s: Sectors.Sector, at: Vector2, r: float) -> void:
+	if s.nest:
+		mark(on, "nest", at + Vector2(-1.0, -0.95) * r, maxf(LEAST_MARK, 0.66 * r))
+	if s.sign:
+		mark(on, s.sign, at + Vector2(1.0, -0.95) * r, maxf(LEAST_MARK, 0.66 * r))
+
+
+static func mark(on: CanvasItem, name: String, at: Vector2, r: float) -> void:
+	sheet()
+	_put(on, "mark." + name, at, r, Color.WHITE)
 
 
 static func ring(on: CanvasItem, at: Vector2, r: float, defence: int) -> void:

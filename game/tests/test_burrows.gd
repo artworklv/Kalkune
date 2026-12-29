@@ -168,6 +168,7 @@ func test_the_ground_opens_at_the_break_and_closes_after_it() -> bool:
 	t.equal([ground.asked, ground.opened], [[1, 2], [1, 2]], "a page that comes late gets the hole at once")
 	_holes.clear()
 	t.equal(ground.closed, [1, 2], "nothing stays after the link")
+	_holes.clear()
 	_world.modules.erase(&"destruction")
 	ground.free()
 	return true
@@ -245,6 +246,55 @@ func test_a_thing_on_an_open_hole_does_not_hide_it() -> bool:
 	_send(1, Vector3(-10, 0, 0.2), "open")
 	_run(1.0)
 	t.check(_holes.all[1].stands and absf(_holes.all[1].place.origin.y) < 0.01 and _holes._near.visible_instance_count + _holes._far.visible_instance_count == 1, "it lies on the ground under the thing")
+	return true
+
+
+## One grenade makes a hole narrower for all its life, the traces of a closed one stay, also for a page that comes late (#221).
+func test_blasts_in_a_hole() -> bool:
+	await _start()
+	var ground := Ground.new()
+	_world.modules[&"destruction"] = ground
+	var at := Vector3(3, 0, 5)
+	_send(1, at, "open", {"at": _now})
+	_run(3.0)
+	var b := _holes.all[1]
+	t.check(_holes.mouth(at + Vector3(0.4, 0.05, 0)) == b and _holes.mouth(at + Vector3(0.7, 0.05, 0)) == null and _holes.mouth(at + Vector3(0, 0.6, 0)) == null, "what comes over the mouth falls in")
+	var eye := at + Vector3(0, 1.6, 3.0)
+	t.check(_holes.aimed(eye, eye.direction_to(at)) == b and _holes.aimed(eye, eye.direction_to(at + Vector3(1, 0, 0))) == null, "the eye looks into it")
+	t.check(_holes.aimed(at + Vector3(0, 1.6, 6.0), Vector3(0, -1.6, -6.0).normalized()) == null, "too far away")
+	_holes.blast(at - Vector3(0, 1.2, 0))
+	_send(1, at, "open", {"d": 1.0})
+	_run(2.0)
+	t.equal([_hud.notes.size(), _hud.notes[0][1], b.open], [1, "The hole is damaged. One more grenade closes it", ZombieBurrows.HURT], "the edge fell in")
+	_run(100.0)
+	t.equal(b.open, ZombieBurrows.HURT, "nothing repairs it")
+	_send(1, at, "closed", {"d": 2.0, "x": 1.0})
+	_run(60.0)
+	t.equal([ground.closed, b.open, b.swell], [[1], 0.0, ZombieBurrows.LEFT], "closed: its traces stay")
+	_send(1, at, "healed")
+	_run(10.0)
+	t.equal(_holes.all.size(), 0, "until it heals")
+	# C4
+	_send(2, at, "open", {"at": _now})
+	_run(3.0)
+	var hole := _holes.cave_in(2)
+	t.check(hole.kind == 0 and hole.at.distance_to(at) < 0.01 and ground.closed == [1, 2], "gone at once")
+	_send(2, at, "closed", {"x": 2.0})
+	_run(1.0)
+	t.equal(_holes.cave_in(99), {}, "a hole that this page does not know")
+	# a late page
+	_holes.clear()
+	_hud.notes.clear()
+	var row := func(id: int, x: float, more: Dictionary) -> Dictionary: return {"id": float(id), "p": [x, 0.0, 5.0], "r": 0.7, "g": 0.0, "st": "open", "at": 0.0}.merged(more, true)
+	_holes.take([row.call(3, 3.0, {"d": 1.0}), row.call(4, 6.0, {"st": "closed", "x": 1.0}), row.call(5, 9.0, {"st": "closed"})], true)
+	_holes.take_scars([[6.0, 12.0, 0.0, 5.0, 0.0, 0.7], [7.0, 15.0, 0.0, 5.0, 0.0, 0.7, 1.0]])
+	_run(30.0)
+	t.equal(_holes.all.keys().map(func(id: int) -> Array: return [id, _holes.all[id].st, _holes.all[id].open, _holes.all[id].swell]),
+		[[3, "open", ZombieBurrows.HURT, 1.0], [4, "closed", 0.0, ZombieBurrows.LEFT], [6, "open", 1.0, 1.0], [7, "closed", 0.0, ZombieBurrows.LEFT]], "it sees the same")
+	t.equal(_hud.notes, [], "and hears nothing of the past")
+	_holes.clear()
+	_world.modules.erase(&"destruction")
+	ground.free()
 	return true
 
 

@@ -4,7 +4,7 @@ extends CanvasLayer
 ## does against the one in the hand. The game goes on behind it; the server sells.
 
 const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"]]
-const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest"}
+const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest", "tur_sg": "tur_sg", "tur_mg": "tur_mg", "tur_mk": "tur_mk"}
 const WHY := {"money": "shop.money", "full": "shop.full", "far": "shop.far"}
 const BACK := Color(10 / 255.0, 18 / 255.0, 13 / 255.0, 0.9)
 const GREEN := Color(43 / 255.0, 62 / 255.0, 48 / 255.0, 0.62)
@@ -18,6 +18,7 @@ signal takes(w: int)
 signal closes
 
 var shop: Shops.Shop                 ## the open one, or null
+var title := ""                     ## the name of its dealer
 var picked := ""
 var world: World
 var purse := {}                      ## {money, own, gren}
@@ -206,15 +207,16 @@ func draw() -> void:
 		return
 	PeopleUi.empty(_head)
 	_head.add_child(PeopleUi.icon("shop", 54, PeopleUi.BRASS))
-	var title := PeopleUi.label(I18n.named(shop.name), 52, 800)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_head.add_child(title)
+	var sign := PeopleUi.label(title, 52, 800)
+	sign.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_head.add_child(sign)
 	_head.add_child(PeopleUi.label(Shops.price(int(purse.money)), 46, 800, PeopleUi.BRASS))
 	var at := _scroll.scroll_vertical
 	PeopleUi.empty(_goods)
 	for group: Array in GROUPS:
 		_grid(Shops.goods(group[0]), _columns, group[1])
 	_grid(Shops.gear(purse), 4 if _columns == 3 else _columns, "shop.gear")
+	_grid(Shops.turret_goods(), _columns, "shop.turrets")
 	_scroll.set_deferred("scroll_vertical", at)
 	_draw_card()
 	var foot := _root.find_child("Foot", true, false)

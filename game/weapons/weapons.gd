@@ -98,6 +98,7 @@ var _legs := 0.0
 var _deployed := false
 var _device := false
 var _torch := false
+var _torch_lent := false                    ## … it went on by itself for the work at a wall
 var _fuse := 0
 var _nade := 0
 var _flare_at := INF                  ## when the own flare was struck; INF = none in the hand
@@ -485,6 +486,7 @@ func _leave(_reason := "") -> void:
 
 func _clear_world() -> void:
 	_torch = false
+	_torch_lent = false
 	shots.clear()
 	rockets.clear()
 	charges.clear()
@@ -932,7 +934,7 @@ func landed(b: Shots.Bullet, end: Dictionary) -> void:
 	var ev := {"t": "land", "s": b.s, "p": point(b.p), "hit": int(target.id) if target and not target.zombie else null, "g": b.broken.g, "l": b.broken.l, "m": b.broken.m}
 	if end.car:
 		ev.merge({"car": end.car.c, "part": end.car.part})
-	for key: String in ["cp", "cg"]:
+	for key: String in ["cp", "cg", "b"]:
 		if b.broken[key]:
 			ev[key] = b.broken[key]
 	if target and target.zombie:
@@ -1119,6 +1121,9 @@ func next_mode() -> void:
 func toggle_device() -> void:
 	if not alive or page_open:
 		return
+	if _torch_lent:                    # he wants no light at this work
+		work_light(false)
+		return
 	if not Arsenal.is_held(current) or Arsenal.mod(kit.m[current], Arsenal.SIDE).id == "none":
 		_device = false
 		_torch = not _torch
@@ -1132,10 +1137,25 @@ func torch_on() -> bool:
 	return _torch and alive
 
 
+func _is_dark() -> bool:
+	var environment := world.module(&"environment")
+	return environment != null and 1.0 - float(environment.night) < 0.35
+
+
+## The work at a wall: in the dark the lamp on the chest goes on by itself, and off after it. A lamp that the player switched stays as it is.
+## The light of the gun does not count: the gun is down.
+func work_light(on: bool) -> void:
+	if on == _torch_lent or on and (_torch or not alive or not _is_dark()):
+		return
+	_torch_lent = on
+	_torch = on
+	sound(&"play", ["light_click"])
+
+
 ## The lamp on the chest goes on in the dark if no light is on: a wave of the siege begins.
 func light_torch() -> void:
-	var environment := world.module(&"environment")
-	if alive and not _torch and not _device and environment and 1.0 - float(environment.night) < 0.35:
+	_torch_lent = false                # it stays on after the work
+	if alive and not _torch and not _device and _is_dark():
 		_torch = true
 		sound(&"play", ["light_click"])
 
@@ -1231,7 +1251,7 @@ func _move_bag(dt: float) -> void:
 	_detonator = maxf(0.0, _detonator - dt)
 	_kick = maxf(0.0, _kick - 0.4 * dt)
 	var s := seat()
-	var free: bool = alive and not page_open and not throw_view.active and (s.is_empty() or s.view == "fp" and not _crew(s))
+	var free: bool = alive and not page_open and not throw_view.active and not hands.throwing and (s.is_empty() or s.view == "fp" and not _crew(s))
 	_charge.visible = free and current == Arsenal.C4
 	_remote.visible = free and (current == Arsenal.C4 or _detonator > 0.0)
 	var dip := 0.0        # a new charge comes out of the bag
@@ -1245,6 +1265,13 @@ func _move_bag(dt: float) -> void:
 func _plant() -> void:
 	var from := view.origin
 	var way := -view.basis.z
+	var burrows := _burrows()
+	var hole: ZombieBurrows.Burrow = burrows.aimed(from, way) if burrows else null
+	if hole:                 # it flies in
+		_last_fire[Arsenal.C4] = Time.get_ticks_usec() / 1e6
+		tell({"t": "plant", "p": point(burrows.charge_place(hole)), "n": [0, 1, 0], "fuse": FUSES[_fuse]})
+		_kick = 0.08
+		return
 	var most: float = _charge_rule.reach - 0.5          # the server measures from the chest, this from the eye
 	var hit := trace.reach(from, way, most)
 	var parts := trace.car_parts(from, way, hit.dist if hit else most)
@@ -1267,6 +1294,28 @@ func _plant() -> void:
 
 
 var _charge_rule: Dictionary = Ballistics.CHARGE
+
+
+## The holes of the dead, null = this world has none.
+func _burrows() -> ZombieBurrows:
+	var zombies := world.module(&"zombies")
+	return zombies.burrows if zombies and zombies.get("burrows") else null
+
+
+## The open hole whose mouth is over `at`, or null.
+func mouth(at: Vector3) -> ZombieBurrows.Burrow:
+	var burrows := _burrows()
+	return burrows.mouth(at) if burrows else null
+
+
+## The hole in which a charge with the place `at` lies, or null.
+func hole_of(at: Vector3) -> ZombieBurrows.Burrow:
+	var burrows := _burrows()
+	if burrows:
+		for id in burrows.all:
+			if burrows.charge_place(burrows.all[id]).distance_to(at) < 0.1:
+				return burrows.all[id]
+	return null
 
 
 ## All own radio charges explode.
@@ -1543,6 +1592,24 @@ func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 	if hole > 0.0 or ground in Soil.HARD:
 		sound(&"play", ["wall_debris", at, 1.0, 0.3])
 	var radius: float = rockets.rule.radius if kind == "heat" else Arsenal.guns[Arsenal.C4].range
+	_shove(at, radius, mine)
+
+
+## C4 in the hole `ev.deep` of the dead: the blast is under the ground.
+func _blast_deep(ev: Dictionary, mine: bool) -> void:
+	var burrows := _burrows()
+	var hole := burrows.cave_in(int(ev.deep)) if burrows else {}
+	var at: Vector3 = hole.get("at", vec(ev.p))
+	var destruction := world.module(&"destruction")
+	if destruction:
+		destruction.blast(vec(ev.p), 0.0, float(ev.get("crater", 0)), &"deep")
+	fx_call(&"column", [at, hole.get("kind", 0), 1.0])
+	sound(&"deep_blast", [at, 1.0, 2.0])
+	_shove(at, 3.0, mine)
+
+
+## What a blast at `at` moves: trees, vehicles, bodies.
+func _shove(at: Vector3, radius: float, mine: bool) -> void:
 	for title: StringName in [&"plants", &"vehicles", &"zombies"]:
 		var module := world.module(title)
 		if module and module.has_method("blast"):
@@ -1671,7 +1738,7 @@ func _on_event(ev: Dictionary) -> void:
 			for it: Dictionary in ev.get("items", []):
 				_add_item(it)
 			for c: Dictionary in ev.get("charges", []):
-				charges.add(c)
+				charges.add(c, true)
 			for s: Dictionary in ev.get("smokes", []):
 				grenades.add_cloud(vec(s.p), s.left)
 			for f: Dictionary in ev.get("flares", []):
@@ -1727,6 +1794,10 @@ func _on_event(ev: Dictionary) -> void:
 		"blast":
 			var c: Charges.Charge = charges.all.get(int(ev.id))
 			var mine := c != null and c.own
+			if ev.has("deep"):
+				charges.remove(int(ev.id))
+				_blast_deep(ev, mine)
+				return
 			_blast(ev, "c4", charges.remove(int(ev.id)), mine)
 			# the server keeps no list of what C4 breaks: each page breaks it
 			var at := vec(ev.p)
@@ -1872,19 +1943,28 @@ func _on_flare(ev: Dictionary) -> void:
 
 
 func _on_grenade_end(ev: Dictionary) -> void:
+	if ev.has("deep") and int(ev.k) != Grenades.SMOKE:
+		var burrows := _burrows()
+		var b: ZombieBurrows.Burrow = burrows.all.get(int(ev.deep)) if burrows else null
+		if b:
+			grenades.gone(int(ev.id))
+			var middle := b.place.origin
+			fx_call(&"column", [middle, b.kind, 0.28])
+			sound(&"deep_blast", [middle, 0.45, 1.1])
+			var destruction := world.module(&"destruction")
+			if destruction:
+				destruction.quake(middle, 0.7)
+				destruction.debris.fountain(middle, 0.3)
+			_break_list(ev, middle, 2.0)
+			_shove(middle, 2.5, int(ev.by) == my_id())
+			return
 	var p := grenades.end(ev)
 	if int(ev.k) == Grenades.SMOKE:
 		return
 	_break_list(ev, p, 2.0)
 	if int(ev.by) != my_id():
 		_fell_things(p, 3.0)
-	for title: StringName in [&"plants", &"vehicles", &"zombies"]:
-		var module := world.module(title)
-		if module and module.has_method("blast"):
-			module.blast(p, 2.5, int(ev.by) == my_id())
-	var players := world.module(&"players")
-	if players:
-		players.blasted(p)
+	_shove(p, 2.5, int(ev.by) == my_id())
 	# it turns the view of a player near it
 	var near := 1.0 - p.distance_to(view.origin) / 18.0
 	if near > 0.0:

@@ -3,6 +3,8 @@ extends Control
 ## A pictogram or the silhouette of a gun: one texture in the colour `tint`, with the marks of the HUD.
 
 const RED := Color("ff5a3c")
+## px: the dark copies behind a pictogram, readable on a white door too.
+const EDGE: Array[Vector2] = [Vector2(-2.5, 0), Vector2(2.5, 0), Vector2(0, -2.5), Vector2(0, 3), Vector2(-1.8, -1.8), Vector2(1.8, -1.8), Vector2(-1.8, 2), Vector2(1.8, 2)]
 
 var texture: Texture2D:
 	set(value):
@@ -39,8 +41,8 @@ func _draw() -> void:
 	if over:
 		draw_set_transform(size, PI)
 	if shadow:
-		for at: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 2)]:
-			draw_texture_rect(texture, Rect2(at * 1.5, size), false, Color(0, 0, 0, 0.5 * tint.a))
+		for at: Vector2 in EDGE:
+			draw_texture_rect(texture, Rect2(at, size), false, Color(0, 0, 0, 0.6 * tint.a))
 	draw_texture_rect(texture, box, false, tint)
 	if ban:
 		draw_set_transform(size / 2.0, -PI / 4.0)

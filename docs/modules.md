@@ -24,6 +24,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `vehicles` | `vehicles.js`, `drive.js`, `dent.js`, `dash.js`, `btr.js`, `btrGuns.js`, `tracks.js` | Moskvich (vehicles 0 to 12) and BTR-80. `list: Array[Vehicle]`, `pose(c)`, `kind(c)`, `flood(c)`, `velocity` of a `Vehicle`; `near(at, reach)`, `aimed(from, way, reach)`; `seat_state() -> {c, s, view, lean, btr}` ({} = on foot; `view` is board, fp, sight, tp or drone), `eye_of(seat)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `throw_point(c, s, way, v)`; `ray(from, way, length, skip) -> Array` of {dist, car, kind (pane, body, wheel), pane, part, position, normal, armour, burning, node}, the last one stops the bullet; `skip` −1 = also the own car, as for the shot of a passenger; `break_pane(c, pane, at, way)`, `body_of(c) -> Node3D` (what is stuck to it goes with it), `blast(at, radius, own)`, `map_marks()`, `seated()`. Signals `seat_changed(c, s)`, `exploded(c, at)`. It has the guns of the BTR with their own flight of the bullets. `probe({"put": [c, x, y, z, yaw, m/s, roll]})` for the checks in a browser. It asks `plants`, `territory` (`water_depth`, `ready_at`, `ground`), `lamps` (`flash`), `fx`, `audio`, `hud`. |
 | `garages` | `garages.js` | The 117 boxes: `boxes`, `box_at(p)`, `inside(p)`, `openness(box)`, `hides(at, eye)` (a car in a shut box is not drawn). The leaves of a gate turn together: `Site.gates`. It gives `lamps.set_sky(lamp, part)` the day in a box and hears `hole_made` and `restored` of `destruction`. |
 | `works` | new | The sandbag walls of the players and squads; see "The sandbag walls" below. |
+| `turrets` | new | The turrets of the players: models, motion, fire, the menu, the plan; see "The turrets" below. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
 | `folk` | `folk.js` | The survivors, their shots, the signal rockets; see "Ambushes and survivors". |
 | `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers, the war report, the lines for a new player; see below. |
@@ -54,6 +55,10 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
 - `works.gd` has the list `pieces: Dictionary[int, Piece]`, a `StaticBody3D` for each piece (layer 1, metas `surface` = "sandbag" and `work` = its number) and the levels of
   detail. For the others: `piece_at(at) -> int` (0 = none), `near(at, radius) -> Array[Piece]`, `top_at(at) -> float` (NAN = no wall), the signals `changed(id)` and `gone(id)`,
   `on` (the server has walls), `walls` (`data/prices.json` of the server), `demo(rows)` for walls without a server.
+- `rest_at(feet, forward)` = the wall before a player with the keys of `glass.window_at` and `work`. `core/ledge.gd` asks both modules and takes the nearer one.
+- `shot(id, at, way, sand, list)` = a round at a piece: where it comes out, or {}. `drive(…)` = a vehicle at the walls, as `TownThings.drive`. Both only show what the server decides (`land.b`, `bcar`).
+- `collapse.gd` shows the sacks that fall (at most 40 in the air) and the sand of new tears. A sack in the air ends exactly at its place of `layout.gd`, and until then the picture of the wall leaves
+  it out (`Piece.lies`). What fell first stays where it is: a later stage only adds sacks. A piece that comes with `welcome` shows no fall.
 - `layout.gd` computes the sacks and the boxes of a piece. Its functions are pure and the numbers come from the number of the piece, so each page sees the same wall. A change
   there changes the walls of all players: a page with the old rule and one with the new rule see other sacks, but the same boxes.
 - `heap.gd` draws a cell of 32 m: one MultiMesh for each mesh and level. Boxes inside the sacks (`WorksLayout.shade_of`) cast the shadow, the sacks do not. `Occlusion` has one box for each cell.
@@ -68,6 +73,30 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
 - `sacks.gd` loads `sacks.glb` when the first piece comes; the file is not in `EARLY`. `sack(shape, level)` is one of `SHAPES`, `piece(kind, stage)` a whole piece for more than
   40 m (`stage` 0 whole, 1 torn, 2 half, 3 stump, 4 heap). In a MultiMesh `INSTANCE_CUSTOM` of `sack.gdshader` is tone (−1..1), dirt, sag and wear (0..1).
 - `blender/build_sacks.py` of `kalkune-16` makes the models. `tools/sacks.mjs` takes pictures of the models, `tools/works.mjs` pictures of walls, and with `--frames` the time of a frame.
+
+## The turrets
+
+The module `turrets` (`game/turrets/`) shows the turrets of the server: `welcome.turrets`, `turret`, `turs`, `turaim`, `turshot`, `turgone` and more (README of `kalkune-16-server`, "The turrets").
+All numbers come from `welcome.turretkinds` and `welcome.prices.turrets`. Without `welcome.turrets` the module is off: it sends nothing and the wheel and the dealers show no turret.
+
+- `turrets.gd` has the list `all: Dictionary[int, Turret]`, the own `stock`, the events, the use key and the hands. For the others: `prey(id)` (a zombie attacks the turret `id`), `stocked(kind)`,
+  `map_marks()` for the map, `usable(from, to)` for the use key, `take(ev)` for one event, also without a server.
+- The server turns the heads and rolls the dice. A page draws. One page is the keeper of a turret (`keeper`): its `turret_eyes.gd` looks for the best zombie that the turret sees, 5 times a second,
+  and says `turfire`. The rules are a copy of `turret_choice` of the server with a margin, because a wrong `turfire` counts against the page. `turkeep` tells the server which turrets this page can keep.
+- `turret_body.gd` moves the parts. The way of a head without a target comes from `net.server_time()`, so all pages show the same. A head has a limited speed and acceleration. The states are
+  `building`, `scan`, `hot`, `empty`, `off` and `wreck`. The lamp tells them apart by its rhythm, not by its colour alone.
+- `turret_models.gd` loads `turrets.glb` when the first turret comes. From 25 m a turret is 2 draw calls, near 5: foot, head, cradle, gun and lamp. The loose parts show only while it is built, open or a wreck.
+- **Pipelines.** All parts have the shader and the vertex form of the guns: a turret needs no new pipeline. `turret_smoke.gd` draws the smoke of a wreck with `mark.gdshader`, the shader of the bullet
+  marks, which each frame draws. That shader has no alpha for one instance, so the 16 tiles of `smoke.webp` (`tools/turret_smoke.py`) are 16 moments of a puff.
+- `turret_warn.gd` is for the modes `players` and `both` (#143). `step` looks if a turret sees the own player and sends `turseen`. `warn` takes `turwarn`. `show` makes the tones and the dashes, and fills
+  `hud.aims` (`hud/turret_aims.gd`). `peace(at)` gives `home`, `dealer`, `truce` or nothing, and `words(at)` has the text for the menu and the outline.
+- On held land (#222) a turret has residents that `idles()` as targets, when `rules.target.calm` is there. `held(at)` says if the land is held or contested. `rules.hole_r` replaces the refusal `held`.
+- `_own_blow` shows the blow of a zombie of this page at the contact. The `turhit` of the server for the same blow then does nothing.
+- `turret_plan.gd` is the outline with the arc on the ground, and it checks the place. `WorksBuilder` has the key, the wheel and the turn for walls and turrets: `place(plan, kind, of)`.
+- `turret_page.gd` is the menu at the turret, `turret_hud.gd` the list of the own turrets beside the map. `turret_fire.gd` makes the flash, the tracer, the cases and the sounds.
+- The numbers 59000 to 59255 are turrets where a message has the number of a player. `kill.w` 220 to 222 are their guns.
+- `blender/build_turrets.py` of `kalkune-16` makes the models. `tools/turrets.mjs` takes pictures by day, at night, in rain and in fog, and with `--frames` the time of a frame.
+  `--brute` films a Brute that breaks a turret. `tools/turrets_play.mjs` plays all of it with real keys on a private server, and with `--strangers` on two pages.
 
 ## The squads of the strongpoints
 
@@ -182,11 +211,18 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   there. `climb.json` comes from `blender/build_climb.py make` of `kalkune-16` and the clips from `blender/build_clips.py`:
   change them together. `clips_<rig>.bin` holds all clips that came after `zombies_<rig>.glb`: a new group is one module of `build_clips.py`, not a new
   file. A rig has 2048 rows in its texture; the script counts them.
+- **Blasts in a hole** (`zombies/burrows.gd`): `mouth(at)` = the open hole that a thing over `at` falls into, `aimed(from, way)` = the hole that a charge can
+  fly into, `cave_in(id)` = C4 closed it. `burrow.d` = the grenades that hit it, `burrow.x` = a blast closed it and its earth stays until `healed`.
+  `fx.column` has the earth that shoots up, `destruction.debris.fountain` the stones, `audio.deep_blast` the sound.
 - **The signs** (`assault/signs.gd`): all of them come from the time of the first hand and the breach place. `assault/voices.gd`: which climbs sound.
   `tools/climbs.mjs` shows climbs in the web build without a server, and measures a frame.
 - **Ways** (`way_finder.gd`): the worker `waysWorker.js` searches. It gets each `CollisionShape3D` of layer 1 round the player by itself,
   also those that come later; a new shape on the same node or a new layer counts as a change, so no module must tell of a hole or a tile. A
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
+- **The dead at walls** (`zombies/at_walls.gd`, `wall_clips.json`): `brain.walls` decides who climbs, leaps or tears, and moves the root along the clip. `way_finder.gd` sends the walls as
+  lines `[id, m that it is worth, y, top, ends …]` and not as triangles, and a point of a way has −2 − id where it goes over one. `wall_clips.json` comes from `blender/build_walls.py` of `kalkune-16`.
+- **What a free sector gives (#112)**: `sectors.gifts` = the server has it (`welcome.dealers`). `people.shops` has the dealers of the sectors after those of the yard (`Shop.sec`, `open`), `people.supplies`
+  (`sectors/supplies.gd`) the crates of the strongpoints; `people.shop_places()` = the dealers for the map. `players.back` (`ComeBack`) = the choice of the place after a death, `hud.back` its cards.
 - **`people`**: `usable(from, to)` gives the use key for a mission, a crate, a survivor or a dealer before the doors. The server says who takes part in
   a mission (`mine`): who is within 60 m of its goal. `Quests.shown(feet)` = the order of the missions on the screen: the nearest own one, the nearest
   other one, the rest by distance. The first 2 have a card. The view has at most 3 marks, those of wounded survivors first. A step that the page does
@@ -195,11 +231,17 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab, a menu or the map. The event `report` comes after it: `Away.lines(ev, sectors)` gives its lines about a long absence, sectors without a road and the weak neighbour.
   The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
-- **The first steps** (`game/people/first_steps.gd`): the title with the goal and six short lines for who needs them. The server does not tell who
-  is new: the browser keeps in `k16.hints` what the player saw or did himself, and that never comes again. Who has nothing stored and comes with
-  5 kills in his profile or a used purse is not new and sees none of it. The rules look 4 times in a second at
-  what the page has already (zombies, `raid`, `quest`, `purse`, the gun, the car, the map). `Quests.first` = his first call for help: it always has
-  a card, and its mark comes before those of the other missions. The option `hints` (page Screen) switches the lines off.
+- **The first steps** (`game/people/first_steps.gd`): the only place that decides what teaches the player, one thing at a time: the pictures of the
+  first visit, the title with the goal, three lines in a fight and the cards of the guide. The server does not tell who is new: the browser keeps in
+  `k16.hints` what the player saw or did himself, and that never comes again (`seen` = how often a card came, at most 2 times). Who has nothing
+  stored and comes with 5 kills in his profile or a used purse is not new: he sees only cards without `basic`. The rules look 4 times in a second.
+  `Quests.first` = his first call for help: it always has a card, and its mark comes before those of the other missions. The option `hints`
+  (page Screen, page Guide, the key `hints_off` while a card shows) switches all of it off.
+- **The guide** (`game/guide/`, #225): `Guide.CARDS` is the table of the cards. A new card needs a row there, its place in `ORDER`, the texts `guide.<id>` and
+  `guide.<id>.text` in `menu/lang/guide.json` (`{use}` = the key of the action `use`), a condition in `GuideWatch.wants`, a proof that he did it in `done`,
+  `of_key` or `of_event`, and a picture. Do not show another text that teaches beside it. `hud.guide(id)` shows a card: `GuideCard.place` looks for a free place at the right or left, never in the
+  middle, and gives false when there is none. The pictures are `data/ui/guide.webp`: 5 x 4 of 120 x 68 real pixels in one palette. `tools/build.sh`
+  copies the file, and the page loads it when the player is in the game. `tools/guide_play.mjs` plays it with real keys.
 - `kalkune.debug({"call": [module, function, arguments]})` calls a function of a module, only with a server on this computer.
 
 - **The siege is anywhere**: `zombies.here()` = the horde is within `r` of `at` round the eye. The HUD, the titles and the death screen
@@ -274,6 +316,18 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - `FrontView` draws the areas, the line, the arrows and the signs of the world map, and the line of the minimap. Its layers `signs` and
   `titles` are drawn again only after a change: a new thing in them must be part of what they compare.
 - Texts: `game/menu/lang/war.json`. Made events for a test: `game/tests/front_ground.gd`.
+
+## The commander of the horde
+
+- `commander` (`game/commander/commander.gd`) hears `horde`, `roadblock`, `raid`, `war` and `welcome`, after `sectors`, and looks at the rows of `sectors`. Its first
+  comment gives their form. `who` = "" means that the server has no commander, or one that this page does not know: then nothing of him shows.
+- It writes `nest` and `sign` of a `Sector` and emits `sectors.changed`. The maps, the card of a sector and the HUD read only these two.
+  `sectors.marks` = its marks in the view. `map_marks()` gives the cut roads, `legend()` what the legend of the map explains.
+- A feint has its name only when the server says so (`siege.kind` or `assault_end.why` = `feint`). `siege.chief` = the warning tells of a boss.
+- `CommanderRadio` selects a line on the page: at least 5 min between two lines, none during an assault, none after 20 s of waiting, none in a hidden tab. A line of
+  somebody else goes first (`QuestPage.speaks()`). All pages take the same seed, so they get the same line. The option `hordeVoice` stops the sound or all of it.
+- Texts: `menu/lang/commander.json`, the lines in `menu/lang/commander_lines.json`. `menu/lang/commanders.json` is a copy: `tools/commanders.mjs <server>` makes it.
+- `tools/commander.mjs` plays a feint, a cut road, a lost link and a boss on a private server.
 
 ## Battles far away
 

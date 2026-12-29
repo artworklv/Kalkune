@@ -31,6 +31,7 @@ var _start := StartPage.new()
 var _controls := ControlsPage.new()
 var _settings := SettingsPage.new()
 var _env := EnvPage.new()
+var _guide := GuidePage.new()
 var _pages: Dictionary[String, Control] = {}
 var _opener: Control
 var _running := false               ## a game runs: the pause replaces the first page
@@ -69,7 +70,7 @@ func _init() -> void:
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ground.draw.connect(_draw_wall)
 	_root.add_child(_shade)
-	_pages = {"menu": _start, "controls": _controls, "settings": _settings, "envpage": _env}
+	_pages = {"menu": _start, "controls": _controls, "settings": _settings, "envpage": _env, "guide": _guide}
 	for id in _pages:
 		_root.add_child(_pages[id])
 		_pages[id].visible = false
@@ -77,6 +78,7 @@ func _init() -> void:
 		if back:
 			back.pressed.connect(show_page.bind("menu"))
 	_controls.changed.connect(_store_opts)
+	_guide.changed.connect(_store_opts)
 	_settings.options_changed.connect(_store_opts)
 	_settings.graphics_changed.connect(_store_gfx)
 	_settings.language_chosen.connect(_on_language)
@@ -372,11 +374,14 @@ func show_page(id: String, tab := "") -> void:
 				_controls.guns = PackedInt32Array(weapons.carried)
 			_controls.render()
 		"settings":
+			_settings.sync()
 			if tab:
 				_settings.set_tab.call(tab)
 			_settings.meter(fps if _running else -1, 1000.0 / maxi(1, fps) if _running else 0.0)
 		"envpage":
 			_sync_env()
+		"guide":
+			_guide.render()
 	var target: Control = _start.first() if id == "menu" else _first_in(_pages[id])
 	if id == "menu" and _opener and _opener.is_visible_in_tree():
 		target = _opener
@@ -397,7 +402,7 @@ func fit() -> void:
 	var view := _root.get_viewport_rect().size if is_inside_tree() else Stage.SIZE
 	var contain := minf(view.x / 1920.0, view.y / 1080.0)
 	_start.fit(view, _running)
-	for id: String in ["controls", "settings", "envpage"]:
+	for id: String in ["controls", "settings", "envpage", "guide"]:
 		_pages[id].scale = Vector2(contain, contain)
 		_pages[id].position = Vector2((view.x - 1920.0 * contain) / 2.0, 0)
 	# one px of the HUD: the canvas has 1080 px in the height already, a small window has larger pictograms

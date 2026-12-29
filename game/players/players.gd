@@ -37,6 +37,7 @@ var _flight: DeathFlight
 var _flight_t := 0.0
 var _flight_camera: Camera3D
 var _next := {}
+var back := ComeBack.new()         ## the yard or the front
 var _blast := Vector3.INF
 var _blast_t := -INF
 var _fallen: Array[Actor] = []
@@ -99,7 +100,16 @@ func get_player(id: int) -> RemotePlayer:
 func name_of(id: int) -> String:
 	if _net and id == _net.my_id:
 		return _net.player_name
-	return list[id].name if list.has(id) else "#%d" % id
+	if list.has(id):
+		return list[id].name
+	var turret: Turret = _turret(id)
+	return turret.whose() if turret else "#%d" % id
+
+
+## `kill.by` and `hurt.by` can be the number of a turret.
+func _turret(id: int) -> Turret:
+	var turrets := _world.module(&"turrets")
+	return turrets.all.get(id) if turrets else null
 
 
 func online() -> int:
@@ -307,6 +317,7 @@ func _remove(id: int) -> void:
 func _clear() -> void:
 	for id: int in list.keys():
 		_remove(id)
+	back.clear()
 	_end_flight()
 	_own_seat = {}
 	_own_ride = null
@@ -395,7 +406,10 @@ func _on_event(ev: Dictionary) -> void:
 			_on_spawn(int(ev.id), Vector3(ev.p[0], ev.p[1], ev.p[2]), float(ev.yaw))
 		"next":
 			_next = ev
-			if _flight:
+			var wish := back.take(ev, _is_new())
+			if wish:
+				_net.send(wish)
+			if _flight and back.fits():
 				_flight.aim(_grounded(Vector3(ev.p[0], ev.p[1], ev.p[2])), float(ev.yaw))
 		"kill":
 			_on_kill(int(ev.by), int(ev.id), int(ev.w))
@@ -433,6 +447,7 @@ func _grounded(at: Vector3) -> Vector3:
 
 func _on_spawn(id: int, at: Vector3, turn: float) -> void:
 	if id == _net.my_id:
+		back.clear()
 		_end_flight()
 		_net.alive = true
 		_world.player.revive(_grounded(at), turn)
@@ -549,8 +564,9 @@ func _on_hurt(by: int, damage: float) -> void:
 	var k := 0.04 * damage / 25.0
 	var from: RemotePlayer = list.get(by)
 	var way := NAN
-	if from:
-		var d := player.position - from.position
+	var turret := _turret(by)
+	if from or turret:
+		var d := player.position - (from.position if from else turret.at())
 		d.y = 0.0
 		d = d.normalized()
 		way = atan2(d.x, d.z)
@@ -612,6 +628,40 @@ func _start_flight(by: int, w: int) -> void:
 	add_child(_flight_camera)
 	_step_flight(0.0)
 	_flight_camera.make_current()
+
+
+## He has no visit before this one: see FirstSteps.
+func _is_new() -> bool:
+	var people := _world.module(&"people")
+	return people == null or not people.first_steps.known.has("old")
+
+
+## s in which a dead player can still choose his place; 0 = he cannot.
+func choice_left() -> float:
+	return maxf(0.0, ComeBack.LATEST - _flight_t) if _flight and back.offers else 0.0
+
+
+## Left = the yard, right = the front, as their cards stand; the use key changes between them.
+func _unhandled_input(event: InputEvent) -> void:
+	if choice_left() <= 0.0 or not event.is_pressed() or event.is_echo():
+		return
+	var arrow: int = (event as InputEventKey).physical_keycode if event is InputEventKey else 0
+	var yard := back.home
+	if event.is_action_pressed("left") or arrow == KEY_LEFT:
+		yard = true
+	elif event.is_action_pressed("right") or arrow == KEY_RIGHT:
+		yard = false
+	elif event.is_action_pressed("use"):
+		yard = not back.home
+	else:
+		return
+	get_viewport().set_input_as_handled()
+	var wish := back.choose(yard)
+	if wish:
+		_net.send(wish)
+		var audio := _world.module(&"audio")
+		if audio:
+			audio.play("ui_click")
 
 
 func _step_flight(delta: float) -> void:

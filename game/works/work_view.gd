@@ -48,6 +48,9 @@ func _init(hands: FirstPerson, data: Dictionary) -> void:
 
 ## The gun goes down. `mesh` = the sack in the hands, or null while the models load.
 func begin(mesh: Mesh) -> void:
+	if mesh == null and _sack:
+		_sack.queue_free()
+		_sack = null
 	if mesh and _sack == null:
 		var node := MultiMeshInstance3D.new()      # one sack, drawn with the pipeline of the walls
 		node.multimesh = MultiMesh.new()

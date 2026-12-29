@@ -275,13 +275,9 @@ func test_the_server_changes_a_wall() -> bool:
 		for i in 300:
 			ways.step(0.016, _world.player.position, [])
 			await _steps(1)
-			if ways.complete() and ways._solids.all(func(s: WayFinder.Solid) -> bool: return s.shape == s.node.shape and s.known):
+			if ways.complete() and (ways._walls[1][3] if ways._walls.has(1) else 0.0) == high:
 				break
-		var top := 0.0
-		for s in ways._solids:
-			if s.node.get_parent().has_meta("work"):
-				top = maxf(top, s.box.end.y)
-		return ways.complete() and absf(top - high) < 0.02
+		return (ways._walls[1][3] if ways._walls.has(1) else 0.0) == high and not ways._solids.any(func(s: WayFinder.Solid) -> bool: return s.node.get_parent().has_meta("work"))
 	t.check(await knows.call(1.1), "the way finder knows the wall")
 	var heights := []
 	for hp: float in [180.0, 170.0, 100.0, 40.0]:
@@ -290,7 +286,7 @@ func test_the_server_changes_a_wall() -> bool:
 		heights.append(snappedf(maxf(0.0, _works.top_at(Vector3.ZERO)), 0.01))
 	t.equal(heights, [1.1, 1.1, 0.74, 0.38], "the height goes with the stage")
 	t.equal(told.filter(func(e: Array) -> bool: return e[0] == "changed").size(), 4, "news only for another stage: %s" % [told])
-	t.check(await knows.call(0.38), "the way finder has the new box")
+	t.check(await knows.call(0.0), "a stump is in nobody's way")
 	_works.take({"t": "bhp", "l": [[1, 0, 24, 16]]})
 	await _settle()
 	t.check(is_nan(_works.top_at(Vector3.ZERO)) and _works.pieces[1].stage == WorksLayout.HEAP, "a heap stops nobody")
@@ -305,9 +301,218 @@ func test_the_server_changes_a_wall() -> bool:
 	t.equal([sacks, _works.pieces[2].rows], [12, 3], "half of a site")
 	_works.take({"t": "bgone", "l": [[1, 0], [2, 0]]})
 	await _settle()
-	t.equal([_works.pieces.size(), _works.cells.size(), _works.get_child_count()], [0, 0, 1], "nothing but the builder stays")
+	t.equal([_works.pieces.size(), _works.cells.size(), _works.get_child_count()], [0, 0, 2], "nothing but the builder and the falling sacks stays")
 	await _close()
 	return true
+
+
+## Sand stops each gun of a person at a whole wall. The machine gun and the rifle go through a worn one, the gun of the BTR through all.
+func test_a_wall_stops_a_round() -> bool:
+	await _open()
+	var trace := ShotTrace.new(_world)
+	var from := Vector3(0.1, 0.6, -4)
+	var comes := func(sand: float) -> Dictionary:
+		var hit := trace.reach(from, Vector3.BACK, 20.0)
+		var list := []
+		var out: Dictionary = _works.shot(hit.work, hit.position, Vector3.BACK, sand, list)
+		t.equal([hit.surface, list], ["sandbag", [1]], "it meets the piece")
+		return out
+	for hp: float in [240.0, 180.0, 170.0, 122.0, 118.0]:
+		_works.demo([[1, 0, 0, 0, 0, 0.0, hp, 24, 1, 0]])
+		await _settle()
+		var through: Array[String] = []
+		for w in Arsenal.guns.size():
+			var sand := Arsenal.effective(w, Arsenal.default_mods(w)).sand
+			if sand > 0.0 and comes.call(sand):
+				through.append(Arsenal.guns[w].id)
+		var ap: bool = not comes.call(28.0).is_empty()
+		t.equal([through, ap], [[] as Array[String] if hp > 120.0 else ["svd", "pkp"] as Array[String], hp <= 180.0], "with %d of 240 health" % hp)
+		var big: Dictionary = comes.call(60.0)
+		t.check(big and absf(big.at.z - WorksLayout.THICK / 2.0) < 0.02 and big.sand > 27.0, "the heavy gun comes out on the other side: %s" % big)
+	_close()
+	return true
+
+
+## A car goes through a wall with 40 kJ, else the wall stops it. The page tells the server of it once.
+func test_a_car_breaks_through() -> bool:
+	await _open()
+	for row: Array in [[0, 25.0, 1100.0, 240, false], [0, 40.0, 1100.0, 240, true], [0, 25.0, 1100.0, 120, true], [3, 33.0, 1100.0, 300, false], [2, 20.0, 1100.0, 120, true], [0, 10.0, 13600.0, 240, true]]:
+		_works.demo([[1, row[0], 0, 0, 0, 0.0, row[3], WorksLayout.WALLS.kinds[row[0]].sacks, 1, 0]])
+		await _settle()
+		var at := Transform3D(Basis.IDENTITY, Vector3(0, 0, 4))
+		var v := Vector3(0, 0, -row[1] / 3.6)
+		var broken := []
+		var all := []
+		for i in 60:
+			broken.clear()
+			v = _works.drive(at, v, row[2], Vector4(0.84, 2.14, 0.1, 1.45), 1.0 / 60.0, broken)
+			all.append_array(broken.duplicate(true))
+			at.origin += v / 60.0
+		var left: float = row[1] / 3.6 if not row[4] else sqrt((row[1] / 3.6) ** 2 - 2000.0 * float(WorksLayout.WALLS.kinds[row[0]].energy) * row[3] / (WorksLayout.WALLS.kinds[row[0]].sacks * 10.0) / row[2])
+		t.equal([all.size(), _works.pieces[1].rows == 0], [int(row[4]), row[4]], "%s" % [row])
+		t.check(absf(-v.z - left) < 0.01, "it goes on with %.1f km/h, not %.1f" % [-v.z * 3.6, left * 3.6])
+	_close()
+	return true
+
+
+## A wall that loses health loses sacks and never gets one, and what lies on the ground stays where it fell.
+func test_a_wall_only_gets_lower() -> bool:
+	for k in 4:
+		var kind: Dictionary = WorksLayout.WALLS.kinds[k]
+		var before := []
+		var lay := []
+		for hp in range(int(kind.sacks) * 10, -1, -5):
+			var stage := WorksLayout.stage_of(hp / (kind.sacks * 10.0), WorksLayout.WALLS)
+			var list := WorksLayout.sacks(7, k, kind, stage, WorksLayout.standing(kind, stage, WorksLayout.WALLS), _free_ends(), _flat(kind), 1.0, -1, WorksLayout.torn_of(hp, kind.sacks, WorksLayout.WALLS))
+			var stand := list.filter(func(x: WorksLayout.Sack) -> bool: return x.row >= 0)
+			var fell := list.filter(func(x: WorksLayout.Sack) -> bool: return x.row < 0).map(func(x: WorksLayout.Sack) -> Transform3D: return x.pose)
+			if before and (stand.size() > before.size() or fell.slice(0, lay.size()) != lay):
+				t.check(false, "kind %d at %d health: %d sacks after %d, on the ground %d after %d" % [k, hp, stand.size(), before.size(), fell.size(), lay.size()])
+			before = stand
+			lay = fell
+		t.equal([before.size(), lay.size() >= 8], [0, true], "kind %d ends as a heap of %d" % [k, lay.size()])
+	return true
+
+
+## The sacks in the air come down exactly where the wall draws them then. Until this moment nobody sees them twice, and a late page sees them lie.
+func test_sacks_fall_to_their_places() -> bool:
+	await _open(0.2)
+	_works.take({"t": "welcome", "prices": {"walls": WorksLayout.WALLS}, "works": [_row(1, 0, 0, 0)]})
+	await _settle()
+	var count := func(p: Object) -> int: return p.near.values().reduce(func(n: int, b: PackedFloat32Array) -> int: return n + b.size() / 16, 0)
+	var p: Object = _works.pieces[1]
+	var falls: WorksCollapse = _works.collapse
+	for row: Array in [[110.0, 5], [50.0, 7], [0.0, 11]]:
+		_works.take({"t": "bhp", "l": [[1, row[0], 24, 16]]})
+		await _settle()
+		var standing := WorksLayout.places(0, WorksLayout.WALLS.kinds[0], p.rows, p.ends).size()
+		var lay: int = {110.0: 0, 50.0: 5, 0.0: 7}[row[0]]
+		t.equal([count.call(p), falls.flights.is_empty()], [standing + lay, false], "at %d health the new ones are in the air" % row[0])
+		var ends: Array[Vector3] = []
+		for f: WorksCollapse.Flight in falls.flights:
+			if f.piece == 1:
+				t.check(WorksCollapse.pose_of(f).origin.distance_to(f.from.origin) < 0.4, "it starts at its place in the wall")
+				ends.append(f.to.origin)
+		for i in 240:
+			falls._process(1.0 / 60.0)
+			if p.lies:
+				break
+		_works._draw()
+		t.equal([p.lies, count.call(p)], [true, standing + row[1]], "then they lie: %d" % row[1])
+		var there: Array = _works._sacks_of(p).filter(func(x: WorksLayout.Sack) -> bool: return x.row < 0).map(func(x: WorksLayout.Sack) -> Vector3: return x.pose.origin)
+		t.check(ends.all(func(at: Vector3) -> bool: return there.any(func(b: Vector3) -> bool: return b.distance_to(at) < 0.001)), "at the place where they fell")
+		for at: Vector3 in there:
+			var ground := _world.ray(at + Vector3.UP, at + Vector3.DOWN * 2.0, Site.LAYER_WORLD, [p.body.get_rid()] as Array[RID])
+			t.check(absf(at.y - ground.position.y) < 0.09, "on the slope: %.2f m from the ground" % (at.y - ground.position.y))
+	for i in 600:
+		falls._process(1.0 / 60.0)
+	t.equal([falls.flights.size(), falls.tears.size()], [0, 0], "nothing is left in the air")
+	_works.take({"t": "welcome", "prices": {"walls": WorksLayout.WALLS}, "works": [[1, 0, 0, 0, 0, 0.0, 50.0, 24, 1, 16]]})
+	await _settle()
+	t.equal([falls.flights.size(), _works.pieces[1].lies], [0, true], "who comes late sees them lie")
+	# 6 pieces that burst at once: not more in the air than there is room for
+	_works.take({"t": "welcome", "prices": {"walls": WorksLayout.WALLS}, "works": range(6).map(func(i: int) -> Array: return _row(i + 1, 0, i * 2.0, 0))})
+	await _settle()
+	_works.take({"t": "bhp", "l": range(6).map(func(i: int) -> Array: return [i + 1, 0, 24, 16])})
+	var most := 0
+	var longest := 0
+	for i in 60:
+		var from := Time.get_ticks_usec()
+		_works._process(1.0 / 60.0)
+		falls._process(1.0 / 60.0)
+		longest = maxi(longest, Time.get_ticks_usec() - from)
+		most = maxi(most, falls.flights.size())
+		await _steps(1)
+	print("works: 6 pieces burst, %d sacks in the air, the longest step %d us" % [most, longest])
+	t.check(most > 20 and most <= WorksCollapse.MOST and longest < 12000, "%d in the air, %d us" % [most, longest])
+	_works.take({"t": "bgone", "l": [[1, 1]]})
+	t.check(falls.flights.size() > 0, "an old heap sinks")
+	_close()
+	return true
+
+
+## A gun rests at each place of a wall, and a player gets over what is not too high (#129).
+func test_a_player_rests_and_climbs_at_a_wall() -> bool:
+	await _open()
+	var high := {}
+	for row: Array in [[0, 240.0, 1.1, true], [0, 110.0, 0.74, true], [2, 120.0, 0.55, true], [3, 300.0, 0.72, false], [0, 0.0, NAN, false]]:
+		_works.demo([[1, row[0], 0, 0, 0, 0.0, row[1], WorksLayout.WALLS.kinds[row[0]].sacks, 1, 0]])
+		await _settle()
+		for side: float in [-1.0, 1.0]:
+			var win: Dictionary = _works.rest_at(Vector3(0.1, 0, side * 0.5), Vector3(0, 0, -side))
+			if is_nan(row[2]):
+				t.equal(win, {}, "nothing at a heap")
+				continue
+			t.check(win.get("rest", false) and absf(win.sill - row[2]) < 0.03 and win.out.z * side < -0.99, "%s from %d: %s" % [row, side, win])
+			t.equal(win.get("jump", false), row[3], "over it: %s" % [row])
+			high[row[2]] = win.get("up_s", 0.0) + win.get("through_s", 0.0) if row[3] else 0.0
+		t.equal(_works.rest_at(Vector3(0.1, 0, 0.5), Vector3.BACK), {}, "not with the back to it")
+		t.equal(_works.rest_at(Vector3(0.1, 0, 1.6), Vector3.FORWARD), {}, "not from far away")
+	t.check(absf(high[1.1] - 0.75) < 0.01 and absf(high[0.55] - 0.45) < 0.01, "the times: %s" % high)
+	# a car or a tree stands behind it
+	_works.demo([_row(1, 0, 0, 0)])
+	await _settle()
+	_block(Vector3(0, 0.75, -0.8), Vector3(1.6, 1.5, 0.6))
+	await _steps(2)
+	var shut: Dictionary = _works.rest_at(Vector3(0.1, 0, 0.5), Vector3.FORWARD)
+	t.check(not shut.get("jump", false), "nobody jumps into a thing behind it: %s" % shut)
+	_close()
+	# along a curve the place of the gun does not jump
+	await _open()
+	_works.demo(_curve(0.3))
+	await _settle()
+	var last := Vector3.INF
+	var places := 0
+	for row in _curve(0.3):
+		var pose := Transform3D(Basis(Vector3.UP, row[5]), Vector3(row[2], row[3], row[4]))
+		for x: float in [-0.75, -0.25, 0.25, 0.75]:
+			var win: Dictionary = _works.rest_at(pose * Vector3(x, 0, 0.5), pose.basis * Vector3.FORWARD)
+			places += int(win.get("rest", false))
+			if win and last.is_finite():
+				t.check(last.distance_to(Vector3(win.centre.x, win.sill, win.centre.z)) < 0.75, "from %s to %s" % [last, win.centre])
+			last = Vector3(win.centre.x, win.sill, win.centre.z) if win else Vector3.INF
+	t.check(places >= 22, "the gun lies at %d of 24 places" % places)
+	_close()
+	return true
+
+
+## The own player: Space brings him over, the gun lies on the wall, and it goes up when the wall loses a row.
+func test_the_player_at_a_wall() -> bool:
+	await _open()
+	var player := _world.player
+	player.world = _world
+	player.site = Site.new()
+	_world.add_child(player.site)
+	player.set_physics_process(true)
+	player.on_floor = true
+	_works.demo([_row(1, 0, 0, 0)])
+	await _settle()
+	player.place(Vector3(0.1, 0.02, 0.6), 0.0)
+	await _steps(20)
+	t.check(player.start_vault(), "Space at a whole wall: %s" % player.window)
+	var ticks := 0
+	while player._vault and ticks < 120:
+		await _steps(1)
+		ticks += 1
+	t.check(absf(ticks / 60.0 - 0.75) < 0.12, "over it in %.2f s" % (ticks / 60.0))
+	await _steps(50)
+	t.check(player.position.z < -0.5 and absf(player.position.y) < 0.1, "he stands behind it: %s" % player.position)
+	_module(&"weapons", Rifle.new())
+	player.place(Vector3(0.1, 0.02, 0.6), 0.0)
+	await _steps(20)
+	t.check(player.start_mount(), "the key V: %s" % player.window)
+	await _steps(40)
+	t.check(player.mounted and absf(player.sill - 1.1) < 0.03, "the gun lies %.2f m over the feet" % player.sill)
+	_works.take({"t": "bhp", "l": [[1, 110.0, 24, 16]]})
+	await _steps(14)
+	t.check(not player.mounted and is_nan(player.sill), "the wall fell: the gun is up")
+	_close()
+	return true
+
+
+class Rifle extends Node:
+	func sill_gun() -> String:
+		return "bipod"
 
 
 func test_a_late_page_gets_all_pieces_in_steps() -> bool:
@@ -730,5 +935,13 @@ func test_a_player_plans_builds_and_takes_apart() -> bool:
 	net.alive = false
 	builder._process(0.01)
 	t.equal(builder.mode, WorksBuilder.OFF, "a dead player builds nothing")
+	# without the build mode nobody hears that a torn wall is too far
+	net.alive = true
+	_works.demo([[8, 0, -60, 0, -1.4, 0.0, 181, 24, 0, 0]])
+	await _settle()
+	from = player.camera.global_position
+	var far := Vector3(-60, 0.4, -1.4)
+	builder.mode = WorksBuilder.OFF
+	t.equal(_works.usable(from, far), {}, "too far: no hint for who does not build")
 	await _close()
 	return true

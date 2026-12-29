@@ -14,7 +14,7 @@ var hp: float
 var most: float
 var lost := 0
 var own: int                         ## the player whose page moves it
-var target := 0                      ## the survivor that it hunts (module `folk`), 0 = the players
+var target := 0                      ## the survivor (module `folk`) or the turret (59000 to 59255) that it hunts, 0 = the players
 var name := ""                       ## who it was
 var tag: Label3D
 var deep := false                    ## it sleeps, and only the server wakes it
@@ -42,6 +42,7 @@ var scene := 0                       ## how many of the things of its entrance c
 var mode := ZombieKinds.Mode.WALK
 var shown := -1                      ## the mode whose clips run
 var body: ZombieBody
+var aside := Vector3.ZERO            ## m from `draw` to its body: a hull is where its arm would be (ZombieHulls)
 var held := ""                       ## the clip of a pull out of a car that runs (CarPulls), "" = none
 var track := Track.new()
 var way := PackedFloat32Array()      ## the next places to the player, 5 numbers each: x, y, z, door or −1, m that are left
@@ -51,6 +52,11 @@ var rage := false
 # the simulation (brain.gd)
 var time := 0.0                      ## s of the present mode
 var rest := 0.0                      ## s since its body got its clip and its sounds
+var cheap := false                    ## far from the eye: a cheap step is enough (ZombieBrain._stride)
+var stride := 0                       ## counts its cheap steps: the rays take turns
+var step := 1.0 / 30.0                ## s between two thoughts
+var pose_each := 0.045               ## s between two poses, if it is not near
+var glides := false                   ## between two thoughts it needs nothing else
 var thought := true                  ## since its last pose went out
 var wait := 0.0                      ## s that no step used yet
 var fall := 0.0
@@ -69,10 +75,17 @@ var ask_in := 0.0
 var place := Vector3.ZERO
 var place_in := 0.0
 var place_door := -1
+# at a sandbag wall (at_walls.gd): what it does there, the same of a zombie of another page, s of its clip there (−1 = none), the blows that this page showed
+var over: ZombieWalls.Over
+var seen: ZombieWalls.Over
+var wall_t := -1.0
+var along_at := -9.0               ## when it last went along a wall to a free place
+var blow := 0
 var hop := {}                        ## {a, b, t, dur, up, hit}
 var course := Vector3.ZERO           ## of a charge
 var hit_one := false
 var rammed := false
+var smash_in := 0.0                  ## s until a charge can end the next wall
 var walk: String
 var slow_for := 0.0                  ## s: it gives room to one that dodges
 var pace := 1.0

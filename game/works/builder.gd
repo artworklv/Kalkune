@@ -2,6 +2,7 @@ class_name WorksBuilder
 extends Node3D
 ## How the own player builds a wall (#125): the key opens the wheel, an outline lies on the ground where he looks, a click puts the site
 ## there, and the held use key fills it with sacks. The server decides: `bplan`, `bwork`, `bfree` go out, `bnew`, `bno`, `bwork` come back.
+## Behind the pieces the wheel has the turrets of the stock (#139): `TurretPlan` gives their place and their reason, the rest is the same.
 
 enum { OFF, WHEEL, PLACE }
 const NEAR := 1.2                 ## m from the feet to the middle of the outline
@@ -19,6 +20,7 @@ const EYE := 7.0                  ## m from the eye
 const APART := 3.0                ## s to take a piece apart
 const HURT := 20                  ## health lost at once
 const FALL := 0.5                 ## s in the air
+const LAMP_S := 1.5               ## s that the lamp stays on after the work
 const NO_S := 2.5                 ## s that a refusal of the server stays
 ## The words of the server (`bno.why`) that are reasons here with the same name.
 const WORDS: Array[StringName] = [&"far", &"sector", &"room", &"money", &"wait"]
@@ -33,6 +35,8 @@ var ground: WorksGround
 var work_id := 0                  ## the piece in the hands, 0 = none
 var apart := false                ## … he takes it apart
 var view: WorkView
+var thing: TurretPlan             ## the turret that he places, null = a wall
+var metal := false                ## the hands work at a turret, not with sacks
 var wheel := WorksWheel.new()
 var outline := WorksOutline.new()
 
@@ -55,6 +59,7 @@ var _work_t := 0.0
 var _hp := 0
 var _air := 0.0
 var _clock := 0.0
+var _lamp := 0.0                  ## s until the lamp goes off, 0 = it is not on for the work
 
 
 func _init(world: World, works: Node3D) -> void:
@@ -102,8 +107,21 @@ func _may() -> bool:
 	var player := _world.player
 	var weapons := _weapons()
 	var net := _net()
-	return _works.on and player.can_act() and player.on_foot() and not player.swims and player.blind.is_empty() and net != null and net.mode == "play" and net.alive \
+	return (_works.on or _turrets_on()) and player.can_act() and player.on_foot() and not player.swims and player.blind.is_empty() and net != null and net.mode == "play" and net.alive \
 		and (weapons == null or weapons.alive and not weapons.page_open and weapons._is_active())
+
+
+func _turrets() -> Node:
+	return _world.module(&"turrets")
+
+
+func _turrets_on() -> bool:
+	return _turrets() != null and _turrets().on
+
+
+## The turrets come after the pieces of the walls: the place of the first one.
+func _pieces() -> int:
+	return _works.walls.kinds.size() if _works.on else 0
 
 
 func open() -> void:
@@ -113,14 +131,44 @@ func open() -> void:
 	_hp = _weapons().hp if _weapons() else 100
 	_air = 0.0
 	_works.load_models()
+	if _turrets_on():
+		_turrets().load_models()
 	_page.visible = true
-	var part: float = _works.part_at(_world.player.global_position)
-	wheel.open_with(_works.walls, _money(), kind, _works.walls.kinds.map(func(k: Dictionary) -> int: return _works.price_of(k, part)))
+	metal = false
+	var part: float = _works.part_at(_world.player.global_position) if _works.on else 1.0
+	var ls: Array = _works.walls.kinds.map(func(k: Dictionary) -> int: return _works.price_of(k, part)) if _works.on else []
+	wheel.open_with(_works.walls if _works.on else {"kinds": []}, _money(), kind, ls, _turrets() if _turrets_on() else null)
 	_hold()
 
 
 func choose(k: int) -> void:
+	if k >= _pieces():
+		if _turrets().stocked(k - _pieces()) == 0:
+			_play("shop_no")
+			_note(I18n.text("turret.why.stock"))
+			return
+		place(_turrets().plan, k - _pieces())
+		return
 	kind = k
+	thing = null
+	_begin_place()
+
+
+## The turret `k` of the stock, or the turret `id` that gets another direction.
+func place(plan_: TurretPlan, k: int, id := 0) -> void:
+	kind = _pieces() + k
+	thing = plan_
+	thing.begin(k, id)
+	_page.visible = true
+	if mode == OFF:
+		_hp = _weapons().hp if _weapons() else 100
+		_air = 0.0
+		metal = id != 0
+		_hold()
+	_begin_place()
+
+
+func _begin_place() -> void:
 	turn = 0
 	mode = PLACE
 	_look_in = 0.0
@@ -138,8 +186,38 @@ func end(now := false) -> void:
 	wheel.close()
 	outline.visible = false
 	_page.visible = false
+	if thing:
+		thing.end()
+		thing = null
 	if view:
 		view.cancel(now)
+
+
+## The hands work at a turret until `rest_hands`.
+func work_metal() -> void:
+	metal = true
+	_hold()
+	if view:
+		view.works = true
+
+
+func rest_hands() -> void:
+	if view and metal and mode == OFF:
+		view.works = false
+		view.cancel()
+
+
+## The server refused the place of a turret. True = the reason shows at the plan.
+func refuse(reason: StringName) -> bool:
+	if thing == null or mode != PLACE:
+		return false
+	_asked = 0.0
+	_look_in = 0.0
+	if reason != &"wait":
+		_refused = reason
+		_refused_at = pose.origin
+		_refused_s = NO_S
+	return true
 
 
 func _money() -> int:
@@ -154,13 +232,15 @@ func _hold() -> void:
 	if view == null:
 		view = WorkView.new(weapons.hands, weapons.throw_view._data)
 		view.stroke.connect(_on_stroke)
-	view.begin(_works.sack_mesh())
+	view.begin(null if metal else _works.sack_mesh())
 	weapons.lend(view)
 
 
 func _on_stroke(title: String) -> void:
 	var audio := _world.module(&"audio")
-	if audio:
+	if audio and metal:
+		audio.play({"take": "nade_grab", "put": "kpvt_belt", "press": "light_click"}[title], null, 0.6, 0.0, null, 0.9)
+	elif audio:
 		audio.play({"take": "cloth", "put": "land", "press": "step_grass"}[title], null, 0.7, 0.0, null, 0.85)
 
 
@@ -172,7 +252,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			end()
 		elif _may():
 			open()
-		elif not _works.on and _world.player.can_act() and _net() and _net().mode == "play":
+		elif not _works.on and not _turrets_on() and _world.player.can_act() and _net() and _net().mode == "play":
 			_note(I18n.text("works.off"))
 		else:
 			return
@@ -209,7 +289,7 @@ func _choose(event: InputEvent) -> void:
 		var i := _digit(event)
 		if i < 0:
 			return
-		if i >= _works.walls.kinds.size():
+		if i >= wheel.count():
 			end()
 			return
 		choose(i)
@@ -220,6 +300,8 @@ func _digit(event: InputEvent) -> int:
 	for i in 5:
 		if event.is_action_pressed("weapon_%d" % (i + 1)):
 			return i
+	if mode == WHEEL and event is InputEventKey and event.pressed:      # more sectors than guns
+		return {KEY_6: 5, KEY_7: 6}.get(event.physical_keycode, -1)
 	return -1
 
 
@@ -314,6 +396,18 @@ func _used(p: Object, at: Vector3) -> bool:
 func _move_outline(delta: float) -> void:
 	var camera := _world.player.camera
 	var feet := _world.player.global_position
+	if thing:
+		var old := pose
+		thing.move(camera.global_position, -camera.global_basis.z, feet, _world.player.yaw, turn)
+		pose = thing.pose
+		_look_in -= delta
+		if _look_in <= 0.0 and not (is_nan(pose.origin.y) and is_nan(old.origin.y)):
+			_look_in = LOOK
+			look()
+		outline.visible = false
+		thing.visible = thing.visible and not _over
+		thing.paint(why == &"", 0.55 + 0.45 * sin(_clock * 22.0) if _asked > 0.0 else 1.0)
+		return
 	var next := aim(camera.global_position, -camera.global_basis.z, feet, _world.player.yaw, not Input.is_action_pressed("sprint"))
 	_look_in -= delta
 	var moved := not next.is_equal_approx(pose)
@@ -331,7 +425,7 @@ func _move_outline(delta: float) -> void:
 
 ## The check of the place of now.
 func look() -> void:
-	why = ground.check(kind, pose, _world.player.global_position, _money())
+	why = thing.check(_world.player.global_position) if thing else ground.check(kind, pose, _world.player.global_position, _money())
 	if why == &"" and _refused and _refused_at.distance_to(pose.origin) < 0.3:
 		why = _refused
 
@@ -346,6 +440,15 @@ func plan() -> void:
 		return
 	_asked = ANSWER
 	_again = AGAIN
+	if thing and thing.of:            # another direction: 1 s of work
+		var yaw: float = thing.event().yaw
+		var id := thing.of
+		end()
+		_turrets().begin("turn", id, {"yaw": yaw})
+		return
+	if thing:
+		_net().send(thing.event())
+		return
 	_net().send({"t": "bplan", "k": kind, "p": [snappedf(pose.origin.x, 0.001), snappedf(pose.origin.y, 0.001), snappedf(pose.origin.z, 0.001)], "yaw": snappedf(pose.basis.get_euler().y, 0.0001)})
 
 
@@ -402,6 +505,8 @@ func _reason(word: String) -> StringName:
 
 ## The reason in a few words.
 func says(reason: StringName) -> String:
+	if reason and thing:
+		return _turrets().says(reason)
 	return I18n.text("works.why.%s" % reason, {"n": WorksGround.OWN_MAX}) if reason else ""
 
 
@@ -445,7 +550,10 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 		_over = 0
 		return {}
 	var parts := _parts(_works.pieces[_over], _over_free)
-	if _works.apart_from(_works.pieces[_over], feet) > HAND:      # he sees that it waits for him
+	if _works.apart_from(_works.pieces[_over], feet) > HAND:      # who builds sees that it waits for him
+		if mode == OFF:
+			_over = 0
+			return {}
 		return {"dist": minf(least, from.distance_to(to)), "dead": true, "rank": UseKey.REST, "parts": parts + [{"text": says(&"far"), "cls": "bad"}], "text": says(&"far")}
 	return {"dist": minf(least, from.distance_to(to)), "parts": parts, "text": _says_work(_works.pieces[_over], _over_free), "use": begin_work.bind(_over, _over_free)}
 
@@ -540,7 +648,20 @@ func _work(delta: float) -> void:
 
 # ---------------------------------------------------------------- the frame
 
+## In the dark he sees the outline and the sacks.
+func _light(delta: float) -> void:
+	var works := mode != OFF or work_id != 0
+	if not works and _lamp <= 0.0:
+		return
+	var began := _lamp <= 0.0
+	_lamp = LAMP_S if works else _lamp - delta
+	var weapons := _weapons()
+	if weapons and weapons.has_method("work_light") and (began or _lamp <= 0.0):
+		weapons.work_light(works)
+
+
 func _process(delta: float) -> void:
+	_light(delta)
 	if mode == OFF and work_id == 0:
 		return
 	_clock += delta
@@ -575,7 +696,8 @@ func _shaken(delta: float) -> bool:
 func _show_row() -> void:
 	var shows := mode == PLACE and work_id == 0 and _over == 0
 	var part: float = _works.part_at(pose.origin) if shows else 1.0
-	var now := [shows, kind, why, part, Binds.action_label(&"build"), I18n.language]
+	var tip: String = thing.note() if shows and thing and why == &"" else ""      # it can stand, but not all of it works there
+	var now := [shows, kind, why, tip, part, Binds.action_label(&"build"), I18n.language]
 	if now == _shown:
 		return
 	_shown = now
@@ -583,7 +705,12 @@ func _show_row() -> void:
 	_says.visible = shows
 	if not shows:
 		return
-	_says.text = says(why)
+	_says.text = tip if tip else says(why)
+	_says.add_theme_color_override("font_color", PeopleUi.TEXT if tip else PeopleUi.RED)
+	if thing:
+		var pic: String = ["tur_sg", "tur_mg", "tur_mk"][thing.k]
+		Glyphs.fill(_row, [&"click", {"icon": pic}, "" if thing.of else "%d" % _turrets().stocked(thing.k), _space(), &"mouse", &"reload", _space(), {"key": &"build"}, {"icon": pic, "cls": "ban"}], 32, 44)
+		return
 	var shape: Dictionary = _works.walls.kinds[kind]
 	Glyphs.fill(_row, [&"click", {"icon": "wall"}, {"text": Shops.price(_works.price_of(shape, part)), "cls": "bad" if why == &"money" else ""}, _space(), &"mouse", &"reload", _space(), {"key": &"build"}, {"icon": "wall", "cls": "ban"}], 32, 44)
 

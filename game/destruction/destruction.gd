@@ -21,7 +21,7 @@ const PAGE := 66
 const SITE := Rect2(-240, -240, 544, 480)
 const BUDGET := 3000              ## µs of a frame for the answers of the worker
 const EYE_STEP := 48.0            ## m: the camera went on, other pages of the crater map can come
-const POWER := {&"heat": 1.0, &"c4": 3.0, &"brute": 0.6, &"car": 2.0}
+const POWER := {&"heat": 1.0, &"c4": 3.0, &"deep": 2.0, &"brute": 0.6, &"car": 2.0}
 
 class House:
 	var rules: PackedVector4Array
@@ -126,14 +126,16 @@ func meet(town: Node) -> void:
 # ---------------------------------------------------------------- for the other modules
 
 ## A blast at the game point `at`: `hole`, `crater` = the radii that the server gave (0 = none), `kind` = &"heat" (the rocket),
-## &"c4", &"brute", &"car"; `jet` = the flight of the rocket. The pieces fly at once, the hole comes some frames later.
+## &"c4", &"deep" (C4 in a hole of the dead), &"brute", &"car"; `jet` = the flight of the rocket. The pieces fly at once, the hole comes some frames later.
 ## Returns the kind of the ground that it dug (`KINDS`, `PIT`), else −1.
 func blast(at: Vector3, hole: float, crater: float, kind: StringName, _jet := Vector3.ZERO) -> int:
 	var power: float = POWER.get(kind, 1.0)
 	var dug_kind := ground_kind(at, crater) if crater > 0.0 else NONE
 	var house := house_at(at, hole) if hole > 0.0 else NONE
 	var surface := surface_near(at)
-	if dug_kind != NONE:
+	if kind == &"deep":
+		debris.fountain(at, 1.0)
+	elif dug_kind != NONE:
 		debris.eject(debris.THROWN[dug_kind], at, power, crater, Vector3.UP)
 	elif hole <= 0.0 and not surface.is_empty():
 		debris.eject(debris.CHIPPED.get(surface.surface, debris.CHIPPED["plaster"]), at, power, 0.4 * power, surface.normal)

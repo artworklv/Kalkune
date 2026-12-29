@@ -95,6 +95,7 @@
   "combo.zoom": "zoom the sight",
   "combo.guns": "KPVT / PKT",
   "keys.squad": "Give the squad an order for what you look at",
+  "keys.hintsOff": "On a hint: show no more hints",
   "combo.squad": "order the squad"
  },
  "lv": {
@@ -193,6 +194,7 @@
   "combo.zoom": "tuvināt tēmekli",
   "combo.guns": "KPVT / PKT",
   "keys.squad": "Dot vienībai pavēli par to, uz ko skaties",
+  "keys.hintsOff": "Pie padoma: vairs nerādīt padomus",
   "combo.squad": "pavēlēt vienībai"
  },
  "ru": {
@@ -291,6 +293,7 @@
   "combo.zoom": "прицел ближе",
   "combo.guns": "КПВТ — ПКТ",
   "keys.squad": "Дать отряду приказ о том, на что смотришь",
+  "keys.hintsOff": "При подсказке: больше их не показывать",
   "combo.squad": "приказать отряду"
  }
 }

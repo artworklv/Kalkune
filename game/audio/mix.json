@@ -46,6 +46,11 @@
   "kpvt_dry": [0.6,1.5,20],
   "turret_loop": [0.28,3,60],
   "turret_stop": [0.4,3,50],
+  "broom": [1,11,900],
+  "broom_mid": [0.9,11,900],
+  "tur_chirp": [0.16,2.5,40],
+  "tur_alert": [0.24,3,60],
+  "tur_low": [0.26,3,45],
   "heavy_hit_metal": [0.9,7,200],
   "heavy_hit_earth": [0.8,6,150],
   "armor_hit": [1,6,150],
@@ -278,11 +283,13 @@
   "pkp": {"near":"rifle","mid":"rifle_mid","far":"shot_far","rate":1,"farGain":1,"farRate":0.9,"expose":0.08,"clank":0.4},
   "m249": {"near":"ar","mid":"ar_mid","far":"shot_far","rate":0.95,"farGain":0.9,"farRate":0.97,"expose":0.065,"clank":0.4},
   "kpvt": {"near":"kpvt","mid":"kpvt_mid","far":"kpvt_far","rate":0.88,"farGain":1,"farRate":0.72,"expose":0.1,"clank":0.5},
-  "pkt": {"near":"rifle","mid":"rifle_mid","far":"shot_far","rate":1,"farGain":1,"farRate":0.9,"expose":0.08,"clank":0.3}
+  "pkt": {"near":"rifle","mid":"rifle_mid","far":"shot_far","rate":1,"farGain":1,"farRate":0.9,"expose":0.08,"clank":0.3},
+  "broom": {"near":"broom","mid":"broom_mid","far":"shot_far","rate":1,"farGain":0.9,"farRate":0.8,"expose":0.09}
 },
 "vehicle_guns": {
   "100": {"id":"kpvt"},
-  "101": {"id":"pkt"}
+  "101": {"id":"pkt"},
+  "102": {"id":"broom"}
 },
 "belt_change": [
   [0.03,"kpvt_cover"],
@@ -590,6 +597,11 @@
   "kpvt_bolt": 1,
   "kpvt_dry": 1,
   "turret_loop": 1,
+  "broom": 4,
+  "broom_mid": 3,
+  "tur_chirp": 1,
+  "tur_alert": 1,
+  "tur_low": 1,
   "turret_stop": 1,
   "heavy_hit_metal": 3,
   "heavy_hit_earth": 4,

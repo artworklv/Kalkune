@@ -110,6 +110,11 @@ static func _drawn(from: Node, to: Array[GeometryInstance3D]) -> void:
 		_drawn(node, to)
 
 
+## The house in "house|section" (world/site.gd, lamps). Not int(key): it reads the digits of the section too, "3|K20" was house 320.
+static func house_of(key: String) -> int:
+	return key.get_slice("|", 0).to_int()
+
+
 ## The houses, in them their sections, and in these the doors, the panes, the fixtures, the curtains and the furniture.
 func _read_site() -> void:
 	var of: Array[Dictionary] = [{}, {}]             # the walls of the sections, the rest: key -> nodes
@@ -120,15 +125,14 @@ func _read_site() -> void:
 			if not node.has_meta(&"part"):
 				continue
 			var key: String = node.get_meta(&"part")
+			var house := house_of(key)
 			var walls: bool = from == _world.site and node.name.contains("_static_")
+			if walls and house >= 0:
+				whole[house] = whole[house].merge(box_of(node)) if whole.has(house) else box_of(node)
 			if key.ends_with("|"):
-				joined.get_or_add(int(key), []).append(node)
-				if walls and int(key) >= 0:
-					whole[int(key)] = whole[int(key)].merge(box_of(node)) if whole.has(int(key)) else box_of(node)
-				continue
-			of[0 if walls else 1].get_or_add(key, []).append(node)
-			if walls and int(key) >= 0:
-				whole[int(key)] = whole[int(key)].merge(box_of(node)) if whole.has(int(key)) else box_of(node)
+				joined.get_or_add(house, []).append(node)
+			else:
+				of[0 if walls else 1].get_or_add(key, []).append(node)
 	for house in whole:
 		var nodes: Array[GeometryInstance3D] = []
 		nodes.assign(joined.get(house, []))
@@ -139,7 +143,7 @@ func _read_site() -> void:
 			var nodes: Array[GeometryInstance3D] = []
 			nodes.assign(list[key])
 			var id := _add(nodes, true)
-			if list == of[0] and int(key) >= 0:
+			if list == of[0] and house_of(key) >= 0:
 				made[id] = _parts[id].box
 		_holders.merge(made)
 	var loose: Array[GeometryInstance3D] = []
@@ -201,11 +205,19 @@ func _look() -> void:
 	found = {}
 	for body: Node3D in vehicles.list if vehicles else []:
 		found[body.get_instance_id()] = true
-		if not _movers.has(body.get_instance_id()):
-			var nodes: Array[GeometryInstance3D] = []
-			_drawn(body, nodes)
-			_movers[body.get_instance_id()] = [_add(nodes, false, AABB(body.global_position, Vector3.ZERO)), body]
+		_track(body)
+	var turrets := _world.module(&"turrets")
+	for body: Node3D in turrets.bodies() if turrets else []:
+		found[body.get_instance_id()] = true
+		_track(body)
 	_forget(_movers, found)
+
+
+func _track(body: Node3D) -> void:
+	if not _movers.has(body.get_instance_id()):
+		var nodes: Array[GeometryInstance3D] = []
+		_drawn(body, nodes)
+		_movers[body.get_instance_id()] = [_add(nodes, false, AABB(body.global_position, Vector3.ZERO)), body]
 
 
 func _forget(list: Dictionary[int, Array], found: Dictionary[int, bool]) -> void:

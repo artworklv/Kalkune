@@ -20,13 +20,15 @@ enum { WHOLE, TORN, HALF, STUMP, HEAP }
 enum { FLAT, TIED, BENT, EMPTY }  ## Sacks.SHAPES
 
 ## data/prices.json of the server (`walls`), for a page without `welcome.prices`: the walls of the tests.
+const KEEPS := 0.6                ## of the speed of a round behind a wall
 const WALLS := {
+	"vehicle_sand": [60.0, 24.0],
 	"thick": THICK, "stages": [[0.75, 1.0], [0.5, 1.0], [0.25, 0.67], [0.0, 0.35]], "sack": {"health": 10.0, "price": 5, "repair": 2.5},
 	"kinds": [
-		{"id": "straight", "sacks": 24, "height": 1.1, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
-		{"id": "corner", "sacks": 18, "height": 1.1, "legs": [[0.0, 0.0, -0.53, 0.53], [0.0, 0.0, 0.53, 0.53]]},
-		{"id": "low", "sacks": 12, "height": 0.55, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
-		{"id": "embrasure", "sacks": 30, "height": 1.45, "legs": [[-1.0, 0.0, 1.0, 0.0]], "slot": [0.5, 0.72, 1.26]}],
+		{"id": "straight", "energy": 40.0, "sacks": 24, "height": 1.1, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
+		{"id": "corner", "energy": 40.0, "sacks": 18, "height": 1.1, "legs": [[0.0, 0.0, -0.53, 0.53], [0.0, 0.0, 0.53, 0.53]]},
+		{"id": "low", "energy": 15.0, "sacks": 12, "height": 0.55, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
+		{"id": "embrasure", "energy": 50.0, "sacks": 30, "height": 1.45, "legs": [[-1.0, 0.0, 1.0, 0.0]], "slot": [0.5, 0.72, 1.26]}],
 }
 
 ## What is at one end of a piece.
@@ -41,6 +43,7 @@ class Sack:
 	var shape: int
 	var pose: Transform3D         ## in the frame of the piece
 	var four: Color               ## tone, dirt, sag, wear
+	var born := 0                 ## on the ground: the stage that put it there
 
 
 static func rows_of(kind: Dictionary) -> int:
@@ -152,13 +155,16 @@ static func ground_places(kind: Dictionary) -> PackedFloat32Array:
 	return out
 
 
-## The sacks of a piece. `part` = how much of it is built (0..1), from below. `blow` = where the last blow went, in the frame of the piece.
-static func sacks(id: int, k: int, kind: Dictionary, stage: int, stand: int, ends: Array[End], ground: PackedFloat32Array, part := 1.0, blow := Vector3.ZERO) -> Array[Sack]:
+## The sacks of a piece. `part` = how much of it is built (0..1), from below. `side` = the side of the heap (−1, 1), `torn` = the sacks
+## that it lost since it was whole: so many of its top row are half empty.
+static func sacks(id: int, k: int, kind: Dictionary, stage: int, stand: int, ends: Array[End], ground: PackedFloat32Array, part := 1.0, side := 1, torn := 0) -> Array[Sack]:
 	var list := places(k, kind, stand, ends)
 	list.resize(mini(list.size(), ceili(list.size() * part - 0.001)))
 	var half := half_of(kind)
 	var rng := RandomNumberGenerator.new()
 	var out: Array[Sack] = []
+	var tops := list.filter(func(p: Array) -> bool: return p[0] == stand - 1).size()
+	var empty := _empty(id, list, stand, tops, torn - (_count(k, kind, ends) - list.size()) if part >= 1.0 else 0)
 	var before := -1                                         # the look of the last sack: equal ones never lie side by side
 	for i in list.size():
 		var p := list[i]
@@ -183,7 +189,7 @@ static func sacks(id: int, k: int, kind: Dictionary, stage: int, stand: int, end
 		elif free and highest and row > 0:
 			one.shape = BENT
 			turned = first
-		elif stage == TORN and highest and rng.randf() < 0.3:
+		if not across and empty.has(i):
 			one.shape = EMPTY
 		if not across and one.shape != BENT and one.shape * 2 + int(turned) == before:
 			turned = not turned
@@ -212,30 +218,57 @@ static func sacks(id: int, k: int, kind: Dictionary, stage: int, stand: int, end
 			clampf(rng.randf() * 0.5 + 0.25 * stage, 0.0, 1.0))
 		out.append(one)
 	if stage >= HALF:
-		_fallen(id, k, kind, stage, ground, blow, out)
+		_fallen(id, k, kind, stage, ground, side, out)
 	return out
 
 
-## What fell lies on the ground beside the wall, most of it where the last blow went.
-static func _fallen(id: int, k: int, kind: Dictionary, stage: int, ground: PackedFloat32Array, blow: Vector3, out: Array[Sack]) -> void:
+## The sacks of a whole piece with these ends.
+static func _count(k: int, kind: Dictionary, ends: Array[End]) -> int:
+	return places(k, kind, rows_of(kind), ends).size()
+
+
+## How many sacks a piece lost.
+static func torn_of(health: float, sacks: int, walls: Dictionary) -> int:
+	return maxi(0, sacks - ceili(health / float(walls.sack.health)))
+
+
+## Which places of `list` have a half empty sack: some of the top row, one after the other.
+static func _empty(id: int, list: Array[Array], stand: int, tops: int, many: int) -> Dictionary:
+	var out := {}
+	many = mini(many, ceili(tops * 0.6))
+	if many <= 0:
+		return out
+	var row := range(list.size() - tops, list.size())
+	row.sort_custom(func(a: int, b: int) -> bool: return hash([id, stand, a]) < hash([id, stand, b]))
+	for i: int in row.slice(0, many):
+		out[i] = true
+	return out
+
+
+const SPOTS := [0.55, 0.12, 0.88, 0.32, 0.72, 0.22, 0.64]      ## of the length: what fell first stays where it is
+
+## What fell lies on the ground beside the wall, most of it where the first strong blow went. A later stage only adds to it.
+static func _fallen(id: int, k: int, kind: Dictionary, stage: int, ground: PackedFloat32Array, out_side: int, out: Array[Sack]) -> void:
 	var half := half_of(kind)
-	var many: int = {HALF: 5, STUMP: 7, HEAP: 7}[stage] - (1 if k == CORNER else 0) - (2 if k == LOW else 0)
+	var less := (1 if k == CORNER else 0) + (2 if k == LOW else 0)
+	var many: int = {HALF: 5, STUMP: 7, HEAP: 11}[stage] - less
 	var rng := RandomNumberGenerator.new()
 	for i in many:
 		rng.seed = hash([id, 100 + i])
-		var s := lerpf(-half + 0.25, half - 0.25, (i + 0.5) / many) + rng.randf_range(-0.05, 0.05)
-		var side := (1.0 if blow.z >= 0.0 else -1.0) * (-1.0 if i % 4 == 3 else 1.0)
-		var off := side * rng.randf_range(0.36, 0.52) if stage < HEAP else rng.randf_range(-0.22, 0.22)
+		var on_it := i >= 7 - less             # the heap lies where the wall was
+		var s := lerpf(-half + 0.25, half - 0.25, (i - 7 + less + 0.5) / 4.0 if on_it else float(SPOTS[i])) + rng.randf_range(-0.05, 0.05)
+		var off := rng.randf_range(-0.12, 0.12) if on_it else (out_side if out_side else 1) * (-1.0 if i % 4 == 3 else 1.0) * rng.randf_range(0.36, 0.52)
 		var one := Sack.new()
 		one.row = -1
+		one.born = HEAP if on_it else HALF if i < 5 - less else STUMP
 		one.s = s
 		one.shape = EMPTY if i % 3 else FLAT
 		var at := on_line(kind, s)
 		at.origin += at.basis.z * off
-		at.origin.y = ground_at(ground, half, s) + (0.05 * (i % 2) if stage == HEAP else 0.0)
+		at.origin.y = ground_at(ground, half, s) + (0.05 * (i % 2) if on_it else 0.0)
 		at.basis = at.basis * Basis(Vector3.UP, rng.randf_range(-0.8, 0.8)) * Basis(Vector3.BACK, rng.randf_range(-0.08, 0.08))
 		one.pose = at
-		one.four = Color(rng.randf_range(-1.0, 1.0), rng.randf_range(0.6, 1.0), 0.3, rng.randf_range(0.6, 1.0))
+		one.four = Color(rng.randf_range(-1.0, 1.0), rng.randf_range(0.6, 1.0), 0.3, rng.randf_range(0.35, 0.65))
 		out.append(one)
 
 

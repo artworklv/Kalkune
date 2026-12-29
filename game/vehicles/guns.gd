@@ -73,7 +73,8 @@ class Bullet:
 	var heard := false
 	var stopped := false
 	var poses: Array[Dictionary] = []     ## the zombies near its line when it left (weapons/shots.gd)
-	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": []}
+	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": [], "b": []}
+	var sand := -1.0                      ## cm: so deep it still goes into sand, −1 = it met none yet
 	var town := {"g": [], "l": []}
 
 static var GUNS: Array[Gun] = [
@@ -490,6 +491,8 @@ func _advance(b: Bullet, from: Vector3, way: Vector3, length: float, over: bool)
 		b.p = from + way * near
 		b.flown += near
 		if target.is_empty():
+			if hit.work >= 0 and _through_sand(b, way, hit):
+				return false
 			if _glance(b, way, hit):
 				return false
 			_strike(hit, way, b.gun, _splash(from, b.p, way))
@@ -501,6 +504,24 @@ func _advance(b: Bullet, from: Vector3, way: Vector3, length: float, over: bool)
 		_splash(from, b.p, way)
 		_land(b, {}, {}, way)
 	return over
+
+
+## The sacks of a wall: the heavy gun goes through a whole piece.
+func _through_sand(b: Bullet, way: Vector3, hit: Dictionary) -> bool:
+	var works: Node = vehicles.world.module(&"works")
+	if b.sand < 0.0:
+		b.sand = works.walls.get("vehicle_sand", WorksLayout.WALLS.vehicle_sand)[b.gun]
+	var out: Dictionary = works.shot(hit.work, hit.position, way, b.sand, b.broken.b)
+	if out.is_empty():
+		return false
+	_strike(hit, way, b.gun)
+	var fx: Node = vehicles.world.module(&"fx")
+	if fx:
+		fx.sand_out(out.at, way)
+	b.sand = out.sand
+	b.p = out.at + way * 0.02
+	b.v *= WorksLayout.KEEPS
+	return true
 
 
 ## A fence, a post or a sign that stopped the round takes its damage.
@@ -562,7 +583,7 @@ func _glance(b: Bullet, way: Vector3, hit: Dictionary) -> bool:
 func _land(b: Bullet, target: Dictionary, car: Dictionary, way: Vector3) -> void:
 	var ev := {"t": "land", "s": b.s, "p": _point(b.p), "hit": int(target.id) if target and not target.zombie else null, "g": b.broken.g, "l": b.broken.l, "m": b.broken.m}
 	ev.merge(car)
-	for key: String in ["cp", "cg"]:
+	for key: String in ["cp", "cg", "b"]:
 		if b.broken[key]:
 			ev[key] = b.broken[key]
 	if target and target.zombie:
@@ -700,8 +721,8 @@ func _strike(hit: Dictionary, way: Vector3, k: int, deep := 0.0) -> void:
 	var hard := surface == "metal"
 	_audio(&"heavy_impact", [surface, p])
 	if not hard:
-		_particles({"n": 5, "p": p, "v": n * 2.6, "spread": 1.4, "tile": DUST_BOOK, "color": 0x6d5f4c if surface in ["grass", "soft"] else 0xa39c90, "alpha": 0.62, "size": [0.25, 1.5], "life": [0.8, 1.9], "drag": 2.4, "spin": 0.6})
-	_particles({"n": 9, "p": p, "dir": n, "cone": 0.9, "speed": [2.5, 8], "tiles": [CHIP, SHARD], "color": 0xffc070 if hard else 0x6e6558, "size": 0.03, "life": 1.1, "gravity": 1.0, "drag": 0.4, "spin": 14.0,
+		_particles({"n": 5, "p": p, "v": n * 2.6, "spread": 1.4, "tile": DUST_BOOK, "color": 0x6d5f4c if surface in ["grass", "soft"] else 0xb8a07a if surface == "sandbag" else 0xa39c90, "alpha": 0.62, "size": [0.25, 1.5], "life": [0.8, 1.9], "drag": 2.4, "spin": 0.6})
+	_particles({"n": 9, "p": p, "dir": n, "cone": 0.9, "speed": [2.5, 8], "tiles": [CHIP, SHARD], "color": 0xffc070 if hard else 0xb79a6c if surface == "sandbag" else 0x6e6558, "size": 0.03, "life": 1.1, "gravity": 1.0, "drag": 0.4, "spin": 14.0,
 		"hold": not hard, "size_jitter": 0.6})
-	if hard or randf() < 0.3:
+	if hard or surface != "sandbag" and randf() < 0.3:
 		_sparks(p, way.bounce(n), 14 if hard else 4, [6, 16], 0.03)

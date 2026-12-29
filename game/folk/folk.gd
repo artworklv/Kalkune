@@ -393,4 +393,5 @@ func _process(delta: float) -> void:
 			if n.voice_in < 0.0:
 				n.voice_in = randf_range(6.0, 14.0)
 				voice(n, "call_shout", 1.6)
+	squads.part_tags(camera)
 
