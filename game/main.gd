@@ -57,12 +57,14 @@ func _ready() -> void:
 		menu.failed("k16.glb")
 		await menu.chosen
 		pack = Pack.open(await _site_file())
+	Report.mark(&"file")
 	var began := Time.get_ticks_msec()
 	world.meta = await Files.json("models/k16_meta.json")
 	world.kv = await Files.json("models/kvartal.json")
 	world.site = Site.new()
 	world.add_child(world.site)
 	await world.site.build(pack)
+	Report.mark(&"site")
 	world.floors = Floors.open(pack)
 	pack = null
 	_file = PackedByteArray()
@@ -74,6 +76,7 @@ func _ready() -> void:
 	for i in MODULES.size():
 		await Pace.rest(get_tree())
 		if MODULES[i] == &"menu":      # the last one: it opens the game (the page may be without it)
+			Report.mark(&"modules")
 			await _warm_up(menu)
 		var node := _make(MODULES[i])
 		if node:
@@ -81,12 +84,14 @@ func _ready() -> void:
 				menu.progress(0.6 + 0.2 * i / MODULES.size(), "load.world")
 			var from := Time.get_ticks_msec()
 			await node.setup(world)
-			print("%s: %d ms" % [MODULES[i], Time.get_ticks_msec() - from])
+			Report.modules[MODULES[i]] = Time.get_ticks_msec() - from
+			print("%s: %d ms" % [MODULES[i], Report.modules[MODULES[i]]])
 	Engine.max_fps = fps
 	Files.start()
 	Occlusion.open(world)      # after `built`: the first picture needs the programs of all things
 	Probe.open(world)
 	print("site: ready in %d ms" % (Time.get_ticks_msec() - began))
+	print("load: %s" % Report.load_of(net.report.chosen if net else began, Time.get_ticks_msec(), Report.stages, Report.modules))
 
 
 ## The first picture needs some hundred programs of the graphics card: they compile behind the loading page. A module with
@@ -103,12 +108,14 @@ func _warm_up(menu: Node) -> void:
 	await Shaders.settle(get_tree(), func(part: float) -> void:
 		if menu:
 			menu.progress(0.8 + 0.2 * part, "load.shaders", {"n": floori(100.0 * part)}))
+	Report.mark(&"shaders")
 	world.built.emit()                  # what begins now has its first long frames behind the loading page too
 	await Shaders.settle(get_tree(), Callable(), true)
 	Shaders.loading = false             # in the game the picture does not rest for the driver
 	var net := world.module(&"net")
 	if net:
 		await net.settled()             # the page joins the server when its frames come in time
+	Report.mark(&"calm")
 
 
 ## The node of the module `title`, null while its script is not in the project.
