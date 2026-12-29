@@ -474,6 +474,8 @@ func marks() -> Array[Array]:
 		var feet := _world.player.position
 		var best := Vector3.INF
 		for s in _shops.list:
+			if not s.open:
+				continue
 			var at := s.counter if s.built else Vector3(s.at.origin.x, feet.y, s.at.origin.z)
 			if at.distance_squared_to(feet) < best.distance_squared_to(feet):
 				best = at
