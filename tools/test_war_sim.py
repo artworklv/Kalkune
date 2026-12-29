@@ -612,15 +612,22 @@ class Live(unittest.TestCase):
         return Rules(data, json.loads(war_sim.SECTORS.read_text())["sectors"])
 
     def test_the_reference_changes_nothing(self):
-        r = self.rules(**PLAYERS["ref"])
+        ref = PLAYERS["ref"]
+        r = self.rules(ref["hold"], [[1, ref["base"]]])
         self.assertEqual([round(r.with_hold(0.7, k), 9) for k in range(1, 6)], [0.7] * 5)
-        self.assertEqual({r.live_load(s) for s in (40, 60, 80, 100)}, {1.0})
+        self.assertEqual({r.live_load(s, 4) for s in (40, 60, 80, 100)}, {1.0})
 
     def test_fewer_zombies_and_larger_assaults(self):
-        r = self.rules([12, 3], 6)
+        r = self.rules([12, 3], [[1, 6]])
         self.assertAlmostEqual(r.with_hold(0.68, 2), 0.68 / (0.68 + 0.32 * 0.75 ** 2))
-        self.assertEqual(r.live_load(40), 1.0)               # the smallest assault stays
-        self.assertAlmostEqual(r.live_load(100), 202 / 142)
+        self.assertEqual(r.live_load(40, 1), 1.0)               # the smallest assault stays
+        self.assertAlmostEqual(r.live_load(100, 2), 202 / 142)
+
+    def test_a_group_meets_more(self):
+        r = self.rules([12, 3], [[1, 6], [4, 9]])
+        self.assertEqual(r.live_load(40, 4), 1.0)
+        self.assertAlmostEqual(r.live_load(100, 3), 202 / 142)
+        self.assertAlmostEqual(r.live_load(100, 4), (202 + 4 * 15) / 142)
 
 
 class Empty(unittest.TestCase):
