@@ -166,6 +166,12 @@ func _init() -> void:
 		n.modulate.a = 0.0
 
 
+## Words over things of the world: they lie under all that the HUD has.
+func under(n: Control) -> void:
+	_view.add_child(n)
+	_view.move_child(n, 0)
+
+
 func _dock(n: Control, at: Vector2, by: Vector2, own: Vector2, gap := -1) -> void:
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if gap >= 0:

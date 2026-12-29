@@ -5,6 +5,12 @@
 varying flat vec4 wx_a;              // the numbers of the weather of a material (weather.gdshaderinc)
 varying flat vec4 wx_b;
 varying flat float wx_part;
+#ifdef LAYER_SOLID
+// One shader for the interiors (0), the ground of a tile (1) and the walls outside (2): each shader of its own costs three render pipelines
+// (docs/modules.md, "Rules of the shaders").
+uniform int solid = 0;
+#define REAL_LAMPS (solid == 2 ? 0.0 : 1.0)      // of the walls outside a lamp with a shadow leaves out all (Site.SEEN_OUTSIDE)
+#endif
 #include "res://world/holes.gdshaderinc"
 #include "res://world/texels.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
@@ -29,7 +35,7 @@ varying flat float base_house;
 uniform sampler2D table : filter_nearest, repeat_disable;
 uniform sampler2DArray albedo_256 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray normal_256 : filter_linear_mipmap_anisotropic, repeat_enable;
-#ifdef LAYER_TOWN
+#ifdef LAYER_SOLID
 uniform sampler2D signs : filter_linear_mipmap_anisotropic, repeat_enable;
 #endif
 #endif
@@ -46,9 +52,6 @@ uniform vec4 color = vec4(1.0);      // linear
 #endif
 #ifdef USES_ROOMS
 uniform sampler2D rooms : filter_nearest, repeat_disable;      // (place of the lamp, its power), (its light on all sides, the sky); a sky below 0 = the interior is loaded
-#endif
-#ifdef LAYER_INSIDE
-uniform bool earth = false;           // the ground of a tile: one shader with the interiors (docs/modules.md, "Rules of the shaders")
 #endif
 #ifdef LAYER_FIXTURE
 uniform float emissive = 0.0;
@@ -116,8 +119,8 @@ void vertex() {
 #endif
 	part = CUSTOM0.y;
 	base_house = CUSTOM0.x;
-#ifdef LAYER_TOWN      // a shader that writes VERTEX has a depth program of its own (`plainDepth` in passes.js)
-	if ((int(more.z + 0.5) & 2) == 2 && COLOR.a < 0.5) VERTEX = vec3(0.0);      // the glass of a lamp that lies
+#ifdef LAYER_SOLID      // a shader that writes VERTEX has a depth program of its own (`plainDepth` in passes.js)
+	if (solid == 2 && (int(more.z + 0.5) & 2) == 2 && COLOR.a < 0.5) VERTEX = vec3(0.0);      // the glass of a lamp that lies
 #endif
 #ifdef ROOM_OF_INSTANCE
 	part = INSTANCE_CUSTOM.x + 1024.0 * INSTANCE_CUSTOM.y + float(KEEP);      // no hole cuts a leaf: it stands or it is gone
@@ -142,9 +145,9 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 	game_normal = NORMAL;
 #endif
-#ifdef LAYER_INSIDE
+#ifdef LAYER_SOLID
 	// the board behind a window goes when the interior is there
-	if (more.w == -2.0 && texelFetch(rooms, room_texel(part) + ivec2(1, 0), 0).a < 0.0) VERTEX = vec3(0.0);
+	if (solid == 0 && more.w == -2.0 && texelFetch(rooms, room_texel(part) + ivec2(1, 0), 0).a < 0.0) VERTEX = vec3(0.0);
 #endif
 #ifdef LAYER_DECAL
 	// a decal lies in the plane of the road: drawn a little nearer to the camera, at the same place of the picture, it does not flicker
@@ -166,7 +169,7 @@ void fragment() {
 	vec4 picture = texture(albedo_256, vec3(near.xy, maps.y), near.z);
 	vec3 relief = texture(normal_256, vec3(near.xy, maps.w), near.z).rgb;
 	if (from == 1) texel = picture;
-#ifdef LAYER_TOWN
+#ifdef LAYER_SOLID
 	vec4 sign_picture = NEAR_TEXELS(signs, UV);
 	if (from == 2) texel = sign_picture;
 #endif
@@ -200,9 +203,9 @@ void fragment() {
 	float cover = 0.0;
 	if (dug(game_at, 0.45, cover)) discard;
 #endif
-#ifdef LAYER_INSIDE
+#ifdef LAYER_SOLID
 	float cover = 0.0;
-	if (earth && dug(game_at, 0.45, cover)) discard;
+	if (solid == 1 && dug(game_at, 0.45, cover)) discard;
 #endif
 #ifdef LAYER_SHRUB
 	float cover = 0.0;
@@ -278,8 +281,8 @@ void fragment() {
 #if defined(LAYER_DECAL) || defined(LAYER_SHRUB)
 	c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
 #endif
-#ifdef LAYER_INSIDE
-	if (earth) c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
+#ifdef LAYER_SOLID
+	if (solid == 1) c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
 #endif
 #ifdef CUT
 	if (broken < 0.5) {
@@ -296,8 +299,8 @@ void fragment() {
 	glow = texel.rgb * emissive;
 #endif
 #ifdef USES_ROOMS
-#ifdef LAYER_INSIDE
-	if (!earth)
+#ifdef LAYER_SOLID
+	if (solid == 0)
 #endif
 	{
 		// The lamp of the room of the surface: its light does not go through walls.
