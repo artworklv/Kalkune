@@ -141,14 +141,6 @@ func pose(clip: String, t: float, fade := 0.0) -> void:
 		shot.time = clampf(t, 0.0, shot.length)
 
 
-## The clip `clip` stands at its second `t` in this frame: somebody else counts the time.
-func pose(clip: String, t: float, fade := 0.0) -> void:
-	if shot == null or shot.clip != clip:
-		play(clip, 0.0, fade, true)
-	if shot:
-		shot.time = clampf(t, 0.0, shot.length)
-
-
 func stop(fade := 0.18) -> void:
 	if shot == null:
 		return
