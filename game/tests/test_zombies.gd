@@ -865,6 +865,27 @@ func test_the_dead_of_the_land() -> bool:
 	return true
 
 
+## One that slept for a time hunts at once: it does not stand for as long as it slept (#185).
+func test_a_sleeper_hunts_at_once() -> bool:
+	await _start()
+	_reset()
+	_net.clock = 1000.0
+	var at := _world.player.position
+	_net.alive = false
+	var a := at + Vector3(0, 0, -12)
+	var z := _add(0, a, {"how": 4.0, "own": 0.0, "deep": true, "act": [1.0, [a.x, a.y, a.z], 0.0]})
+	await _run(6.0)
+	_net.alive = true
+	var was := z.position
+	_net.event.emit({"t": "zown", "z": [[float(z.id), 1.0]]})
+	_net.event.emit({"t": "zactivity", "z": [[float(z.id), 5.0, [at.x, at.y, at.z], 1000.0]]})
+	_net.event.emit({"t": "zwake", "z": float(z.id)})
+	await _run(3.0)
+	t.check(z.position.distance_to(was) > 0.8, "it goes after 6 s of sleep: %.2f m" % z.position.distance_to(was))
+	_reset()
+	return true
+
+
 ## A noise: a resident turns its head, goes to look, searches, and loses a player that hides (#185).
 func test_a_resident_looks_for_him() -> bool:
 	await _start()

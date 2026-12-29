@@ -1301,7 +1301,7 @@ func _process(delta: float) -> void:
 ## A resident: it stands, lies, feeds or walks slowly by the clock of the server. This page only looks whether it sees the own player.
 func _wander(z: Zombie, delta: float, eye: Vector3) -> void:
 	var near := z.draw.distance_squared_to(eye) < 3600.0
-	z.wait -= delta
+	z.wait = maxf(z.wait - delta, 0.0)          # not below: `_simulate` counts from here when it wakes
 	z.look_in -= delta
 	if z.act == Act.LISTEN:
 		z.velocity = Vector3.ZERO
