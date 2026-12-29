@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, specular_occlusion_disabled;
-// A zombie of the MultiMesh of its look: INSTANCE_CUSTOM.x = its row of `state`, y = the earth on it 0..1, z = the eyes shine so much more.
+// BODY: a zombie of the MultiMesh of its look: INSTANCE_CUSTOM.x = its row of `state`, y = the earth on it 0..1, z = the eyes shine so much more.
+// STUMP: the end of a torn limb: INSTANCE_CUSTOM = the row of the body, the number of the cut, the radius. PIECE: a torn part that flies or lies.
+// One shader for the three: another one is three render pipelines more (docs/modules.md, "Rules of the shaders").
 #include "res://zombies/light.gdshaderinc"
 #include "res://zombies/skin.gdshaderinc"
 
@@ -10,6 +12,10 @@ uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform sampler2D glow_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform float glow = 0.0;
 uniform float cutoff = 0.5;
+const int BODY = 0, STUMP = 1, PIECE = 2;
+uniform int form = 0;
+uniform int holders[5];           // the bone that carries the stump of each cut
+uniform vec3 ends[5];             // the way of the limb over the stump, in the rest pose
 
 varying vec3 game_at;
 varying vec3 game_normal;
@@ -18,20 +24,30 @@ varying flat int body_row;
 varying flat vec2 body_soil;     // the earth on it, how much more the eyes shine
 
 void vertex() {
-	Body body = body_of(int(INSTANCE_CUSTOM.x + 0.5));
-	ivec4 bone = ivec4(CUSTOM0 + 0.5);
-	vec4 weight = CUSTOM1 / max(dot(CUSTOM1, vec4(1.0)), 0.001);
-	mat4 m = mat4(0.0);
-	for (int i = 0; i < 4; i++) {      // a loop: 4 calls are 4 copies for the driver, 0.6 s of work
-		if (weight[i] > 0.0) m += bone_of(body, bone[i]) * weight[i];
+	body_soil = vec2(0.0);
+	if (form == BODY) {
+		Body body = body_of(int(INSTANCE_CUSTOM.x + 0.5));
+		ivec4 bone = ivec4(CUSTOM0 + 0.5);
+		vec4 weight = CUSTOM1 / max(dot(CUSTOM1, vec4(1.0)), 0.001);
+		mat4 m = mat4(0.0);
+		for (int i = 0; i < 4; i++) {      // a loop: 4 calls are 4 copies for the driver, 0.6 s of work
+			if (weight[i] > 0.0) m += bone_of(body, bone[i]) * weight[i];
+		}
+		rest_at = VERTEX;
+		body_row = body.row;
+		body_soil = INSTANCE_CUSTOM.yz;
+		VERTEX = (m * vec4(VERTEX, 1.0)).xyz;
+		NORMAL = normalize(mat3(m) * NORMAL);
+		TANGENT = normalize(mat3(m) * TANGENT);
+		BINORMAL = normalize(mat3(m) * BINORMAL);
+	} else if (form == STUMP) {
+		int cut = int(INSTANCE_CUSTOM.y + 0.5);
+		vec3 up = ends[cut], side = normalize(abs(up.y) < 0.9 ? cross(up, vec3(0.0, 1.0, 0.0)) : cross(up, vec3(1.0, 0.0, 0.0)));
+		mat3 turn = mat3(side, up, cross(side, up));
+		mat4 m = bone_of(body_of(int(INSTANCE_CUSTOM.x + 0.5)), holders[cut]);
+		VERTEX = (m * vec4(joints[cut] + turn * (VERTEX * INSTANCE_CUSTOM.z), 1.0)).xyz;
+		NORMAL = normalize(mat3(m) * (turn * NORMAL));
 	}
-	rest_at = VERTEX;
-	body_row = body.row;
-	body_soil = INSTANCE_CUSTOM.yz;
-	VERTEX = (m * vec4(VERTEX, 1.0)).xyz;
-	NORMAL = normalize(mat3(m) * NORMAL);
-	TANGENT = normalize(mat3(m) * TANGENT);
-	BINORMAL = normalize(mat3(m) * BINORMAL);
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = mat3(MODEL_MATRIX) * NORMAL;
 }
@@ -42,7 +58,7 @@ void fragment() {
 	vec4 orm = texture(orm_map, UV);
 	vec3 color = PAINT(texel.rgb);
 	float roughness = orm.g, metallic = orm.b, wet = 0.0;
-	for (int i = 0; i < 8; i++) {
+	for (int i = 0; i < 8 && form == BODY; i++) {
 		vec4 wound = texelFetch(state, ivec2(4 + i, body_row), 0);
 		if (wound.w <= 0.0) break;
 		vec3 d = rest_at - wound.xyz;

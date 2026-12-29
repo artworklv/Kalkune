@@ -264,6 +264,12 @@ func test_hits() -> bool:
 	_net.event.emit({"t": "zhurt", "z": float(z.id), "hp": 40.0, "part": 4.0, "by": 1.0, "lost": 8.0, "cut": 8.0})
 	t.check(z.hp == 40.0 and z.body.lost == ZombieKinds.LEG_L and z.crawls(), "a leg is off: it crawls")
 	t.check(_zombies.horde.gibs.size() == 1, "the leg flies")
+	_zombies.horde.finish()
+	var leg: ZombieHorde.Gib = _zombies.horde.gibs[0]
+	var drawn := _zombies.horde.get_node(leg.title) as MultiMeshInstance3D
+	var row: PackedFloat32Array = _zombies.horde._crowds[leg.title].data      # headless a MultiMesh keeps no rows
+	t.check(drawn.visible and Vector3(row[3], row[7], row[11]).is_equal_approx(leg.at.origin) and Vector3(row[0], row[4], row[8]).is_equal_approx(leg.at.basis.x), "it is drawn at its place")
+	t.equal((drawn.multimesh.mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter("form"), ZombieRig.PIECE, "as a torn part, not as a body")
 	var body := z.body
 	_net.event.emit({"t": "zdie", "z": float(z.id), "by": 1.0, "w": 0.0, "part": 1.0, "p": [0, 0, 0], "gib": false})
 	t.check(not _zombies.all.has(z.id) and not body.alive and body.lost & ZombieKinds.HEAD, "a deadly shot in the head takes it off")
