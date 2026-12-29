@@ -455,6 +455,59 @@ class Cars extends Node:
 		return 0.0
 
 
+## A Brute sees a BTR that stands 90 m away on open ground: he charges again and again and asks for his blow in time. A rocket stops him.
+func test_a_brute_comes_to_a_btr_from_far_away() -> bool:
+	await _start()
+	var tree := t as SceneTree
+	var stage := StaticBody3D.new()
+	var form := CollisionShape3D.new()
+	form.shape = BoxShape3D.new()
+	form.shape.size = Vector3(300, 1, 300)
+	form.position.y = -0.5
+	stage.add_child(form)
+	_world.add_child(stage)
+	stage.position = Vector3(2500, 20, 2500)
+	var cars := Cars.new()
+	cars.world = _world
+	var btr := Vehicle.new(cars, Ground.models(), 0, Ground.btr_kind())
+	cars.list.append(btr)
+	cars.pulls = CarPulls.new(cars)
+	await tree.physics_frame
+	await tree.physics_frame
+	_reset(stage.position)
+	btr.position = stage.position
+	btr.seats[2] = 1
+	cars.seats = VehicleSeats.new(cars)
+	cars.seats.v = btr
+	_world.modules[&"vehicles"] = cars
+	var z := _add(ZombieKinds.BRUTE, stage.position + Vector3(90, 0, 0), {"hp": 2600.0, "max": 2600.0, "yaw": PI / 2.0})
+	var asks := func() -> bool: return not _net.of("heave").is_empty()
+	var way: Array[int] = []
+	var took := 0.0
+	for i in 12:
+		took += await _run(5.0, asks)
+		way.append(roundi(z.position.distance_to(stage.position)))
+		if asks.call():
+			break
+	t.check(asks.call() and took < 30.0, "he is there after %.1f s: %s" % [took, way])
+	_reset(stage.position)
+	z = _add(ZombieKinds.BRUTE, stage.position + Vector3(70, 0, 0), {"hp": 2600.0, "max": 2600.0, "yaw": PI / 2.0})
+	z.special = 0.0
+	await _run(8.0, func() -> bool: return z.mode == Mode.CHARGE)
+	for step: Array in [[2584.0, Mode.CHARGE], [2384.0, Mode.STAGGER]]:
+		_net.event.emit({"t": "zhurt", "z": float(z.id), "hp": step[0], "part": 0.0, "by": 9.0, "lost": 0.0, "cut": 0.0})
+		t.equal(z.mode, step[1], "%d hp" % step[0])
+	_world.modules.erase(&"vehicles")
+	_zombies.clear()
+	cars.pulls.free()
+	cars.seats.free()
+	cars.free()
+	btr.body.free()
+	btr.free()
+	stage.free()
+	return true
+
+
 ## Another player is pulled out: the zombie of his page plays the scene by the clock of the server, and the others go on.
 func test_a_pull_out_of_a_car_moves_its_zombie_on_all_pages() -> bool:
 	await _start()

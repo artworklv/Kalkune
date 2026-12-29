@@ -15,6 +15,9 @@ const STUCK_M := 0.35
 const HOP_H := 2.35
 const HOP_LEN := 2.4
 const SIGHT := 60.0
+const SIGHT_BTR := 95.0          ## m: from here a Brute sees the BTR of the own player, and charges at it
+const CHARGE_FROM := 26.0        ## m
+const CHARGE_EACH := 5.0         ## s between two charges over the open ground
 ## m by day and by night: how far a resident sees the player who stands, crouches, lies: `horde.sees` of the server.
 const SEES := [[26.0, 13.0, 6.0], [14.0, 7.0, 3.0]]
 const NOTICE := 0.35             ## s of an open sight
@@ -245,7 +248,7 @@ func think(z: Zombie, h: float) -> void:
 		if z.look_in <= 0.0:
 			z.look_in = (0.6 if d > 25.0 else 0.2) + randf() * 0.1
 			var last := z.look_in
-			z.sees = d < SIGHT and sight(z, at)
+			z.sees = d < (SIGHT_BTR if _after_btr(z) else SIGHT) and sight(z, at)
 			z.unseen = 0.0 if z.sees else z.unseen + last
 			if z.act == ZombieKinds.Act.HUNT and z.unseen > LOST:
 				z.unseen = 0.0
@@ -929,14 +932,24 @@ func _heave(z: Zombie, h: float, d: float) -> bool:
 	return true
 
 
+## A Brute goes for the BTR of the own player.
+func _after_btr(z: Zombie) -> bool:
+	return z.k == ZombieKinds.BRUTE and armoured and _hunt == prey
+
+
 func _boss(z: Zombie, at: Vector3, d: float) -> bool:
 	if z.special > 0.0:
 		return false
 	var way := Vector3(at.x - z.position.x, 0, at.z - z.position.z).normalized()
 	match z.k:
 		ZombieKinds.BRUTE:
-			if z.sees and d > 6.0 and d < 26.0 and absf(at.y - z.position.y) < 2.5:      # the roar, then straight on
-				z.special = randf_range(8.0, 12.0)
+			var open := d >= CHARGE_FROM and _after_btr(z)
+			if z.sees and d > 6.0 and (d < CHARGE_FROM or open) and absf(at.y - z.position.y) < (2.5 if not open else 8.0):      # the roar, then straight on
+				z.special = CHARGE_EACH if open else randf_range(8.0, 12.0)
+				if open and z.roared:
+					_ram(z, way, 2.6)
+					return true
+				z.roared = open
 				attack(z, "Roar")
 				z.attack.then = func() -> void:
 					_ram(z, Vector3(_hunt.feet.x - z.position.x, 0, _hunt.feet.z - z.position.z).normalized(), 2.6)
