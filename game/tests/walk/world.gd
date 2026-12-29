@@ -40,7 +40,7 @@ var player := Player.new()
 var legs: Legs
 
 var _trees := Trees.new()
-var _with_trees: Dictionary[TownTile, bool] = {}
+var _with_trees: Dictionary[int, bool] = {}      # by the id of the tile: a tile can go away
 
 
 func open(of: SceneTree, dir: String, tiles: Array) -> void:
@@ -98,12 +98,9 @@ func settle(x: float, z: float) -> bool:
 
 ## The bodies of the trunks round the player: the game has them only a few metres round him, the search looks farther.
 func trunks() -> void:
-	for tile: TownTile in _with_trees.keys():
-		if not is_instance_valid(tile):
-			_with_trees.erase(tile)
 	for tile: TownTile in land.tiles.values():
-		if not _with_trees.has(tile):
-			_with_trees[tile] = true
+		if not _with_trees.has(tile.get_instance_id()):
+			_with_trees[tile.get_instance_id()] = true
 			for o in range(0, tile.trees.size(), 10):
 				_trees._record(Array(tile.trees.slice(o, o + 10)))
 	var wanted := {}
