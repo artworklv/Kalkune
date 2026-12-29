@@ -4,6 +4,7 @@ extends RefCounted
 ## straight on) -> a move with collision. An attack has a wind-up that the player can see and step out of: the hit counts only
 ## if he is still in reach at the moment of the contact.
 
+const BASH_S := 0.75             ## s between two blows on a vehicle
 const Mode := ZombieKinds.Mode
 const Attack := ZombieKinds.Attack
 const GRAVITY := 9.81
