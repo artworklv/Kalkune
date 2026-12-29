@@ -1169,7 +1169,7 @@ func test_many_from_far_away() -> bool:
 	_reset(at)
 	var list: Array[Zombie] = []
 	for i in 100:
-		list.append(_add(0, at + Vector3(-37.0 + 1.5 * (i % 50), 0, (40.0 if i < 50 else -44.0) + randf()), {"own": 1.0}))
+		list.append(_add(0 if i < 50 else i % 2, at + Vector3(-37.0 + 1.5 * (i % 50), 0, (40.0 if i < 50 else -44.0) + randf()), {"own": 1.0}))
 	await _run(8.0)
 	var cheap := list.filter(func(z: Zombie) -> bool: return z.cheap).size()
 	t.check(cheap > 50, "most of them are far: %d" % cheap)
@@ -1178,6 +1178,21 @@ func test_many_from_far_away() -> bool:
 	t.check(list.all(func(z: Zombie) -> bool: return absf(z.position.y - at.y) < 0.15), "on the ground")
 	t.check(list.all(func(z: Zombie) -> bool: return z.draw.distance_to(z.position) < 1.2), "the picture is where they are")
 	t.check(list.slice(50).all(func(z: Zombie) -> bool: return z.position.z < at.z - 29.8), "nobody goes through the wall")
+	# a way that leads through it: the finder does not know a new wall yet
+	var brain := _zombies.brain as ZombieBrain
+	var z := list[51]
+	for kind in 2:
+		for i in 40:
+			z.position = at + Vector3(0, 0, -31.2 + 0.02 * i)
+			z.velocity = Vector3(0, 0, 5.0)
+			z.yaw = PI
+			z.side_time = 0.0
+			z.way = PackedFloat32Array([at.x, at.y, at.z - 20.0, -1.0, 0.0] if kind else [])
+			z.way_at = 0
+			brain._hunt = brain.prey
+			if not brain._stride(z, 0.2, at, 30.0):
+				brain._move(z, 0.2)
+			t.check(z.position.z < at.z - 29.8, "a step of 0.2 s from %.2f m before the wall stops there, %s way: %.2f" % [1.2 - 0.02 * i, "with a" if kind else "without a", z.position.z - at.z])
 	stage.queue_free()
 	_reset()
 	return true
