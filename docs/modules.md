@@ -388,6 +388,10 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
   Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
 
+## Small details
+- `HordeSound` (`game/zombies/horde_sound.gd`, #256): the ten nearest zombies call, all others are in one loop for each of four sides, with borders of 20°. The sides stand still in the world, so a turn
+  of the head moves no sound. Four loops and 5 calls in a second are not more voices than the one loop and 7 calls before.
+
 ## Local events
 
 - `local` (`game/local/local.gd`, #163) hears `local` = `{id, k, sec, p, cause, pay, n?, road?, waits?, left?, why?, who?}` after `sectors`. `k` = `rounds`, `convoy` or `group`. With `why` it is
