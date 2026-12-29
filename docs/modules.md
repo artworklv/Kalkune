@@ -394,7 +394,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - `QuestPage.show_event` has the card, below the cards of the missions. It shows for 25 s and again within 80 m of the place. It stays away when the missions leave no room.
 - The line on the radio comes once for each event, when nobody else speaks and no page is open. It waits at most 40 s.
 - Marks of the maps: `rounds`, `convoy`, and `march` when `battles` has no group. `covers` takes away the mark of the cut road below the one of the convoy.
-- `RoadBlock` (`game/local/road_block.gd`) stands on each blocked road that the commander or the event names. It is made of `Boards` and has no body. A gap for a car is in the middle. When the road
+- `RoadBlock` (`game/local/road_block.gd`) stands on each blocked road that the commander or the event names. It is made of `Boards`. A half that stands has the layers of a trunk (`Trees`): it stops players and vehicles, and the zombies and their ways do not know it. A BTR throws a half aside, which each page finds by itself. A gap for a car is in the middle. When the road
   is open, both halves lie beside it until the player is 140 m away.
 - `purse` with `why` = `event` gives a short line with the money.
 
