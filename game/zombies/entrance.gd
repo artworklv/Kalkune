@@ -9,7 +9,7 @@ const LATE := 0.5                  ## s: what was longer ago does not come any m
 const FELT := 25.0                 ## m: from here on nobody feels it
 const MM := 1.0 / 90.0             ## of `quake` for a mm
 const EARTH := 0x3b2c1d
-const DUST := 0x5a4a38
+const DUST := 0x75634a
 
 ## s of the climb -> what comes: sound = [name, volume, rate], shake (mm of the camera beside it), chips, dust. 36 particles at most for each one; the hole
 ## (burrows.gd) has 5 of them.
@@ -66,8 +66,9 @@ static func _show(z: Zombie, show: Dictionary, effects: ZombieEffects) -> void:
 		var near := 1.0 - at.distance_to(effects.ears()) / FELT
 		if near > 0.0:
 			effects.quake(effects.ears(), show.shake * MM * near)
+	# over the ground: half of a ball round its feet would be under it
 	if show.has("chips"):
-		effects.particles({"n": show.chips, "p": at, "jitter": 0.7, "dir": Vector3.UP, "cone": 0.8, "speed": [1.2, 3.6], "tile": ZombieEffects.Tile.CHIP, "color": EARTH, "size": 0.06, "life": 1.5, "gravity": 1.0, "drag": 0.4,
+		effects.particles({"n": show.chips, "p": at + Vector3(0, 0.45, 0), "jitter": 0.45, "dir": Vector3.UP, "cone": 0.8, "speed": [2.0, 5.0], "tile": ZombieEffects.Tile.CHIP, "color": EARTH, "size": 0.1, "life": 1.5, "gravity": 1.0, "drag": 0.4,
 			"hold": true, "floor": at.y})
 	if show.has("dust"):
-		effects.particles({"n": show.dust, "p": at, "jitter": 0.8, "spread": 0.7, "tile": ZombieEffects.Tile.SMOKE, "color": DUST, "alpha": 0.42, "size": [0.35, 1.5], "life": 1.5, "drag": 2.0})
+		effects.particles({"n": show.dust, "p": at + Vector3(0, 0.5, 0), "jitter": 0.5, "spread": 1.6, "tile": ZombieEffects.Tile.SMOKE, "color": DUST, "alpha": 0.5, "size": [0.5, 1.9], "life": 1.4, "drag": 2.0})
