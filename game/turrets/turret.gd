@@ -22,6 +22,7 @@ var st := &"scan"
 var kills := 0
 var aim := 0.0                    ## where the head looked when the row came
 var target := 0                   ## the zombie, 0 = it looks round
+var aims: Dictionary[int, float] = {}      ## players that it warned (#143) -> s of the clock of `TurretWarn` when it may fire
 var keeper := 0                   ## the player whose page sees for it
 var hands: Dictionary[int, bool] = {}      ## who works at it
 var body: TurretBody
@@ -69,7 +70,7 @@ func wreck() -> bool:
 
 ## It looks for zombies: awake, with rounds, not hot.
 func watches() -> bool:
-	return st == &"scan" and n > 0 and mode == "zombies"
+	return st == &"scan" and n > 0 and mode in ["zombies", "both"]
 
 
 ## 0..1
@@ -84,6 +85,11 @@ func health() -> float:
 ## The name for the screen: that of the owner, else its kind and its number.
 func called() -> String:
 	return title if title else "%s %d" % [kind_name(k), id % 1000 + 1]
+
+
+## "Turret of Anna" for a stranger.
+func whose() -> String:
+	return I18n.text("turret.of", {"name": own}) if own else kind_name(k)
 
 
 static func kind_name(i: int) -> String:
