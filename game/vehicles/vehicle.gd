@@ -16,6 +16,8 @@ const DOOR_LIFE := 10.0                      ## s: a door that flew off leaves t
 const SEAT_PANE: Array[int] = [2, 3, 4, -1, 5]
 const SEAT_MOVE := 0.12                      ## s: a player who left a seat and has another one of the same BTR by then only moved
 const BROKEN := 30.0                         ## hp: with so little a car does not drive (`BROKEN` of mounts.rs: fists leave so much)
+const RISES_S := 1.3                        ## players put it back on its wheels
+const CALM_S := 4.0                         ## after a Brute its landing is no crash
 const LIMP := 0.4                            ## of its hp: with less the engine smokes, also that of a wreck
 const SKIN_FAR := 60.0                       ## m: nearer than this a mark on a BTR lies on its plates
 # the parts of the body for a bullet: the engine bay and the fuel tank
@@ -102,6 +104,11 @@ var bases: Array[Vector2] = []               ## of the wheels: a dent moves them
 var _models: VehicleModels
 var fumes := 0.0                             ## 0..1: the smoke of the shots in the hull of a BTR
 var _rock := Vector2.ZERO                    ## the blows of the dead rock the car: rad, rad/s (only the picture)
+var gun_broken := false                      ## a Brute broke the gun of the BTR: it does not turn and does not fire
+var _bent := 0                               ## how the barrel hangs: 1 aside over the deck, 2 down beside the hull
+var _whole_guns: Mesh
+var _rising := {}                            ## {from, to, t}: hands put it up
+var _handled := false
 var _shell: TriangleMesh                     ## for the bullets; null = make it at the next shot
 var _wheels: Array[Node3D] = []
 var _steering: Node3D
@@ -621,6 +628,8 @@ func respawn(to: Array = []) -> void:
 	if kind.armour:
 		arms = [50, 250]
 		arms_end = [0.0, 0.0]
+	gun_broken = false
+	_rising = {}
 	mend()
 	effects.drop_marks()
 	_burnt_look(false)
@@ -637,6 +646,55 @@ func set_lights(on: bool) -> void:
 # ---------------------------------------------------------------- the frame
 
 ## Before the picture: the pose, what the wheels and the engine do. `time` = the server time to show.
+## A Brute has it in his hands (`roll` = the pose of the scene in this frame), or players put it back on its wheels.
+func _in_hands(dt: float) -> void:
+	var roll: Variant = vehicles.roll_of(c)
+	if roll == null and not _rising.is_empty():
+		_rising.t += dt / RISES_S
+		var k := smoothstep(0.0, 1.0, _rising.t)
+		roll = (_rising.from as Transform3D).interpolate_with(_rising.to, k)
+		roll.origin.y += 0.7 * sin(PI * k)
+		if _rising.t >= 1.0:
+			_rising = {}
+	if roll == null:
+		if _handled and is_mine():
+			# his hands leave it. The BTR stands before its balance: a last push takes it over. Broken off, it has no turn and falls back.
+			var turn: Vector3 = vehicles.turn_of(c)
+			body.wake()
+			body.angular_velocity = turn.normalized() * maxf(turn.length(), 1.5 if kind.armour else 0.0)
+		_handled = false
+		return
+	_handled = true
+	transform = roll
+	velocity = Vector3.ZERO
+	if is_mine():
+		body.calm_until = body.time + CALM_S
+		body.put(roll)
+
+
+## A blow of a Brute: the page with the authority gives it this push (m/s, rad/s).
+func shoved(v: Vector3, w: Vector3) -> void:
+	if is_mine():
+		body.wake()
+		body.calm_until = body.time + CALM_S
+		body.off_until = body.time + 0.45
+		body.linear_velocity += v
+		body.angular_velocity += w
+
+
+## Players put it back on its wheels.
+func right_up() -> void:
+	var ahead := -basis.z
+	ahead.y = 0.0
+	if ahead.length() < 0.2:                   # it stands on its nose
+		ahead = basis.y * Vector3(1, 0, 1)
+	ahead = ahead.normalized()
+	var up := Transform3D(Basis(ahead.cross(Vector3.UP), Vector3.UP, -ahead), position)
+	up.origin.y = vehicles.ground_at(position.x, position.z, position.y + 1.0) + 0.05
+	if is_mine():
+		_rising = {"from": transform.orthonormalized(), "to": up, "t": 0.0}
+
+
 func take_pose(time: float, dt: float) -> void:
 	if is_mine():
 		transform = body.get_global_transform_interpolated() if body.is_inside_tree() else body.transform
@@ -662,6 +720,7 @@ func take_pose(time: float, dt: float) -> void:
 		if track.bytes.size() == 34:
 			_read_bytes(track.bytes, dt)
 	_rock_it(dt)
+	_in_hands(dt)
 
 
 ## A body falls against the car from the left (1) or from the right (−1).
@@ -749,6 +808,35 @@ func _move_doors(dt: float) -> void:
 		_show_whole()
 
 
+## A blow bent the barrels behind the mantlet: beside the hull they hang down, over the deck they lie aside. The same materials and the same
+## form of the vertices, so no new pipeline.
+func _bend_guns() -> void:
+	_bent = 0 if not gun_broken else 2 if absf(sin(turret_yaw)) > 0.76 else 1
+	var node := _guns as MeshInstance3D
+	if _whole_guns == null:
+		_whole_guns = node.mesh
+	if _bent == 0:
+		node.mesh = _whole_guns
+		return
+	var turn := Basis(Vector3.RIGHT, -0.62) if _bent == 2 else Basis(Vector3.UP, 0.42) * Basis(Vector3.RIGHT, -0.07)
+	var knee := Vector3(0.05, 0, -0.42)
+	var out := ArrayMesh.new()
+	for i in _whole_guns.get_surface_count():
+		var arrays := _whole_guns.surface_get_arrays(i)
+		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		for k in at.size():
+			var part := clampf((knee.z - at[k].z) / 0.16, 0.0, 1.0)
+			if part > 0.0:
+				var by := Basis.IDENTITY.slerp(turn, part)
+				at[k] = knee + by * (at[k] - knee)
+				normals[k] = by * normals[k]
+		arrays[Mesh.ARRAY_VERTEX] = at
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, (_whole_guns as ArrayMesh).surface_get_format(i) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	node.mesh = out
+
+
 func _door_pose(d: Door) -> Transform3D:
 	if kind.armour:
 		return Transform3D(Basis(d.axis, smoothstep(0.0, 1.0, d.a) * d.swing) * d.rest, d.hinge)
@@ -790,7 +878,9 @@ func _draw_parts(dt: float, far: float) -> void:
 		_turret.transform = Transform3D(ring, kind.turret_at)
 		if st == 2:                               # the explosion lifted the turret out of its ring
 			_turret.transform = Transform3D(ring * Basis(Vector3(0.8, 0, 0.6), 0.13), kind.turret_at + Vector3(0, 0.08, 0))
-		var up := Basis(Vector3.RIGHT, -0.05 if st == 2 else turret_pitch)
+		if _bent != (0 if not gun_broken else 2 if absf(sin(turret_yaw)) > 0.76 else 1):
+			_bend_guns()
+		var up := Basis(Vector3.RIGHT, -0.05 if st == 2 or gun_broken else turret_pitch)
 		_guns.transform = Transform3D(up, kind.guns_at - kind.turret_at + up * Vector3(0, 0, 0.05 * recoil[0] + 0.012 * recoil[1]))
 	if _needles[0] and far < 6.0:
 		for i in 2:
@@ -814,7 +904,7 @@ func slew(yaw: float, pitch: float, dt: float) -> void:
 func _move_turret(dt: float) -> void:
 	var s := operator()
 	var before := turret_yaw
-	var look: Variant = vehicles.look_of(seats[s]) if s >= 0 else null
+	var look: Variant = vehicles.look_of(seats[s]) if s >= 0 and not gun_broken else null
 	if look != null and dt > 0.0:
 		var way: Vector3 = Vector3(-sin(look.x) * cos(look.y), sin(look.y), -cos(look.x) * cos(look.y)) * basis.orthonormalized()
 		slew(atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()), dt)

@@ -37,6 +37,7 @@ var doors: ZombieDoors
 var acid: ZombieAcid
 var hulls := ZombieHulls.new()
 var riders: ZombiesOnCars
+var heaves: BruteHeaves
 var burrows: ZombieBurrows
 var signs: AssaultSigns
 var dodges: ZombieDodges
@@ -92,6 +93,7 @@ func setup(world: World) -> void:
 		return folk.prey(id) if folk else null
 	brain.pulled = _door_or_scene
 	riders = ZombiesOnCars.new(world, _now)
+	heaves = BruteHeaves.new(world, _now)
 	brain.says.connect(_say)
 	brain.shows.connect(_show)
 	brain.wakes.connect(func(z: Zombie, was: int) -> void: _effects.sound("z_alert" if was == Mode.DEAD or z.how == ZombieKinds.How.STAND else "z_leap", z.position))
@@ -301,6 +303,7 @@ func clear() -> void:
 		_drop(all[id])
 	horde.clear()
 	riders.take_all([])
+	heaves.take_all([])
 	acid.clear()
 	dodges.clear()
 	burrows.clear()
@@ -494,6 +497,7 @@ func _drop(z: Zombie) -> void:
 		z.tag = null
 	all.erase(z.id)
 	riders.list.erase(z.id)              # the server says nothing of the place of a dead one
+	heaves.list.erase(z.id)
 	_sent.erase(z.id)
 	_last_hits.erase(z.id)
 	_voices.gone(z.id)
@@ -712,6 +716,7 @@ func _see_car() -> void:
 	brain.spares = pulls != null and pulls.keeps_off()
 	var v: Vehicle = seats.v if seats else null
 	brain.armoured = v != null and v.kind.armour
+	brain.wagon = v
 	if v == null or v.st != 0 or v.velocity.length() > CarRing.SLOW:
 		brain.ring = null
 		return
@@ -743,9 +748,38 @@ func _on_mount(z: Zombie, ev: Dictionary) -> void:
 	z.shown = Mode.DEAD                 # it gets up from its back
 
 
-## The body of one that is on a vehicle, on all pages by the clock of the server.
-func _ride(z: Zombie, delta: float) -> void:
-	var pose := riders.pose(z)
+## A Brute at a vehicle: `heaves` has the scene. Broken off by fire or gas: he staggers.
+func _on_heave(z: Zombie, ev: Dictionary) -> void:
+	var before := z != null and heaves.has(z.id)
+	heaves.take(ev)
+	if z == null:
+		return
+	if int(ev.st) == 0:
+		z.attack = {}
+		z.velocity = Vector3.ZERO
+		var vehicles := _world.module(&"vehicles")
+		var v: Vehicle = vehicles.seats.v if vehicles and vehicles.get("seats") else null
+		if v and v.c == int(ev.c) and int(ev.do) == 0:
+			vehicles.pulls.land_beside(v.c, v.basis.x * -float(ev.side) * Vector3(1, 0, 1))
+	elif int(ev.st) == 1 and before:
+		_put_down(z)
+		if _mine(z):
+			brain.stagger(z, 1.6)
+
+
+## He stands on his own feet again where the scene left him.
+func _put_down(z: Zombie) -> void:
+	z.position = z.draw
+	z.held = ""
+	z.landed = false
+	z.asked = brain.clock + 3.0
+	if z.body:
+		z.body.lean = Basis.IDENTITY
+		z.body.stop(0.2)
+
+
+## The body of one that is on a vehicle or that heaves one, on all pages by the clock of the server.
+func _ride(z: Zombie, delta: float, pose: Dictionary) -> void:
 	if pose.is_empty():
 		return
 	var way: Vector3 = -pose.basis.z
@@ -755,7 +789,7 @@ func _ride(z: Zombie, delta: float) -> void:
 	z.velocity = Vector3.ZERO
 	z.aside = Vector3.ZERO
 	z.up_for += delta
-	if _mine(z) and brain.ring and z.up_for > CarRing.GOES_ON and brain.clock - z.asked > ZombieBrain.ASK_S:
+	if riders.has(z.id) and _mine(z) and brain.ring and z.up_for > CarRing.GOES_ON and brain.clock - z.asked > ZombieBrain.ASK_S:
 		_climb_on(z)
 	if z.body == null:
 		return
@@ -1126,6 +1160,7 @@ func _on_event(ev: Dictionary) -> void:
 			for a: Dictionary in ev.get("assaults", []):
 				_on_siege(a, true)
 			riders.take_all(ev.get("mounts", []))
+			heaves.take_all(ev.get("heaves", []))
 			burrows.take_scars(ev.get("scars", []))
 			burrows.take(ev.get("burrows", []), true)
 			for b: Dictionary in ev.get("breaches", []):
@@ -1155,8 +1190,10 @@ func _on_event(ev: Dictionary) -> void:
 		"mount":
 			if z:
 				_on_mount(z, ev)
+		"heave":
+			_on_heave(z, ev)
 		"zoffer":
-			if z and not riders.has(z.id) and _door_or_scene(z.id).is_empty():
+			if z and not riders.has(z.id) and not heaves.has(z.id) and _door_or_scene(z.id).is_empty():
 				dodges.offered(z, ev, brain)
 		"zdodge":
 			if z:
@@ -1282,7 +1319,7 @@ func _send_poses() -> void:
 	var n := 0
 	for id in all:
 		var z := all[id]
-		if not _mine(z) or riders.has(id):
+		if not _mine(z) or riders.has(id) or heaves.has(id):
 			continue
 		# who walks slowly needs no more, and who did not think is where it was
 		if not full and (not z.thought or z.seeks() and _clock - z.sent_at < 0.09):
@@ -1380,8 +1417,15 @@ func _process(delta: float) -> void:
 		if riders.has(id):
 			if z.body == null and not built and z.draw.distance_to(eye) < NO_BODY * horde.zoom:
 				built = _body(z) != null
-			_ride(z, delta)
+			_ride(z, delta, riders.pose(z))
 			continue
+		if heaves.has(id):
+			var scene := heaves.pose(z)
+			if scene:
+				_ride(z, delta, scene)
+				continue
+			heaves.list.erase(id)          # the clip is over
+			_put_down(z)
 		if z.idles():
 			_wander(z, delta, eye)
 		elif _mine(z):

@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- The Brute throws a car with its people, turns a car or the BTR over and breaks the gun of the BTR. He roars more than one second before it: drive away, or hit him hard. An overturned vehicle does not explode any more: hold the use key to put it back on its wheels, to mend the gun or to mend the engine of a broken car. It needs a server with `heave`. [Details](changelog/2026-12-29-brute.md)
 - Zombies climb on vehicles. On a car they come over the hood, the trunk and the roof and beat it, until it does not drive any more. On the BTR they do no damage, but one of them hangs before the sight of the gun. Turns, brakes, speed, a shot and the turret throw them off. It needs a server with `mount`: with an older one they stay on the ground. [Details](changelog/2026-12-29-on-vehicles.md)
 - Cards with pictures show you what you can do and with which key, at the moment when you can do it: a wall, a turret, an order for a squad, a flare and more. They go when you do it, the key K switches them off, and the page "Guide" in the menu has all of them. [Details](changelog/2026-12-29-guide.md)
 - A free sector helps you: a crate with health and a vest, a place to come back after a death, and in some sectors an arms dealer, a car or an earlier warning. Two cards let you choose the yard or the front. Nothing of this shows until the server sends it. [Details](changelog/2026-12-29-sector-gifts.md)

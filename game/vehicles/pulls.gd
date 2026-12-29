@@ -139,6 +139,21 @@ func _answer(p: Pull) -> void:
 	_tell({"t": "pullready", "i": p.i, "yaw": 0.0})
 
 
+## A Brute is about to throw the car `c` away with the own player in it: a free place beside its way, for the server.
+func land_beside(c: int, away: Vector3) -> void:
+	var v: Vehicle = _vehicles.list[c]
+	var from := v.transform * Vector3(0, 1.0, 0)
+	for far: float in [4.2, 3.2]:
+		for turn: float in [1.57, -1.57, 1.2, -1.2, 2.1, -2.1, PI]:
+			var way := away.rotated(Vector3.UP, turn)
+			var at := from + way * far
+			var down: Dictionary = _vehicles.world.ray(at + Vector3(0, 0.8, 0), at - Vector3(0, 2.5, 0), Site.LAYER_WORLD)
+			if down and down.normal.y > 0.8 and _vehicles.water_depth(down.position) < 0.3 and _vehicles.free_for_player(down.position + Vector3(0, 0.05, 0)) \
+					and not _vehicles.world.ray(from, at + way * 0.5, Site.LAYER_WORLD | Site.LAYER_DOORS):
+				_tell({"t": "heaveout", "c": c, "p": ZombieBrain.rounded(down.position)})
+				return
+
+
 ## No wall where his head and the zombie come to be.
 func _room(at: Vector3, out: Vector3) -> bool:
 	var from := at + Vector3(0, 0.35, 0)

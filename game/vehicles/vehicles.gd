@@ -45,6 +45,7 @@ var me := OFFLINE
 var offline := true
 var marks: TyreMarks
 var seats: VehicleSeats                  ## the own player in a seat
+var work: VehicleWork                      ## the hands of players at a vehicle
 var pulls: CarPulls                       ## the players whom the dead pull out of cars
 var guns: VehicleGuns
 var ready_ms := 0
@@ -94,6 +95,7 @@ func setup(game: World) -> void:
 	add_child(marks)
 	seats = VehicleSeats.new(self)
 	add_child(seats)
+	work = VehicleWork.new(self)
 	pulls = CarPulls.new(self)
 	add_child(pulls)
 	guns = VehicleGuns.new(self)
@@ -337,6 +339,10 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 	var picture := "btr" if v.kind.armour else "car"
 	var out := {"dist": hits[-1].dist, "use": func() -> void: pass}
 	var h := v.hud()
+	var hands := work.hint(v.c)
+	if hands:
+		out.merge(hands)
+		return out
 	if v.st == 0 and h.boom != null:
 		out.parts = [{"icon": "car", "cls": "over"}, {"icon": "boom", "cls": "bad"}, str(ceili(h.boom))]
 	elif v.st == 0:
@@ -458,6 +464,22 @@ func past_trees(p: Vector3, v: Vector3) -> Vector3:
 		if need > 0.0:
 			p += Vector3(right.x, 0, right.y) * (-need if off < 0.0 else need)
 	return p
+
+
+## The pose of vehicle `c` in the hands of a Brute in this frame, or null; how fast it turns, rad/s.
+func roll_of(c: int) -> Variant:
+	var heaves := _heaves()
+	return heaves.roll_of(c) if heaves else null
+
+
+func turn_of(c: int) -> Vector3:
+	var heaves := _heaves()
+	return heaves.turn_of(c) if heaves else Vector3.ZERO
+
+
+func _heaves() -> BruteHeaves:
+	var zombies := world.module(&"zombies") if world else null
+	return zombies.get("heaves") if zombies else null
 
 
 ## Where player `id` looks: (yaw, pitch), or null. The turret of his BTR turns there.
@@ -702,6 +724,7 @@ func _process(dt: float) -> void:
 		v.update(dt, eye)
 	seats.update(dt)
 	guns.update(dt)
+	work.update(dt)
 	marks.update(dt)
 	_press_lawn(eye)
 	if not offline:
@@ -875,7 +898,7 @@ func _on_event(ev: Dictionary) -> void:
 	if ev.t == "rebuild":
 		marks.clear()
 		return
-	if ev.t in ["cdmg", "crash", "cover", "cauth", "flood", "cfire", "cboom", "cspawn", "seat", "throw", "carms", "impact"] and not has_vehicle(int(ev.c)):
+	if ev.t in ["cdmg", "crash", "cover", "cauth", "flood", "cfire", "cboom", "cspawn", "seat", "throw", "carms", "impact", "shove", "gun", "vwork", "upright"] and not has_vehicle(int(ev.c)):
 		return
 	match ev.t:
 		"pull":
@@ -919,6 +942,16 @@ func _on_event(ev: Dictionary) -> void:
 			list[int(ev.c)].respawn(ev.home)
 		"carms":
 			guns.on_belts(ev)
+		"shove":
+			list[int(ev.c)].shoved(VehicleKind.vec(ev.v), VehicleKind.vec(ev.w))
+			if seats.thrown.get("c", -1) == int(ev.c):      # the dead keep off who just flew out
+				pulls.safe = _clock + 4.0
+		"gun":
+			list[int(ev.c)].gun_broken = bool(ev.broken)
+		"vwork":
+			work.take(ev)
+		"upright":
+			list[int(ev.c)].right_up()
 		"shot":
 			guns.on_shot(ev)
 		"land":
@@ -958,6 +991,7 @@ func _take_all(ev: Dictionary) -> void:
 		for s: int in e.seats.size():
 			v.seats[s] = int(e.seats[s])
 		v.hp = float(e.hp)
+		v.gun_broken = bool(e.get("gun", false))
 		for d: Array in e.get("dents", []):
 			v.add_dent(Dent.of(d))
 		v.set_lost(int(e.get("lost", 0)), false)
