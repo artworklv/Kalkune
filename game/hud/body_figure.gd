@@ -19,7 +19,6 @@ func _init() -> void:
 
 func _draw() -> void:
 	var body := "body." + stance
-	draw_texture_rect(Glyphs.rimmed(body), Rect2(0, 0, SIDE, SIDE), false)
 	_fill(body, hp / 100.0, Color(1.0, 0.45, 0.38) if low else Color.WHITE)
 	if armor > 0:
 		_fill(body + ".vest", armor / 100.0, Color(1.12, 1.16, 1.0))

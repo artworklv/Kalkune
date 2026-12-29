@@ -177,14 +177,6 @@ func _load_pictures() -> void:
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	var names: Array = meta.looks.map(func(l: Dictionary) -> String: return l.name)
 	_start.dress(names, int(Prefs.text(LOOK_KEY)))
-	Glyphs.set_guns(await _image("guns"))
-	_controls.render()
-
-
-func _image(name: String) -> Image:
-	var image := Image.new()
-	image.load_webp_from_buffer(await Files.fetch("models/ui/%s.webp" % name))
-	return image
 
 
 ## All modules are there: the choice of the player starts the game.

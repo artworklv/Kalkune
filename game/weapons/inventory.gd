@@ -4,7 +4,7 @@ extends Control
 ## middle, the modules of each slot and the numbers of the gun on the right, 3 stored kits below. The game goes on; a
 ## change applies at once.
 
-const GROUPS: Array[Array] = [["pistol", "kit.pistols"], ["rifle", "kit.rifles"], ["heavy", "kit.heavy"]]
+const GROUPS: Array[Array] = [["pistol", "kit.pistols"], ["rifle", "kit.rifles"], ["heavy", "kit.heavy"], ["blade", "kit.blades"]]
 const PAINTS: Dictionary[String, Color] = {"stock": Color("4a433d"), "black": Color("16181a"), "sand": Color("b99f74"), "olive": Color("5b6440"), "winter": Color("dfe5e8"), "gold": Color("d9a526")}
 const LINES: Array[String] = ["stat.dmg", "stat.ads", "stat.hip", "stat.kick", "stat.adsTime", "stat.mag", "stat.reload", "stat.noise"]
 const MORE_IS_BETTER: Array[bool] = [true, true, true, false, false, true, false, false]
@@ -239,7 +239,7 @@ func _render_left() -> void:
 	_empty(_left)
 	_empty(_left_foot)
 	_left.add_child(PageLook.label(combat.text("kit.carried"), 24, PageLook.BRASS))
-	var notes := [combat.text("kit.main", {"n": 1}), combat.text("kit.main", {"n": 2}), combat.text("kit.pistol"), combat.text("kit.always"), combat.text("kit.always")]
+	var notes := [combat.text("kit.main", {"n": 1}), combat.text("kit.main", {"n": 2}), combat.text("kit.pistol"), combat.text("kit.always"), combat.text("kit.always"), combat.text("kit.always")]
 	for i in combat.carried.size():
 		var w := combat.carried[i]
 		var row := HBoxContainer.new()
