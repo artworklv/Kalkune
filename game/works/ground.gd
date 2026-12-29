@@ -123,7 +123,7 @@ func check(k: int, pose: Transform3D, feet: Vector3, money: int) -> StringName:
 	why = limit(at)
 	if why:
 		return why
-	return &"money" if money < int(kind.sacks) * int(_works.walls.sack.price) else &""
+	return &"money" if money < _works.price_of(kind, _works.part_at(at)) else &""
 
 
 ## The people of the town have the sector, or they take it back and its holes are shut (stage 3).

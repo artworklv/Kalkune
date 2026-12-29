@@ -21,6 +21,8 @@ const LOOK := 100                  ## ms between two looks for the HUD; news of 
 const NEVER := -1
 const UNKNOWN := -2
 const RIM := 3                     ## marks at the rim of the minimap
+const WALL_FROM := "brick"         ## the brick works: with a supply route to them …
+const WALL_PART := 0.7             ## … a wall costs this part of its price (`routes` in data/war.json)
 const GUARDS := 30.0               ## m round the strongpoint: a survivor there stands in the defence
 
 class Sector:
@@ -65,6 +67,7 @@ class Sector:
 var rows: Dictionary[String, Sector] = {}
 var edges: Array[Array] = []        ## [id, id, PackedVector2Array]: the border of two sectors
 var number := 0                     ## of the war
+var cut: Dictionary[String, bool] = {}      ## the free sectors without a supply route to Home
 var peace_until := 0                ## ms; 0 = war
 var fights := BattleNews.new()      ## the result of a fight waits for the end of its picture
 var stand_until := 0                ## ms: the last stand at home begins; 0 = none
@@ -128,6 +131,11 @@ func take(ev: Dictionary) -> void:
 				_news = true
 				_take_stage(s, ev.get("stage"))
 				changed.emit(s.id)
+		"route":
+			if ev.ok:
+				cut.erase(ev.s)
+			else:
+				cut[ev.s] = true
 		"siege", "assault_end":
 			var s := _take_fight(ev)
 			if s:
@@ -191,6 +199,10 @@ func _take_list(data: Dictionary) -> void:
 
 
 func _take_war(war: Dictionary) -> void:
+	if war.has("rows"):                    # else it is only news of the clock
+		cut.clear()
+	for r: Dictionary in war.get("routes", []):
+		cut[r.s] = true
 	number = int(war.get("n", 0))
 	peace_until = _end(war.get("peace"))
 	stand_until = _end(war.get("stand"))
@@ -253,6 +265,15 @@ func _take_stage(s: Sector, stage: Variant, late := false) -> void:
 
 func row(id: String) -> Sector:
 	return rows.get(id)
+
+
+## The part of its price that a wall costs at this place.
+func wall_part(at: Vector3) -> float:
+	for id: String in [sector_at(at), WALL_FROM]:
+		var s: Sector = rows.get(id)
+		if s == null or not s.ours() or cut.has(id):
+			return 1.0
+	return WALL_PART
 
 
 ## The sector of a place: the nearest seed, as on the server. "" = no data.

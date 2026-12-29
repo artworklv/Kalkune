@@ -114,7 +114,8 @@ func open() -> void:
 	_air = 0.0
 	_works.load_models()
 	_page.visible = true
-	wheel.open_with(_works.walls, _money(), kind)
+	var part: float = _works.part_at(_world.player.global_position)
+	wheel.open_with(_works.walls, _money(), kind, _works.walls.kinds.map(func(k: Dictionary) -> int: return _works.price_of(k, part)))
 	_hold()
 
 
@@ -477,7 +478,9 @@ func _parts(p: Object, free: bool) -> Array:
 		if p.own != 2:                     # a squad gives its own sacks
 			out.append(Shops.price(ceili((1.0 - part) * p.sacks * float(sack.repair))))
 		return out
-	var all := float(shape.sacks) * float(_works.walls.sack.price)
+	if p.paid < 0.0:                       # nobody tells it: the price of today
+		p.paid = _works.part_at(p.place)
+	var all: float = float(shape.sacks) * float(_works.walls.sack.price) * p.paid
 	var back := int(0.5 * all * p.health / (float(shape.sacks) * float(_works.walls.sack.health)))
 	return [{"icon": "wall", "cls": "ban"}, "+" + Shops.price(back)]
 
@@ -571,7 +574,8 @@ func _shaken(delta: float) -> bool:
 
 func _show_row() -> void:
 	var shows := mode == PLACE and work_id == 0 and _over == 0
-	var now := [shows, kind, why, Binds.action_label(&"build"), I18n.language]
+	var part: float = _works.part_at(pose.origin) if shows else 1.0
+	var now := [shows, kind, why, part, Binds.action_label(&"build"), I18n.language]
 	if now == _shown:
 		return
 	_shown = now
@@ -581,7 +585,7 @@ func _show_row() -> void:
 		return
 	_says.text = says(why)
 	var shape: Dictionary = _works.walls.kinds[kind]
-	Glyphs.fill(_row, [&"click", {"icon": "wall"}, {"text": Shops.price(int(shape.sacks) * int(_works.walls.sack.price)), "cls": "bad" if why == &"money" else ""}, _space(), &"mouse", &"reload", _space(), {"key": &"build"}, {"icon": "wall", "cls": "ban"}], 32, 44)
+	Glyphs.fill(_row, [&"click", {"icon": "wall"}, {"text": Shops.price(_works.price_of(shape, part)), "cls": "bad" if why == &"money" else ""}, _space(), &"mouse", &"reload", _space(), {"key": &"build"}, {"icon": "wall", "cls": "ban"}], 32, 44)
 
 
 func _space() -> Control:
