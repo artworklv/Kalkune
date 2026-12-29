@@ -1078,7 +1078,7 @@ class Led(War):
                 left = 0.5
         else:
             met *= met
-        if m["last"]:
+        if m["last"] and active:                # by night it would send him from one armed place to the next
             again = (d["same_sector"] if m["last"][1] == i else 1) * (d["same_kind"] if m["last"][0] == act and act != "assault" else 1)
         if act == "assault":
             special = (strength / 100) ** 3 * 2 ** (p.get("far", 1) * self.rules.sectors[i]["distance"] / 1500)

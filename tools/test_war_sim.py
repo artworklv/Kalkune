@@ -534,6 +534,15 @@ class Commander(unittest.TestCase):
         self.assertNotEqual(w.mind["who"], first)
         self.assertGreaterEqual(w.quiet, w.t + 600)
 
+    def test_the_last_place_counts_only_while_somebody_plays(self):
+        w = self.led()
+        order = ["assault", sid("strad"), sid("birk"), 60.0, False]
+        for active, part in ((True, 0.3), (False, 1)):
+            w.mind["last"] = None
+            before = w._weight(order, active)
+            w.mind["last"] = ["assault", sid("strad")]
+            self.assertAlmostEqual(w._weight(order, active), before * part)
+
     def test_a_nest_grows_only_while_somebody_plays(self):
         w = self.led()
         i = sid("birk")
