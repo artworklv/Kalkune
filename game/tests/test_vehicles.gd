@@ -1,132 +1,13 @@
-extends RefCounted
+extends "res://tests/vehicle_stage.gd"
 ## The vehicles: the engine, the gearbox and the dents against the old JS (tools/vehicle_cases.mjs), the drive on a flat ground
 ## against the numbers of the old game, crashes, water, seats, damage, and the messages of the server.
 
-const Ground := preload("res://tests/driving_ground.gd")
 const DATA := "res://tests/data/vehicles.json"
 
-## The module `net` without a link.
-class Net extends Node:
-	signal event(ev: Dictionary)
-	signal cars(data: PackedByteArray)
-	signal closed(reason: String)
-	signal snapshot(data: PackedByteArray)
-	signal mode_changed(mode: String, problem: String)
-	var my_id := 7
-	var mode := "play"
-	var alive := true
-	var time := INF
-	var seated := false
-	var lean := false
-	var look := 0
-	var weapon := 255
-	var player_name := "me"
-	var sent: Array[Dictionary] = []
-	var frames: Array[PackedByteArray] = []
-
-	func send(ev: Dictionary) -> void:
-		sent.append(ev)
-
-	func send_car(frame: PackedByteArray) -> void:
-		frames.append(frame)
-
-	func got(type: String) -> Array[Dictionary]:
-		return sent.filter(func(ev: Dictionary) -> bool: return ev.t == type)
-
-## Somebody who stands before a car.
-class Players extends Node:
-	var bodies: Object = null
-	var who := {"id": 9, "feet": Vector3(0, -50, 0), "velocity": Vector3.ZERO, "crouched": false, "prone": false, "seat": {}}
-	var look := Vector2.ZERO
-
-	func living() -> Array[Dictionary]:
-		return [who]
-
-	func hit(from: Vector3, to: Vector3, _skip := -1) -> Dictionary:
-		var at: Vector3 = Geometry3D.get_closest_point_to_segment(who.feet + Vector3(0, 1.2, 0), from, to)
-		return {"id": 9, "part": "chest", "position": at, "dist": from.distance_to(at)} if at.distance_to(who.feet + Vector3(0, 1.2, 0)) < 0.3 else {}
-
-	func get_player(_id: int) -> Object:
-		return null
-
-	func name_of(id: int) -> String:
-		return "#%d" % id
-
-	func struck(_id: int, _part: String, _at: Vector3, _way: Vector3, _w: int) -> void:
-		pass
-
-## What is seen and heard: the calls of the vehicles to `fx` and `audio`.
-class Senses extends Node:
-	var calls: Array[Array] = []
-
-	func particles(spec: Dictionary) -> void:
-		calls.append(["particles", spec.get("tile", 0), spec])
-
-	func sparks(at: Vector3, _way: Vector3, _count: int, _speed: Variant = null, _size := 0.0) -> void:
-		calls.append(["sparks", at])
-
-	func impact(a: Variant, b: Variant, _c: Variant = null, _d: Variant = null, _e: Variant = null, _f: Variant = null) -> void:
-		calls.append(["impact", a, b])
-
-	func ricochet(_a: Variant, _b: Variant, _c: Variant, _d: Variant = null) -> bool:
-		return false
-
-	func play(title: String, at: Variant = null, _level := 1.0, _delay := 0.0, _to: Variant = null, _rate := 1.0) -> void:
-		calls.append(["play", title, at])
-
-	func blast(_a: Variant, _b: Variant = null, _c: Variant = null) -> void:
-		pass
-
-	func armor_hit(at: Vector3) -> void:
-		calls.append(["armor_hit", at])
-
-	func count(what: String, first: Variant = null) -> int:
-		return calls.filter(func(c: Array) -> bool: return c[0] == what and (first == null or c[1] == first)).size()
-
-## The module `weapons`: the streaks of the bullets.
-class Weapons extends Node:
-	class Streaks extends RefCounted:
-		var bright := 0
-		var all := 0
-
-		func streak(_a: Vector3, _b: Vector3, is_bright: bool, _seconds := 0.0) -> void:
-			all += 1
-			bright += int(is_bright)
-
-	var shots := Streaks.new()
-	var view_offset := Vector2.ZERO
-	var page_open := false
-	var armor := 0.0
-
-## Water with its surface at the height `level`, east of x = `shore`.
-class Water extends Node:
-	var level := -100.0
-	var shore := INF
-
-	func water_depth(at: Vector3) -> float:
-		return maxf(0.0, level - at.y) if at.x > shore else 0.0
-
-var t: Object
 var _data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DATA))
-var _place: SubViewport
-var _ground: Node3D
-var _world: World
-var _v: Node
-var _net: Net
-var _players: Players
-var _water: Water
-var _fx := Senses.new()
-var _audio := Senses.new()
-var _weapons := Weapons.new()
 
 
 # ---------------------------------------------------------------- the rules against the old code
-
-func _room() -> SubViewport:
-	if _place == null:
-		_place = Ground.room(t)
-	return _place
-
 
 func _replay(e: Drive.Motor, row: Dictionary, title: String) -> void:
 	var d := Drive.new(e)
@@ -520,66 +401,6 @@ func test_a_car_in_the_water() -> bool:
 
 # ---------------------------------------------------------------- the module
 
-func _start() -> void:
-	Ground.fast(3)
-	if _ground:
-		_ground.queue_free()
-		_ground = null
-	if _world:
-		return
-	_world = World.new()
-	_room().add_child(_world)
-	var player := Player.new()
-	var camera := Camera3D.new()
-	camera.name = "Camera"
-	player.add_child(camera)
-	_world.add_child(player)
-	_world.player = player
-	_world.site = Site.new()
-	_world.add_child(_world.site)
-	player.world = _world
-	player.site = _world.site
-	player.active = true
-	var road := StaticBody3D.new()
-	road.collision_layer = 1
-	road.set_meta("surface", "asphalt")
-	road.add_child(Chassis._box(AABB(Vector3(-300, -2, -300), Vector3(600, 2, 600))))
-	_world.add_child(road)
-	_net = Net.new()
-	_players = Players.new()
-	_water = Water.new()
-	for m: Array in [[&"net", _net], [&"players", _players], [&"plants", _water], [&"fx", _fx], [&"audio", _audio], [&"weapons", _weapons]]:
-		_world.modules[m[0]] = m[1]
-		_world.add_child(m[1])
-	_v = load("res://vehicles/vehicles.gd").new()
-	_world.modules[&"vehicles"] = _v
-	_world.add_child(_v)
-	await _v.setup(_world)
-	camera.make_current()
-
-
-## The server has a car, a second one 20 m east, and a BTR; this page is player 7.
-func _join(auth := [7, 7, 7]) -> void:
-	await _start()
-	var rows := []
-	for c in 3:
-		rows.append({"c": c, "kind": 1 if c == 2 else 0, "home": [20.0 * c, 0.0, 0.0, 0.0], "p": [20.0 * c, 0.02, 0.0], "q": [0, 0, 0, 1], "seats": [0, 0, 0, 0, 0, 0, 0, 0].slice(0, 8 if c == 2 else 5),
-			"auth": auth[c], "hp": 1500 if c == 2 else 600, "flat": 0, "glass": 0, "st": 0, "left": 0, "lost": 0, "dents": [], "over": -1, "flood": 0, "deep": false, "arms": [50, 250]})
-	_net.sent.clear()
-	_net.frames.clear()
-	_net.alive = true
-	_water.shore = INF
-	_players.who.feet = Vector3(0, -50, 0)
-	_v._on_event({"t": "welcome", "id": 7, "cars": rows})
-	_world.player.place(Vector3(-2.2, 0.0, 0.3), 0.0)
-	await _pass(0.6)
-
-
-func _pass(s: float) -> void:
-	for i in roundi(s * 60.0):
-		await (t as SceneTree).physics_frame
-
-
 func _press(action: StringName) -> void:
 	for down: bool in [true, false]:
 		var e := InputEventAction.new()
@@ -621,6 +442,88 @@ func test_key_e_the_wheel_of_the_seats_and_the_views() -> bool:
 	await _pass(0.8)
 	t.check(_v.seat_state().is_empty() and not _net.seated, "he is out")
 	t.check(_world.player.position.x > 1.0 and _world.player.position.x < 2.0 and absf(_world.player.position.y) < 0.1, "beside the right door: %s" % _world.player.position)
+	return true
+
+
+# ---- the firing ports of the BTR
+
+## He leaves the BTR: the next test begins on foot.
+func _out_of_btr() -> void:
+	for s in 8:
+		if _v.list[2].seats[s]:
+			_net.event.emit({"t": "seat", "c": 2, "s": s, "id": 0})
+	await _pass(0.6)
+
+
+## The own player in seat `s` of the BTR.
+func _in_btr(s: int) -> Vehicle:
+	await _join()
+	_world.player.place(Vector3(40.0, 0.0, 5.0), 0.0)
+	_net.event.emit({"t": "seat", "c": 2, "s": s, "id": 7})
+	await _pass(1.4)
+	return _v.list[2]
+
+
+func test_the_lean_key_puts_the_gun_into_the_port_of_the_seat() -> bool:
+	var btr := await _in_btr(3)
+	var seats: VehicleSeats = _v.seats
+	var port := btr.kind.ports[3]
+	t.check(not _v.seat_state().port and seats.aim_state().btr, "he sits down without a gun")
+	_press(&"lean")
+	t.check(seats.eye_moves(), "the eye is on its way: no shot")
+	await _pass(0.5)
+	t.check(_v.seat_state().port and _net.lean and not seats.eye_moves(), "Q: the gun is in the port, the server knows it")
+	t.check(_world.player.camera.global_position.distance_to(btr.transform * port.eye) < 0.02, "his eye is at the port")
+	var turned := func() -> float: return rad_to_deg(wrapf(_v.yaw_of(btr) - _world.player.yaw, -PI, PI))
+	for case: Array in [[-3.0, 60.0], [6.0, 25.0]]:
+		_world.player.look(case[0], 0.0)
+		await _pass(0.05)
+		t.check(absf(turned.call() - case[1]) < 0.5, "the look stops %.0f degrees to the right of the front: %.1f" % [case[1], turned.call()])
+	_world.player.look(0.0, 3.0)
+	await _pass(0.05)
+	t.check(absf(rad_to_deg(_world.player.pitch) - 30.0) < 0.5, "and 30 degrees up: %.1f" % rad_to_deg(_world.player.pitch))
+	var out: Vector3 = seats.in_port(btr.basis.orthonormalized() * Vector3.FORWARD)
+	t.check(absf(rad_to_deg(atan2(out.x, -out.z)) - 25.0) < 0.1, "the spread of a gun takes no bullet out of the angle")
+	_press(&"camera")
+	await _pass(0.5)
+	t.check(not _v.seat_state().port and _v.seat_state().view == "tp" and not _net.lean, "V takes the gun out of the port")
+	for s: int in [0, 2]:
+		await _in_btr(s)
+		_press(&"lean")
+		await _pass(0.5)
+		t.check(not _v.seat_state().port, "seat %d has no port" % s)
+		await _out_of_btr()
+	await _out_of_btr()
+	return true
+
+
+func test_the_ports_lie_on_the_hull_and_look_out_of_it() -> bool:
+	var btr := await _in_btr(3)
+	for s: int in btr.kind.ports:
+		var port := btr.kind.ports[s]
+		t.check(signf(port.at.x) == signf(btr.kind.exits[s].x), "the port of seat %d is on its side" % s)
+		var blocked := 0
+		for i in 9:
+			for k in 6:
+				var look := port.held(port.middle + port.half * (i / 4.0 - 1.0), lerpf(port.pitch.x, port.pitch.y, k / 5.0))
+				var way := btr.basis.orthonormalized() * (Basis.from_euler(Vector3(look.y, look.x, 0)) * Vector3.FORWARD)
+				blocked += int(not btr.ray(btr.eye(s, true), way, 6.0).is_empty())
+		t.equal(blocked, 0, "no bullet of seat %d meets the own hull" % s)
+		var gun: Dictionary = _v.port_gun(2, s, _v.yaw_of(btr) + port.middle, 0.15)
+		t.check(gun.at.distance_to(btr.transform * port.at) < 0.001 and btr.ray(gun.at + gun.way * Actor.PORT_OUT, gun.way, 3.0).is_empty(), "the others see the barrel of seat %d outside" % s)
+	await _out_of_btr()
+	return true
+
+
+func test_shots_through_a_port_make_smoke_in_the_hull() -> bool:
+	var btr := await _in_btr(3)
+	for i in 30:
+		_v.port_shot(2, true)
+	var full := btr.fumes
+	t.check(full > 0.5, "a magazine: %.2f" % full)
+	await _pass(1.0)
+	t.check(btr.fumes < full and btr.fumes > 0.5 * full, "it goes away slowly")
+	await _out_of_btr()
 	return true
 
 

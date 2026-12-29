@@ -205,6 +205,7 @@ func drop_marks() -> void:
 	var holes := v.get_node_or_null(^"Holes")
 	if holes:
 		holes.free()
+	v.stains = 0
 
 
 func sparks(at: Vector3, count: int) -> void:
