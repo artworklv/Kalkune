@@ -1,7 +1,7 @@
 extends Node3D
 ## One place of the front needs the players now (#163). The server sends `local` = {id, k, sec, p, cause, pay, n, road, waits, left, why, who}:
-## k = rounds (a squad has one box left), convoy (a road block stops the supplies) or group (a group of the horde comes near); with `why` it is
-## over. The page shows a small card for some seconds, a line on the radio, a mark on the maps, and the blocks on the roads. A player may
+## k = rounds (a squad has one box left), convoy (a road block stops the supplies), group (a group of the horde comes near) or supply (car `c`
+## with boxes on its roof drives to a squad); with `why` it is over. The page shows a small card for some seconds, a line on the radio, a mark on the maps, and the blocks on the roads. A player may
 ## ignore all of it: the card goes by itself and comes back only near the place.
 
 const SHOWS := 25.0                ## s: the card after the news, and
@@ -9,8 +9,8 @@ const ENDS := 7.0                  ## … after the end
 const NEAR := 80.0                 ## m from the place: the card stays
 const WAITS := 40.0                ## s: an older line does not come any more
 const LOOK := 0.25
-const ICONS: Dictionary[String, StringName] = {"rounds": &"bullet1", "convoy": &"roadblock", "group": &"march"}
-const CAUSES: Array[String] = ["cut", "fight", "block", "march"]
+const ICONS: Dictionary[String, StringName] = {"rounds": &"bullet1", "convoy": &"roadblock", "group": &"march", "supply": &"car"}
+const CAUSES: Array[String] = ["cut", "fight", "block", "march", "road", "jam", "broken"]
 
 class Event:
 	extends RefCounted
@@ -23,6 +23,7 @@ class Event:
 	var n := 0                     ## the rounds of the squad, the zombies of the group
 	var road: Array = []
 	var waits: Array = []
+	var c := -1                    ## the car of the supplies
 
 var now: Event                     ## null = nothing
 var card := {}                     ## what the card shows: {icon, title, text, more, mood}, {} = nothing
@@ -76,6 +77,7 @@ func _begin(ev: Dictionary) -> void:
 	e.n = int(ev.get("n", 0))
 	e.road = ev.get("road", [])
 	e.waits = ev.get("waits", [])
+	e.c = int(ev.get("c", -1))
 	var other := not fresh and e.cause != now.cause
 	now = e
 	if fresh or other:
@@ -125,7 +127,7 @@ func _names(e: Event) -> Dictionary:
 
 ## The card of an event for a player who is `far` m from its place.
 func card_of(e: Event, far: float) -> Dictionary:
-	var more: Array[String] = [I18n.text("local.%s.do" % e.k)]
+	var more: Array[String] = [I18n.text(_key(e, ".do") if e.k == "supply" else "local.%s.do" % e.k)]
 	if e.waits.size() > 1:
 		more.append(I18n.text("local.waits", {"names": ", ".join(e.waits.map(name_of))}))
 	more.append("%s · %s" % [WorldMap.metres(far), I18n.text("local.pay", {"price": Shops.price(e.pay)})])
@@ -134,7 +136,8 @@ func card_of(e: Event, far: float) -> Dictionary:
 
 ## The cause has its own words where it says more than the kind.
 static func _key(e: Event, what: String) -> String:
-	return "local.%s%s%s" % [e.k, "." + e.cause if e.k == "rounds" and e.cause in CAUSES else "", what]
+	var own := e.k == "rounds" and e.cause in CAUSES or e.k == "supply" and e.cause in ["jam", "broken"] and what != ".say"
+	return "local.%s%s%s" % [e.k, "." + e.cause if own else "", what]
 
 
 # ---------------------------------------------------------------- the maps
@@ -147,6 +150,10 @@ func map_marks() -> Array[Dictionary]:
 		var battles := _world.module(&"battles")
 		if battles == null or battles.march.n == 0:      # else the group has its own sign, with its way
 			out.append({"kind": "march", "x": now.at.x, "z": now.at.z, "way": [], "n": now.n, "name": I18n.text("map.marchOf", {"n": now.n})})
+	elif now.k == "supply":
+		var car := _car()
+		var at := car.position if car else now.at
+		out.append({"kind": "supply", "x": at.x, "z": at.z, "name": name_of(now.sec)})
 	else:
 		out.append({"kind": now.k, "x": now.at.x, "z": now.at.z, "name": name_of(now.sec)})
 	return out
@@ -165,6 +172,25 @@ func legend() -> Array[String]:
 	return out
 
 
+# ---------------------------------------------------------------- the car with the supplies
+
+## The car of the event, null = this page does not have it.
+func _car() -> Vehicle:
+	var vehicles := _world.module(&"vehicles")
+	return vehicles.list[now.c] if now and now.k == "supply" and vehicles and vehicles.has_vehicle(now.c) and not vehicles.list[now.c].off else null
+
+
+## It has its boxes on the roof as long as the event runs, and its wheels stand on the ground of this page.
+func _load_car() -> void:
+	var vehicles := _world.module(&"vehicles")
+	if vehicles == null:
+		return
+	var car := _car()
+	for v: Vehicle in vehicles.list:
+		if v.loaded != (v == car):
+			v.set_load(v == car)
+
+
 # ---------------------------------------------------------------- the frame
 
 func _process(delta: float) -> void:
@@ -179,6 +205,7 @@ func _process(delta: float) -> void:
 		return
 	_look_in = LOOK
 	_see_blocks()
+	_load_car()
 	look(_world.player.position)
 	var people := _world.module(&"people")
 	if people and card != _shown:
@@ -189,6 +216,9 @@ func _process(delta: float) -> void:
 ## Which card shows to a player at `feet`.
 func look(feet: Vector3) -> void:
 	if now:
+		var car := _car()
+		if car:
+			now.at = car.position      # it drives: its place of now, not that of the last message
 		var far := Vector2(now.at.x - feet.x, now.at.z - feet.z).length()
 		card = card_of(now, far) if _left > 0.0 or far < NEAR else {}
 	elif _left <= 0.0:

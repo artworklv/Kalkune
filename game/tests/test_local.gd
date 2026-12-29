@@ -6,6 +6,7 @@ const Local := preload("res://local/local.gd")
 const ROUNDS := {"t": "local", "id": 4, "k": "rounds", "sec": "tower", "p": [100, 0, 0], "cause": "cut", "pay": 250, "n": 300}
 const CONVOY := {"t": "local", "id": 5, "k": "convoy", "sec": "strad", "p": [0, 0, 300], "cause": "block", "pay": 250, "road": ["tower", "strad"], "waits": ["strad", "south_field"], "left": 900}
 const GROUP := {"t": "local", "id": 6, "k": "group", "sec": "manor", "p": [0, 0, -500], "cause": "march", "pay": 250, "road": ["sidings", "darza"], "n": 40, "left": 700}
+const SUPPLY := {"t": "local", "id": 7, "k": "supply", "sec": "strad", "p": [0, 0, 300], "cause": "road", "pay": 250, "road": ["tower", "strad"], "c": 20, "left": 60}
 
 var t: Object
 
@@ -50,7 +51,7 @@ func test_the_card_goes_by_itself_and_comes_back_near_the_place() -> bool:
 func test_the_words_of_all_events_in_all_languages() -> bool:
 	for language: String in ["en", "lv", "ru"]:
 		var l := _open(language)
-		for ev: Dictionary in [ROUNDS, ROUNDS.merged({"cause": "fight"}, true), CONVOY, GROUP]:
+		for ev: Dictionary in [ROUNDS, ROUNDS.merged({"cause": "fight"}, true), CONVOY, GROUP, SUPPLY, SUPPLY.merged({"cause": "jam"}, true), SUPPLY.merged({"cause": "broken"}, true)]:
 			l.take(ev)
 			var e: Object = l.now
 			for text: String in [l.card_of(e, 100.0).text, l.card_of(e, 100.0).more, I18n.text(l._key(e, ".say"), l._names(e))]:

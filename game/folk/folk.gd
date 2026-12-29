@@ -96,7 +96,7 @@ static func _spot() -> GradientTexture2D:
 ## Survivor `id` for the zombies, null = he is dead, gone or rides.
 func prey(id: int) -> ZombieBrain.Prey:
 	var n: Survivor = all.get(id)
-	return n.prey if n and n.state != "dead" and n.state != "ride" else null
+	return n.prey if n and n.state != "dead" and (n.state != "ride" or n.convoy) else null
 
 
 func name_of(id: int) -> String:
@@ -127,7 +127,9 @@ func use_at(feet: Vector3) -> Dictionary:
 			return {}
 		return {"rank": UseKey.WOUNDED, "key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
 	var sectors := _world.module(&"sectors") as Sectors
-	if best.quest and best.state != "follow" and (quests and quests.leads(best.quest) or sectors and sectors.leads(best.id)):
+	if best.convoy == "crew":
+		return {}
+	if (best.quest or best.convoy) and best.state != "follow" and (best.convoy or quests and quests.leads(best.quest) or sectors and sectors.leads(best.id)):
 		return {"key": "f%dl" % best.id, "text": "call.lead", "with": who, "hold": 0.0, "event": {"t": "lead", "f": best.id}}
 	if best.sec:
 		return {}                      # `squads.usable`, for those who look at him

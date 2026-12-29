@@ -348,6 +348,17 @@ func car_materials(number: int) -> Dictionary[String, ShaderMaterial]:
 	return out
 
 
+## The boxes on the roof of a convoy: painted wood, with the shader of the things of the weapons.
+func load_material(color: Color) -> ShaderMaterial:
+	var key := "load %s" % color.to_html()
+	if not _shared.has(key):
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = color
+		paint.roughness = 0.85
+		_shared[key] = Lit.from(paint)
+	return _shared[key]
+
+
 ## Material `index` of the BTR: `burnt` = of a wreck, `own` = not shared (the lamps).
 func btr_material(index: int, burnt := false, own := false) -> ShaderMaterial:
 	var key := "%d %s" % [index, burnt]
