@@ -1,10 +1,10 @@
 # An assault without render pipelines that are made again
 
-Date: 2026-12-29. Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-29. Pull request: [238](https://github.com/edgarMeinart/Kalkune/pull/238). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
-- An assault of the dead at house 16, with a squad, walls and C4 in the hand, is faster in Chrome on a Mac. The picture stays the same.
+- An assault of the dead at house 16, with a squad, walls and C4 in the hand, is about 2 ms faster by day in Chrome on a Mac. At night and in the seconds after a blast it is as fast as before. The picture stays the same.
 
 ## Cause
 
@@ -45,6 +45,23 @@ The other places, with 8 walls and a squad:
 | Tower, breach 1, noon | 88 | 79 |
 | Darza, strongpoint, night | 78 | 72 |
 
+
+The time of a frame on a MacBook (M1 Pro, Chrome, 2880 × 1800, no limit of the frames): 3 pages of each build in turn, the mean of the 3 pages. The pages of one build differ by up to 2.5 ms.
+
+| Assault | Before | After |
+| --- | --- | --- |
+| Noon, C4 in the hand | 23.3 ms | 21.8 ms |
+| Noon, the guns fire | 24.1 ms | 22.1 ms |
+| Noon, 5 s after a blast | 24.4 ms | 25.1 ms |
+| Night, C4 in the hand | 24.9 ms | 25.6 ms |
+| Night, the guns fire | 24.9 ms | 25.1 ms |
+| Night, 5 s after a blast | 28.5 ms | 29.0 ms |
+
+So the gain is 1.5 to 2 ms by day. At night and after a blast there is none: the differences are smaller than those between two pages of one build.
+
+## Known limits
+
+- We do not know yet what limits the frame at night and after a blast.
 
 ## Pictures
 

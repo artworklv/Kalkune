@@ -32,7 +32,8 @@ var _beacons: Array[ShaderMaterial] = []
 var _parts: Array[Array] = []        ## [node, its squares on the map (city.js) if the camera of the game draws it, 1 = lamps, 2 = beacons]
 var _rings: Array[PackedVector2Array] = []
 var _looked := Vector3.INF
-var _lit := Vector2(-1, -1)          ## the lamps and the beacons burn so much
+var _lit := -1                       ## 1 = the lamps burn, 2 = the beacons
+var _far := 0.0                      ## m that the camera of the game reached then
 
 
 func build(pack: Pack, pause: Callable) -> void:
@@ -178,7 +179,7 @@ func update(camera: Camera3D, hour: float, day: float, night: float, fog: float,
 		m.set_shader_parameter("on", on)
 	for m in _beacons:
 		m.set_shader_parameter("on", night)
-	_choose(camera, Vector2(on, night))
+	_choose(camera, on, night)
 	var f := 1.0 / tan(deg_to_rad(camera.fov) / 2.0)
 	var project := Projection(Vector4(f * size.y / size.x, 0, 0, 0), Vector4(0, f, 0, 0), Vector4(0, 0, -1, -1), Vector4(0, 0, -1, 0))
 	for node in [_quad, _water]:
@@ -190,14 +191,16 @@ func update(camera: Camera3D, hour: float, day: float, night: float, fog: float,
 
 ## Hides what draws nothing, for each is a render pipeline (docs/modules.md, "Rules of the shaders"): lights that are off, and near things
 ## that are all behind the far plane. The engine knows only one box for all of them.
-func _choose(camera: Camera3D, lit: Vector2) -> void:
+func _choose(camera: Camera3D, lamps: float, beacons: float) -> void:
 	var at := camera.global_position
-	if at.distance_squared_to(_looked) < 100.0 and lit == _lit:
+	var lit := int(lamps > 0.0) | 2 * int(beacons > 0.0)      # not how much: at dusk that changes in each frame
+	if at.distance_squared_to(_looked) < 100.0 and lit == _lit and camera.far == _far:
 		return
 	_looked = at
 	_lit = lit
+	_far = camera.far
 	for part in _parts:
-		part[0].visible = (part[2] == 0 or lit[part[2] - 1] > 0.0) and (part[1].is_empty() or _reaches(at, part[1], camera.far + CROWN))
+		part[0].visible = (part[2] == 0 or lit & part[2]) and (part[1].is_empty() or _reaches(at, part[1], camera.far + CROWN))
 	_water.visible = _water_near(at, camera.far * 1.01)      # it is drawn a little nearer than it is
 
 

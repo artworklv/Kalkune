@@ -4,7 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
-- An assault of the dead is faster in Chrome on a Mac: Chrome made about 100 render pipelines again in each frame of the fight, now it makes none. All other places have more room too. The picture stays the same. [Details](changelog/2026-12-29-assault-pipelines.md)
+- An assault of the dead is about 2 ms faster by day in Chrome on a Mac: Chrome made about 100 render pipelines again in each frame of the fight, now it makes none. At night it is as fast as before. All other places have more room too. The picture stays the same. [Details](changelog/2026-12-29-assault-pipelines.md)
 - A fight beside a squad has more room before Chrome on a Mac gets slow: each view needs 4 render pipelines fewer. The picture stays the same. [Details](changelog/2026-12-29-squad-pipelines.md)
 - A sector that you take back can have another task: lead a survivor to the gate, or start the pump at two switches. A group of 30 dead walks between two sectors: let it pass, draw it away or kill it. Both come when the server has them. [Details](changelog/2026-12-29-variety.md)
 - You can put a turret on land that the dead hold. It fires at those who sleep there too, and they come when they hear it. [Details](changelog/2026-12-29-turrets-held.md)
