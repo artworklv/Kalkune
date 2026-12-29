@@ -49,11 +49,13 @@ The first card says who he is: "You defend this yard from zombies."
 
 ## Known limits
 
-- Nobody played it yet: no run with real keys and no new players. `tools/guide_play.mjs` has the eight steps, but it did not run.
+- Nobody played it yet: no run with real keys and no new players. `tools/guide_play.mjs` has the eight steps, but only its still pictures (`--look`) ran.
 - The time of a frame was not measured.
 - The Latvian and Russian texts are drafts. A native speaker must read them.
 
 ## Pictures
+
+Seven of the eight cards, in Russian. The card of step 7 is on the map below. The distance of 34 m is an example.
 
 ![The steps](img/2026-12-29-first-evening/steps.webp)
 
