@@ -1,6 +1,6 @@
 # What walls hide: the parts of a house belong to one house
 
-Date: 2026-12-29. Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48). Found in the review of [214](https://github.com/edgarMeinart/Kalkune/pull/214).
+Date: 2026-12-29. Pull request: [216](https://github.com/edgarMeinart/Kalkune/pull/216). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48). Found in the review of [214](https://github.com/edgarMeinart/Kalkune/pull/214).
 
 ## What changes
 
