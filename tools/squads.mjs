@@ -4,6 +4,7 @@
 //   squads.mjs … --frames [--rounds 7]       the time of a frame with 0, 4 and 8 people, and of 48 zombies without and with 24 people
 //   squads.mjs … --dead                    pictures of the dead at a wall (#130): climb, leap, blows, the charge
 //   squads.mjs … --fall                    pictures of a wall that falls apart, slowly (#128)
+//   squads.mjs … --rest                    a gun on a wall and the way over it, with real keys (#129)
 //   squads.mjs … --shots [--binary <k16-server>]      rounds and a car at a wall of Home on a private server (#127)
 //   squads.mjs … --play [--binary <k16-server>] [--sector manor]     an assault on a private server with real keys: orders, rounds, a second client that hears the same
 import { spawn } from 'node:child_process';
@@ -15,7 +16,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/squads') },
-  frames: { type: 'boolean' }, play: { type: 'boolean' }, dead: { type: 'boolean' }, shots: { type: 'boolean' }, fall: { type: 'boolean' }, rounds: { type: 'string', default: '7' }, sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.1' }, only: { type: 'string', default: '' } } });
+  frames: { type: 'boolean' }, play: { type: 'boolean' }, dead: { type: 'boolean' }, shots: { type: 'boolean' }, rest: { type: 'boolean' }, fall: { type: 'boolean' }, rounds: { type: 'string', default: '7' }, sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.1' }, only: { type: 'string', default: '' } } });
 if (!o.server) { console.error('squads.mjs --server <directory of kalkune-16-server> --profile <dir>'); process.exit(1); }
 const works = JSON.parse(readFileSync(join(o.server, 'data/works.json'), 'utf8')).sectors;
 const strong = JSON.parse(readFileSync(join(ROOT, 'game/folk/strongpoints.json'), 'utf8')).sectors;
@@ -310,6 +311,52 @@ async function fall() {
   console.log('pipelines and stats', await ask('module("works").stats()'));
 }
 
+/** The player at a whole wall and at a loophole: he rests his gun, shoots, and climbs over. */
+async function rest() {
+  const at = 'home', d = works[at].posts[0][3];
+  await ask('module("environment").set_env({"hour":13.0,"rate":0.0,"weather":"clear"}, true, false)');
+  await ask('module("weapons").set("always_active", true)');
+  const rows = [];
+  for (const [i, k] of [[-1, 0], [0, 3], [1, 0]]) { const p = spot(at, 2 * i, -10), y = Number(await ask(`module("territory").ground(${p[0]}, ${p[2]})`)); rows.push([i + 2, k, p[0], y, p[2], d, SACKS[k] * 10, SACKS[k], 1, 0]); }
+  await ask(`module("works").demo(${JSON.stringify(rows)})`);
+  const press = async (code) => { await page.key(code, true); await Bun.sleep(80); await page.key(code, false); };
+  const stands = async (x) => { await eye(spot(at, x, -9.3), spot(at, x, -16)); await ask('player.set("pitch", 0.0)'); await Bun.sleep(900); };
+  const state = () => ask('[player.mounted, player.sill, player.window.get("rest", false), player.window.get("jump", false), player.position, player.camera.global_position.y]');
+  await stands(-2);
+  await Bun.sleep(8000);
+  await ask('module("weapons").select(11)').catch(() => {});
+  await Bun.sleep(1500);
+  console.log('gun', await ask('module("weapons").current'), 'at the wall', await state());
+  await shot('rest-1-hint');
+  await press('KeyV');
+  await Bun.sleep(1200);
+  console.log('V', await state());
+  await shot('rest-2-gun');
+  await page.eval('1');
+  await ask('Engine.set_time_scale(1.0)');
+  for (let i = 0; i < 5; i++) { await page.click(); await Bun.sleep(120); }
+  await shot('rest-3-shoots');
+  await ask('module("works").take({"t": "bhp", "l": [[1, 110.0, 24, 16]]})');
+  await Bun.sleep(700);
+  console.log('the wall fell', await state());
+  await shot('rest-4-wall-fell');
+  await stands(0);
+  await press('KeyV');
+  await Bun.sleep(1200);
+  console.log('loophole', await state());
+  await shot('rest-5-loophole');
+  await press('KeyV');
+  await stands(2);
+  const from = await state();
+  await ask('Engine.set_time_scale(0.2)');
+  await press('Space');
+  for (const [i, ms] of [900, 1000, 1000].entries()) { await Bun.sleep(ms); await shot(`rest-${6 + i}-over`); }
+  await ask('Engine.set_time_scale(1.0)');
+  await Bun.sleep(1200);
+  console.log('Space', from, '->', await state());
+  await shot('rest-9-behind');
+}
+
 /** 24 people at 6 walls, 48 zombies before them. */
 async function frames() {
   const at = 'home', q = works[at].posts[0];
@@ -516,7 +563,7 @@ let server;
 try {
   if (o.play) await play();
   else if (o.shots) await rounds();
-  else { server = await start('server=ws://127.0.0.1:9'); await (o.frames ? frames() : o.fall ? fall() : o.dead ? dead() : pictures()); }
+  else { server = await start('server=ws://127.0.0.1:9'); await (o.frames ? frames() : o.rest ? rest() : o.fall ? fall() : o.dead ? dead() : pictures()); }
   for (const [, text] of page.log.filter(([, t]) => /^(SCRIPT )?ERROR|shader:/i.test(t)).slice(0, 8)) { bad++; console.log(text.slice(0, 400)); }
   writeFileSync(join(o.out, 'log.txt'), page.log.map(([k, t]) => `${k} ${t}`).join('\n'));
 } finally { page?.close(); server?.stop(true); }
