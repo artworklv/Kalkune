@@ -697,6 +697,7 @@ func _see_car() -> void:
 		brain.ring = null
 		return
 	var ring := CarRing.of(v, seats.s)
+	ring.opens = pulls != null and not pulls.warning(v.c).is_empty()
 	ring.share(all, _mine, brain.ring)
 	brain.ring = ring
 
