@@ -6,7 +6,7 @@ extends Control
 
 const SIDE := 24.0
 const CLEAR := Vector2(36.0, 150.0)      ## px from the crosshair: invisible, whole
-const ICONS: Dictionary[String, String] = {"hole": "hole", "flag": "flag", "cut": "roadblock", "nest": "nest", "probe": "eye", "folk": "people", "gate": "gate", "switch": "panel"}
+const ICONS: Dictionary[String, String] = {"hole": "hole", "flag": "flag", "cut": "roadblock", "nest": "nest", "post": "post", "probe": "eye", "folk": "people", "gate": "gate", "switch": "panel"}
 
 var _points: Array = []            ## [kind, Vector3]
 var _drawn: Array[Array] = []      ## [kind, px, alpha, text]

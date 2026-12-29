@@ -206,6 +206,8 @@ static func _parts(s: Dictionary) -> Array:
 		"enter":
 			return _sign_of(s) if s.get("sign") else [FrontCard.gives(s.gives)] if s.gives else []
 		"held":
+			if s.get("post", false):
+				return [&"post", I18n.text("war.post")]
 			if s.get("nest", false):
 				return [&"nest", I18n.text("war.nest")]
 			if s.get("task"):      # the task shows before the fight begins
@@ -226,7 +228,7 @@ static func _parts(s: Dictionary) -> Array:
 			if s.n == 2:
 				if s.has("task"):
 					return _task(s.task) + [I18n.text("task.short")] + s.holes.map(func(open: int) -> StringName: return &"hole" if open else &"holeShut") + more
-				var out := [I18n.text("war.shut")]
+				var out := [I18n.text("camp.source" if s.get("last", false) else "war.shut")]
 				for open: int in s.holes:
 					out.append(&"hole" if open else &"holeShut")
 				if s.has("metres"):

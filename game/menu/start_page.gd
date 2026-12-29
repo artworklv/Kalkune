@@ -204,6 +204,7 @@ func _build_list() -> void:
 	_add("kit", "menu.kit", false, _list)
 	_add("page:controls", "menu.controls", false, _list)
 	_add("page:guide", "menu.guide", false, _list)
+	_add("page:wars", "menu.wars", false, _list)
 	_add("page:settings", "menu.settings", false, _list)
 	_add("page:envpage", "menu.env", false, _list)
 	_add("siege", "siege.start", false, _list)

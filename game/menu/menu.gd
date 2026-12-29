@@ -32,6 +32,8 @@ var _controls := ControlsPage.new()
 var _settings := SettingsPage.new()
 var _env := EnvPage.new()
 var _guide := GuidePage.new()
+var _wars := WarsPage.new()
+var _direct := false                ## the page opened over the game: it goes back there and not to the list
 var _pages: Dictionary[String, Control] = {}
 var _opener: Control
 var _running := false               ## a game runs: the pause replaces the first page
@@ -70,13 +72,13 @@ func _init() -> void:
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ground.draw.connect(_draw_wall)
 	_root.add_child(_shade)
-	_pages = {"menu": _start, "controls": _controls, "settings": _settings, "envpage": _env, "guide": _guide}
+	_pages = {"menu": _start, "controls": _controls, "settings": _settings, "envpage": _env, "guide": _guide, "wars": _wars}
 	for id in _pages:
 		_root.add_child(_pages[id])
 		_pages[id].visible = false
 		var back := _pages[id].find_child("Back", true, false) as Button
 		if back:
-			back.pressed.connect(show_page.bind("menu"))
+			back.pressed.connect(_back)
 	_controls.changed.connect(_store_opts)
 	_guide.changed.connect(_store_opts)
 	_settings.options_changed.connect(_store_opts)
@@ -263,7 +265,21 @@ func pause(page := "menu") -> void:
 	show_page(page)
 
 
+## A page over the running game, without the list before it.
+func open_over_game(page: String) -> void:
+	pause(page)
+	_direct = open_page == page
+
+
+func _back() -> void:
+	if _direct:
+		resume()
+	else:
+		show_page("menu")
+
+
 func _show_game() -> void:
+	_direct = false
 	_root.visible = false
 	open_page = ""
 	_sharpen()
@@ -335,7 +351,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE:
 		if open_page and open_page != "menu":
-			show_page("menu")
+			_back()
 			get_viewport().set_input_as_handled()
 		elif not open_page and _running and _holders.is_empty():
 			pause()
@@ -382,6 +398,8 @@ func show_page(id: String, tab := "") -> void:
 			_sync_env()
 		"guide":
 			_guide.render()
+		"wars":
+			_wars.open()
 	var target: Control = _start.first() if id == "menu" else _first_in(_pages[id])
 	if id == "menu" and _opener and _opener.is_visible_in_tree():
 		target = _opener
@@ -402,7 +420,7 @@ func fit() -> void:
 	var view := _root.get_viewport_rect().size if is_inside_tree() else Stage.SIZE
 	var contain := minf(view.x / 1920.0, view.y / 1080.0)
 	_start.fit(view, _running)
-	for id: String in ["controls", "settings", "envpage", "guide"]:
+	for id: String in ["controls", "settings", "envpage", "guide", "wars"]:
 		_pages[id].scale = Vector2(contain, contain)
 		_pages[id].position = Vector2((view.x - 1920.0 * contain) / 2.0, 0)
 	# one px of the HUD: the canvas has 1080 px in the height already, a small window has larger pictograms
@@ -450,6 +468,7 @@ func _refresh() -> void:
 	var weapons := world.module(&"weapons") if world else null
 	var kit: bool = _running and weapons != null and (not weapons.has_method("can_open_kit") or weapons.can_open_kit())
 	var restore: bool = _running and net and net.mode != "menu" and net.signed and _profile().name == RESTORE_NAME
+	_start.button("page:wars").visible = not Wars.list().is_empty()
 	_start.show_buttons("menu.begin" if _waits else "menu.resume" if _running else "", not _loading and not _waits and not _running, kit, siege, restore)
 	fit()
 
