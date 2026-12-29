@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- A survivor near you calls out when a zombie comes at your back. He says it only when it is true. [Issue #256](https://github.com/edgarMeinart/Kalkune/issues/256)
 - The giant announces himself: his steps shake your view from 40 m on, light things near him hop, and the other dead get quiet before he roars. The option for the shaking of the camera sets how much the view moves. [Issue #256](https://github.com/edgarMeinart/Kalkune/issues/256)
 - The 14.5 mm gun of the BTR has weight: the hull gives way, the view jumps a little, dust goes up round the hull, and the sound comes back from the houses. The option for the shaking of the camera sets how much the view moves. [Issue #256](https://github.com/edgarMeinart/Kalkune/issues/256)
 - You hear from which side the horde comes. The ten nearest zombies have voices of their own, and all others are one layer of sound for each side. [Issue #256](https://github.com/edgarMeinart/Kalkune/issues/256)

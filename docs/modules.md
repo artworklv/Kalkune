@@ -394,6 +394,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - `GunWeight` (`game/vehicles/gun_weight.gd`): `VehicleGuns` calls it for each round of the heavy gun and once in a frame. Only the nodes of the hull tilt, so the turret, the sight and the shots stay where they are.
 - `GiantSteps` (`game/zombies/giant_steps.gd`): each step of a Brute shakes the view within 40 m and lets up to 6 light things hop within 15 m. A hop is only the picture of the thing. `ZombieVoices.roar`
   makes the calls and loops of the zombies 8 dB quieter, and the roar comes 0.4 s later. The clip opens his mouth at 0.8 s.
+- `FolkWarnings` (`game/folk/warnings.gd`): a survivor within 14 m warns of an awake zombie that is within 6 m and more than 100° from the middle of the view, when no wall hides it from him or from the
+  player. There are 3 s between two warnings, and 12 s for the same zombie. `Squads.speak` shows the words.
 
 ## Local events
 

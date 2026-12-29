@@ -25,6 +25,7 @@ class Flare:
 
 var all: Dictionary[int, Survivor] = {}
 var squads := Squads.new()
+var warnings: FolkWarnings
 
 var _world: World
 var _net: Node
@@ -43,6 +44,7 @@ func setup(world: World) -> void:
 	_net = world.module(&"net")
 	squads.name = "Squads"
 	add_child(squads)
+	warnings = FolkWarnings.new(self, world)
 	squads.setup(world, self)
 	var node := MeshInstance3D.new()
 	node.mesh = _lines
@@ -224,6 +226,8 @@ func clear() -> void:
 	_tracers.clear()
 	_lines.clear_surfaces()
 	squads.clear()
+	if warnings:
+		warnings.clear()
 
 
 func _on_event(ev: Dictionary) -> void:
@@ -373,6 +377,8 @@ func _process(delta: float) -> void:
 	_burn(delta)
 	_draw_tracers(delta)
 	squads.step(delta)
+	if warnings:
+		warnings.step(delta)
 	if all.is_empty():
 		return
 	var camera := get_viewport().get_camera_3d()

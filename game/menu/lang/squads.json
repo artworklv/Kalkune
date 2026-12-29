@@ -1,5 +1,8 @@
 {
  "en": {
+  "warn.behind.0": "Behind you!",
+  "warn.behind.1": "At your back, turn round!",
+  "warn.behind.2": "Look out, behind you!",
   "squad.role.0": "Gunner",
   "squad.role.1": "Rifleman",
   "squad.role.2": "Medic",
@@ -21,6 +24,9 @@
   "squad.rank.4": "Legend"
  },
  "lv": {
+  "warn.behind.0": "Aiz tevis!",
+  "warn.behind.1": "Tev aiz muguras, griezies!",
+  "warn.behind.2": "Uzmanies, aiz tevis!",
   "squad.role.0": "Ložmetējnieks",
   "squad.role.1": "Strēlnieks",
   "squad.role.2": "Sanitārs",
@@ -42,6 +48,9 @@
   "squad.rank.4": "Leģenda"
  },
  "ru": {
+  "warn.behind.0": "Сзади!",
+  "warn.behind.1": "За спиной, обернись!",
+  "warn.behind.2": "Осторожно, он сзади!",
   "squad.role.0": "Пулемётчик",
   "squad.role.1": "Стрелок",
   "squad.role.2": "Медик",
