@@ -1,15 +1,21 @@
 class_name RoadBlock
 extends Node3D
-## What blocks a road (#144, #163): beams on trestles from both edges of the carriageway, with a gap that a car can pass. The dead wait at it; the server
-## knows no body of it. When the road is open, both halves lie beside it until the player is away.
+## What blocks a road (#144, #163): beams on trestles from both edges of the carriageway, with a gap that a car can pass. The dead wait at it. A half that
+## stands stops players and vehicles as a trunk does (the layers of `Trees`), so neither the zombies nor their ways know it. A BTR throws it
+## aside: each page sees that by itself. When the road is open, both halves lie beside it until the player is away; what lies has no body.
 ## It is made of boards in the material of the walls (`Boards`): no new pipeline.
 
+const Trees := preload("res://plants/trees.gd")
 const SHOWS := 260.0               ## m from the eye
 const LEAVES := 140.0              ## m: an open block goes where nobody sees it go
 const ROAD := 45.0                 ## m: the server puts the pack on free ground near the road
 const GAP := 1.9                   ## m from the middle of the road to a half
 const LEAST := 2.2                 ## m: the shortest half
 const CLASSES: Array[String] = ["main", "street", "service"]
+const HIGH := 1.25
+const DEEP := Vector2(-0.75, 0.35)  ## m along the road that a half covers
+const PUSHES := 1.0                ## m/s: a faster BTR throws a half aside,
+const AHEAD := 0.12                ## … s before it touches it
 const AREA := AABB(Vector3(-6, -1, -3), Vector3(12, 4, 6))
 
 var open := false
@@ -19,6 +25,8 @@ var _world: World
 var _place := {}                   ## {p, along, half} of the road; {} = there is none near
 var _halves: Array[Node3D] = []
 var _drawn := false                ## `open` at the last picture
+var _solids: Array[StaticBody3D] = []      ## of the halves that stand, null = it lies
+var _aside := [false, false]       ## a BTR was there
 
 
 func _init(world: World, where: Vector3) -> void:
@@ -56,7 +64,7 @@ func look(eye: Vector3) -> bool:
 		_drop()
 	elif _halves.is_empty() and far < SHOWS and _place:
 		_make()
-	if _halves and open != _drawn:
+	if _halves and open != _drawn:      # a loose half on the road goes too
 		_drop()
 		_make()
 	return false
@@ -66,6 +74,11 @@ func _drop() -> void:
 	for n in _halves:
 		n.queue_free()
 	_halves.clear()
+	for body in _solids:
+		if body:
+			body.collision_layer = 0      # in the next step too
+			body.queue_free()
+	_solids.clear()
 
 
 func _make() -> void:
@@ -76,24 +89,99 @@ func _make() -> void:
 			works.load_models()
 		return
 	_drawn = open
-	for side: float in [-1.0, 1.0]:
-		var place := half_place(_place, side, open)
+	for i in 2:
+		var side := 2.0 * i - 1.0
+		var lies: bool = open or _aside[i]
+		var place := half_place(_place, side, lies)
 		var hit := _world.ray(Vector3(place.origin.x, at.y + 6.0, place.origin.z), Vector3(place.origin.x, at.y - 8.0, place.origin.z), Site.LAYER_WORLD)
 		if hit.is_empty():
 			_drop()      # the ground is not there yet
 			return
-		place.origin.y = hit.position.y
+		place.origin.y = hit.position.y + (0.3 if lies else 0.0)
 		var n := Boards.node(sacks, place, AREA)
 		Boards.fill(n, boards(half_length(_place), side))
 		add_child(n)
 		_halves.append(n)
+		_solids.append(null if lies else solid(half_length(_place)))
+		if not lies:
+			_solids[i].transform = place
+			add_child(_solids[i])
+
+
+## The body of a half. It stops nobody until the place is free.
+static func solid(long: float) -> StaticBody3D:
+	var out := StaticBody3D.new()
+	out.collision_layer = 0
+	out.collision_mask = 0
+	out.set_meta("surface", "wood")
+	var node := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(long, HIGH, DEEP.y - DEEP.x)
+	node.shape = box
+	node.position = Vector3(0, HIGH / 2.0, (DEEP.x + DEEP.y) / 2.0)
+	out.add_child(node)
+	return out
+
+
+## Before the vehicles take their step: a BTR throws a half aside, and a new half gets its body when nobody stands in it.
+func _physics_process(_delta: float) -> void:
+	if _solids.is_empty():
+		return
+	var vehicles := _world.module(&"vehicles")
+	var list: Array = vehicles.list if vehicles else []
+	var long := half_length(_place)
+	var hit := -1
+	for i in 2:
+		var body := _solids[i]
+		if body == null:
+			continue
+		var there := false
+		for v: Vehicle in list:
+			if v.position.distance_squared_to(body.global_position) > 400.0:
+				continue
+			var goes: Vector3 = v.body.linear_velocity if v.is_mine() else v.velocity
+			if v.kind.armour and goes.length() > PUSHES and meets(body.global_transform, long, v, goes * AHEAD):
+				hit = i
+			there = there or meets(body.global_transform, long, v, Vector3.ZERO)
+		if body.collision_layer == 0 and not there and not _in_it(body.global_transform.affine_inverse() * _world.player.global_position, long):
+			body.collision_layer = Trees.LAYER_TRUNKS | Trees.LAYER_STOPS
+	if hit >= 0:
+		_throw(hit)
+
+
+static func _in_it(p: Vector3, long: float) -> bool:
+	var free := Player.RADIUS + 0.05
+	return absf(p.x) < long / 2.0 + free and p.z > DEEP.x - free and p.z < DEEP.y + free and p.y > -2.0 and p.y < HIGH
+
+
+## The box of the vehicle, moved by `way`, touches the half at `at`, seen from above.
+static func meets(at: Transform3D, long: float, v: Vehicle, way: Vector3) -> bool:
+	if absf(v.position.y - at.origin.y) > 3.0:
+		return false
+	var frame := at.affine_inverse() * v.global_transform.translated(way)
+	var own := PackedVector2Array([Vector2(-long / 2.0, DEEP.x), Vector2(long / 2.0, DEEP.x), Vector2(long / 2.0, DEEP.y), Vector2(-long / 2.0, DEEP.y)])
+	var other := PackedVector2Array()
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var p := frame * Vector3(v.kind.half.x * c.x, 0, v.kind.box_z + v.kind.half.z * c.y)
+		other.append(Vector2(p.x, p.z))
+	return not Geometry2D.intersect_polygons(own, other).is_empty()
+
+
+func _throw(i: int) -> void:
+	_aside[i] = true
+	var from := _halves[i].global_position
+	_drop()
+	_make()
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.play("door_split", from + Vector3(0, 0.6, 0))
 
 
 static func half_length(road: Dictionary) -> float:
 	return maxf(LEAST, road.half + 0.5 - GAP)
 
 
-## The middle of the half on the `side` of the road, its x across the road; open = along the edge.
+## The middle of the half on the `side` of the road, its x across the road; open = it lies along the edge.
 static func half_place(road: Dictionary, side: float, opened: bool) -> Transform3D:
 	var along: Vector2 = road.along
 	var across := along.orthogonal() * side
@@ -102,7 +190,8 @@ static func half_place(road: Dictionary, side: float, opened: bool) -> Transform
 	if opened:
 		out = road.p + across * (road.half + 1.2)
 		x = along
-	return Transform3D(Basis(Vector3(x.x, 0, x.y), Vector3.UP, Vector3(x.x, 0, x.y).cross(Vector3.UP)), Vector3(out.x, 0, out.y))
+	var basis_ := Basis(Vector3(x.x, 0, x.y), Vector3.UP, Vector3(x.x, 0, x.y).cross(Vector3.UP))
+	return Transform3D(basis_ * Basis(Vector3.RIGHT, 1.45) if opened else basis_, Vector3(out.x, 0, out.y))
 
 
 ## Two trestles, three beams with a white end each, and planks that lie against them.
