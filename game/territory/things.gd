@@ -464,16 +464,15 @@ func _home(l: Layer, entry: int, row: int) -> Transform3D:
 	if not multi.has_meta("home"):
 		multi.set_meta("home", multi.buffer)
 	var b: PackedFloat32Array = multi.get_meta("home")
-	var o := row * (16 if multi.use_colors else 12)
+	var o := row * 16
 	return Transform3D(Vector3(b[o], b[o + 4], b[o + 8]), Vector3(b[o + 1], b[o + 5], b[o + 9]), Vector3(b[o + 2], b[o + 6], b[o + 10]), Vector3(b[o + 3], b[o + 7], b[o + 11]))
 
 
 func _light(l: Layer, entry: int, row: int, on: bool) -> void:
 	for multi: MultiMesh in [l.tile.parts[entry]] + l.tile.parts[entry].get_meta("more", []):
-		if multi.use_colors:
-			var c := multi.get_instance_color(row)
-			c.a = 1.0 if on else 0.0
-			multi.set_instance_color(row, c)
+		var c := multi.get_instance_color(row)
+		c.a = 1.0 if on else 0.0
+		multi.set_instance_color(row, c)
 
 
 func _ground(x: float, z: float, y: float) -> float:
@@ -657,12 +656,11 @@ func picture(l: Layer, piece: Array, frame: Transform3D, body: Node3D) -> Array[
 	for own: MultiMesh in [from] + from.get_meta("more", []):
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.use_colors = own.use_colors
+		multi.use_colors = true
 		multi.mesh = own.mesh
 		multi.instance_count = 1
 		multi.set_instance_transform(0, frame.affine_inverse() * (piece[2] as Transform3D))
-		if own.use_colors:
-			multi.set_instance_color(0, own.get_instance_color(piece[1]))
+		multi.set_instance_color(0, own.get_instance_color(piece[1]))
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = multi
 		for shown in l.tile.instances:

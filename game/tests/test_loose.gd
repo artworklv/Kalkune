@@ -184,3 +184,13 @@ func test_nothing_goes_home_into_a_vehicle() -> bool:
 	await _pass(0.3)
 	t.check(not _world.ray(from, HOME, TownTile.LAYER_THINGS).is_empty(), "the car is gone: it is solid")
 	return true
+
+
+func test_the_small_things_of_a_yard_throw_no_vehicle_up() -> bool:
+	for title: String in ["yt_compost", "yt_cold_frame", "yt_clothes_line"]:
+		for c: int in [0, 2]:
+			var x := HOME.x + (2.4 if title == "yt_clothes_line" else 0.0)      # one of its two posts
+			var run := await course(c, {title: [[x, 0.0, HOME.z, 0.0]]}, 30.0, 32.0)
+			t.equal(land.things.loose.poses.size() + land.things.fell.size(), 1, "%s, vehicle %d: it met it" % [title, c])
+			t.check(run.arrived and run.top < 0.05 and run.up > 0.99, "%s, vehicle %d: z %.1f, %.2f m up, upright %.3f" % [title, c, run.at.z, run.top, run.up])
+	return true
