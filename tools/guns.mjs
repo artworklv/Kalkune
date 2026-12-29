@@ -9,7 +9,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') } } });
-const guns = (await Bun.file(join(ROOT, 'game/weapons/arsenal.json')).json()).guns, ICONS = { c4: 1, flamer: 1 };      // these two have an icon
+const guns = (await Bun.file(join(ROOT, 'game/weapons/arsenal.json')).json()).guns, ICONS = { c4: 1, flamer: 1, katana: 1 };      // these have an icon
 const web = serve(o.root), page = await open(`http://127.0.0.1:${web.port}/?debug&server=ws://127.0.0.1:9/ws`, { profile: o.profile, size: [960, 540], expected: /tile|server|link|no icon gun/i });
 try {
   const ask = (code) => page.eval(`k16(${JSON.stringify(code)})`), of = (w) => `module("weapons").icons.of(${w}, module("weapons").icons.plain(${w}))`;

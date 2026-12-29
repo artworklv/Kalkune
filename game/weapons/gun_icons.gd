@@ -2,7 +2,7 @@ class_name GunIcons
 extends Node
 ## Pictures of the guns with their modules and their finish for the wheel and the inventory: the models themselves, drawn once for each build by a
 ## small viewport of its own and brought to the pixels, the outline and the palette of the icons. The side of the gun, the muzzle on the right. The
-## charge and the flamethrower have an icon. `tools/guns.mjs` takes the pictures of the plain guns for the HUD from here.
+## charge, the flamethrower and the katana have an icon. `tools/guns.mjs` takes the pictures of the plain guns for the HUD from here.
 
 const REAL := Vector2i(150, 62)       ## px of a picture
 const FINE := 4                       ## px of the viewport for one of them
@@ -93,13 +93,7 @@ func _work() -> void:
 		var job: Dictionary = _waiting.pop_front()
 		var node: Node3D = _models.fitted(job.w, job.mods).node
 		_stage.add_child(node)
-<<<<<<< HEAD
 		_frame(node)
-=======
-		if Arsenal.is_blade(job.w):      # it lies: the point on the right
-			node.basis = Basis(Vector3.RIGHT, KatanaView.LEAN - PI / 2.0)
-		_frame(node, job.w == Arsenal.C4)
->>>>>>> origin/main
 		await get_tree().process_frame              # the camera is at its new place in the next frame
 		_stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		await RenderingServer.frame_post_draw
