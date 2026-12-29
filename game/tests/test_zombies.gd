@@ -1155,7 +1155,7 @@ func test_many_from_far_away() -> bool:
 	await _start()
 	var tree := t as SceneTree
 	var stage := StaticBody3D.new()
-	for box: AABB in [AABB(Vector3(-100, -1, -100), Vector3(200, 1, 200)), AABB(Vector3(-40, 0, -30), Vector3(80, 4, 0.4))]:
+	for box: AABB in [AABB(Vector3(-100, -1, -100), Vector3(200, 1, 200)), AABB(Vector3(-90, 0, -30), Vector3(180, 4, 0.4))]:
 		var form := CollisionShape3D.new()
 		form.shape = BoxShape3D.new()
 		form.shape.size = box.size
@@ -1177,7 +1177,7 @@ func test_many_from_far_away() -> bool:
 	t.check(open.all(func(z: Zombie) -> bool: return z.position.distance_to(at) < 40.0), "over the open ground they come nearer")
 	t.check(list.all(func(z: Zombie) -> bool: return absf(z.position.y - at.y) < 0.15), "on the ground")
 	t.check(list.all(func(z: Zombie) -> bool: return z.draw.distance_to(z.position) < 1.2), "the picture is where they are")
-	t.check(list.slice(50).all(func(z: Zombie) -> bool: return z.position.z < at.z - 29.8 or absf(z.position.x - at.x) > 39.0), "nobody goes through the wall")
+	t.check(list.slice(50).all(func(z: Zombie) -> bool: return z.position.z < at.z - 29.8), "nobody goes through the wall")
 	stage.queue_free()
 	_reset()
 	return true
