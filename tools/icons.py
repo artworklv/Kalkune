@@ -220,6 +220,25 @@ for n in own:
         on = p[..., 3] > 0
         p[on, :3] = colours[((lab(p[on, :3])[:, None] - means[None]) ** 2).sum(-1).argmin(1)]
 
+# the katana, drawn here and in the finished palette: the other pictures keep their colours
+big = Image.new("RGBA", (480, 480))
+pen = ImageDraw.Draw(big)
+edge = [(180 + 270 * t + 62 * t * (1 - t), 300 - 270 * t + 62 * t * (1 - t)) for t in np.linspace(0, 1, 24)]
+back = [(x - 26 * (1 - 0.75 * t), y - 26 * (1 - 0.75 * t)) for (x, y), t in zip(edge, np.linspace(0, 1, 24))]
+pen.line([(166, 300), (44, 422)], fill=(40, 42, 50, 255), width=50)
+for k in range(4):
+    x, y = 146 - 28 * k, 320 + 28 * k
+    pen.line([(x - 14, y - 14), (x + 14, y + 14)], fill=(150, 116, 66, 255), width=12)
+pen.polygon(edge + back[::-1], fill=(206, 214, 220, 255))
+pen.polygon(back + [((a + c) / 2 - 3, (b + d) / 2 - 3) for (a, b), (c, d) in zip(edge, back)][::-1], fill=(120, 132, 146, 255))
+pen.line([(130, 262), (208, 340)], fill=(196, 152, 62, 255), width=30)
+add("katana", [np.asarray(big).astype(np.float32)])
+pic = frames["katana"][0]
+rim = (grow(pic, 1)[1:-1, 1:-1, 3] > 0) & (pic[..., 3] == 0)
+pic[rim] = (18, 18, 26, 255)
+on = pic[..., 3] > 0
+pic[on, :3] = colours[((lab(pic[on, :3])[:, None] - means[None]) ** 2).sum(-1).argmin(1)]
+
 # the atlas: rows of equal height, 1 px free round each frame
 out, x, y, row = {}, 0, 0, 0
 order = sorted(frames, key=lambda n: (-frames[n][0].shape[0], n))

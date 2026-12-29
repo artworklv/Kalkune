@@ -13,7 +13,8 @@ const SCALE := 3               ## px of a texture for a px of a picture: its squ
 const GUN_ASPECT := 150.0 / 62.0
 const C4 := 4                  ## the charge is a brick: its silhouette says nothing, the pictogram does
 const FLAMER := 14
-const SQUARE := {C4: "c4", FLAMER: "flame"}      ## guns with an icon
+const KATANA := 15
+const SQUARE := {C4: "c4", FLAMER: "flame", KATANA: "katana"}      ## guns with an icon
 
 static var _icons: Dictionary = (load("res://hud/art/icons.json") as JSON).data
 static var _atlas: Image = load("res://hud/art/icons.webp")

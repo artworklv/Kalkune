@@ -5,6 +5,7 @@ class_name Arsenal
 const RPG := 3
 const C4 := 4
 const NONE := 255
+const KATANA := 15              ## its place is beside the five others: it takes no place of a gun
 enum { SIGHT, MUZZLE, UNDER, SIDE, MAG, AMMO, SKIN }
 ## A kit that is stored: the page keeps it (localStorage), as in the old game.
 const KIT_KEY := "k16.kit"
@@ -67,6 +68,10 @@ static func is_flamer(w: int) -> bool:
 	return w >= 0 and w < guns.size() and guns[w].has("fuel")
 
 
+static func is_blade(w: int) -> bool:
+	return w == KATANA
+
+
 ## A gun that the player chooses for a main place.
 static func is_main(w: int) -> bool:
 	return is_bullet(w) and not is_pistol(w) or is_flamer(w)
@@ -102,7 +107,7 @@ static func owns(own: int, w: int) -> bool:
 ## The module values that gun `w` can have in slot `s`.
 static func options(w: int, s: int) -> Array[int]:
 	var out: Array[int] = [0]
-	if w == C4 or w < 0 or w >= guns.size():
+	if w == C4 or is_blade(w) or w < 0 or w >= guns.size():
 		return out
 	var all: Array = mods[slots[s]]
 	var fit: Array = guns[w].get("fit", {}).get(slots[s], [])
@@ -217,10 +222,10 @@ static func sanitize(kit: Variant, own := -1) -> Dictionary:
 	return out
 
 
-## The carried weapons: the keys 1 to 5, the sectors of the wheel.
-static func carried(kit: Dictionary) -> Array[int]:
+## The carried weapons: the keys 1 to 6, the sectors of the wheel. The katana is there when it is his.
+static func carried(kit: Dictionary, own := 0) -> Array[int]:
 	var out: Array[int] = []
-	out.assign(kit.k + [RPG, C4])
+	out.assign(kit.k + [RPG, C4] + ([KATANA] if owns(own, KATANA) else []))
 	return out
 
 

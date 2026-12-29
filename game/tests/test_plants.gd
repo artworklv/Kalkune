@@ -213,3 +213,22 @@ func test_water_and_furniture() -> bool:
 	holes.free()
 	Stage.close()                         # the next suites have their own site
 	return true
+
+
+## A blade cut it: two smooth faces at the place of the cut, no splinters, and the trunk parts there.
+func test_a_blade_leaves_smooth_faces() -> bool:
+	await _start()
+	var tree := _tree(0.12, 0.3)
+	_p._on_event({"t": "trees", "f": [float(tree.id), float(Falls.FELLED), 8.0, 13.0]})
+	_p._on_event({"t": "tcut", "f": [float(tree.id), 9.0]})
+	await _frames(4.0)
+	var falls: Node3D = _p.falls
+	t.equal([falls._faces.visible_instance_count, falls._wood.visible_instance_count], [2, 0], "two faces, no splinters")
+	var stump: Transform3D = falls.cut_faces(tree)[0]
+	t.check(absf(stump.origin.y - tree.at.y - 1.3) < 0.05, "the face is at the height of the cut")
+	t.check(stump.basis.x.length() < tree.r * 1.05 and stump.basis.x.length() > 0.5 * tree.r, "as wide as the trunk there")
+	t.check(tree.fall.w < 0.15, "it parts there and does not bow: %.2f m" % tree.fall.w)
+	falls.set_server([])
+	await _frames(0.1)
+	t.equal(falls._faces.visible_instance_count, 0, "a new game: it stands")
+	return true

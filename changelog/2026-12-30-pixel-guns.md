@@ -1,6 +1,6 @@
 # The guns are pixel pictures too, and the pale line round the icons is gone
 
-Date: 2026-12-30. Issue: [#271](https://github.com/edgarMeinart/Kalkune/issues/271). Follows [the pixel icons](2026-12-29-pixel-icons.md).
+Date: 2026-12-30. Pull request: [#280](https://github.com/edgarMeinart/Kalkune/pull/280). Issue: [#271](https://github.com/edgarMeinart/Kalkune/issues/271). Follows [the pixel icons](2026-12-29-pixel-icons.md).
 
 ## What changes for the player
 

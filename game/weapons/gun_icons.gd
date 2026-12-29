@@ -93,7 +93,13 @@ func _work() -> void:
 		var job: Dictionary = _waiting.pop_front()
 		var node: Node3D = _models.fitted(job.w, job.mods).node
 		_stage.add_child(node)
+<<<<<<< HEAD
 		_frame(node)
+=======
+		if Arsenal.is_blade(job.w):      # it lies: the point on the right
+			node.basis = Basis(Vector3.RIGHT, KatanaView.LEAN - PI / 2.0)
+		_frame(node, job.w == Arsenal.C4)
+>>>>>>> origin/main
 		await get_tree().process_frame              # the camera is at its new place in the next frame
 		_stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		await RenderingServer.frame_post_draw
