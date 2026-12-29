@@ -233,12 +233,13 @@ func test_fence_falls_and_stands_again() -> bool:
 	# a slow car stops, a quick one goes through and loses its energy
 	var car := Transform3D(Basis(Vector3.UP, atan2(side.x, side.z)), middle + side * 2.3)
 	var size := Vector4(0.84, 2.14, -1.5, 1.5)
-	var slow := things.drive(car, -side * 1.0, 1100.0, size, 1.0 / 60.0)
-	t.check(slow.is_equal_approx(-side * 1.0) and not things.is_down(id), "1 m/s fells nothing")
+	var kind: VehicleKind = load("res://tests/driving_ground.gd").car_kind()
+	var slow := things.drive(car, -side * 0.3, kind, size, 1.0 / 60.0)
+	t.check(slow.is_equal_approx(-side * 0.3) and not things.is_down(id), "a car that rolls at 0.3 m/s fells nothing")
 	var told: Array = []
 	var listen := func(list: Array, _v: float) -> void: told.append_array(list)
 	things.fell_here.connect(listen)
-	var fast := things.drive(car, -side * 10.0, 1100.0, size, 1.0 / 60.0)
+	var fast := things.drive(car, -side * 10.0, kind, size, 1.0 / 60.0)
 	t.check(things.is_down(id) and fast.length() < 10.0 and fast.length() > 9.0, "10 m/s goes through: %.2f" % fast.length())
 	await _run(0.2)
 	t.check(id in told, "the page tells the server")

@@ -11,7 +11,6 @@ const FADE_OUT := 0.15
 const HOLD_MAX := 4.0        ## s: the breath is held at most
 const HOLD_TIRED := 3.0      ## s: the sway is heavier after it
 const LEGS_TIME := 0.25
-const FLASH_TIME := 0.05
 const PARTS: Array[String] = ["mag", "bolt", "cover"]
 
 ## What the player does in this frame.
@@ -50,9 +49,7 @@ var _hand := -1
 var _actor := Transform3D.IDENTITY     ## the actor in the axes of the camera
 var _ads_pose := Transform3D.IDENTITY
 var _parts: Dictionary[String, Node3D] = {}
-var _flash: Node3D
-var _flash_left := 0.0
-var _atlas: Texture2D
+var _flash: MuzzleFlash
 var _clip := ""
 var _clip_t := 0.0
 var _clip_dur := 0.0
@@ -76,10 +73,9 @@ func _init() -> void:
 	visible = false
 
 
-func setup(gun_models: GunModels, meta: Dictionary, anims: Dictionary, atlas: Texture2D, optics: Scope) -> void:
+func setup(gun_models: GunModels, meta: Dictionary, anims: Dictionary, optics: Scope) -> void:
 	models = gun_models
 	clips = anims
-	_atlas = atlas
 	scope = optics
 	aims = meta
 
@@ -149,7 +145,8 @@ func hold(number: int, mods: Array) -> void:
 	_ads_pose = Transform3D(Basis.IDENTITY, Vector3(-places.x, -places.y, -places.eye)) * (_actor * _rest).affine_inverse()
 	var e := Arsenal.effective(number, mods)
 	if e.flash > 0.0:
-		_flash = make_flash(e.flash)
+		_flash = MuzzleFlash.new(true, 1)
+		_flash.layers = GunModels.LAYER_OWN
 		places.muzzle.add_child(_flash)
 	if places.lens and scope:
 		lens = GunModels.disc(places.lens.r)
@@ -259,7 +256,8 @@ func set_round(on: bool) -> void:
 		_parts.mag.visible = on
 
 
-func fire() -> void:
+## `look`: the flash of this shot.
+func fire(look: MuzzleFlash.Shot) -> void:
 	if gun == null:
 		return
 	# from the hip the clip moves the arms too: the springs give half of the kick then
@@ -269,10 +267,7 @@ func fire() -> void:
 	var r: Array = Arsenal.guns[w].recoil
 	_kick_v += Vector3(r[0], r[1], randf_range(-1.0, 1.0) * r[2]) * 25.0 * k
 	if _flash:
-		_flash_left = FLASH_TIME
-		_flash.rotation.z = randf() * TAU
-		for i in 3:
-			(_flash.get_child(i).material_override as ShaderMaterial).set_shader_parameter("tile", (12 if i == 2 else 8) + randi() % 4)
+		_flash.add(Transform3D.IDENTITY, look)
 
 
 ## The breath for the HUD: 1..0 while it is held, −1..0 in the pause after it, NAN = neither.
@@ -327,9 +322,6 @@ func update(dt: float, move: Motion, e: float) -> void:
 	_kick_v = (_kick_v - 20.0 * c * dt) * decay
 	_breathe(dt, move, e)
 	_place(e, bob)
-	if _flash:
-		_flash_left = maxf(0.0, _flash_left - dt)
-		_flash.visible = _flash_left > 0.0
 
 
 func _breathe(dt: float, move: Motion, e: float) -> void:
@@ -410,31 +402,6 @@ func _track(track: Dictionary, t: float) -> Transform3D:
 	var a := Quaternion(q[4 * i], q[4 * i + 1], q[4 * i + 2], q[4 * i + 3]).normalized()
 	var b := Quaternion(q[4 * j], q[4 * j + 1], q[4 * j + 2], q[4 * j + 3]).normalized()
 	return Transform3D(Basis(a.slerp(b, k)), Vector3(p[3 * i], p[3 * i + 1], p[3 * i + 2]).lerp(Vector3(p[3 * j], p[3 * j + 1], p[3 * j + 2]), k))
-
-
-## Two crossed flames of the length `l` along the barrel, and a star toward the shooter.
-func make_flash(l: float) -> Node3D:
-	var out := Node3D.new()
-	for i in 3:
-		var quad := QuadMesh.new()
-		quad.size = Vector2.ONE * maxf(0.12, l * 0.6) if i == 2 else Vector2(l, l * 0.5)
-		var node := MeshInstance3D.new()
-		node.mesh = quad
-		if i < 2:
-			# the flame of the atlas lies along u: from the muzzle to −z
-			node.basis = Basis(Vector3.BACK, PI / 2.0 * i) * Basis(Vector3.FORWARD, Vector3.RIGHT, Vector3.DOWN)
-			node.position = Vector3(0, 0, -l / 2.0)
-		var m := ShaderMaterial.new()
-		m.shader = preload("res://weapons/flash.gdshader")
-		m.set_shader_parameter("atlas", _atlas)
-		m.render_priority = 4
-		node.material_override = m
-		node.layers = GunModels.LAYER_OWN
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.extra_cull_margin = 4.0
-		out.add_child(node)
-	out.visible = false
-	return out
 
 
 ## A place of the gun in the world, for the camera as it is drawn (`view`).

@@ -160,3 +160,45 @@ func test_marks_and_particles() -> bool:
 	world.queue_free()
 	world.player.queue_free()
 	return true
+
+
+## A shot of the group `n` times: [the mean light, how many have the second flame].
+func _look_of(gun: int, mods: Array, day: float, n := 400) -> Vector2:
+	var light := 0.0
+	var second := 0
+	for i in n:
+		var one := MuzzleFlash.shot(gun, mods, day)
+		light += one.light()
+		second += int(one.second > 0.0)
+	return Vector2(light, second) / n
+
+
+func test_flash_follows_the_muzzle() -> bool:
+	seed(5)
+	var ak := Arsenal.default_mods(1)
+	var night := _look_of(1, ak, 0.1)
+	var day := _look_of(1, ak, 0.95)
+	t.check(day.x < 0.75 * night.x and day.y < 0.2 and night.y > 0.25, "by day most shots show only the core: %s, at night %s" % [day, night])
+	var short_gun := Arsenal.guns.find_custom(func(g: Dictionary) -> bool: return g.id == "aks74u")
+	t.check(_look_of(short_gun, [], 0.1).y > 2.0 * night.y, "a short barrel burns its powder in the air")
+	var quiet := ak.duplicate()
+	quiet[Arsenal.MUZZLE] = Arsenal.options(1, Arsenal.MUZZLE).filter(func(k: int) -> bool: return Arsenal.mods.muzzle[k].id == "supp")[0]
+	t.equal([MuzzleFlash.shot(1, quiet, 0.1).length, _look_of(1, quiet, 0.1)], [0.0, Vector2.ZERO], "a suppressor hides the flash")
+	return true
+
+
+func test_flashes_end_and_the_oldest_goes_first() -> bool:
+	var flashes := MuzzleFlash.new(false, 3)
+	for i in 4:
+		flashes.add(Transform3D(Basis.IDENTITY, Vector3(i, 0, 0)), MuzzleFlash.Shot.new(MuzzleFlash.Form.SLOTS, 0.4, 0.0))
+	t.equal(flashes._live.map(func(one: MuzzleFlash.Shot) -> float: return one.frame.origin.x), [1.0, 2.0, 3.0], "the newest three")
+	flashes._process(1.0)
+	t.check(flashes.visible, "a slow frame shows the whole flash once")
+	flashes._process(0.03)
+	flashes.add(Transform3D(Basis.IDENTITY, Vector3(9, 0, 0)), MuzzleFlash.Shot.new(MuzzleFlash.Form.SLOTS, 0.4, 0.0))
+	flashes._process(0.02)
+	t.equal([flashes.multimesh.visible_instance_count, flashes._live[0].frame.origin.x], [1, 9.0], "the old ones end, the new one stays")
+	flashes._process(0.05)
+	t.check(not flashes.visible, "no draw call without a flash")
+	flashes.free()
+	return true

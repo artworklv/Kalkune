@@ -364,6 +364,14 @@ func btr_material(index: int, burnt := false, own := false) -> ShaderMaterial:
 	return m
 
 
+## The enamel of the walls of the cabin.
+func btr_enamel() -> ShaderMaterial:
+	for i in _btr.doc.materials.size():
+		if btr_material_name(i).ends_with("_enamel"):
+			return btr_material(i)
+	return null
+
+
 ## One material for each shader of a BTR.
 func btr_looks() -> Array[Material]:
 	var out: Array[Material] = []

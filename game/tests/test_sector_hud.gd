@@ -102,6 +102,54 @@ func test_the_block_is_beside_the_other_parts_in_each_language() -> bool:
 	return true
 
 
+## The bars of a counter attack (#192): a row stays with its boss, also when another one dies or a third page moves it.
+func test_each_boss_keeps_its_bar() -> bool:
+	var tree: SceneTree = t
+	var bars := BossBars.new()
+	tree.root.add_child(bars)
+	var glutton := {"id": 4, "name": "The Glutton", "hp": 900.0, "max": 1000.0}
+	var brute := {"id": 5, "name": "The Brute", "hp": 300.0, "max": 1000.0}
+	var weeper := {"id": 6, "name": "The Weeper", "hp": 500.0, "max": 500.0, "shut": true}
+	bars.show_list([glutton, brute, weeper])
+	t.equal(bars.get_children().map(func(r: BossBars.Row) -> Array: return [r.title.text, r.part, r.shut]), [["The Glutton", 0.9, false], ["The Brute", 0.3, false], ["The Weeper", 1.0, true]], "three bars in the order of their coming")
+	var row := bars.get_child(1)
+	brute.hp = 200.0
+	weeper.shut = false
+	bars.show_list([brute, weeper])
+	t.check(bars.get_child_count() == 2 and bars.get_child(0) == row, "the row of the Brute is the same one")
+	t.equal([row.part, row.want], [0.3, 0.2], "its bar goes on from its own length, not from that of the Glutton")
+	t.check(not bars.get_child(1).shut, "red now")
+	bars.show_list([brute], true)
+	t.check(row.bar.custom_minimum_size == BossBars.SMALL and row.small, "small in an outer view of a vehicle")
+	bars.show_list([])
+	t.equal(bars.get_child_count(), 0, "none")
+	bars.free()
+	return true
+
+
+## The numbers of the bosses go from the server to the block, and away with the stage.
+func test_the_block_knows_the_bosses_of_the_counter_attack() -> bool:
+	var s := Ground.open("en")
+	var me := Ground.at(s, "manor")
+	var block := SectorHud.new()
+	var shows := func(stage: Dictionary) -> Array:
+		Ground.row(s, "manor", "contested", {"stage": stage})
+		s.watch.look(s, me)
+		Ground.clock += 400
+		block.show_state(s.watch.look(s, me))
+		return block.bosses_here()
+	t.equal(shows.call({"n": 4, "zombies": 9, "lives": 4}), [], "no boss")
+	t.equal(shows.call({"n": 4, "zombies": 9, "lives": 4, "boss": [12, 15]}), [12, 15], "two")
+	block.show_bosses([{"id": 12, "name": "The Brute", "hp": 1, "max": 2}, {"id": 15, "name": "The Weeper", "hp": 1, "max": 2}])
+	t.equal(shows.call({"n": 4, "zombies": 8, "lives": 4, "boss": [15]}), [15], "one died")
+	t.equal(shows.call({"n": 3, "wait": 280}), [], "the stage is lost")
+	t.equal(block._bosses.get_child_count(), 0, "no bar stays")
+	block.marks.free()
+	block.free()
+	s.free()
+	return true
+
+
 func test_a_mark_is_at_its_place_and_away_from_the_crosshair() -> bool:
 	var view := Vector2(1920, 1080)
 	var eye := Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))

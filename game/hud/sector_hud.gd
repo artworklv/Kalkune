@@ -93,7 +93,7 @@ static func track(on: Control, side: Vector2, part: float, color := Glyphs.CREAM
 
 ## `state` = what SectorWatch.look gives, {} = nothing.
 func show_state(state: Dictionary) -> void:
-	if state.get("kind") != "assault" or state.get("rests", false):
+	if state.get("rests", false) or state.get("kind") != "assault" and not state.get("boss"):
 		_bosses.show_list([])
 	var key := str(state.hash(), narrow, I18n.language, Options.opts.palette, Options.opts.freeColor, Options.opts.heldColor) if state else ""
 	if key == _seen:
@@ -135,7 +135,12 @@ func show_state(state: Dictionary) -> void:
 
 ## The living bosses of the wave, each frame.
 func show_bosses(list: Array) -> void:
-	_bosses.show_list([] if narrow else list)
+	_bosses.show_list(list, narrow)
+
+
+## The numbers of the living bosses of the counter attack that shows (SectorWatch), in the order in which they came.
+func bosses_here() -> Array:
+	return _state.get("boss", [])
 
 
 func _write(n: Label, text: String, px: int) -> void:

@@ -25,8 +25,9 @@ class Body:
 	var aim: Dictionary               ## gun -> {pos, quat}: the gun in the space of the actor
 	var hits: Dictionary[String, Dictionary] = {}      ## clip -> bone -> Animation track
 	var hands: Dictionary[String, Transform3D] = {}    ## gun -> the gun in the space of the right hand
+	var lines: Dictionary[String, Quaternion] = {}     ## gun -> its barrel to the look
 	var solid: Dictionary[String, Array] = {}          ## mesh -> [faces, uv of each corner] at rest
-	var seat: Dictionary[String, Vector3] = {}         ## clip -> the pelvis of its first frame
+	var pelvis: Dictionary[String, Transform3D] = {}   ## clip -> the pelvis of its first frame
 
 ## A look with the meshes of another one: it has a portrait of its own, but no body yet (#153). The server knows its number (`MAX_LOOK`).
 const SAME: Dictionary[int, int] = {12: 3}
