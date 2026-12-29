@@ -808,10 +808,11 @@ func _resolution(delta: float) -> void:
 		_size.step(delta, _scale_max(), Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, _needs)
 
 
-## The ms of the graphics card and of the page for a frame (web/src/cardTime.js).
+## The ms of the graphics card and of the page for a frame (web/src/cardTime.js); true while a program or a tile loads.
 func _needs() -> Array:
 	if not OS.has_feature("web"):
 		return [-1.0, 0.0]
 	if _page == null:
 		_page = JavaScriptBridge.get_interface("kalkune")
-	return [float(_page.card()), float(_page.work())]
+	var land := _world.module(&"territory")
+	return [float(_page.card()), float(_page.work()), Shaders.waiting() > 0 or land != null and not land.settled()]
