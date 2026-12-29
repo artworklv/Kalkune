@@ -12,7 +12,7 @@ const FOOT := {
 	"KeyE": ["door", "use"], "KeyV": ["bipod", "sill"], "KeyQ": ["peekL", "peekL"], "KeyX": ["peekR", "peekR"], "KeyR": ["reload", "reload"], "KeyB": ["mode", "mode"],
 	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyL": ["flare", "flare"], "KeyY": ["wall", "build"], "KeyU": ["people", "squad"],
 }
-const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4"]
+const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4", "blade"]
 const CAR := {
 	"KeyW": ["gas", "gas"], "KeyS": ["brake", "reverse"], "KeyA": ["wheel", "steerL"], "KeyD": ["wheel", "steerR"], "Space": ["brake", "brake"],
 	"ShiftLeft": ["park", "park"], "KeyE": ["exit", "exit"], "KeyV": ["cam", "cam"], "KeyQ": ["lean", "lean"], "KeyL": ["beam", "beam"], "KeyH": ["horn", "horn"], "KeyR": ["reload", "reload"],
@@ -93,7 +93,7 @@ func slots() -> Dictionary:
 	match tab:
 		"foot":
 			var out := MOVE.merged(COMMON).merged(FOOT)
-			for i in GUN_KEYS.size():
+			for i in GUN_KEYS.size() if guns.size() > 5 else 5:
 				out["Digit%d" % (i + 1)] = [guns[i] if i < guns.size() else i, GUN_KEYS[i]]
 			return out
 		"car":

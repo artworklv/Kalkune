@@ -19,7 +19,6 @@ The page keeps the name and the token of the server in `localStorage`. The app h
 - `game/net/profile.gd`: `FILE`, `file`, `_in_file`, `_store`; `_init` reads the file.
 - `game/tests/run.gd`: a run of the tests keeps no profile.
 - `game/tests/test_profile.gd`: the new suite `profile`.
-- `game/tests/test_fire.gd`: the ears of the test have `foley`. Without it the suite `fire` of `main` wrote 3 faults to the log (`Node::foley: Method not found`) and the check was red. After the repair: 56 passed, 0 failed, no fault.
 - `docs/modules.md`, `docs/parity.md`, `changelog/2026-12-29-mac-app.md` (the known limit "The profile is not kept" is gone).
 
 ## Checks
