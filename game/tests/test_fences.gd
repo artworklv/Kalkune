@@ -81,3 +81,15 @@ func test_the_server_hears_of_each_piece_once() -> bool:
 	lies.sort()
 	t.check(told.size() >= 3 and told == lies, "told %s, on the ground %s" % [told, lies])
 	return true
+
+
+## In a ditch the upper edge of the nose is 0.15 m further ahead: the fence falls before the hull touches it.
+func test_a_hull_that_leans_reaches_further() -> bool:
+	await course(2, {}, 10.0, 7.0, -6.0, 0.1)
+	var kind: VehicleKind = _v.list[2].kind
+	for lean: float in [0.0, -8.0, 8.0]:
+		await land.lay(_fences(["wire"] as Array[String]))
+		var at := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(lean)), Vector3(0.6, 0.0, -20.0 + 4.05))
+		land.things.drive(at, Vector3(0, 0, -0.05), kind, _v.THINGS[kind.id], TICK, true)
+		t.equal(land.things.fell.is_empty(), lean == 0.0, "%.0f°: a fence at 4.05 m" % lean)
+	return true
