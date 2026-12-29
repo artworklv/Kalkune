@@ -543,10 +543,9 @@ func _step_guide(delta: float) -> void:
 	_guide.step(delta, _view.size, parts, _zoom, on_map or not away)
 
 
-## The page has an element for screen readers: the canvas says nothing to them.
+## For screen readers: the picture of the game says nothing to them.
 static func say(words: String) -> void:
-	if words and OS.has_feature("web"):
-		JavaScriptBridge.get_interface("kalkune").say(words)
+	Access.say(words)
 
 
 ## A line of the feed, top left.
