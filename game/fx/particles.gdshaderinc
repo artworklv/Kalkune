@@ -100,7 +100,9 @@ void vertex() {
 			vec2 a = (VIEW_MATRIX * vec4(normalize(v + vec3(1e-6)), 0.0)).xy;
 			float l = length(a);
 			vec2 d = l > 1e-4 ? a / l : vec2(0.0, 1.0);
-			off = d * corner.y * size * mix(1.0, len, l) + vec2(d.y, -d.x) * corner.x * size;
+			vec2 k = corner;
+			if (cloud) k = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * corner;
+			off = d * k.y * size * mix(1.0, len, l) + vec2(d.y, -d.x) * k.x * size;
 			q = vec2(corner.y + 0.5, 0.5 - corner.x);
 		} else {
 			float s = sin(turn), c = cos(turn);
