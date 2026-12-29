@@ -8,7 +8,7 @@ const MINI_PLAN := 240.0
 const MINI_M := 60.0             ## m from its middle to its rim: on foot, in a car
 const MINI_CAR_M := 130.0
 const SHEET := Vector2(1200, 0)
-const SOMETIMES: Array[String] = ["cut", "march", "rounds", "convoy"]      ## marks that the legend has only while they are on the map
+const SOMETIMES: Array[String] = ["cut", "march", "rounds", "convoy", "supply"]      ## marks that the legend has only while they are on the map
 const PAPER := Color("f4f1e6")
 const INK := Color("1f3527")
 

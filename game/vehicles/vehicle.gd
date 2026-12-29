@@ -50,6 +50,7 @@ class Pane:
 var c: int
 var base := false                            ## a car of a base (`cbase`) …
 var off := false                             ## … that is not there now
+var loaded := false                          ## the car of a convoy: boxes on its roof, and the server drives it
 var kind: VehicleKind
 var body: Chassis
 var vehicles: Node                           ## the module
@@ -123,6 +124,8 @@ var _needle_rest: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 var _whole: MeshInstance3D
 var _body_mesh: MeshInstance3D
 var _idle := 0.0
+var _load: Node3D                            ## the boxes of a convoy
+var _ground := Vector3.ZERO                  ## of a convoy against the road of the server: up, pitch, roll
 var _far := INF                              ## m to the eye at the last update
 var _box: Object                             ## its box in the garages
 var _box_at := Vector3.INF
@@ -309,6 +312,8 @@ func put_off() -> void:
 	st = 0
 	asleep = true
 	off = true
+	if loaded:
+		set_load(false)
 	visible = false
 	body.settling = false
 	put(Transform3D(Basis.IDENTITY, Vector3(20.0 * c, -1000.0, 0)))
@@ -749,8 +754,48 @@ func take_pose(time: float, dt: float) -> void:
 		velocity = track.velocity
 		if track.bytes.size() == 34:
 			_read_bytes(track.bytes, dt)
+		if loaded:
+			_to_ground(dt)
 	_rock_it(dt)
 	_in_hands(dt)
+
+
+## The server knows the road only by its points: on this page the wheels stand on its ground.
+func _to_ground(dt: float) -> void:
+	if _far > 150.0 or not vehicles.land_ready(position):
+		return
+	var y: Array[float] = []
+	for w: Vector2 in kind.wheels:
+		var p := transform * Vector3(w.x, 0, w.y)
+		y.append(vehicles.ground_at(p.x, p.z, p.y + 1.2))
+	var up := (y[0] + y[1] + y[2] + y[3]) / 4.0 - position.y
+	if absf(up) > 1.0:                        # a bridge, a tile that still loads
+		return
+	var long: float = absf(kind.wheels[2].y - kind.wheels[0].y)
+	var wide: float = absf(kind.wheels[1].x - kind.wheels[0].x)
+	var k := 1.0 - exp(-8.0 * dt)
+	_ground = _ground.lerp(Vector3(up, atan2((y[0] + y[1] - y[2] - y[3]) / 2.0, long), atan2((y[1] + y[3] - y[0] - y[2]) / 2.0, wide)), k)
+	var yaw := atan2(basis.z.x, basis.z.z)
+	transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, _ground.y) * Basis(Vector3.BACK, _ground.z), position + Vector3(0, _ground.x, 0))
+
+
+## Two crates and a sack on the roof, of the shapes and the materials that the page has.
+func set_load(on: bool) -> void:
+	loaded = on
+	_ground = Vector3.ZERO
+	if on and _load == null:
+		_load = Node3D.new()
+		for b: Array in [[Vector3(0.95, 0.34, 0.62), Vector3(0, 1.60, -0.18), Color("5d6f4a")], [Vector3(0.62, 0.30, 0.52), Vector3(-0.18, 1.58, 0.48), Color("4b5a3a")], [Vector3(0.34, 0.24, 0.48), Vector3(0.34, 1.55, 0.50), Color("6b5a3c")]]:
+			var box := BoxMesh.new()
+			box.size = b[0]
+			var part := MeshInstance3D.new()
+			part.mesh = Lit.painted(box)
+			part.position = b[1]
+			part.material_override = vehicles.models.load_material(b[2])
+			_load.add_child(part)
+		add_child(_load)
+	if _load:
+		_load.visible = on
 
 
 ## A body falls against the car from the left (1) or from the right (−1).

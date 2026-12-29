@@ -40,6 +40,7 @@ const KINDS: Dictionary[String, Array] = {
 	"march": ["march", Color("1a2119"), Color("e8913a"), "map.march"],
 	"rounds": ["bullet1", Color("1a2119"), Color("f0c24a"), "map.rounds"],
 	"convoy": ["roadblock", Color("1a2119"), Color("f0c24a"), "map.convoy"],
+	"supply": ["car", Color("1a2119"), Color("f0c24a"), "map.supply"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
 
@@ -825,7 +826,7 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 	for b in all:
 		if b.has("arc") and Vector2(b.x, b.z).distance_to(own) * s < side:
 			fan(on, middle + (Vector2(b.x, b.z) - own) * s, b, s)
-	for kind: String in ["car", "btr", "shop", "turret_other", "turret", "fog", "cut", "march", "rounds", "convoy", "goal", "sos"]:
+	for kind: String in ["car", "btr", "shop", "turret_other", "turret", "fog", "cut", "march", "rounds", "convoy", "supply", "goal", "sos"]:
 		var near: Array[Array] = []
 		for b in all:
 			if b.kind == kind:
@@ -834,7 +835,7 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 		for i in near.size():
 			var by: Vector2 = (Vector2(near[i][1].x, near[i][1].z) - own) * s
 			var out := by.length() > edge
-			if out and not kind in ["sos", "goal", "march", "rounds", "convoy"] and (kind in ["car", "fog", "turret", "turret_other"] or i < near.size() - 1 or near[i][0] > 600.0):
+			if out and not kind in ["sos", "goal", "march", "rounds", "convoy", "supply"] and (kind in ["car", "fog", "turret", "turret_other"] or i < near.size() - 1 or near[i][0] > 600.0):
 				continue
 			blip(on, kind, middle + by.limit_length(edge), (7.5 if out else 8.0 if kind == "car" else 10.0) * u, false, near[i][1])
 	front.draw_mini_signs(on, own, middle, s, edge, u)
