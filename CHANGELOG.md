@@ -2,16 +2,9 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
-## 2026-12-28
-
-- For the makers of the models: the town is checked and released here now. `tools/doubled.mjs` finds faces that flicker without a browser, `tools/views.mjs` makes pictures from given points, `tools/models.mjs take` brings only the models of the town. [Details](changelog/2026-12-28-town-release.md)
-- Old asphalt shows its patches, cracks and tar seams, gravel and earth roads their loose stones, as in the old game. It rains in the court of the kindergarten. [Details](changelog/2026-12-28-old-asphalt.md)
-
-## 2026-12-27
-
-- For the makers of the models: `tools/walk.mjs` plays a block of houses or a junction without a window and tells what stops a player: a closed yard, a hole in the ground, a door that does not open, a room that nobody can enter. [Details](changelog/2026-12-27-walk.md)
 ## 2026-12-29
 
+- The town is new: 4813 detailed buildings and 1583 interiors, before 2509 and 691. Most of Grīva, the centre of Lower Kalkūni and the kindergarten are there now. Each house that one can enter has a way from the road. [Details](changelog/2026-12-29-town.md)
 - A war has an end that you can play. The map tells how far it is. At 23 safe sectors the last gate opens: raise the flare, hold out, shut the source. After the victory the record of the war opens, and the menu keeps it. The map also has the journal of the commander, and two clues show his command post. [Details](changelog/2026-12-29-campaign.md)
 - An assault of the dead is about 2 ms faster by day in Chrome on a Mac: Chrome made about 100 render pipelines again in each frame of the fight, now it makes none. At night it is as fast as before. All other places have more room too. The picture stays the same. [Details](changelog/2026-12-29-assault-pipelines.md)
 - Fix: the page does not run out of memory any more when a player stands close to a person of a squad. Each distance made new letters for the name, up to 120 MB in 12 steps.
@@ -21,7 +14,6 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 - A fat zombie or a boss in a group that feeds now stands beside the food. It has no clip for a meal, so the page had an error in each frame before.
 - A sector that you take back can have another task: lead a survivor to the gate, or start the pump at two switches. A group of 30 dead walks between two sectors: let it pass, draw it away or kill it. Both come when the server has them. [Details](changelog/2026-12-29-variety.md)
 - You can put a turret on land that the dead hold. It fires at those who sleep there too, and they come when they hear it. [Details](changelog/2026-12-29-turrets-held.md)
-- Zombies climb on vehicles. On a car they come over the hood, the trunk and the roof and beat it, until it does not drive any more. On the BTR they do no damage, but one of them hangs before the sight of the gun. Turns, brakes, speed, a shot and the turret throw them off. It needs a server with `mount`: with an older one they stay on the ground. [Details](changelog/2026-12-29-on-vehicles.md)
 - Cards with pictures show you what you can do and with which key, at the moment when you can do it: a wall, a turret, an order for a squad, a flare and more. They go when you do it, the key K switches them off, and the page "Guide" in the menu has all of them. [Details](changelog/2026-12-29-guide.md)
 - There are more zombies: up to 128 at one time, before 96, more of them near the holes. The attacks have more walkers, and each walker is weaker. [Details](changelog/2026-12-29-horde-128.md)
 - The horde has a commander with a name: he speaks on the radio, a card on the map tells what the players know of him, and the maps show his nests, cut roads, probes and feints. A warning tells of a boss. It comes when the server has him. [Details](changelog/2026-12-29-commander.md)
@@ -38,7 +30,6 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 - The dead climb over a wall of sandbags, leap over it or tear it down, and a brute runs through it. A closed ring is no safe place any more, but a gap or a worn piece draws them to the place that you choose. [Details](changelog/2026-12-29-dead-at-walls.md)
 - People with names defend the strongpoints behind walls of sacks: a gunner, two riflemen and a medic. They take cover, shoot, repair their wall and lift the wounded. The key U gives them orders, and a player repairs a wall with the use key. They come when the server has them. [Details](changelog/2026-12-29-squads.md)
 - The game is faster in Chrome on a Mac where many houses of the site are in the view: a frame at the manor needs 19 ms, before 25 ms. The small meshes of a house are one mesh for each material. [Details](changelog/2026-12-29-draw-calls.md)
-- People with names defend the strongpoints behind walls of sacks: a gunner, two riflemen and a medic. They take cover, shoot, repair their wall and lift the wounded. The key U gives them orders, and a player repairs a wall with the use key. They come when the server has them. [Details](changelog/2026-12-29-squads.md)
 - Who comes back after 2 h or more learns which sectors have no road to Home and where the dead are weak now. The card of the map says what opens a road. [Details](changelog/2026-12-29-away-report.md)
 - A fight at house 16 needs fewer render pipelines, so fewer moments of it are slow in Chrome on a Mac. The picture stays the same. [Details](changelog/2026-12-29-fight-pipelines.md)
 - The smoke of a hand flare is one soft column without edges, the marks of goals stay beside the HUD, and you see the gun on the page of the loadout at night. [Details](changelog/2026-12-29-night-look.md)
@@ -60,6 +51,8 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-28
 
+- For the makers of the models: the town is checked and released here now. `tools/doubled.mjs` finds faces that flicker without a browser, `tools/views.mjs` makes pictures from given points, `tools/models.mjs take` brings only the models of the town. [Details](changelog/2026-12-28-town-release.md)
+- Old asphalt shows its patches, cracks and tar seams, gravel and earth roads their loose stones, as in the old game. It rains in the court of the kindergarten. [Details](changelog/2026-12-28-old-asphalt.md)
 - The mouse turns the view at once after the inventory or a dealer closes. Before, it worked again only after Esc, the menu and Continue. Esc closes the inventory too. [Details](changelog/2026-12-28-mouse-back.md)
 - Build walls of sandbags: Y opens the wheel, a click puts the outline down, and the held use key fills it with sacks. [Details](changelog/2026-12-28-build-walls.md)
 - Walls of sandbags stand in the game when the server has them: they stop people and bullets, follow the ground and join to long walls. [Details](changelog/2026-12-28-walls.md)
@@ -96,6 +89,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-27
 
+- For the makers of the models: `tools/walk.mjs` plays a block of houses or a junction without a window and tells what stops a player: a closed yard, a hole in the ground, a door that does not open, a room that nobody can enter. [Details](changelog/2026-12-27-walk.md)
 - Players of the old page and of the new page can play together on one server. Restored maps have shut doors, no shot is refused, and without a server the player plays alone and reads why. [Details](changelog/2026-12-27-mixed-play.md)
 - Trees at 48 to 96 m are visible through a magnifying sight, a fence takes its bullet marks with it, a lamp post makes an arc when it falls, and the river mirrors the near part of the city. [Details](changelog/2026-12-27-gaps-world.md)
 - On a Retina display the world has at most 1.5 pixels in each direction for a point of the page, as in the old game: a frame takes about a third less time. Text and icons stay sharp. [Details](changelog/2026-12-27-retina.md)
