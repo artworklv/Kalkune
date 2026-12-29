@@ -75,7 +75,7 @@ func _report(now: int) -> void:
 	var corners: Array[Array] = []
 	for id: int in _folk.all:
 		var n: Survivor = _folk.all[id]
-		if n.sec or n.state not in ["stand", "shoot", "follow", "wait"] or not _mine(n):
+		if n.sec or n.state not in ["stand", "shoot", "follow", "wait"] and not _guards(n) or not _mine(n):
 			continue
 		var near := _zombies(n)
 		var beside := n.pose == Survivor.Pose.CORNER or n.pose == Survivor.Pose.LEANS
@@ -85,7 +85,7 @@ func _report(now: int) -> void:
 		var side := n.side() if beside else 0
 		var list: Array[int] = []
 		for z in near:
-			if line(_world, n.goal, z, side, players):
+			if line(_world, n.goal, z, side, players, _hull(n)):
 				list.append(z.id)
 		sees.append([id, list])
 		if list or beside or n.state not in ["stand", "shoot"] or n.goal.distance_to(n.position) > 0.5:
@@ -99,6 +99,20 @@ func _report(now: int) -> void:
 			corners.append([id, snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), s.best.side])
 	if sees:
 		_send.call({"t": "fsee", "s": "", "l": sees, "c": corners})
+
+
+## The guard of a convoy at his window.
+static func _guards(n: Survivor) -> bool:
+	return n.state == "ride" and n.convoy != "" and n.car.size() == 2 and int(n.car[1]) == 1
+
+
+## His own car is not before his gun.
+func _hull(n: Survivor) -> Array[RID]:
+	var vehicles := _world.module(&"vehicles")
+	if n.state != "ride" or vehicles == null or n.car.is_empty() or not vehicles.has_vehicle(int(n.car[0])):
+		return []
+	var body: Chassis = vehicles.list[int(n.car[0])].body
+	return [body.get_rid(), body.shell_rid()]
 
 
 ## This page has the player nearest to him.

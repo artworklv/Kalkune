@@ -40,6 +40,7 @@ var pose := Pose.STANDS
 var post := 0                      ## 0..3 the front, 4..7 the second row
 var dies_at := 0                   ## ms: he bleeds until then, 0 = he does not
 var car: Array = []                ## [car, seat] while he rides
+var convoy := ""                    ## crew = of a convoy, lead = he lost his car: a player can lead him to a strongpoint
 var position: Vector3
 var goal: Vector3                  ## where the server has him
 var goal_yaw := 0.0
@@ -115,6 +116,7 @@ func take(e: Dictionary, first: bool) -> void:
 		if first:                      # nobody saw how he came into it
 			_pose_at = INF
 	car = e.car if e.get("car") is Array else []
+	convoy = e.convoy if e.get("convoy") is String else ""
 	goal = Vector3(e.p[0], e.p[1], e.p[2])
 	turn_to(e.get("yaw", goal_yaw))
 	if first or goal.distance_to(position) > 8.0:
@@ -258,15 +260,29 @@ func _ride(delta: float, world: World, view: Actor.View) -> bool:
 	if state == "ride" and car and vehicles and vehicles.has_vehicle(int(car[0])):
 		var c := int(car[0])
 		var s := int(car[1])
-		RemotePlayer.seat_state(vehicles, _st, c, s, false, vehicles.pose(c).basis.get_euler().y + vehicles.facing(c, s), false)
+		# the guard of a convoy leans out of his window and fires
+		aim_for -= delta
+		if aim_for <= 0.0 or aim and aim.mode == ZombieKinds.Mode.DEAD:
+			aim = null
+		var fires := convoy != "" and s == 1 and aim != null
+		var turn: float = vehicles.pose(c).basis.get_euler().y + vehicles.facing(c, s, fires)
+		if fires:
+			var to: Vector3 = aim.draw + aim_at - vehicles.pose(c).origin
+			turn = atan2(-to.x, -to.z)
+		RemotePlayer.seat_state(vehicles, _st, c, s, fires, turn, false)
 		position = _st.position
-		if not _rode:
-			actor.set_weapon(255)
+		goal = position
+		_tell_prey()
+		var gun := weapon if fires else 255
+		if not _rode or _armed != gun:
+			actor.set_weapon(gun, Guns.default_mods(gun) if fires else [])
+			_armed = gun
 		_rode = true
 		actor.update(delta, _st, view)
 		return true
 	if _rode:
 		_rode = false
+		_armed = -1
 		_st = Actor.State.new()
 		position = goal
 		_grounded = false
