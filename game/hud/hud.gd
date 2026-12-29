@@ -52,6 +52,8 @@ var _hint := HBoxContainer.new()
 var _acts := HBoxContainer.new()
 var _dead := HBoxContainer.new()
 var _boom := HBoxContainer.new()
+var _pulled := HBoxContainer.new()        ## the dead at the own car, and the key that throws one off
+var _pull_ring: Ring
 var _breath := Ring.make(220)
 var _air := Ring.make(108, "lungs")
 var _cross := Control.new()          ## the dot in the middle; `_show_marks` alone shows it, the X and the ring
@@ -121,6 +123,7 @@ func _init() -> void:
 	_dock(_note, Vector2(0.5, 0.68), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_tip, Vector2(0.5, 0.75), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_boom, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
+	_dock(_pulled, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_dead, Vector2(0.5, 0.36), Vector2.ZERO, Vector2(0.5, 0), 26)
 	_breath.stroke = 3.0
 	_dock(_breath, Vector2(0.5, 0.5), Vector2.ZERO, Vector2(0.5, 0.5))
@@ -142,7 +145,7 @@ func _init() -> void:
 	_dock(_alone, Vector2(0.5, 1), Vector2(0, -36), Vector2(0.5, 1))
 	_build_car()
 	_build_btr()
-	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _dead, _breath, _air, _car, _btr, _struck, _mark, _sight, _reticle, _perf, _alone]:
+	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _pulled, _dead, _breath, _air, _car, _btr, _struck, _mark, _sight, _reticle, _perf, _alone]:
 		n.visible = false
 	for n: Control in [_purse, _slots, _title, _card]:
 		n.modulate.a = 0.0
@@ -610,6 +613,23 @@ func _show_boom(boom: float, parts: Array) -> void:
 		var ring := Ring.make(116, "fire2", "bad")
 		ring.part = boom / 10.0
 		Glyphs.fill(_boom, [ring] + parts, 40, 58)
+
+
+## The dead at the own car (CarPulls): {warn (0..1 of the time until one opens a door), own (it is the door of the own player)},
+## {key} = he lies and the use key throws it off, {} = nothing. Also in the picture from behind the car and from the drone.
+func pulled(h: Dictionary) -> void:
+	var kind := "" if h.is_empty() else "key" if h.has("key") else "own" if h.own else "other"
+	if _fresh(&"pulled", kind):
+		_pulled.visible = kind != ""
+		_pull_ring = null
+		match kind:
+			"key":
+				Glyphs.fill(_pulled, [{"key": &"use"}, {"text": I18n.text("pull.free")}], 48, 64)
+			"own", "other":
+				_pull_ring = Ring.make(116, "skull", "bad")
+				Glyphs.fill(_pulled, [_pull_ring, {"icon": "exit", "cls": "bad"}, {"text": I18n.text("pull.own" if kind == "own" else "pull.other"), "cls": "bad"}], 40, 58)
+	if _pull_ring:
+		_pull_ring.part = h.warn
 
 
 ## The gun of a passenger stands left of the car.
