@@ -35,7 +35,7 @@ const HIT_STEPS := 3
 const CRASH_GAP := 0.5
 const CRASH_MIN := 6.0
 const CRASH_MAX := 90.0
-const THROWN_M := 4.2                     ## m: farther a thrown vehicle does not roll freely
+const THROWN_M := 5.0                     ## m: farther a thrown vehicle does not roll freely
 const TOUCH := 0.12                       ## m: a contact this near counts
 # the water at the engine that stalls it; it starts again after DRY_S s with less than DRY water
 const STALL_WATER := 0.30

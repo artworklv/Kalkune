@@ -1179,7 +1179,7 @@ func test_a_blow_throws_the_car_and_hands_put_it_right() -> bool:
 		high = maxf(high, car.position.y - from.y)
 	t.check(high > 0.5, "it goes up: %.1f" % high)
 	var flew := Vector2(car.position.x - from.x, car.position.z - from.z).length()
-	t.check(flew > 4.0 and flew < 6.0, "it flies some meters: %.1f, up %.2f" % [flew, car.basis.y.y])
+	t.check(flew > 4.0 and flew < 7.0, "it flies some meters: %.1f, up %.2f" % [flew, car.basis.y.y])
 	t.check(_net.got("crash").is_empty(), "and its landing is no crash")
 	car.body.put(Transform3D(Basis(Vector3.BACK, PI), car.position + Vector3(0, 1.6, 0)))
 	await _pass(1.5)
