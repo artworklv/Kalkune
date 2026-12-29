@@ -58,7 +58,14 @@ class Signed extends RefCounted:
 class Hud extends Node:
 	var titles: Array[String] = []
 	var tips: Array[String] = []
+	var cards: Array[String] = []
 	var now := ""
+
+	func guide(id: String, _learned := false) -> bool:
+		now = "card " + id if id else ""
+		if id:
+			cards.append(id)
+		return true
 
 	func title(text: String, _mood := "", _sub := "") -> void:
 		titles.append(text)
@@ -340,12 +347,14 @@ func _forget() -> void:
 	steps.known = {}
 	steps._judged = false
 	steps._raided = false
-	steps._beaten = false
 	steps._hits = 0
-	steps._called = NAN
 	steps._pause = 0.0
+	steps._quiet = 0.0
+	steps._next.clear()
+	steps.watch = GuideWatch.new(_world)
 	_purse()
 	Prefs.put(FirstSteps.STORE, "")
+	steps.known = {"walk": true, "kit": true}      # test_guide.gd has the cards; here only those of the first minutes
 
 
 func _purse(money := 1000) -> void:
@@ -489,7 +498,7 @@ func test_the_first_steps() -> bool:
 	t.equal(hud.now, "", "they come")
 	zombies.all.clear()
 	_pass(0.5)
-	t.equal([hud.now, steps.marks().size()], [I18n.text("hint.buy"), 1], "all are dead: the dealer with his mark")
+	t.equal([hud.now, steps.marks().size()], ["card buy", 1], "all are dead: the dealer with his mark")
 	_pass(20.0)
 	t.equal([hud.now, steps.marks().size()], ["", 1], "the mark stays longer than the line")
 	_pass(45.0)
@@ -500,18 +509,19 @@ func test_the_first_steps() -> bool:
 	t.equal(hud.now, "", "he stands")
 	_world.player.velocity = Vector3(4, 0, 0)
 	_pass(15.5)
-	t.equal(hud.now, I18n.text("hint.car"), "he walked for 15 s")
-	_pass(25.0)
-	t.equal(hud.now, I18n.text("hint.map"), "60 s after the call")
+	t.equal(hud.now, "card car", "he walked for 15 s")
+	_pass(35.0)
+	t.equal(hud.now, "card map", "60 s after the call")
 	_pass(2.0)
 	_people.first_steps.rest()
 	t.equal(hud.now, "", "the dead read nothing")
-	t.equal(hud.tips.size(), 6, "six lines, each once: %s" % [hud.tips])
+	t.equal([hud.tips.size(), hud.cards], [3, ["buy", "car", "map"] as Array[String]], "three lines and three cards, each once: %s" % [hud.tips])
 	_world.player.velocity = Vector3.ZERO
 	# who does all by himself sees none
 	_net.closed.emit("")
 	_forget()
 	hud.tips.clear()
+	hud.cards.clear()
 	_welcome()
 	_world.player.position.y = HIGH
 	_weapons.since_shot = 0.1
@@ -520,7 +530,8 @@ func test_the_first_steps() -> bool:
 	_tell({"t": "zdie", "z": 9, "by": 1, "w": 1, "part": 1, "p": [0, 0, 0], "gib": false})
 	_tell({"t": "purse", "money": 200, "own": 0b11000111111 | 1 << Guns.number("deagle"), "gren": [1, 1, 1], "gain": -800, "why": "buy"})
 	_pass(0.5)
-	steps._did("map")
+	steps.did("map")
+	steps.did("buy")
 	_net.seated = false
 	_weapons.gun = {"w": 1, "n": 0, "max": 30, "reload": null, "c4": false}
 	zombies.all[3] = _zombie(3, 20.0)
@@ -532,7 +543,7 @@ func test_the_first_steps() -> bool:
 	_world.player.velocity = Vector3(4, 0, 0)
 	_pass(80.0)
 	_world.player.velocity = Vector3.ZERO
-	t.equal(hud.tips, [] as Array[String], "he shot, hit a head, loaded, bought, drove and read the map: no line")
+	t.equal(hud.tips + hud.cards, [] as Array[String], "he shot, hit a head, loaded, bought, drove and read the map: no line")
 	# the option
 	_forget()
 	_weapons.since_shot = INF
@@ -591,9 +602,10 @@ func test_the_first_steps_in_a_fight() -> bool:
 	_pass(3.0)
 	t.equal([hud.titles.size(), Prefs.table(FirstSteps.STORE).has("goal")], [2, true], "he died: it comes again, and then it is stored")
 	# "Buy a gun" gives way to a zombie, and a short sight does not count
-	steps._beaten = true
+	steps.watch.beaten = true
+	steps.watch.money = 1000
 	_pass(1.0)
-	t.equal([hud.now, steps.known.has("buy")], [I18n.text("hint.buy"), false], "the dealer")
+	t.equal([hud.now, steps.known.has("buy")], ["card buy", false], "the dealer")
 	zombies.all[2] = _zombie(2, 30.0)
 	_pass(0.5)
 	t.equal([hud.now, steps.known.has("buy")], ["", false], "a zombie is near: the line goes, unread")
@@ -604,9 +616,12 @@ func test_the_first_steps_in_a_fight() -> bool:
 	_welcome()
 	_world.player.position.y = HIGH
 	_pass(3.0)
-	t.equal(hud.now, I18n.text("hint.buy"), "after a new link the second group still counts")
+	steps._quiet = 0.0
+	_pass(0.5)
+	t.equal(hud.now, "card buy", "after a new link the second group still counts")
 	_pass(1.5)
-	t.check(steps.known.has("buy"), "read")
+	_pass(1.0)
+	t.equal(steps.seen("buy"), 1, "read")
 	# the mark of the first call stays beside a wounded survivor, the dealer and a nearer mission
 	folk.down = [Vector3(10, HIGH, 0)]
 	_tell(_quest({"type": "reach", "text": "Go there", "p": [200, HIGH, 0]}, {"id": 1, "mine": false}))
