@@ -165,17 +165,22 @@ export function make({ live = new Api(), rooms = new Rooms(live, async () => (aw
     where: z.enum(['local', 'live']).default('local'), world: z.enum(['war', 'clean']).default('clean'), minutes: z.number().int().min(1).max(30).default(15).describe('The room ends after this time.'), seed: z.number().int().min(0).optional().describe('The same seed gives the same dice.'),
     version: z.string().optional().describe('Only local: a commit, branch or tag of the server repository. Without it: the live version.'),
   }, (a) => rooms.create(a), { changes: true });
-  tool('room_do', 'Changes a test room (never the live game). "do" and its fields go to the server: spawn {kind, n, p}, boss {kind, p}, clear, teleport {player, p}, give {player, gun|rounds|money}, heal {player}, god {player, on}, time {hour}, weather {weather}, sector {sector, state}, assault {sector, size}, capture_stage {sector, stage}, order, event {kind: rounds|convoy|group}, vehicle, burrow, speed. A wrong field: the error of the server names it. "player" can be the name of a bot, a place can be a name.', {
+  tool('room_do', `Changes a test room (never the live game). "do" and its fields go to the server; p is a place: [x, z], [x, y, z] or a name.
+spawn {kind, n, p, r, how: walks|stands|dead}; boss {kind: brute|siren|glutton, p}; clear {} or {p, r}; kill {zombie}; burrow {sector, hole} shuts a hole;
+teleport {player, p, yaw}; give {player, gun, rounds, money, armor}; heal {player}; god {player, on}; player = a bot or a number of players, not needed for the only one;
+time {hour}; weather {weather: clear|cloudy|overcast|drizzle|rain|fog|sleet}; vehicle {vehicle, p, yaw} puts it there, whole; speed {speed: 1 to 120} of the war;
+sector {sector, state: free|held, strength, people, wall}; squad {sector, rounds, morale}; assault {sector, size: 0 to 1, boss, prep}; capture_stage {sector} goes to the next stage;
+order {order: probe|assault|feint|reinforce|nest|cut_road|retreat, sector} of the commander; war {force, wait, peace};
+event {event: rounds, sector}, {event: supply, sector} the car with supplies, {event: convoy, from, to} a road block between two free sectors, {event: group, from, to} between two held ones: it comes about 20 s later.
+The error of the server names what is wrong or not legal now.`, {
     room: z.string().describe('The room; the live game has no such action.'), do: z.string().describe('The action.'), fields: z.record(z.string(), z.any()).default({}).describe('The fields of the action, for example {"kind":"brute","p":"manor"}.'),
   }, async (a) => order(await rooms.find(a.room), a.do, a.fields), { changes: true });
   async function order(r, what, fields = {}) {
     const f = { ...fields }, b = bots.get(f.player);
     if (b) f.player = b.id;
-    if (f.p !== undefined) f.p = place(f.p);
-    const done = await r.api.post(`test/rooms/${encodeURIComponent(r.id)}/do`, { do: what, ...f });
-    // the place of a player is the word of his page: the bot must know it too
-    const moved = what === 'teleport' && [...bots.values()].find((x) => x.id === f.player && x.home === r.key);
-    if (moved) { moved.path = null; moved.p = [...f.p]; }
+    const p = f.p !== undefined && place(f.p);
+    delete f.p;
+    const done = await r.api.post(`test/rooms/${encodeURIComponent(r.id)}/do`, { do: what, ...f, ...(p && { x: p[0], y: p[1], z: p[2] }) });
     return done;
   }
   tool('room_list', 'The open test rooms (of this program and on the live host), their time left, and servers that cargo builds now.', {}, () => rooms.all());
@@ -280,7 +285,7 @@ shoot runs beside walk and drive. A new action ends the one before it of the sam
       return answer(facts, [{ type: 'image', data: image, mimeType: 'image/jpeg' }]);
     }), a.wait_s);
   }, { changes: true });
-  tool('deploys', 'The last releases of the page and of the server from GitHub: commit, title, state, start time (UTC), minutes. Use it to match a fault with a release. Needs gh with a login.', { limit: limit(5, 20) }, (a) => deploys(a.limit));
+  tool('deploys', 'The last releases of the page and of the server from GitHub: commit, title, state, start time (UTC), minutes. Use it to match a fault with a release. The repository of the server is private: without a login of gh the answer has its merges, and the state is unknown.', { limit: limit(5, 20) }, (a) => deploys(a.limit));
   tool('docs_search', 'Searches the documents of the page and of the server (rules, protocol, modules, changelog): one section should have all words. The answer has file, line, heading and some lines; read the whole with the resource k16://docs/<file>. Files of the server begin with server/.', {
     query: z.string().min(2), file: z.string().default('').describe('A part of the file name, for example "server/README" or "changelog/".'), limit: limit(6, 20), cursor,
   }, (a) => search(a.query, { file: a.file, limit: a.limit, offset: Number(a.cursor) || 0 }));

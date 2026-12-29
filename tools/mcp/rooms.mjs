@@ -123,6 +123,7 @@ export class Rooms {
       env: {
         PATH: process.env.PATH, HOME: dir, TZ: process.env.TZ ?? '', K16_ADDR: `127.0.0.1:${port}`, K16_DATA_DIR: dir, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off',
         K16_ORIGINS: `http://127.0.0.1:5173,http://127.0.0.1:${pagePort},${new URL(PAGE).origin}`,
+        K16_ROOM_MB: '400',      // the limit of the live host does not count here
         K16_ADMIN_TOKEN_SHA256: createHash('sha256').update(token).digest('hex'),
       },
     });

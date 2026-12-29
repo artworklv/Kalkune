@@ -101,7 +101,7 @@ test('a local room: an own server with an own token, a bot that walks, shoots an
   expect((await call('bot_do', { do: 'drive', to: [9, 0, 0] })).text).toContain('do=sit');
   expect((await call('bot_do', { do: 'sit', seat: 0 })).value.kind).toBe('BTR');
   expect((await call('bot_do', { do: 'drive', to: [5, 0, -12] })).value.arrived).toBe(true);
-  expect((await call('room_do', { room, do: 'teleport', fields: { player: 'one', p: 'manor' } })).error).toBe(false);
+  expect((await call('room_do', { room, do: 'teleport', fields: { player: 'one', p: 'manor' } })).value.body).toEqual({ do: 'teleport', player: 7, x: -193, y: -4.75, z: -262 });
   expect((await call('room_do', { room, do: 'nonsense' })).text).toContain('unknown action');
   const late = (await call('bot_do', { do: 'shoot', target: 'boss', seconds: 60, wait_s: 0 })).value;
   expect((await call('job', { job: late.job, stop: true, wait_s: 3 })).value.shots).toBe(0);

@@ -60,7 +60,7 @@ export function fake({ hash, port = 0, rooms = true, frame = 200 }) {
       const [, id, act] = /^test\/rooms\/([^/]+)(\/do)?$/.exec(what) ?? [];
       if (!open.has(id)) return no(404, 'no such room');
       if (req.method === 'DELETE') { open.delete(id); return Response.json({ closed: id }); }
-      return act && body.do !== 'nonsense' ? Response.json({ ok: true }) : no(400, 'unknown action');
+      return act && body.do !== 'nonsense' ? Response.json({ ok: true, body }) : no(400, 'unknown action');
     },
     websocket: {
       message(ws, m) {

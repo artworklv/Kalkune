@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { PAGE, Problem } from './api.mjs';
-import { run, serverFiles } from './rooms.mjs';
+import { run, serverFiles, serverRepo } from './rooms.mjs';
 import { ROOT, WORLD } from './world.mjs';
 
 const REPOS = { page: 'edgarMeinart/Kalkune', server: 'edgarMeinart/kalkune-16-server' };
@@ -85,25 +85,37 @@ function outline(v) {
 
 // ---- releases and the page
 
-async function gh(args) {
-  const r = await run(['gh', ...args], { ms: 30_000 });
-  if (r.code) throw new Problem(`gh: ${r.err.trim().slice(0, 200)}. The command "gh auth status" tells if gh has a login.`);
-  return r.out;
+const row = (r) => ({ commit: r.head_sha.slice(0, 12), title: r.display_title.slice(0, 120), state: r.conclusion || r.status, at: r.created_at, minutes: Math.round((Date.parse(r.updated_at) - Date.parse(r.created_at)) / 6000) / 10, url: r.html_url });
+
+/** The releases of a repository: from the public API, or with the login of gh, or null when neither can see it. */
+async function runs(repo, limit) {
+  const path = `repos/${repo}/actions/runs?branch=main&event=push&per_page=${limit}`;
+  const open = await fetch(`https://api.github.com/${path}`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15_000) }).then((r) => (r.ok ? r.json() : null), () => null);
+  const got = open ?? await run(['gh', 'api', path], { ms: 30_000 }).then((r) => (r.code ? null : JSON.parse(r.out)), () => null);
+  return got && got.workflow_runs.map(row);
 }
 
 export async function deploys(limit = 5) {
-  const one = async ([name, repo]) => {
-    const rows = JSON.parse(await gh(['run', 'list', '-R', repo, '--branch', 'main', '--event', 'push', '-L', String(limit), '--json', 'headSha,displayTitle,status,conclusion,createdAt,updatedAt,url']));
-    return [name, rows.map((r) => ({ commit: r.headSha.slice(0, 12), title: r.displayTitle.slice(0, 120), state: r.conclusion || r.status, at: r.createdAt, minutes: Math.round((Date.parse(r.updatedAt) - Date.parse(r.createdAt)) / 6000) / 10, url: r.url }))];
-  };
-  return Object.fromEntries(await Promise.all(Object.entries(REPOS).map(one)));
+  const [page, closed] = await Promise.all([runs(REPOS.page, limit), runs(REPOS.server, limit)]), out = { page: page ?? [], server: closed ?? [] };
+  if (!page) out.page_unknown = 'GitHub gives no answer: 60 questions in an hour are free without a login of gh.';
+  if (!closed) {
+    // the repository of the server is private: its merges are known from git, the state of a release is not
+    const repo = serverRepo();
+    await run(['git', '-C', repo, 'fetch', '--quiet', 'origin', 'main'], { ms: 20_000 });
+    const { out: log } = await run(['git', '-C', repo, 'log', '--first-parent', `-${limit}`, '--format=%H%x09%cI%x09%s', 'origin/main']);
+    out.server = log.trim().split('\n').filter(Boolean).map((l) => l.split('\t')).map(([commit, at, title]) => ({ commit: commit.slice(0, 12), title: title.slice(0, 120), state: 'unknown', at }));
+    out.server_note = 'gh has no login, so these are the merges on main and not the releases. status has the version that runs.';
+  }
+  return out;
 }
 
 /** A file of the release of the page that is online now. */
 export async function published(path) {
-  const [now] = (await deploys(10)).page.filter((d) => d.state === 'success');
-  if (!now) throw new Problem('None of the last ten releases of the page is good: look at deploys.');
-  return { ...now, text: Buffer.from(JSON.parse(await gh(['api', `repos/${REPOS.page}/contents/${path}?ref=${now.commit}`])).content, 'base64').toString() };
+  const { page } = await deploys(10), now = page.find((d) => d.state === 'success');
+  if (!now) throw new Problem('None of the last ten releases of the page is known to be good: look at deploys.');
+  const r = await fetch(`https://raw.githubusercontent.com/${REPOS.page}/${now.commit}/${path}`, { signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) throw new Problem(`GitHub has no ${path} of ${now.commit} (${r.status}).`);
+  return { ...now, text: await r.text() };
 }
 
 /** The protocol of a server without a visit: a `join` with the number 0 gets `stale` with the number of the server. */

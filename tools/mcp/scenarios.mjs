@@ -4,7 +4,7 @@
 //   not_judged  the question needs the physics, the walls or the picture of a page; the facts are what the server alone showed
 import { Problem } from './api.mjs';
 import { ACTIONS, kindOf } from './bot.mjs';
-import { SECTORS, WORLD, dist, flat, height, metres, sectorOf } from './world.mjs';
+import { SECTORS, WORLD, dist, flat, height, metres, route, sectorOf } from './world.mjs';
 
 const pause = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const secs = () => performance.now() / 1000;
@@ -18,10 +18,11 @@ async function wait(b, test, s) {
 const near = ([x, y, z], dx, dz) => [x + dx, y, z + dz];
 /** The bot stands at `p` now, on both sides of the link. */
 async function put(c, p) {
+  await wait(c.bot, () => c.bot.alive, 10);
+  // the answer is a `spawn`, and the bot takes its place from it
   await c.do('teleport', { player: c.bot.id, p });
-  c.bot.path = null;
-  c.bot.p = [...p];
-  await pause(0.5);
+  await wait(c.bot, () => flat(c.bot.p, p) < 1, 3);
+  await pause(0.3);
 }
 const act = (c, name, a) => ACTIONS[name](c.bot, a, () => c.stopped());
 /** Shoots at all that comes until `stop` is true. */
@@ -68,7 +69,7 @@ export const SCENARIOS = {
       await c.do('sector', { sector: s.id, state: 'free' });
       await put(c, near(s.sp.p, 1.5, 0));
       b.ended = null;
-      await c.do('assault', { sector: s.id, size: c.size ?? 0.3 });
+      await c.do('assault', { sector: s.id, size: c.size ?? 0.3, prep: 10 });
       const began = await wait(b, () => b.fights.get(s.id), 20);
       if (!began) return { verdict: 'fail', why: 'no assault began in 20 s', sector: s.id };
       const t0 = secs(), stop = guard(c, c.skill);
@@ -108,9 +109,14 @@ export const SCENARIOS = {
     about: 'A car with supplies drives to a squad; a bot goes with it. pass = it arrives (done). fail = lost, or it stands still. 3 to 10 minutes.', s: 600,
     async play(c) {
       const b = c.bot, first = b.n;
-      await c.do('event', { kind: 'convoy', ...(c.sector && { sector: c.sector }) });
-      const e = await wait(b, () => [...b.locals.values()].find((x) => x.k === 'supply' && !x.why), 60);
-      if (!e) return { verdict: 'fail', why: 'no car with supplies started in 60 s: its cause needs a squad that waits, a free sector with a quiet road, and a player within 300 m of it' };
+      const to = sectorOf(c.sector ?? 'manor');
+      await c.do('sector', { sector: to.id, state: 'free' });
+      await put(c, near(to.sp.p, 3, 3));
+      // the event comes only when its cause lasts
+      await wait(b, () => [...b.folk.values()].some((f) => f.sec === to.id), 10);
+      await c.do('event', { event: 'supply', sector: to.id });
+      const e = await wait(b, () => [...b.locals.values()].find((x) => x.k === 'supply' && !x.why), 90);
+      if (!e) return { verdict: 'fail', why: 'no car with supplies started in 90 s: its cause needs a squad that waits, a free sector with a quiet road, and a player within 300 m of it' };
       const stop = guard(c, c.skill), t0 = secs(), car = () => b.cars.get(e.c), begin = car() && [...car().p], stands = [];
       let last = begin, still = 0;
       const over = await wait(b, () => {
@@ -131,14 +137,23 @@ export const SCENARIOS = {
     about: 'A pack blocks a road between two sectors; a bot kills it on foot. pass = the block is gone after the last zombie. If a vehicle can drive through it is not judged: that needs the physics of a page. 2 to 4 minutes.', s: 240,
     async play(c) {
       const b = c.bot;
-      const told = await c.do('order', { kind: 'roadblock', ...(c.sector && { sector: c.sector }) });
-      let block = await wait(b, () => [...b.blocks.values()].find((x) => x.left > 0), 5);
-      // a page gets the block when its player is within 120 m
-      const at = block?.p ?? told?.p;
-      if (!at) return { verdict: 'fail', why: 'the server made no road block (the order needs a held sector beside a free one)', answer: told };
-      await put(c, near(at, 35, 0));
-      block ??= await wait(b, () => [...b.blocks.values()].find((x) => x.left > 0), 10);
-      if (!block) return { verdict: 'fail', why: 'no roadblock message came at the block', at: metres(at) };
+      const [from, to] = [sectorOf(c.from ?? 'home'), sectorOf(c.sector ?? 'manor')];
+      for (const s of [from, to]) if (b.sectors.get(s.id)?.[1] !== 'free') await c.do('sector', { sector: s.id, state: 'free' });
+      await c.do('event', { event: 'convoy', from: from.id, to: to.id });
+      // a page gets the block when its player is within 120 m of it: along the road
+      const road = route(from.sp.p, to.sp.p, { vehicle: true }).way;
+      let block = null, m = 0, was = from.sp.p;
+      for (const p of road) {
+        m += flat(was, p);
+        was = p;
+        if (m < 80 && p !== road.at(-1)) continue;
+        m = 0;
+        await put(c, p);
+        block = await wait(b, () => [...b.blocks.values()].find((x) => x.left > 0), 2.5);
+        if (block) break;
+      }
+      if (!block) return { verdict: 'fail', why: `no roadblock message came on the road from ${from.id} to ${to.id}` };
+      await put(c, near(block.p, 35, 0));
       const id = `${block.a}-${block.b}`, pack = await wait(b, () => [...b.zombies.values()].filter((z) => flat(z.p, block.p) < 40).length, 10), t0 = secs(), stop = guard(c, c.skill);
       const gone = await wait(b, () => { if (b.alive && ![...b.zombies.values()].some((z) => dist(z.p, b.p) < 60) && flat(b.p, block.p) > 10) b.p = near(block.p, 8, 0); return b.blocks.get(id)?.left === 0 || c.stopped(); }, c.seconds);
       await stop();

@@ -383,7 +383,7 @@ const ON = {
     this.id = e.id;
     this.welcomed = { room: e.room, bytes: JSON.stringify(e).length };
     Object.assign(this, { env: e.env ?? {}, weapons: e.weapons, vguns: e.vguns, turretKinds: e.turretkinds?.kinds, prices: e.prices, dealers: e.dealers ?? [] });
-    for (const p of e.players ?? []) this.players.set(p.id, { ...this.players.get(p.id), name: p.name });
+    for (const p of e.players ?? []) if (p.id !== e.id) this.players.set(p.id, { ...this.players.get(p.id), name: p.name });
     for (const c of [...e.cars ?? [], ...e.bases ?? []]) this.car(c);
     for (const z of e.zombies ?? []) this.zombie(z);
     for (const f of e.folk ?? []) this.folk.set(f.id, f);
