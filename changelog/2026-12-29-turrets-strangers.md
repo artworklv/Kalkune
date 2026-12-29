@@ -38,8 +38,8 @@ Two pages on one computer with real keys, on a private server.
 
 | Item | Result |
 | --- | --- |
-| From the warning to the first burst | 1.52 s |
-| From the warning to the first wound | 1.60 s |
+| From the warning to the first burst, two runs | 1.52 and 1.59 s |
+| From the warning to the first wound, two runs | 1.60 and 1.59 s |
 | Warnings in the first 10 s of life | 0 |
 | Warnings for a friend in the arc | 0 |
 | From the end of the link of the owner to the mode "zombies" | 30 s |
