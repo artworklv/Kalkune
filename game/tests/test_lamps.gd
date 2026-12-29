@@ -216,3 +216,18 @@ func test_a_hole_takes_a_lamp_far_from_the_eye() -> bool:
 	_l.rebuild(lamp.h)
 	t.check(not lamp.gone, "the restored house has it again")
 	return true
+
+
+func test_a_street_lamp_stands_at_each_distance() -> bool:
+	await _start()
+	var far := 0
+	for l: Object in _l.lamps.filter(func(o: Object) -> bool: return o.kind == "street"):
+		for p: Object in l.parts:
+			for node: Node in _l.get_children():
+				if node is MultiMeshInstance3D and node.multimesh == p.mesh:
+					far += 1
+					t.equal(node.visibility_range_end, 0.0, "the %s of the lamp at %s has no end" % [p.name, l.at])
+	t.check(far >= 10, "5 lamps with a post and a glass: %d" % far)
+	var half: float = _l._halo_part(250.0, _l.STREET_HALO_FAR)
+	t.check(_l._halo_part(150.0, _l.STREET_HALO_FAR) == 1.0 and half > 0.0 and half < 1.0 and _l._halo_part(301.0, _l.STREET_HALO_FAR) == 0.0, "its halo comes up on the way")
+	return true
