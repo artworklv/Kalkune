@@ -70,3 +70,63 @@ func test_the_size_stays_in_a_menu_and_keeps_the_option() -> bool:
 	size.step(0.02, 0.5, true, func() -> Array: return [5.0, 5.0])
 	t.equal(size.scale, 0.5, "the option is 50 %")
 	return true
+
+
+# The frames of a MacBook (M1 Pro, Chrome) with 96 and 128 dead in the view, in 1/60 s, with the size 1.0 and 0.7. The browser tells no time of the card there.
+const DEAD_96 := ["121112111211211121121112112111211121211112111121112111211121121112111212111121121112111211121112111211121121112121112111", "111111111112111111111111111111111111111121111111111111111121111111111111211111111111111111121111111112111112111111111112"]
+const DEAD_128 := ["121112111111211121121121121121212121221212121212121121211212112212121211212112121121211212112111211211211122111212111211", "211211211121121121111212112111121112112112111121112112111211212111211212111212111212112111121121121112111212111211212111"]
+
+
+## Plays `seconds` with the frames of `rows`; a size between the two has frames of both. Gives [the size at the end, how often it changed, the smallest size].
+func _replay(size: PictureSize, seconds: float, rows: Array) -> Array:
+	var random := RandomNumberGenerator.new()
+	random.seed = 4
+	var was := size.scale
+	var changes := 0
+	var least := was
+	var i := 0
+	var time := 0.0
+	while time < seconds:
+		var row: String = rows[int(random.randf() < (1.0 - size.scale) / 0.3)]
+		var frame := int(row[i % row.length()]) / 60.0
+		size.step(frame, 1.0, true, func() -> Array: return [-1.0, frame * 970.0])      # the waits for the card are in the work of the page
+		changes += int(size.scale != was)
+		was = size.scale
+		least = minf(least, was)
+		time += frame
+		i += 1
+	return [was, changes, least]
+
+
+func test_late_frames_of_an_unknown_card_make_the_picture_smaller_only_if_it_helps() -> bool:
+	var size := PictureSize.new()
+	var card := _replay(size, 60.0, DEAD_96)
+	t.check(card[0] <= 0.85, "96 dead: the card is a large part of it: %s" % [card])
+	var stays := _replay(size, 300.0, DEAD_96)
+	t.check(stays[1] <= 12, "and the size does not pump: %s" % [stays])
+	t.equal(_replay(size, 120.0, ["1", "1"])[0], 1.0, "without the dead the whole size comes back")
+	var other := _replay(PictureSize.new(), 570.0, DEAD_128)      # 20 s, then pauses of 1, 2 and 4 minutes
+	t.check(other[0] == 1.0 and other[1] <= 8, "128 dead: the processor is the cause, a smaller picture does not stay: %s" % [other])
+	return true
+
+
+func test_a_fight_that_gets_worse_in_a_trial_gives_the_size_back() -> bool:
+	var size := PictureSize.new()
+	_replay(size, 20.0, ["1", "1"])
+	var time := 0.0
+	while size.scale == 1.0 and time < 20.0:      # until the trial begins
+		_replay(size, 0.1, DEAD_96)
+		time += 0.1
+	t.check(size.scale < 1.0, "a trial begins")
+	_replay(size, 8.0, [DEAD_128[0], DEAD_128[0]])
+	t.equal(size.scale, 1.0, "more dead came in it: it did not help")
+	return true
+
+
+func test_no_trial_while_something_loads() -> bool:
+	var size := PictureSize.new()
+	for i in 6000:
+		var frame := int(DEAD_96[0][i % DEAD_96[0].length()]) / 60.0
+		size.step(frame, 1.0, true, func() -> Array: return [-1.0, frame * 970.0, true])
+	t.equal(size.scale, 1.0, "tiles load")
+	return true

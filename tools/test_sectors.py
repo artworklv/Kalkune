@@ -173,9 +173,13 @@ class Places(unittest.TestCase):
         for side, good in ((0, False), (S.SLEEPER + 1, False), (S.SLEEPER + S.SPOT_RAIL + 1, True)):      # not between the rails, nor on the ends of the sleepers
             self.assertEqual(legal(rails=[[(-50, side), (50, side)]]), good)
 
-    def test_the_dead_leap_over_a_fence_and_not_over_a_house(self):
+    def test_the_dead_leap_over_a_fence_and_a_player_needs_its_gate(self):
         round_ = lambda x, z: (np.hypot(x, z) > 20) & (np.hypot(x, z) < 22)
-        self.assertEqual(len(S.breaches(self.ground(what=[(round_, S.WALL)]), (0, 0), 2, [0.0])), 2)
+        gate = lambda x, z: round_(x, z) & (x > 0) & (np.abs(z) < 2)
+        shut = self.ground(what=[(round_, S.WALL)])
+        self.assertLess(shut.ways((0, 0))[shut.cell((60, 0))], math.inf)
+        self.assertEqual(S.breaches(shut, (0, 0), 2, [0.0]), [])
+        self.assertEqual(len(S.breaches(self.ground(what=[(round_, S.WALL), (gate, S.GATE)]), (0, 0), 2, [0.0])), 2)
         self.assertEqual(S.breaches(self.ground(what=[(round_, S.WALL | S.HIGH)]), (0, 0), 2, [0.0]), [])
 
     def test_no_breach_place_near_a_road_or_on_stone(self):

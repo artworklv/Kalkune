@@ -78,6 +78,8 @@ def main(args):
                         end = (b[0] + (one[0] - a[0]) * 0.8, b[1] + (one[1] - a[1]) * 0.8)
                         to.append((one, b if one == a else end if clear(g, ok, one, end) else way(g, ok, one, rng)))
                     for one, end in to:
+                        if S.nearest(seeds, round(one[0] * 10) / 10, round(one[1] * 10) / 10) == 'home':
+                            continue      # the others of a group stand beside the first one, also over the border
                         still += one == end
                         ways.append([v for p in (one, end) for v in (round(p[0] * 10), round(p[1] * 10), round(g.y(p) * 100))] + [groups])
                     groups += 1

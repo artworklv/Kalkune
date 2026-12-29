@@ -170,7 +170,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   the last picture stays, and the next 6 frames draw no depth first. A new pass that draws to the screen needs nothing for this.
 - `game/environment/picture_size.gd` sets the size of the 3D picture. It gets smaller only when the frames come late and the graphics card is the cause. OpenGL and Direct3D
   tell the time of the card (`web/src/cardTime.js`). With Metal this time is wrong (90 ms at 60 frames in a second), so there the work of the page in its frame decides:
-  when it is 70 % of a late frame, the size stays.
+  when it is 70 % of a late frame, this rule leaves the size as it is. But that work has the waits for the card in it. So there the game also makes a trial: when 8 % of the
+  frames in 4 s are late (over 25 ms), the picture is 15 % smaller for 4 s, and stays so only when at least a quarter of the late frames went. Else the old size comes back,
+  and the next trial waits 1, 2, then 4 minutes. No trial begins in the first 20 s of play or while a tile or a program loads.
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
 - A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
@@ -198,6 +200,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 
 - Compatibility adds a light with a shadow after the conversion to sRGB. `world/light.gdshaderinc` corrects this, but the shader
   cannot see which light it has. So `light_specular` is 1 for a light with a shadow and 0.5 for a light without one.
+- The ground of the tiles has two looks of its own (`world/paving.gdshaderinc`): old asphalt and loose stones, the last two numbers of a row in `weather_table.gd`.
+  In `k16_dt_rd_tar` the blue of the vertex colour is no colour: how far it is below red is the wear of the asphalt.
 - Models of other modules get their materials from `Lit.from(material)`: the lamps of the rooms, the fog and the sky of the game.
 - A shader of a module ends with `ENV_OUTPUT(at, color, rough, metal, sky, lamp)`; its colours are linear.
 

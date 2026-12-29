@@ -70,12 +70,12 @@
    "size": 230789
   },
   "data.tar.gz": {
-   "sha256": "b1a43d267d378d6ceeff898d382e8c16ed0c2cf7821bc48b40ad2877f6668fce",
-   "size": 34551675
+   "sha256": "7a77492492a0eafdebaf8a21ec07ecfec6ed4505d56db205203e3129e8e135a3",
+   "size": 34623058
   },
   "detail_parts.glb": {
-   "sha256": "911692d88c8c3391477c8f3cb44dc5e8dca1f7b0cba204c9f049366f13cd0728",
-   "size": 10033104
+   "sha256": "20062c7012d556c45dc9677ea10e6c27e4e0cfa52c4b96141064e76f22efd41c",
+   "size": 10077360
   },
   "furniture.glb": {
    "sha256": "8d2dcd1b0d878247b88c34fafad43487869a7af09d6e57b57b22914518ce9b42",
@@ -90,8 +90,8 @@
    "size": 73158656
   },
   "kvartal.glb": {
-   "sha256": "b32754709707a4140c3bb4ae8f60daa36fe9f71d1084ba1b4e3bd79edecf6e54",
-   "size": 6155700
+   "sha256": "2108ff44e91e6578b85646ad7891ecc48b41f943542359a87a3c7554d4ea2695",
+   "size": 6198156
   },
   "lights.glb": {
    "sha256": "ca01c67bd0b4f64a415c1f844756e5cfb35f0b6c86f3d213de8c07a954e9ff31",
@@ -102,8 +102,8 @@
    "size": 580356
   },
   "site_roads.glb": {
-   "sha256": "472e4d35a64ba7ccfe6c1a8729fb720ca863c7a182fad065242497add85b8697",
-   "size": 1299000
+   "sha256": "11acae17c91ccf195bd0a11013349253281445fd9b9470e92c9eb1ef45f77d8d",
+   "size": 1288708
   },
   "town_far.glb": {
    "sha256": "b0c1de96c34652bf7ec270e46c6b2802308b17ef19f1c4c274240c090567a924",

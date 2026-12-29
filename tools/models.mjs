@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // The models and data of the game: not in git, but in a GitHub release (AGENTS.md section 2, no. 3).
 //   models.mjs snapshot <web/public of kalkune-16>   copies its files to models/ and writes models.lock.json
+//   models.mjs take <web/public of kalkune-16> <file>...   takes only these files (the town) and leaves all others as they are
 //   models.mjs push                                  uploads what the release does not have
 //   models.mjs pull                                  downloads what is missing and checks each hash
 //   models.mjs native                                build/{flat,scene,site,body,rig,raw,tile} for the editor and the tests
@@ -33,11 +34,25 @@ const remote = (name, sha) => name.replace(/(\.tar\.gz|\.glb|\.bin)$/, `.${sha.s
 async function snapshot(from) {
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(DIR, { recursive: true });
-  const own = readdirSync(from).filter((n) => OWN.test(n));
-  for (const n of own) cpSync(join(from, n), join(DIR, n));
-  const rest = readdirSync(from).filter((n) => !OWN.test(n) && !STREAMED.includes(n) && !n.startsWith('.')).sort();
-  await $`tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C ${from} -cf - ${rest} | gzip -n > ${join(DIR, 'data.tar.gz')}`;
+  for (const n of readdirSync(from)) if (!STREAMED.includes(n) && !n.startsWith('.')) cpSync(join(from, n), join(DIR, n), { recursive: true });
+  await writeLock();
+}
+
+/** The port changes some models itself: a release of tiles must not bring their old state back. */
+async function take(from, names) {
+  if (existsSync(DIR) && realpathSync(DIR) !== DIR) throw new Error('models/ is a link to the models of another worktree: copy them first');
+  await pull();
+  // the small files are exactly those of the archive: one that a test left here must not go into the release
+  for (const n of readdirSync(DIR)) if (!lock().files[n]) rmSync(join(DIR, n), { recursive: true });
   await $`tar -C ${DIR} -xzf ${join(DIR, 'data.tar.gz')}`;
+  for (const n of names) cpSync(join(from, n), join(DIR, n));
+  await writeLock();
+}
+
+/** The small files as one archive, and the hash of each file. */
+async function writeLock() {
+  const all = readdirSync(DIR).filter((n) => n !== 'data.tar.gz').sort(), own = all.filter((n) => OWN.test(n));
+  await $`tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C ${DIR} -cf - ${all.filter((n) => !OWN.test(n))} | gzip -n > ${join(DIR, 'data.tar.gz')}`;
   const files = {};
   for (const n of [...own, 'data.tar.gz'].sort()) files[n] = { sha256: digest(join(DIR, n)), size: statSync(join(DIR, n)).size };
   writeFileSync(LOCK, `${JSON.stringify({ release: 'models', files }, null, 1)}\n`);
@@ -97,5 +112,5 @@ async function native() {
   cpSync(realpathSync(DIR), join(ROOT, 'build/raw'), { recursive: true, force: true, filter: (p) => !/\.(glb|tar\.gz)$|\/clips_\w+\.bin$/.test(p) });
 }
 
-const [op, arg] = process.argv.slice(2);
-await { snapshot: () => snapshot(arg), push, pull, native }[op]();
+const [op, arg, ...names] = process.argv.slice(2);
+await { snapshot: () => snapshot(arg), take: () => take(arg, names), push, pull, native }[op]();

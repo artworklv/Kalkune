@@ -119,6 +119,7 @@ class House:
 	var eaves: float
 	var box: AABB
 	var rect: Array[float]        ## middle x, z, turn, width, length
+	var roofs: Array[Array] = []  ## the rectangles under its roofs: [middle x, z, turn, width, length, eaves]; more than one: a house round a court
 	var rooms: Array[Room] = []
 	var interiors: Array[Interior] = []
 	var panes: PackedFloat32Array ## middle (3), axis x, z, width, height, room
@@ -130,8 +131,12 @@ class House:
 		return Vector2(d.x * cos(rect[2]) - d.y * sin(rect[2]), d.x * sin(rect[2]) + d.y * cos(rect[2]))
 
 	func holds(x: float, z: float) -> bool:
-		var p := local(x, z)
-		return absf(p.x) < rect[3] / 2.0 and absf(p.y) < rect[4] / 2.0
+		return roofs.any(func(r: Array) -> bool: return _off(r, x, z) <= 0.0)
+
+	## m from the point to the rectangle `r`, below 0 inside.
+	static func _off(r: Array, x: float, z: float) -> float:
+		var p := Vector2(x - r[0], z - r[1]).rotated(r[2]).abs() - Vector2(r[3], r[4]) / 2.0
+		return maxf(p.x, p.y) if p.x < 0.0 or p.y < 0.0 else p.length()
 
 signal door_used(key: int, angle: float)
 signal switch_used(key: int, on: bool)
@@ -254,6 +259,7 @@ func prepare(doc: Dictionary, pack: Pack) -> Array[House]:
 	var rooms := pack.floats(h.rooms)
 	var panes := pack.floats(h.panes)
 	var chunks := pack.floats(h.chunks)
+	var roofs := pack.floats(h.roofs) if h.has("roofs") else PackedFloat32Array()
 	var made: Array[House] = []
 	for o in range(0, list.size(), 24):
 		var house := House.new()
@@ -265,6 +271,11 @@ func prepare(doc: Dictionary, pack: Pack) -> Array[House]:
 		house.eaves = list[o + 5]
 		house.box = AABB(Vector3(list[o + 7], house.y0 - 1.0, list[o + 8]), Vector3(list[o + 9] - list[o + 7], list[o + 6] + 0.5 - house.y0 + 1.0, list[o + 10] - list[o + 8]))
 		house.rect = [list[o + 11], list[o + 12], list[o + 13], list[o + 14], list[o + 15]]
+		for k in range(0, roofs.size(), 7):
+			if int(roofs[k]) == house.id:
+				house.roofs.append(Array(roofs.slice(k + 1, k + 7)))
+		if house.roofs.is_empty():
+			house.roofs.append(house.rect + [house.eaves])
 		for k in int(list[o + 17]):
 			house.rooms.append(_room(house, k, rooms, (int(list[o + 16]) + k) * 21, words))
 		house.panes = panes.slice(int(list[o + 18]) * 8, (int(list[o + 18]) + int(list[o + 19])) * 8)
@@ -1129,10 +1140,17 @@ func _dry(eye: Vector3) -> void:
 		if house.interiors and _far(house.box, eye) < 100.0:
 			near.append(house)
 	near.sort_custom(func(a: House, b: House) -> bool: return _far(a.box, eye) < _far(b.box, eye))
-	var list: Array[Dictionary] = []
-	for house in near.slice(0, 4):
-		list.append({"rect": house.rect, "top": house.eaves})
-	environment.set_houses(list)
+	environment.set_houses(roofs_of(near.slice(0, 4), eye).map(func(r: Array) -> Dictionary: return {"rect": r, "top": r[5]}))
+
+
+## The rectangles under the roofs of some houses, the nearest first when a house has more than one: there is room for 4 only.
+static func roofs_of(near: Array[House], eye: Vector3) -> Array[Array]:
+	var out: Array[Array] = []
+	for house in near:
+		out.append_array(house.roofs)
+	if out.size() > near.size():
+		out.sort_custom(func(a: Array, b: Array) -> bool: return House._off(a, eye.x, eye.z) < House._off(b, eye.x, eye.z))
+	return out
 
 
 ## The nearest lit lamps on the floor of the camera are lights with shadows: they light the players too.
