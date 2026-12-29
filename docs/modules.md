@@ -88,8 +88,16 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - `programs.bin` in the web build has the texts of the programs that the first picture needs. The driver makes them while the world is
   built. It is a head start and no more: a program that is not in it, or has another text, compiles as before, and nothing waits for
   a text that no draw call uses. `tools/programs.mjs` makes it (it opens the build with `?collect`, SwiftShader is enough), and
-  `tools/build.sh` calls it on GitHub from the same build, or stops. On a computer of a developer: `tools/build.sh --programs <profile>`.
+  `tools/build.sh` calls it on GitHub from the same build, or stops. The tool opens the page a second time with the limits of a Mac (`tools/card.mjs`) and
+  fails when that first picture asks for a program that is not in the file. A `#define` that the engine writes by a limit of the card goes into `fit` (`shaderStore.js`). On a computer of a developer: `tools/build.sh --programs <profile>`.
   With `?debug` the log has a line `programs:`: how many are in the file, how many of them no draw call used, how many it does not have.
+- A copy of a mesh for `warm_up` takes `material_override` and the material of each surface (`get_surface_override_material`). Without them the engine draws
+  its grey material, makes programs that nobody needs, and does not prepare the right one.
+- A frame can have the depth of a thing whose colours are not ready: a black shape, or a black world after a change of the light. `shaders.js` does not show such a frame:
+  the last picture stays, and the next 6 frames draw no depth first. A new pass that draws to the screen needs nothing for this.
+- `game/environment/picture_size.gd` sets the size of the 3D picture. It gets smaller only when the frames come late and the graphics card is the cause. OpenGL and Direct3D
+  tell the time of the card (`web/src/cardTime.js`). With Metal this time is wrong (90 ms at 60 frames in a second), so there the work of the page in its frame decides:
+  when it is 70 % of a late frame, the size stays.
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
 - A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
@@ -125,7 +133,7 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - **`zombies`**, for the weapons: `hit(from, to) -> {id, part, position, dist}`, `shot(target, way, gun) -> [id, part]` (the wound at once; the answer
   is `land.z` for the server), `blast(at, radius, own)` (throws the bodies of those who die of it). For the vehicles: `car_bodies() -> [{id, feet, velocity,
   crouched}]`; a car that hits one sends `zrun`. For the HUD: `state` (the great siege or a horde), `assaults` (the live assaults by their
-  sector), `fight()` (that of them in which this player is), `bosses(fight) -> [{name, hp, max}]`, `kills`, `heads`,
+  sector), `fight()` (that of them in which this player is), `bosses(fight) -> [{id, name, hp, max, shut}]` (`shut`: nothing hurts it yet), `kills`, `heads`,
   signal `siege_changed(state)`; the module calls `hud.siege.show_state`, `show_bosses`, `show_raid`, `hud.title`, `hud.hit`. For the menu: `siege_can()
   -> "start" | "stop" | ""`, `siege(on)`. `set_shadows(on)`, `stats()`. `ZombieKinds.killer(w)` = the text key of
   what killed a player.
