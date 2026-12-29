@@ -94,15 +94,15 @@ async function first() {
       }
     }
   }
+  await page.resize([2560, 1080]);      // a wide window: the picture covers it, nothing is cut
+  await Bun.sleep(600);
+  await snap('front-wide-ru');
 }
 
 const data = mkdtempSync(join(tmpdir(), 'k16-menu-')), HERE = `server=ws://127.0.0.1:${GAME}/ws&tiles=http://127.0.0.1:${PORT}/town`;
 async function up() {
   srv = spawn(resolve(o.binary), [], { env: { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: `127.0.0.1:${GAME}`, K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_HORDE: '0', K16_DATA_DIR: data }, stdio: 'ignore' });
   await Bun.sleep(900);
-  await page.resize([2560, 1080]);      // a wide window: the picture covers it, nothing is cut
-  await Bun.sleep(600);
-  await snap('front-wide-ru');
 }
 
 async function game() {
