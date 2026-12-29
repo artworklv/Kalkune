@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-30
 
 - For developers: a run of the game without a page takes the commands of the tests (`k16`, `kalkune.debug`, `kalkune.town`) through a port of this computer, only in a debug build. `tools/tour.mjs --native` visits the tiles without a browser. [Details](changelog/2026-12-30-app-tools.md)
+- The app for the Mac hears the system: with "Reduce motion" the first picture and the card of the guide stand still, and a screen reader gets the words that the page gives to it. [Details](changelog/2026-12-30-app-access.md)
 - The app for the Mac keeps the sign-in of the player after its end, in a file that only this user of the computer can read. "Sign out" deletes the file. [Details](changelog/2026-12-30-app-profile.md)
 - The dealers sell a katana for 900 Ls, and it takes the place of no gun. Hold the left button, draw a line and let go: zombies part exactly where the blade went, also several in a line. It fells trees, and the right button blocks a blow. [Details](changelog/2026-12-30-katana.md)
 
