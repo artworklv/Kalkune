@@ -420,8 +420,8 @@ func test_a_line_is_over_the_head_and_the_radio_on_the_map() -> bool:
 	var hud: Object = _base._hud
 	hud.lines.clear()
 	_base._audio.played.clear()
-	_base._tell({"t": "say", "npc": 0, "f": 60000, "k": "seen.1.0", "a": {"n": 6, "s": "left", "w": "", "p": ""}, "radio": false})
-	_base._tell({"t": "say", "npc": 0, "f": 60001, "k": "seen.1.1", "a": {"n": 6, "s": "left", "w": "", "p": ""}, "radio": false})
+	_base._tell({"t": "bark", "f": 60000, "k": "seen.1.0", "a": {"n": 6, "s": "left", "w": "", "p": ""}, "radio": false})
+	_base._tell({"t": "bark", "f": 60001, "k": "seen.1.1", "a": {"n": 6, "s": "left", "w": "", "p": ""}, "radio": false})
 	_base._run(0.05)
 	var tag: Label3D = _folk.squads._tags[60000]
 	t.check(tag.visible and tag.text == "6 of them, from the left!", "the line over his head: %s" % tag.text)
@@ -433,7 +433,7 @@ func test_a_line_is_over_the_head_and_the_radio_on_the_map() -> bool:
 	_base._run(0.05)
 	t.equal(tag.text, "Jānis", "an old line is gone, his name stays")
 	# the radio: heard everywhere, its place is on the map
-	_base._tell({"t": "say", "npc": 0, "k": "r_weak.1.0", "a": {"n": 1, "s": "", "w": "", "p": SEC}, "radio": true})
+	_base._tell({"t": "bark", "k": "r_weak.1.0", "a": {"n": 1, "s": "", "w": "", "p": SEC}, "radio": true})
 	t.equal(_folk.map_marks().map(func(m: Dictionary) -> Array: return [m.kind, m.name]), [["sos", SEC]], "on the map")
 	t.check(_base._people.page._say_for > 5.0, "the page shows its words")
 	_folk.squads.calls[SEC] = 0

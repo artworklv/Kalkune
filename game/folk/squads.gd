@@ -119,9 +119,8 @@ func take(ev: Dictionary) -> void:
 			rounds[ev.s] = int(ev.n)
 			if had >= 0 and int(ev.n) > had + 50:
 				_thanks(ev.s)
-		"say":
-			if Barks.has(ev):
-				_hear(ev)
+		"bark":
+			_hear(ev)
 		"fgone":
 			_lines.erase(int(ev.f))
 

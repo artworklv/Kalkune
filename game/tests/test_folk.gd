@@ -217,6 +217,7 @@ func test_the_barrel_of_a_survivor_is_on_the_way_of_his_round() -> bool:
 		if _folk.all[60001].actor.has_model() and _folk.all[60002].actor.has_model():
 			break
 		await (t as SceneTree).process_frame
+	_world.player.position = Vector3(0, 12, 0)      # no streak shows near a player
 	var places: Array[Vector3] = []
 	for far: float in [5.0, 10.0, 25.0]:
 		for up: float in [-0.35, 0.0, 0.3]:

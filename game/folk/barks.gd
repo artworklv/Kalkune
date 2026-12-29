@@ -1,6 +1,6 @@
 class_name Barks
 extends RefCounted
-## The lines of the squads (#136) in the language of the player. The server sends `say {k, a}`: k = the rule and the number of its text in
+## The lines of the squads (#136) in the language of the player. The server sends `bark {k, a}`: k = the rule and the number of its text in
 ## menu/lang/barks.json (a copy of data/barks.json of the server, tools/squad_data.mjs), a = the values {n, s, w, p}.
 
 const HELP: Array[String] = ["falls", "dies", "shaken", "r_weak", "r_lost"]
@@ -15,18 +15,12 @@ static func _static_init() -> void:
 		_rules[rule.k] = rule
 
 
-static func has(ev: Dictionary) -> bool:
-	return ev.get("k") is String
-
-
 static func rule_of(key: String) -> Dictionary:
 	return _rules.get(key.get_slice(".", 0) + "." + key.get_slice(".", 1), {})
 
 
-## The text of `say`; a line of a newer server that this page does not know is "". `place` = the name of a sector by its id.
+## The text of `bark`; a line of a newer server that this page does not know is "". `place` = the name of a sector by its id.
 static func text(ev: Dictionary, place: Callable) -> String:
-	if not has(ev):
-		return str(ev.get("text", ""))
 	var rule := rule_of(ev.k)
 	var i := int(String(ev.k).get_slice(".", 2))
 	if rule.is_empty() or i < 0 or i >= rule.t.size():
@@ -41,7 +35,7 @@ static func text(ev: Dictionary, place: Callable) -> String:
 
 ## The shout that fits: call_shout, call_relief, call_pain, or "" = calm words.
 static func voice(ev: Dictionary) -> String:
-	var event: String = rule_of(ev.k).get("e", "") if has(ev) else ""
+	var event: String = rule_of(ev.k).get("e", "")
 	if event in HELP:
 		return "call_pain"
 	if event in GLAD:

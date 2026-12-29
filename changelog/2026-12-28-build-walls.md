@@ -16,7 +16,7 @@ Press **Y**. A wheel shows four pieces with their price: a wall, a corner, a low
 
 ![The site, the hands and the complete wall](img/2026-12-28-build-walls/work.webp)
 
-The page has protocol 19 now, so it needs the server with walls.
+The walls show only when the server has them. The protocol stays 18.
 
 ## How it works
 

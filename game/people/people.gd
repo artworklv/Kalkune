@@ -304,11 +304,15 @@ func _on_event(ev: Dictionary) -> void:
 				var folk := _world.module(&"folk")
 				var survivor: String = folk.name_of(int(ev.f)) if folk and ev.get("f") != null else ""
 				var audio := _world.module(&"audio")
-				var words := Barks.text(ev, folk.squads.name_of) if folk and Barks.has(ev) else str(ev.get("text", ""))
-				if words.is_empty() or Barks.has(ev) and not radio:      # the squads show their lines over the head
-					return
-				page.show_line(survivor if survivor else I18n.text("radio"), words, radio)
+				page.show_line(survivor if survivor else I18n.text("radio"), str(ev.text), radio)
 				_sound("cloth" if not radio else "call_radio" if audio and audio.has("call_radio") else "light_click")
+		"bark":
+			var folk := _world.module(&"folk")
+			var words := Barks.text(ev, folk.squads.name_of) if folk and ev.get("radio", false) else ""      # the squads show their own lines
+			if words:
+				page.show_line(I18n.text("radio"), words, true)
+				var audio := _world.module(&"audio")
+				_sound("call_radio" if audio and audio.has("call_radio") else "light_click")
 		"news":
 			if ev.get("items"):
 				page.show_report(str(ev.title), ev.items)

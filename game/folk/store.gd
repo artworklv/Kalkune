@@ -26,14 +26,11 @@ func _init(at: Squads.Point) -> void:
 
 ## `sacks` = the models of the module `works`.
 func build(world: World, sacks: Sacks) -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var points := PackedVector3Array()
 	var cart := _stands(world, CART, 0.12)
-	_cart(tool, cart)
-	_crate(tool, _stands(world, CRATE, -0.1))
-	tool.generate_normals()
-	var wood := tool.commit()
-	wood.surface_set_material(0, WorksHeap.rope_material())
+	_cart(points, cart)
+	_crate(points, _stands(world, CRATE, -0.1))
+	var wood := sacks.alike(points)
 	var node := _many(wood)
 	node.multimesh.instance_count = 1
 	node.multimesh.buffer = WorksHeap.instance(Transform3D.IDENTITY, Color(0, 0, 0, 0))
@@ -112,7 +109,7 @@ func _draw() -> void:
 
 # ---------------------------------------------------------------- the wood
 
-static func _plank(tool: SurfaceTool, on: Transform3D, at: Vector3, size: Vector3, turned := Basis.IDENTITY) -> void:
+static func _plank(points: PackedVector3Array, on: Transform3D, at: Vector3, size: Vector3, turned := Basis.IDENTITY) -> void:
 	for axis in 3:
 		for side: float in [-1.0, 1.0]:
 			var n := Vector3.ZERO
@@ -122,37 +119,37 @@ static func _plank(tool: SurfaceTool, on: Transform3D, at: Vector3, size: Vector
 			var v := n.cross(u)
 			var half := size / 2.0
 			for c: Vector2 in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-				tool.add_vertex(on * (at + turned * ((n + u * c.x + v * c.y) * half)))
+				points.append(on * (at + turned * ((n + u * c.x + v * c.y) * half)))
 
 
 ## A hand cart: its bed, two wheels, two handles.
-static func _cart(tool: SurfaceTool, on: Transform3D) -> void:
+static func _cart(points: PackedVector3Array, on: Transform3D) -> void:
 	for i in 5:
-		_plank(tool, on, Vector3(0, BED - 0.015, -0.32 + 0.16 * i), Vector3(1.2, 0.03, 0.15))
+		_plank(points, on, Vector3(0, BED - 0.015, -0.32 + 0.16 * i), Vector3(1.2, 0.03, 0.15))
 	for x: float in [-0.5, 0.0, 0.5]:
-		_plank(tool, on, Vector3(x, BED - 0.06, 0), Vector3(0.07, 0.06, 0.8))
+		_plank(points, on, Vector3(x, BED - 0.06, 0), Vector3(0.07, 0.06, 0.8))
 	for z: float in [-0.39, 0.39]:
-		_plank(tool, on, Vector3(0.35, BED - 0.06, z), Vector3(1.9, 0.05, 0.05))      # the handles are the ends of the frame
-		_plank(tool, on, Vector3(0, BED + 0.09, z), Vector3(1.2, 0.09, 0.025))
-		_plank(tool, on, Vector3(0.55, BED / 2.0 - 0.04, z * 0.9), Vector3(0.05, BED - 0.08, 0.05))
+		_plank(points, on, Vector3(0.35, BED - 0.06, z), Vector3(1.9, 0.05, 0.05))      # the handles are the ends of the frame
+		_plank(points, on, Vector3(0, BED + 0.09, z), Vector3(1.2, 0.09, 0.025))
+		_plank(points, on, Vector3(0.55, BED / 2.0 - 0.04, z * 0.9), Vector3(0.05, BED - 0.08, 0.05))
 		for i in 12:                    # a wheel
 			var a := TAU * i / 12.0
-			_plank(tool, on, Vector3(-0.2 + 0.3 * cos(a), 0.31 + 0.3 * sin(a), z * 1.18), Vector3(0.05, 0.165, 0.05), Basis(Vector3.BACK, a))
+			_plank(points, on, Vector3(-0.2 + 0.3 * cos(a), 0.31 + 0.3 * sin(a), z * 1.18), Vector3(0.05, 0.165, 0.05), Basis(Vector3.BACK, a))
 			if i % 3 == 0:
-				_plank(tool, on, Vector3(-0.2 + 0.15 * cos(a), 0.31 + 0.15 * sin(a), z * 1.18), Vector3(0.3, 0.035, 0.03), Basis(Vector3.BACK, a))
-	_plank(tool, on, Vector3(-0.2, 0.31, 0), Vector3(0.05, 0.05, 0.98))
+				_plank(points, on, Vector3(-0.2 + 0.15 * cos(a), 0.31 + 0.15 * sin(a), z * 1.18), Vector3(0.3, 0.035, 0.03), Basis(Vector3.BACK, a))
+	_plank(points, on, Vector3(-0.2, 0.31, 0), Vector3(0.05, 0.05, 0.98))
 
 
 ## The crate for the rounds; its lid leans at it.
-static func _crate(tool: SurfaceTool, on: Transform3D) -> void:
+static func _crate(points: PackedVector3Array, on: Transform3D) -> void:
 	for i in 3:
 		for z: float in [-0.2, 0.2]:
-			_plank(tool, on, Vector3(0, 0.07 + 0.125 * i, z), Vector3(0.78, 0.115, 0.022))
+			_plank(points, on, Vector3(0, 0.07 + 0.125 * i, z), Vector3(0.78, 0.115, 0.022))
 		for x: float in [-0.38, 0.38]:
-			_plank(tool, on, Vector3(x, 0.07 + 0.125 * i, 0), Vector3(0.022, 0.115, 0.38))
+			_plank(points, on, Vector3(x, 0.07 + 0.125 * i, 0), Vector3(0.022, 0.115, 0.38))
 	for x: float in [-0.28, 0.28]:
 		for z: float in [-0.222, 0.222]:
-			_plank(tool, on, Vector3(x, 0.19, z), Vector3(0.06, 0.38, 0.022))
-	_plank(tool, on, Vector3(0, 0.02, 0), Vector3(0.76, 0.03, 0.38))
-	_plank(tool, on, Vector3(0, 0.27, 0), Vector3(0.74, 0.02, 0.36))      # the full belts
-	_plank(tool, on, Vector3(0, 0.21, -0.29), Vector3(0.8, 0.025, 0.42), Basis(Vector3.RIGHT, 1.35))
+			_plank(points, on, Vector3(x, 0.19, z), Vector3(0.06, 0.38, 0.022))
+	_plank(points, on, Vector3(0, 0.02, 0), Vector3(0.76, 0.03, 0.38))
+	_plank(points, on, Vector3(0, 0.27, 0), Vector3(0.74, 0.02, 0.36))      # the full belts
+	_plank(points, on, Vector3(0, 0.21, -0.29), Vector3(0.8, 0.025, 0.42), Basis(Vector3.RIGHT, 1.35))

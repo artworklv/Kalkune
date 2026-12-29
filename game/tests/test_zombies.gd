@@ -600,11 +600,11 @@ func test_no_kind_misses_a_clip() -> bool:
 	return true
 
 
-## A server of protocol 19 tells the stops, the lost arm and the first hand; the page does not guess.
+## A server with walls tells the stops, the lost arm and the first hand; the page does not guess.
 func test_the_server_tells_the_climb() -> bool:
 	await _start()
 	_reset()
-	_net.event.emit({"t": "welcome", "id": 1.0, "v": 19.0})
+	_net.event.emit({"t": "welcome", "id": 1.0, "works": []})
 	_net.clock = 500.0
 	var z := _add(0, _world.player.position + Vector3(0, 0, -9), {"how": 1.0, "up": 498.6, "hold": [0.8, 1.1], "h1": true})
 	_zombies._process(FRAME)
