@@ -87,8 +87,12 @@ func test_the_vehicle_turns_over_away_from_him() -> bool:
 			var turn := _heaves.turn_of(0)
 			t.check(turn.length() > 0.3 and (turn.cross(stood.basis * Vector3(side, 0, 0))).y > 0.0, "it goes on in the same way: %s" % turn)
 			# a page that comes now
-			var late := BruteHeaves.new(_world, func() -> float: return _clock)
+			var clock := [INF]
+			var late := BruteHeaves.new(_world, func() -> float: return clock[0])
 			late.take_all([_event(plan, 0, began)])
+			t.check(not late.has(5) and late.roll_of(0) == null, "its clock does not go yet")
+			clock[0] = _clock
+			t.check(late.has(5), "and then the scene is there")
 			var there: Transform3D = late.roll_of(0)
 			t.check(there.origin.distance_to(v.transform.origin) < 0.03 and late.pose(z).at.distance_to(_heaves.pose(z).at) < 0.03, "a late page has the same")
 			_heaves.take(_event(plan, 1, began))
