@@ -60,7 +60,8 @@
   "shop.tur_sg": "two short barrels: 14 m, for runners near the walls",
   "shop.tur_mg": "bursts up to 45 m, gets hot after 24 s of fire",
   "shop.tur_mk": "one round each 2.5 s, 10 to 90 m, bosses first",
-  "map.turret": "Turret"
+  "map.turret": "Your turret",
+  "map.turret.other": "Turret of another player"
  },
  "lv": {
   "turret.broom": "Slota",
@@ -123,7 +124,8 @@
   "shop.tur_sg": "divi īsi stobri: 14 m, pret skrējējiem pie sienām",
   "shop.tur_mg": "kārtas līdz 45 m, sakarst pēc 24 s šaušanas",
   "shop.tur_mk": "viens šāviens 2,5 s, 10 līdz 90 m, vispirms bosi",
-  "map.turret": "Tornītis"
+  "map.turret": "Tavs tornītis",
+  "map.turret.other": "Cita spēlētāja tornītis"
  },
  "ru": {
   "turret.broom": "Метла",
@@ -186,6 +188,7 @@
   "shop.tur_sg": "два коротких ствола: 14 м, против бегунов у стен",
   "shop.tur_mg": "очереди до 45 м, греется после 24 с стрельбы",
   "shop.tur_mk": "один выстрел в 2,5 с, от 10 до 90 м, сначала боссы",
-  "map.turret": "Турель"
+  "map.turret": "Твоя турель",
+  "map.turret.other": "Чужая турель"
  }
 }

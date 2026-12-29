@@ -22,6 +22,7 @@ class Piece:
 	var health: float
 	var sacks: int                ## that were ever put there
 	var own: int                  ## 1 this player, 2 a squad, 0 another one
+	var paid := -1.0              ## the part of the price that its owner paid, −1 = not looked at yet
 	var dir: int                  ## of the last blow, 0..63 from +x to +z
 	var stage := 0
 	var rows := 0                 ## that stand
@@ -99,6 +100,17 @@ func take(ev: Dictionary) -> void:
 				_remove(int(row[0]))
 	if builder:
 		builder.take(ev)
+
+
+## The part of its price that a wall costs at this place: less with a supply route to the brick works.
+func part_at(at: Vector3) -> float:
+	var sectors := _world.module(&"sectors")
+	return sectors.wall_part(at) if sectors and sectors.has_method("wall_part") else 1.0
+
+
+## Ls for a whole piece, as the server counts.
+func price_of(kind: Dictionary, part: float) -> int:
+	return int(int(kind.sacks) * int(walls.sack.price) * part + 1e-6)
 
 
 ## Walls without a server, for the tests: rows as in `welcome.works`.

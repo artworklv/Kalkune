@@ -8,6 +8,8 @@ extends Node
 ## why, rows, stand}. A row is [id, st, S, D, left, src, by]: S = the horde of a held sector, of an attacked one those who attack; left (s) =
 ## to the assault, to the end of the calm of a free sector, or to the time limit of an assault. An eighth number tells of safe land, which
 ## nobody attacks while no player is there: 0 = safe, more = s until then, −1 = it cannot become safe now.
+## `welcome.war.routes`, `route` = {s, ok, by, via}: a free sector without a road to Home, and the sectors that open one again (#157).
+## `report` = {hours, lost, held, freed, cut, weak, line}: what a player missed (#113).
 
 signal changed(id: String)
 signal war_changed                 ## all rows are new: the join, a new war, another language
@@ -21,6 +23,8 @@ const LOOK := 100                  ## ms between two looks for the HUD; news of 
 const NEVER := -1
 const UNKNOWN := -2
 const RIM := 3                     ## marks at the rim of the minimap
+const WALL_FROM := "brick"         ## the brick works: with a supply route to them …
+const WALL_PART := 0.7             ## … a wall costs this part of its price (`routes` in data/war.json)
 const GUARDS := 30.0               ## m round the strongpoint: a survivor there stands in the defence
 
 class Sector:
@@ -54,6 +58,9 @@ class Sector:
 	var fight := {}                  ## the event `siege` of its live assault: st, wave, waves, left, total, lives, from
 	var fight_until := 0
 	var feint := false               ## its last attack was one: no title says that it holds
+	var cut := false                 ## a free sector without a road to Home
+	var via: Array[String] = []      ## without a road to Home: the held sectors that open the shortest one
+	var weak := false                ## few of them hold it: it was so when this player came back
 	var alone := false               ## the players here lost its live fight: the defence goes on without them, as numbers
 
 	func ours() -> bool:
@@ -128,6 +135,13 @@ func take(ev: Dictionary) -> void:
 				_news = true
 				_take_stage(s, ev.get("stage"))
 				changed.emit(s.id)
+		"route":
+			_take_route(ev)
+		"report":
+			var s: Sector = rows.get(str(ev.get("weak", "")))
+			if s:
+				s.weak = s.st == "held"
+				changed.emit(s.id)
 		"siege", "assault_end":
 			var s := _take_fight(ev)
 			if s:
@@ -193,6 +207,13 @@ func _take_list(data: Dictionary) -> void:
 func _take_war(war: Dictionary) -> void:
 	number = int(war.get("n", 0))
 	peace_until = _end(war.get("peace"))
+	if war.has("rows"):
+		for id in rows:
+			rows[id].cut = false
+			rows[id].via.clear()
+			rows[id].weak = false
+	for r: Dictionary in war.get("routes", []):
+		_take_route(r)
 	stand_until = _end(war.get("stand"))
 	var stages := {}
 	for a: Array in war.get("stages", []):
@@ -205,6 +226,14 @@ func _take_war(war: Dictionary) -> void:
 		var s := _take_row(row)
 		if s:
 			_take_stage(s, stages.get(s.id), true)
+
+
+func _take_route(ev: Dictionary) -> void:
+	var s: Sector = rows.get(str(ev.get("s", "")))
+	if s:
+		s.cut = not ev.ok
+		s.via.assign([] if ev.ok else ev.get("via", []))
+		changed.emit(s.id)
 
 
 func _server_time() -> float:
@@ -223,6 +252,7 @@ func _take_row(row: Array) -> Sector:
 	if s == null:
 		return null
 	s.st = row[1]
+	s.weak = s.weak and s.st == "held"
 	s.alone = s.alone and s.st == "assault"
 	s.feint = s.feint and s.st != "threatened"
 	s.strength = int(row[2])
@@ -253,6 +283,15 @@ func _take_stage(s: Sector, stage: Variant, late := false) -> void:
 
 func row(id: String) -> Sector:
 	return rows.get(id)
+
+
+## The part of its price that a wall costs at this place.
+func wall_part(at: Vector3) -> float:
+	for id: String in [sector_at(at), WALL_FROM]:
+		var s: Sector = rows.get(id)
+		if s == null or not s.ours() or s.cut:
+			return 1.0
+	return WALL_PART
 
 
 ## The sector of a place: the nearest seed, as on the server. "" = no data.
@@ -408,7 +447,11 @@ func _process(delta: float) -> void:
 		_look(hud, block, feet, t)
 	if block.visible:
 		block.turn(feet, _world.player.camera.global_rotation.y)
-		block.marks.show_points(_shown.get("points", []), _world.player.camera)
+		var points: Array = _shown.get("points", [])
+		var parts: Array[Rect2] = []
+		if points:
+			parts = hud.areas()
+		block.marks.show_points(points, _world.player.camera, parts)
 	elif block.marks.visible:
 		block.marks.visible = false
 

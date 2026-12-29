@@ -33,7 +33,7 @@ const KINDS: Dictionary[String, Array] = {
 	"sos": ["radio", Color("fff6dc"), Color("d02a18"), "map.sos"],
 	"goal": ["check", Color("1a2119"), Color("e8b84a"), "map.goal"],
 	"turret": ["tur_mg", Color("1a2119"), Color("c9d08a"), "map.turret"],
-	"turret_other": ["tur_mg", Color("d8d8d0"), Color("5a5f5a"), "map.turret"],
+	"turret_other": ["tur_mg", Color("d8d8d0"), Color("5a5f5a"), "map.turret.other"],
 	"fog": ["skull", Color("e6ecec"), Color("4a5357"), "map.fog"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
