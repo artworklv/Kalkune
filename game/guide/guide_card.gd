@@ -44,8 +44,7 @@ func _init() -> void:
 	add_theme_stylebox_override("panel", box)
 	visible = false
 	modulate.a = 0.0
-	if OS.has_feature("web"):
-		still = bool(JavaScriptBridge.eval("matchMedia('(prefers-reduced-motion: reduce)').matches", true))
+	still = Access.less_motion()
 
 
 ## Shows card `card`; "" = it goes, `learned` = with a hook, because he did it.
@@ -97,8 +96,7 @@ func _fill(card: String) -> void:
 	add_child(all)
 	_picture = Guide.image_rect(card, Vector2(WIDE, HIGH))
 	all.add_child(_picture)
-	_hook = Glyphs.icon("check", 96, "", true)
-	_hook.tint = Color("8fdc8f")
+	_hook = Glyphs.icon("check", 96)
 	_hook.visible = false
 	_picture.add_child(_hook)
 	_hook.position = (Vector2(WIDE, HIGH) - _hook.size) / 2.0

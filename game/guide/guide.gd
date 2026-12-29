@@ -119,9 +119,7 @@ static func keycaps(id: String, px: int, shadow := false) -> Array[Control]:
 		if key is StringName:
 			out.append(Glyphs.keycap(Binds.action_label(key), px, Glyphs.BRASS, shadow))
 		else:
-			var n := Glyphs.icon(key, px * 1.5, "", shadow)
-			n.tint = Glyphs.BRASS
-			out.append(n)
+			out.append(Glyphs.icon(key, px * 1.5))
 	return out
 
 

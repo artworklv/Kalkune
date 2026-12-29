@@ -92,8 +92,7 @@ func _pick(box: Container, pic: String, key: String) -> Button:
 	b.add_theme_stylebox_override("focus", Stage.focus_box())
 	var ink := func() -> void:
 		var on := not b.disabled and (b.is_hovered() or b.button_pressed)
-		icon.tint = Glyphs.DADO if on else Glyphs.PAINT
-		word.add_theme_color_override("font_color", icon.tint)
+		word.add_theme_color_override("font_color", Glyphs.DADO if on else Glyphs.PAINT)
 		column.modulate.a = 0.4 if b.disabled else 1.0
 	b.draw.connect(ink)
 	box.add_child(b)

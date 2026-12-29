@@ -33,6 +33,7 @@ void vertex() {
 	float hash = fract(INSTANCE_CUSTOM.x), burnt = floor(INSTANCE_CUSTOM.x) / 8.0, s = INSTANCE_CUSTOM.y, h = kind_h[kind] * s * INSTANCE_CUSTOM.z;
 	mat3 m = mat3(MODEL_MATRIX);
 	vec3 foot = MODEL_MATRIX[3].xyz, eye = CAMERA_POSITION_WORLD;
+	burnt = clamp(1.7 * burnt - 0.7 * (m * VERTEX).y / h, 0.0, 1.0);      // the fire goes up, and the black follows it
 	float d = tree_far(foot + bent(m[1] / max(m[1].y, 1e-3) * 0.5 * h, fall), eye, -INV_VIEW_MATRIX[2].xyz, tree_room(m, kind_r[kind], h));
 	fade = far_part(d);
 	float k = d < THIN ? 1.0 : mix(1.0, PART, clamp((d - THIN) / (FULL_TO - THIN), 0.0, 1.0));

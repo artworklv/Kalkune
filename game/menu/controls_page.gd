@@ -12,7 +12,7 @@ const FOOT := {
 	"KeyE": ["door", "use"], "KeyV": ["bipod", "sill"], "KeyQ": ["peekL", "peekL"], "KeyX": ["peekR", "peekR"], "KeyR": ["reload", "reload"], "KeyB": ["mode", "mode"],
 	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyL": ["flare", "flare"], "KeyY": ["wall", "build"], "KeyU": ["people", "squad"],
 }
-const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4"]
+const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4", "blade"]
 const CAR := {
 	"KeyW": ["gas", "gas"], "KeyS": ["brake", "reverse"], "KeyA": ["wheel", "steerL"], "KeyD": ["wheel", "steerR"], "Space": ["brake", "brake"],
 	"ShiftLeft": ["park", "park"], "KeyE": ["exit", "exit"], "KeyV": ["cam", "cam"], "KeyQ": ["lean", "lean"], "KeyL": ["beam", "beam"], "KeyH": ["horn", "horn"], "KeyR": ["reload", "reload"],
@@ -93,7 +93,7 @@ func slots() -> Dictionary:
 	match tab:
 		"foot":
 			var out := MOVE.merged(COMMON).merged(FOOT)
-			for i in GUN_KEYS.size():
+			for i in GUN_KEYS.size() if guns.size() > 5 else 5:
 				out["Digit%d" % (i + 1)] = [guns[i] if i < guns.size() else i, GUN_KEYS[i]]
 			return out
 		"car":
@@ -129,7 +129,6 @@ func render() -> void:
 		y += KEY + GAP
 	for i in _mouse.size():
 		_mouse[i].set_pressed_no_signal(i == _mouse_at)
-		_mouse[i].get_child(0).tint = Glyphs.DADO if i == _mouse_at else Glyphs.PAINT
 	_render_row(acts)
 	for n in _combos.get_children():
 		_combos.remove_child(n)
@@ -174,7 +173,7 @@ func _add_key(code: String, acts: Dictionary, x: float, y: float, width: float, 
 		letter.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	if act:
 		var pic := _picture(act[0], 45)
-		pic.tint = ink
+		pic.moves = false            # one icon moves, that of the chosen key
 		Stage.put(n, pic, width - 10 - pic.size.x, KEY - 8 - pic.size.y, pic.size.x, pic.size.y)
 
 
@@ -194,7 +193,6 @@ func _build_mouse() -> void:
 		b.tooltip_text = "keys.%s" % MOUSE[i][1]
 		b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		var pic := Glyphs.gun(guns[0], 44) if i == 2 else Glyphs.icon(MOUSE[i][0], 56)
-		pic.tint = Glyphs.PAINT
 		Stage.put(shell, b, places[i].x, places[i].y, pic.size.x + 20, pic.size.y + 20)
 		b.add_child(pic)
 		pic.position = Vector2(10, 10)
@@ -215,12 +213,11 @@ func _render_row(acts: Dictionary) -> void:
 		n.queue_free()
 	var act: Array = MOUSE[_mouse_at] if _mouse_at >= 0 else acts[selected]
 	var pic := _picture(act[0], 62)
-	pic.tint = Glyphs.CREAM
 	_row.add_child(pic)
 	_row.add_child(Glyphs.label("keys.%s" % act[1], 50, 800, Glyphs.CREAM))
 	var change: WordButton = null
 	if _mouse_at >= 0:
-		_row.add_child(_mouse_pic([0, 2, 1][_mouse_at], Vector2(40, 52)))
+		_row.add_child(_mouse_pic([0, 2, 1][_mouse_at], 56))
 	elif capture:
 		_row.add_child(Glyphs.keycap("…", 40, Glyphs.BRASS))
 		_row.add_child(Glyphs.label("keys.press", 40, 600, Glyphs.BRASS))
@@ -273,12 +270,9 @@ func _swap(option: String) -> Control:
 	return box
 
 
-static func _mouse_pic(button: int, side: Vector2) -> TextureRect:
-	var part: String = ["<path d=\"M4 22V18A16 16 0 0 1 19 3V22z\" fill=\"#f1ecdd\"/>", "<rect x=\"17\" y=\"9\" width=\"8\" height=\"16\" rx=\"4\" fill=\"#f1ecdd\"/>", "<path d=\"M38 22V18A16 16 0 0 0 23 3V22z\" fill=\"#f1ecdd\"/>"][button]
-	var n := Stage.picture(Glyphs.svg("<rect x=\"3\" y=\"2\" width=\"36\" height=\"50\" rx=\"18\" fill=\"none\" stroke=\"#f1ecdd\" stroke-width=\"3.5\"/>" + part, Vector2(42, 54)))
-	n.custom_minimum_size = side
-	n.size_flags_vertical = SIZE_SHRINK_CENTER
-	return n
+## The mouse with its left button, its wheel or its right button lit.
+static func _mouse_pic(button: int, side: float) -> Pict:
+	return Glyphs.icon(["click", "mouse", "clickR"][button], side)
 
 
 func _combo(steps: String, key: String) -> Control:
@@ -288,19 +282,16 @@ func _combo(steps: String, key: String) -> Control:
 		var held := step.begins_with("H:") or step.begins_with("hm")
 		var n: Control
 		if step == ">":
-			n = Stage.picture(Glyphs.svg("<path d=\"M0 0l15 10L0 20z\" fill=\"#f1ecdd\" fill-opacity=\"0.7\"/>", Vector2(15, 20)))
-			n.custom_minimum_size = Vector2(15, 20)
-			n.size_flags_vertical = SIZE_SHRINK_CENTER
+			n = Glyphs.icon("nav.next", 22)
 		elif step == "+":
 			n = Glyphs.label("+", 24, 600, Color(Glyphs.CREAM, 0.75))
 		elif step.contains(":"):
 			var slot := step.get_slice(":", 1)
 			n = Glyphs.keycap(Binds.label(slot), 24, Glyphs.CREAM)
 		elif step.trim_prefix("h") in ["m0", "m1", "m2"]:
-			n = _mouse_pic(int(step.right(1)), Vector2(26, 34))
+			n = _mouse_pic(int(step.right(1)), 36)
 		else:
 			n = Glyphs.icon(step, 34)
-			(n as Pict).tint = Glyphs.CREAM
 		if held:
 			n.draw.connect(func() -> void: n.draw_rect(Rect2(2, n.size.y + 4, n.size.x - 4, 5), Glyphs.CREAM))
 		box.add_child(n)

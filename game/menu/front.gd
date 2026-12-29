@@ -65,8 +65,7 @@ func _init() -> void:
 		_things.append(n)
 	_flare = _effect("flare", FLARE)
 	(_flare.material as ShaderMaterial).set_shader_parameter("hand", HAND - FLARE.position)
-	if OS.has_feature("web"):
-		still = bool(JavaScriptBridge.eval("matchMedia('(prefers-reduced-motion: reduce)').matches", true))
+	still = Access.less_motion()
 	_place()
 
 

@@ -110,6 +110,7 @@ func _build_mini() -> void:
 	_mini_view.visible = false
 	_hud.add_child(_mini_view)
 	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marker.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_marker.visible = false
 	_marker.draw.connect(func() -> void:
 		WorldMap.pin(_marker, Vector2.ZERO, 9.6)
@@ -284,8 +285,8 @@ func _fill_panels() -> void:
 		_tabs.add_child(tab)
 	_clear(_legend_rows)
 	var view := Vector2(32, 32)
-	_legend_row(Glyphs.svg("<path d=\"M16 3L25 27 16 22 7 27z\" fill=\"#e0452b\" stroke=\"#fff\" stroke-width=\"2.6\" stroke-linejoin=\"round\"/>", view), "map.you")
-	_legend_row(Glyphs.svg("<path d=\"M16 31C13 23 6 20 6 11a10 10 0 0 1 20 0C26 20 19 23 16 31z\" fill=\"#e0b45a\"/><circle cx=\"16\" cy=\"11\" r=\"4\" fill=\"#101a13\"/>", view), "map.way")
+	_legend_row(Glyphs.texture("map.you"), "map.you")
+	_legend_row(Glyphs.texture("map.way"), "map.way")
 	_legend_rows.columns = 2 if world_map.layer == 1 and world_map.front.shown() else 1
 	if world_map.layer == 1:
 		if world_map.front.shown():
@@ -312,20 +313,17 @@ func _fill_panels() -> void:
 			var sign := Control.new()
 			sign.draw.connect(func() -> void: WorldMap.blip(sign, kind, Vector2(16, 16), 15.0))
 			_legend_row(sign, WorldMap.KINDS[kind][3])
-		_legend_row(Glyphs.svg("<rect x=\"3\" y=\"7\" width=\"26\" height=\"18\" rx=\"4\" fill=\"#101a13\" stroke=\"#e0b45a\" stroke-width=\"2\"/><rect x=\"10\" y=\"13\" width=\"12\" height=\"6\" fill=\"#ffe9b8\"/>", view), "map.flats")
+		_legend_row(Glyphs.texture("map.flats"), "map.flats")
 	_legend_row(Glyphs.svg("<path d=\"M2 16H30\" stroke=\"#d8492e\" stroke-width=\"4\"/>", view), "map.fence")
 	_clear(_keys)
-	for hint: Array in [["wheel", "map.zoom"], ["left", "map.drag"], ["right", "map.clear"], [&"detonate", "map.center"], [&"map", "map.close"]]:
+	for hint: Array in [["mouse", "map.zoom"], ["click", "map.drag"], ["clickR", "map.clear"], [&"detonate", "map.center"], [&"map", "map.close"]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 11)
 		row.modulate.a = 0.85
 		if hint[0] is StringName:
 			row.add_child(Glyphs.keycap(Binds.action_label(hint[0]), 22, Glyphs.CREAM, true))
 		else:
-			var part: String = {"wheel": "x=\"21\" y=\"7\" width=\"6\" height=\"14\" rx=\"3\"", "left": "x=\"14\" y=\"7\" width=\"8\" height=\"14\" rx=\"4\"", "right": "x=\"26\" y=\"7\" width=\"8\" height=\"14\" rx=\"4\""}[hint[0]]
-			var pic := Stage.picture(Glyphs.svg("<rect x=\"11\" y=\"4\" width=\"26\" height=\"40\" rx=\"13\" fill=\"none\" stroke=\"#f1ecdd\" stroke-width=\"4\"/><rect %s fill=\"#ff5a3c\"/>" % part, Vector2(48, 48)))
-			pic.custom_minimum_size = Vector2(32, 32)
-			row.add_child(pic)
+			row.add_child(Glyphs.icon(hint[0], 34))
 		row.add_child(Glyphs.label(hint[1], 25, 600, Glyphs.CREAM, true))
 		_keys.add_child(row)
 	_fit()
@@ -666,7 +664,6 @@ func _write_head(p: Vector3) -> void:
 			box.visible = row[0] == _clock or online > 0
 			var color: Color = box.get_meta("color")
 			var pic := Glyphs.icon(row[1], 34)
-			pic.tint = color
 			var word := Glyphs.label(row[2], 28, 600, color)
 			for n: Control in ([word, pic] if row[0] == _clock else [pic, word]):
 				box.add_child(n)

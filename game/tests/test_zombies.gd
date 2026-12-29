@@ -295,6 +295,31 @@ func test_hits() -> bool:
 	return true
 
 
+## The option "Reduced gore": no wound, no torn part, no burst; the body falls as always, and the game counts the same.
+func test_reduced_gore() -> bool:
+	await _start()
+	_reset()
+	Options.opts.lessGore = true
+	var at := _world.player.position
+	var z := _add(0, at + Vector3(0, 0, -8), {"own": 2.0})
+	await _run(0.2)
+	_zombies.shot(_zombies.hit(at + Vector3(0, 1.1, 0), at + Vector3(0, 1.1, -30)), Vector3(0, 0, -1), "ak74m")
+	_net.event.emit({"t": "zhurt", "z": float(z.id), "hp": 40.0, "part": 4.0, "by": 1.0, "lost": 8.0, "cut": 8.0})
+	t.check(z.body.wound_count() == 0 and z.body.lost == 0 and z.crawls(), "it crawls, and its leg is there")
+	var body := z.body
+	_net.event.emit({"t": "zdie", "z": float(z.id), "by": 1.0, "w": 0.0, "part": 1.0, "p": [0, 0, 0], "gib": true})
+	t.check(body.lost == 0 and body in _zombies.horde.corpses and body.ragdoll != null, "a blast leaves a whole body that falls")
+	var fat := _add(2, at + Vector3(0, 0, -8), {"hp": 340.0, "max": 340.0})
+	await _run(0.1)
+	var big := fat.body
+	_net.event.emit({"t": "zdie", "z": float(fat.id), "by": 1.0, "w": 0.0, "part": 0.0, "p": [0, 0, 0], "gib": false})
+	t.check(big in _zombies.horde.corpses, "a fat one falls too")
+	t.check(_zombies.horde.gibs.is_empty(), "no part flies")
+	Options.opts.lessGore = false
+	_reset()
+	return true
+
+
 ## A vehicle hits zombies: this page shows the fall at once, and the server has the last word.
 func test_the_fire_makes_them_lose_their_heads() -> bool:
 	await _start()

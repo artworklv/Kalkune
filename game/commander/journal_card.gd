@@ -82,7 +82,7 @@ func _fill(from: Node, sectors: Sectors) -> void:
 	head.add_child(title)
 	lines.append(title.text)
 	for i in 2:
-		head.add_child(PeopleUi.icon("post", 30, RED if i < from.clues else Color(INK, 0.25)))
+		head.add_child(PeopleUi.icon("post", 30, 1.0 if i < from.clues else 0.25))
 	if from.post:
 		_line(I18n.text("cmd.postAt", {"at": _name(sectors, from.post)}), 21, RED, true)
 		_line(I18n.text("cmd.postDo"), 19, INK)
@@ -90,7 +90,7 @@ func _fill(from: Node, sectors: Sectors) -> void:
 		_line(I18n.text("cmd.clues", {"n": from.clues}), 19, INK)
 	for x: Dictionary in _last(from):
 		var row := PeopleUi.row(8)
-		var sign := PeopleUi.icon(ICONS.get(x.by, "eye"), 20, INK)
+		var sign := PeopleUi.icon(ICONS.get(x.by, "eye"), 24)
 		sign.size_flags_vertical = SIZE_SHRINK_BEGIN
 		row.add_child(sign)
 		_box.add_child(row)

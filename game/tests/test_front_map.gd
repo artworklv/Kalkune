@@ -326,9 +326,9 @@ func test_the_rim_of_the_minimap() -> bool:
 func test_each_state_has_its_own_outline_and_the_palettes_differ() -> bool:
 	var outlines := {}
 	for st in FrontSigns.SHAPES:
-		outlines[FrontSigns.SHAPES[st][0]] = true
+		outlines[Glyphs.picture("plate." + st, -1, true).get_data()] = true
 	t.equal(outlines.size(), 5, "outlines")
-	t.check(FrontSigns.sheet() != null and FrontSigns.sheet().get_width() == FrontSigns._cells.size() * 112, "the picture of all signs")
+	t.check(FrontSigns.sheet() != null and FrontSigns.sheet().get_width() == FrontSigns._cells.size() * FrontSigns.CELL, "the picture of all signs")
 	var was: Dictionary = Options.opts.duplicate()
 	Options.opts.palette = 2
 	Options.opts.freeColor = 2

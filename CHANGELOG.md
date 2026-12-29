@@ -2,8 +2,17 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-30
+
+- The guns are pixel pictures in colour too: on the HUD, in the wheel, the inventory and the shop. In the inventory they show your modules and finish. The pale line round the icons is gone. [Details](changelog/2026-12-30-pixel-guns.md)
+- The app for the Mac hears the system: with "Reduce motion" the first picture and the card of the guide stand still, and a screen reader gets the words that the page gives to it. [Details](changelog/2026-12-30-app-access.md)
+- The app for the Mac keeps the sign-in of the player after its end, in a file that only this user of the computer can read. "Sign out" deletes the file. [Details](changelog/2026-12-30-app-profile.md)
+- The dealers sell a katana for 900 Ls, and it takes the place of no gun. Hold the left button, draw a line and let go: zombies part exactly where the blade went, also several in a line. It fells trees, and the right button blocks a blow. [Details](changelog/2026-12-30-katana.md)
+
 ## 2026-12-29
 
+- All icons are pixel pictures in the style of the main menu: the HUD, the maps, Controls, Settings, the weather, the shop and the turrets. 40 of them move. "Less motion" stops them. [Details](changelog/2026-12-29-pixel-icons.md)
+- For the owner: the game as an app for a Mac with an Apple chip, to compare its speed with the browser. GitHub builds it only on request. Before it starts, it looks for a newer build. It has no sound, no drawn map and no other players yet. [Details](changelog/2026-12-29-mac-app.md)
 - Fixed: a wall, a ditch and a hump stood along the drive of house 16; the ground of the yards lies on its relief now. The street lamps of the yards show their posts from afar. [Details](changelog/2026-12-29-yard-16.md)
 - For the owner: the game as an app for a Mac with an Apple chip, to compare its speed with the browser. GitHub builds it only on request. It has no sound, no drawn map and no other players yet. [Details](changelog/2026-12-29-mac-app.md)
 - After a new release the page loads only the files that changed, not all files again. The event log tells where the time of a load goes. [Details](changelog/2026-12-29-kept-files.md)

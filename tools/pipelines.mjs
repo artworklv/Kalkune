@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Counts the render pipelines of a frame at the places with the most of them (web/src/pipelines.js says why there is a limit): the war with all
 // its things in one view and walls, and a slow turn round the place. It counts what the page draws, so any computer can do it.
-//   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>] [--with none | walls,squad,turrets,wreck: what stands round the player]
+//   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>] [--with none | walls,squad,turrets,wreck,fire: what stands round the player]
 //     [--memory <minutes>: the assault goes on with the player among the squad, and the memory must stay flat]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,7 +25,7 @@ const page = await open(url, { profile: o.profile, before: KEEP });
 const ask = async (c = {}) => JSON.parse(await page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`));
 const rows = [];
 const emit = (ev) => {
-  const text = JSON.stringify(ev, (key, v) => { if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`event ${ev.t}: ${key} is ${v}`); return v; });
+  const text = JSON.stringify(ev, (key, v) => { if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`event ${ev.t}: ${key} is ${v}`); return v; }).replace(/"z":(\d+)(?=[,}])/, '"z":$1.0');      // the page knows the number of a zombie as the float of the wire
   return ask({ run: `module("net").event.emit(${text})` });
 };
 /** A wall of each kind on each side of the player, a site and the four people of a squad with their store. */
@@ -42,6 +42,21 @@ async function defend(name, [x, y, z]) {
     const states = o.with.includes('wreck') ? ['scan', 'scan', 'scan', 'wreck', 'building'] : ['scan', 'scan', 'scan', 'scan', 'building'], rows = states.map((st, i) => { const a = i * Math.PI * 0.4 + 0.2; return { id: 59000 + i, k: i % 3, own: 'Anna', me: true, name: 'A', p: [x + 3.2 * Math.sin(a), y, z + 3.2 * Math.cos(a)], yaw: a, aim: a, hp: st === 'wreck' ? 0 : 200, n: 40, box: 0, heat: 0, mode: 'zombies', st, kills: 0 }; });
     await ask({ run: `module("turrets").take(${JSON.stringify({ t: 'welcome', turrets: rows, turretkinds: TURRETS, prices: { turrets: COST } })})` });
   }
+}
+/** All that burns at one time: a stream, the ground, a body, the nearest tree, a wall. */
+async function burn([x, y, z]) {
+  const near = `module("plants").trees.near(${x}, ${z - 12}, 40.0)`, trees = [];
+  for (let i = 0; i < Math.min(2, +(await gd(`${near}.size()`)).value); i++) trees.push(+(await gd(`${near}[${i}].id`)).value);
+  const fires = Array.from({ length: 12 }, (_, i) => [8000 + i, x - 4 + (i % 6) * 1.5, y, z - 5 - 2 * Math.floor(i / 6), 300]);
+  let wall = [x + 3, y + 1, z - 6, Math.PI / 2];      // the nearest wall takes the place of the wooden house
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8, hit = String((await gd(`ray(Vector3(${x}, ${y + 1.5}, ${z}), Vector3(${x + 60 * Math.sin(a)}, ${y + 1.5}, ${z - 60 * Math.cos(a)}))`)).value);
+    const [at, n] = ['position', 'normal'].map((k) => hit.match(new RegExp(`"${k}": \\(([^)]*)\\)`))?.[1].split(',').map(Number));
+    if (at && Math.abs(n[1]) < 0.2) { wall = [...at, Math.atan2(n[2], n[0])]; break; }
+  }
+  await ask({ run: `module("fire").take(${JSON.stringify({ t: 'burn', p: fires, r: trees.map((id) => [id, 18]), z: [[50000, 300, -1], [50001, 300, -1]], w: [[8100, ...wall, 300, 0]] })})` });
+  await ask({ run: `module("fire").valve(true, false)` });
+  await ask({ run: `module("fire").aim(Vector3(${x}, ${y + 1.4}, ${z - 1}), Vector3(-0.2, 0, -1).normalized(), 0.0)` });
 }
 let grows = [];
 const gd = (code) => ask({ run: code });
@@ -99,6 +114,23 @@ async function assault(hour) {
   await gd('module("weapons").select(1)');
   await Bun.sleep(1200);
   await watch({ name, hour, what: 'the fire of the guns', limit: LIMIT }, 5, fight);
+  // the katana: its trail, and the parts of those that it cut
+  const strokes = async (what, first) => {
+    await emit({ t: 'purse', money: 100, own: 0xffff, gren: [1, 1, 1], flares: 1 });
+    await gd('module("weapons").select(15)');
+    await emit({ t: 'zspawn', z: [0, 1, 2, 3].map((i) => dead(first + i, [x - 3 + 2 * i, y, z - 3.5], { k: i % 2 })) });
+    await Bun.sleep(1500);
+    await watch({ name, hour, what, limit: LIMIT }, 6, async (i) => {
+      if (i % 4 === 0) await gd('module("weapons").blade.press(true)');
+      if (i % 4 === 2) await gd('module("weapons").blade.press(false)');
+      if (i % 3 === 1 && i < 12) await emit({ t: 'zdie', z: 50000 + first + (i - 1) / 3, by: 99, w: 15, part: 0, p: [0, 0, 0], gib: false, b: { o: [x, y + 1.6, z], d: [0, -0.1, -1], a: 0.5 * i } });
+      if (i % 12 === 5) await climb();
+    });
+    const [gun, lie, cut] = JSON.parse((await gd('[module("weapons").current, module("zombies").horde.corpses.size(), 16 - module("zombies").horde._cut_rows.size()]')).value);
+    console.log(`           gun ${gun} in the hand, ${lie} bodies lie there, ${cut} of them are cut`);
+    if (gun !== 15 || cut < 4) { console.error('The katana cut nobody: this count says nothing about it.'); process.exitCode = 1; }
+  };
+  await strokes('the katana', 4000 + 10 * hour);
   await gd('module("weapons").select(4)');
   await Bun.sleep(1500);
   await emit({ t: 'blast', id: 8000 + hour, p: rowsOf[0].p, hole: 0, crater: 2, deep: rowsOf[0].id });
@@ -107,6 +139,21 @@ async function assault(hour) {
   for (const z of [2, 3, 4]) await emit({ t: 'zdie', z: 50000 + z, by: 99, w: 4, part: 0, p: [0, 2, 1], gib: true });      // torn parts lie there
   await watch({ name, hour, what: 'the 5 s after a blast', limit: AFTER }, 5, async (i) => { if (i % 3 === 0) await fight(i); });
   if (o.shot) await page.shot(`${o.shot}-${hour}.png`);
+  if (o.with.includes('fire')) {
+    await gd('module("weapons").set("own", -1)');
+    await gd('module("weapons").set_kit({"k": [14, 1, 0], "m": module("weapons").kit.m}, false)');
+    await gd('module("weapons").select(14)');
+    await emit({ t: 'zspawn', z: [0, 1].map((i) => dead(i, [x - 2 + 3 * i, y, z - 5])) });
+    await burn([x, y, z]);
+    await Bun.sleep(6000);
+    await watch({ name, hour, what: 'a stream, burning ground, bodies, trees and a wall', limit: LIMIT }, 6, fight);
+    console.log(`           it burns: ${(await gd('[module("fire").patches.size(), module("fire").zombies_.size(), module("fire").streams.size(), module("fire").wood.trees.size(), module("fire").wood.squares.size()]')).value} (patches, bodies, streams, trees, walls)`);
+    if (o.shot) await page.shot(`${o.shot}-fire-${hour}.png`);
+    await gd('module("fire").valve(false, false)');
+    await strokes('the katana while all of it burns', 4500 + 10 * hour);
+    if (o.shot) await page.shot(`${o.shot}-katana-${hour}.png`);
+    await gd('module("fire").clear()');
+  }
   if (hour < 20 && +o.memory) await live({ x, y, z, holes: rowsOf, dead, fight, climb });
   await emit({ t: 'burrow', b: rowsOf.map((h) => ({ ...h, st: 'healed' })) });
   for (let i = 0; i < 4; i++) await emit({ t: 'fgone', f: 60000 + i, why: 'left' });

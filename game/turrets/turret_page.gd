@@ -216,7 +216,7 @@ func _fill() -> void:
 	var bill := t.bill(_turrets.cost)
 	var money: int = _world.module(&"weapons").money if _world.module(&"weapons") else 0
 	var head := PeopleUi.row(16)
-	head.add_child(PeopleUi.icon(["tur_sg", "tur_mg", "tur_mk"][t.k], 58, PeopleUi.BRASS))
+	head.add_child(PeopleUi.icon(["tur_sg", "tur_mg", "tur_mk"][t.k], 58))
 	var title := PeopleUi.label(t.title if t.title else Turret.kind_name(t.k), 40, 800)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
@@ -311,7 +311,7 @@ func _modes(t: Turret) -> void:
 		words = I18n.text("turret.armed")
 	if words:
 		var line := PeopleUi.row(10)
-		line.add_child(PeopleUi.icon("shield" if t.mode not in TurretWarn.MODES or warns.peace(t.place) else "warning", 30, PeopleUi.BRASS))
+		line.add_child(PeopleUi.icon("shield" if t.mode not in TurretWarn.MODES or warns.peace(t.place) else "warning", 30))
 		var say := PeopleUi.lines(words, 21, WIDE - 130.0, Color("d8d3bd"))
 		say.name = "peace"
 		line.add_child(say)
