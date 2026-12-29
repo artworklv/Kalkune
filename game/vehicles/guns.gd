@@ -94,6 +94,7 @@ var _last: Array[float] = [-INF, -INF]
 var _shake := 0.0
 var _seq := 1 << 24                       ## the numbers of the bullets of the module `weapons` are below it
 var _drops: Dictionary[int, float] = {}
+var weight: GunWeight                     ## what a round of the heavy gun does to its hull, the view and the ears
 var _trace: ShotTrace
 
 
@@ -101,6 +102,7 @@ func _init(module: Node) -> void:
 	vehicles = module
 	name = "guns"
 	_trace = ShotTrace.new(module.world)
+	weight = GunWeight.new(module.world)
 
 
 ## The BTR whose guns the own player works, or null.
@@ -110,7 +112,7 @@ func mine() -> Vehicle:
 
 ## The picture jumps with each shot (m).
 func shake() -> Vector3:
-	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized() * 0.035 * _shake * _shake
+	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized() * 0.035 * _shake * _shake * Options.opts.shake / 100.0
 
 
 func trigger(on: bool) -> void:
@@ -254,6 +256,7 @@ func _process(dt: float) -> void:
 func update(dt: float) -> void:
 	var now: float = vehicles.clock()
 	_shake *= exp(-dt / 0.09)
+	weight.step(dt, vehicles.seats.player.camera if mine() else null)
 	for v: Vehicle in vehicles.list:
 		for k in v.arms.size():
 			if vehicles.offline and v.arms_end[k] > 0.0 and now >= v.arms_end[k]:
@@ -661,6 +664,8 @@ func _flame(v: Vehicle, k: int, at: Vector3, way: Vector3) -> void:
 	_particles({"n": 1, "p": from, "v": v.basis * v.kind.eject_way.rotated(Vector3.UP, v.turret_yaw) * 2.6 + v.velocity, "spread": 0.7, "tile": CHIP, "color": 0xc79a4a, "size": 0.075 if big else 0.032, "life": 2.2,
 		"gravity": 1.0, "drag": 0.15, "spin": 22.0, "floor": under.position.y + 0.02 if under else -1e9, "hold": true, "size_jitter": 0.05})
 	v.recoil[k] = 1.0
+	if big:
+		weight.shot(v, at, way, v == mine())
 
 
 ## The streak of a round for a frame, as those of the hand guns.

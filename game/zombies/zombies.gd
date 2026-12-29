@@ -550,7 +550,7 @@ func _show(z: Zombie, a: int) -> void:
 				_effects.deafen(near * (0.7 if siren else 0.35))
 				daze(near * (1.0 if siren else 0.45))
 		Attack.ROAR:
-			_effects.sound("boss_brute_roar", at)
+			_voices.roar(at)
 			daze(maxf(0.0, 0.4 - d / 60.0))
 		Attack.SPIT:
 			_effects.sound("boss_glutton_spit", at)

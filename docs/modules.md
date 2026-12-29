@@ -392,6 +392,15 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
   Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
 
+## Small details
+- `HordeSound` (`game/zombies/horde_sound.gd`, #256): the ten nearest zombies call, all others are in one loop for each of four sides, with borders of 20°. The sides stand still in the world, so a turn
+  of the head moves no sound. Four loops and 5 calls in a second are not more voices than the one loop and 7 calls before.
+- `GunWeight` (`game/vehicles/gun_weight.gd`): `VehicleGuns` calls it for each round of the heavy gun and once in a frame. Only the nodes of the hull tilt, so the turret, the sight and the shots stay where they are.
+- `GiantSteps` (`game/zombies/giant_steps.gd`): each step of a Brute shakes the view within 40 m and lets up to 6 light things hop within 15 m. A hop is only the picture of the thing. `ZombieVoices.roar`
+  makes the calls and loops of the zombies 8 dB quieter, and the roar comes 0.4 s later. The clip opens his mouth at 0.8 s.
+- `FolkWarnings` (`game/folk/warnings.gd`): a survivor within 14 m warns of an awake zombie that is within 6 m and more than 100° from the middle of the view, when no wall hides it from him or from the
+  player. There are 3 s between two warnings, and 12 s for the same zombie. `Squads.speak` shows the words.
+
 ## Local events
 
 - `local` (`game/local/local.gd`, #163) hears `local` = `{id, k, sec, p, cause, pay, n?, road?, waits?, left?, why?, who?}` after `sectors`. `k` = `rounds`, `convoy` or `group`. With `why` it is
