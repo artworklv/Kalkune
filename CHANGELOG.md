@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-30
+
+- The dealers sell a katana for 900 Ls, and it takes the place of no gun. Hold the left button, draw a line and let go: zombies part exactly where the blade went, also several in a line. It fells trees, and the right button blocks a blow. [Details](changelog/2026-12-30-katana.md)
+
 ## 2026-12-29
 
 - For the owner: the game as an app for a Mac with an Apple chip, to compare its speed with the browser. GitHub builds it only on request. It has no sound, no drawn map and no other players yet. [Details](changelog/2026-12-29-mac-app.md)

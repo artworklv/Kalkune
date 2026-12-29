@@ -210,6 +210,10 @@ func test_it_has_its_own_place() -> bool:
 	t.check(fit.has("node") and GunModels.part(fit.node, "blade") != null, "it has a model")
 	if fit:
 		fit.node.free()
+	_guns.inventory.toggle()
+	var rows := _guns.inventory._left.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == I18n.named(Arsenal.guns[Arsenal.KATANA].name))
+	t.check(rows.size() == 2 and _guns.inventory._bars.is_empty(), "in the inventory it is in his things and in the list, without the numbers of a gun")
+	_guns.inventory.close()
 	_guns.current = _guns.kit.k[0]
 	_guns._on_event({"t": "purse", "money": 100, "own": Arsenal.free_guns(), "gren": [1, 1, 1], "flares": 1})
 	t.equal(_guns.carried.size(), 5, "who has none has five places")
@@ -240,4 +244,17 @@ func test_the_hands_stay_low() -> bool:
 		t.check(least < 0.12, "stroke %d: the blade goes through the dot: %.2f" % [i, least])
 	t.check(high < -tan(deg_to_rad(36.0)) / 3.0, "the fists: %.3f" % high)
 	t.check(near > 0.25, "not before the eye: %.2f m" % near)
+	return true
+
+
+func test_without_gore_nothing_flies() -> bool:
+	await _start()
+	Options.opts.gore = false
+	var z := _stand(FEET + Vector3(0, 0, -1.2))
+	var gibs: int = _base._zombies.horde.gibs.size()
+	_base._net.event.emit({"t": "zdie", "z": float(z.id), "by": 7, "w": 15, "part": 0, "p": [0, 0, 0], "gib": false, "b": {"o": [24, 0.3, -9], "d": [0, 0, -1], "a": 0.1}})
+	Options.opts.gore = true
+	t.check(z.body.cut != null and z.body.cut.plain, "he parts, with a plain dark face")
+	t.equal(_base._zombies.horde.gibs.size(), gibs, "no pieces of flesh")
+	_base._reset(FEET)
 	return true

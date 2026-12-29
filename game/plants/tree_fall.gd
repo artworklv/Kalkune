@@ -184,6 +184,18 @@ func _splinters() -> ArrayMesh:
 	return st.commit()
 
 
+## The faces of a tree that a blade cut: of the stump and of the trunk. Both lie in the plane of the stroke, across the fall.
+func cut_faces(t: Trees.Plant) -> Array[Transform3D]:
+	var r := 1.04 * t.r * (1.0 - 0.8 * t.fall.z / t.h)      # as Trees.hit has the trunk
+	var tilt := cuts[t.id] / 64.0 * PI
+	tilt = clampf(tilt if tilt < PI / 2.0 else tilt - PI, -0.8, 0.8)
+	var to := Vector2(t.fall.x, t.fall.y)
+	var way := Vector3(to.x, 0, to.y).normalized() if to.length() > 0.01 else Vector3.RIGHT
+	var over := Basis(Vector3.UP.cross(way).normalized(), to.length())
+	return [Transform3D(Basis(way, tilt).scaled_local(Vector3(r, r, r / cos(tilt))) * Basis(Vector3.UP, atan2(-way.z, way.x)), t.over(t.fall.z)),
+		Transform3D(over * Basis(Vector3.RIGHT, PI).scaled_local(Vector3(r, r, r)), t.point(t.fall.z + 0.7 * t.fall.w))]
+
+
 func _show_wood() -> void:
 	var n := 0
 	var faces := 0
@@ -191,16 +203,9 @@ func _show_wood() -> void:
 		if not t.shown:
 			continue
 		if cuts.has(t.id) and faces < _faces.instance_count - 1:
-			# both faces lie in the plane of the stroke, across the fall
-			var r_ := 1.04 * t.r * (1.0 - 0.8 * t.fall.z / t.h)      # as Trees.hit has the trunk
-			var tilt := cuts[t.id] / 64.0 * PI
-			tilt = clampf(tilt if tilt < PI / 2.0 else tilt - PI, -0.8, 0.8)
-			var to := Vector2(t.fall.x, t.fall.y)
-			var way := Vector3(to.x, 0, to.y).normalized() if to.length() > 0.01 else Vector3.RIGHT
-			var lean := Basis(way, tilt)
-			_faces.set_instance_transform(faces, Transform3D(lean.scaled_local(Vector3(r_, r_, r_ / cos(tilt))) * Basis(Vector3.UP, atan2(-way.z, way.x)), t.over(t.fall.z)))
-			var over := Basis(Vector3.UP.cross(way).normalized(), to.length())
-			_faces.set_instance_transform(faces + 1, Transform3D(over * Basis(Vector3.RIGHT, PI).scaled_local(Vector3(r_, r_, r_)), t.point(t.fall.z + 0.7 * t.fall.w)))
+			var both := cut_faces(t)
+			_faces.set_instance_transform(faces, both[0])
+			_faces.set_instance_transform(faces + 1, both[1])
 			faces += 2
 			continue
 		var r := t.r * 0.97

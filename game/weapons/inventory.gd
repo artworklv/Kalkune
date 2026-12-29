@@ -239,7 +239,7 @@ func _render_left() -> void:
 	_empty(_left)
 	_empty(_left_foot)
 	_left.add_child(PageLook.label(combat.text("kit.carried"), 24, PageLook.BRASS))
-	var notes := [combat.text("kit.main", {"n": 1}), combat.text("kit.main", {"n": 2}), combat.text("kit.pistol"), combat.text("kit.always"), combat.text("kit.always")]
+	var notes := [combat.text("kit.main", {"n": 1}), combat.text("kit.main", {"n": 2}), combat.text("kit.pistol"), combat.text("kit.always"), combat.text("kit.always"), combat.text("kit.always")]
 	for i in combat.carried.size():
 		var w := combat.carried[i]
 		var row := HBoxContainer.new()

@@ -227,6 +227,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **Bodies** (`horde.gd`): all bodies of one look at one level are one MultiMesh. A body is a row of the texture `state`
   (`skin.gdshaderinc`): the frames of two clips, the swing after a hit, the lost parts, the wounds, the moves of a dead body.
   The clips are a texture of bone matrices (`web/src/zombieRig.js`, `Files.RIG`). There are no skeletons and no animation nodes.
+- **Cuts** (`slice.gd`): `horde.slice(body, plane, at, way, plain) -> pieces` divides a dead body by a plane of the world. A piece is a body of the same mesh
+  with up to 4 planes (`Slice.PLANES`), in one of the 16 rows for cuts of `state`. `body.gdshader` drops what is behind a plane and draws the wet face. `[]` = the
+  plane does not go through it. Any tool with an edge can use it: `Zombies.blade` for a body that lives, `b` in `zhurt` and `zdie` for what the server says.
 - **Holes** (`burrows.gd`): `welcome.burrows`, `welcome.scars` and `burrow` give the holes of an assault and of a held sector. The page puts them on its
   own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. One material
   (`burrow.gdshader`) draws the cracks, the mound, the plates, the soil and the crows of the signs, near the eye with a fine mesh, else with a coarse one. The hole in the ground is a matter

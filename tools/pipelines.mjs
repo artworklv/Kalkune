@@ -99,6 +99,16 @@ async function assault(hour) {
   await gd('module("weapons").select(1)');
   await Bun.sleep(1200);
   await watch({ name, hour, what: 'the fire of the guns', limit: LIMIT }, 5, fight);
+  // the katana: its trail, and the parts of those that it cut
+  await emit({ t: 'purse', money: 100, own: 0xffff, gren: [1, 1, 1], flares: 1 });
+  await gd('module("weapons").select(15)');
+  await Bun.sleep(1500);
+  await watch({ name, hour, what: 'the katana', limit: LIMIT }, 6, async (i) => {
+    if (i % 4 === 0) await gd('module("weapons").blade.press(true)');
+    if (i % 4 === 2) await gd('module("weapons").blade.press(false)');
+    if (i % 6 === 3 && i < 24) await emit({ t: 'zdie', z: 50007 + (i - 3) / 6, by: 99, w: 15, part: 0, p: [0, 0, 0], gib: false, b: { o: [x, y + 1.6, z], d: [0, -0.1, -1], a: 0.5 * i } });
+    if (i % 12 === 5) await climb();
+  });
   await gd('module("weapons").select(4)');
   await Bun.sleep(1500);
   await emit({ t: 'blast', id: 8000 + hour, p: rowsOf[0].p, hole: 0, crater: 2, deep: rowsOf[0].id });

@@ -273,7 +273,8 @@ func _draw_card() -> void:
 	pic.add_child(PeopleUi.gun(it.w, 140, ink) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 128, ink))
 	_card.add_child(pic)
 	_card.add_child(PeopleUi.label(I18n.named(it.name), 42, 800, ink))
-	if it.w >= 0:
+	var blade: bool = it.w >= 0 and Guns.list[it.w].cls == "blade"
+	if it.w >= 0 and not blade:
 		var other := rival(it.w)
 		var old := bars(other)
 		var new := bars(it.w)
@@ -290,7 +291,7 @@ func _draw_card() -> void:
 	else:
 		_card.add_child(PeopleUi.lines(I18n.text("shop." + picked), 20, wide, Color("55614f")))
 	var has: bool = it.w >= 0 and why == "full"
-	var off: bool = it.w in kit if has else why != ""
+	var off: bool = (blade or it.w in kit) if has else why != ""
 	var word := PeopleUi.label(I18n.text("shop.take") if has else I18n.text("shop.buy", {"price": Shops.price(it.price)}), 28, 800, Color("59604f") if off else PeopleUi.TEXT)
 	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var b := _button(word, PeopleUi.plate(Color("a9ab98") if off else Color("1f4a30"), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(10, 14, 10, 14)), Color("a9ab98") if off else Color("2b6b45"),
