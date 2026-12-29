@@ -166,7 +166,7 @@ async function pictures() {
     await eye(spot(at, 0.3, -4.9), spot(at, 0.2, -7.6), 0);
     await Bun.sleep(1500);
     await ask('module("folk").squads.set("process_mode", 0)');
-    await emit({ t: 'say', npc: 0, f: 60000, k: 'comes.1.0', a: { n: 0, s: '', w: '', p: '' }, radio: false });
+    await emit({ t: 'bark', f: 60000, k: 'comes.1.0', a: { n: 0, s: '', w: '', p: '' }, radio: false });
     await Bun.sleep(600);
     await shot('calm');
   }
