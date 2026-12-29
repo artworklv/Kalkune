@@ -362,7 +362,7 @@ func _fit() -> void:
 
 ## Real pixels in one point of the page.
 func _dpr() -> float:
-	return DisplayServer.screen_get_scale() if OS.has_feature("web") else 1.0
+	return maxf(1.0, DisplayServer.screen_get_scale())
 
 
 ## True when `value` is new for the part `key`.

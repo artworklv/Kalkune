@@ -28,3 +28,4 @@ elif [[ -n "${GITHUB_ACTIONS:-}" ]]; then      # (CI is also set in some shells 
 else
 	echo "build.sh: without programs.bin (tools/build.sh --programs <profile>): the first visit is longer, all else is the same"
 fi
+tools/hashes.mjs build/web      # the last step: a visit after a release loads only what changed

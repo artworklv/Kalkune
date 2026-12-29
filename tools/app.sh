@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# The app for a Mac with an Apple chip: build/app/Kalkune.zip. Only on a Mac (codesign). Needs `tools/models.mjs pull` and `native`.
+# Contents/Resources/kalkune has the directories of the checkout that a run without a page reads (game/core/helper.gd), and
+# Contents/MacOS/bun runs the workers.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app=build/app/Kalkune.app
+rm -rf build/app && mkdir -p build/app
+godot --headless --path game --import
+godot --headless --path game --export-release macOS ../build/app/Kalkune.app
+test -x $app/Contents/MacOS/Kalkune
+tools/app_files.sh $app/Contents
+# the signature of this computer: an Apple chip starts nothing without one, and the files above are new in the app
+codesign --force --sign - $app/Contents/MacOS/bun
+codesign --force --sign - $app
+codesign --verify --deep --strict $app
+ditto -c -k --keepParent $app build/app/Kalkune.zip
+du -sh $app build/app/Kalkune.zip

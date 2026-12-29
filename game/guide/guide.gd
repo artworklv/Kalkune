@@ -70,7 +70,7 @@ static func load_pictures() -> void:
 
 
 static func _load(file: String) -> Image:
-	var bytes: PackedByteArray = await Files.fetch("models/ui/" + file) if OS.has_feature("web") else FileAccess.get_file_as_bytes(ProjectSettings.globalize_path("res://").path_join("../data/ui/" + file))
+	var bytes: PackedByteArray = await Files.fetch("models/ui/" + file) if OS.has_feature("web") else FileAccess.get_file_as_bytes(Helper.root().path_join("data/ui/" + file))
 	var image := Image.new()
 	if bytes.is_empty() or image.load_webp_from_buffer(bytes) != OK:
 		return null

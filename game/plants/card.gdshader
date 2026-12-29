@@ -3,7 +3,7 @@ render_mode cull_disabled, skip_vertex_transform, ambient_light_disabled, specul
 // The leaves of a near tree (trees.js of the old game): cards that turn to the eye, each with the picture of a twig. From 10 m
 // on the cards become fewer and larger: a card has a rank and shrinks to nothing when the part of the cards falls below it.
 // CUSTOM0 size, roll, the part that turns to the eye, shade. CUSTOM1 the axis across, the variant. CUSTOM2 the axis along the
-// twig, the rank. The instance: its transform (yaw, scale, lean), COLOR = the fall, INSTANCE_CUSTOM = hash, scale, height, kind.
+// twig, the rank. The instance: its transform (yaw, scale, lean), COLOR = the fall, INSTANCE_CUSTOM = hash + eighths of char, scale, height, kind.
 #define TREE
 #define LEAF_SHADE 0.25
 #include "res://plants/leaf.gdshaderinc"
@@ -30,7 +30,7 @@ vec3 facing(vec3 own, vec3 board, float part) {
 
 void vertex() {
 	vec4 fall = COLOR;
-	float hash = INSTANCE_CUSTOM.x, s = INSTANCE_CUSTOM.y, h = kind_h[kind] * s * INSTANCE_CUSTOM.z;
+	float hash = fract(INSTANCE_CUSTOM.x), burnt = floor(INSTANCE_CUSTOM.x) / 8.0, s = INSTANCE_CUSTOM.y, h = kind_h[kind] * s * INSTANCE_CUSTOM.z;
 	mat3 m = mat3(MODEL_MATRIX);
 	vec3 foot = MODEL_MATRIX[3].xyz, eye = CAMERA_POSITION_WORLD;
 	float d = tree_far(foot + bent(m[1] / max(m[1].y, 1e-3) * 0.5 * h, fall), eye, -INV_VIEW_MATRIX[2].xyz, tree_room(m, kind_r[kind], h));
@@ -41,7 +41,7 @@ void vertex() {
 	soft = tone = n_game = seen = vec3(0.0);
 	mist = vec4(0.0);
 	back = shade = 0.0;
-	if (grow <= 0.0 || fade >= 1.0) {
+	if (grow <= 0.0 || fade >= 1.0 || fract(rank * 61.0) < burnt * 0.92) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	} else {
 		float size = CUSTOM0.x * grow * min(1.6, inversesqrt(k));
@@ -69,7 +69,7 @@ void vertex() {
 		UV = vec2((float(kind % 8) + corner.x + 0.5) / 8.0, (float(kind / 8 * 4) + CUSTOM1.w + 0.5 - corner.y) / 8.0);
 		float trans = kind_trans[kind];
 		shade = mix(max(CUSTOM0.w, NEAR_LIGHT), CUSTOM0.w, smoothstep(NEAR_LIT.x, NEAR_LIT.y, distance(centre, eye)));
-		tone = tone_of(trans, hash) * lift;
+		tone = tone_of(trans, hash) * lift * mix(vec3(1.0), vec3(0.10, 0.08, 0.07), min(1.0, burnt * 1.6));
 		soft = shade * (leaf_sky(n_game.y) + lamps_on(centre));
 		back = 0.8 * trans * pow(max(dot(-to_eye, env_sun), 0.0), 3.0);
 		vec4 v = VIEW_MATRIX * vec4(pos, 1.0);

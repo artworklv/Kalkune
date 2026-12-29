@@ -628,7 +628,7 @@ func _draw_sheet(p: Vector3, me: Vector3) -> void:
 	_note.text = note
 	var view := get_viewport().get_visible_rect().size
 	# as in the page: the letters have the size of its points, the sheet takes at most half of the width
-	var css := view.x / maxf(1.0, get_window().size.x / (DisplayServer.screen_get_scale() if OS.has_feature("web") else 1.0))
+	var css := view.x / maxf(1.0, get_window().size.x / maxf(1.0, DisplayServer.screen_get_scale()))
 	var k := minf(1.0, (view.x / css / 2.0 - 44.0) / wide)
 	_plan.scale = Vector2(k, k)
 	_frame.custom_minimum_size = _plan.size * k
