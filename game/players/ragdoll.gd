@@ -70,7 +70,8 @@ func _init(actor: Object, cause: Dictionary, capsules: Array = Actor.BODY) -> vo
 		var body := parts[f[1]]
 		_offsets.append([actor.bones[f[0]], body, body.transform.affine_inverse() * actor.bone_world(f[0])])
 	for j: Array in JOINTS:
-		_join(j, ends)
+		if parts.has(j[0]) and parts.has(j[1]):      # a piece of a body has only some of them
+			_join(j, ends)
 	_push.call_deferred(cause)
 
 
@@ -112,7 +113,14 @@ func _join(j: Array, ends: Dictionary[String, PackedVector3Array]) -> void:
 
 
 func _push(cause: Dictionary) -> void:
-	if cause.has("blast"):
+	if cause.has("slide"):                 # a blade went through it: `slide` = m/s of the piece, `spin` = rad/s about its middle
+		var middle := Vector3.ZERO
+		for title in parts:
+			middle += parts[title].position / parts.size()
+		for title in parts:
+			parts[title].linear_velocity += cause.slide + (cause.spin as Vector3).cross(parts[title].position - middle)
+			parts[title].angular_velocity = cause.spin
+	elif cause.has("blast"):
 		for p: Dictionary in _capsules:
 			var body := parts[p.part]
 			var d := body.position.distance_to(cause.blast)
@@ -125,9 +133,9 @@ func _push(cause: Dictionary) -> void:
 			var push: Vector3 = cause.push
 			parts[p.part].linear_velocity = Vector3(push.x, 0, push.z) * (1.3 if low else 0.9) + Vector3(0, push.y, 0)
 	elif cause.has("part"):
-		var body: RigidBody3D = parts.get(cause.part, parts.chest)
+		var body: RigidBody3D = parts.get(cause.part, parts.values()[0])
 		body.apply_impulse(cause.way.normalized() * float(Guns.list[cause.w].get("push", 8.0) if cause.w < Guns.list.size() else 25.0), cause.point - body.global_position)
-	else:
+	elif parts.has("chest"):
 		parts.chest.apply_central_impulse(Vector3(-sin(_actor.yaw), 0, -cos(_actor.yaw)) * 8.0)
 
 

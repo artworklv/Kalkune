@@ -3,8 +3,23 @@ extends RefCounted
 ## One zombie on the screen: which clips it shows, what is torn off, its wounds, where a bullet hits it. The horde draws it.
 
 const FADE := 0.22
+const CUT_ROWS := 16                  ## pieces at one time
+const PARTS: Array[String] = ["pelvis", "chest", "head", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "thigh_l", "thigh_r", "calf_l", "calf_r"]
+const INNER := {"chest": 1, "pelvis": 2, "head": 3}      ## what a cut shows there (body.gdshader)
 const WOUNDS := 8
 const FOLLOW := {"pelvis": 0, "chest": 1, "head": 2, "upperarm_l": 3, "upperarm_r": 4, "lowerarm_l": 5, "lowerarm_r": 6, "thigh_l": 7, "thigh_r": 8, "calf_l": 9, "calf_r": 10}
+
+## What a piece has more than a body.
+class Cut:
+	var row := 0                       ## of the state texture, after the rows of the bodies
+	var planes: Array[Plane] = []      ## in the space of the body, in the pose of its death: the piece is where they point to
+	var anchors: Array[int] = []       ## the part that each plane goes with
+	var ends: Dictionary[String, PackedVector3Array] = {}      ## in the same space
+	var radius: Dictionary[String, float] = {}
+	var whole: Dictionary[String, PackedVector3Array] = {}      ## the capsules before the first cut
+	var joints: Array[Array] = []
+	var moves: Array[Transform3D] = []     ## of the 11 parts since the death
+	var plain := false                 ## no flesh is shown
 
 ## One clip on its way.
 class Act:
@@ -50,6 +65,7 @@ var crowd: RefCounted                  ## where ZombieHorde draws it at `crowd_l
 var crowd_level := -1
 var tall := 0.0                        ## m, `look.h`
 var posed := false                     ## its row of the texture has a pose of its own, not that of the body before it
+var cut: Cut                           ## it is a piece of a body (slice.gd), null = whole
 var swing := Vector3.ZERO              ## the chest after a hit: axis × angle in the world
 var base: Act
 var shot: Act
@@ -220,6 +236,10 @@ func transform() -> Transform3D:
 
 ## The place of a joint of the skeleton in the world.
 func joint(bone: String) -> Vector3:
+	if cut:
+		for j in cut.joints:
+			if j[3] == bone:
+				return transform() * cut.moves[PARTS.find(j[1])] * j[2]
 	return transform() * _local(bone, mix())
 
 
@@ -231,6 +251,9 @@ func _local(bone: String, m: PackedFloat32Array) -> Vector3:
 
 ## The two ends of the capsule `p` of `parts`.
 func capsule(p: Dictionary) -> PackedVector3Array:
+	if cut:
+		var to := transform() * cut.moves[PARTS.find(p.part)]
+		return PackedVector3Array([to * cut.ends[p.part][0], to * cut.ends[p.part][1]])
 	return _capsule(p, mix(), transform())
 
 
@@ -336,7 +359,7 @@ func write(to: PackedFloat32Array) -> void:
 		to[i + 12] = hit[0]
 		to[i + 13] = hit[1]
 		to[i + 14] = hit[2]
-	to[i + 15] = 0.0 if frozen.is_empty() else 1.0
+	to[i + 15] = 0.0 if frozen.is_empty() else 1.0 if cut == null else 2.0 + cut.row
 
 
 ## Writes the wounds (a change is rare).
@@ -363,3 +386,132 @@ func pose_parts(moves: Array[Transform3D]) -> void:
 			frozen[i + 1] = m.basis.y[r]
 			frozen[i + 2] = m.basis.z[r]
 			frozen[i + 3] = m.origin[r]
+
+
+# ---------------------------------------------------------------- the pieces
+
+## The same body once more: the place, the pose and the wounds of `other`.
+func twin(other: ZombieBody) -> void:
+	position = other.position
+	yaw = other.yaw
+	lean = other.lean
+	velocity = other.velocity
+	soil = other.soil
+	lost = other.lost
+	alive = false
+	visible = other.visible
+	level = other.level
+	posed = true
+	wounds = other.wounds.duplicate()
+	_wound_at = other._wound_at
+	base = other.base
+	shot = other.shot
+	_acts = other._acts.duplicate()
+	_hit_row = other._hit_row
+	_hit_rows = other._hit_rows
+	_hit_t = other._hit_t
+	_hit_weight = other._hit_weight
+
+## The first cut of a dead body: its capsules and joints as they are now.
+func open_cut() -> Cut:
+	var out := Cut.new()
+	var m := mix()
+	for p in parts:
+		if gone(p.part):
+			continue
+		out.ends[p.part] = _capsule(p, m, Transform3D.IDENTITY)
+		out.radius[p.part] = p.r
+	for j: Array in Ragdoll.JOINTS:
+		out.joints.append([j[0], j[1], _local(j[2], m), j[2]])
+	for i in PARTS.size():
+		out.moves.append(Transform3D.IDENTITY)
+	out.whole = out.ends
+	return out
+
+
+## This body is now the piece `piece` of what `from` was; `at` = the plane in the space of the body, `anchor` = the part that it went through.
+func become(piece: Slice.Piece, from: Cut, at: Plane, anchor: String, r: int, plain: bool) -> void:
+	cut = Cut.new()
+	cut.row = r
+	cut.plain = plain
+	cut.whole = from.whole
+	cut.joints = from.joints
+	cut.planes = from.planes.duplicate()
+	cut.anchors = from.anchors.duplicate()
+	cut.planes.append(at if piece.side > 0.0 else -at)
+	cut.ends = piece.ends
+	cut.radius = piece.radius
+	var carry := Slice.carriers(PARTS, cut.joints, piece.ends.keys())
+	cut.anchors.append(PARTS.find(carry.get(anchor, piece.ends.keys()[0])))
+	for i in cut.anchors.size():
+		cut.anchors[i] = PARTS.find(carry.get(PARTS[cut.anchors[i]], piece.ends.keys()[0]))
+	for part in PARTS:
+		cut.moves.append(from.moves[PARTS.find(carry.get(part, piece.ends.keys()[0]))])
+	parts = parts.filter(func(p: Dictionary) -> bool: return cut.ends.has(p.part))
+	for i in parts.size():
+		parts[i] = parts[i].duplicate()
+		parts[i].mass *= clampf((cut.radius[parts[i].part] / parts[i].r) ** 2, 0.15, 1.0)
+		parts[i].r = cut.radius[parts[i].part]
+	pose_parts(cut.moves)
+
+
+## The ragdoll moved the parts of this piece: `now` = their moves, in the order of `parts`.
+func carry_parts(now: Array[Transform3D]) -> void:
+	var carry := Slice.carriers(PARTS, cut.joints, cut.ends.keys())
+	var by := {}
+	for i in parts.size():
+		by[parts[i].part] = now[i]
+	for i in PARTS.size():
+		if by.has(carry.get(PARTS[i])):
+			cut.moves[i] = by[carry[PARTS[i]]]
+	pose_parts(cut.moves)
+
+
+## The middle of a piece in the world.
+func middle() -> Vector3:
+	var out := Vector3.ZERO
+	for p in parts:
+		var ends := capsule(p)
+		out += (ends[0] + ends[1]) / (2.0 * parts.size())
+	return out
+
+
+## Writes the row of its cuts, `first` = the first row of the cuts.
+func write_cut(to: PackedFloat32Array, first: int) -> void:
+	var i := 4 * ZombieRig.STATE * (first + cut.row)
+	var bits := 0
+	for part in cut.ends:
+		bits |= 1 << PARTS.find(part)
+	var home := transform()
+	var shown := 0
+	for k in cut.planes.size():
+		var p := cut.planes[k]
+		var way := home * cut.moves[cut.anchors[k]]
+		var now := way * p
+		var back := way.affine_inverse()
+		for row: Array in [[1 + k, p.normal, p.d], [5 + k, now.normal, now.d]]:
+			for c in 3:
+				to[i + 4 * row[0] + c] = row[1][c]
+			to[i + 4 * row[0] + 3] = row[2]
+		for r in 3:
+			var x := i + 4 * (9 + 3 * k + r)
+			to[x] = back.basis.x[r]
+			to[x + 1] = back.basis.y[r]
+			to[x + 2] = back.basis.z[r]
+			to[x + 3] = back.origin[r]
+	for p: Dictionary in Actor.BODY:
+		if not cut.whole.has(p.part) or not cut.planes.any(func(q: Plane) -> bool: return absf(q.distance_to(cut.whole[p.part][0])) < 2.0 * p.r * size or q.is_point_over(cut.whole[p.part][0]) != q.is_point_over(cut.whole[p.part][1])):
+			continue
+		var x := i + 4 * (21 + 2 * shown)
+		var ends := cut.whole[p.part]
+		var kind: int = INNER.get(p.part, 0)
+		for c in 3:
+			to[x + c] = ends[0][c]
+			to[x + 4 + c] = ends[1][c]
+		to[x + 3] = p.r * size
+		to[x + 7] = kind + (0.0 if kind == 3 else 0.022 * size if kind else 0.27 * p.r * size)
+		shown += 1
+	to[i] = bits
+	to[i + 1] = cut.planes.size()
+	to[i + 2] = shown
+	to[i + 3] = float(cut.plain)
