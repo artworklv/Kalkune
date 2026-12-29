@@ -8,6 +8,7 @@ const FRAME := 0.25              ## s: a longer frame was a stop of the page, an
 const SLIDE := 80.0              ## px: so far the paper comes from the right
 const SAY := 6.5
 const SMALL := 20
+const BLEEDS := 40.0             ## s from the fall of a survivor to his death
 
 var world: World
 
@@ -216,13 +217,14 @@ func show_report(title: String, items: Array) -> void:
 
 # ---------------------------------------------------------------- the marks
 
-## The marks of this frame: [place in the world, colour], and `true` = the mark and its text stay over the place: they do not hide it.
+## The marks of this frame: [place in the world, colour], `true` = the mark and its text stay over the place: they do not hide it, and the s
+## that a wounded person has to live (0 = nobody knows).
 func show_marks(list: Array[Array]) -> void:
 	_pins.clear()
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		for m in list:
-			_pins.append([m[0], m[1], roundi((m[0] as Vector3).distance_to(camera.global_position)), m.size() > 2 and m[2]])
+			_pins.append([m[0], m[1], roundi((m[0] as Vector3).distance_to(camera.global_position)), m.size() > 2 and m[2], m[3] if m.size() > 3 else 0.0])
 	_marks.queue_redraw()
 
 
@@ -253,7 +255,11 @@ func _draw_marks() -> void:
 		_marks.draw_rect(Rect2(-7, -7, 14, 14), PeopleUi.CREAM if at[1] else m[1])
 		_marks.draw_set_transform(at[0], 0.0, Vector2(px, px))
 		var text := I18n.text("dist", {"n": m[2]})
-		var line := Vector2(-60, -18 if over else 30)
+		if m[4] > 0.0:                      # a ring that runs out, and the time beside it
+			_marks.draw_arc(Vector2.ZERO, 17.0, 0.0, TAU, 40, Color(0, 0, 0, 0.55), 6.0, true)
+			_marks.draw_arc(Vector2.ZERO, 17.0, -PI / 2.0, -PI / 2.0 + TAU * minf(1.0, m[4] / BLEEDS), 40, m[1], 3.5, true)
+			text = "%s · %s" % [I18n.text("squad.seconds", {"n": ceili(m[4])}), text]
+		var line := Vector2(-60, -18 if over else 40 if m[4] > 0.0 else 30)
 		_marks.draw_string_outline(font, line, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, 5, Color(0, 0, 0, 0.8))
 		_marks.draw_string(font, line, text, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PeopleUi.TEXT)
 	_marks.draw_set_transform(Vector2.ZERO)

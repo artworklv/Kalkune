@@ -78,8 +78,11 @@ class Hud extends Node:
 class Folk extends Node:
 	var down: Array[Vector3] = []
 
-	func wounded() -> PackedVector3Array:
-		return PackedVector3Array(down)
+	func wounded() -> Array[Survivor]:
+		var out: Array[Survivor] = []
+		for at in down:
+			out.append(Survivor.new({"id": 1, "p": [at.x, at.y, at.z]}))
+		return out
 
 	func use_at(_feet: Vector3) -> Dictionary:
 		return {}

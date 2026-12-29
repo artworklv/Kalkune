@@ -93,7 +93,9 @@
   "combo.port": "fire through the port",
   "combo.turret": "fire from the turret",
   "combo.zoom": "zoom the sight",
-  "combo.guns": "KPVT / PKT"
+  "combo.guns": "KPVT / PKT",
+  "keys.squad": "Give the squad an order for what you look at",
+  "combo.squad": "order the squad"
  },
  "lv": {
   "keys.foot": "Kājām",
@@ -189,7 +191,9 @@
   "combo.port": "šaut caur šaujamlūku",
   "combo.turret": "šaut no torņa",
   "combo.zoom": "tuvināt tēmekli",
-  "combo.guns": "KPVT / PKT"
+  "combo.guns": "KPVT / PKT",
+  "keys.squad": "Dot vienībai pavēli par to, uz ko skaties",
+  "combo.squad": "pavēlēt vienībai"
  },
  "ru": {
   "keys.foot": "Пешком",
@@ -285,6 +289,8 @@
   "combo.port": "стрелять через бойницу",
   "combo.turret": "стрелять из башни",
   "combo.zoom": "прицел ближе",
-  "combo.guns": "КПВТ — ПКТ"
+  "combo.guns": "КПВТ — ПКТ",
+  "keys.squad": "Дать отряду приказ о том, на что смотришь",
+  "combo.squad": "приказать отряду"
  }
 }

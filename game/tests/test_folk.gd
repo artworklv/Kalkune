@@ -31,6 +31,9 @@ class Zombies extends Node:
 	func fight() -> Dictionary:
 		return {"st": "idle"}
 
+	func hit(_from: Vector3, _to: Vector3) -> Dictionary:
+		return get_meta("hit", {})
+
 class Audio extends Node:
 	var played: Array[String] = []
 	var shots: Array[int] = []
@@ -52,9 +55,17 @@ class Audio extends Node:
 
 class Hud extends Node:
 	var notes: Array = []
+	var lines: Array = []
+	var offers: Array = []
 
 	func note(parts: Array, _words := "") -> void:
 		notes.append(parts)
+
+	func feed(parts: Array) -> void:
+		lines.append(parts)
+
+	func offer(action: StringName, _pic: String, _cls: String, text: String) -> void:
+		offers.append([action, text])
 
 ## A car that stands at 20 m and looks to −z.
 class Vehicles extends Node:
