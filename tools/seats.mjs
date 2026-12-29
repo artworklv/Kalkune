@@ -166,7 +166,9 @@ async function pull() {
     if (turn === 'key') { await sit(a, 0); }
   }
   console.log(`     steps: ${seen}`);
-  for (const p of [a, b]) for (const [k, t] of p.page.log.filter(([k, t]) => /SCRIPT ERROR|Invalid/.test(t)).slice(0, 8)) console.log(`     ${p.name} ${k}: ${t}`);
+  const faults = [a, b].flatMap((p) => p.page.log.flatMap(([, t], i, log) => /SCRIPT ERROR/.test(t) ? [`${p.name}: ${[t, ...log.slice(i + 1, i + 4).map(([, x]) => x)].join(' | ').slice(0, 500)}`] : []));
+  check(faults.length === 0, `${faults.length} script errors`);
+  for (const t of new Set(faults)) console.log(`     ${t}`);
 }
 
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { for (const p of pages) p.close(); srv.kill(); process.exit(1); });
