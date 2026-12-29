@@ -1,6 +1,6 @@
 # Fewer render pipelines: up to 10 ms less in a frame on a Mac
 
-Date: 2026-12-29. Pull request: [PRNUM](https://github.com/edgarMeinart/Kalkune/pull/PRNUM). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-29. Pull request: [201](https://github.com/edgarMeinart/Kalkune/pull/201). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
@@ -44,11 +44,11 @@ Mac with an M1 Pro, Chrome with Metal, 2160 x 1350 pixels, no limit of 60 Hz, dy
 | Place | Before | After |
 | --- | --- | --- |
 | Manor, strongpoint | 35.2 | 28.7 |
-| Jubilejas, strongpoint | 32.0 | 24.0 |
+| Jubilejas, strongpoint | 31.8 | 24.1 |
 | Tower, strongpoint | 28.4 | 20.5 |
-| Tower, breach 1 | 28.5 | 20.5 |
-| House 16, breach 1 | 31.7 | 28.8 |
-| Dārza iela, strongpoint | 15.4 | 12.1 |
+| Tower, breach 1 | 28.6 | 20.6 |
+| House 16, breach 1 | 31.7 | 28.7 |
+| Dārza iela, strongpoint | 15.3 | 12.1 |
 
 At the strongpoint of house 16 the graphics card is the limit and gives its frames in pairs (0 and 33 ms). There the median says nothing. The mean is 19.9 ms before and 17.3 ms after.
 
