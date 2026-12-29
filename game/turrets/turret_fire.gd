@@ -95,10 +95,10 @@ func _shoot(r: Round) -> void:
 	var there: Variant = _person(r.who) if r.who else null
 	if there != null:
 		r.last = there
-	var middle: Vector3 = r.last + (Survivor.chest(z) if z else Vector3.ZERO if r.who else Vector3(0, 1.1, 0))
+	var middle: Vector3 = r.last + (TurretEyes.chest(z) if z else Vector3.ZERO if r.who else Vector3(0, 1.1, 0))
 	var to := middle
 	if r.hit == 2 and z:
-		to = r.last + Survivor.head(z)
+		to = r.last + TurretEyes.head(z)
 	elif r.hit == 0:
 		var wide := MISS * from.distance_to(middle)
 		to = middle + Vector3(randf_range(-1, 1), randf_range(-0.5, 0.8), randf_range(-1, 1)).normalized() * clampf(wide, 0.45, 2.0)

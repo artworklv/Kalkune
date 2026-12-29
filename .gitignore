@@ -1,5 +1,5 @@
 .godot/
-node_modules/
+node_modules
 build/
 models
 *.import.tmp

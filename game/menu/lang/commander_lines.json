@@ -1,0 +1,166 @@
+{
+ "dispatcher": {
+  "warning": [
+   ["Planned works begin shortly. Residents are asked not to wait up.", "Drīz sāksies plānoti darbi. Iedzīvotājus lūdzam negaidīt.", "Скоро начнутся плановые работы. Жильцов просим не дожидаться."],
+   ["A team is on its way to you. Please leave the doors unlocked.", "Brigāde jau ir ceļā pie jums. Lūdzu, neslēdziet durvis.", "Бригада уже выехала к вам. Просьба не запирать двери."],
+   ["Your request was received. We do not remember who sent it.", "Jūsu pieteikums ir saņemts. Kas to iesniedza, mēs neatceramies.", "Ваша заявка принята. Кто её подал, мы не помним."],
+   ["There will be some noise. Complaints are accepted in the morning.", "Būs neliels troksnis. Sūdzības pieņemam no rīta.", "Будет немного шумно. Жалобы принимаются утром."],
+   ["Attention. The service enters without a knock today.", "Uzmanību. Šodien dienests ienāk bez klauvēšanas.", "Внимание. Сегодня служба входит без стука."],
+   ["We will be with you soon. Somebody should be at home.", "Drīz būsim pie jums. Kādam jābūt mājās.", "Скоро будем у вас. Кто-нибудь должен быть дома."]],
+  "won": [
+   ["The address is closed. Thank you for your patience.", "Adrese ir slēgta. Paldies par pacietību.", "Адрес закрыт. Спасибо за терпение."],
+   ["Works are complete. The residents have joined our staff.", "Darbi ir pabeigti. Iedzīvotāji ir pievienojušies mūsu kolektīvam.", "Работы завершены. Жильцы приняты в наш коллектив."],
+   ["The light there is off. It is no longer needed.", "Gaisma tur ir izslēgta. Tā vairs nav vajadzīga.", "Свет там отключён. Он больше не нужен."],
+   ["One more address without complaints.", "Vēl viena adrese bez sūdzībām.", "Ещё один адрес без жалоб."],
+   ["The keys were handed over. Nobody asked for a receipt.", "Atslēgas ir nodotas. Kvīti neviens neprasīja.", "Ключи сданы. Расписку никто не попросил."],
+   ["The request is closed. Please do not open it again.", "Pieteikums ir slēgts. Lūdzu, neatveriet to no jauna.", "Заявка закрыта. Просьба не открывать её повторно."]],
+  "lost": [
+   ["We note a delay. The team will return.", "Fiksējam kavēšanos. Brigāde atgriezīsies.", "Отмечаем задержку. Бригада вернётся."],
+   ["The team has left. The request stays open.", "Brigāde ir aizbraukusi. Pieteikums paliek atvērts.", "Бригада уехала. Заявка остаётся открытой."],
+   ["You changed the lock. We have made a note.", "Jūs nomainījāt slēdzeni. Mēs to pierakstījām.", "Вы сменили замок. Мы это записали."],
+   ["The address is yours again. For now it is an error in the list.", "Adrese atkal ir jūsu. Pagaidām tā ir kļūda sarakstā.", "Адрес снова ваш. Пока это ошибка в списке."],
+   ["Service there is suspended. We apologize to those who waited for us.", "Apkalpošana tur ir pārtraukta. Atvainojamies tiem, kas mūs gaidīja.", "Обслуживание там приостановлено. Приносим извинения тем, кто нас ждал."],
+   ["Nobody answers at that address. We will call again.", "Tajā adresē neviens neatbild. Zvanīsim vēlreiz.", "По этому адресу никто не отвечает. Мы перезвоним."]],
+  "nest": [
+   ["We have lost a storeroom. Please do not touch what is left.", "Esam zaudējuši noliktavu. Lūdzu, neaiztieciet to, kas palicis.", "Мы потеряли кладовую. Просьба не трогать то, что осталось."],
+   ["There was an accident in the basement. The staff is not answering.", "Pagrabā noticis negadījums. Darbinieki neatbild.", "В подвале авария. Сотрудники не отвечают."],
+   ["Damage to the network is registered. You will get the bill.", "Tīkla bojājums ir reģistrēts. Rēķinu saņemsiet jūs.", "Повреждение сети зарегистрировано. Счёт придёт вам."],
+   ["That was our property. We are preparing a letter.", "Tas bija mūsu īpašums. Gatavojam vēstuli.", "Это было наше имущество. Готовим письмо."],
+   ["The line below is silent. A replacement is on its way.", "Līnija lejā klusē. Aizvietotājs jau ir ceļā.", "Линия внизу молчит. Замена уже в пути."],
+   ["You have filled in a working entrance. That is against the rules.", "Jūs aizbērāt darba ieeju. Tas ir pret noteikumiem.", "Вы засыпали рабочий вход. Это против правил."]],
+  "hello": [
+   ["The dispatcher is on duty. All requests now come to me.", "Dežurē dispečers. Visi pieteikumi tagad nāk pie manis.", "Дежурит диспетчер. Все заявки теперь идут ко мне."],
+   ["I am taking over the shift. The last one did not finish his work.", "Pārņemu maiņu. Iepriekšējais savu darbu nepabeidza.", "Принимаю смену. Прежний свою работу не закончил."],
+   ["Hello. This is the emergency service. The emergency is yours.", "Labdien. Šeit avārijas dienests. Avārija ir jūsu.", "Здравствуйте. Это аварийная служба. Авария ваша."],
+   ["This line works again. Please do not shout into it.", "Šī līnija atkal darbojas. Lūdzu, nekliedziet klausulē.", "Эта линия снова работает. Просьба не кричать в трубку."],
+   ["I have your list of residents. We will go through it in order.", "Man ir jūsu iedzīvotāju saraksts. Iesim pēc kārtas.", "У меня список ваших жильцов. Пойдём по порядку."],
+   ["The service never closed. There was just nobody to answer.", "Dienests nekad netika slēgts. Vienkārši nebija, kas atbild.", "Служба и не закрывалась. Просто некому было отвечать."]],
+  "road": [
+   ["The road is closed for works. A detour is not planned.", "Ceļš ir slēgts remonta dēļ. Apbraucamais ceļš nav paredzēts.", "Дорога закрыта на ремонт. Объезд не предусмотрен."],
+   ["Traffic is stopped. Please stay in your vehicles.", "Satiksme ir apturēta. Lūdzu, palieciet transportlīdzekļos.", "Движение остановлено. Просьба оставаться в машинах."],
+   ["Our people are standing on the road. They have time.", "Uz ceļa stāv mūsu ļaudis. Viņiem ir laiks.", "На дороге стоят наши люди. Они не торопятся."]]
+ },
+ "stationmaster": {
+  "warning": [
+   ["The next service is on time. Please stand clear of the ground.", "Nākamais vilciens pienāks laikā. Lūdzu, atkāpieties no zemes.", "Следующий прибывает по расписанию. Просьба отойти от земли."],
+   ["Boarding begins shortly. No tickets are necessary.", "Drīz sāksies iekāpšana. Biļetes nav vajadzīgas.", "Скоро начнётся посадка. Билеты не нужны."],
+   ["Attention on the platform. The passengers come from below.", "Uzmanību uz perona. Pasažieri nāk no apakšas.", "Внимание на перроне. Пассажиры идут снизу."],
+   ["We depart as planned. The plan has not changed since that day.", "Atiešana pēc plāna. Plāns kopš tās dienas nav mainījies.", "Отправление по плану. План с того дня не менялся."],
+   ["The signal is open. I ask you not to hold the doors.", "Signāls ir atvērts. Lūdzu, neturiet durvis.", "Сигнал открыт. Просьба не держать двери."],
+   ["The train carries no lights. You will hear it.", "Vilciens brauc bez gaismām. Jūs to dzirdēsiet.", "Состав идёт без огней. Вы его услышите."]],
+  "won": [
+   ["The stop is ours. The timetable is full again.", "Pietura ir mūsu. Saraksts atkal ir pilns.", "Остановка наша. Расписание снова полное."],
+   ["Arrived on time. Nobody met us, so we came in.", "Pienācām laikā. Neviens mūs nesagaidīja, tāpēc iegājām paši.", "Прибыли вовремя. Никто не встретил, и мы вошли сами."],
+   ["The platform is empty. The passengers have found their seats.", "Perons ir tukšs. Pasažieri atrada savas vietas.", "Перрон пуст. Пассажиры заняли свои места."],
+   ["This station stays open at night from now on.", "Šī stacija turpmāk strādā arī naktī.", "Эта станция теперь работает и ночью."],
+   ["Lost property is kept with us. So are its owners.", "Atrastās mantas glabājas pie mums. To īpašnieki arī.", "Забытые вещи хранятся у нас. Их владельцы тоже."],
+   ["The line is longer by one stop. Thank you for travelling.", "Līnija ir par vienu pieturu garāka. Paldies, ka braucat ar mums.", "Линия стала на одну остановку длиннее. Спасибо за поездку."]],
+  "lost": [
+   ["The stop is cancelled. The next service follows the timetable.", "Pietura ir atcelta. Nākamais vilciens ies pēc saraksta.", "Остановка отменена. Следующий пойдёт по расписанию."],
+   ["We are leaving the station. The clock stays with you.", "Mēs atstājam staciju. Pulkstenis paliek jums.", "Мы покидаем станцию. Часы остаются вам."],
+   ["A delay for technical reasons. The reasons were armed.", "Kavēšanās tehnisku iemeslu dēļ. Iemesli bija bruņoti.", "Задержка по техническим причинам. Причины были вооружены."],
+   ["The platform is yours. Look at the clock from time to time.", "Perons ir jūsu. Laiku pa laikam paskatieties pulkstenī.", "Перрон ваш. Поглядывайте иногда на часы."],
+   ["The train turns back. It has never been late yet.", "Vilciens griežas atpakaļ. Tas vēl nekad nav kavējies.", "Состав возвращается. Он ещё ни разу не опоздал."],
+   ["I cross out one line. The paper is patient.", "Izsvītroju vienu rindu. Papīrs ir pacietīgs.", "Вычёркиваю одну строку. Бумага терпит."]],
+  "nest": [
+   ["The depot is closed. Somebody will answer for it by the book.", "Depo ir slēgts. Kāds par to atbildēs pēc noteikumiem.", "Депо закрыто. Кто-то ответит за это по уставу."],
+   ["The tunnel has collapsed. The passengers will go on foot.", "Tunelis ir iebrucis. Pasažieri ies kājām.", "Тоннель обрушен. Пассажиры пойдут пешком."],
+   ["The waiting room is filled with earth. That is not what it was for.", "Uzgaidāmā telpa ir aizbērta ar zemi. Tā nebija tam domāta.", "Зал ожидания засыпан землёй. Он был не для этого."],
+   ["A track is out of service. I have moved the others closer.", "Viens ceļš ir slēgts. Pārējos pārcēlu tuvāk.", "Один путь закрыт. Остальные я передвинул ближе."],
+   ["You have closed an exit. There were never many entrances.", "Jūs aizbērāt izeju. Ieeju tur nekad nebija daudz.", "Вы засыпали выход. Входов там и так было немного."],
+   ["The report of the accident is written. Your signature is missing.", "Negadījuma akts ir uzrakstīts. Trūkst jūsu paraksta.", "Акт об аварии составлен. Не хватает вашей подписи."]],
+  "hello": [
+   ["The stationmaster speaks. From now on we keep to the timetable.", "Runā stacijas priekšnieks. No šī brīža ievērojam sarakstu.", "Говорит начальник станции. С этой минуты живём по расписанию."],
+   ["I have wound the clock. Now it goes for all of us.", "Uzvilku pulksteni. Tagad tas iet mums visiem.", "Я завёл часы. Теперь они идут для всех нас."],
+   ["The station is open. I am sorry for the long silence.", "Stacija ir atvērta. Atvainojos par ilgo klusumu.", "Станция открыта. Прошу прощения за долгое молчание."],
+   ["I take the flag. The last one did not look at the clock.", "Pārņemu karodziņu. Iepriekšējais neskatījās pulkstenī.", "Принимаю флажок. Прежний не смотрел на часы."],
+   ["All services run. I do not say where to.", "Visi vilcieni kursē. Uz kurieni, to nesaku.", "Все поезда ходят. Куда, не говорю."],
+   ["Please check your watches. Mine is the right one.", "Lūdzu, pārbaudiet pulksteņus. Pareizais ir mans.", "Просьба сверить часы. Верные у меня."]],
+  "road": [
+   ["The crossing is closed. The barrier does not open today.", "Pārbrauktuve ir slēgta. Barjera šodien netiks atvērta.", "Переезд закрыт. Шлагбаум сегодня не откроется."],
+   ["Passengers are standing on the road. Their connection is late.", "Uz ceļa stāv pasažieri. Viņu vilciens kavējas.", "На дороге стоят пассажиры. Их поезд задерживается."],
+   ["Please wait behind the barrier. We will come to you.", "Lūdzu, gaidiet aiz barjeras. Mēs pienāksim klāt.", "Просьба ждать за шлагбаумом. Мы подойдём сами."]]
+ },
+ "forester": {
+  "warning": [
+   ["I counted you again. One lamp fewer than yesterday.", "Es jūs atkal saskaitīju. Par vienu lampu mazāk nekā vakar.", "Я вас снова пересчитал. На одну лампу меньше, чем вчера."],
+   ["Something walks between the trees. I opened the gate for it.", "Kaut kas staigā starp kokiem. Es tam atvēru vārtus.", "Между деревьями кто-то ходит. Я открыл ему калитку."],
+   ["The birds have gone up. Now you know as much as I do.", "Putni ir pacēlušies. Tagad jūs zināt tikpat, cik es.", "Птицы поднялись. Теперь вы знаете столько же, сколько я."],
+   ["They have found a path. I only showed them the edge of the forest.", "Viņi atrada taku. Es parādīju tikai mežmalu.", "Они нашли тропу. Я показал им только опушку."],
+   ["It is quiet where nobody looks. That is where I walk.", "Tur, kur neviens neskatās, ir kluss. Tur es staigāju.", "Тихо там, куда никто не смотрит. Там я и хожу."],
+   ["The season is open. I have signed the permits.", "Sezona ir atklāta. Atļaujas esmu parakstījis.", "Сезон открыт. Разрешения я подписал."]],
+  "won": [
+   ["The forest has come closer. It asked me, and I agreed.", "Mežs ir pienācis tuvāk. Tas man jautāja, un es piekritu.", "Лес подошёл ближе. Он спросил меня, и я согласился."],
+   ["Grass will grow there. It needs no help from you.", "Tur augs zāle. Jūsu palīdzība tai nav vajadzīga.", "Там вырастет трава. Ваша помощь ей не нужна."],
+   ["I have marked the trees. Yours are marked too.", "Esmu iezīmējis kokus. Arī jūsējos.", "Я пометил деревья. Ваши тоже."],
+   ["Nobody was heard there for a long time. Now it is quiet for good.", "Tur sen neviens nebija dzirdēts. Tagad tur ir kluss pavisam.", "Там давно никого не было слышно. Теперь там тихо насовсем."],
+   ["One lamp went out. My eyes are used to the dark.", "Viena lampa nodzisa. Manas acis ir pieradušas pie tumsas.", "Одна лампа погасла. Мои глаза привыкли к темноте."],
+   ["The tracks lead in. None of them lead out.", "Pēdas ved iekšā. Ārā neved nevienas.", "Следы ведут внутрь. Наружу не ведёт ни один."]],
+  "lost": [
+   ["You make much noise. The forest will wait until you are tired.", "Jūs daudz trokšņojat. Mežs pagaidīs, kamēr nogursiet.", "Вы много шумите. Лес подождёт, пока вы устанете."],
+   ["Take it. I know another path.", "Ņemiet. Es zinu citu taku.", "Забирайте. Я знаю другую тропу."],
+   ["They have come back to me. Not all of them, but I counted.", "Viņi atgriezās pie manis. Ne visi, bet es saskaitīju.", "Они вернулись ко мне. Не все, но я пересчитал."],
+   ["A clearing again. Clearings grow over.", "Atkal izcirtums. Izcirtumi aizaug.", "Снова вырубка. Вырубки зарастают."],
+   ["You lit a lamp there. Now I see you better.", "Jūs tur iededzāt lampu. Tagad es jūs redzu labāk.", "Вы зажгли там лампу. Теперь мне вас лучше видно."],
+   ["I let this one go. One does not take everything in one season.", "Šo es palaižu. Vienā sezonā visu neņem.", "Это я отпускаю. За один сезон всего не берут."]],
+  "nest": [
+   ["You have filled in a burrow. Somebody lived there.", "Jūs aizbērāt alu. Tur kāds dzīvoja.", "Вы засыпали нору. Там кто-то жил."],
+   ["The ground is warm there. Do not sleep on it.", "Zeme tur ir silta. Neguliet uz tās.", "Земля там тёплая. Не спите на ней."],
+   ["They dig at night as badgers do. They will dig again.", "Viņi rok naktīs, kā āpši. Viņi raks atkal.", "Они роют по ночам, как барсуки. Будут рыть снова."],
+   ["That was the old den. The young ones have left it already.", "Tā bija vecā midzene. Jaunie to jau pameta.", "Это было старое логово. Молодые уже ушли."],
+   ["I heard it from here. So did all the others.", "Es to dzirdēju no šejienes. Visi pārējie arī.", "Я слышал это отсюда. Все остальные тоже."],
+   ["A burrow less. The roots will close it.", "Par vienu alu mazāk. Saknes to aizvērs.", "Одной норой меньше. Корни её затянут."]],
+  "hello": [
+   ["The forester is here. Do not get up, I see you well.", "Te mežzinis. Neceļaties, es jūs labi redzu.", "Это лесник. Не вставайте, мне вас хорошо видно."],
+   ["I take over this district. It was badly looked after.", "Pārņemu šo apgaitu. Tā bija slikti kopta.", "Принимаю этот обход. За ним плохо смотрели."],
+   ["I have walked round you all day. You did not turn round.", "Visu dienu gāju jums apkārt. Jūs neatskatījāties.", "Я весь день ходил вокруг вас. Вы не обернулись."],
+   ["The radio was lying in the moss. It still works.", "Rācija gulēja sūnās. Tā vēl darbojas.", "Рация лежала во мху. Она ещё работает."],
+   ["I know all who walk here. You are still in the other list.", "Es pazīstu visus, kas te staigā. Jūs vēl esat otrā sarakstā.", "Я знаю всех, кто здесь ходит. Вы пока в другом списке."],
+   ["Speak more quietly. They are asleep until I say so.", "Runājiet klusāk. Viņi guļ, kamēr es neteikšu.", "Говорите тише. Они спят, пока я не скажу."]],
+  "road": [
+   ["Somebody is standing on the road. Drive slowly, they like that.", "Uz ceļa kāds stāv. Brauciet lēnām, viņiem tas patīk.", "На дороге кто-то стоит. Езжайте медленно, им это нравится."],
+   ["The road through the trees is not yours today.", "Ceļš starp kokiem šodien nav jūsu.", "Дорога между деревьями сегодня не ваша."],
+   ["They have come out to the road. They were curious.", "Viņi iznāca uz ceļa. Viņiem bija ziņkāre.", "Они вышли к дороге. Им стало любопытно."]]
+ },
+ "foreman": {
+  "warning": [
+   ["We dig where the ground is soft. You should have used concrete.", "Rokam tur, kur zeme mīksta. Vajadzēja betonēt.", "Копаем, где мягко. Надо было бетонировать."],
+   ["The shift is going up. Keep your hands away from the edge.", "Maiņa ceļas augšā. Netuviniet rokas malai.", "Смена поднимается. Держите руки подальше от края."],
+   ["We are going through the wall. It is not a supporting one.", "Iesim cauri sienai. Nesošā tā nav.", "Пройдём через стену. Она не несущая."],
+   ["There will be dust. Cover whatever you still need.", "Būs putekļi. Apklājiet to, kas jums vēl vajadzīgs.", "Будет пыльно. Накройте то, что вам ещё нужно."],
+   ["The brigade has its tools. Sometimes they are just hands.", "Brigādei ir darbarīki. Dažreiz tās ir tikai rokas.", "У бригады есть инструмент. Иногда это просто руки."],
+   ["The deadline is today. The brigade stays until it is done.", "Termiņš ir šodien. Brigāde paliek, kamēr būs gatavs.", "Срок сегодня. Бригада останется, пока не закончит."]],
+  "won": [
+   ["The site is taken. We begin with the foundations.", "Objekts ir pārņemts. Sākam ar pamatiem.", "Объект принят. Начинаем с фундамента."],
+   ["Your walls were good work. We have kept the gaps.", "Jūsu sienas bija labs darbs. Caurumus mēs atstājām.", "Стены у вас были хорошие. Дыры мы оставили."],
+   ["The old tenants helped with the digging.", "Iepriekšējie iemītnieki palīdzēja rakt.", "Прежние жильцы помогли копать."],
+   ["Acceptance without remarks. There was nobody to make them.", "Pieņemts bez piezīmēm. Nebija, kas tās izsaka.", "Принято без замечаний. Некому было их делать."],
+   ["Another site. Bring more shovels.", "Vēl viens objekts. Atnesiet vēl lāpstas.", "Ещё один объект. Несите ещё лопат."],
+   ["We will leave the ground open. It breathes better.", "Zemi atstāsim vaļā. Tā labāk elpo.", "Землю оставим открытой. Так она лучше дышит."]],
+  "lost": [
+   ["We leave the site. The holes are included in the price.", "Atstājam objektu. Bedres ir iekļautas cenā.", "Уходим с объекта. Ямы входят в цену."],
+   ["Poor ground. We will dig beside it.", "Slikta zeme. Raksim blakus.", "Плохой грунт. Будем копать рядом."],
+   ["The brigade takes a break. The tools stay below.", "Brigādei pārtraukums. Darbarīki paliek lejā.", "У бригады перерыв. Инструмент остаётся внизу."],
+   ["You have stopped the works. Somebody signed for them.", "Jūs apturējāt darbus. Kāds par tiem bija parakstījies.", "Вы остановили работы. А за них кто-то расписался."],
+   ["All right, live there. Do not dig in the garden.", "Labi, dzīvojiet tur. Dārzā nerociet.", "Ладно, живите. В огороде не копайте."],
+   ["One site less. I will move the people.", "Par vienu objektu mazāk. Cilvēkus pārcelšu.", "Одним объектом меньше. Людей переведу."]],
+  "nest": [
+   ["That was good work. Never mind, we have time.", "Tas bija labs darbs. Nekas, laika mums pietiek.", "Хорошая была работа. Ничего, время у нас есть."],
+   ["The pit has caved in. We dig the next one deeper.", "Bedre ir iebrukusi. Nākamo raksim dziļāk.", "Яма обвалилась. Следующую выроем глубже."],
+   ["You close badly. Earth must be packed down.", "Slikti aizberat. Zeme ir jānoblietē.", "Плохо засыпаете. Землю надо трамбовать."],
+   ["There were people below. They will come up somewhere else.", "Lejā bija cilvēki. Viņi iznāks citur.", "Внизу были люди. Они выйдут в другом месте."],
+   ["A safety violation on the site. I will speak to the brigade.", "Objektā ir drošības pārkāpums. Parunāšu ar brigādi.", "На объекте нарушение безопасности. Поговорю с бригадой."],
+   ["One shaft less. The plan shows more of them.", "Par vienu šahtu mazāk. Plānā to ir vairāk.", "Одной шахтой меньше. На плане их больше."]],
+  "hello": [
+   ["The foreman is on the site. Show me where it is soft.", "Brigadieris ir objektā. Rādiet, kur mīksts.", "Прораб на объекте. Показывайте, где мягко."],
+   ["I have taken over the works. The last one dug crooked.", "Pārņēmu darbus. Iepriekšējais raka šķībi.", "Принял работы. Прежний копал криво."],
+   ["I looked at your houses from below. It can be done.", "Apskatīju jūsu mājas no apakšas. Var strādāt.", "Посмотрел ваши дома снизу. Работать можно."],
+   ["We start with a hole. Everything starts with a hole.", "Sākam ar bedri. Viss sākas ar bedri.", "Начнём с ямы. Всё начинается с ямы."],
+   ["The brigade is complete. The men are not, but they work.", "Brigāde ir pilna. Vīri gan ne, bet strādā.", "Бригада в сборе. Люди не целые, но работают."],
+   ["No drawings needed. I remember where the ground gives way.", "Rasējumi nav vajadzīgi. Atceros, kur zeme padodas.", "Чертежи не нужны. Помню, где земля поддаётся."]],
+  "road": [
+   ["Road works. The brigade stands where it will dig.", "Ceļa darbi. Brigāde stāv tur, kur raks.", "Дорожные работы. Бригада стоит там, где будет копать."],
+   ["The road is being looked at. The workers do not step aside.", "Ceļu apskata. Strādnieki malā nepaiet.", "Дорогу осматривают. Рабочие в сторону не отходят."],
+   ["Do not hurry. That road leads nowhere today.", "Nesteidzieties. Tas ceļš šodien nekur neved.", "Не спешите. Эта дорога сегодня никуда не ведёт."]]
+ }
+}
