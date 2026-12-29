@@ -49,6 +49,7 @@
  "empty": {"grace_min": 60, "gap_min": 75, "assaults": 1, "safe_ring": 1, "visit_s": 1800, "quiet_s": 300, "weak_spot": 25},
  "last_stand": {"countdown_s": 300, "defence": 60},
  "peace": {"hold_s": 600},
+ "events": {"quiet_s": 300, "first_s": 900, "gap_s": 900, "hold_s": 20, "pay": 250, "warn_r": 600},
  "final": {"strength": 60, "level": 5, "peace_s": 7200},
  "turrets": {
   "broom": {"takes": 1.83, "rounds": 8, "box": 40, "health": 500, "price": 1200, "box_price": 50},
