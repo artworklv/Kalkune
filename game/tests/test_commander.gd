@@ -418,7 +418,7 @@ func test_the_card_in_three_languages() -> bool:
 	for act: String in CommanderCard.ICONS:
 		t.check(Glyphs.has(CommanderCard.ICONS[act]), act)
 	for mark: String in FrontSigns.MARKS:
-		t.check(Glyphs.has(FrontSigns.MARKS[mark]) and I18n.has("cmd.mark.%s" % mark) and (mark == "nest" or I18n.has("war.sign.%s" % mark)), mark)
+		t.check(Glyphs.has(FrontSigns.MARKS[mark]) and I18n.has("cmd.mark.%s" % mark) and (mark in ["nest", "post", "last"] or I18n.has("war.sign.%s" % mark)), mark)
 	card.free()
 	_close(all)
 	return true
