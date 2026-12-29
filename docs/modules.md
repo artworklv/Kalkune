@@ -461,3 +461,7 @@ process of Bun, `native.js`). `game/destruction/cutter.gd` asks it with JSON and
 - `break_pane(index, at, way, power := 1.0, from := null, clear := false)`, `knock_out(index)`, `mend(index)`, `set_broken(list)`. The events `welcome`, `mend` and `smash` call them. Signals `broke(index, at, still)`, `mended(index)`.
 - `window_at(feet, forward) -> Dictionary`, {} = none: `index`, `centre`, `along` (unit, along the sill), `out` (unit, the way through), `width`, `height`, `dist` (m to the glass), `lat` (the place along `along`, beside a bar), `sill` (game height), `rest` (a gun can lie there), `jump` (the way is free), `land` (the feet behind it), `town` (a pane of the territory). `window_point(win, out, lat, up)`, `window_gone(win)`, `smash(win, at, way)`.
 - From `territory`: `panes_near(feet, radius) -> Array` of {town: true, index, centre, along, normal, width, height} and `smash(index, way)`.
+
+## The check runs in parts
+
+`tools/check.sh` gives each suite of the game a process of its own, three at a time (`JOBS`). A suite must pass alone: it makes its own world, camera and stubs. On GitHub four machines share the suites (`tools/suites.mjs`, `PART=2/4`), and the job `check` sums them up. A new suite that needs more than 10 s gets its time in `tools/suites.mjs`.
