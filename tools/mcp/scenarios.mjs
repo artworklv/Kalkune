@@ -41,15 +41,17 @@ export const SCENARIOS = {
       await c.do('god', { player: b.id, on: true });
       await put(c, near(s.breach[0].p, 14, 0));
       const t0 = secs(), stop = guard(c, c.skill);
-      let was = 0, at = t0, frees = false;
+      let was = 0, at = t0, frees = false, busy = t0;
       while (secs() - t0 < c.seconds && !b.closed && !c.stopped()) {
         const n = stage()?.n ?? 0, why = stage()?.why;
         if (n !== was) { if (was) stages[was] = Math.round(secs() - at); was = n; at = secs(); }
         frees = why === 'won' || (b.sectors.get(s.id)?.[1] === 'free' && was > 0);
         if (frees || (why && why !== 'won')) break;
         if (n <= 2) {
-          const h = Math.max(0, stage()?.holes?.indexOf(1) ?? 0), hole = s.breach[h].p, close = [...b.zombies.values()].some((z) => !z.asleep && dist(z.p, b.p) < 25);
-          if (!close && n === 2) { b.p = [...hole]; b.send({ t: 'dig', sector: s.id, hole: h }); } else if (flat(b.p, hole) > 16) b.p = near(hole, 14, 0);
+          const h = Math.max(0, stage()?.holes?.indexOf(1) ?? 0), hole = s.breach[h].p, close = [...b.zombies.values()].some((z) => !z.asleep && dist(z.p, b.p) < 40);
+          if (close) busy = secs();
+          // no zombie climbs out within 12 m of a player, and it is no target before: so the bot waits 14 m away until 7 s are calm
+          if (n === 2 && secs() - busy > 7) { b.p = [...hole]; b.send({ t: 'dig', sector: s.id, hole: h }); } else if (Math.abs(flat(b.p, hole) - 14) > 1) b.p = near(hole, 14, 0);
         } else {
           if (flat(b.p, sp) > 5) b.p = near(sp, 1.5, 0);
           if (n === 3 && !stage().left) b.send({ t: 'flare', sector: s.id });

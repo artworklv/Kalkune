@@ -116,8 +116,8 @@ export class Rooms {
     const dir = mkdtempSync(join(tmpdir(), 'k16-room-')), port = freePort(), pagePort = freePort(), token = randomBytes(32).toString('hex'), log = join(dir, 'server.log');
     if (war) writeFileSync(join(dir, 'war.json'), war, { mode: 0o600 });
     const fd = openSync(log, 'a');
-    // the shell ends the server when its input closes: also when this program is killed
-    const child = spawn('sh', ['-c', '"$0" & p=$!; cat > /dev/null; kill $p; wait $p', path], {
+    // the shell ends the server and removes its folder when its input closes: also when this program is killed
+    const child = spawn('sh', ['-c', '"$0" & p=$!; cat > /dev/null; kill $p; wait $p; rm -rf "$1"', path, dir], {
       stdio: ['pipe', fd, fd],
       // no key of a model and nothing else of this environment
       env: {
@@ -128,7 +128,7 @@ export class Rooms {
       },
     });
     const server = { child, dir, port, pagePort, api: new Api(`http://127.0.0.1:${port}`, token) };
-    server.end = () => { child.stdin.end(); setTimeout(() => rmSync(dir, { recursive: true, force: true }), 3000).unref(); };
+    server.end = () => child.stdin.end();
     for (let k = 0; k < 100; k++) {
       await Bun.sleep(100);
       const up = await fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.ok, () => false);

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Api } from '../api.mjs';
 import { Bot, walkAt } from '../bot.mjs';
@@ -107,8 +107,9 @@ test('a local room: an own server with an own token, a bot that walks, shoots an
   const late = (await call('bot_do', { do: 'shoot', target: 'boss', seconds: 60, wait_s: 0 })).value;
   expect((await call('job', { job: late.job, stop: true, wait_s: 3 })).value.shots).toBe(0);
   expect((await call('room_close', { room })).error).toBe(false);
-  for (let k = 0; k < 30 && await up(); k++) await Bun.sleep(100);
+  for (let k = 0; k < 30 && (await up() || existsSync(server.dir)); k++) await Bun.sleep(100);
   expect(await up()).toBe(false);
+  expect(existsSync(server.dir)).toBe(false);
 }, 30_000);
 
 test('the vault scenario says that a bot can not judge it, and its own room goes', async () => {
