@@ -79,6 +79,13 @@ These keys of a variant are off in the studies, except where a line names them.
 
 `longer` and `boss` are assumptions about players. They are no measurement.
 
+## The commander of the horde
+
+The variant `led` uses the commander by rules (#145 to #147). The class `Led` follows the code of the server, and `data/commanders.json` is a byte-equal copy of its file. `who` selects one of the four for the whole war.
+`ACCEPTED` has all accepted rules together, with the assumptions for #185 and #192. Use it as the base for a comparison.
+
+The class does not know the memory of turrets and cars. A cut road costs force and has no other effect.
+
 ## State
 
 One step is 20 s. The class `War` has the full state. `save()` writes it as text and `restore()` reads it.

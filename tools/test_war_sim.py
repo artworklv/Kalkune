@@ -1,7 +1,7 @@
 """Tests of tools/war_sim.py: python3 -m unittest discover -s tools -p 'test_*.py'"""
 import unittest
 
-from war_sim import (HOUR, NIGHT, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, night_state, run_campaign, run_empty, set_free,
+from war_sim import (ACCEPTED, HOUR, NIGHT, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, make_war, night_state, run_campaign, run_empty, set_free,
                      start_state, turret_step)
 
 RULES = load_rules()
@@ -231,8 +231,8 @@ class Seed(unittest.TestCase):
 
     def test_restart_changes_nothing(self):
         """The state goes to text and back at each hour, and in fights and attempts too."""
-        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL, PROPOSAL | NIGHT):
-            whole, cut = War(RULES, 3, variant), War(RULES, 3, variant)
+        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL, PROPOSAL | NIGHT, ACCEPTED | {"led": True}):
+            whole, cut = make_war(RULES, 3, variant), make_war(RULES, 3, variant)
             seen = set()
             for w in (whole, cut):
                 start_state(w)
@@ -247,7 +247,7 @@ class Seed(unittest.TestCase):
                 states = frozenset(r.st for r in cut.rows)
                 if t % HOUR == 0 or states not in seen:
                     seen.add(states)
-                    cut = War.restore(RULES, cut.save())
+                    cut = type(cut).restore(RULES, cut.save())
             self.assertIn("assault", set().union(*seen))
             self.assertIn("contested", set().union(*seen))
             self.assertEqual(whole.save(), cut.save())
@@ -503,6 +503,47 @@ class Proposal(unittest.TestCase):
                 row.st = "held"
         w.changed()
         self.assertIsNone(w._final_gate())
+
+
+class Commander(unittest.TestCase):
+    def led(self, seed=1, **more):
+        w = make_war(RULES, seed, ACCEPTED | {"led": True} | more)
+        set_free(w, RULES.by_distance[:14])
+        w.p = 2
+        return w
+
+    def test_each_of_the_four_can_be_the_first(self):
+        self.assertEqual({self.led(seed).mind["who"] for seed in range(40)}, set(self.led().people))
+
+    def test_a_feint_takes_nothing(self):
+        w = self.led()
+        i, k = sid("strad"), next(k for k in RULES.near[sid("strad")] if w.rows[k].st == "held")
+        w.rows[k].S, before = 40.0, w.rows[i].D
+        w.rows[i].st, w.rows[i].A, w.mind["feints"][i] = "assault", 40.0, [k, 40.0]
+        while w.rows[i].st == "assault":
+            w._fight(i, w.rows[i], 0)
+        self.assertEqual((w.rows[i].st, w.rows[i].D, w.rows[k].S, w.losses), ("free", before, 80.0, []))
+
+    def test_five_freed_places_without_a_loss_end_his_rule(self):
+        w = self.led()
+        first = w.mind["who"]
+        held = [i for i, r in enumerate(w.rows) if r.st == "held"]
+        for n, i in enumerate(held[:5]):
+            self.assertEqual(w.mind["who"], first)
+            w._free(i, 30.0, 20.0)
+        self.assertNotEqual(w.mind["who"], first)
+        self.assertGreaterEqual(w.quiet, w.t + 600)
+
+    def test_a_nest_grows_to_80_and_a_fifth_as_fast_by_night(self):
+        w = self.led()
+        i = sid("birk")
+        for active, want in ((True, 41.0), (False, 40.2)):
+            w.mind["nests"], w.rows[i].S = [i], 40.0
+            w.day_wait = w.wait = 9e9
+            w.mind["small_at"] = w.t
+            for _ in range(3):
+                w._orders(active)
+            self.assertAlmostEqual(w.rows[i].S, want, places=6)
 
 
 class Empty(unittest.TestCase):
