@@ -7,6 +7,7 @@ var failed := 0
 
 
 func _initialize() -> void:
+	Profile.file = ""      # a test keeps no profile on this computer
 	await process_frame
 	for file in DirAccess.get_files_at("res://tests"):
 		if OS.has_environment("ONLY") and not file.contains(OS.get_environment("ONLY")) or not (file.begins_with("test_") and file.ends_with(".gd")):
