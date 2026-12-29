@@ -221,6 +221,12 @@ func move(body: ZombieBody, delta: float, at: Vector3, yaw: float) -> void:
 		body.write(_state)
 
 
+## Between two calls of `move`: only the place. The next `move` gets the time of all.
+func glide(body: ZombieBody, at: Vector3, yaw: float) -> void:
+	body.position = at
+	body.yaw = yaw
+
+
 func _set_level(body: ZombieBody, d: float) -> void:
 	body.level = 0 if d < LEVELS[0] else 1 if d < LEVELS[1] else 2
 

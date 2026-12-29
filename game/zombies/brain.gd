@@ -64,6 +64,8 @@ var _ray := PhysicsRayQueryParameters3D.new()
 var _touch := PhysicsShapeQueryParameters3D.new()
 var _capsules: Dictionary[int, CapsuleShape3D] = {}
 var _normal := Vector3.ZERO
+var scenes := true                  ## somebody is pulled out of a car now
+var _turn_of := false
 var _crowd: Dictionary[Vector2i, Array] = {}
 var _hunt := prey                                    ## the victim of the zombie that thinks now
 
@@ -98,6 +100,8 @@ func floor_at(at: Vector3, up := 1.0, down := 0.75) -> float:
 
 ## A closed door between two places, 1.1 m over the feet.
 func _door_between(a: Vector3, b: Vector3) -> bool:
+	if ways.no_doors(a) and ways.no_doors(b):
+		return false
 	_ray.from = a + Vector3(0, 1.1, 0)
 	_ray.to = Vector3(b.x, a.y + 1.1, b.z)
 	_ray.collision_mask = Site.LAYER_DOORS
@@ -313,6 +317,8 @@ func think(z: Zombie, h: float) -> void:
 
 ## A pull has it: it goes to the door, or the scene moves it.
 func _is_pulled(z: Zombie, h: float) -> bool:
+	if not scenes:
+		return false
 	var to: Dictionary = pulled.call(z.id)
 	if to.is_empty() or z.mode in [Mode.HIDDEN, Mode.DEAD, Mode.RISE, Mode.AIR, Mode.STAGGER]:
 		return false
@@ -453,8 +459,11 @@ func _turn(z: Zombie, yaw: float, h: float, rate: float) -> void:
 	z.yaw = wrapf(z.yaw + clampf(wrapf(yaw - z.yaw, -PI, PI), -rate * h, rate * h), -PI, PI)
 
 
-## Once in a frame, before the steps: who stands where.
+## Before the steps of each second frame: who stands where.
 func begin() -> void:
+	_turn_of = not _turn_of
+	if not _turn_of and not _crowd.is_empty():      # in two frames nobody goes 0.2 m
+		return
 	_crowd.clear()
 	for id in all:
 		var z := all[id]

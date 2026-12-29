@@ -306,19 +306,20 @@ func flinch(part: String, way: Vector3, k := 1.0) -> void:
 func write(to: PackedFloat32Array) -> void:
 	var i := 4 * ZombieRig.STATE * row
 	var m := mix()
-	var hit := _hit_state()
-	var turned := lean.inverse() * swing
-	turned = turned.rotated(Vector3.UP, -(yaw + PI))
+	var turned := Vector3.ZERO if swing == Vector3.ZERO else (lean.inverse() * swing).rotated(Vector3.UP, -(yaw + PI))
 	for k in 7:
 		to[i + k] = m[k]
 	to[i + 7] = lost
 	to[i + 8] = turned.x
 	to[i + 9] = turned.y
 	to[i + 10] = turned.z
-	to[i + 11] = hit[3]
-	to[i + 12] = hit[0]
-	to[i + 13] = hit[1]
-	to[i + 14] = hit[2]
+	to[i + 11] = 0.0
+	if _hit_t < INF:
+		var hit := _hit_state()
+		to[i + 11] = hit[3]
+		to[i + 12] = hit[0]
+		to[i + 13] = hit[1]
+		to[i + 14] = hit[2]
 	to[i + 15] = 0.0 if frozen.is_empty() else 1.0
 
 
