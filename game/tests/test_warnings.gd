@@ -21,6 +21,7 @@ func _begin() -> FolkWarnings:
 		await _f._start()
 	_f._zombies.all.clear()
 	_f._world.player.position = Vector3.ZERO
+	_f._world.player.camera.make_current()      # not the one of another test
 	_f._world.player.camera.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))      # he looks to −z
 	_f._tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_f._one({"p": [3, 0, -4], "st": "stand"})]})
 	_f._run(0.1)
