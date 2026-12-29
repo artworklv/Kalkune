@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "war.json"
 SECTORS = ROOT / "data" / "sectors.json"
+COMMANDERS = ROOT / "data" / "commanders.json"
 STEP = 20
 HOUR = 3600
 DAY = 24 * HOUR
@@ -36,7 +37,17 @@ VARIANTS = {
     "clock": {"clock": True},
     "both": {"levels": True, "clock": True},
 }
-PROPOSAL = {"proposal": True}      # the section "proposal" of data/war.json instead of levels and clock
+SQUAD = {"rounds": 1500, "back": 20, "empty": 1.5}      # #131: full rounds, back in a quiet step, the loss of a squad without rounds
+PROPOSAL = {"proposal": True, "squad": SQUAD}
+NIGHT = {"weak_first": True, "routes": True, "stock": 0}      # #113, #157 as the server has them: nobody can pay for the stock yet
+# #192: the chances for 0, 1, 2 and 3 bosses in the counterattack by level, for one player and for 2 to 4 (a squad has at most 4)
+BOSSES = {1: ((80, 20, 0, 0), (65, 25, 10, 0)), 2: ((65, 28, 7, 0), (45, 33, 17, 5)), 3: ((50, 38, 12, 0), (30, 37, 23, 10)),
+          4: ((30, 50, 20, 0), (15, 37, 33, 15)), 5: ((0, 70, 30, 0), (0, 40, 40, 20))}
+BOSS_HP = (0, 1, 2 * 0.72, 3 * 0.6)              # the health of all bosses together, 1 = one boss alone
+BOSS_TODAY = {4: 0.35, 5: 1.0}                   # one boss with this chance: the model of the players has it already
+ACCEPTED = PROPOSAL | NIGHT | {"longer": 5, "boss": [0.1, 1.5]}      # all accepted rules, with the assumptions for #185 and #192
+CAMPAIGN = ACCEPTED | {"led": True, "final_open": True, "final_level": 5}      # with the commander and the final operation of the server (#162)
+WEAK_AWAY_S, WEAK_AGAIN_S = 2 * HOUR, 8 * HOUR      # the section "proposal" of data/war.json instead of levels and clock
 
 # The model of the players. No issue defines it. "mid" is fitted to the first table of #92, not measured in play.
 PLAYERS = {
@@ -56,6 +67,8 @@ PLAYERS = {
     "arm_min": 5,                     # one squad arms one sector before it leaves
     "leave_min": 5,                   # an attempt with less time left goes on, also when a place falls
     "final_min": 25,                  # the final operation with its way
+    "ref": {"hold": [16, 4], "base": 3},   # the data of the live fights that "win" and "takes" stand for
+    "hold_power": 2,                  # assumption (#114): x times the zombies of stage 4 = x^2 times the odds to lose an attempt
     "last_stand": 0.6,                # chance to win the great siege
     "stock": 8,                       # boxes that the players pay for the stock at the sidings each evening (#157)
 }
@@ -74,7 +87,8 @@ ASSUMPTIONS = [
     "Held sectors start at their upper limit of strength.",
     "Each step of a fight: turrets, wear of the turrets, players, then A and D at the same time, with the values at half of the step (as the server).",
     "The loss of D goes to the wall down to 35 %, then to people, then to the rest of the wall (#131).",
-    "The rounds of the squad do not limit it. The numbers of #106 have no place for them.",
+    "The rounds of the squad do not limit it in the tables and the old variants.",
+    "Proposal (#131): a squad has 1500 rounds and uses 20 for each zombie that it kills. Without rounds its sector loses 1.5 times as much. It gets 20 rounds back in each quiet step of 20 s.",
     "The 14 free sectors of #92 are the 14 with the shortest distance to Home. Then 7 front sectors are outside ring 1.",
     "Players at a fight take points from A and use the rule of #106 for the end. Lives are not in the model.",
     "One assault is live at one time. A second squad does not go to a second assault (#109).",
@@ -113,6 +127,11 @@ def table_at(table, n):
     return value
 
 
+def boss_load(level, players):
+    """The health of the bosses that an attempt has more than today, on average. 1 = one boss."""
+    return sum(c * hp for c, hp in zip(BOSSES[level][players > 1], BOSS_HP)) / 100 - BOSS_TODAY.get(level, 0)
+
+
 class Rules:
     def __init__(self, data, sectors):
         self.data = data
@@ -123,6 +142,10 @@ class Rules:
         self.n = len(self.sectors)
         self.index = {s["id"]: i for i, s in enumerate(self.sectors)}
         self.near = [[self.index[k] for k, _ in s["near"]] for s in self.sectors]
+        hold, ref = data["capture"]["hold"], PLAYERS["ref"]["hold"]
+        # the odds to lose an attempt, against those of the reference
+        self.hold_odds = [((hold[0] + hold[1] * k) / (ref[0] + ref[1] * k)) ** PLAYERS["hold_power"] for k in range(6)]
+
         self.roads = [[self.index[k] for k, road in s["near"] if road] for s in self.sectors]
         self.home = self.index["home"]
         self.ring1 = [i for i, s in enumerate(self.sectors) if s["ring"] == 1]
@@ -140,6 +163,19 @@ class Rules:
         self.guns = {k: (v["takes"], v["rounds"], v["box"], v["takes"] / v["rounds"]) for k, v in data["turrets"].items()}
         self.wear = data["turret_rules"]["wear"]
         self.wear_alone = data["turret_rules"]["wear_alone"]
+
+    def live_load(self, strength):
+        """The zombies of a live assault from a sector of this strength, against those of the reference."""
+        r, low = self.data["assault"], self.data["front"]["source_min"]
+        size = min(1, max(0, (strength - low) / (100 - low)))
+        waves = r["waves_big"] if size >= r["big"] else r["waves"]
+        new, old = (sum(8 + 5 * (math.floor(base * size + 0.5) + k) for k in range(1, waves + 1)) for base in (r["base"], PLAYERS["ref"]["base"]))
+        return new / old
+
+    def with_hold(self, win, level):
+        """The chance to win an attempt with the zombies of stage 4 in the data."""
+        win = min(0.97, max(0.0, win))
+        return win / (win + (1 - win) * self.hold_odds[level])
 
 
 def load_rules():
@@ -167,7 +203,7 @@ class Rng:
 
 class Row:
     __slots__ = ("st", "S", "people", "wall", "turrets", "calm", "level", "wins",
-                 "A", "source", "steps", "counts", "armed", "kept", "safe")
+                 "ammo", "A", "source", "steps", "counts", "armed", "kept", "fell", "safe", "load")
 
     def __init__(self):
         self.st = "held"       # free, threatened, assault, held, contested
@@ -175,15 +211,18 @@ class Row:
         self.people = 0.0      # 15 points for each of 4 defenders
         self.wall = 0.0        # 0 to 40
         self.turrets = []      # [kind, rounds, spare boxes, health]
+        self.ammo = None       # rounds of the squad (#131), None = nobody counts them
         self.calm = 0
         self.level = 0         # 0 to 4 (#156)
         self.wins = 0
         self.A = 0.0
         self.source = -1       # the sector that sent the attackers, -1 = outside of the fence
         self.steps = 0
+        self.load = 1.0        # a live fight has so many times the attackers of the numbers (`Rules.live_load`)
         self.counts = False    # this fight can count for the next level
         self.armed = False     # the players armed it before they left
         self.kept = 0          # seconds that it was free, without a fight and with a road to Home
+        self.fell = 0          # the horde took it at this second
         self.safe = False      # kept long enough, and the road is there: nothing attacks it on an empty server
 
     @property
@@ -238,17 +277,21 @@ def turret_step(rules, row, a, used=None):
     return taken
 
 
-def fight_step(rules, row, help_points=0.0, used=None):
-    """One step of a fight. The result is None, "held" or "lost"."""
+def fight_step(rules, row, help_points=0.0, used=None, empty=1.0):
+    """One step of a fight. The result is None, "held" or "lost". empty = the loss of a squad without rounds (#131)."""
     if row.turrets:
         row.A = max(0.0, row.A - turret_step(rules, row, row.A, used))
-    a = max(0.0, row.A - help_points)
+    start = a = max(0.0, row.A - help_points)
     d = row.D
     # the values at half of the step: the result is within 1 point of the exact law of #106
     half = rules.law / 2
     a_mid, d_mid = max(0.0, a - half * math.sqrt(a) * d), max(0.0, d - half * math.sqrt(d) * a)
-    lose(rules, row, rules.law * math.sqrt(d_mid) * a_mid)
+    people = row.people > 0
+    lose(rules, row, rules.law * math.sqrt(d_mid) * a_mid * (empty if row.ammo == 0 and people else 1))
     row.A = a = max(0.0, a - rules.law * math.sqrt(a_mid) * d_mid)
+    if row.ammo and people:
+        live = rules.data["live"]
+        row.ammo -= min(row.ammo, math.floor((start - a) * live["zombies_per_point"] + 0.5) * live["rounds_per_zombie"])
     row.steps += 1
     if a <= rules.a_end:
         return "held"
@@ -265,6 +308,7 @@ class War:
     def __init__(self, rules, seed=0, variant=None, skill="mid", arm="last", answer=False):
         self.rules = rules
         self.variant = dict(variant or {})
+        self.squad = self.variant.get("squad")
         self.skill = skill
         self.arm = arm                 # "last": the players arm places in the last minutes, "no": they do not, "none": no turrets
         self.answer = answer           # True: a squad leaves an attempt to save a place. "never": nobody defends
@@ -303,9 +347,11 @@ class War:
         self.stale = True              # the map changed: safe land needs a new look
         self.together = [0, 0]         # the players of this visit and their seconds with this number
         self.present = 0               # seconds of the present visit
+        self.weak_at = None            # the last weak neighbour (`weak_first`)
         self.seen = 0                  # the last second with a player
         self.grace_s = 0               # the grace that this visit earned
         self.final = None              # [gate, end] of the final operation
+        self.open_gate = None
         self.finals = 0
         self.met_there = 0             # orders while somebody plays
         self.top_levels = [0] * 5      # how often a sector reached each level
@@ -318,7 +364,7 @@ class War:
     _PLAIN = ("variant", "skill", "arm", "answer", "left", "t", "wait", "day_wait", "last", "visit", "away", "empty_gap", "quiet", "stand", "all_free", "won",
               "stock", "p", "end", "squads", "plan", "guns", "wrecks", "lost_last", "gained", "repelled", "tries", "assaults",
               "met", "met_held", "dead", "ls", "stands", "boxes", "sent_boxes", "rounds", "losses", "top_levels", "hours", "groups", "stale", "together", "present",
-              "grace_s", "seen", "final", "finals", "met_there")
+              "grace_s", "weak_at", "seen", "final", "open_gate", "finals", "met_there")
 
     def save(self):
         out = {k: getattr(self, k) for k in self._PLAIN}
@@ -332,6 +378,7 @@ class War:
         war = cls(rules)
         for k in cls._PLAIN:
             setattr(war, k, data[k])
+        war.squad = war.variant.get("squad")
         war.rng, war.luck = (Rng(s) for s in data["seed_state"])
         for s, row in zip(rules.sectors, war.rows):
             for k, v in data["rows"][s["id"]].items():
@@ -419,6 +466,8 @@ class War:
                 if row.S < cap:
                     row.S = min(cap, row.S + s_step)
             elif row.st == "free":
+                if self.squad and row.ammo != self.squad["rounds"]:
+                    row.ammo = self.squad["rounds"] if row.ammo is None else min(self.squad["rounds"], row.ammo + self.squad["back"])
                 if i in self.routes():
                     row.kept += STEP
                 if row.people + row.wall < d_max:
@@ -458,6 +507,8 @@ class War:
                     self.groups[-1][0] = self.t
                 else:
                     self.groups.append([self.t, p])
+            if self.present == 0 and self.variant.get("weak_first"):
+                self._weak()
             self.present += STEP
             self.seen = self.t
             if self.visit is None:
@@ -482,20 +533,42 @@ class War:
         self.last = self.t
         if not self.plan_of("two_clocks"):
             self.wait = self._gap(1)
-        weak = [i for i, r in enumerate(self.rows) if r.st == "held" and any(self.rows[k].free for k in self.rules.near[i])]
+        if self.variant.get("weak_first"):
+            return
+        weak = self._beside()
         if weak and self.losses:
             i = self.lost_last if self.lost_last in weak else weak[0]
             self.rows[i].S = min(self.rows[i].S, self.rules.data["empty"]["weak_spot"])
 
+    def _beside(self):
+        """The held sectors beside a free one."""
+        return [i for i, r in enumerate(self.rows) if r.st == "held" and any(self.rows[k].free for k in self.rules.near[i])]
+
+    def _weak(self):
+        """The first step of a visit after 2 h without players, at most once in 8 h: the place that fell last is weak."""
+        if not self.losses or self.t - self.seen < WEAK_AWAY_S or self.weak_at is not None and self.t - self.weak_at < WEAK_AGAIN_S:
+            return
+        weak = self._beside()
+        if weak:
+            i = max(weak, key=lambda k: self.rows[k].fell)
+            self.rows[i].S = min(self.rows[i].S, self.rules.data["empty"]["weak_spot"])
+            self.weak_at = self.t
+
     def _gap(self, p):
         """The seconds to the next order with p active players."""
+        return self._gap_mean(p) * self._gap_random()
+
+    def _gap_random(self):
+        return self.rng.between(*self.rules.data["front"]["gap_random"])
+
+    def _gap_mean(self, p):
         rule = self.rules.data["front"]
         f = rule["f"]
         free = self.free_count()
         if self.plan_of("calm_safe_land"):      # safe land does not count for the brake
             free -= sum(r.safe for r in self.rows)
         x = max(0, free - f["from"]) / f["span"]
-        return table_at(rule["gap_min"], p) * 60 / ((self.plan_of("f_base") or f["base"]) + f["gain"] * x * x) * self.rng.between(*rule["gap_random"])
+        return table_at(rule["gap_min"], p) * 60 / ((self.plan_of("f_base") or f["base"]) + f["gain"] * x * x)
 
     def _rate(self):
         """#156: a slower clock on an empty server."""
@@ -540,8 +613,9 @@ class War:
         if order is None:
             return
         i, source = order
-        row = self.rows[i]
+        r, row = self.rules, self.rows[i]
         send = self.plan_of("send") or front["send"]
+        row.load = r.live_load(front["gate_strength"] if source is None else self.rows[source].S)
         if source is None:
             row.A = front["gate_strength"] * (send if active or self.plan_of("send") else front["gate_send_empty"])
         else:
@@ -557,11 +631,11 @@ class War:
             gaps = self.plan_of("night_gap_min")
             self.wait = (table_at(gaps, self.group()) if gaps else empty["gap_min"]) * 60 * self.rng.between(*front["gap_random"])
 
-    def _target(self, active):
+    def _legal(self, active):
+        """The free places that the horde can attack now: place, source (None = a gate), strength of the source."""
         r = self.rules
         front, safe = r.data["front"], 0 if active else r.data["empty"]["safe_ring"]
-        rule = front["target"]
-        best, found = -1e9, None
+        out = []
         for i, row in enumerate(self.rows):
             sector = r.sectors[i]
             if row.st != "free" or sector["ring"] <= safe or row.calm > self.t:
@@ -577,10 +651,17 @@ class War:
                     strength, source = x.S, k
             if sector["gate"] and strength < front["gate_strength"]:
                 strength, source = front["gate_strength"], None
-            if not strength:
-                continue
+            if strength:
+                out.append((i, source, strength))
+        return out
+
+    def _target(self, active):
+        rule = self.rules.data["front"]["target"]
+        best, found = -1e9, None
+        for i, source, strength in self._legal(active):
+            row = self.rows[i]
             score = (strength - row.D - rule["turrets"] * self.firepower(row)
-                     + sector["distance"] / rule["metres_for_a_point"] + self.rng.between(0, rule["random"]))
+                     + self.rules.sectors[i]["distance"] / rule["metres_for_a_point"] + self.rng.between(0, rule["random"]))
             if score > best:
                 best, found = score, (i, source)
         return found
@@ -607,7 +688,10 @@ class War:
         r = self.rules
         help_points = table_at(PLAYERS["takes"], players) * SKILLS[self.skill]["takes"] if players else 0.0
         before = living(r, row.people)
-        end = fight_step(r, row, help_points, self.rounds)
+        load = row.load if players else 1.0    # only a live fight has the zombies of `assault.base`
+        row.A *= load
+        end = fight_step(r, row, help_points, self.rounds, self.squad["empty"] if self.squad else 1.0)
+        row.A /= load
         self.dead += before - living(r, row.people)
         if end is None:
             return
@@ -629,7 +713,7 @@ class War:
                 self.met_held += 1
                 self._restore(i, row, PLAYERS["held_defence"])
         if squad:
-            self._rest(squad)
+            self._rest(squad, self.variant.get("longer", 0))
 
     def _calm(self, row):
         """The sector stays free. A squad has at least D 20."""
@@ -653,6 +737,7 @@ class War:
         row.st, row.S = "held", min(high, max(low, row.A))
         row.people = row.wall = row.A = 0.0
         row.turrets, row.level, row.wins, row.armed, row.kept, row.safe = [], 0, 0, False, 0, False
+        row.fell = self.t
         self.lost_last = i
         self.changed()
 
@@ -660,7 +745,7 @@ class War:
         row = self.rows[i]
         row.st, row.S, row.people, row.wall = "free", 0.0, people, wall
         row.calm = self.t + self.rules.data["front"]["calm_s"]
-        row.level, row.wins, row.kept = 1, 0, 0
+        row.level, row.wins, row.kept, row.fell, row.ammo = 1, 0, 0, 0, None
         self.changed()
         for other in self.rows:
             if other.st == "threatened" and other.source == i:
@@ -673,12 +758,30 @@ class War:
             row.safe = row.kept >= need and i in self.routes() and row.free and self.rules.sectors[i]["ring"] > 1
 
     def _final_gate(self):
-        """The gate of the final operation: enough safe places and a road from Home to a gate."""
+        """The gate of the final operation: enough safe places and a road from Home to a gate. "final_open": it opens once, and after that only its gate has to be free."""
         need = self.plan_of("final_safe")
+        if self.open_gate is not None and self.variant.get("final_open"):
+            return self.open_gate if self.rows[self.open_gate].st == "free" else None
+        self.open_gate = None
         if not need or sum(self.safe_land(i) for i in range(self.rules.n)) < need:
             return None
-        return next((i for i in self.rules.by_distance if self.rules.sectors[i]["gate"] and self.rows[i].st == "free"
-                     and i in self.routes()), None)
+        gates = [i for i in self.rules.by_distance if self.rules.sectors[i]["gate"] and self.rows[i].st == "free" and i in self.routes()
+                 and self.rules.sectors[i]["id"] != self.variant.get("last_gate")]
+        rank = self.variant.get("gate_rank", 0)
+        self.open_gate = gates[rank] if len(gates) > rank else None
+        return self.open_gate
+
+    def _final_plan(self):
+        """The chance and the seconds of the final operation. "final_level": as an attempt at a sector of this level, with its bosses."""
+        best, skill = max(s[0] for s in self.squads), SKILLS[self.skill]
+        level = self.variant.get("final_level")
+        win, minutes = table_at(PLAYERS["win"], best) - PLAYERS["win_level"] * 3, PLAYERS["final_min"]
+        if level:
+            minutes = table_at(PLAYERS["free_min"], best) + PLAYERS["free_min_level"] * (level - 2) + self.variant.get("longer", 0)
+            if "boss" in self.variant:
+                win -= self.variant["boss"][0] * boss_load(level, best)
+                minutes += self.variant["boss"][1] * boss_load(level, best)
+        return self.rules.with_hold(win * skill["win"], level or 5), minutes * 60 * skill["time"]
 
     def _final(self):
         gate, end = self.final
@@ -686,16 +789,14 @@ class War:
             return
         self.final = None
         self.finals += 1
-        best = max(s[0] for s in self.squads)
-        win = (table_at(PLAYERS["win"], best) - 3 * PLAYERS["win_level"]) * SKILLS[self.skill]["win"]
-        if self.luck.between(0, 1) < win:
+        if self.luck.between(0, 1) < self._final_plan()[0]:
             self.won = self.t
         else:                          # #162: the gate falls, all other places stay
             row = self.rows[gate]
             self.wrecks += [g[0] for g in row.turrets]
             armed = row.armed
             self.rows[gate] = Row()
-            self.rows[gate].S = 60.0
+            self.rows[gate].S, self.rows[gate].fell = 60.0, self.t
             self.losses.append([self.t, gate, "final", armed])
             self.lost_last = gate
             self.changed()
@@ -756,9 +857,11 @@ class War:
         if self.final is not None:
             self._final()
             return
-        gate = self._final_gate() if self.plan is None and self.t + PLAYERS["final_min"] * 60 * time_factor <= arm_from else None
+        needs = self._final_plan()[1]
+        # (nobody has to arm a place in the evening of the victory)
+        gate = self._final_gate() if self.plan is None and self.t + needs <= (self.end if self.variant.get("final_open") else arm_from) else None
         if gate is not None and not any(s[1] in ("free", "defend") for s in self.squads):
-            self.final = [gate, self.t + PLAYERS["final_min"] * 60 * time_factor]
+            self.final = [gate, self.t + needs]
             return
         if arming and self.plan is None and self.t >= arm_from:
             self._plan_arms(p)
@@ -803,7 +906,9 @@ class War:
         level, strength = self.rules.sectors[i]["level"], self.rows[i].S
         win = (table_at(PLAYERS["win"], p) - PLAYERS["win_level"] * max(0, level - 2)
                - PLAYERS["win_strength"] * max(0.0, strength - 50) / 100)
-        return min(0.97, win * SKILLS[self.skill]["win"])
+        if "boss" in self.variant:               # [less chance, more minutes] for one boss: an assumption
+            win -= self.variant["boss"][0] * boss_load(level, p)
+        return self.rules.with_hold(win * SKILLS[self.skill]["win"], level)
 
     def _look_for_land(self, squad, arm_from, time_factor):
         if sum(s[1] == "free" for s in self.squads) >= self.variant.get("attempts", len(self.squads)):
@@ -812,13 +917,17 @@ class War:
         for i in self.rules.by_distance:
             if self.rows[i].st == "held" and any(self.rows[k].free for k in self.rules.near[i]):
                 value = round(self.chance(squad[0], i), 2)
+                if i == self.open_gate and self.variant.get("final_open"):
+                    value = 9              # the players take the gate of the operation back first
                 if best is None or value > best[0]:
                     best = (value, i)
         if best is None:
             return
         i = best[1]
         level = self.rules.sectors[i]["level"]
-        minutes = table_at(PLAYERS["free_min"], squad[0]) + PLAYERS["free_min_level"] * max(0, level - 2)
+        minutes = self.variant.get("longer", 0) + table_at(PLAYERS["free_min"], squad[0]) + PLAYERS["free_min_level"] * max(0, level - 2)
+        if "boss" in self.variant:
+            minutes += self.variant["boss"][1] * boss_load(level, squad[0])
         seconds = minutes * 60 * time_factor * self.luck.between(*PLAYERS["free_random"])
         if self.t + seconds > arm_from:
             return
@@ -837,8 +946,9 @@ class War:
             row.st, row.S = "held", row.S * 0.4
         self._rest(squad)
 
-    def _rest(self, squad):
-        squad[1:] = ["rest", -1, self.t + PLAYERS["rest_min"] * 60 * SKILLS[self.skill]["time"]]
+    def _rest(self, squad, longer=0):
+        """longer = minutes of a live fight above those of the numbers (#185: larger waves). The squad is busy in this time."""
+        squad[1:] = ["rest", -1, self.t + (PLAYERS["rest_min"] + longer) * 60 * SKILLS[self.skill]["time"]]
 
     def _restore(self, i, row, defence, turrets=PLAYERS["freed_turrets"]):
         """The players repair a sector: people, wall, turrets, rounds. They pay for it."""
@@ -885,7 +995,7 @@ class War:
                 self.guns += row.turrets
                 row.turrets = []
         if self.variant.get("routes"):
-            missing = PLAYERS["stock"] - self.stock
+            missing = self.variant.get("stock", PLAYERS["stock"]) - self.stock
             self.stock += missing
             self.ls += missing * self.rules.data["turrets"]["broom"]["box_price"]
 
@@ -900,6 +1010,363 @@ class War:
             squad[1:] = ["rest", -1, self.t]
         if self.plan:
             squad[1:] = ["arm", self.plan.pop(0), self.t + PLAYERS["arm_min"] * 60]
+
+
+class Led(War):
+    """The commander of the horde by rules (#145, #146, #147): he selects the place of an attack and gives small orders. The pace and
+    the strength stay those of the front. The variant "led" selects this class, and "who" one of the four for the whole war.
+    Not here: the turrets and the cars that he remembers, a road that he cuts (it only costs him force), sectors that he may not touch."""
+
+    _PLAIN = War._PLAIN + ("mind",)
+
+    def __init__(self, rules, *args, **more):
+        super().__init__(rules, *args, **more)
+        self.data = json.loads(COMMANDERS.read_text()) if not hasattr(rules, "commanders") else rules.commanders
+        rules.commanders = self.data
+        self.people = {p["id"]: p for p in self.data["commanders"]}
+        self.dice = Rng(self.rng.state ^ 0x9E37)
+        self.mind = {"dice": 0, "who": "", "rules_s": 0, "warnings": self.data["feint_after"], "pictures": [None] * self.rules.n, "nests": [], "over": None, "falls": 0,
+                     "feints": [None] * self.rules.n, "bosses": [], "fooled": 0, "orders": {}, "probe_first": True, "here": False}
+        self._plan()
+        self._next_commander()
+        self.mind["falls"] = 0
+
+    def _plan(self):
+        """What a new commander starts with."""
+        self.mind |= {"force": self.data["force"]["start"], "helps": [0] * self.rules.n, "last": None, "small_at": None, "event_at": None, "boss_at": None,
+                      "window": False, "lost": [], "freed": [], "regroup": 0}
+
+    def _next_commander(self):
+        m = self.mind
+        others = [k for k in self.people if k != m["who"]]
+        m["who"] = self.variant.get("who") or others[self.dice.next() % len(others)]
+        m["falls"] += 1
+        m["rules_s"] = 0
+        self._plan()
+
+    def save(self):
+        self.mind["dice"] = self.dice.state
+        return super().save()
+
+    @classmethod
+    def restore(cls, rules, text):
+        war = super().restore(rules, text)
+        war.dice = Rng(war.mind["dice"])
+        return war
+
+    @property
+    def person(self):
+        return self.people[self.mind["who"]]
+
+    # -- what he knows
+
+    def _look(self, i):
+        d = self.rows[i].D + self.firepower(self.rows[i])
+        none, weak, firm = self.data["seen_from"]
+        return "none" if d <= none else "weak" if d < weak else "firm" if d < firm else "strong"
+
+    def _sees(self, i):
+        self.mind["pictures"][i] = [self._look(i), self.t]
+
+    def _seen(self, i):
+        p = self.mind["pictures"][i]
+        return p[0] if p and self.t - p[1] < self.data["time"]["picture_s"] else "unknown"
+
+    def _event(self):
+        if self.mind["event_at"] is None:
+            self.mind["event_at"] = self.t
+
+    def _size(self, strength):
+        low = self.rules.data["front"]["source_min"]
+        return min(1, max(0, (strength - low) / (100 - low)))
+
+    def _reserve(self):
+        return self.data["cost"]["assault"] + self.data["cost"]["assault_size"]
+
+    def _growth(self):
+        """The force of a minute: at least what the attacks of the front need."""
+        f, p = self.data["force"], max(1, self.p)
+        return max(min(f["minute"] + f["player"] * (p - 1), f["minute_most"]), self._reserve() * 60 / self._gap_mean(p))
+
+    def _behind(self, i):
+        """The free sectors that lose their road to Home with sector i."""
+        seen, todo = {self.rules.home}, [self.rules.home]
+        while todo:
+            for k in self.rules.roads[todo.pop()]:
+                if k != i and k not in seen and self.rows[k].free:
+                    seen.add(k)
+                    todo.append(k)
+        return len(self.routes() - seen - {i})
+
+    # -- how he selects: an order is [act, place, source, strength, boss]
+
+    def _weight(self, order, active):
+        act, i, source, strength, boss = order
+        d, m, p = self.data, self.mind, self.person
+        likes = p["likes"]
+        seen = self._seen(i) if active else self._look(i)      # by night his scouts stand before each wall
+        if act == "probe":
+            met = 0.8 if seen == "unknown" else 0.2
+        elif act in ("assault", "feint"):
+            met = d["seen"][seen] * (p.get("strong", 1) if seen == "strong" else 1)
+        else:
+            met = d["seen"]["unknown"]
+        value = way = heard = again = left = special = 1.0
+        if active:
+            near = self.rules.near[i]
+            value = 0.4 + 0.6 * sum(self.rows[k].free for k in near) / max(1, len(near))
+            if act == "assault" and source is None:
+                way = 0.6
+            if self.rows[i].free:
+                heard = d["heard"]["few"] if any(s[2] == i for s in self.squads) else d["heard"]["nobody"] * p.get("quiet", 1)
+            cost = d["cost"][act] + (d["cost"]["assault_size"] * self._size(strength) + d["cost"]["boss"] * boss if act == "assault" else 0)
+            if m["force"] - cost < d["force"]["least"]:
+                left = 0.5
+        else:
+            met *= met
+        if m["last"] and active:                # by night it would send him from one armed place to the next
+            again = (d["same_sector"] if m["last"][1] == i else 1) * (d["same_kind"] if m["last"][0] == act and act != "assault" else 1)
+        if act == "assault":
+            special = (strength / 100) ** 3 * 2 ** (p.get("far", 1) * self.rules.sectors[i]["distance"] / 1500)
+            special *= (p.get("nest", 1) if source in m["nests"] else 1) * (likes.get("boss", 1) if boss else 1)
+            if p.get("roads", 1) > 1:
+                special *= p["roads"] ** self._behind(i)
+        elif act == "reinforce":
+            special = 1 - self.rows[i].S / 100
+        return met * value * way * heard * again * left * special * likes.get(act, 1)
+
+    def _spare_the_prepared(self, orders):
+        """By night: a strong place only when there is no other one. Then the places where the defence is weakest against his people."""
+        attacks = [o for o in orders if o[0] == "assault"]
+        if not attacks:
+            return orders
+        attacks = [o for o in attacks if self._look(o[1]) != "strong"] or attacks
+        send = self.plan_of("send") or self.rules.data["front"]["send"]
+        margins = [o[3] * send - self.rows[o[1]].D - self.firepower(self.rows[o[1]]) for o in attacks]
+        least = max(margins) - self.data["night_margin"]
+        return [o for o in orders if o[0] != "assault"] + [o for o, m in zip(attacks, margins) if m >= least]
+
+    def _choose(self, orders, active):
+        if not active:
+            orders = self._spare_the_prepared(orders)
+        if any(o[0] == "retreat" for o in orders):             # a chance that goes away soon comes first
+            orders = [o for o in orders if o[0] == "retreat"]
+        found = [(w, o) for w, o in ((self._weight(o, active), o) for o in orders) if w > 0]
+        if not found:
+            return None
+        best = max(w for w, _ in found)
+        found = [x for x in found if x[0] >= self.data["cut"] * best]
+        kinds = {}
+        for w, o in found:
+            kinds[o[0]] = max(kinds.get(o[0], 0), w)
+        act = self._pick([(w * w, k) for k, w in sorted(kinds.items())])
+        return self._pick([x for x in found if x[1][0] == act])
+
+    def _pick(self, pairs):
+        x = self.dice.between(0, sum(w for w, _ in pairs))
+        for w, o in pairs:
+            x -= w
+            if x < 0:
+                return o
+        return pairs[-1][1]
+
+    def _pay(self, act, i, cost, active):
+        if active:
+            self.mind["force"] = max(0.0, self.mind["force"] - cost)
+        self.mind["last"] = [act, i]
+        self.mind["orders"][act] = self.mind["orders"].get(act, 0) + 1
+
+    def _target(self, active):
+        d, m, orders = self.data, self.mind, []
+        for i, source, strength in self._legal(active):
+            cost = d["cost"]["assault"] + d["cost"]["assault_size"] * self._size(strength)
+            if not active or cost <= m["force"]:
+                orders.append(["assault", i, source, strength, False])
+            if active and self.p > 1 and cost + d["cost"]["boss"] <= m["force"] and (m["boss_at"] is None or self.t - m["boss_at"] >= d["time"]["boss_s"]):
+                orders.append(["assault", i, source, strength, True])
+        order = self._choose(orders, active)
+        if order is None:
+            return None
+        _, i, source, strength, boss = order
+        self._pay("assault", i, d["cost"]["assault"] + d["cost"]["assault_size"] * self._size(strength) + d["cost"]["boss"] * boss, active)
+        m["warnings"] += 1
+        if boss:
+            m["boss_at"] = self.t
+            m["bosses"].append(i)
+        return i, source
+
+    # -- his steps
+
+    def _presence(self, p):
+        super()._presence(p)
+        if p and not self.mind["here"]:
+            self.mind["probe_first"] = True
+        self.mind["here"] = self.visit is not None
+
+    def _orders(self, active):
+        d, m = self.data, self.mind
+        minutes = STEP / 60
+        if active:
+            m["force"] = min(d["force"]["most"], m["force"] + self._growth() * minutes)
+            m["rules_s"] += STEP
+            if m["rules_s"] >= d["time"]["rule_h"] * HOUR:
+                self._falls()
+        m["nests"] = [i for i in m["nests"] if not self.rows[i].free]
+        for i, until in enumerate(m["helps"]):
+            row = self.rows[i]
+            if until and (self.t >= until or row.st != "held"):
+                m["helps"][i] = 0
+            elif until and active:                 # nothing grows faster in the night
+                row.S = min(100.0, row.S + d["help"] * STEP / d["time"]["help_s"])
+        for i in m["nests"] if active else ():
+            row = self.rows[i]
+            if row.st == "held":
+                row.S = max(row.S, min(row.S + d["nest"] * minutes, d["nest_most"]))
+        before = self.assaults
+        super()._orders(active)
+        if self.assaults > before:
+            if not active:
+                self._small(False)
+            return
+        if not active or self.stand is not None or self.final is not None:
+            return
+        window = self._may_feint()
+        if window and not m["window"]:
+            self._event()
+        m["window"] = window
+        t = d["time"]
+        quiet = not any(r.fight for r in self.rows) and self.t >= m["regroup"] and (m["over"] is None or self.t - m["over"] >= t["calm_s"])
+        due = m["event_at"] is not None and self.t - m["event_at"] >= t["events_s"] or m["force"] > d["force"]["think"] and quiet
+        if due and (m["small_at"] is None or self.t - m["small_at"] >= t["small_s"] * self.person.get("small", 1)):
+            m["event_at"], m["small_at"] = None, self.t
+            self._small(True)
+
+    def _may_feint(self):
+        wait = self.day_wait or 0
+        return (self.mind["warnings"] >= self.data["feint_after"] and STEP < wait <= self.data["time"]["feint_before_s"] and self.t >= self.quiet
+                and sum(r.fight for r in self.rows) + 1 < table_at(self.rules.data["front"]["assaults"], max(1, self.p)))
+
+    def _small(self, active):
+        """One small order. Nothing to do = he waits."""
+        r, d, m, orders = self.rules, self.data, self.mind, []
+        for i, row in enumerate(self.rows):
+            beside = [k for k in r.near[i] if self.rows[k].st == "held"]
+            if row.st == "held":
+                if active and row.S < d["help_below"] and not m["helps"][i]:
+                    orders.append(["reinforce", i, None, 0, False])
+                if r.sectors[i]["ring"] >= 2 and i not in m["nests"] and len(m["nests"]) < self.person.get("nests", 2):
+                    orders.append(["nest", i, None, 0, False])
+                if active and row.S < d["retreat_below"] and beside and any(self.rows[k].free for k in r.near[i]):
+                    orders.append(["retreat", i, max(beside, key=lambda k: self.rows[k].S), 0, False])
+            elif active and row.st == "free" and r.sectors[i]["ring"] > 0 and row.calm <= self.t and beside:
+                orders.append(["probe", i, None, 0, False])
+                if any(self.rows[k].st == "free" for k in r.roads[i]):
+                    orders.append(["cut_road", i, None, 0, False])
+        if active and self._may_feint():
+            legal = self._legal(True)
+            orders += [["feint", i, source, strength, False] for i, source, strength in legal if any(k != i and k not in r.near[i] for k, _, _ in legal)]
+        if active:                     # the next attack keeps its price
+            spare = min(m["force"], m["force"] + self._growth() * max(0.0, self.day_wait or 0) / 60 - self._reserve())
+            orders = [o for o in orders if d["cost"][o[0]] == 0 or d["cost"][o[0]] <= spare]
+            if m["probe_first"] and any(o[0] == "probe" for o in orders):
+                orders = [o for o in orders if o[0] == "probe"]
+        order = self._choose(orders, active)
+        if order is None:
+            return
+        act, i, source, strength, _ = order
+        row = self.rows[i]
+        if act == "probe":
+            self._sees(i)
+            m["probe_first"] = False
+            row.calm = max(row.calm, self.t + d["time"]["calm_s"])
+        elif act == "reinforce":
+            m["helps"][i] = self.t + d["time"]["help_s"]
+        elif act == "nest":
+            m["nests"].append(i)
+        elif act == "retreat":
+            self.rows[source].S = min(100.0, self.rows[source].S + row.S / 2)
+            super()._free(i, float(r.data["free"]["after_fight"]), 0.0)
+            self._no_base()
+        elif act == "feint":
+            a = strength * (self.plan_of("send") or r.data["front"]["send"])
+            if source is not None:
+                self.rows[source].S -= a
+            row.st, row.source, row.steps, row.A = "threatened", -1 if source is None else source, 0, a
+            m["feints"][i], m["warnings"] = [source, a], 0
+        self._pay(act, i, d["cost"][act], active)
+
+    # -- what happens to him
+
+    def _begin(self, i, row):
+        super()._begin(i, row)
+        if i in self.mind["bosses"]:
+            self.mind["bosses"].remove(i)
+            row.A += 10 / self.rules.data["live"]["zombies_per_point"]       # a boss counts ten zombies
+
+    def _fight(self, i, row, players):
+        m = self.mind
+        if m["feints"][i]:
+            row.steps += 1
+            if row.steps * STEP < self.data["time"]["feint_s"]:
+                return
+            source, a = m["feints"][i]
+            m["feints"][i] = None
+            if source is not None and not self.rows[source].free:
+                self.rows[source].S = min(100.0, self.rows[source].S + a)
+            row.st, row.A, row.calm = "free", 0.0, self.t + self.data["time"]["calm_s"]
+            self._sees(i)
+            m["over"] = self.t
+            self._event()
+            for squad in self.squads:
+                if squad[1] == "defend" and squad[2] == i:
+                    self.met -= 1                  # it went there for nothing: no defence
+                    m["fooled"] += 1
+                    self._rest(squad)
+            return
+        losses = len(self.losses)
+        super()._fight(i, row, players)
+        if row.st == "assault":
+            return
+        m["over"] = self.t
+        self._event()
+        if len(self.losses) == losses:
+            self._sees(i)
+            return
+        m["pictures"][i], m["freed"] = None, []
+        if self.present > 0:
+            m["lost"] = [t for t in m["lost"] if self.t - t <= self.data["time"]["regroup_s"]] + [self.t]
+            if len(m["lost"]) >= 2:
+                more = max(0.0, self.day_wait or 0) * self.data["regroup"]
+                m["lost"], m["regroup"] = [], self.t + more
+                self.day_wait = (self.day_wait or 0) + more
+
+    def _free(self, i, people, wall):
+        m = self.mind
+        super()._free(i, people, wall)
+        self._no_base()
+        m["pictures"][i] = None
+        self._event()
+        m["freed"] = [t for t in m["freed"] if self.t - t < self.data["time"]["falls_h"] * HOUR] + [self.t]
+        if len(m["freed"]) >= self.data["falls"]:
+            self._falls()
+
+    def _no_base(self):
+        """Players freed the base of a warning: the attack does not come."""
+        self.mind["feints"] = [f if row.fight else None for f, row in zip(self.mind["feints"], self.rows)]
+        self.mind["bosses"] = [i for i in self.mind["bosses"] if self.rows[i].fight]
+
+    def _gap_random(self):
+        x = super()._gap_random()
+        return 1 + (x - 1) / 6 if self.person.get("steady") else x
+
+    def _falls(self):
+        """The next commander comes, and the players have some quiet minutes."""
+        self._next_commander()
+        self.quiet = max(self.quiet, self.t + self.data["time"]["change_s"])
+
+
+def make_war(rules, seed=0, variant=None, *args, **more):
+    return (Led if (variant or {}).get("led") else War)(rules, seed, variant, *args, **more)
 
 
 # --- start states -----------------------------------------------------------------------------------------------------
@@ -958,7 +1425,7 @@ def run_empty(rules, seed, variant, state, hours, from_grace=False, visit=None):
 
     from_grace: hour 0 is the start of the grace, as in the tables of #92. Else it is the last second of the players.
     visit: [every so many minutes, minutes], one player who only stands there."""
-    war = War(rules, seed, variant)
+    war = make_war(rules, seed, variant)
     groups = night_state(war, **state)
     war.last = -rules.data["front"]["active_s"] if from_grace else 0
     war.away = from_grace
@@ -985,7 +1452,7 @@ def run_campaign(rules, seed, variant, players, times, days, skill="mid", arm="l
     days_on: the days with an evening, None = each day.
     answer: a squad leaves an attempt when a place falls without help. False: it finishes the attempt first. "never": nobody defends.
     relog: the players go for 20 s each so many minutes, but not while they arm places."""
-    war = War(rules, seed, variant, skill, arm, answer)
+    war = make_war(rules, seed, variant, skill, arm, answer)
     start_state(war)
     if free:
         set_free(war, rules.by_distance[:free])
@@ -1262,6 +1729,10 @@ PARTS = {          # the proposal without one rule or one value, or with one rul
     "with the old evening": {"f_base": None},
     "with the slower clock": {"clock": True},
     "with the levels": {"levels": True},
+    "without the rounds of the squads": {"squad": None},
+    "with the weak neighbour and the routes of the server": NIGHT,
+    "with the commander of the horde": {"led": True},
+    "with 900 rounds for a squad": {"squad": SQUAD | {"rounds": 900}},
 }
 
 
@@ -1303,6 +1774,8 @@ def progress(runs, group):
             "down": round(100 * sum(x < 0 for x in steps) / len(steps)) if steps else None,
             "step": round(statistics.fmean(steps), 2) if steps else None, "still": spread(still),
             "armed": share(armed), "lost_there": round(sum(v for r in runs for k, v in r["losses"].items() if not k.startswith(("away", "final"))) / hours, 2),
+            "finals": round(sum(r["finals"] for r in runs) / len(won), 2) if won else None,
+            "tries_won": share([[sum(r["gained"] for r in runs), sum(r["tries"] for r in runs)]]),
             "assaults_h": round(sum(r["met_there"] for r in runs) / hours, 2), "finals_lost": round(sum(r["losses"].get("final", 0) for r in runs) / n, 2),
             "no_loss_runs": sum(not any(not k.startswith(("away", "final")) for k in r["losses"]) for r in runs)}
 

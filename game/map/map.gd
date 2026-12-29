@@ -8,6 +8,7 @@ const MINI_PLAN := 240.0
 const MINI_M := 60.0             ## m from its middle to its rim: on foot, in a car
 const MINI_CAR_M := 130.0
 const SHEET := Vector2(1200, 0)
+const SOMETIMES: Array[String] = ["cut", "march", "rounds", "convoy"]      ## marks that the legend has only while they are on the map
 const PAPER := Color("f4f1e6")
 const INK := Color("1f3527")
 
@@ -41,7 +42,7 @@ var _legend_rows := GridContainer.new()
 var _campaign := CampaignCard.new()
 var _commander := CommanderCard.new()
 var _journal := JournalCard.new()
-var _horde_marks: Array[String] = []      ## of the commander of the horde that the legend explains
+var _horde_marks: Array[String] = []      ## of the horde and of the front that the legend explains now
 var _heat_bar := PanelContainer.new()
 var _keys := HBoxContainer.new()
 var _scale_text: Label
@@ -289,7 +290,7 @@ func _fill_panels() -> void:
 	if world_map.layer == 1:
 		if world_map.front.shown():
 			for mark in _horde_marks:
-				if mark in ["cut", "march"]:
+				if WorldMap.KINDS.has(mark):
 					continue
 				var sign := Control.new()
 				sign.draw.connect(func() -> void: FrontSigns.mark(sign, mark, Vector2(16, 16), 14.0))
@@ -306,7 +307,7 @@ func _fill_panels() -> void:
 			line.draw.connect(func() -> void: FrontView.draw_sample(line))
 			_legend_row(line, "war.line")
 		for kind in WorldMap.KINDS:
-			if kind == "shop" and world_map.shops.is_empty() or kind == "cut" and not "cut" in _horde_marks or kind == "march" and not "march" in _horde_marks:
+			if kind == "shop" and world_map.shops.is_empty() or kind in SOMETIMES and not kind in _horde_marks:
 				continue
 			var sign := Control.new()
 			sign.draw.connect(func() -> void: WorldMap.blip(sign, kind, Vector2(16, 16), 15.0))
@@ -500,6 +501,11 @@ func _update() -> void:
 	var battles := world.module(&"battles")
 	if battles and battles.march.n:
 		horde_marks.append("march")
+	var local := world.module(&"local")
+	if local:
+		for mark: String in local.legend():
+			if not mark in horde_marks:
+				horde_marks.append(mark)
 	if horde_marks != _horde_marks:
 		_horde_marks = horde_marks
 		_fill_panels()

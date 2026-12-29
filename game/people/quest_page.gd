@@ -8,6 +8,8 @@ const FRAME := 0.25              ## s: a longer frame was a stop of the page, an
 const SLIDE := 80.0              ## px: so far the paper comes from the right
 const SAY := 6.5
 const SMALL := 20
+const EVENT := Color("f0c24a")
+const LOW := 250.0               ## px over the lower edge: the body and the speed of the player
 const BLEEDS := 40.0             ## s from the fall of a survivor to his death
 
 var world: World
@@ -19,6 +21,7 @@ var _cards := PeopleUi.column(14)
 var _card_of: Dictionary[int, PanelContainer] = {}
 var _clock_of: Dictionary[int, Label] = {}
 var _far_of: Dictionary[int, Label] = {}
+var _event: PanelContainer           ## the card of the module `local`, below the missions
 var _say := PeopleUi.row(10)
 var _say_for := 0.0
 var _report: PanelContainer
@@ -100,6 +103,7 @@ func show_cards(rows: Array[Array]) -> void:
 		_cards.move_child(_card_of[id], i)
 		if _far_of.has(id):
 			_far_of[id].text = I18n.text("dist", {"n": roundi(rows[i][1])}) if is_finite(rows[i][1]) else ""
+	_fit_event()
 
 
 func _clock(q: Quests.Quest) -> Label:
@@ -168,6 +172,37 @@ func drop_card(id: int) -> void:
 		_card_of.erase(id)
 	_clock_of.erase(id)
 	_far_of.erase(id)
+
+
+## The small card of an event at the front: {icon, title, text, more, mood ("", win, bad)}; {} = none. It lies below the missions, and it stays
+## away when they leave no place for it.
+func show_event(card: Dictionary) -> void:
+	if _event:
+		_cards.remove_child(_event)
+		_event.queue_free()
+		_event = null
+	if card.is_empty():
+		return
+	var box := PeopleUi.column(3)
+	var head := PeopleUi.row(10)
+	head.add_child(PeopleUi.icon(card.icon, 30, EVENT))
+	head.add_child(PeopleUi.bold(PeopleUi.lines(card.title, 25, 330.0, PeopleUi.TEXT, true)))
+	box.add_child(head)
+	box.add_child(PeopleUi.lines(card.text, 22, 370.0, PeopleUi.TEXT, true))
+	if card.more:
+		box.add_child(PeopleUi.lines(card.more, SMALL, 370.0, PeopleUi.TEXT, true))
+	_event = PeopleUi.panel(PeopleUi.plate(Color.TRANSPARENT, {"win": PeopleUi.GREEN, "bad": PeopleUi.RED}.get(card.mood, EVENT)), box)
+	_event.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_cards.add_child(_event)
+	_fit_event()
+
+
+func _fit_event() -> void:
+	if _event:
+		var high := _event.get_combined_minimum_size().y
+		for id in _card_of:
+			high += _card_of[id].get_combined_minimum_size().y + 14.0
+		_event.visible = _cards.position.y + high < _board.size.y - LOW
 
 
 func tick(q: Quests.Quest) -> void:
@@ -257,6 +292,8 @@ func areas(guide := true) -> Array[Rect2]:
 		out = hud.areas(guide)
 	for card: PanelContainer in _card_of.values():
 		out.append(card.get_global_rect())
+	if _event and _event.visible:
+		out.append(_event.get_global_rect())
 	if _say.modulate.a > 0.05:
 		for n: Control in _say.get_children():
 			out.append(n.get_global_rect())
@@ -320,6 +357,7 @@ func step(delta: float, shows: bool, reads := true) -> void:
 func clear() -> void:
 	for id: int in _card_of.keys():
 		drop_card(id)
+	show_event({})
 	_say_for = 0.0
 	if _report:
 		_report.queue_free()
