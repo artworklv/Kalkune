@@ -1,5 +1,5 @@
 // The site (k16.glb and kvartal.glb: 8 houses, the garages, the yard, the quarter) as few meshes for Godot, which has no
-// BatchedMesh. The meshes of one section and one material are one mesh. The leaves of the doors and the panes are such
+// BatchedMesh. The meshes of one section and one material are one mesh, small ones over all sections of a house. The leaves of the doors and the panes are such
 // meshes too: each vertex has the number of its door and of its pane, and the shader turns or hides it
 // (game/world/site.gdshader). The numbers are those of the server: the order of the houses, then `n` of the build.
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -178,6 +178,29 @@ export function hemmed(p) {
   return out;
 }
 
+const SMALL = 1000;       // triangles: a draw call of fewer costs a slow processor more than they cost the card
+
+/**
+ * The small meshes of a house with the same material as one, over its sections: at the manor the site had 1,600 draw calls. Not the
+ * glass, which the engine sorts by distance, nor what throws its own shadow. `of` = the meshes in it, `whole` = it belongs to no section.
+ */
+export function joinSmall(batches, materials) {
+  const groups = new Map(), out = [];
+  for (const b of batches) {
+    const small = b.kind !== 'prop' && materials[b.material].alpha === 'OPAQUE' && b.batch.i < 3 * SMALL && !b.batch.hasLevels();
+    const key = small ? `${b.kind}|${b.house}|${b.material}|${b.batch.painted()}` : b;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(b);
+  }
+  for (const of of groups.values()) {
+    if (of.length === 1) { out.push(of[0]); continue; }
+    const { kind, house, material } = of[0], batch = new Batch();
+    for (const b of of) batch.take(b.batch);
+    out.push({ section: kind === 'part' ? `D${house}_all` : 'all', kind, material, house, whole: true, of, batch });
+  }
+  return out;
+}
+
 /** One mesh for the shadows of all opaque materials of a section: a light draws it in one call in place of 10. `rims` = { section, house, made } of the doors. */
 function casters(batches, materials, pack, rims) {
   const groups = new Map();
@@ -210,6 +233,14 @@ function casters(batches, materials, pack, rims) {
 class Batch {
   constructor() { this.list = []; this.n = 0; this.i = 0; }
   add(p, m, part, code = 0, lod = null) { this.list.push([p, m, part, code, lod]); this.n += p.pos.length / 3; this.i += p.idx.length; }
+  hasLevels() { return !!this.list[0][4]; }
+  painted() { return this.list.some(([p]) => p.col); }
+  take(b) { this.list.push(...b.list); this.n += b.n; this.i += b.i; }
+  /** The part of `made` that came from the batch `b`, `v` vertices and `t` numbers after its start. */
+  give(b, v, t) {
+    const { pos, nor, idx, cut } = this.made;
+    b.made = { pos: pos.subarray(3 * v, 3 * (v + b.n)), nor: nor.subarray(3 * v, 3 * (v + b.n)), cut: cut.subarray(2 * v, 2 * (v + b.n)), idx: idx.subarray(t, t + b.i).map((i) => i - v) };
+  }
   write(pack) {
     const pos = new Float32Array(3 * this.n), nor = new Float32Array(3 * this.n), uv = new Float32Array(2 * this.n), idx = new Uint32Array(this.i);
     const col = new Float32Array(4 * this.n).fill(1);      // also when none has a colour: another form of the vertices is a pipeline more for each shader (docs/modules.md)
@@ -231,8 +262,8 @@ class Batch {
       t += p.idx.length;
     }
     this.made = { pos, nor, idx, cut };
-    const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx), cut: pack.add(cut), col: pack.add(col), painted: this.list.some(([p]) => p.col) };
-    if (this.list[0][4]) {
+    const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx), cut: pack.add(cut), col: pack.add(col), painted: this.painted() };
+    if (this.hasLevels()) {
       out.lods = this.list[0][4].edges.map((edge, n) => {
         const index = new Uint32Array(this.list.reduce((sum, [, , , , lod]) => sum + lod.levels[n].length, 0));
         let at = 0, first = 0;
@@ -453,11 +484,17 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     for (const [p] of list) for (const v of p.idx) { if (p.col) colors.set(p.col.subarray(4 * v, 4 * v + 4), at); at += 4; }
     return pack.add(colors);
   };
+  const written = joinSmall([...batches.values()], materials).map(({ batch: b, of, ...rest }) => {
+    const out = { ...rest, ...b.write(pack) };
+    let v = 0, t = 0;
+    for (const { batch } of of ?? []) { b.give(batch, v, t); v += batch.n; t += batch.i; }      // for the casters: they stay in their sections
+    return out;
+  });
   return pack.finish({
     ground: { ...ground, h: pack.add(ground.h) },
     materials, images, classes: CLASSES,
     lawn: [...[...lawn].map(([mat, list]) => ({ material: materials[mat].name, faces: facesOf(list), colors: colorsOf(list) })), { block: true, faces: facesOf(block) }],
-    batches: [...batches.values()].map(({ batch: b, ...rest }) => ({ ...rest, ...b.write(pack) })),
+    batches: written,
     casters: casters([...batches.values()], materials, pack, rims),
     doors: doors.map(({ parts, node, ...d }) => d), collision, floors: pack.add(new Float32Array(floors.flat())),
   });
