@@ -60,7 +60,7 @@ var fed_for := 0.0                                   ## … for so many s
 var clock := 0.0
 var night := false
 var pulled := func(_id: int) -> Dictionary: return {}      ## a pull out of a car has this zombie: {at, yaw}, `walk` = it goes there itself (CarPulls)
-var armoured := false                                ## the own player sits in a BTR: only a boss hurts him there
+var armoured := false                                ## the own player sits in a BTR: no blow hurts him there
 var wish := -1                                       ## for the checks in a browser: a Brute does only this (BruteHeaves.Do)
 var wagon: Vehicle                                   ## the own player sits in it, null = in none
 var ring: CarRing                                    ## round the car of the own player, null = he is in no slow car

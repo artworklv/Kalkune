@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // The seats of the vehicles with two pages on a private server and real keys: LOOK at the pictures in build/seats.
 //   seats.mjs --server <dir of the server repository> --binary <k16-server> --profile <dir of agent_queue.py> --ports      the firing ports of the BTR (#184)
-//   … --brute     a Brute throws a car, turns the BTR over and breaks its gun; hands put it right (#233), --what car or btr, --do swing, lift or gun
+//   … --brute     a Brute throws a car, turns the BTR over and breaks its gun; hands put it right (#233), --what car or btr, --do swing, lift or gun, --late a third page comes back in the middle of the deed
 //   … --mounts    the dead on a car and on the BTR on two pages: up, before the sight, off by a drive (#224)
 //   … --hull      the dead round the BTR, from each seat (#220)
 //   … --pull      the dead pull the driver out of his car, twice: a friend helps, then he throws it off (#186); both pages compare the two bodies
@@ -14,7 +14,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/seats') },
-  ports: { type: 'boolean' }, pull: { type: 'boolean' }, hull: { type: 'boolean' }, mounts: { type: 'boolean' }, brute: { type: 'boolean' }, do: { type: 'string' }, what: { type: 'string' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
+  ports: { type: 'boolean' }, pull: { type: 'boolean' }, hull: { type: 'boolean' }, mounts: { type: 'boolean' }, brute: { type: 'boolean' }, do: { type: 'string' }, late: { type: 'boolean' }, what: { type: 'string' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
 const pages = [];
 const PORT = 5207, WS = 'ws://127.0.0.1:8807/ws';
 mkdirSync(o.out, { recursive: true });
@@ -244,7 +244,7 @@ async function mounts() {
 
 // (#233) Anna drives, Boris sits behind her or at the gun
 async function brute() {
-  const a = await player('Anna', [1280, 720]), b = await player('Boris', [1280, 720]);
+  const a = await player('Anna', [1280, 720]), b = await player('Boris', [1280, 720]), carl = o.late ? await player('Carl', [1280, 720]) : null;
   const vec = (t) => t.replace(/[()]/g, '').split(',').map(Number);
   for (const p of [a, b]) await p.ask('module("environment").set_env({"hour":13.0,"rate":0.0,"weather":"clear"}, true, false)');
   const btr = o.what === 'btr';
@@ -270,6 +270,18 @@ async function brute() {
     if (String(h) !== last) { last = String(h); console.log(`     heave ${last}, vehicle ${await a.ask(`${v}.hp`)} hp, up ${await a.ask(`${v}.basis.y.y`)}, Anna ${await a.ask('module("weapons").hp')}`); }
     if (Date.now() - said > 8000) { said = Date.now(); console.log(`     ${await a.ask(`${z}.all.values().size()`)} zombies, Anna ${await a.ask('module("weapons").hp')}, seat ${await a.ask('module("vehicles").seat_state().get("s", -1)')}, brutes ${await a.ask(`${z}.brain.brutes()`)}`); }
     if (h[0] < 0) { await Bun.sleep(200); continue; }
+    if (carl) {
+      const c = vec(await a.ask(`${v}.position`));
+      await carl.stand([c[0] + 6, c[1] + 0.3, c[2] + 7], c);
+      await carl.ask('module("net").play("Carl", 0, {})');
+      for (let i = 0; i < 60 && (await carl.ask('module("net").my_id')) === '0'; i++) await Bun.sleep(30);
+      for (let i = 0; i < 12; i++) {
+        const [driver, late] = await Promise.all([a, carl].map((p) => p.ask(`[${z}.heaves.probe(), ${v}.position, ${v}.basis.y.y, module("net").server_time()]`)));
+        console.log(`     driver ${driver}\n     late   ${late}`);
+        if (i % 3 === 0) { await carl.stand([c[0] + 6, c[1] + 0.3, c[2] + 7], [c[0], c[1] + 1, c[2]]); await carl.shot(`brute-late-${i / 3}`); }
+        await Bun.sleep(150);
+      }
+    }
     const name = `brute-${['swing', 'lift', 'gun'][h[2]]}`, from = vec(await a.ask(`${v}.position`));
     await Promise.all([a.shot(`${name}-winds-own`), b.shot(`${name}-winds-other`)]);
     const way = [], till = Date.now() + 5000;
