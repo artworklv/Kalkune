@@ -19,6 +19,7 @@ const SHAKE := deg_to_rad(0.4)
 const FOLD_S := 3.4               ## s for the legs; the server needs 4
 const LEANS := Vector3(0.22, 0.0, -0.32)      ## of the head of a wreck: rad about x, y, z
 const SINK := 0.10                ## m that its tube goes down
+const ROCK := 0.24                ## rad: the mount after a blow of a boss
 const GREEN := Color(0.16, 1.0, 0.25)
 const ORANGE := Color(1.0, 0.36, 0.03)
 
@@ -55,6 +56,9 @@ var _apart := false
 var _glow := Color.BLACK
 var _clock := 0.0
 var _clicks := 0
+var _rock := 0.0                  ## after a blow, 1..0 …
+var _push := Vector3.FORWARD      ## … this way
+var _weak := 0                    ## the leg that gives way when it breaks
 var _side := 0.0                  ## the side of the sweep at the last chirp
 
 
@@ -143,9 +147,20 @@ func kick() -> void:
 	_kick = 1.0
 
 
-## A blow of a zombie.
-func hit() -> void:
+## A blow of a zombie: `way` = away from it, `power` 1 = a boss. The mount rocks over its feet, and when it breaks it falls that way.
+func hit(way := Vector3.ZERO, power := 0.45) -> void:
 	_hit = 1.0
+	way.y = 0.0
+	if way.length_squared() < 1e-6:
+		return
+	_push = way.normalized()
+	_rock = maxf(_rock, power)
+	var best := -INF
+	for i in 3:
+		var leg := (Basis(Vector3.UP, facing + i * TAU / 3.0) * Vector3.FORWARD).dot(_push)
+		if leg > best and _broken == 0.0:
+			best = leg
+			_weak = i
 
 
 ## The lid of the box, while somebody fills it.
@@ -182,6 +197,7 @@ func step(delta: float, t: Turret, now: float, target: Vector3, eye: Vector3, zo
 	_broken = move_toward(_broken, 1.0 if t.wreck() else 0.0, delta * (2.6 if t.wreck() else 0.8))
 	_kick = move_toward(_kick, 0.0, delta * 9.0)
 	_hit = move_toward(_hit, 0.0, delta * 3.0)
+	_rock = move_toward(_rock, 0.0, delta * 1.2)      # the word that it broke comes 0.1 to 0.3 s after the blow: it still leans then
 	_place()
 	_level(eye, zoom)
 	if level >= 0:
@@ -218,7 +234,7 @@ func _turn(delta: float, t: Turret, now: float, target: Vector3) -> void:
 	var to := turn
 	var up := deg_to_rad(DROOP.get(t.st, 0.0))
 	if t.st == &"scan":
-		to = sweep(t, now) if t.mode == "zombies" else t.yaw
+		to = sweep(t, now) if t.mode != "off" else t.yaw
 		if target.is_finite():
 			var way := target - (position + TurretModels.HEAD + TurretModels.AXIS)
 			to = atan2(-way.x, -way.z)
@@ -251,7 +267,10 @@ func _place() -> void:
 	var tremble := (_kick * SHAKE + _hit * 0.02) * sin(_clock * 90.0)
 	var by := _broken * _broken
 	# the whole of a wreck leans over its bent leg; what stands is upright
-	basis = Basis(Vector3.UP, facing) * Basis(Vector3.RIGHT, -0.34 * by) * Basis(Vector3.BACK, 0.12 * by)
+	var weak := Basis(Vector3.UP, _weak * TAU / 3.0)
+	basis = Basis(Vector3.UP, facing) * weak * Basis(Vector3.RIGHT, -0.34 * by) * Basis(Vector3.BACK, 0.12 * by) * weak.transposed()
+	if _rock > 0.0:                   # over at once, back slowly, and once past the middle
+		basis = Basis(Vector3.UP.cross(_push).normalized(), ROCK * _rock * cos((1.0 - _rock) * 3.4) * (1.0 - _broken)) * basis
 	_head.position.y = TurretModels.HEAD.y - SINK * by + 0.02 * sin(_clock * 8.0) * _folded
 	_head.rotation = Vector3(tremble * 0.6, turn - facing + tremble, 0)
 	_axis.rotation.x = pitch + (_kick * SHAKE) * sin(_clock * 70.0)
@@ -326,7 +345,7 @@ func _pose_parts(delta: float) -> void:
 			clicked.emit(["bipod", "bipod", "bipod", "kpvt_cover", "ar_bolt"][n - 1], 0.9, [0.8, 0.86, 0.92, 1.1, 0.8][n - 1])
 	if _broken > 0.0:                 # a leg gave way: the tube falls toward it
 		var by := _broken * _broken * (1.0 + 0.12 * sin(_broken * 9.0) * (1.0 - _broken))
-		_legs[0].rotation = Vector3(0.62 * by, 0.0, 0.3 * by)
+		_legs[_weak].rotation = Vector3(0.62 * by, 0.0, 0.3 * by)
 		for node: Node3D in [_loose[0]] + _legs.map(func(n: Node3D) -> Node3D: return n.get_parent()):
 			node.position.y = -SINK * by
 
@@ -338,8 +357,11 @@ func _shine(t: Turret) -> void:
 	var color := GREEN
 	match t.st:
 		&"scan":
-			if t.target:
+			if t.target or t.aims:
 				on = 1.0
+			elif TurretWarn.hunts(t):        # three short ones: it fires at strangers too
+				var beat := fmod(s, 2.0)
+				on = float(beat < 0.6 and fmod(beat, 0.24) < 0.12)
 			elif t.mode == "zombies":
 				on = float(fmod(s, 2.0) < 0.35)
 		&"hot":
