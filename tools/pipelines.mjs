@@ -9,8 +9,8 @@ import { parseArgs } from 'node:util';
 import { LIMIT } from '../web/src/pipelines.js';
 import { open, serve } from './page.mjs';
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url))), STEP = 15, FRAMES = 4;
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') }, list: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, with: { type: 'string', default: 'walls,squad' } } });
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url))), STEP = 15, FRAMES = 4, AFTER = LIMIT + 4;      // a blast lasts only some seconds
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') }, list: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, shot: { type: 'string' }, with: { type: 'string', default: 'walls,squad' } } });
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), of = (id) => sectors.find((s) => s.id === id);
 // the places with the most things in the view (28 of December): the strongpoint, or a breach
 const TURRETS = { rules: { fill_s: 3, repair_s: 6, turn_s: 1, take_s: 2, height: 1.3, spare: 2, same: 2 }, kinds: [[40, 500, 14, 160, 240], [150, 400, 45, 160, 140], [20, 350, 90, 90, 60]].map(([box, health, range, arc, turn]) => ({ box, health, range, arc, turn, every: 1, least: 0.8 })) };
@@ -36,6 +36,69 @@ async function defend(name, [x, y, z]) {
     await ask({ run: `module("turrets").take(${JSON.stringify({ t: 'welcome', turrets: rows, turretkinds: TURRETS, prices: { turrets: COST } })})` });
   }
 }
+const gd = (code) => ask({ run: code });
+/** The most pipelines in 4 frames while `s` seconds go, and how many of them a Mac makes again in a frame: at once and in the worst part of a second. */
+async function watch(row, s, act) {
+  const end = Date.now() + 1000 * s, made = [];
+  row.most = 0;
+  for (let i = 0; Date.now() < end; i++) {
+    if (act) await act(i);
+    await page.eval('(kalkune.pipelines.start(), 0)');
+    await page.frames(FRAMES);
+    const part = JSON.parse(await page.eval('JSON.stringify(kalkune.pipelines.stop())'));
+    if (part.count > row.most) Object.assign(row, { most: part.count, list: part.list });
+    made.push(part.made);
+  }
+  row.made = made.reduce((a, b) => a + b, 0) / made.length;
+  rows.push(row);
+  console.log(`${row.name.padEnd(10)} ${row.hour} h, ${row.what}: at most ${row.most} pipelines in a view, ${row.made.toFixed(1)} made again in a frame, limit ${row.limit}`);
+}
+/** An assault at house 16, made of the events of a server: the dead climb out of 3 holes and stand before the walls of a squad. */
+async function assault(hour) {
+  const HOLES = [[-20.75, 18.25], [-23.75, 15.25], [-17.5, 16]], [x, z] = [-20.75, 29.25], net = 'module("net")', name = 'assault';
+  const floor = async (a, b) => +(await gd(`ray(Vector3(${a}, 40, ${b}), Vector3(${a}, -60, ${b})).position.y`)).value, now = async () => +(await gd(`${net}.server_time()`)).value;
+  const y = await floor(x, z), look = () => ask({ place: [x, y + 0.05, z, 0, 0.05] });
+  await gd(`module("environment").set_env({"hour":${hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
+  await gd('module("destruction").restore()');
+  await gd('module("zombies").clear()');
+  await look();
+  await Bun.sleep(4000);
+  await defend('home', [x, y, z]);
+  const rowsOf = await Promise.all(HOLES.map(async ([a, b], i) => ({ id: 700 + i, p: [a, await floor(a, b), b], r: i ? 0.7 : 1.4, g: 0, st: 'open', at: (await now()) - 30 })));
+  await emit({ t: 'burrow', b: rowsOf });
+  const dead = (i, p, more = {}) => ({ id: 50000 + i, k: i % 10, v: (i * 37) % 256, p, yaw: Math.PI, hp: 100, max: 100, lost: i % 5 === 3 ? 6 : 0, how: 0, own: 99, ...more });
+  await emit({ t: 'zspawn', z: Array.from({ length: 14 }, (_, i) => dead(i, [x - 6 + (i % 7) * 2, y, z - 4 - 3 * Math.floor(i / 7)])) });
+  let next = 100;
+  const climb = async () => { const h = rowsOf[1 + next % 2]; await emit({ t: 'zspawn', z: [dead(next++, h.p, { k: next % 3, how: 1, b: h.id, up: await now() })] }); };
+  if (hour > 20) await emit({ t: 'hflare', id: 900 + hour, by: 77, left: 60, held: false, p: [x + 2, y + 0.3, z - 5], v: [0, 0, 0] });
+  await ask({ weapon: 4 });
+  await gd('module("weapons").select(4)');
+  await climb();
+  await Bun.sleep(7000);
+  await look();
+  await climb();
+  await watch({ name, hour, what: 'C4 in the hand', limit: LIMIT }, 5, async (i) => { if (i % 12 === 11) await climb(); });
+  if (hour > 20) await emit({ t: 'hflare', id: 950 + hour, by: 77, left: 60, held: false, p: [x - 2, y + 0.3, z - 6], v: [0, 0, 0] });
+  const eye = `Vector3(${x}, ${y + 1.5}, ${z - 0.6})`, fight = async (i) => {
+    if (i % 12 === 5) await climb();
+    await gd(`module("fx").muzzle(${eye}, Vector3(0, 0, -1), ${[0, 1, 8][i % 3]}, ${i % 2 === 0})`);
+    await gd(`module("fx").muzzle(Vector3(${x + 2.5}, ${y + 1.4}, ${z}), Vector3(0, 0, -1), 11)`);
+    await gd(`module("fx").blood(Vector3(${x - 1 + i % 3}, ${y + 1.2}, ${z - 4}), Vector3(0, 0, -1))`);
+    await gd(`module("fx").impact(Vector3(${x + 1}, ${y}, ${z - 5}), Vector3(0, 1, 0), "earth", 0, Vector3(0, 0, -1))`);
+  };
+  await gd('module("weapons").select(1)');
+  await Bun.sleep(1200);
+  await watch({ name, hour, what: 'the fire of the guns', limit: LIMIT }, 5, fight);
+  await gd('module("weapons").select(4)');
+  await Bun.sleep(1500);
+  await emit({ t: 'blast', id: 8000 + hour, p: rowsOf[0].p, hole: 0, crater: 2, deep: rowsOf[0].id });
+  await emit({ t: 'gblast', id: 8100 + hour, by: 77, k: 0, p: [x + 3, y + 0.1, z - 7] });
+  await watch({ name, hour, what: 'the 5 s after a blast', limit: AFTER }, 5, async (i) => { if (i % 3 === 0) await fight(i); });
+  if (o.shot) await page.shot(`${o.shot}-${hour}.png`);
+  for (let i = 0; i < 4; i++) await emit({ t: 'fgone', f: 60000 + i, why: 'left' });
+  await gd('module("zombies").clear()');
+  await gd('module("weapons").select(1)');
+}
 try {
   await page.until(() => page.eval('!!window.kalkune?.debug'), 600000);
   await page.until(async () => (await ask()).alive, 200000);
@@ -46,7 +109,7 @@ try {
     await ask({ place: [...at, 0, 0] });
     await defend(name, at);
     await Bun.sleep(9000);
-    const row = { name, hour, most: 0, made: 0, all: new Map() };
+    const row = { name, hour, limit: LIMIT, most: 0, made: 0, all: new Map() };
     for (let turn = 0; turn < 360; turn += STEP) {
       await ask({ place: [...at, turn * Math.PI / 180, 0] });
       await page.frames(3);
@@ -60,9 +123,10 @@ try {
     rows.push(row);
     console.log(`${name.padEnd(10)} ${hour} h: at most ${row.most} pipelines in a view (looking to ${row.yaw}°), limit ${LIMIT}`);
   }
-  if (o.list) writeFileSync(o.list, JSON.stringify(rows.map(({ name, hour, list }) => ({ name, hour, list })), null, 1));
-  if (rows.some((r) => r.most > LIMIT)) console.log('Too many. docs/modules.md, "Rules of the shaders", says how to have fewer; --list writes them down.');
-  process.exitCode = rows.length && rows.every((r) => r.most <= LIMIT) ? 0 : 1;
+  if (!o.only.length || o.only.includes('assault')) for (const hour of [12, 23]) await assault(hour);
+  if (o.list) writeFileSync(o.list, JSON.stringify(rows.map(({ name, hour, what, list }) => ({ name, hour, what, list })), null, 1));
+  if (rows.some((r) => r.most > r.limit)) console.log('Too many. docs/modules.md, "Rules of the shaders", says how to have fewer; --list writes them down.');
+  process.exitCode = rows.length && rows.every((r) => r.most <= r.limit) ? 0 : 1;
 } finally {
   page.close();
   server.stop(true);
