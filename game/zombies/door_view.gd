@@ -327,7 +327,7 @@ static func _about(at: Vector3, turn: Basis) -> Transform3D:
 
 ## How far a piece round the hole left its place.
 func _crack(piece: int) -> Transform3D:
-	if how != "wood" or piece >= SHARDS or _dmg < _need - 3:
+	if how != "wood" or piece >= SHARDS or _dmg < maxi(1, _need - 3) and _fall < 0.0:
 		return Transform3D.IDENTITY
 	var k := 1.0 + 0.9 * (_dmg - (_need - 3)) + (1.5 if _fall >= 0.0 else 0.0)
 	var r := RandomNumberGenerator.new()
