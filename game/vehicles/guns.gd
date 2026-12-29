@@ -72,6 +72,7 @@ class Bullet:
 	var ricochets := 0
 	var heard := false
 	var stopped := false
+	var poses: Array[Dictionary] = []     ## the zombies near its line when it left (weapons/shots.gd)
 	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": []}
 	var town := {"g": [], "l": []}
 
@@ -307,6 +308,8 @@ func _add(own: bool, s: int, id: int, k: int, from: Vector3, way: Vector3, skip:
 	b.start = from
 	b.v = way.normalized() * GUNS[k].v0
 	b.k = GUNS[k].k
+	if own:
+		b.poses = _trace.seen(from, b.v.normalized())
 	flying.append(b)
 	return b
 
@@ -379,6 +382,7 @@ func on_rico(ev: Dictionary) -> void:
 
 func _turn(b: Bullet, at: Vector3, v: Vector3) -> void:
 	b.ricochets += 1
+	b.poses = []
 	b.p = at
 	b.v = v
 	b.k *= 3.0                                # it tumbles
@@ -445,7 +449,7 @@ func _move(dt: float) -> void:
 func _advance(b: Bullet, from: Vector3, way: Vector3, length: float, over: bool) -> bool:
 	var hit := _trace.reach(from, way, length, false)
 	var near: float = hit.dist if hit else length
-	var target := _trace.living(from, from + way * near, b.skip)
+	var target := _trace.living(from, from + way * near, b.skip, -1, b.poses)
 	if target:
 		near = target.dist
 	var cars: Array = vehicles.ray(from, way, near, b.skip)

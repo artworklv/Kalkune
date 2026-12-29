@@ -12,6 +12,7 @@ class Act:
 	var row: int
 	var rows: int
 	var length: float
+	var fps: float               ## rows a second
 	var time := 0.0
 	var rate := 1.0
 	var once := false
@@ -88,6 +89,7 @@ func _start(clip: String, fade: float) -> Act:
 	a.row = int(run[0])
 	a.rows = int(run[1])
 	a.length = run[2]
+	a.fps = run[3]
 	_set_goal(a, 1.0, fade)
 	_acts.append(a)
 	return a
@@ -124,13 +126,21 @@ func play(clip: String, rate := 1.0, fade := 0.12, hold := false) -> float:
 	_hold = hold
 	if base:
 		_set_goal(base, 0.0, maxf(fade, 0.01))
-	return shot.length / rate
+	return shot.length / maxf(rate, 0.001)
 
 
 ## The clip of `play` is at its second `t` in this frame, also when this body rested for some frames.
 func seek(t: float) -> void:
 	if shot:
 		shot.time = clampf(t - skip, 0.0, shot.length)
+
+
+## The clip `clip` stands at its second `t` in this frame: somebody else counts the time.
+func pose(clip: String, t: float, fade := 0.0) -> void:
+	if shot == null or shot.clip != clip:
+		play(clip, 0.0, fade, true)
+	if shot:
+		shot.time = clampf(t, 0.0, shot.length)
 
 
 func stop(fade := 0.18) -> void:
@@ -144,7 +154,7 @@ func stop(fade := 0.18) -> void:
 
 
 func advance(delta: float) -> void:
-	if shot and shot.time / shot.rate >= shot.length / shot.rate - 0.15 and not _hold:
+	if shot and not _hold and shot.time / shot.rate >= shot.length / shot.rate - 0.15:
 		stop(0.2)
 	var over := false
 	for a in _acts:
@@ -178,11 +188,11 @@ func mix() -> PackedFloat32Array:
 			b = x
 	if a == null:
 		a = _start("Idle1", 0.0)
-	var f := a.time * ZombieRig.FPS
+	var f := a.time * a.fps
 	var i := mini(int(f), a.rows - 1)
 	var out := PackedFloat32Array([a.row + i, a.row + mini(i + 1, a.rows - 1), f - i, 0.0, 0.0, 0.0, 0.0, 0.0])
 	if b and b.weight > 0.001:
-		f = b.time * ZombieRig.FPS
+		f = b.time * b.fps
 		i = mini(int(f), b.rows - 1)
 		out[3] = b.weight / (a.weight + b.weight)
 		out[4] = b.row + i
@@ -232,21 +242,21 @@ func _capsule(p: Dictionary, m: PackedFloat32Array, to: Transform3D) -> PackedVe
 	return PackedVector3Array([to * a, to * b])
 
 
-func gone(part: String) -> bool:
-	return lost != 0 and lost >> maxi(ZombieRig.CUTS.find(part), 0) & 1 == 1 and part in ZombieRig.CUTS
+func gone(part: String, bits := lost) -> bool:
+	return bits != 0 and bits >> maxi(ZombieRig.CUTS.find(part), 0) & 1 == 1 and part in ZombieRig.CUTS
 
 
-## The nearest part on the ray: {part, position, dist} or {}.
-func raycast(from: Vector3, way: Vector3, far: float) -> Dictionary:
-	var middle := position + Vector3(0, float(look.h) / 2.0, 0)
+## The nearest part on the ray: {part, position, dist} or {}. `was` = {to, mix, lost}: another pose than that of now.
+func raycast(from: Vector3, way: Vector3, far: float, was := {}) -> Dictionary:
+	var middle: Vector3 = (was.to.origin if was else position) + Vector3(0, float(look.h) / 2.0, 0)
 	var near := from + way * clampf((middle - from).dot(way), 0.0, far)
 	if not alive or near.distance_squared_to(middle) > float(look.h) ** 2:
 		return {}
 	var best := {}
-	var m := mix()
-	var to := transform()
+	var m: PackedFloat32Array = was.mix if was else mix()
+	var to: Transform3D = was.to if was else transform()
 	for p in parts:
-		if gone(p.part):
+		if gone(p.part, was.get("lost", lost)):
 			continue
 		var ends := _capsule(p, m, to)
 		var t := Actor.ray_capsule(from, way, ends[0], ends[1], p.r)
