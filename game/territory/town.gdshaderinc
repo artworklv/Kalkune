@@ -113,7 +113,9 @@ void vertex() {
 #endif
 	part = CUSTOM0.y;
 	base_house = CUSTOM0.x;
+#ifdef LAYER_TOWN      // a shader that writes VERTEX has a depth program of its own (`plainDepth` in passes.js)
 	if ((int(more.z + 0.5) & 2) == 2 && COLOR.a < 0.5) VERTEX = vec3(0.0);      // the glass of a lamp that lies
+#endif
 #ifdef ROOM_OF_INSTANCE
 	part = INSTANCE_CUSTOM.x + 1024.0 * INSTANCE_CUSTOM.y + float(KEEP);      // no hole cuts a leaf: it stands or it is gone
 #endif

@@ -9,6 +9,7 @@ import { createGet, patient } from './again.js';
 import { createAudio } from './audio.js';
 import { createEarly, steady } from './crew.js';
 import { pageLink } from './link.js';
+import { install as count } from './pipelines.js';
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
 import { pack, recall } from './shaderStore.js';
@@ -94,6 +95,8 @@ HTMLCanvasElement.prototype.getContext = function (kind, ...how) {
 // before the queue: it uses the functions that it finds
 // ?plainshaders = the page without both, to look for the cause of a fault in another browser
 const plain = new URLSearchParams(location.search).has('plainshaders') || !window.WebGL2RenderingContext;
+// ?pipelines = count the pipelines of the frames (tools/pipelines.mjs); first of all, so it sees the calls that the browser gets
+const pipelines = !plain && new URLSearchParams(location.search).has('pipelines') ? count(WebGL2RenderingContext.prototype) : null;
 if (!plain) filter(WebGL2RenderingContext.prototype);
 const collect = new URLSearchParams(location.search).has('collect');
 const programs = plain ? null : install(WebGL2RenderingContext.prototype, collect ? { collect } : { early: recall() });
@@ -119,7 +122,7 @@ window.kalkune = {
   work: () => programs?.card.page() ?? 0,
   /** With ?collect: the file programs.bin as base64. */
   async collected() { let s = ''; for (const b of new Uint8Array(await pack(programs.used))) s += String.fromCharCode(b); return btoa(s); },
-  programs,
+  programs, pipelines,
   // of game/core/occlusion.gd
   occlusion: programs?.occlusion ?? null,
   ask(json, done) {

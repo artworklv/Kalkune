@@ -25,7 +25,7 @@
 import { UNITS } from './glState.js';
 import { createCardTime } from './cardTime.js';
 import { createOcclusion } from './occlusion.js';
-import { bodyOf, join, passOf, steady } from './passes.js';
+import { bodyOf, join, passOf, plainDepth, steady } from './passes.js';
 import { isLast, shareOcclusion } from './post.js';
 import { fit } from './shaderStore.js';
 
@@ -34,6 +34,7 @@ const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
 // the text of a program for the depth only, without its light (ONLY_DEPTH in game/world/depth.gdshaderinc)
 const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false';
 const rendererOf = (c) => c.getParameter(c.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? 0x1F01);
+const UNSHADED = /^#define MODE_UNSHADED *$/m;
 const TELLS = /Metal|Direct3D/;
 const LIGHTS = 3;      // the light programs that end in one go
 const BUDGET = { loading: 100, game: 20 }, SOME = 8, NONE = {};      // ms for the first draw calls of a frame; so many new meshes in one question (one on a Mac)
@@ -68,7 +69,7 @@ function hash(text) {
 /** A program of the driver. `owners` = the programs of the engine that use it. `feedback` = [names, mode] of what it writes into a buffer (blend shapes, skeletons, particles). */
 class Work {
   constructor(vertex, fragment, feedback) {
-    this.vertex = vertex; this.fragment = fragment; this.feedback = feedback; this.wait = !feedback && fragment.includes(WORLD);
+    this.vertex = vertex; this.fragment = fragment; this.feedback = feedback; this.wait = !feedback && (vertex.includes(WORLD) || fragment.includes(WORLD));
     this.heavy = this.wait && !LIGHT.test(fragment.slice(0, 3000));
     this.step = NOTED; this.program = null; this.parts = null; this.owners = new Set();
     this.fixed = new Map();      // values that are the same for all owners: the units of the textures
@@ -103,7 +104,8 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
   const used = [], kept = [], missed = new Set();
   // `spent`: ms of this frame that the first draw calls took, `due`: programs that it left for the next one, `unmeasured`: first draw calls since the last question
   let playing = false, spent = 0, due = 0, unmeasured = 0, over = true;
-  // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
+  // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn,
+  // flat: it has no light. Then its colours write the depth and the depth has no draw call of its own: that would cost more than the pixels it saves }
   // `depths`, `depthAt`: its programs for the depth, the last frame that drew with one
   const shaders = new Map(), NEVER = -9, WARY = 6, BLEND = 0x0BE2, CULL = 0x0B44, COLOR = 0x4000, READ = 0x8CA8;
   // `suns`: this frame has a pass for the sun after that of a lamp; `together`: the last one had, so the pass of the lamp does both (passes.js)
@@ -334,6 +336,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
       if (together) return false;
     } else if (s.lights === 'lamp' && s.together !== together) note(s, 'k16_sun', 'uniform1i', [(s.together = together) ? 1 : 0]);
     if (s.pass === 'colour' && frame - keptAt > WARY && occlusion.due(...size)) occlusion.draw(c, { program: bound, array, depth, cull, writes, colors });
+    if (s.pass === 'depth' && s.shader.flat && s.shader.colours) return false;
     if (s.pass === 'depth' && w.step === READY && !collect && !depthFirst(s.shader)) { bare = frame; return false; }
     if (w.step !== READY) {
       if (w.wait) {
@@ -361,7 +364,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     }
     if (s.pass === 'colour') {
       s.shader.drawn = true;
-      fill = bare === frame && !blend && !writes;      // its depth was left out: the engine thinks that it is there
+      fill = (bare === frame || s.shader.flat) && !blend && !writes;      // its depth was left out: the engine thinks that it is there
     } else if (s.pass === 'depth') { if (s.shader.colours) s.shader.depthAt = frame; else common = frame; }
     bind(c, w.program);
     // the same program of the engine as at the last draw call: only what changed since then
@@ -415,11 +418,11 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     s.pass = world ? passOf(s.fragment) : '';
     if (s.pass) {
       const key = `${hash(bodyOf(s.vertex))} ${hash(bodyOf(s.fragment.replace('m_ONLY_DEPTH=true', SWITCH)))}`;
-      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, depths: 0, first: NEVER, depthAt: NEVER, late: NEVER, drawn: false }).get(key);
+      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, depths: 0, first: NEVER, depthAt: NEVER, late: NEVER, drawn: false, flat: UNSHADED.test(s.fragment) }).get(key);
       if (s.pass === 'colour') s.shader.colours++; else if (s.pass === 'depth') s.shader.depths++;
     }
     const last = !world && isLast(s.fragment);
-    const text = (world && join(s.vertex, s.fragment)) || { vertex: s.vertex, fragment: last ? shareOcclusion(s.fragment) : s.fragment, flags: {} };
+    const text = (world && (plainDepth(s.vertex, s.fragment) ?? join(s.vertex, s.fragment))) || { vertex: s.vertex, fragment: last ? shareOcclusion(s.fragment) : s.fragment, flags: {} };
     const w = s.work = work(this, steady(text.vertex), steady(text.fragment), s.feedback);
     w.post = last;
     for (const [name, on] of Object.entries(text.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);

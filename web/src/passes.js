@@ -134,10 +134,14 @@ function rewrite(text, head, drop, add, uniforms, edits) {
   return at < 0 ? null : `${out.slice(0, at)}\nprecision highp int;\n${uniforms}${out.slice(at + 22)}`;
 }
 
+// A material with two sides turns the normal of its back round. One whose back is not drawn never sees one, so it can have the same text.
+const SIDES = '#define DO_SIDE_CHECK\n', PLACE = '\n#define samplerExternalOES';
+const sided = (text) => { const out = text.replace(SIDES, ''), at = out.indexOf(PLACE); return at < 0 ? text : `${out.slice(0, at + 1)}${SIDES}${out.slice(at + 1)}`; };
+
 /** { vertex, fragment, flags } of the joined program for these texts of the engine, or null: this one stays alone. */
 export function join(vertex, fragment) {
-  vertex = single(vertex);
-  fragment = single(fragment);
+  vertex = sided(single(vertex));
+  fragment = sided(single(fragment));
   const head = headOf(fragment), other = headOf(vertex);
   if (!head || !other || NEVER.some((n) => has(head, n))) return null;
   if (has(head, 'USE_ADDITIVE_LIGHTING') && !fragment.slice(0, 3000).includes('#define USE_VERTEX_LIGHTING\n') && !fragment.slice(0, 3000).includes('#define MODE_UNSHADED\n')) {
@@ -154,6 +158,30 @@ export function join(vertex, fragment) {
   // no more in common than the instances
   const v = rewrite(vertex, other, [], [], '', []), f = rewrite(fragment, head, [], [], '', []);
   return v && f && { vertex: v, fragment: f, flags: {} };
+}
+
+// Most materials neither move their vertices nor have holes: their depth is that of the mesh alone. The engine makes a program of each of
+// them for it, with the whole code of the material. Here they get one for all, without this code. The place of a vertex has the same formula
+// as in the program of the colours, and the engine says `invariant gl_Position`: the depths are equal to the last bit.
+const HOLE = /if \(alpha < \w+\) \{\n\t\tdiscard;\n\t\}/g;      // those of the engine for ALPHA_SCISSOR and the like, which `OWN_PLACE` excludes
+const OWN_PLACE = /^#define (OVERRIDE_POSITION|SKIP_TRANSFORM_USED|VERTEX_WORLD_COORDS_USED|Z_CLIP_SCALE_USED|USE_OPAQUE_PREPASS|ALPHA_\w+_USED|RENDER_SHADOWS_LINEAR|USE_MULTIVIEW) *$/m;
+const MOVES = /\b(vertex|model_matrix|modelview|projection_matrix)\b(\.\w+|\[\d\])*\s*[-+*/]?=(?!=)|\bm_\w+\([^;]*\bvertex\b/;
+const CUTS = [
+  [/^#define (\w+_USED|DO_SIDE_CHECK|SPECULAR_\w+|AMBIENT_\w+|FOG_DISABLED|MODE_UNSHADED|SHADOWS_DISABLED) *\n/gm, ''],
+  [/#ifdef MATERIAL_UNIFORMS_USED\n[^]*?\n#endif\n/, ''],
+  [/(\nout highp vec4 prev_clip_position;\n#endif\n)[^]*?(\n\/\* clang-format on \*\/\ninvariant gl_Position;)/, '$1$2'],
+];
+const CODE = /(\n\tfloat point_size = 1\.0;\n)([^]*?)(\n\tgl_PointSize = point_size;\n)/;
+const NOTHING = '#version 300 es\n#define MODE_RENDER_DEPTH\nprecision highp float;\nlayout(location = 0) out vec4 frag_color;\nvoid main() { frag_color = vec4(1.0); }\n';
+/** { vertex, fragment, flags } of the depth that all plain materials share, or null: this material has its own. */
+export function plainDepth(vertex, fragment) {
+  if (!DEPTH_ONLY.test(fragment.slice(0, 3000)) || OWN_PLACE.test(vertex.slice(0, 3000)) || fragment.replace(HOLE, '').includes('discard')) return null;
+  const code = CODE.exec(vertex);
+  if (!code || MOVES.test(code[2])) return null;
+  let text = vertex.replace(CODE, '$1$3');
+  for (const [from, to] of CUTS) text = text.replace(from, to);
+  const both = join(text, fragment);
+  return both && 'k16_shadow' in both.flags ? { ...both, fragment: NOTHING } : null;
 }
 
 // The driver of NVIDIA writes a loop with a constant end as many copies of its body, and works on them for a quarter of the time of a
