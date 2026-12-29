@@ -431,6 +431,66 @@ func _dig(own: float, up: float) -> Zombie:
 
 
 ## The climb follows the clock of the server: on the page that moves the zombie, on the others, and on one that comes late.
+const Ground := preload("res://tests/driving_ground.gd")
+
+## What a pull needs of the module `vehicles`: one car.
+class Cars extends Node:
+	var world: World
+	var me := 1
+	var list: Array[Vehicle] = []
+	var pulls: CarPulls
+	var seats: VehicleSeats
+
+	func clock() -> float:
+		return 0.0
+
+	func yaw_of(_v: Vehicle) -> float:
+		return 0.0
+
+
+## Another player is pulled out: the zombie of his page plays the scene by the clock of the server, and the others go on.
+func test_a_pull_out_of_a_car_moves_its_zombie_on_all_pages() -> bool:
+	await _start()
+	_reset()
+	_net.clock = 900.0
+	var cars := Cars.new()
+	cars.world = _world
+	var car := Vehicle.new(cars, Ground.models(), 0, Ground.car_kind())
+	car.position = _world.player.position + Vector3(0, 0, -9)
+	cars.list.append(car)
+	cars.pulls = CarPulls.new(cars)
+	_world.modules[&"vehicles"] = cars
+	var at := car.position + Vector3(-1.75, 0, 0)
+	var z := _add(0, car.position + Vector3(-1.2, 0, -0.1), {"own": 9.0})
+	_zombies._process(FRAME)
+	var shown: Array = []
+	for step: Array in [[0, 0.5, "CarPress", 0.5], [0, 1.5, "CarOpen", 0.3], [1, 0.8, "CarDrag", 0.8], [2, 2.2, "GroundPin", 0.6], [3, 0.4, "KnockedBack", 0.4]]:
+		var ev := {"t": "pull", "i": 1.0, "c": 0.0, "s": 0.0, "id": 9.0, "z": float(z.id), "st": float(step[0]), "at": _net.clock - step[1]}
+		if step[0]:
+			ev.merge({"p": [at.x, at.y, at.z], "yaw": PI / 2.0})
+			cars.pulls.list[1].st = step[0]        # without the doors of a real car
+			cars.pulls.list[1].at = ev.at
+			cars.pulls.list[1].p = at
+			cars.pulls.list[1].yaw = ev.yaw
+		else:
+			cars.pulls.take(ev)
+		_zombies._process(FRAME)
+		shown.append(z.body.shot.clip if z.body.shot else "")
+		t.check(z.body.shot != null and z.body.shot.clip == step[2] and absf(z.body.shot.time - step[3]) < 0.05, "step %d: %s, not %s at %.1f s" % [step[0], shown[-1], step[2], step[3]])
+		if step[0]:
+			var pose: Dictionary = cars.pulls.zombie_pose(cars.pulls.list[1])
+			t.check(z.draw.distance_to(pose.at) < 0.01 and z.draw.distance_to(at) < 2.2, "step %d: it stands in the scene: %s" % [step[0], z.draw])
+	cars.pulls.take({"i": 1.0, "st": 5.0, "why": "free"})
+	_zombies._process(FRAME)
+	t.check(z.held == "" and z.body.shot == null, "it is free again")
+	_world.modules.erase(&"vehicles")
+	cars.pulls.free()
+	cars.free()
+	car.body.free()
+	car.free()
+	return true
+
+
 func test_a_climb_begins_at_the_time_of_the_server() -> bool:
 	await _start()
 	for own: float in [1.0, 2.0]:
