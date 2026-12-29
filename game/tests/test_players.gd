@@ -267,6 +267,40 @@ func test_the_barrel_the_hands_and_the_head_go_to_the_shot_in_each_stance() -> b
 	return true
 
 
+## A long gun has its stock in the shoulder and the left arm is bent; with each gun both hands stay on it while it kicks (the pictures of the
+## owner had a straight arm and a hand in the air).
+func test_the_hands_hold_the_gun_also_in_a_round() -> bool:
+	await _start()
+	for w in Guns.list.size():
+		if not Guns.held(w):
+			continue
+		for look: int in [0, 5]:
+			var a: Actor = await _actor(look, w)
+			for down: bool in [false, true]:
+				var st := Actor.State.new()
+				st.crouched = down
+				for pitch: float in [-0.5, 0.0, 0.5]:
+					st.pitch = pitch
+					_run(a, st, 0.8)
+					var title := "%s, body %s, %s, pitch %.1f" % [a.gun, a.body.key, "kneels" if down else "stands", pitch]
+					if Guns.list[w].cls in ["rifle", "heavy"]:
+						var stock := a._gun_node.global_transform * a._stock
+						var off := stock.distance_to(a.bone_world("upperarm_r").origin)
+						t.check(off < 0.09, "%s: the stock is %.2f m from the shoulder" % [title, off])
+						var elbow := a.bone_world("lowerarm_l").origin
+						var bend := rad_to_deg((a.bone_world("upperarm_l").origin - elbow).angle_to(a.bone_world("hand_l").origin - elbow))
+						t.check(bend > 70.0 and bend < 145.0, "%s: the left elbow has %.0f°" % [title, bend])
+					var hand := _grip(a)
+					a.fire()
+					var slip := 0.0
+					for i in 30:
+						_run(a, st, FRAME * 1.01)
+						slip = maxf(slip, hand.distance_to(_grip(a)))
+					t.check(slip < 0.02, "%s: the left hand goes %.3f m from the gun in a round" % [title, slip])
+			a.free()
+	return true
+
+
 func test_a_change_of_the_stance_does_not_throw_the_barrel() -> bool:
 	var a: Actor = await _actor(0, 1)
 	var st := Actor.State.new()
