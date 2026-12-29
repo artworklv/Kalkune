@@ -136,8 +136,8 @@ func warm_up() -> void:
 		var m := ShaderMaterial.new()
 		m.shader = shader
 		return m
-	await Shaders.grains(self, _world.player.camera, [made.call(preload("res://zombies/gore.gdshader")), made.call(preload("res://people/plain.gdshader"))],
-		[made.call(preload("res://zombies/body.gdshader")), made.call(preload("res://zombies/stump.gdshader")), burrows.material])
+	await Shaders.grains(self, _world.player.camera, [made.call(preload("res://people/plain.gdshader"))],
+		[made.call(preload("res://zombies/body.gdshader")), burrows.material])
 	await burrows.warm_up()
 
 
@@ -1416,7 +1416,7 @@ func _process(delta: float) -> void:
 	doors.step(delta)
 	horde.begin(delta)
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
-		if horde.shows():          # the picture of the last body goes with it
+		if horde.shows() or horde.gibs:          # the picture of the last body goes with it, the torn parts still lie there
 			horde.finish()
 		return
 	dodges.look(delta)

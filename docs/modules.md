@@ -142,8 +142,17 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - A shader with `unshaded` has no depth of its own: its colours write the depth.
   - Words over a thing of the world are text of the HUD (`game/folk/squad_tags.gd`), not a `Label3D`.
   - Interiors, ground and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`).
+  - The dead, the stumps of their limbs and the torn parts are one shader, by `form` (`game/zombies/body.gdshader`). The pieces that a blast throws have the shader of
+    the holes of the dead, by `loose` (`game/zombies/burrow.gdshader`). Flames, smoke and sparks are one shader with a premultiplied colour, by `look` (`game/fx/particles.gd`).
+    The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`.
+  - A mesh that is alone in a shader of MultiMeshes is a MultiMesh of one (`FxMarks.single`). A shape of the engine in a material of `Lit` gets colours (`Lit.painted`).
+  - Hide what draws nothing: a light that is off, a thing that is all behind the far plane (`_choose` in `game/territory/city.gd`).
   - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 6 places with the most things over a turn of 360 degrees, with 8 walls and a squad round the player, with SwiftShader or a
-    graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh. `?pipelines` in the address has the same counter.
+    graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh.
+    Its place `assault` is a fight at house 16 with the dead, holes, C4 in the hand, fire of the guns, flares and a blast; for the 5 s after the blast the limit is 94.
+  - A change that draws or makes something in a fight also needs `tools/pipelines.mjs --only assault --memory 3`: the player walks among the squad for 3 minutes, the heads at
+    0.3 to 1 m, with blasts and torn parts. The memory must stay flat after the first minute. Never make a resource (a font size, a mesh, a shader) for a distance or another
+    value that changes in each frame: a name in the HUD with a new size of the font for each distance filled 1 GB in a minute, and the page died. `?pipelines` in the address has the same counter.
 - Give each sampler a texture, also a 1 x 1 one. The engine has one white texture for all samplers without one. The filter belongs to the texture, so two
   samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
 - `web/src/passes.js` makes one program of the variants that the engine has for each light pass, for the shadow and for a MultiMesh.

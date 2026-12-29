@@ -20,6 +20,11 @@ var meta: Dictionary              ## name -> {dur, hit, speed}
 var poses: PackedFloat32Array
 var rest: Array[Vector3] = []     ## the joints of LARGE in the pose of the mesh
 var looks: Dictionary[String, Array] = {}      ## look -> [mesh of level 0, 1, 2]
+## CUSTOM0 = the bones, CUSTOM1 = their weights, as floats: the web renderer gives the shader only the first of 4 packed bytes
+const FLAGS := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+const STUMP := 1                   ## `form` of body.gdshader
+const PIECE := 2
+
 var stumps: ShaderMaterial
 var _pack: Pack
 
@@ -64,7 +69,8 @@ func build(tree: SceneTree, pack: Pack, info: Dictionary, state: Texture2D) -> v
 		_common(out, matrices, state, flags, joints, frame)
 		materials.append(out)
 	stumps = ShaderMaterial.new()
-	stumps.shader = preload("res://zombies/stump.gdshader")
+	stumps.shader = preload("res://zombies/body.gdshader")
+	stumps.set_shader_parameter("form", STUMP)
 	_common(stumps, matrices, state, flags, joints, frame)
 	var holders := PackedInt32Array()
 	var ends := PackedVector3Array()
@@ -103,10 +109,8 @@ func _mesh(d: Dictionary, materials: Array[ShaderMaterial]) -> ArrayMesh:
 	a[Mesh.ARRAY_CUSTOM0] = _pack.floats(d.bones)
 	a[Mesh.ARRAY_CUSTOM1] = _pack.floats(d.weights)
 	a[Mesh.ARRAY_INDEX] = _pack.ints(d.idx)
-	# as floats: the web renderer gives the shader only the first of 4 packed bytes
-	var flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, FLAGS)
 	mesh.surface_set_material(0, materials[int(d.material)])
 	return mesh
 
