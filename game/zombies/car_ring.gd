@@ -8,6 +8,9 @@ const SLOW := 1.0                ## m/s
 const OFF := 0.35                ## m from the hull to the feet
 const ROUND := 0.65              ## m from the hull: the way round it
 const TAKEN := 0.55              ## m: a zombie of another page has the place
+const STAY := 3                  ## at a car so many come to the doors before one climbs on it: the server wants them (mounts.rs)
+const GOES_ON := 2.5             ## s up on the hood before it asks for the roof
+const CLIMBS := [0, 1, 4, 5, ZombieKinds.SCREAMER]      ## a walker, a runner, a maimed one, a lurker, a screamer
 const DOORS := [[-1, -0.14], [1, -0.14], [-1, 0.71], [-1, 0.71], [1, 0.71]]      ## of each seat: its side, its middle along the car
 
 var pose := Transform3D.IDENTITY
@@ -15,11 +18,34 @@ var half := Vector3.ZERO
 var spots: Array[Vector2] = []   ## in the frame of the car, the most important one first
 var opens := false               ## one of them opens a door now
 var places: Dictionary[int, Vector2] = {}      ## zombie -> its spot
+var climbs: Dictionary[int, Dictionary] = {}   ## zombie -> {slot, f, yaw}: from its spot it climbs on the vehicle
+var car: Vehicle
+
+static var _starts: Array[Array] = []
+
+
+## The climbs from the ground on a vehicle: [{slot, f, at (x and z in the frame of the vehicle), yaw}], and those from a lower place: [{slot, from}].
+static func starts(kind: int) -> Array:
+	if _starts.is_empty():
+		_starts = [[], []]
+		var seen := {}
+		for c: Dictionary in ZombiesOnCars.data().climbs.values():
+			var key := Vector2i(int(c.vehicle), int(c.slot))
+			var f: int = seen.get(key, 0)
+			seen[key] = f + 1
+			var row := {"slot": key.y, "f": f}
+			if c.start is Array:
+				row.merge({"at": Vector2(c.start[0], c.start[1]), "yaw": deg_to_rad(c.start[2])})
+			else:
+				row.from = [2, 3] if ZombiesOnCars.data().slots[key.x][key.y].has("turret") else [int(c.start)]
+			_starts[key.x].append(row)
+	return _starts[kind]
 
 
 ## The ring round the vehicle `v` for one who sits in seat `s`.
 static func of(v: Vehicle, s: int) -> CarRing:
 	var r := CarRing.new()
+	r.car = v
 	r.pose = v.transform
 	r.half = v.kind.half
 	if v.kind.armour:                   # no door opens: they only stand round it
@@ -43,7 +69,8 @@ static func of(v: Vehicle, s: int) -> CarRing:
 
 
 ## Each spot gets the nearest one; who had a place in `before`, the ring of the last frame (or null), keeps it unless another spot needs him.
-func share(all: Dictionary[int, Zombie], mine: Callable, before: CarRing) -> void:
+## `free(slot)` = nobody is on that place of the vehicle.
+func share(all: Dictionary[int, Zombie], mine: Callable, before: CarRing, free := func(_slot: int) -> bool: return false) -> void:
 	var back := pose.affine_inverse()
 	var near: Array[Zombie] = []
 	var others: Array[Vector2] = []
@@ -56,9 +83,12 @@ func share(all: Dictionary[int, Zombie], mine: Callable, before: CarRing) -> voi
 			others.append(Vector2(at.x, at.z))
 		elif not z.boss() and not z.crawls() and z.target == 0 and not z.seeks():
 			near.append(z)
-	for spot in spots:
+	for i in spots.size():
+		if i == (0 if car.kind.armour else STAY):
+			_send_up(near, back, before, free)
 		if near.is_empty():
 			return
+		var spot := spots[i]
 		if others.any(func(at: Vector2) -> bool: return at.distance_to(spot) < TAKEN):
 			continue
 		var best: Zombie
@@ -71,6 +101,33 @@ func share(all: Dictionary[int, Zombie], mine: Callable, before: CarRing) -> voi
 				best = z
 		places[best.id] = spot
 		near.erase(best)
+
+
+## One for each free place on the vehicle, the nearest one to a start of a climb.
+func _send_up(near: Array[Zombie], back: Transform3D, before: CarRing, free: Callable) -> void:
+	var shift := back * car.transform              # the ring of a BTR has another middle
+	var taken: Array[int] = []
+	for row: Dictionary in starts(car.kind.id):
+		if not row.has("at") or row.slot in taken or not free.call(row.slot):
+			continue
+		var start: Vector3 = shift * Vector3(row.at.x, 0, row.at.y)
+		var spot := Vector2(start.x, start.z)
+		var best: Zombie
+		var least := INF
+		for z in near:
+			if z.k not in CLIMBS or z.lost & (ZombieKinds.ARM_L | ZombieKinds.ARM_R):
+				continue
+			var at := back * z.position
+			var old: Dictionary = before.climbs.get(z.id, {}) if before else {}
+			var d := spot.distance_to(Vector2(at.x, at.z)) - (3.0 if old and old.slot == row.slot and old.f == row.f else 0.0)
+			if d < least:
+				least = d
+				best = z
+		if best:
+			taken.append(row.slot)
+			places[best.id] = spot
+			climbs[best.id] = row
+			near.erase(best)
 
 
 ## The next place of one who stands at `from` and wants to come to `spot`: straight there, or first to a corner of the car.

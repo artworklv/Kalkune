@@ -60,7 +60,7 @@ var stores: Dictionary[String, SquadStore] = {}
 var _work: Dictionary[int, Work] = {}
 var _look_in := 0.0
 var _lines: Dictionary[int, Line] = {}
-var _tags: Dictionary[int, Label3D] = {}
+var _tags := SquadTags.new()
 var _covered: Dictionary[int, bool] = {}        ## tags that give way to other words
 var _raids: Dictionary[int, Array] = {}         ## announced raids: [where from, ms until they count]
 
@@ -77,6 +77,11 @@ static func _static_init() -> void:
 		p.yaw = d.yaw
 		p.side = d.side
 		points[id] = p
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_tags) and _tags.get_parent() == null:
+		_tags.free()
 
 
 func setup(world: World, folk: Node3D) -> void:
@@ -111,7 +116,7 @@ func clear() -> void:
 	_covered.clear()
 	_look_in = 0.0
 	_lines.clear()
-	for id: int in _tags.keys():
+	for id: int in _tags.all.keys():
 		_untag(id)
 	_work.clear()
 	for sec: String in stores.keys():
@@ -222,43 +227,37 @@ func tag(n: Survivor, eye: Vector3) -> void:
 		l = null
 	var far := n.position.distance_to(eye)
 	var shows: bool = n.actor != null and n.actor.visible and n.state != "dead" and far < (HEARD if l else FADED)
-	var label: Label3D = _tags.get(n.id)
-	if label == null:
+	var own: SquadTags.Tag = _tags.all.get(n.id)
+	if own == null:
 		if not shows:
 			return
-		label = Label3D.new()
-		label.font = Glyphs.font(800)
-		label.outline_size = 12
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.pixel_size = 1.2 / 256.0
-		label.width = 460.0
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		label.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-		add_child(label)
-		_tags[n.id] = label
-	label.visible = shows
+		own = SquadTags.Tag.new()
+		_tags.all[n.id] = own
+	own.visible = shows
 	if not shows:
 		return
-	label.text = l.text if l else n.name
-	label.font_size = 30 if l else 22
-	label.modulate = Color("ffe9b8") if l else Color(1, 1, 1, 0.85 * clampf((FADED - far) / (FADED - NAMED), 0.0, 1.0))
-	# the letters have the same size on the screen from 2 m on
-	label.pixel_size = 1.2 / 256.0 * maxf(2.0, far) / 6.0
-	label.position = n.actor.tag_point()
-	label.offset = Vector2(0, label.font_size * 0.5)
+	own.text = l.text if l else n.name
+	own.font_size = 30 if l else 22
+	own.modulate = Color("ffe9b8") if l else Color(1, 1, 1, 0.85 * clampf((FADED - far) / (FADED - NAMED), 0.0, 1.0))
+	own.position = n.actor.tag_point()
+	own.far = far
+	_tags.look(own, _world, eye)
+	own.visible = own.seen
 
 
 ## No words over other words: a line goes before a name, the nearer person before the other, and all give way to the HUD.
 func part_tags(camera: Camera3D) -> void:
 	var list: Array[int] = []
-	for id in _tags:
-		if _tags[id].visible:
+	for id in _tags.all:
+		if _tags.all[id].visible and not camera.is_position_behind(_tags.all[id].position):
 			list.append(id)
 	if list.is_empty():
 		_covered.clear()
+		_tags.show_tags([])
 		return
 	var hud := _hud()
+	if _tags.get_parent() == null and hud and hud.has_method("under"):
+		hud.under(_tags)
 	var view := Vector2(1920, 1080)
 	var taken: Array[Rect2] = []
 	if hud and hud.has_method("middle"):
@@ -269,33 +268,24 @@ func part_tags(camera: Camera3D) -> void:
 	list.sort_custom(func(a: int, b: int) -> bool:
 		if _lines.has(a) != _lines.has(b):
 			return _lines.has(a)
-		return _tags[a].position.distance_squared_to(eye) < _tags[b].position.distance_squared_to(eye))
+		return _tags.all[a].position.distance_squared_to(eye) < _tags.all[b].position.distance_squared_to(eye))
 	var covered: Dictionary[int, bool] = {}
+	var shown := []
 	for id in list:
-		var box := box_of(_tags[id], camera, view)
-		if _covered.has(id):              # it comes back when there is some room
-			box = box.grow(10.0)
+		var words := SquadTags.box_of(_tags.all[id], camera, view)
+		var box := words.grow(10.0) if _covered.has(id) else words              # it comes back when there is some room
 		if taken.any(func(r: Rect2) -> bool: return r.intersects(box)):
 			covered[id] = true
-			_tags[id].visible = false
+			_tags.all[id].visible = false
 		else:
 			taken.append(box)
+			shown.append([_tags.all[id], words])
 	_covered = covered
-
-
-## Where the words of a label are on a view of this size.
-static func box_of(label: Label3D, camera: Camera3D, view: Vector2) -> Rect2:
-	var p := camera.global_transform.affine_inverse() * label.position
-	var per_m := view.y / (2.0 * maxf(-p.z, 0.1) * tan(deg_to_rad(camera.fov) / 2.0))
-	var at := view / 2.0 + Vector2(p.x, -p.y) * per_m
-	var size := label.font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, label.width, label.font_size) * label.pixel_size * per_m
-	return Rect2(at.x - size.x / 2.0, at.y - label.offset.y * label.pixel_size * per_m - size.y, size.x, size.y)
+	_tags.show_tags(shown)
 
 
 func _untag(id: int) -> void:
-	if _tags.has(id):
-		_tags[id].queue_free()
-		_tags.erase(id)
+	_tags.all.erase(id)
 
 
 func left(n: Survivor) -> void:

@@ -140,7 +140,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
   - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
   - A shader with `unshaded` has no depth of its own: its colours write the depth.
-  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 5 worst places over a turn of 360 degrees, with SwiftShader or a
+  - Words over a thing of the world are text of the HUD (`game/folk/squad_tags.gd`), not a `Label3D`.
+  - Interiors, ground and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`).
+  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 6 places with the most things over a turn of 360 degrees, with 8 walls and a squad round the player, with SwiftShader or a
     graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh. `?pipelines` in the address has the same counter.
 - Give each sampler a texture, also a 1 x 1 one. The engine has one white texture for all samplers without one. The filter belongs to the texture, so two
   samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
@@ -210,7 +212,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   **The rim** is a circle of 0.55 m (boss 1.10 m) round the middle of the hole at the height of the ground: the palms lie on it, and the soil has its edge
   there. `climb.json` comes from `blender/build_climb.py make` of `kalkune-16` and the clips from `blender/build_clips.py`:
   change them together. `clips_<rig>.bin` holds all clips that came after `zombies_<rig>.glb`: a new group is one module of `build_clips.py`, not a new
-  file. A rig has 2048 rows in its texture; the script counts them.
+  file. A rig has 3072 rows in its texture; the script counts them.
 - **Blasts in a hole** (`zombies/burrows.gd`): `mouth(at)` = the open hole that a thing over `at` falls into, `aimed(from, way)` = the hole that a charge can
   fly into, `cave_in(id)` = C4 closed it. `burrow.d` = the grenades that hit it, `burrow.x` = a blast closed it and its earth stays until `healed`.
   `fx.column` has the earth that shoots up, `destruction.debris.fountain` the stones, `audio.deep_blast` the sound.
@@ -221,6 +223,15 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
 - **The dead at walls** (`zombies/at_walls.gd`, `wall_clips.json`): `brain.walls` decides who climbs, leaps or tears, and moves the root along the clip. `way_finder.gd` sends the walls as
   lines `[id, m that it is worth, y, top, ends …]` and not as triangles, and a point of a way has −2 − id where it goes over one. `wall_clips.json` comes from `blender/build_walls.py` of `kalkune-16`.
+- **The dead on vehicles** (`zombies/on_cars.gd`, `car_clips.json`): the server decides who is on which place (event `mount`), and `riders.pose(z)` gives the place, the clip and its second in
+  this frame from the clock of the server and the drawn vehicle. `car_ring.gd` says who asks for a place. The clips, the places, the ways of the root and the seconds of the blows come from
+  `blender/build_cars.py make` of `kalkune-16`, and `tools/mounts.py` of the server reads the same file: change all three together. `tools/riders.mjs` takes pictures of each climb, blow and fall without a server.
+- **The Brute at vehicles** (`zombies/heaves.gd`, `brute_clips.json`): the event `heave` starts a scene on the clock of the server. `heaves.pose(z)` = the place and the clip of the Brute, `heaves.roll_of(c)` = the
+  pose of the vehicle in his hands, or null; `Vehicle._in_hands` draws it and gives the physics its turn at the end. The hands stay on the sill because the clip and the vehicle use the same `roll`: both come from
+  `blender/build_heave.py make` of `kalkune-16`, and the server has its table from the same file. `Vehicle._bend_guns` bends the barrels from `gun_broken` and `turret_yaw`. `tools/heaves.mjs` takes pictures of each scene without a server.
+- **The Brute at vehicles** (`zombies/heaves.gd`, `brute_clips.json`): the server decides on the blow (event `heave`). `brain._heave` brings him to `BruteHeaves.start_of`, `heaves.pose(z)` gives his place and clip, and
+  `heaves.roll_of(c)` the pose of the vehicle in his hands on all pages. After that the physics of the page with the authority goes on (`Vehicle.shoved`, `_in_hands`). `tools/heaves.py` of the server reads the same json.
+  `vehicles/work.gd` is the held use key: back on its wheels, the gun, the engine. The clock of the work is that of the server.
 - **What a free sector gives (#112)**: `sectors.gifts` = the server has it (`welcome.dealers`). `people.shops` has the dealers of the sectors after those of the yard (`Shop.sec`, `open`), `people.supplies`
   (`sectors/supplies.gd`) the crates of the strongpoints; `people.shop_places()` = the dealers for the map. `players.back` (`ComeBack`) = the choice of the place after a death, `hud.back` its cards.
 - **`people`**: `usable(from, to)` gives the use key for a mission, a crate, a survivor or a dealer before the doors. The server says who takes part in

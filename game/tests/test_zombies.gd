@@ -492,6 +492,64 @@ func test_a_pull_out_of_a_car_moves_its_zombie_on_all_pages() -> bool:
 	return true
 
 
+## The dead round the BTR ask for places on it; the server lets one up: it goes with the vehicle, falls, and gets up where it lands (#224).
+func test_one_climbs_on_the_btr_and_falls_off() -> bool:
+	await _start()
+	_reset()
+	_net.clock = 900.0
+	var cars := Cars.new()
+	cars.world = _world
+	var kind := Ground.btr_kind()
+	var models := Ground.models()
+	models.btr = kind
+	models.btr_shell = VehicleModels.shell_of_hulls(kind.hulls)
+	var car := Vehicle.new(cars, models, 0, kind)
+	car.position = Vector3(_world.player.position.x, -0.96, _world.player.position.z - 12.0)
+	cars.list.append(car)
+	cars.pulls = CarPulls.new(cars)
+	cars.seats = VehicleSeats.new(cars)
+	cars.seats.v = car
+	_world.modules[&"vehicles"] = cars
+	_world.player.position = car.seat_pose(0, false).origin
+	for i in 7:
+		_add(0, car.transform * Vector3(-3.0 + i, 0, -7.0))
+	for n in 900:
+		_net.clock += FRAME
+		_zombies._process(FRAME)
+	var asked := _net.of("mount")
+	var slots := {}
+	for e in asked:
+		slots[e.s] = e
+	t.check(slots.size() >= 4 and not slots.has(5), "they ask for the places that one reaches from the ground: %s" % [slots.keys()])
+	var z: Zombie = _zombies.all[int(slots[0].z)]
+	_net.event.emit({"t": "mount", "z": float(z.id), "c": 0.0, "s": 0.0, "f": 0.0, "st": 1.0, "at": _net.clock})
+	_net.sent.clear()
+	_net.frames.clear()
+	for n in 240:
+		_net.clock += FRAME
+		car.position.x += 0.05
+		_zombies._process(FRAME)
+	var at: Array = ZombiesOnCars.data().slots[1][0].at
+	t.check(z.draw.distance_to(car.transform * Vector3(at[0], at[1], at[2])) < 0.4 and z.body.position.distance_to(z.draw) < 0.01, "it goes with the BTR: %s" % (car.transform.affine_inverse() * z.draw))
+	t.check(_net.of("mount").all(func(e: Dictionary) -> bool: return e.s != 0), "its place is taken")
+	var land := car.transform * Vector3(-3.0, 0, -2.0)
+	_net.event.emit({"t": "mount", "z": float(z.id), "c": 0.0, "s": 0.0, "f": 0.0, "st": 3.0, "at": _net.clock, "how": 5.0, "p": [land.x, land.y, land.z]})
+	_zombies._process(FRAME)
+	t.check(z.mode == Mode.RISE and Vector2(z.draw.x - land.x, z.draw.z - land.z).length() < 0.5 and z.body.lean == Basis.IDENTITY, "it gets up where it landed: mode %d at %s" % [z.mode, z.draw])
+	await _run(4.0, func() -> bool: return z.mode != Mode.RISE)
+	t.check(z.mode != Mode.RISE and not _zombies.riders.has(z.id), "and hunts again")
+	_net.event.emit({"t": "mount", "z": float(z.id), "c": 0.0, "s": 1.0, "f": 0.0, "st": 1.0, "at": _net.clock})
+	_net.event.emit({"t": "zdie", "z": float(z.id), "by": 1.0, "part": 0.0, "w": 0.0})
+	t.check(_zombies.riders.on(0, 1) == 0, "the place of a dead one is free")
+	_world.modules.erase(&"vehicles")
+	cars.seats.free()
+	cars.pulls.free()
+	cars.free()
+	car.body.free()
+	car.free()
+	return true
+
+
 ## The parts of the living that are in a plate, a panel or the cabin of `car`: "part of clip".
 func _in_hull(car: Vehicle) -> Array[String]:
 	var out: Array[String] = []
@@ -1117,7 +1175,7 @@ func test_many_from_far_away() -> bool:
 	await _start()
 	var tree := t as SceneTree
 	var stage := StaticBody3D.new()
-	for box: AABB in [AABB(Vector3(-100, -1, -100), Vector3(200, 1, 200)), AABB(Vector3(-40, 0, -30), Vector3(80, 4, 0.4))]:
+	for box: AABB in [AABB(Vector3(-100, -1, -100), Vector3(200, 1, 200)), AABB(Vector3(-90, 0, -30), Vector3(180, 4, 0.4))]:
 		var form := CollisionShape3D.new()
 		form.shape = BoxShape3D.new()
 		form.shape.size = box.size
@@ -1131,7 +1189,7 @@ func test_many_from_far_away() -> bool:
 	_reset(at)
 	var list: Array[Zombie] = []
 	for i in 100:
-		list.append(_add(0, at + Vector3(-37.0 + 1.5 * (i % 50), 0, (40.0 if i < 50 else -44.0) + randf()), {"own": 1.0}))
+		list.append(_add(0 if i < 50 else i % 2, at + Vector3(-37.0 + 1.5 * (i % 50), 0, (40.0 if i < 50 else -44.0) + randf()), {"own": 1.0}))
 	await _run(8.0)
 	var cheap := list.filter(func(z: Zombie) -> bool: return z.cheap).size()
 	t.check(cheap > 50, "most of them are far: %d" % cheap)
@@ -1139,7 +1197,22 @@ func test_many_from_far_away() -> bool:
 	t.check(open.all(func(z: Zombie) -> bool: return z.position.distance_to(at) < 40.0), "over the open ground they come nearer")
 	t.check(list.all(func(z: Zombie) -> bool: return absf(z.position.y - at.y) < 0.15), "on the ground")
 	t.check(list.all(func(z: Zombie) -> bool: return z.draw.distance_to(z.position) < 1.2), "the picture is where they are")
-	t.check(list.slice(50).all(func(z: Zombie) -> bool: return z.position.z < at.z - 29.8 or absf(z.position.x - at.x) > 39.0), "nobody goes through the wall")
+	t.check(list.slice(50).all(func(z: Zombie) -> bool: return z.position.z < at.z - 29.8), "nobody goes through the wall")
+	# a way that leads through it: the finder does not know a new wall yet
+	var brain := _zombies.brain as ZombieBrain
+	var z := list[51]
+	for kind in 2:
+		for i in 40:
+			z.position = at + Vector3(0, 0, -31.2 + 0.02 * i)
+			z.velocity = Vector3(0, 0, 5.0)
+			z.yaw = PI
+			z.side_time = 0.0
+			z.way = PackedFloat32Array([at.x, at.y, at.z - 20.0, -1.0, 0.0] if kind else [])
+			z.way_at = 0
+			brain._hunt = brain.prey
+			if not brain._stride(z, 0.2, at, 30.0):
+				brain._move(z, 0.2)
+			t.check(z.position.z < at.z - 29.8, "a step of 0.2 s from %.2f m before the wall stops there, %s way: %.2f" % [1.2 - 0.02 * i, "with a" if kind else "without a", z.position.z - at.z])
 	stage.queue_free()
 	_reset()
 	return true
