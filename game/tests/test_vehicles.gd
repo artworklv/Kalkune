@@ -1218,7 +1218,26 @@ func test_a_blow_throws_the_car_and_hands_put_it_right() -> bool:
 	t.check(hud.notes.back() == "−40 %" and hud.struck == 2, "it says what it cost: %s" % [hud.notes])
 	_world.modules.erase(&"hud")
 	hud.free()
-	t.equal(_v.work.what(2), -1, "and mended")
+	t.check(not btr.gun_broken and _v.work.what(2) == VehicleWork.Act.HULL, "and mended: the blows are left")
+	btr.hp = 600.0
+	_v.seats.v = null
+	_world.player.place(btr.transform * Vector3(-2.2, 0.2, 0), 0.0)
+	await _pass(0.2)
+	t.equal(_v.work.what(2), VehicleWork.Act.HULL, "a blow is left on it")
+	_net.sent.clear()
+	t.check(_v.work.begin(2) and _v.work.waits_for_wheel(), "the key begins")
+	await _pass(0.3)
+	t.check(_net.got("vhold").is_empty(), "a short press has no work")
+	await _pass(0.5)
+	t.equal(_net.got("vhold").map(func(e: Dictionary) -> Array: return [e.do, e.on]), [[3, true]], "a long one has")
+	_net.event.emit({"t": "cdmg", "c": 2, "hp": 900.0, "flat": 0, "glass": 0, "by": 7})
+	_net.event.emit({"t": "vwork", "c": 2, "do": 3, "n": 0, "done": 8.0, "need": 8.0, "at": 0.0})
+	await _pass(0.2)
+	t.equal(_net.got("vhold").size(), 2, "he holds it: the next part")
+	_net.event.emit({"t": "cdmg", "c": 2, "hp": 1200.0, "flat": 0, "glass": 0, "by": 7})
+	await _pass(0.2)
+	t.check(_v.work.what(2) == -1 and not _v.work.working(), "80 %: more is not possible here")
+	btr.hp = btr.kind.hp
 	return true
 
 

@@ -160,6 +160,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		return
+	if v == null and event.is_action_released("use"):
+		var c: int = vehicles.work.release()
+		if c >= 0 and not wheel.open:
+			open_wheel(c)
+			_take()
+		return
 	if wheel.open:
 		if event.is_action_pressed("fire"):
 			_pick(wheel.hover)
@@ -180,13 +186,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("use") and thrown.is_empty() and not player.flies and _alive():
 			var c := in_reach()
 			if c >= 0 and not _asked_elsewhere():
-				if not vehicles.work.begin(c):
+				if not vehicles.work.begin(c) or vehicles.work.waits_for_wheel():
 					open_wheel(c)
-				_take()
-		elif event.is_action_released("use"):
-			var c: int = vehicles.work.release()
-			if c >= 0:
-				open_wheel(c)
 				_take()
 		return
 	if event.is_action_pressed("use"):
