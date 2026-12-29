@@ -131,6 +131,7 @@ const LEGS_TIME := 0.25                 ## s: the legs of a bipod open or fold
 
 var look: int
 var shadow_only: bool
+var _idles := false                     ## out of the view and without a fight: at most its shadow is in the picture, 15 poses a second do for it
 var alive := true
 var yaw := 0.0
 var pitch := 0.0
@@ -553,7 +554,9 @@ func update(delta: float, st: State, view: View) -> void:
 	_crouched = st.crouched
 	var middle := st.position + (Vector3.ZERO if st.seat else Vector3(0, 0.9, 0))
 	var far := middle.distance_to(view.eye)
-	visible = shadow_only or (far < far_sight and (far < SHADOW_NEAR or view.sees(middle, 1.3)))
+	var seen := shadow_only or view.sees(middle, 1.3)
+	_idles = not seen and st.calm
+	visible = shadow_only or (far < far_sight and (far < SHADOW_NEAR or seen))
 	if st.pull:
 		_update_pulled(delta, st, far)
 	elif st.seat:
@@ -1145,7 +1148,7 @@ func _animate(delta: float, far: float, full: bool) -> void:
 	if not visible:
 		return
 	_clock += delta
-	if far > NEAR and _clock < (1.0 / 15.0 if far < VERY_FAR else 0.2):
+	if (far > NEAR or _idles) and _clock < (1.0 / 15.0 if far < VERY_FAR else 0.2):
 		return
 	var step := _clock
 	_clock = 0.0

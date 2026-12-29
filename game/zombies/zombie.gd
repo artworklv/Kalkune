@@ -56,6 +56,12 @@ var cheap := false                    ## far from the eye: a cheap step is enoug
 var stride := 0                       ## counts its cheap steps: the rays take turns
 var step := 1.0 / 30.0                ## s between two thoughts
 var pose_each := 0.045               ## s between two poses, if it is not near
+var gait := ""                       ## the clip of its walk that `gait_clip` and `gait_speed` belong to
+var gait_low := false
+var gait_body: ZombieBody
+var gait_clip := ""
+var gait_speed := 0.0                 ## m/s of the clip
+var ringed := false                   ## in the ring behind the nearest ones: 15 thoughts and 30 poses in a second
 var glides := false                   ## between two thoughts it needs nothing else
 var thought := true                  ## since its last pose went out
 var wait := 0.0                      ## s that no step used yet
@@ -99,6 +105,7 @@ var dodge: ZombieDodges.Dodge        ## it dodges the fire of a player, or waits
 # the sounds
 var voice_in := 0.0
 var walked := 0.0
+var plan := {}                       ## what a Brute wants to do to the vehicle of the own player: {do, side, f, until}
 var asked := -INF                    ## when it asked for a place on a vehicle
 var up_for := 0.0                    ## s that it is on a vehicle
 var beat_in := 0.0                   ## s until its next blow on a vehicle is heard

@@ -30,6 +30,7 @@ func setup(world: World, detailed: Dictionary, tiles: Dictionary) -> void:
 	var face := QuadMesh.new()
 	face.size = Vector2(BOARD.x, BOARD.y)
 	face.material = Lit.from(paint, "town_sign")
+	var board := Lit.painted(face)
 	var height := BOTTOM + BOARD.y - POST_FOOT
 	for p in PLACES:
 		var x: float = p[0] - 12.0 * sin(p[2])
@@ -56,7 +57,7 @@ func setup(world: World, detailed: Dictionary, tiles: Dictionary) -> void:
 		for side: float in [-POST_X, POST_X]:
 			_box(body, metal, Vector3(POST, height, POST), Vector3(side, POST_FOOT + height / 2.0, -(BOARD.z + POST) / 2.0))
 		var front := MeshInstance3D.new()
-		front.mesh = face
+		front.mesh = board
 		front.position = Vector3(0, BOTTOM + BOARD.y / 2.0, BOARD.z / 2.0 + 0.002)
 		body.add_child(front)
 		add_child(body)
@@ -67,7 +68,7 @@ static func _box(body: StaticBody3D, material: Material, side: Vector3, at: Vect
 	mesh.size = side
 	mesh.material = material
 	var n := MeshInstance3D.new()
-	n.mesh = mesh
+	n.mesh = Lit.painted(mesh)
 	n.position = at
 	body.add_child(n)
 	var shape := BoxShape3D.new()

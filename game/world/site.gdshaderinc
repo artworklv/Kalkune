@@ -15,6 +15,13 @@
 #include "res://world/mirror.gdshaderinc"
 #endif
 
+#ifdef MASK
+#include "res://plants/veil.gdshaderinc"
+uniform bool leaves = false;         // of the willows at the pond (pond.js of the old game): cards with a face for each side and the normals of a round crown
+uniform bool one_side = false;       // each cut-out thing has the same render state: this is `cull_back`
+#define LIGHT_WRAP (leaves ? 0.2 : 0.0)
+#endif
+
 const int STATIC = 0, PART = 1, PROP = 2, LOOSE = 3, SHARDS = 4, FALLEN = 5;      // Site.Role
 uniform int role = 0;
 uniform bool pixels = false;         // a carpet: the texels show at each distance
@@ -64,6 +71,14 @@ void vertex() {
 	if (role == PROP) {
 		if (crater_on > 0.5 && crater_at(CUSTOM1.xy).g > 0.5) VERTEX = vec3(0.0);
 	} else hole_cell = vec2(floor(CUSTOM1.x / 1000.0), mod(CUSTOM1.x, 1000.0) - 500.0);
+#ifdef MASK
+	if (leaves && !IN_SHADOW_PASS) {      // the lower end of a card sways; the shadow maps keep the cards at rest
+		float hang = UV.y * UV.y, ph = dot(VERTEX.xz, vec2(0.37, 0.61)), wind = 0.35 + 0.65 * env_state.y;
+		float s = sin(env_state.x * 1.3 + ph) * 0.6 + sin(env_state.x * 2.9 + ph * 1.7) * 0.25;
+		VERTEX.xz += vec2(0.8, 0.6) * (s * wind * 0.28 * hang);
+		VERTEX.y += abs(s) * wind * 0.04 * hang;
+	}
+#endif
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = mat3(MODEL_MATRIX) * NORMAL;
 	hole_at = game_at;
@@ -84,21 +99,43 @@ vec4 texel_at(vec2 uv) {
 }
 
 varying vec3 lit_face;      // the normal without the relief, for light()
+#ifdef MASK
+#define LIT_FACE (leaves ? LIGHT : lit_face)      // the leaves let the light through
+#else
 #define LIT_FACE lit_face
+#endif
 
 void fragment() {
+#ifdef MASK
+	if (one_side && !FRONT_FACING && !IN_SHADOW_PASS) discard;      // in a shadow map the sides of a card are one
+	if (leaves && !IN_SHADOW_PASS && dither(FRAGCOORD.xy) < veil(VERTEX)) discard;
+#endif
 	float soot = 1.0, cover = 0.0;
 	if (role != PROP && role != LOOSE && role != SHARDS && holed(hole_at, hole_normal, hole_cell, role == FALLEN, soot, cover)) discard;
 	vec4 texel = texel_at(UV);
 	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb), face = normalize(game_normal), bump = vec3(0.0), grain = vec3(0.5);
 	float alpha = texel.a * albedo.a;
+#ifdef MASK
+	if (leaves) {      // more alpha for each mip level: a far crown keeps its leaves
+		vec2 wide = fwidth(UV * vec2(textureSize(albedo_map, 0)));
+		alpha = texel.a * (1.0 + max(0.0, log2(max(max(wide.x, wide.y), 1e-6))) * 0.22);
+	}
+#endif
 	vec4 orm = texels ? NEAR_TEXELS(orm_map, UV) : SMOOTH_TEXELS(orm_map, UV);
 	float roughness = orm.g * rough, metallic = orm.b * metal;
 	if (relief_on) {
 		grain = (texels ? NEAR_TEXELS(normal_map, UV) : SMOOTH_TEXELS(normal_map, UV)).rgb;
 		if (packed_rough) roughness = clamp(roughness * 2.0 * grain.b, 0.03, 1.0);
 	}
-	float puddle = env_surface(game_at, face, COLOR, true, color, roughness, metallic, bump);
+	bool colored = true;
+#ifdef MASK
+	if (leaves) {
+		roughness = rough;
+		metallic = 0.0;
+		colored = false;
+	}
+#endif
+	float puddle = env_surface(game_at, face, COLOR, colored, color, roughness, metallic, bump);
 	if (cover > 0.0) color = mix(color, thrown(game_at, crater_tone), cover);
 	color *= soot;
 	vec3 n = NORMAL;

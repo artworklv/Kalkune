@@ -429,7 +429,7 @@ func test_a_line_is_over_the_head_and_the_radio_on_the_map() -> bool:
 	_base._tell({"t": "bark", "f": 60000, "k": "seen.1.0", "a": {"n": 6, "s": "left", "w": "", "p": ""}, "radio": false})
 	_base._tell({"t": "bark", "f": 60001, "k": "seen.1.1", "a": {"n": 6, "s": "left", "w": "", "p": ""}, "radio": false})
 	_base._run(0.05)
-	var tag: Label3D = _folk.squads._tags[60000]
+	var tag: SquadTags.Tag = _folk.squads._tags.all[60000]
 	t.check(tag.visible and tag.text == "6 of them, from the left!", "the line over his head: %s" % tag.text)
 	t.equal(hud.lines, [["Jānis:", "6 of them, from the left!"]], "in the feed once: nobody hears the other one 60 m away")
 	t.check(_base._audio.played.any(func(s: String) -> bool: return s.begins_with("call_shout")), "he shouts it")
@@ -600,8 +600,40 @@ func test_no_words_lie_over_other_words() -> bool:
 	for n in squads.of(SEC):
 		squads.tag(n, camera.global_position)
 	squads.part_tags(camera)
-	t.equal([60000, 60001, 60002].map(func(id: int) -> bool: return squads._tags[id].visible), [true, false, true], "the name behind another name gives way")
-	t.check(squads._tags[60002].modulate.a < squads._tags[60000].modulate.a and squads._tags[60002].modulate.a > 0.0, "beyond 12 m a name fades")
+	t.equal([60000, 60001, 60002].map(func(id: int) -> bool: return squads._tags.all[id].visible), [true, false, true], "the name behind another name gives way")
+	t.check(squads._tags.all[60002].modulate.a < squads._tags.all[60000].modulate.a and squads._tags.all[60002].modulate.a > 0.0, "beyond 12 m a name fades")
+	_base._net.closed.emit("net.offline")
+	return true
+
+
+func test_a_wall_hides_a_name() -> bool:
+	await _start()
+	var camera: Camera3D = _base._world.player.camera
+	_base._world.player.position = Vector3(0, 0, 6)
+	camera.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 6))
+	_base._tell(_welcome([_person(60000, {"p": [0, 0, 0]})]))
+	_base._run(0.3)
+	var tag: SquadTags.Tag = _folk.squads._tags.all[60000]
+	t.check(tag.visible, "his name shows")
+	var wall := StaticBody3D.new()
+	wall.collision_layer = Site.LAYER_WORLD
+	wall.position = Vector3(0, 1.5, 3)
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(4, 4, 0.2)
+	wall.add_child(shape)
+	_base._world.add_child(wall)
+	await (t as SceneTree).physics_frame
+	await (t as SceneTree).physics_frame
+	tag.next = 0
+	_base._run(0.02)
+	t.check(not tag.visible, "not through a wall")
+	wall.free()
+	await (t as SceneTree).physics_frame
+	await (t as SceneTree).physics_frame
+	tag.next = 0
+	_base._run(0.02)
+	t.check(tag.visible, "it is back")
 	_base._net.closed.emit("net.offline")
 	return true
 
@@ -629,6 +661,18 @@ func test_the_record_of_a_person() -> bool:
 	_base._run(0.2)
 	t.equal(_folk.squads.card(_folk.all[60004])[1], "Jānis, Gunner", "no history")
 	_base._world.player.position = Vector3(0, 0, 30)
+	return true
+
+
+## A head at the eye needs large letters: they come from a few sizes, because each new size keeps an atlas of many MB for ever.
+func test_a_name_at_the_eye_takes_no_new_letters() -> bool:
+	var sizes := {}
+	for i in 3000:
+		var wanted := 6.0 + 0.2 * i
+		var size := SquadTags.size_for(wanted)
+		sizes[size] = true
+		t.check(size >= wanted or size == SquadTags.SIZES[-1], "letters for %.1f px are not blurred without need: %d" % [wanted, size])
+	t.check(sizes.size() <= 5, "%d sizes from 6 to 606 px" % sizes.size())
 	return true
 
 
