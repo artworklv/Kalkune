@@ -67,8 +67,8 @@ async function scene({ name, town, test, kind, far, crew, from }) {
   }
   for (const t of [0.25, 0.6, 1.2]) await shoot(at + step * (need - 1) + t);
   console.log(`${name}: ${whole} pipelines with the whole leaf, ${(await count()).count} when it is broken, ${most} between`);
-  const had = new Set(first.list.map((l) => JSON.stringify(l)));
-  for (const l of more) if (!had.has(JSON.stringify(l))) console.log('   new:', JSON.stringify(l).slice(0, 200));
+  const key = ({ program, vertices, targets, mode }) => JSON.stringify([mode, program, vertices, targets]), had = new Set(first.list.map(key));
+  for (const l of more) if (!had.has(key(l))) console.log('   new:', l.draws, l.source, key(l).slice(0, 260));
   await Bun.$`magick montage ${files} -crop 820x600+230+80 +repage -resize 520x -tile 5x -geometry +2+2 -quality 82 ${join(o.out, `${name}.webp`)}`;
   console.log(name, d, `${need} blows`, JSON.stringify(JSON.parse(await page.eval(`(kalkune.debug('{}'), kalkune.answer)`)).stats.zombies.doors));
   await emit({ t: 'rebuild', h: 0, items: [], by: 1 });
