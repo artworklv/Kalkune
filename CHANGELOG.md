@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- Who comes back after 2 h or more learns which sectors have no road to Home and where the dead are weak now. The card of the map says what opens a road. [Details](changelog/2026-12-29-away-report.md)
 - A fight at house 16 needs fewer render pipelines, so fewer moments of it are slow in Chrome on a Mac. The picture stays the same. [Details](changelog/2026-12-29-fight-pipelines.md)
 - The smoke of a hand flare is one soft column without edges, the marks of goals stay beside the HUD, and you see the gun on the page of the loadout at night. [Details](changelog/2026-12-29-night-look.md)
 - The dead break the doors of a house: the leaf cracks, an arm comes through the hole, a hinge tears and the leaf falls into the room. You can shoot through the hole, and you can hold the door for two blows. [Details](changelog/2026-12-29-door-breach.md)
