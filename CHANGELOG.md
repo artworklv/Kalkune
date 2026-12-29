@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-29
 
 - A fight beside a squad has more room before Chrome on a Mac gets slow: each view needs 4 render pipelines fewer. The picture stays the same. [Details](changelog/2026-12-29-squad-pipelines.md)
+- A fat zombie or a boss in a group that feeds now stands beside the food. It has no clip for a meal, so the page had an error in each frame before.
 - A sector that you take back can have another task: lead a survivor to the gate, or start the pump at two switches. A group of 30 dead walks between two sectors: let it pass, draw it away or kill it. Both come when the server has them. [Details](changelog/2026-12-29-variety.md)
 - You can put a turret on land that the dead hold. It fires at those who sleep there too, and they come when they hear it. [Details](changelog/2026-12-29-turrets-held.md)
 - Zombies climb on vehicles. On a car they come over the hood, the trunk and the roof and beat it, until it does not drive any more. On the BTR they do no damage, but one of them hangs before the sight of the gun. Turns, brakes, speed, a shot and the turret throw them off. It needs a server with `mount`: with an older one they stay on the ground. [Details](changelog/2026-12-29-on-vehicles.md)
