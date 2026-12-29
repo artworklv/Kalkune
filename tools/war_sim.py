@@ -46,6 +46,7 @@ BOSSES = {1: ((80, 20, 0, 0), (65, 25, 10, 0)), 2: ((65, 28, 7, 0), (45, 33, 17,
 BOSS_HP = (0, 1, 2 * 0.72, 3 * 0.6)              # the health of all bosses together, 1 = one boss alone
 BOSS_TODAY = {4: 0.35, 5: 1.0}                   # one boss with this chance: the model of the players has it already
 ACCEPTED = PROPOSAL | NIGHT | {"longer": 5, "boss": [0.1, 1.5]}      # all accepted rules, with the assumptions for #185 and #192
+CAMPAIGN = ACCEPTED | {"led": True, "final_open": True, "final_level": 5}      # with the commander and the final operation of the server (#162)
 WEAK_AWAY_S, WEAK_AGAIN_S = 2 * HOUR, 8 * HOUR      # the section "proposal" of data/war.json instead of levels and clock
 
 # The model of the players. No issue defines it. "mid" is fitted to the first table of #92, not measured in play.
@@ -330,6 +331,7 @@ class War:
         self.seen = 0                  # the last second with a player
         self.grace_s = 0               # the grace that this visit earned
         self.final = None              # [gate, end] of the final operation
+        self.open_gate = None
         self.finals = 0
         self.met_there = 0             # orders while somebody plays
         self.top_levels = [0] * 5      # how often a sector reached each level
@@ -342,7 +344,7 @@ class War:
     _PLAIN = ("variant", "skill", "arm", "answer", "left", "t", "wait", "day_wait", "last", "visit", "away", "empty_gap", "quiet", "stand", "all_free", "won",
               "stock", "p", "end", "squads", "plan", "guns", "wrecks", "lost_last", "gained", "repelled", "tries", "assaults",
               "met", "met_held", "dead", "ls", "stands", "boxes", "sent_boxes", "rounds", "losses", "top_levels", "hours", "groups", "stale", "together", "present",
-              "grace_s", "weak_at", "seen", "final", "finals", "met_there")
+              "grace_s", "weak_at", "seen", "final", "open_gate", "finals", "met_there")
 
     def save(self):
         out = {k: getattr(self, k) for k in self._PLAIN}
@@ -732,12 +734,30 @@ class War:
             row.safe = row.kept >= need and i in self.routes() and row.free and self.rules.sectors[i]["ring"] > 1
 
     def _final_gate(self):
-        """The gate of the final operation: enough safe places and a road from Home to a gate."""
+        """The gate of the final operation: enough safe places and a road from Home to a gate. "final_open": it stays open while its gate is free."""
         need = self.plan_of("final_safe")
+        if self.open_gate is not None and self.variant.get("final_open") and self.rows[self.open_gate].free:
+            return self.open_gate if self.rows[self.open_gate].st == "free" else None
+        self.open_gate = None
         if not need or sum(self.safe_land(i) for i in range(self.rules.n)) < need:
             return None
-        return next((i for i in self.rules.by_distance if self.rules.sectors[i]["gate"] and self.rows[i].st == "free"
-                     and i in self.routes()), None)
+        gates = [i for i in self.rules.by_distance if self.rules.sectors[i]["gate"] and self.rows[i].st == "free" and i in self.routes()
+                 and self.rules.sectors[i]["id"] != self.variant.get("last_gate")]
+        rank = self.variant.get("gate_rank", 0)
+        self.open_gate = gates[rank] if len(gates) > rank else None
+        return self.open_gate
+
+    def _final_plan(self):
+        """The chance and the seconds of the final operation. "final_level": as an attempt at a sector of this level, with its bosses."""
+        best, skill = max(s[0] for s in self.squads), SKILLS[self.skill]
+        level = self.variant.get("final_level")
+        win, minutes = table_at(PLAYERS["win"], best) - PLAYERS["win_level"] * 3, PLAYERS["final_min"]
+        if level:
+            minutes = table_at(PLAYERS["free_min"], best) + PLAYERS["free_min_level"] * (level - 2) + self.variant.get("longer", 0)
+            if "boss" in self.variant:
+                win -= self.variant["boss"][0] * boss_load(level, best)
+                minutes += self.variant["boss"][1] * boss_load(level, best)
+        return win * skill["win"], minutes * 60 * skill["time"]
 
     def _final(self):
         gate, end = self.final
@@ -745,9 +765,7 @@ class War:
             return
         self.final = None
         self.finals += 1
-        best = max(s[0] for s in self.squads)
-        win = (table_at(PLAYERS["win"], best) - 3 * PLAYERS["win_level"]) * SKILLS[self.skill]["win"]
-        if self.luck.between(0, 1) < win:
+        if self.luck.between(0, 1) < self._final_plan()[0]:
             self.won = self.t
         else:                          # #162: the gate falls, all other places stay
             row = self.rows[gate]
@@ -815,9 +833,11 @@ class War:
         if self.final is not None:
             self._final()
             return
-        gate = self._final_gate() if self.plan is None and self.t + PLAYERS["final_min"] * 60 * time_factor <= arm_from else None
+        needs = self._final_plan()[1]
+        # (nobody has to arm a place in the evening of the victory)
+        gate = self._final_gate() if self.plan is None and self.t + needs <= (self.end if self.variant.get("final_open") else arm_from) else None
         if gate is not None and not any(s[1] in ("free", "defend") for s in self.squads):
-            self.final = [gate, self.t + PLAYERS["final_min"] * 60 * time_factor]
+            self.final = [gate, self.t + needs]
             return
         if arming and self.plan is None and self.t >= arm_from:
             self._plan_arms(p)
@@ -1728,6 +1748,8 @@ def progress(runs, group):
             "down": round(100 * sum(x < 0 for x in steps) / len(steps)) if steps else None,
             "step": round(statistics.fmean(steps), 2) if steps else None, "still": spread(still),
             "armed": share(armed), "lost_there": round(sum(v for r in runs for k, v in r["losses"].items() if not k.startswith(("away", "final"))) / hours, 2),
+            "finals": round(sum(r["finals"] for r in runs) / len(won), 2) if won else None,
+            "tries_won": share([[sum(r["gained"] for r in runs), sum(r["tries"] for r in runs)]]),
             "assaults_h": round(sum(r["met_there"] for r in runs) / hours, 2), "finals_lost": round(sum(r["losses"].get("final", 0) for r in runs) / n, 2),
             "no_loss_runs": sum(not any(not k.startswith(("away", "final")) for k in r["losses"]) for r in runs)}
 

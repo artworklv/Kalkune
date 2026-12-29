@@ -84,6 +84,15 @@ These keys of a variant are off in the studies, except where a line names them.
 The variant `led` uses the commander by rules (#145 to #147). The class `Led` follows the code of the server, and `data/commanders.json` is a byte-equal copy of its file. `who` selects one of the four for the whole war.
 `ACCEPTED` has all accepted rules together, with the assumptions for #185 and #192. Use it as the base for a comparison.
 
+`CAMPAIGN` adds the commander and the final operation of the server (#162) to `ACCEPTED`:
+
+| Key | Rule |
+| --- | --- |
+| `final_open` | The operation stays open while its gate is free, also with fewer safe places. |
+| `final_level` | It takes the time and has the chance of an attempt at a sector of this level. |
+| `gate_rank` | 1 = the second nearest free gate with a road. |
+| `last_gate` | This gate does not come. |
+
 The class does not know the memory of turrets and cars. A cut road costs force and has no other effect.
 
 ## State

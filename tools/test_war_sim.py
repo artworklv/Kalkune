@@ -1,7 +1,7 @@
 """Tests of tools/war_sim.py: python3 -m unittest discover -s tools -p 'test_*.py'"""
 import unittest
 
-from war_sim import (ACCEPTED, HOUR, NIGHT, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, make_war, night_state, run_campaign, run_empty, set_free,
+from war_sim import (ACCEPTED, CAMPAIGN, HOUR, NIGHT, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, make_war, night_state, run_campaign, run_empty, set_free,
                      start_state, turret_step)
 
 RULES = load_rules()
@@ -231,7 +231,7 @@ class Seed(unittest.TestCase):
 
     def test_restart_changes_nothing(self):
         """The state goes to text and back at each hour, and in fights and attempts too."""
-        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL, PROPOSAL | NIGHT, ACCEPTED | {"led": True}):
+        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL, PROPOSAL | NIGHT, CAMPAIGN):
             whole, cut = make_war(RULES, 3, variant), make_war(RULES, 3, variant)
             seen = set()
             for w in (whole, cut):
@@ -562,6 +562,38 @@ class Commander(unittest.TestCase):
             for _ in range(3):
                 w._orders(active)
             self.assertAlmostEqual(w.rows[i].S, want, places=6)
+
+
+class Final(unittest.TestCase):
+    def ready(self, **more):
+        w = War(RULES, 1, ACCEPTED | {"final_open": True, "final_level": 5} | more)
+        set_free(w, range(RULES.n))
+        for row in w.rows:
+            row.kept = 20 * HOUR
+        w._keep()
+        w.squads = [[1, "rest", -1, 0]]
+        return w
+
+    def test_it_stays_open_while_its_gate_is_free(self):
+        w = self.ready()
+        gate = w._final_gate()
+        self.assertEqual(gate, sid("lake"))
+        for row in w.rows:
+            row.kept = 0
+        w._keep()
+        self.assertEqual(w._final_gate(), gate)
+        w.rows[gate].st = "held"
+        w.changed()
+        self.assertIsNone(w._final_gate())
+
+    def test_the_second_gate_and_the_gate_of_the_last_war(self):
+        self.assertEqual(self.ready(gate_rank=1)._final_gate(), sid("muitas"))
+        self.assertEqual(self.ready(last_gate="lake")._final_gate(), sid("muitas"))
+
+    def test_it_is_an_attempt_at_level_5(self):
+        win, seconds = self.ready(boss=[0, 0])._final_plan()
+        self.assertAlmostEqual(win, 0.81 - 0.15)
+        self.assertAlmostEqual(seconds, (24 + 9 + 5) * 60)
 
 
 class Empty(unittest.TestCase):
