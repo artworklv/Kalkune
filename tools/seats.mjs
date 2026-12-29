@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // The seats of the vehicles with two pages on a private server and real keys: LOOK at the pictures in build/seats.
 //   seats.mjs --server <dir of the server repository> --binary <k16-server> --profile <dir of agent_queue.py> --ports      the firing ports of the BTR (#184)
+//   … --pull      the dead pull the driver out of his car, twice: he throws it off, then a friend helps (#186); both pages compare the two bodies
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,7 +11,8 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/seats') },
-  ports: { type: 'boolean' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
+  ports: { type: 'boolean' }, pull: { type: 'boolean' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
+const pages = [];
 const PORT = 5197, WS = 'ws://127.0.0.1:8797/ws';
 mkdirSync(o.out, { recursive: true });
 let bad = 0;
@@ -19,6 +21,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok   ' : 'WRONG'} ${what}`); 
 /** A page with its hands: `ask` runs a GDScript expression, `press` a real key, `shot` a picture. */
 async function player(name, size) {
   const page = await open(`http://127.0.0.1:${PORT}/?debug&join=${name}&server=${WS}`, { profile: join(o.profile, name), size });
+  pages.push(page);
   const ask = (code) => page.eval(`k16(${JSON.stringify(code)})`);
   const p = {
     page, ask, name,
@@ -101,17 +104,83 @@ async function ports() {
     await Bun.sleep(600);
     check((await a.ask('module("vehicles").seat_state().get("port", true)')) === 'false', `seat ${seat}: Q takes it out`);
   }
-  for (const p of [a, b]) p.page.close();
 }
 
+async function pull() {
+  const a = await player('Anna', [1280, 720]), b = await player('Boris', [960, 540]);
+  const sits = (p) => p.ask('module("vehicles").seat_state().get("s", -1)');
+  const sit = async (p, s) => { for (let i = 0; i < 6 && (await sits(p)) !== String(s); i++) { await p.ask(`module("vehicles").seats.sit(${car}, ${s})`); await Bun.sleep(1200); } check((await sits(p)) === String(s), `${p.name} sits on seat ${s}`); };
+  const vec = (t) => t.replace(/[()]/g, '').split(',').map(Number);
+  const car = Number(o.car), v = `module("vehicles").list[${car}]`, pulls = 'module("vehicles").pulls';
+  for (const p of [a, b]) await p.ask('module("environment").set_env({"hour":13.0,"rate":0.0,"weather":"clear"}, true, false)');
+  const at = vec(await a.ask(`${v}.position`));
+  for (const p of [a, b]) await p.stand([at[0] + 3, at[1] + 0.3, at[2] + (p === a ? 0 : 2)], at);
+  await Bun.sleep(4000);
+  for (const p of [a, b]) await p.ask('module("weapons").set("always_active", true)');
+  await sit(a, 0);
+  await sit(b, 4);
+  await b.press('KeyV');
+  await a.ask('module("zombies").siege(true)');
+  const step = async (p) => Number(await p.ask(`${pulls}.probe()[0]`));
+  const seen = [], began = Date.now();
+  const until = async (p, want, ms, each) => { const end = Date.now() + ms; let s; while (Date.now() < end) { s = await step(p); if (s !== seen.at(-1)) { seen.push(s); console.log(`     ${((Date.now() - began) / 1000).toFixed(1)} s: step ${s}, health ${await a.ask('module("weapons").hp')}`); } if (want.includes(s)) return true; await each?.(); await Bun.sleep(40); } return false; };
+  const same = async (what) => {
+    const id = await a.ask('module("net").my_id'), z = await a.ask(`${pulls}.probe()[1]`);
+    const [own, other, za, zb] = await Promise.all([a.ask('player.position'), b.ask(`module("players").list[${id}].actor.position`), a.ask(`module("zombies").all[${z}].draw`), b.ask(`module("zombies").all[${z}].draw`)]).then((r) => r.map(vec));
+    const d = (p, q) => Math.hypot(...p.map((x, i) => x - q[i]));
+    check(d(own, other) < 0.15 && d(za, zb) < 0.15, `${what}: the two pages differ by ${d(own, other).toFixed(2)} m for him, ${d(za, zb).toFixed(2)} m for the zombie`);
+  };
+  for (const turn of ['key', 'friend']) {
+    let rounds = 0;
+    check(await until(a, [0], 150000, async () => { if (++rounds % 60 === 0) { await b.shot(`pull-${turn}-ring`); console.log(`     health ${await a.ask('module("weapons").hp')}, ${await a.ask('module("zombies").all.size()')} zombies, places ${await a.ask('module("zombies").brain.ring.places.size()')}, seat ${await sits(a)}`); } }), `${turn}: the dead stand round the car and warn`);
+    await Bun.sleep(500);
+    await Promise.all([a.shot(`pull-${turn}-warn-own`), b.shot(`pull-${turn}-warn-seen`)]);
+    if (!await until(a, [1], 60000)) { check(false, `${turn}: he is pulled out`); break; }
+    await Promise.all([a.shot(`pull-${turn}-drag-own`), b.shot(`pull-${turn}-drag-seen`)]);
+    check(await until(a, [2], 5000), `${turn}: he lies`);
+    await Bun.sleep(300);
+    await same('on the ground');
+    await Promise.all([a.shot(`pull-${turn}-pin-own`), b.shot(`pull-${turn}-pin-seen`)]);
+    await Bun.sleep(1800);
+    if (turn === 'key') {
+      await a.press('KeyF');
+      check(await until(a, [3], 1500), 'the key throws it off');
+      await Bun.sleep(250);
+      await Promise.all([a.shot('pull-key-throw-own'), b.shot('pull-key-throw-seen')]);
+    } else {
+      const z = await b.ask(`${pulls}.probe()[1]`);
+      await b.press('KeyF');
+      await Bun.sleep(900);
+      await b.press('Digit1');
+      await Bun.sleep(900);
+      const feet = vec(await b.ask('player.position'));
+      await b.stand(feet, vec(await b.ask(`module("zombies").all[${z}].draw + Vector3(0, 0.7, 0)`)));
+      await Bun.sleep(150);
+      await b.mouse('mousePressed'); await Bun.sleep(400); await b.mouse('mouseReleased');
+      check(await until(a, [4], 2500), 'a shot of the friend frees him');
+    }
+    check(await until(a, [-1], 5000), `${turn}: it is over`);
+    await Bun.sleep(300);
+    await a.shot(`pull-${turn}-after-own`);
+    check((await a.ask('player.seat')) === '<null>' || (await a.ask('player.seat == null')) === 'true', `${turn}: he has control`);
+    if (turn === 'key') { await Bun.sleep(16000); await sit(a, 0); }
+  }
+  console.log(`     steps: ${seen}`);
+  for (const p of [a, b]) for (const [k, t] of p.page.log.filter(([k, t]) => /SCRIPT ERROR|Invalid/.test(t)).slice(0, 8)) console.log(`     ${p.name} ${k}: ${t}`);
+}
+
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { for (const p of pages) p.close(); srv.kill(); process.exit(1); });
+
 const log = openSync(join(o.out, 'server.log'), 'w');
-const env = { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: '127.0.0.1:8797', K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_FRONT: '0' };
+const env = { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: '127.0.0.1:8797', K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_FRONT: '0', K16_HORDE: '0', K16_SIEGE_FAST: '1' };
 const srv = spawn(o.binary ?? join(o.server, 'target/debug/k16-server'), [], { env, cwd: o.server, stdio: ['ignore', log, log] });
 const web = serve(o.root, { port: PORT });
 try {
   await Bun.sleep(1200);
   if (o.ports) await ports();
+  if (o.pull) await pull();
 } finally {
+  for (const p of pages) p.close();
   srv.kill();
   web.stop(true);
 }

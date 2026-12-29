@@ -45,6 +45,7 @@ var me := OFFLINE
 var offline := true
 var marks: TyreMarks
 var seats: VehicleSeats                  ## the own player in a seat
+var pulls: CarPulls                       ## the players whom the dead pull out of cars
 var guns: VehicleGuns
 var ready_ms := 0
 
@@ -93,6 +94,8 @@ func setup(game: World) -> void:
 	add_child(marks)
 	seats = VehicleSeats.new(self)
 	add_child(seats)
+	pulls = CarPulls.new(self)
+	add_child(pulls)
 	guns = VehicleGuns.new(self)
 	add_child(guns)
 	world.player.collision_mask |= Chassis.LAYER_SHELL
@@ -200,6 +203,11 @@ func exit_point(c: int, s: int) -> Vector3:
 	return list[c].exit_point(s)
 
 
+## The pose of a player whom a zombie pulls out of a car: {clip, t, at, yaw}, {} = nobody pulls him.
+func pull_pose(id: int) -> Dictionary:
+	return pulls.pose_of(id) if pulls else {}
+
+
 func facing(c: int, s: int, lean := false) -> float:
 	return list[c].facing(s, lean)
 
@@ -263,6 +271,8 @@ func break_pane(c: int, pane: int, at: Variant = null, way := Vector3.ZERO) -> v
 
 ## The own seat: {c, s, view ("fp", "tp", "drone"), lean, btr}, or {} on foot.
 func seat_state() -> Dictionary:
+	if pulls and pulls.own:                   # no gun in his hands, as for a driver
+		return {"c": pulls.own.c, "s": 0, "view": "tp", "lean": false, "btr": false, "port": false}
 	return seats.state() if seats else {}
 
 
@@ -860,6 +870,9 @@ func _on_event(ev: Dictionary) -> void:
 	if ev.t in ["cdmg", "crash", "cover", "cauth", "flood", "cfire", "cboom", "cspawn", "seat", "throw", "carms", "impact"] and not has_vehicle(int(ev.c)):
 		return
 	match ev.t:
+		"pull":
+			if has_vehicle(int(ev.c)):
+				pulls.take(ev)
 		"seat":
 			seats.on_seat(int(ev.c), int(ev.s), int(ev.id), bool(ev.get("eject", false)))
 		"throw":
@@ -959,6 +972,7 @@ func _take_all(ev: Dictionary) -> void:
 			v.be_wreck()
 		v._tell_body()
 	seats.leave_all()
+	pulls.take_all(ev.get("pulls", []))
 
 
 ## No server: this page has all vehicles again.
@@ -966,6 +980,7 @@ func _go_offline() -> void:
 	if offline:
 		return
 	seats.leave_all()
+	pulls.clear()
 	offline = true
 	me = OFFLINE
 	for v in list:

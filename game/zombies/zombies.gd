@@ -66,6 +66,7 @@ func setup(world: World) -> void:
 	brain.survivor = func(id: int) -> ZombieBrain.Prey:
 		var folk := world.module(&"folk")
 		return folk.prey(id) if folk else null
+	brain.pulled = _door_or_scene
 	brain.says.connect(_say)
 	brain.shows.connect(_show)
 	brain.wakes.connect(func(z: Zombie, was: int) -> void: _effects.sound("z_alert" if was == Mode.DEAD or z.how == ZombieKinds.How.STAND else "z_leap", z.position))
@@ -442,6 +443,8 @@ func _animate(z: Zombie, delta: float) -> void:
 	if body == null:
 		return
 	body.velocity = z.velocity
+	if _show_pull(z, delta):
+		return
 	var speed := Vector2(z.velocity.x, z.velocity.z).length()
 	var low := z.crawls()
 	if z.shown != z.mode:
@@ -482,6 +485,77 @@ func _animate(z: Zombie, delta: float) -> void:
 			else:
 				_go(z, z.walk, speed)
 	_drawn(z, delta, speed)
+
+
+## What plays when the file of the clips does not have those of a pull.
+const PULL_CLIPS := {"CarPress": "Bash", "CarOpen": "AttackBoth", "CarDrag": "AttackBoth", "GroundPin": "Eat", "KnockedBack": "Stagger"}
+
+
+## The module of the pulls out of cars, or null.
+func _pulls() -> CarPulls:
+	var vehicles := _world.module(&"vehicles")
+	return vehicles.get("pulls") if vehicles else null
+
+
+## Where a pull wants zombie `id` (ZombieBrain.pulled).
+func _door_or_scene(id: int) -> Dictionary:
+	var pulls := _pulls()
+	var p := pulls.of_zombie(id) if pulls else null
+	if p == null:
+		return {}
+	if p.st == CarPulls.St.WARN:
+		var spot := pulls.door_spot(p)
+		spot.walk = true
+		return spot
+	var pose := pulls.zombie_pose(p)
+	return pose if pose.has("at") else {}
+
+
+## The scene is the same on all pages: the clock of the server moves it, not the poses of the page that owns this zombie.
+func _pull(z: Zombie) -> void:
+	var to := _door_or_scene(z.id)
+	if to.is_empty() or to.get("walk", false):
+		return
+	z.draw = to.at
+	z.position = to.at
+	z.yaw = to.yaw
+	z.velocity = Vector3.ZERO
+
+
+## The clip of a pull at its time. False = no pull has this zombie.
+func _show_pull(z: Zombie, delta: float) -> bool:
+	var pulls := _pulls()
+	var p := pulls.of_zombie(z.id) if pulls else null
+	var pose := pulls.zombie_pose(p) if p and z.mode != Mode.DEAD and z.mode != Mode.STAGGER else {}
+	if pose.is_empty():
+		if z.held:
+			z.held = ""
+			z.body.stop(0.2)
+		return false
+	var clip: String = pose.clip if z.body.has(pose.clip) else PULL_CLIPS[pose.clip]
+	if z.held != pose.clip:
+		z.held = pose.clip
+		z.body.play(clip, 1.0, 0.12, true)
+	if z.body.shot:
+		z.body.seek(pose.t - delta)
+	z.shown = z.mode
+	_drawn(z, delta, 0.0)
+	return true
+
+
+## The own player sits in a slow car: the dead stand round it. One of them has him, or he just got free: they keep off.
+func _see_car() -> void:
+	var vehicles := _world.module(&"vehicles")
+	var seats: VehicleSeats = vehicles.get("seats") if vehicles else null
+	var pulls := _pulls()
+	brain.spares = pulls != null and pulls.keeps_off()
+	var v: Vehicle = seats.v if seats else null
+	if v == null or v.kind.armour or v.st != 0 or v.velocity.length() > CarRing.SLOW:
+		brain.ring = null
+		return
+	var before: Dictionary[int, Vector2] = brain.ring.places if brain.ring else {} as Dictionary[int, Vector2]
+	brain.ring = CarRing.of(v, seats.s)
+	brain.ring.share(all, _mine, before)
 
 
 func _drawn(z: Zombie, delta: float, speed: float) -> void:
@@ -964,6 +1038,7 @@ func _process(delta: float) -> void:
 	if prey.alive and own:
 		ways.step(delta, prey.feet, own.filter(func(z: Zombie) -> bool: return z.target == 0 and not z.seeks()))
 	brain.begin()
+	_see_car()
 	var eye := _effects.ears()
 	var time: float = _net.time if _net else INF
 	var built := false
@@ -978,6 +1053,7 @@ func _process(delta: float) -> void:
 			z.draw = z.track.at
 			z.yaw = z.track.yaw
 			z.velocity = z.velocity.lerp(z.track.velocity, 1.0 - exp(-10.0 * delta))
+		_pull(z)
 		# at most one new body in a frame: a wave does not stop the game
 		z.ghost = maxf(0.0, z.ghost - delta)
 		if z.body == null and not built and z.draw.distance_to(eye) < NO_BODY * horde.zoom:
