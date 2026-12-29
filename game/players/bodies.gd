@@ -20,6 +20,7 @@ class Body:
 	var meshes: Dictionary[String, Mesh] = {}
 	var coarse: Dictionary[String, Mesh] = {}          ## those that `Bodies.coarse` made
 	var materials: Dictionary[String, Array] = {}
+	var stocks: Dictionary = {}        ## gun -> the end of its stock
 	var looks: Dictionary             ## look -> names of its meshes
 	var arms: Dictionary
 	var eye: Vector3
