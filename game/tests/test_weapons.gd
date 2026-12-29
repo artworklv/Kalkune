@@ -322,6 +322,115 @@ func test_an_own_blast_hurts_and_the_vest_helps() -> bool:
 	return true
 
 
+func test_a_flare_burns_in_the_hand_and_on_the_ground() -> bool:
+	await _start()
+	await _stand(0.0, 0.2)
+	while not _guns.models.has("gr_rdg2"):
+		await _wait(0.1)
+	_guns.select(1)
+	t.equal(_guns.flares, 5, "five at the start")
+	_guns.flare_key(true)
+	_guns.flare_key(false)
+	await _wait(0.8)
+	var lit: Grenades.Grenade = _guns.grenades.in_hand()
+	t.check(lit != null and _guns.throw_view.phase == "hold" and _guns.flares == 4, "it burns in the hand, one less")
+	if lit == null:
+		return true
+	var hand := lit.p
+	await _wait(0.5)
+	t.check(lit.p.distance_to(_guns.view.origin) < 1.0 and lit.held, "it stays in the hand: %s" % hand)
+	_guns.flare_key(true)
+	_guns.flare_key(false)
+	await _wait(0.4)
+	t.check(not lit.held and _guns.grenades.in_hand() == null, "it flies")
+	await _wait(4.0)
+	t.check(lit.rest and lit.p.distance_to(hand) > 8.0 and _guns.grenades.flying.has(lit.id), "it burns where it lies, %.1f m away" % lit.p.distance_to(hand))
+	t.check(not _guns.throw_view.active and _guns.hands.gun.visible, "the gun is back")
+	lit.t = lit.end
+	await _wait(0.1)
+	t.check(_guns.grenades.flying.is_empty(), "burnt out")
+	# a server without flares: the key does nothing
+	_guns._set_purse({"money": 0, "own": _guns.own, "gren": [1, 1, 1]})
+	_guns.flare_key(true)
+	t.check(not _guns.throw_view.active and _guns.nades_state().flares == -1, "an older server")
+	return true
+
+
+func test_the_torch_of_the_work_goes_back() -> bool:
+	await _start()
+	var sky := Node.new()
+	sky.set_script(load("res://tests/night_sky.gd"))
+	var had: Node = _guns.world.modules.get(&"environment")
+	_guns.world.modules[&"environment"] = sky
+	_guns._torch = false
+	_guns.work_light(true)
+	t.check(not _guns.torch_on(), "by day no lamp")
+	sky.night = 1.0
+	_guns.work_light(true)
+	t.check(_guns.torch_on(), "at night the lamp goes on")
+	_guns.work_light(false)
+	t.check(not _guns.torch_on(), "and off after the work")
+	_guns._torch = true
+	_guns.work_light(true)
+	_guns.work_light(false)
+	t.check(_guns.torch_on(), "his own lamp stays on")
+	_guns._torch = false
+	_guns.work_light(true)
+	_guns.toggle_device()
+	t.check(not _guns.torch_on(), "his key switches it off")
+	_guns.toggle_device()
+	_guns.work_light(false)
+	t.check(_guns._torch or _guns._device, "and a light that he switched on again is his")
+	_guns._torch = false
+	_guns._device = false
+	_guns.work_light(true)
+	_guns.light_torch()
+	_guns.work_light(false)
+	t.check(_guns.torch_on(), "a wave came: it stays on")
+	_guns._torch = false
+	_guns.world.modules.erase(&"environment")
+	if had:
+		_guns.world.modules[&"environment"] = had
+	sky.free()
+	return true
+
+
+func test_the_gun_of_the_loadout_has_its_own_light() -> bool:
+	await _start()
+	_guns.inventory.toggle()
+	var lit := 0
+	for m: MeshInstance3D in _guns.inventory._gun.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_surface_override_material_count():
+			var skin := m.get_surface_override_material(i) as ShaderMaterial
+			lit += int(skin != null and skin.get_shader_parameter("studio") != null and skin.get_shader_parameter("studio") > 0.0)
+	t.check(lit > 0, "%d surfaces" % lit)
+	_guns.inventory.toggle()
+	var own := 0
+	for m: MeshInstance3D in _guns.hands.gun.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_surface_override_material_count():
+			own += int((m.get_surface_override_material(i) as ShaderMaterial).get_shader_parameter("studio") != null)
+	t.equal(own, 0, "the gun in the hands keeps the light of the world")
+	return true
+
+
+func test_a_flare_of_another_player() -> bool:
+	await _start()
+	while not _guns.models.has("gr_rdg2"):
+		await _wait(0.1)
+	var at := [24.0, 1.0, -30.0]
+	_guns._on_event({"t": "hflare", "id": 900, "by": 77, "left": 40.0, "held": true, "p": at, "v": [0, 0, 0]})
+	var g: Grenades.Grenade = _guns.grenades.flying[900]
+	await _wait(0.2)
+	t.check(g.held and not g.own and absf(g.end - g.t - 40.0) < 0.5, "a late page sees the rest of its time")
+	_guns._on_event({"t": "hflare", "id": 900, "by": 77, "left": 39.0, "p": at, "v": [0, 0, 0]})
+	await _wait(1.5)
+	t.check(not g.held and g.node.visible and g.p.y < 0.5, "a dead hand drops it: %s" % g.p)
+	_guns._on_event({"t": "gmove", "id": 900, "p": [20.0, 0.0, -30.0], "v": [0, 0, 0]})
+	t.check(is_equal_approx(g.p.x, 20.0), "its bounces come as those of a grenade")
+	_guns.grenades.clear()
+	return true
+
+
 func test_a_grenade_leaves_the_hand_and_explodes() -> bool:
 	await _start()
 	await _stand(0.0, 0.2)       # away from the house
@@ -364,6 +473,41 @@ func test_a_module_changes_the_gun_and_no_magazine_is_filled() -> bool:
 	t.equal(_guns.devices.holders.size(), 1, "the laser is on")
 	_guns.toggle_device()
 	_guns.set_kit(Arsenal.default_kit(), false)
+	return true
+
+
+func test_the_inventory_can_be_read_in_a_small_window() -> bool:
+	var tree: SceneTree = t
+	var was := tree.root.size
+	await _start()
+	_guns.inventory.toggle()
+	for size: Vector2i in [Vector2i(700, 900), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		tree.root.size = size
+		for i in 3:
+			await tree.process_frame
+		var page: Inventory = _guns.inventory
+		var px := page.scale.x * tree.root.get_screen_transform().get_scale().x
+		t.check(18.0 * px >= 12.0, "a window of %s: the letters have %.1f px" % [size, 18.0 * px])
+		var left := page._columns[0].get_global_rect()
+		var right := page._columns[1].get_global_rect()
+		t.check(left.end.x < right.position.x and right.end.x <= page.get_global_rect().end.x and page._bottom.get_combined_minimum_size().x <= page.size.x, "the columns and the buttons are in it")
+	_guns.inventory.close()
+	tree.root.size = was
+	await tree.process_frame
+	return true
+
+
+func test_esc_closes_the_inventory() -> bool:
+	await _start()
+	_guns.inventory.toggle()
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await _wait(0.1)
+	t.check(not _guns.inventory.open, "Esc closes it, as I and the button")
+	_guns.inventory.close()
 	return true
 
 

@@ -3,6 +3,22 @@ extends RefCounted
 
 const Stage := preload("res://tests/stage.gd")
 const Falls := preload("res://plants/tree_fall.gd")
+class Holes:
+	extends Node3D
+	signal hole_made(house: int, at: Vector3, radius: float)
+	signal crater_made(at: Vector3, radius: float, bowl: float, kind: int)
+	signal restored(house: int)
+	var at := Vector3.INF
+
+	func in_hole(p: Vector3) -> bool:
+		return p.distance_to(at) < 1.5
+
+	func sdf(p: Vector3) -> float:
+		return minf(1.0, p.distance_to(at) - 1.5)
+
+	func dug(_x: float, _z: float) -> bool:
+		return false
+
 var t: Object
 var _world: World
 var _p: Node
@@ -148,11 +164,52 @@ func test_a_trunk_stops_the_player() -> bool:
 	return true
 
 
+func test_down_a_sight_the_far_trees_of_its_field_are_near_ones() -> bool:
+	await _start()
+	var tree: Object = null
+	for other: Object in _p.trees.by_id.values():
+		if other.h > 8.0 and not other.down:
+			tree = other
+			break
+	var middle: Vector3 = tree.point(0.5 * tree.h)
+	var camera := _world.player.camera
+	_world.player.place(middle + Vector3(0, -1.6, 70), 0.0)
+	_world.player.reset_physics_interpolation()
+	var look := func(turn: float, field: float) -> bool:
+		camera.global_position = middle + Vector3(0, 0, 70)
+		camera.global_basis = Basis(Vector3.UP, turn)
+		_p.trees.set_sight(field)
+		_p.trees._process(0.0)
+		return tree.near != null
+	t.check(not look.call(0.0, 0.0), "at 70 m it is a picture")
+	t.check(look.call(0.0, 0.05), "in the field of the sight it has leaves")
+	t.check(look.call(0.04, 0.05), "also after a small turn, before the next list")
+	t.check(not look.call(0.6, 0.05), "far beside the field it has none")
+	t.check(not look.call(0.0, 0.0), "without the sight it is a picture again")
+	return true
+
+
 func test_water_and_furniture() -> bool:
 	await _start()
 	t.check(absf(_p.water_depth(Vector3(29.6, -3.1, -31.9)) - 0.57) < 0.02, "the pond is over the feet")
 	t.equal(_p.water_depth(Vector3(24, -3, -9)), 0.0, "no water in the yard")
 	var hit := _world.ray(Vector3(21.843, 0.3, -97.939), Vector3(21.843, -0.95, -97.939))      # the first chair of furniture.json
 	t.equal(hit.get("surface"), "wood", "the chair in house 12")
+	var holes := Holes.new()
+	_world.modules[&"destruction"] = holes
+	_world.add_child(holes)
+	_world.built.emit()                   # `destruction` starts after `plants`, so the page has it only now
+	var gone := func() -> bool:
+		for i in 4:
+			await (t as SceneTree).physics_frame
+		return _world.ray(Vector3(21.843, 0.3, -97.939), Vector3(21.843, -0.95, -97.939)).get("surface") != "wood"
+	holes.at = hit.position
+	holes.hole_made.emit(7, hit.position, 1.5)
+	t.check(await gone.call(), "a hole takes the chair")
+	holes.at = Vector3.INF
+	holes.restored.emit(-1)
+	t.check(not await gone.call(), "the restored house has it again")
+	_world.modules.erase(&"destruction")
+	holes.free()
 	Stage.close()                         # the next suites have their own site
 	return true

@@ -41,9 +41,37 @@
    "sha256": "562b71300faeeadb97a64f55a35b514f8521a06f01be56773b933fa5611cfbe9",
    "size": 3875976
   },
+  "clips_avg.bin": {
+   "sha256": "80fe051f72f3d2cfd29d24462e16808d9883f04a571c901a9bdba20a65031dec",
+   "size": 141000
+  },
+  "clips_brute.bin": {
+   "sha256": "626f27ab74f68c85f8810bb5721a9e95253c41cd519c4c047d424e5d5c40c1c8",
+   "size": 39364
+  },
+  "clips_fat.bin": {
+   "sha256": "1c33f29385cfd6edc9d1667f443e1233e1c1218380e14bed034e0a00d4ac050d",
+   "size": 81058
+  },
+  "clips_fem.bin": {
+   "sha256": "686672a8f3847926bd671d1b37920f907c7d064ea4e2c4f11f9bd380acfb88c1",
+   "size": 175037
+  },
+  "clips_glutton.bin": {
+   "sha256": "f028f5debcb26afaab6bcd93dfdae98187f54a867b01add444e95565b7bba350",
+   "size": 39061
+  },
+  "clips_siren.bin": {
+   "sha256": "2491ad7122a5f75fcac491f3a73ca33fbee1db3f30a2a3f25a111526bf000df8",
+   "size": 32500
+  },
+  "clips_thin.bin": {
+   "sha256": "5fb6630a40874b8b39010b3fe6be60dcc536f263b6365e4ff87a5715c0e9f470",
+   "size": 117099
+  },
   "data.tar.gz": {
-   "sha256": "5c57abf2d018d136cd02301845fe0eb5de8c1f51b701590be8bca71f1e214500",
-   "size": 33288726
+   "sha256": "b1a43d267d378d6ceeff898d382e8c16ed0c2cf7821bc48b40ad2877f6668fce",
+   "size": 34551675
   },
   "detail_parts.glb": {
    "sha256": "911692d88c8c3391477c8f3cb44dc5e8dca1f7b0cba204c9f049366f13cd0728",
@@ -69,6 +97,10 @@
    "sha256": "ca01c67bd0b4f64a415c1f844756e5cfb35f0b6c86f3d213de8c07a954e9ff31",
    "size": 2533960
   },
+  "sacks.glb": {
+   "sha256": "ffa0944b89de69b903f9e2803160ba966c0a44f75fa13b8d9084b43757b099f9",
+   "size": 580356
+  },
   "site_roads.glb": {
    "sha256": "472e4d35a64ba7ccfe6c1a8729fb720ca863c7a182fad065242497add85b8697",
    "size": 1299000
@@ -84,6 +116,10 @@
   "trees.glb": {
    "sha256": "1bead7207b3fa43fcf721f2c3f88e1ae5bcf474d41f18d95c0a45b4ce57d01b0",
    "size": 8997140
+  },
+  "turrets.glb": {
+   "sha256": "3a21c261c866a3fb3df9d2c983e0cbb3479566b2b376077d8e3fce7fbaf12ee2",
+   "size": 1436836
   },
   "weapons.glb": {
    "sha256": "06d2c49b586db88fb1a3cb2d1b868ff3cccfe015523f0cace62f6e9e31e83ed8",

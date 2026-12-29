@@ -139,6 +139,28 @@ func test_no_light_goes_through_a_wall() -> bool:
 	return true
 
 
+func test_only_a_lamp_whose_light_is_in_the_view_has_a_shadow() -> bool:
+	await _start()
+	_fresh(21.0)
+	var camera := _world.player.camera
+	var eye := Vector3(0.7, 1.6, 5)
+	camera.global_position = eye
+	if not _l.units[2].on:
+		_l.use_switch(2)
+	var near: Object = _l.lamps[8]      # in the next room, 5 m away, behind a wall
+	for i in 240:
+		_l._look_for_light(camera)
+		_l._assign(eye)
+	t.check(_l.lamps[4].slot, "the lamp of the room")
+	t.check(_l._reach.has(near) and not near.slot, "not the lamp behind the wall")
+	camera.global_position = near.pos - Vector3(0, 0.8, 0)
+	for i in 240:
+		_l._look_for_light(camera)
+		_l._assign(eye)
+	t.check(near.slot, "a ray found its light")
+	return true
+
+
 func test_a_curtain_goes_to_the_side_and_back() -> bool:
 	await _start()
 	var c: Node = _l.curtains
@@ -149,4 +171,48 @@ func test_a_curtain_goes_to_the_side_and_back() -> bool:
 	t.equal(Stage.net.sent.size(), 1, "the server knows")
 	t.equal(Stage.net.sent[0].k, "curtain", "of the curtain")
 	t.check(int(Stage.net.sent[0].v) != was, "it goes to the other side: %d" % int(Stage.net.sent[0].v))
+	return true
+
+
+func test_in_the_stair_hall_the_lamps_of_the_next_storeys_cast_shadows_too() -> bool:
+	await _start()
+	_fresh(21.0)
+	var bulb: Object = null
+	for l: Object in _l.lamps:
+		if l.h == 0 and l.stair and l.li == 3:
+			bulb = l
+	var flat: Object = null
+	for l: Object in _l.lamps:
+		if l.h == 0 and not l.stair and not l.out and l.li == 4 and l.def.get("real", true) and (flat == null or l.pos.distance_to(bulb.pos) < flat.pos.distance_to(bulb.pos)):
+			flat = l
+	var was: Array[bool] = []
+	for l: Object in _l.lamps:
+		was.append(l.lit)
+		l.lit = l == flat
+	flat.seen = Time.get_ticks_msec()      # a ray went through its open door
+	_l._assign(bulb.pos + Vector3(0, -1.0, 0))
+	t.check(flat.slot, "from the stairs the open door of the next storey shows its lamp")
+	var room: Vector3 = flat.pos + Vector3(0, -3.8, 0)      # in the flat below it
+	_l._assign(room)
+	t.check(not flat.slot, "a floor hides it from a room")
+	for i in was.size():
+		_l.lamps[i].lit = was[i]
+	return true
+
+
+func test_a_hole_takes_a_lamp_far_from_the_eye() -> bool:
+	await _start()
+	_fresh(21.0)
+	var Holes: GDScript = load("res://tests/test_plants.gd").Holes
+	var holes: Node = Holes.new()
+	_world.modules[&"destruction"] = holes
+	_l._listen()
+	var lamp: Object = _l.lamps.filter(func(l: Object) -> bool: return l.lit and not l.out and l.pos.distance_to(_world.player.camera.global_position) > 60.0)[0]
+	holes.at = lamp.at
+	holes.hole_made.emit(0, lamp.at, 1.5)
+	t.check(lamp.gone and not lamp.lit, "it goes at once, not when the player comes")
+	_world.modules.erase(&"destruction")
+	holes.free()
+	_l.rebuild(lamp.h)
+	t.check(not lamp.gone, "the restored house has it again")
 	return true

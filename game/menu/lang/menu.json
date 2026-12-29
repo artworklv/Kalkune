@@ -1,6 +1,11 @@
 {
  "en": {
-  "page.title": "Kalkūnes iela 16 — first person",
+  "page.title": "Stranger Kalkūni",
+  "menu.title": "Stranger",
+  "menu.place": "Kalkūni",
+  "menu.goal": "Take the land back",
+  "menu.look10": "Man · quilted jacket",
+  "menu.look12": "Man · white T-shirt",
   "menu.play": "Play",
   "menu.spectate": "Spectate",
   "menu.resume": "Continue",
@@ -47,7 +52,10 @@
   "set.adsSens": "Sensitivity when aiming",
   "set.invertY": "Invert vertical look",
   "set.hud": "HUD size",
+  "set.shake": "Camera shake",
+  "set.splash": "Dirt on the picture",
   "set.minimap": "Minimap",
+  "set.hints": "Hints",
   "set.perf": "Frame rate and ping",
   "set.low": "Weak PC",
   "set.medium": "Medium",
@@ -80,10 +88,16 @@
   "weather.rain": "rain",
   "weather.fog": "fog",
   "weather.sleet": "sleet",
-  "net.alone": "This version is not finished yet. You are alone in it."
+  "net.alone": "This version is not finished yet. You are alone in it.",
+  "net.noServer": "The server does not answer. You play alone. Reload the page (F5) to try again."
  },
  "lv": {
-  "page.title": "Kalkūnes iela 16 — pirmās personas spēle",
+  "page.title": "Ļoti dīvainie Kalkūni",
+  "menu.title": "Ļoti dīvainie",
+  "menu.place": "Kalkūni",
+  "menu.goal": "Atgūsti zemi",
+  "menu.look10": "Vīrietis · vatenis",
+  "menu.look12": "Vīrietis · balts T-krekls",
   "menu.play": "Spēlēt",
   "menu.spectate": "Vērot",
   "menu.resume": "Turpināt",
@@ -130,7 +144,10 @@
   "set.adsSens": "Jutība tēmējot",
   "set.invertY": "Peli uz augšu — skats uz leju",
   "set.hud": "Ikonu izmērs",
+  "set.shake": "Kameras trīce",
+  "set.splash": "Netīrumi uz attēla",
   "set.minimap": "Minikarte",
+  "set.hints": "Padomi",
   "set.perf": "Kadri sekundē un pings",
   "set.low": "Vājš dators",
   "set.medium": "Vidēji",
@@ -163,10 +180,16 @@
   "weather.rain": "lietus",
   "weather.fog": "migla",
   "weather.sleet": "slapjš sniegs",
-  "net.alone": "Šī versija vēl nav pabeigta. Citu spēlētāju tajā nav."
+  "net.alone": "Šī versija vēl nav pabeigta. Citu spēlētāju tajā nav.",
+  "net.noServer": "Serveris neatbild. Tu spēlē viens. Pārlādē lapu (F5), lai mēģinātu vēlreiz."
  },
  "ru": {
-  "page.title": "Kalkūnes iela 16 — от первого лица",
+  "page.title": "Очень странные Калкуны",
+  "menu.title": "Очень странные",
+  "menu.place": "Калкуны",
+  "menu.goal": "Верните свою землю",
+  "menu.look10": "Мужчина · ватник",
+  "menu.look12": "Мужчина · белая футболка",
   "menu.play": "Играть",
   "menu.spectate": "Наблюдать",
   "menu.resume": "Продолжить",
@@ -213,7 +236,10 @@
   "set.adsSens": "Чувствительность в прицеле",
   "set.invertY": "Мышь вверх — взгляд вниз",
   "set.hud": "Размер значков",
+  "set.shake": "Тряска камеры",
+  "set.splash": "Грязь на экране",
   "set.minimap": "Миникарта",
+  "set.hints": "Подсказки",
   "set.perf": "Кадры в секунду и пинг",
   "set.low": "Слабый ПК",
   "set.medium": "Средний",
@@ -246,6 +272,7 @@
   "weather.rain": "дождь",
   "weather.fog": "туман",
   "weather.sleet": "мокрый снег",
-  "net.alone": "Эта версия ещё не готова. Других игроков в ней нет."
+  "net.alone": "Эта версия ещё не готова. Других игроков в ней нет.",
+  "net.noServer": "Сервер не отвечает. Вы играете в одиночку. Обновите страницу (F5), чтобы попробовать ещё раз."
  }
 }

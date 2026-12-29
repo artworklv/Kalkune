@@ -1,5 +1,5 @@
 extends Node
-## The menus: the first page (language, then the door with the name), the pause, keys, settings, time and weather. main.gd
+## The menus: the first page (language, then the yard with the card of the player), the pause, keys, settings, time and weather. main.gd
 ## calls `open` before the world loads and waits for `chosen`; `setup` runs last and starts the game.
 
 signal chosen                       ## the player took Play or Spectate (or the page has ?debug): the world loads
@@ -12,6 +12,8 @@ const LOOK_KEY := "k16.look"
 const LOADING_KEY := "k16.loading"      ## stays when the tab stopped in the load: the next visit starts with light graphics
 const CODE_MIN := 4
 const RESTORE_NAME := "SuperEdgar"
+const PATIENCE := 2.0               ## s: a browser refuses the mouse for about 1.3 s after Esc
+const ASK := 0.25
 const LIGHT := {"ao": false, "shadows": false, "grass": false, "trees3d": false, "dof": false, "scale": 60}
 
 var world: World
@@ -36,10 +38,10 @@ var _ready_to_enter := false
 var _waits := false                 ## the world is ready, the mouse needs one more click
 var _choice := {}                   ## {spectate, name, look, access}
 var _loading := false
-var _env_next := false              ## key P: the pause opens on this page
 var _holders: Dictionary[Object, bool] = {}
-var _capturing := 0.0               ## s: the browser may still answer to the last request for the mouse
-var _was_captured := false
+var _wants := false                 ## the game asks for the mouse and does not have it yet
+var _asking := 0.0                  ## s: so long it asks again by itself
+var _ask_in := 0.0
 var _frames := 0
 var _frames_from := 0
 var _part := 0.0
@@ -81,6 +83,7 @@ func _init() -> void:
 	_settings.sign_out.connect(_sign_out)
 	_settings.forget.connect(func() -> void: _net().forget())
 	_env.choose.connect(_choose_env)
+	_start.language_chosen.connect(_on_language)
 	_start.play.connect(_on_play)
 	_start.spectate.connect(func() -> void: _choose({"spectate": true}))
 	_start.pressed.connect(_on_pressed)
@@ -117,21 +120,18 @@ func open(at: World) -> void:
 		show_page("menu")
 		if not I18n.chosen():
 			_start.ask_language(func() -> void:
-				_on_language()
 				_start.first().grab_focus())
 	await _load_pictures()
 
 
 func _load_pictures() -> void:
-	var door := await _picture("door")
+	await get_tree().process_frame
+	DisplayServer.window_set_title(I18n.text("page.title"))      # the engine wrote the name of the project over it at its start
 	_wall = await _picture("wall")
 	_ground.queue_redraw()
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	var names: Array = meta.looks.map(func(l: Dictionary) -> String: return l.name)
-	var faces: Array[Texture2D] = []
-	for i in names.size():
-		faces.append(await _picture("look_%d" % i))
-	_start.dress(door, faces, names, int(Prefs.text(LOOK_KEY)))
+	_start.dress(names, int(Prefs.text(LOOK_KEY)))
 	Glyphs.set_guns(await _image("guns"))
 	_controls.render()
 
@@ -152,6 +152,9 @@ func setup(at: World) -> void:
 	var net := _net()
 	if net:
 		net.mode_changed.connect(_on_mode)
+	var sectors := world.module(&"sectors") as Sectors
+	if sectors:
+		sectors.war_changed.connect(func() -> void: _settings.show_front(not sectors.rows.is_empty()))
 	_apply_opts()
 	_apply_gfx()
 	Prefs.put(LOADING_KEY, "")
@@ -213,6 +216,7 @@ func key_label(action: StringName) -> String:
 ## A page of another module (inventory, shop) takes the mouse pointer: no pause panel, the player stands.
 func take_mouse(who: Object) -> void:
 	_holders[who] = true
+	_wants = false
 	_root.visible = false
 	open_page = ""
 	world.player.active = false
@@ -228,15 +232,24 @@ func paused_over_game() -> bool:
 func give_back(who: Object) -> void:
 	_holders.erase(who)
 	if _holders.is_empty() and _running:
+		_show_game()
 		resume()
 
 
-## Back to the game. When the browser refuses the mouse, the pause shows.
+## Back to the game. When the browser refuses the mouse, the game asks again for `PATIENCE`, then at each key and click. An open
+## page stays until the mouse is there.
 func resume() -> void:
-	_capturing = 0.6
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if debug or DisplayServer.get_name() == "headless":
+	_wants = true
+	_asking = PATIENCE
+	_ask()
+	if debug or DisplayServer.get_name() == "headless":      # the game does not wait for the mouse there
+		_wants = false
 		_show_game()
+
+
+func _ask() -> void:
+	_ask_in = ASK
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func pause(page := "menu") -> void:
@@ -251,8 +264,8 @@ func pause(page := "menu") -> void:
 func _show_game() -> void:
 	_root.visible = false
 	open_page = ""
-	_capturing = 0.0
-	world.player.active = true
+	_sharpen()
+	world.player.active = _net() == null or _net().mode != "play" or _net().alive      # the spawn wakes a dead player
 	_start.say("")
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus:
@@ -266,22 +279,33 @@ func _release_keys() -> void:
 
 func _process(delta: float) -> void:
 	_measure()
-	if _loading and world and OS.has_feature("web"):
+	if _loading and _part < 0.6 and world and OS.has_feature("web"):      # after it main.gd tells of the building and the shaders
 		var part: float = JavaScriptBridge.get_interface("kalkune").progress()
 		progress(0.6 * part, "load.model" if part < 1.0 else "load.world", {"n": floori(100.0 * part)})
 	if not _running:
 		return
 	if open_page == "envpage" and world.module(&"environment") and world.module(&"environment").rushing:
 		_env.run(world.module(&"environment").hour)
-	if debug or not _holders.is_empty() or DisplayServer.get_name() == "headless":
-		return
-	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	_capturing -= delta
-	if captured and open_page:
-		_show_game()
-	elif not captured and not open_page and _capturing <= 0.0:
-		pause("envpage" if _env_next else "menu")
-		_env_next = false
+	if not debug and DisplayServer.get_name() != "headless":
+		_follow_mouse(delta)
+
+
+## The browser gives the mouse some time after the request, or not at all, and takes it away with Esc.
+func _follow_mouse(delta: float) -> void:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if _wants:
+			_wants = false
+			if open_page:
+				_show_game()
+		elif open_page or not _holders.is_empty():
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE      # the answer came after a page opened
+	elif _wants:
+		_asking -= delta
+		_ask_in -= delta
+		if _asking > 0.0 and _ask_in <= 0.0:
+			_ask()
+	elif not open_page and _holders.is_empty():
+		pause()
 
 
 func _measure() -> void:
@@ -301,6 +325,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and open_page == "controls" and _controls.take(event):
 		get_viewport().set_input_as_handled()
 		return
+	if _wants and not open_page and event.is_pressed() and (event is InputEventMouseButton or event is InputEventKey and event.physical_keycode != KEY_ESCAPE):
+		_ask()
+		if event is InputEventMouseButton:
+			get_viewport().set_input_as_handled()      # this click is for the mouse, not a shot
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE:
@@ -326,6 +354,8 @@ func show_page(id: String, tab := "") -> void:
 	if open_page == "menu" and id != "menu":
 		_opener = from
 	open_page = id
+	_wants = false
+	_sharpen()
 	_root.visible = true
 	_ground.mouse_filter = Control.MOUSE_FILTER_STOP
 	_controls.capture = ""
@@ -374,6 +404,13 @@ func fit() -> void:
 	var css := contain * _canvas_scale() / maxf(1.0, DisplayServer.screen_get_scale())
 	hud_scale = Options.opts.hud / 100.0 * clampf(css, 0.7, 1.6) / maxf(css, 0.01) * contain
 	_ground.queue_redraw()
+	_sharpen()
+
+
+## Letters for the page that shows, or for the HUD. A page of another module does it by itself (`take_mouse`).
+func _sharpen() -> void:
+	if is_inside_tree() and _holders.is_empty():
+		Stage.sharpen(self, _pages[open_page].scale.x if open_page else hud_scale)
 
 
 func _canvas_scale() -> float:
@@ -384,7 +421,7 @@ func _draw_wall() -> void:
 	var view := _ground.size
 	if open_page == "menu" or (open_page == "envpage"):
 		if not _running:
-			_ground.draw_rect(Rect2(Vector2.ZERO, view), Color("1a140d"))
+			_ground.draw_rect(Rect2(Vector2.ZERO, view), StartPage.NIGHT)
 		return
 	if open_page == "":
 		return
@@ -402,7 +439,7 @@ func _draw_wall() -> void:
 func _refresh() -> void:
 	var net := _net()
 	var siege := ""
-	if _running and net and net.mode == "play" and net.alive and not _is_alone():
+	if _running and net and net.mode == "play" and net.alive and not net.alone:
 		var zombies := world.module(&"zombies")
 		siege = zombies.siege_can() if zombies and zombies.has_method("siege_can") else ""
 	var weapons := world.module(&"weapons") if world else null
@@ -444,8 +481,7 @@ func _on_play(name: String, code: String) -> void:
 		_choose({"name": "", "look": _start.look, "access": {}})
 		return
 	if name == "":
-		_start.say("menu.noName", {}, true)
-		_start.name_input.grab_focus()
+		_start.refuse_name()
 		return
 	var profile := _profile()
 	if not (profile and profile.on) and code != "" and code.length() < CODE_MIN:
@@ -547,6 +583,7 @@ func _on_language() -> void:
 	if _net():
 		_net().language = I18n.language
 	_show_profile()
+	fit()                           # a word of another length
 	language_changed.emit()
 
 
@@ -589,7 +626,7 @@ func _sync_env() -> void:
 ## A living player sets the clock and the weather for all; without a server the page changes only itself.
 func _choose_env(change: Dictionary) -> void:
 	var net := _net()
-	if net and net.mode != "menu":
+	if net and net.mode != "menu" and not net.alone:
 		if _can_set_env():
 			net.send({"t": "env"}.merged(change))
 		return

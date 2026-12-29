@@ -2,6 +2,7 @@ extends Node
 ## The HUD: pictograms in place of text, no panels. Each part keeps what it shows and is built again only when that
 ## changes. The sizes are px of a stage of 1920 × 1080 times the option `HUD size` (`menu.hud_scale`).
 
+const SIGHT := Vector2(150, 70)      ## the middle that names leave free
 const LOW_HP := 30             ## the figure and its number are red
 const TICKS_MAX := 45          ## a larger magazine: tens and the rest
 const SLOTS_S := 1.2           ## s: the carried guns after a change
@@ -12,8 +13,12 @@ const FEED_MAX := 5
 const HURT_S := 1.4            ## s: the arc toward the shooter
 const KEYS_S := 6.0            ## s: the keys of the seat after getting in
 const TITLE_S := 4.5
+const CARD_S := 12.0
 const RESPAWN := 5.0
+const HIT_S := 0.12            ## s: the X
+const MARK_S := 2.0            ## s: the mark of a gun in an outer view after its use
 const DROWNED := 202
+const TURRETS := 220           ## … by a turret, and its kind
 const ZOMBIES: Array[int] = [230, 240]      ## `w` of a death by a zombie
 const MODES: Dictionary[String, String] = {"semi": "semi", "burst": "burst", "auto": "mode"}      ## one shot, three shots, on and on
 ## The pictogram and the text of a door by its kind.
@@ -23,6 +28,9 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 
 var world: World
 var siege := SiegeHud.new()
+var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
+var aims := TurretAims.new()   ## a turret aims at the own player: module `turrets` fills it
+var turrets := TurretHud.new() ## the own turrets that need something: module `turrets` fills it
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
 var _layer := CanvasLayer.new()
@@ -43,13 +51,19 @@ var _purse := HBoxContainer.new()
 var _slots := HBoxContainer.new()
 var _feed := VBoxContainer.new()
 var _note := HBoxContainer.new()
+var _tip := HBoxContainer.new()
 var _hint := HBoxContainer.new()
+var _at_person := false             ## the hint is about a person
 var _acts := HBoxContainer.new()
 var _dead := HBoxContainer.new()
+var back := BackCards.new()              ## the yard or the front, after a death
 var _boom := HBoxContainer.new()
+var _pulled := HBoxContainer.new()        ## the dead at the own car, and the key that throws one off
+var _pull_ring: Ring
 var _breath := Ring.make(220)
 var _air := Ring.make(108, "lungs")
-var _cross := Control.new()
+var _cross := Control.new()          ## the dot in the middle; `_show_marks` alone shows it, the X and the ring
+var _struck := Control.new()         ## the X of a hit
 var _dirs := Control.new()
 var _arcs: Array[Array] = []         ## [yaw of the way to the shooter, s left]
 var _car := VBoxContainer.new()
@@ -63,6 +77,7 @@ var _btr_row := HBoxContainer.new()
 var _btr_plan := VehiclePlan.make(true)
 var _btr_life: Label
 var _mark := Control.new()
+var _fumes := ColorRect.new()
 var _sight := ColorRect.new()
 var _reticle: TextureRect
 var _blood := ColorRect.new()
@@ -71,10 +86,11 @@ var _water := ColorRect.new()
 var _flash := ColorRect.new()
 var _grade := ColorRect.new()
 var _title := Lines.new()
+var _card := Lines.new()          ## the result of an assault, under its title
 var _perf: Label
-var _alone: Label              ## this version is not finished: no other players
-var _aimed := 0.0
+var _alone: Label              ## no other players: this version is not finished, or no server answers
 var _hit := 0.0
+var _offers: Array[Array] = []       ## `offer` of this frame
 var _want: Array = []                ## the hint of this frame: [action, parts, text]
 var _dead_from := {}                 ## {until, parts, text}
 
@@ -112,15 +128,27 @@ func _init() -> void:
 	_dock(_hint, Vector2(0.5, 0.5), Vector2(0, 46), Vector2(0.5, 0), 16)
 	_dock(_acts, Vector2(0.5, 0.5), Vector2(0, 122), Vector2(0.5, 0), 16)
 	_dock(_note, Vector2(0.5, 0.68), Vector2.ZERO, Vector2(0.5, 0), 16)
+	_dock(_tip, Vector2(0.5, 0.75), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_boom, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
+	_dock(_pulled, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_dead, Vector2(0.5, 0.36), Vector2.ZERO, Vector2(0.5, 0), 26)
+	_dock(back, Vector2(0.5, 0.5), Vector2.ZERO, Vector2(0.5, 0))
 	_breath.stroke = 3.0
 	_dock(_breath, Vector2(0.5, 0.5), Vector2.ZERO, Vector2(0.5, 0.5))
 	_dock(_air, Vector2(0.5, 1), Vector2(0, -60), Vector2(0.5, 1))
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
+	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
+	_view.add_child(sector.marks)
+	aims.look = _look_yaw
+	_view.add_child(aims)
+	_dock(turrets, Vector2(1, 0.5), Vector2(-50, -20), Vector2(1, 0.5))
 	_title.gap = 10
 	_title.centre = true
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))
+	_card.gap = 6
+	_card.centre = true
+	_card.modulate.a = 0.0
+	_dock(_card, Vector2(0.5, 0.52), Vector2.ZERO, Vector2(0.5, 0))
 	_perf = Glyphs.label("", 22, 600, Glyphs.CREAM, true)
 	_dock(_perf, Vector2(0.5, 1), Vector2(0, -8), Vector2(0.5, 1))
 	_alone = Glyphs.label("net.alone", 26, 600, Glyphs.CREAM, true)
@@ -128,9 +156,9 @@ func _init() -> void:
 	_dock(_alone, Vector2(0.5, 1), Vector2(0, -36), Vector2(0.5, 1))
 	_build_car()
 	_build_btr()
-	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _dead, _breath, _air, _car, _btr, _mark, _sight, _reticle, _perf, _alone]:
+	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _pulled, _dead, back, _breath, _air, _car, _btr, _struck, _mark, _sight, _reticle, _perf, _alone]:
 		n.visible = false
-	for n: Control in [_purse, _slots, _title]:
+	for n: Control in [_purse, _slots, _title, _card]:
 		n.modulate.a = 0.0
 
 
@@ -143,6 +171,33 @@ func _dock(n: Control, at: Vector2, by: Vector2, own: Vector2, gap := -1) -> voi
 	n.minimum_size_changed.connect(_place.bind(n))
 
 
+func view_size() -> Vector2:
+	return _view.get_viewport_rect().size
+
+
+## The words in the middle of the view and the place of the sight: no name lies there.
+func middle() -> Array[Rect2]:
+	var out: Array[Rect2] = [Rect2(_view.get_global_rect().get_center() - SIGHT / 2.0, SIGHT)]
+	for n: Control in [_hint, _acts, _tip, _note, _title, _card]:
+		if n.is_visible_in_tree() and n.modulate.a > 0.05 and n.get_child_count() > 0:
+			out.append(n.get_global_rect())
+	return out
+
+
+## The parts of the screen that a mark of a goal must not cover: what shows now in the corners and at the edges, and the minimap.
+func areas() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if not _view.is_visible_in_tree():
+		return out
+	for n: Control in [_body, _gun, _nades, _slots, _purse, _car, _btr, _feed, _air, _perf, _alone, siege, sector]:
+		if n.is_visible_in_tree() and n.modulate.a > 0.05 and n.size.x > 0.0:
+			out.append(n.get_global_rect())
+	var map := world.module(&"map") if world else null
+	if map and map.has_method("minimap_rect"):
+		out.append(map.minimap_rect())
+	return out
+
+
 func _place(n: Control) -> void:
 	var d: Array = _docks[n]
 	n.size = n.get_combined_minimum_size()
@@ -151,7 +206,7 @@ func _place(n: Control) -> void:
 
 
 func _build_overlays() -> void:
-	for n: ColorRect in [_grade, _water, _hurt, _blood, _flash, _sight]:
+	for n: ColorRect in [_grade, _water, _fumes, _hurt, _blood, _flash, _sight]:
 		n.set_anchors_preset(Control.PRESET_FULL_RECT)
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_view.add_child(n)
@@ -163,6 +218,7 @@ func _build_overlays() -> void:
 	_flash.color = Color("e9ecee")
 	_blood.material = _overlay(Color(90 / 255.0, 0, 0, 0), Color(110 / 255.0, 0, 0, 0.55), Color(60 / 255.0, 0, 0, 0.9), Vector2(0.45, 0.75))
 	_water.material = _overlay(Color(24 / 255.0, 66 / 255.0, 68 / 255.0, 0.55), Color(16 / 255.0, 47 / 255.0, 51 / 255.0, 0.715), Color(8 / 255.0, 28 / 255.0, 34 / 255.0, 0.88), Vector2(0.0, 0.5))
+	_fumes.material = _overlay(Color(0.52, 0.51, 0.48, 0.10), Color(0.46, 0.45, 0.42, 0.42), Color(0.36, 0.35, 0.33, 0.72), Vector2(0.1, 0.6))
 	var sight := ShaderMaterial.new()
 	sight.shader = load("res://hud/sight.gdshader")
 	_sight.material = sight
@@ -185,17 +241,16 @@ func _overlay(inner: Color, middle: Color, outer: Color, stops: Vector2) -> Shad
 
 
 func _build_cross() -> void:
-	for n: Control in [_dirs, _cross, _mark]:
+	for n: Control in [_dirs, _cross, _struck, _mark]:
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_view.add_child(n)
 	_cross.draw.connect(func() -> void:
-		if _aimed <= 0.5:
-			_cross.draw_circle(Vector2.ZERO, 4.2, Color(0, 0, 0, 0.4), true, -1.0, true)
-			_cross.draw_circle(Vector2.ZERO, 3.0, Color(1, 1, 1, 0.85), true, -1.0, true)
-		if _hit > 0.0:
-			for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-				_cross.draw_line(s * 21, s * 9, Color(0, 0, 0, 0.6), 6.0, true)
-				_cross.draw_line(s * 20, s * 10, Color.WHITE, 3.5, true))
+		_cross.draw_circle(Vector2.ZERO, 4.2, Color(0, 0, 0, 0.4), true, -1.0, true)
+		_cross.draw_circle(Vector2.ZERO, 3.0, Color(1, 1, 1, 0.85), true, -1.0, true))
+	_struck.draw.connect(func() -> void:
+		for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			_struck.draw_line(s * 21, s * 9, Color(0, 0, 0, 0.6), 6.0, true)
+			_struck.draw_line(s * 20, s * 10, Color.WHITE, 3.5, true))
 	_dirs.draw.connect(func() -> void:
 		for a in _arcs:
 			var turn: float = _look_yaw() - a[0] - PI / 2.0
@@ -283,10 +338,10 @@ func _fit() -> void:
 	_zoom = menu.hud_scale if menu else 1.0
 	for n in _docks:
 		_place(n)
-	for n: Control in [_cross, _dirs, _mark]:
+	for n: Control in [_cross, _struck, _dirs, _mark]:
 		n.position = _view.size / 2.0
 	var css := _view.size.x / maxf(1.0, get_window().size.x / _dpr())      # these keep their size in the points of the page
-	for n: Control in [_cross, _dirs, _mark]:
+	for n: Control in [_cross, _struck, _dirs, _mark]:
 		n.scale = Vector2(css, css)
 	var side := minf(_view.size.x, _view.size.y) * 0.92
 	_reticle.size = Vector2(side, side)
@@ -381,9 +436,10 @@ func gun(g: Dictionary) -> void:
 	_gun.add_child(box)
 
 
-## The grenades: `counts` of the 3 kinds, `kind` = the one that the key throws; [] = none in the hand.
-func nades(counts: Array, kind := 0) -> void:
-	if not _fresh(&"nades", [counts, kind, Binds.action_label(&"grenade")]):
+## The grenades: `counts` of the 3 kinds, `kind` = the one that the key throws; [] = none in the hand. `flares` = the hand flares,
+## -1 = the server has none; `lit` = one burns in the hand.
+func nades(counts: Array, kind := 0, flares := -1, lit := false) -> void:
+	if not _fresh(&"nades", [counts, kind, flares, lit, Binds.action_label(&"grenade"), Binds.action_label(&"flare")]):
 		return
 	_nades.visible = not counts.is_empty()
 	var row: Array = [Glyphs.keycap(Binds.action_label(&"grenade"), 20, Glyphs.CREAM, true)]
@@ -392,6 +448,8 @@ func nades(counts: Array, kind := 0) -> void:
 			row.append_array([Glyphs.icon("gr%d" % i, 50, "" if counts[i] else "dim", true), str(int(counts[i]))])
 		elif counts[i]:
 			row.append(Glyphs.icon("gr%d" % i, 34, "dim", true))
+	if flares >= 0:
+		row.append_array([Glyphs.keycap(Binds.action_label(&"flare"), 20, Glyphs.CREAM, true), Glyphs.icon("flare", 40, "bad" if lit else "" if flares else "dim", true), str(flares)])
 	Glyphs.fill(_nades, row, 34, 34, 34, true, 800)
 
 
@@ -426,6 +484,12 @@ func note(parts: Array, words := "") -> void:
 	_timers[&"note"] = NOTE_S
 
 
+## One line of advice for a new player, until the next call; [] = none. The parts and `words`: as in `note`.
+func tip(parts: Array, words := "") -> void:
+	say(words)
+	Glyphs.fill(_tip, parts, 40, 58)
+
+
 ## The page has an element for screen readers: the canvas says nothing to them.
 static func say(words: String) -> void:
 	if words and OS.has_feature("web"):
@@ -446,14 +510,21 @@ func feed(parts: Array) -> void:
 		old.queue_free()
 
 
-## What the use key does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words.
-func hint(action: StringName, parts: Array = [], text := "") -> void:
+## What the use key does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words; `people` = it
+## is about a person.
+func hint(action: StringName, parts: Array = [], text := "", people := false) -> void:
 	_want = [action, parts, text]
+	_at_person = people
 
 
-## What the keys do at a window: [[action, pictogram, its class, text]].
+## One more thing that a key does here, for this frame, with a few words beside its pictogram.
+func offer(action: StringName, pic: String, cls: String, text: String) -> void:
+	_offers.append([action, pic, cls, text, true])
+
+
+## What the keys do at a window: [[action, pictogram, its class, text, true = the text shows too]].
 func acts(list: Array) -> void:
-	if not _fresh(&"acts", list.map(func(a: Array) -> Array: return [Binds.action_label(a[0]), a[1], a[2]])):
+	if not _fresh(&"acts", list.map(func(a: Array) -> Array: return [Binds.action_label(a[0]), a[1], a[2], a[3]])):
 		return
 	_acts.visible = not list.is_empty()
 	var row: Array = []
@@ -461,13 +532,14 @@ func acts(list: Array) -> void:
 		if row:
 			row.append(_space(10))
 		row.append_array([{"key": a[0]}, {"icon": a[1], "cls": a[2]}])
+		if a.size() > 4:
+			row.append({"text": a[3], "cls": a[2]})
 	Glyphs.fill(_acts, row, 40, 58)
 
 
-## The shot of the own player hit somebody: the X of the crosshair.
+## The shot of the own player hit somebody: the X, where `aim_marks` permits it.
 func hit() -> void:
-	_hit = 0.12
-	_cross.queue_redraw()
+	_hit = HIT_S
 
 
 ## The own player is hit: a red flash; `blood` = the rim, by the damage; `hurt_from` = an arc toward the shooter (the
@@ -590,6 +662,23 @@ func _show_boom(boom: float, parts: Array) -> void:
 		Glyphs.fill(_boom, [ring] + parts, 40, 58)
 
 
+## The dead at the own car (CarPulls): {warn (0..1 of the time until one opens a door), own (it is the door of the own player)},
+## {key} = he lies and the use key throws it off, {} = nothing. Also in the picture from behind the car and from the drone.
+func pulled(h: Dictionary) -> void:
+	var kind := "" if h.is_empty() else "key" if h.has("key") else "own" if h.own else "other"
+	if _fresh(&"pulled", kind):
+		_pulled.visible = kind != ""
+		_pull_ring = null
+		match kind:
+			"key":
+				Glyphs.fill(_pulled, [{"key": &"use"}, {"text": I18n.text("pull.free")}], 48, 64)
+			"own", "other":
+				_pull_ring = Ring.make(116, "skull", "bad")
+				Glyphs.fill(_pulled, [_pull_ring, {"icon": "exit", "cls": "bad"}, {"text": I18n.text("pull.own" if kind == "own" else "pull.other"), "cls": "bad"}], 40, 58)
+	if _pull_ring:
+		_pull_ring.part = h.warn
+
+
 ## The gun of a passenger stands left of the car.
 func _drives() -> void:
 	var by := -560.0 if _car.visible or _btr.visible else -50.0
@@ -599,7 +688,7 @@ func _drives() -> void:
 
 
 ## The own BTR: what `car` gets and {id, s (the seat), ids, lights, turret, look (rad against the hull), fires (he works
-## the guns), gun (0, 1), belts ([{n, max, part (0..1 while it is changed, else null)}]), swims}; {} = not in one.
+## the guns), port (1 = his seat has a firing port, 2 = his gun is in it), gun (0, 1), belts ([{n, max, part (0..1 while it is changed, else null)}]), swims}; {} = not in one.
 func crew(h: Dictionary) -> void:
 	if h.is_empty():
 		if _fresh(&"btr", ""):
@@ -608,7 +697,7 @@ func crew(h: Dictionary) -> void:
 			_seen.erase(&"crew")
 			_drives()
 		return
-	if _fresh(&"crew", [h.id, h.s, h.fires]):
+	if _fresh(&"crew", [h.id, h.s, h.fires, h.get("port", 0)]):
 		var keys: Array = [[&"use", "exit"], [&"camera", "cam"]]
 		if h.fires:
 			keys.append_array([[&"vehicle_gun", "kpvt"], [&"reload", "reload"]])
@@ -616,7 +705,12 @@ func crew(h: Dictionary) -> void:
 			keys.append([&"lean", "eye"])
 		if h.s == 0:
 			keys.append([&"lights", "beam"])
-		_seat_keys(_btr_keys, keys, [Glyphs.keycap("1–5", 28, Glyphs.CREAM, true), Glyphs.icon("people", 42, "", true)])
+		if h.get("port", 0) == 1:
+			keys.push_front([&"lean", "port"])
+		if h.get("port", 0) == 2:              # the numbers choose the gun there
+			_seat_keys(_btr_keys, [[&"lean", "people"], [&"use", "exit"], [&"reload", "reload"]])
+		else:
+			_seat_keys(_btr_keys, keys, [Glyphs.keycap("1–5", 28, Glyphs.CREAM, true), Glyphs.icon("people", 42, "", true)])
 	if absf(_btr_plan.turret - h.turret) + absf(_btr_plan.look - h.look) > 0.002:
 		_btr_plan.turret = h.turret
 		_btr_plan.look = h.look
@@ -659,23 +753,73 @@ func _belt(title: String, b: Dictionary, on: bool) -> Control:
 	return box
 
 
-## The guns of the BTR: {x, y (−1..1: where the shots go now), on, blocked, zoom (0 = no sight, 1 = near, 2 = far)}; {} = none.
-func sight(g: Dictionary) -> void:
-	var zoom: int = g.get("zoom", 0)
+## The smoke of the shots in the hull of a BTR, 0..1.
+func fumes(k: float) -> void:
+	k = snappedf(k, 0.01)
+	if _fresh(&"fumes", k):
+		_fumes.visible = k > 0.0
+		(_fumes.material as ShaderMaterial).set_shader_parameter("amount", k)
+
+
+## The picture of the sight of the BTR: 0 = none, 1 = wide, 2 = near.
+func sight(zoom: int) -> void:
 	if _fresh(&"sight", zoom):
 		_sight.visible = zoom > 0
 		_reticle.visible = zoom > 0
 		for n: Control in [_body, _feed, _btr]:
 			n.modulate.a = 0.85 if zoom else 1.0
-		_cross.visible = zoom == 0
 		(_sight.material as ShaderMaterial).set_shader_parameter("far", zoom > 1)
-	_mark.visible = g.get("on", false)
-	if not _mark.visible:
-		return
-	if _mark.get_meta("bad", false) != g.blocked:
-		_mark.set_meta("bad", g.blocked)
-		_mark.queue_redraw()
-	_mark.position = _view.size * Vector2(1.0 + g.x, 1.0 - g.y) / 2.0
+
+
+## Which marks the picture has: the dot in its middle, the ring where the guns of a BTR point now, the X of a hit.
+## `s`: {seat (−1 = on foot), view ("fp", "tp", "drone"), btr, lean, works (he works the guns of the BTR), zoom (0 = the sight is
+## closed), since (s after the last use of his gun), moves (the eye goes in or out, or he flies out of the car), aims (the key is
+## held), sights (the gun is at his eye), alive, flies (a spectator), away (a wheel or the world map is open)}.
+static func aim_marks(s: Dictionary) -> Dictionary:
+	var dot := false
+	var ring := false
+	var x := false
+	if not s.alive or s.flies or s.away or s.moves or s.view == "drone":
+		pass
+	elif s.seat < 0:
+		dot = not s.sights
+		x = true
+	elif s.btr:
+		dot = s.view == "fp" and s.zoom == 0
+		ring = s.works and (s.zoom > 0 or s.view == "fp" or s.seat != 0 or s.since < MARK_S)      # the driver has the guns only beside his work
+		x = s.works
+	elif s.seat == 0:
+		dot = s.view == "fp"
+	else:
+		x = s.view == "fp" or s.lean or s.aims or s.since < MARK_S
+		dot = x and not s.sights
+	return {"dot": dot, "ring": ring, "hit": x}
+
+
+## After all that moves the view and the guns in this frame.
+func _show_marks() -> void:
+	var weapons := world.module(&"weapons")
+	var vehicles := world.module(&"vehicles")
+	var net := world.module(&"net")
+	var seats: VehicleSeats = vehicles.seats if vehicles else null
+	var s := seats.aim_state() if seats else {"seat": -1, "view": "fp", "moves": false, "wheel": false}
+	s.alive = net == null or net.mode != "play" or net.alive
+	s.flies = world.player.flies or net != null and net.mode == "spec"
+	s.away = s.wheel or weapons != null and weapons.wheel_open or not world.player.blind.is_empty()
+	s.aims = weapons != null and weapons.aim_held
+	s.sights = weapons != null and weapons.aimed > 0.5
+	if not s.get("btr", false):
+		s.since = weapons.since_shot if weapons else INF
+	var marks := aim_marks(s)
+	_cross.visible = marks.dot
+	_struck.visible = marks.hit and _hit > 0.0
+	var at: Dictionary = vehicles.guns.mark if marks.ring else {}
+	_mark.visible = at.get("on", false)
+	if _mark.visible:
+		if _mark.get_meta("bad", false) != at.blocked:
+			_mark.set_meta("bad", at.blocked)
+			_mark.queue_redraw()
+		_mark.position = _view.size * Vector2(1.0 + at.x, 1.0 - at.y) / 2.0
 
 
 ## The picture after the own death: without colour (`gray` 0..1), the light of a cut (`white` 0..1).
@@ -692,7 +836,6 @@ func dead(parts: Array, left := 0.0, total := 0.0) -> void:
 	if not _fresh(&"dead", [parts, s if total else 0]):
 		return
 	_dead.visible = not parts.is_empty()
-	_cross.visible = parts.is_empty()
 	var row := parts.duplicate()
 	if total:
 		var ring := Ring.make(100, "", "", 54)
@@ -702,7 +845,7 @@ func dead(parts: Array, left := 0.0, total := 0.0) -> void:
 	Glyphs.fill(_dead, row, 54, 84, 70, true, 800)
 
 
-## True = the death screen or the world map hides the crosshair and the minimap.
+## True = the death screen hides the minimap.
 func away() -> bool:
 	return _dead.visible
 
@@ -721,10 +864,25 @@ func title(text: String, mood := "", sub := "") -> void:
 	_timers[&"title"] = TITLE_S
 
 
+## The result of an assault for CARD_S s: a line for each text.
+func card(lines: Array[String]) -> void:
+	_clear(_card)
+	for text in lines:
+		var n := Glyphs.label(text, 34, 600, Glyphs.CREAM, true)
+		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.set_meta("line", 40)
+		_card.add_child(n)
+	say(". ".join(lines))
+	_timers[&"card"] = CARD_S
+
+
 ## The picture of the cause of a death: the gun, the car, its fire, the water.
 static func cause(w: int) -> Dictionary:
 	if w >= ZOMBIES[0] and w <= ZOMBIES[1] and ResourceLoader.exists("res://zombies/kinds.gd"):
 		return {"text": I18n.text(load("res://zombies/kinds.gd").killer(w))}
+	if w >= TURRETS and w < TURRETS + 3:
+		return {"icon": ["tur_sg", "tur_mg", "tur_mk"][w - TURRETS]}
 	if w in [210, 211]:
 		return {"icon": "gr%d" % (w - 210)}
 	if w >= 0 and w < Glyphs.GUN_ROWS:
@@ -769,6 +927,7 @@ func _process(delta: float) -> void:
 	if _purse.modulate.a > 0.0 and _purse.modulate.a < 1.0:      # it slides down while it comes
 		_docks[_purse][1].y = 300.0 - 8.0 * (1.0 - _purse.modulate.a)
 		_place(_purse)
+	_card.modulate.a = move_toward(_card.modulate.a, 1.0 if _timers.has(&"card") else 0.0, delta / 0.5)
 	_title.modulate.a = move_toward(_title.modulate.a, 1.0 if _timers.has(&"title") else 0.0, delta / 0.7)
 	if _title.modulate.a > 0.0:
 		_grown = move_toward(_grown, 1.0 if _timers.has(&"title") else 0.0, delta / 1.4)
@@ -781,9 +940,7 @@ func _process(delta: float) -> void:
 	if amount > 0.0:
 		(_blood.material as ShaderMaterial).set_shader_parameter("amount", amount)
 		_blood.set_meta("amount", amount * exp(-3.0 * delta) - 0.01 * delta)
-	if _hit > 0.0:
-		_hit -= delta
-		_cross.queue_redraw()
+	_hit = maxf(0.0, _hit - delta)
 	if _arcs:
 		for a in _arcs:
 			a[1] -= delta
@@ -795,12 +952,14 @@ func _process(delta: float) -> void:
 			row.queue_free()
 	var net := world.module(&"net")
 	_alone.visible = net != null and net.alone
+	if _alone.visible:
+		_alone.text = "net.noServer" if net.unreached else "net.alone"
 	_read_weapons()
 	var zombies := world.module(&"zombies")
 	var here: bool = zombies == null or not zombies.has_method("here") or zombies.here()
 	siege.tick(delta, world.player.position, _look_yaw(), here)
 	if _dead_from:
-		var fight: Variant = zombies.get("state") if zombies and here else null
+		var fight: Variant = zombies.fight() if zombies else null
 		var left: float = _dead_from.until - Time.get_ticks_msec() / 1000.0
 		if _timers.has(&"title"):
 			dead([])              # "They took the place" stands where the line of the death is
@@ -813,9 +972,28 @@ func _process(delta: float) -> void:
 			dead([&"net"])
 		else:
 			dead([])
+	_show_back()
+	_show_marks()
 	_show_hint()
 	_show_window()
 	_show_perf()
+
+
+## The two places where he can come back, while the line of his death shows.
+func _show_back() -> void:
+	var players := world.module(&"players")
+	var sectors := world.module(&"sectors") as Sectors
+	var choice: ComeBack = players.get("back") if players else null
+	if choice == null or not choice.offers or not _dead.visible or not _dead_from or sectors == null or not sectors.rows.has(choice.front):
+		if back.visible:
+			back.hide_choice()
+		return
+	var from := world.player.position
+	var own := Vector2(from.x, from.z)
+	var front := sectors.rows[choice.front]
+	var yard := sectors.row("home")
+	var ways: Array[String] = [WorldMap.metres(own.distance_to(yard.at() if yard else Vector2.ZERO)), WorldMap.metres(own.distance_to(front.at()))]
+	back.show_choice([I18n.text("back.yard"), front.name], ways, [Binds.action_label(&"left"), Binds.action_label(&"right")], choice.home, players.choice_left() <= 0.0)
 
 
 ## The own player and his gun come from the module weapons.
@@ -832,14 +1010,11 @@ func _read_weapons() -> void:
 		return
 	gun(weapons.gun_state())
 	var g: Dictionary = weapons.nades_state()
-	nades(g.get("counts", []), g.get("k", 0))
+	nades(g.get("counts", []), g.get("k", 0), g.get("flares", -1), g.get("lit", false))
 	breath(weapons.breath_state())
 	var s: Dictionary = weapons.slots_state()
 	if s and _fresh(&"slots", s.time):
 		slots(s.list, s.w)
-	if (_aimed > 0.5) != (weapons.aimed > 0.5):
-		_aimed = weapons.aimed
-		_cross.queue_redraw()
 
 
 func _show_hint() -> void:
@@ -854,19 +1029,23 @@ func _show_hint() -> void:
 		Glyphs.fill(_hint, ([{"key": now[0]}] if now[0] else []) + now[1], 40, 58)
 
 
-## At a window: Space jumps out, V rests the gun on the sill and takes it off.
+## At a window or a sandbag wall: Space jumps out or climbs over, V rests the gun there and takes it off.
 func _show_window() -> void:
 	var list := []
 	var player := world.player
 	var weapons := world.module(&"weapons")
 	if player and not player.window.is_empty() and not (weapons and weapons.aiming):
 		var gun: String = weapons.sill_gun() if weapons else ""
+		var wall: bool = player.window.has("work")
 		if player.window.get("jump", false):
-			list.append([&"jump", "window", "", I18n.text("hud.vault")])
+			list.append([&"jump", "wall" if wall else "window", "", I18n.text("hud.over" if wall else "hud.vault")])
 		if player.mounted:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:
-			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.sillRest")])
+			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.wallRest" if wall else "hud.sillRest")])
+	if not (_hint.visible and _at_person) and _tip.get_child_count() == 0:      # one hint about people in the middle, and advice goes first
+		list.append_array(_offers)
+	_offers.clear()
 	acts(list)
 
 
@@ -887,6 +1066,6 @@ func _show_perf() -> void:
 	var net := world.module(&"net")
 	var ping: float = net.ping if net else -1.0
 	var env := world.module(&"environment")
-	var scale: float = env.view.scaling_3d_scale if env and env.get("view") else get_viewport().scaling_3d_scale
+	var scale: float = env.picture_scale() if env else 1.0
 	if _fresh(&"perf", [menu.fps, roundi(ping), scale]):
 		_perf.text = "FPS %d · PING %s · 3D %d%%" % [menu.fps, "—" if ping < 0.0 else I18n.text("perf.ms", {"n": roundi(ping)}), roundi(scale * 100.0)]

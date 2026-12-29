@@ -60,7 +60,7 @@ class Vehicles extends Node:
 	func exit_point(_c: int, s: int) -> Vector3:
 		return Vector3(1.25 * Ride.side_of(s), 0, 0)
 
-	func facing(_c: int, _s: int) -> float:
+	func facing(_c: int, _s: int, _lean := false) -> float:
 		return 0.0
 
 	func seat_pose(_c: int, s: int, _leans: bool) -> Transform3D:
@@ -145,7 +145,7 @@ func _height(a: Actor) -> float:
 
 func test_each_look_has_its_clothes_and_stands() -> bool:
 	await _start()
-	t.equal(_players.looks.size(), 12, "the looks")
+	t.equal(_players.looks.size(), StartPage.LOOKS, "the looks")
 	for look: int in _players.looks.size():
 		var a: Actor = await _actor(look)
 		_run(a, Actor.State.new(), 0.5)
@@ -213,6 +213,72 @@ func test_the_gun_follows_the_look() -> bool:
 		_run(a, st, 2.0)
 		t.check(a.muzzle_way().dot(Vector3(-sin(2.0), 0, -cos(2.0)) * cos(0.6) + Vector3(0, sin(0.6), 0)) > 0.95, "%s points along the yaw" % a.gun)
 		a.free()
+	return true
+
+
+## Degrees between the barrel and the look of `st`.
+func _beside(a: Actor, st: Actor.State) -> float:
+	return rad_to_deg(a.muzzle_way().angle_to(Vector3(-sin(st.yaw) * cos(st.pitch), sin(st.pitch), -cos(st.yaw) * cos(st.pitch))))
+
+
+## The left hand against the gun.
+func _grip(a: Actor) -> Vector3:
+	return a._gun_node.global_transform.affine_inverse() * a.bone_world("hand_l").origin
+
+
+func test_the_barrel_the_hands_and_the_head_go_to_the_shot_in_each_stance() -> bool:
+	await _start()
+	var stances: Dictionary[String, Dictionary] = {
+		"stands": {}, "crouches": {"crouched": true}, "lies": {"prone": true}, "walks": {"velocity": Vector3(0, 0, -1.6)},
+		"runs aside": {"velocity": Vector3(2, 0, -2)}, "walks crouched": {"crouched": true, "velocity": Vector3(0, 0, -1.3)},
+		"round a corner": {"peek": 1.0}, "round a corner, crouched": {"crouched": true, "peek": -1.0}, "at a sill": {"mounted": true, "sill": 0.9},
+		"out of a car": {"seat": "sit", "window": -PI / 2.0, "rel_yaw": -0.6, "yaw": -0.6}, "out of a car, back": {"seat": "sit", "window": -PI / 2.0, "rel_yaw": -2.8, "yaw": -2.8},
+	}
+	for w in Guns.list.size():
+		if not Guns.held(w):
+			continue
+		var a: Actor = await _actor(w % 2, w)
+		_run(a, Actor.State.new(), 0.5)
+		var turned := a.bone_world("head").basis.get_rotation_quaternion()
+		for title in stances:
+			var st := Actor.State.new()
+			for key: String in stances[title]:
+				st.set(key, stances[title][key])
+			var worst := 0.0
+			var nod := 0.0
+			var slip := 0.0
+			var hand := Vector3.INF
+			for pitch: float in [-0.35, 0.0, 0.6] if st.prone else [-0.9, -0.3, 0.0, 0.3, 0.9]:
+				st.pitch = pitch
+				_run(a, st, 0.9)
+				for i in 8:                        # over a step
+					_run(a, st, 0.1)
+					worst = maxf(worst, _beside(a, st))
+					if hand == Vector3.INF:
+						hand = _grip(a)
+					slip = maxf(slip, hand.distance_to(_grip(a)))
+				var look := Quaternion(Vector3.UP, st.yaw) * Quaternion(Vector3.RIGHT, pitch) * turned
+				nod = maxf(nod, rad_to_deg(look.angle_to(a.bone_world("head").basis.get_rotation_quaternion())))
+			t.check(worst < 5.0, "%s, %s: the barrel is %.1f° beside the shot" % [a.gun, title, worst])
+			t.check(slip < 0.02, "%s, %s: the left hand slips %.3f m on the gun" % [a.gun, title, slip])
+			if st.peek == 0.0 and not st.prone:    # round a corner the head leans; who lies holds it another way
+				t.check(nod < 12.0, "%s, %s: the head is %.1f° beside the look" % [a.gun, title, nod])
+		a.free()
+	return true
+
+
+func test_a_change_of_the_stance_does_not_throw_the_barrel() -> bool:
+	var a: Actor = await _actor(0, 1)
+	var st := Actor.State.new()
+	_run(a, st, 0.5)
+	var worst := 0.0
+	for down: bool in [true, false]:
+		st.crouched = down
+		for i in 40:
+			_run(a, st, FRAME * 1.01)
+			worst = maxf(worst, _beside(a, st))
+	t.check(worst < 5.0, "down and up: %.1f°" % worst)
+	a.free()
 	return true
 
 
@@ -399,20 +465,47 @@ func test_the_own_death_flies_to_the_respawn() -> bool:
 	_net.event.emit({"t": "next", "p": [40.0, 0.0, -30.0], "yaw": 1.0})
 	var gone := []
 	_players.died.connect(func(by: int, w: int, _s: float) -> void: gone.append([by, w]))
+	player.camera.position.y = DeathFlight.EYE
 	_net.event.emit({"t": "kill", "by": 1.0, "id": 1.0, "w": 4.0})
 	_net.event.emit({"t": "next", "p": [40.0, 0.0, -30.0], "yaw": 1.0})
 	t.equal(gone, [[1, 4]], "died")
 	t.check(not _net.alive and not player.active, "he moves no more")
 	var camera := (t as SceneTree).root.get_camera_3d()
 	t.check(camera != player.camera, "the view leaves the body")
+	t.check(_players._corpse.shadow_only, "the eye does not see its own head from inside")
 	var top := 0.0
 	for i in 50:
 		_players._process(0.1)
 		top = maxf(top, camera.position.y)
+		if i == 9:
+			t.check(not _players._corpse.shadow_only, "the body is there when the camera is over it")
 	t.check(top > 50.0, "over the roofs: %.0f m" % top)
 	t.check(camera.position.distance_to(Vector3(40, 1.63, -30)) < 0.6, "down into the eyes of the new body: %s" % camera.position)
 	_net.event.emit({"t": "spawn", "id": 1.0, "p": [40.0, 0.0, -30.0], "yaw": 1.0})
 	t.check((t as SceneTree).root.get_camera_3d() == player.camera and player.active, "he lives again")
+	return true
+
+
+func test_the_own_shadow_rests_when_he_stands_still() -> bool:
+	await _start()
+	_net.event.emit({"t": "spawn", "id": 1.0, "p": [0.0, 0.0, 6.0], "yaw": 0.5})
+	_world.player.on_floor = true
+	var pass_time := func(seconds: float) -> void:
+		for i in int(seconds / FRAME):
+			_players._process(FRAME)
+	pass_time.call(4.0)
+	var body: Actor = _players._shadow
+	var still := body.bone_world("hand_l")
+	pass_time.call(0.7)
+	t.check(body.bone_world("hand_l") == still, "no part of the body moves")
+	_players.act("Use")
+	pass_time.call(0.3)
+	t.check(body.bone_world("hand_l").origin.distance_to(still.origin) > 0.02, "the shadow uses a door too")
+	pass_time.call(4.0)
+	still = body.bone_world("head")
+	_world.player.yaw += 1.2
+	pass_time.call(0.5)
+	t.check(not body.bone_world("head").is_equal_approx(still), "it turns with him")
 	return true
 
 
@@ -426,6 +519,27 @@ func test_the_arms_hold_the_gun_of_the_clip() -> bool:
 	t.check(hand.distance_to(Vector3(aim.pos[0], aim.pos[1], aim.pos[2])) < 0.35, "the hand is at the gun: %s" % hand)
 	arms.pose("ak74m", 0.0, 1.0, "reload", 0.8, 1.0)
 	t.check(arms.bone_pose(arms.bones.hand_l).origin.distance_to(hand) > 0.05 and arms.meshes.size() == 2, "the clip moves the arms")
+	arms.pose("pkp", 0.0, 0.0, "", 0.0, 0.0)
+	var length := arms.body.library.get_animation("FP_pkp_reload_empty").length
+	var most := 0.0
+	var plain := Puppet.new(arms.body, [])
+	_world.add_child(plain)
+	plain.play("Idle_lower", false, 1.0).speed = 0.0
+	var same := plain.play("FP_pkp_reload_empty", true, 1.0)
+	same.speed = 0.0
+	var moved := 0.0
+	for i in 60:
+		same.time = length * i / 60.0
+		plain.advance(0.0)
+		arms.pose("pkp", 0.0, 0.0, "reload_empty", same.time, 1.0)
+		var low := arms.bones.lowerarm_l
+		most = maxf(most, absf(Puppet._about_y(arms.skeleton.get_bone_rest(low).basis.get_rotation_quaternion().inverse() * arms.skeleton.get_bone_pose_rotation(low))))
+		moved = maxf(moved, arms.bone_pose(arms.bones.hand_l).origin.distance_to(plain.bone_pose(plain.bones.hand_l).origin))
+	t.check(most <= Puppet.ROLL_MOST, "the sleeve does not close at the elbow: %.2f rad" % most)
+	t.check(moved < 0.001, "the hand stays where the clip has it: %.4f m" % moved)
+	plain.free()
+	arms.pose("pkp", 0.0, 0.0, "", 0.0, 0.0)
+	t.check(absf(arms._rolls.l) < 1.7, "no half turn stays in the sleeve after the reload: %.2f rad" % arms._rolls.l)
 	arms.pose("", 0.0, 0.0, "", 0.0, 0.0)
 	arms.free()
 	_end()

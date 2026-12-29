@@ -23,8 +23,9 @@ The street harness (its own repository on the machine of the owner) does this: `
 1. `tools/models.mjs take <web/public of kalkune-16> detail.json water.json town_meta.json town_cover.json town_relief.bin town_far.glb town_parts.glb detail_parts.glb site_roads.glb kvartal.glb kvartal.json`. It takes only these files. Do not use `snapshot`: it brings the old state of the models that this repository changed (the characters).
 2. Copy the index: `cp <kalkune-16>/web/tiles.json web/tiles.json`. Do not edit it.
 3. `tools/models.mjs native`, then `tools/check.sh`. A new material needs a line in `web/src/territory/materials.js`: a test tells you.
-4. `tools/build.sh`, then `tools/tour.mjs --tiles <dir> --only <i,j> …`: each new tile in the web build.
-5. Only now the files go out: `tools/tiles.py push` of `kalkune-16` (the host), `tools/models.mjs push` (the release of GitHub), the pull request.
+4. `TILES=<local copy of all tiles> tools/far_colors.mjs`, and `TILES=<local copy of all tiles> python3 tools/sectors.py`: it makes `data/sectors.json` again and stops with an error when a place is not good any more. The server has the same file and `data/doors.json`: a change goes to the server first.
+5. `tools/build.sh`, then `tools/tour.mjs --tiles <dir> --only <i,j> …`: each new tile in the web build.
+6. Only now the files go out: `tools/tiles.py push` of `kalkune-16` (the host), `tools/models.mjs push` (the release of GitHub), the pull request.
 
 The index and the catalogs must be of one commit. If they are not, a tile shows its simple houses and the console says why.
 
@@ -33,6 +34,8 @@ Who changes a file of step 1 here must bring the change to `kalkune-16` too: the
 ## Tools
 
 - `tools/tiles.mjs [name …]` writes what the worker answers to `build/tile/` for the editor and the tests: `parts`, `far`, `city`, `site`, `tile/16_7`, `chunk/4891_0`. Without a name: the small set that the tests use. The files from the host stay in `build/town/`. `TILES=<directory>` takes them from a local copy with the same layout; a `tiles.json` in it is the index of that copy (a build that is not released yet: its catalogs must be in `models/`).
+- `TILES=<local copy of all tiles> tools/far_colors.mjs` writes the colours of the far houses (`web/src/territory/farColors.json`, 5 s). Run it when houses change.
+- `python3 tools/sectors.py` makes the list of the 29 sectors, their strongpoints and breach places (`data/sectors.json`). `--check` checks the list without the map. `tools/sector_ground.mjs` gives it the ground, the walls, the trees and the waters round each place as the page builds them. The first run takes about 2 minutes, the next one 25 s. It needs Python 3 with NumPy, `models/` and `web/node_modules`.
 - `tools/doubled.mjs <plan.json> <out.json>` looks for two faces in one plane from the sides and the rooms of houses and from given points, in the meshes that the page gets. No browser. `blind` must be 0: a planted face was not found.
 - `tools/views.mjs [--tiles <directory>] <plan.json> <directory>` makes pictures of the web build from given points at 13:00 and fails when the console has an error.
 - `tools/tour.mjs --profile <directory> [--tiles <directory>] [--only 16,7]` opens `build/web` in Chromium and visits all tiles: each one loads, and a falling player meets the ground at up to 5 points. It also goes into each interior. It writes `build/tour.json` and a table.

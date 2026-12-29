@@ -43,6 +43,16 @@ vec2 sway(float y, float h, float hash, vec4 fall) {
 vec3 tone_of(float trans, float hash) {
 	return mix(vec3(1.0), mix(vec3(0.88, 0.92, 0.85), vec3(1.10, 1.05, 1.0), hash), trans > 0.5 ? 1.0 : 0.5) * (1.0 - 0.2 * env_state.z);
 }
+// The distance of a tree with the middle `mid` and the half width `room`: down a magnifying sight a tree in its field counts as nearer.
+// The near parts and the picture both ask it, so at each pixel there is one of them. `_place` of trees.gd is the same rule.
+float tree_far(vec3 mid, vec3 eye, vec3 ahead, float room) {
+	float d = distance(mid, eye), along = dot(mid - eye, ahead), r = along * plant_view.x + room;
+	return plant_view.x > 0.0 && along > 0.0 && d * d - along * along < r * r ? d / SCOPE_ZOOM : d;
+}
+// half the width of a tree: its crown and its lean
+float tree_room(mat3 m, float r, float h) {
+	return r * length(m[0]) + 0.5 * h * length(m[1].xz) / max(m[1].y, 1e-3);
+}
 // the part of the picture (0 = the near tree, 1 = its picture) at the distance d of the middle of the tree
 float far_part(float d) {
 	vec2 swap = plant_view.y > 0.5 ? vec2(-2.0, -1.0) : SWAP_CLOSE;

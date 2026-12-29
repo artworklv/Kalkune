@@ -38,6 +38,7 @@ const PEEK_STEPS := 6
 # out of a window: over the sill and through the opening, on a fixed curve without collision
 const VAULT_THROUGH := 0.2   ## s from the glass to the place behind it
 const VAULT_NEAR := 0.35     ## m from the glass to the axis of the player when his shoulder meets it
+const VAULT_OVER := 0.04     ## m: the feet pass this high over the sill
 const VAULT_SPEED := 3.0     ## m/s behind the window
 const VAULT_RUN := 4.5
 const VAULT_LIFT := 1.2
@@ -73,7 +74,7 @@ var under := false           ## the head is under water
 var air := AIR               ## s
 var mounted := false         ## the gun lies on a sill …
 var sill := NAN              ## … this high above the feet
-var window := {}             ## the window before him (`glass.window_at`), {} = none
+var window := {}             ## the window or the sandbag wall before him (`Ledge.at`), {} = none
 var punch := Vector2.ZERO    ## the view after a hit (yaw, pitch), only visual
 var seat: Object             ## who moves him and his view in place of this script: the module `vehicles` in a seat (seats.gd)
 ## The keys, so that a test can press them without a keyboard.
@@ -176,8 +177,13 @@ func look(d_yaw: float, d_pitch: float) -> void:
 	yaw = wrapf(yaw + d_yaw, -PI, PI)
 	pitch = clampf(pitch + d_pitch, lerpf(-1.5, -0.35, _lies), lerpf(1.5, 0.6, _lies))
 	if _mount:
-		yaw = _mount.yaw + clampf(wrapf(yaw - _mount.yaw, -PI, PI), -MOUNT_YAW, MOUNT_YAW)
+		yaw = _mount.yaw + clampf(wrapf(yaw - _mount.yaw, -PI, PI), -_turns(), _turns())
 		pitch = clampf(pitch, MOUNT_DOWN, MOUNT_UP)
+
+
+## How far the gun turns on what it lies on.
+func _turns() -> float:
+	return _mount.window.get("turn", MOUNT_YAW)
 
 
 func toggle_prone() -> void:
@@ -223,12 +229,8 @@ func aimed_door() -> int:
 	if seat or not can_act():
 		return -1
 	var eye := camera.global_position
-	var q := PhysicsRayQueryParameters3D.create(eye, eye - camera.global_basis.z * REACH, Site.LAYER_WORLD | Site.LAYER_DOORS)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit and hit.collider.get_meta("see_through", false):      # a hand reaches through the wire of a fence
-		q.exclude = [hit.rid]
-		hit = get_world_3d().direct_space_state.intersect_ray(q)
-	return hit.collider.get_meta("door", -1) if hit else -1
+	var hit := world.touch(eye, eye - camera.global_basis.z * REACH)
+	return hit.door if hit else -1
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -340,7 +342,7 @@ func _move_eye(delta: float) -> void:
 	# at a sill the eye leans to the gun
 	var to := Vector3.ZERO
 	if _mount:
-		to = world.module(&"glass").window_point(_mount.window, -MOUNT_LEAN, _mount.window.lat, 0.0) - position
+		to = Ledge.point(world, _mount.window, -float(_mount.window.get("lean", MOUNT_LEAN)), _mount.window.lat, 0.0) - position
 		to.y = 0.0
 	_lean = _lean.lerp(to.limit_length(LEAN_MOST), 1.0 - exp(-12.0 * delta))
 	camera.position = _lean + Vector3(cos(yaw), 0, -sin(yaw)) * PEEK_SIDE * peek + Vector3(0, _eye - PEEK_DROP * absf(peek), 0)
@@ -471,17 +473,16 @@ func _on_foot() -> bool:
 
 
 func _see_window() -> void:
-	var glass := world.module(&"glass") if world else null
-	window = glass.window_at(position, forward()) if glass and glass.has_method("window_at") and _on_foot() else {}
+	window = Ledge.at(world, position, forward()) if world and _on_foot() else {}
 
 
-## Out of the window before him; whole glass breaks when the body meets it.
+## Out of the window or over the wall before him; whole glass breaks when the body meets it.
 func start_vault() -> bool:
 	_see_window()
 	if not window.get("jump", false):
 		return false
 	_end_mount()
-	_vault = {"t": 0.0, "from": position, "window": window, "up": 0.2 + 0.1 * maxf(0.0, window.sill - position.y), "broke": false, "speed": VAULT_RUN if _held("sprint") else VAULT_SPEED}
+	_vault = {"t": 0.0, "from": position, "window": window, "up": window.get("up_s", 0.2 + 0.1 * maxf(0.0, window.sill - position.y)), "broke": false, "speed": VAULT_RUN if _held("sprint") else VAULT_SPEED}
 	velocity = Vector3.ZERO
 	crouched = true
 	_set_height(CROUCH_H)
@@ -494,9 +495,8 @@ func start_vault() -> bool:
 
 
 func _move_vault(delta: float) -> void:
-	var glass := world.module(&"glass")
 	var w: Dictionary = _vault.window
-	var near: Vector3 = glass.window_point(w, -minf(w.dist, VAULT_NEAR), w.lat, glass.LIFT)
+	var near := Ledge.point(world, w, -minf(w.dist, w.get("near", VAULT_NEAR)), w.lat, VAULT_OVER)
 	_vault.t += delta
 	on_floor = false
 	if _vault.t < _vault.up:
@@ -507,8 +507,8 @@ func _move_vault(delta: float) -> void:
 		return
 	if not _vault.broke:
 		_vault.broke = true
-		glass.smash(w, glass.window_point(w, 0.0, w.lat, 0.55), w.out)
-	var k := minf(1.0, (_vault.t - _vault.up) / VAULT_THROUGH)
+		Ledge.smash(world, w, 0.55)
+	var k := minf(1.0, (_vault.t - _vault.up) / float(w.get("through_s", VAULT_THROUGH)))
 	position = near.lerp(w.land, k)
 	position.y = w.land.y
 	if k < 1.0:
@@ -517,7 +517,7 @@ func _move_vault(delta: float) -> void:
 	_vault = {}                # `_controls` stands him up where there is room
 
 
-## The gun lies on the sill of the window before him, on its bipod if it has one.
+## The gun lies on the sill of the window or on the wall before him, on its bipod if it has one.
 func start_mount() -> bool:
 	_see_window()
 	if not window.get("rest", false) or str(_sill_gun()).is_empty():
@@ -532,8 +532,7 @@ func start_mount() -> bool:
 	look(0.0, 0.0)
 	_sound("cloth")
 	# the barrel goes out through the glass
-	var glass := world.module(&"glass")
-	glass.smash(window, glass.window_point(window, 0.0, window.lat, 0.25), window.out)
+	Ledge.smash(world, window, 0.25)
 	return true
 
 
@@ -551,15 +550,14 @@ func _end_mount() -> void:
 ## The step to the sill in place of `_controls`; then he stands.
 func _hold_mount(delta: float) -> void:
 	_mount.t += delta
-	var glass := world.module(&"glass")
-	var to: Vector3 = glass.window_point(_mount.window, -VAULT_NEAR, _mount.window.lat, 0.0) - position
+	var to := Ledge.point(world, _mount.window, -float(_mount.window.get("near", VAULT_NEAR)), _mount.window.lat, 0.0) - position
 	to.y = 0.0
 	var step: bool = _mount.t < MOUNT_STEP
 	velocity.x = to.x * 8.0 if step else 0.0
 	velocity.z = to.z * 8.0 if step else 0.0
 	_air = 0.0 if on_floor else _air + delta
 	sill = _mount.window.sill - position.y
-	if _air > 0.2 or to.length() > 1.5 or _sill_gun().is_empty() or glass.window_gone(_mount.window):
+	if _air > 0.2 or to.length() > 1.5 or _sill_gun().is_empty() or Ledge.gone(world, _mount.window):
 		_end_mount()
 
 

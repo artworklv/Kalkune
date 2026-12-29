@@ -11,10 +11,12 @@ uniform float aim = 0.0;                  // 0..1: down the sights
 uniform vec2 sharp = vec2(0.1, 0.4);      // the radius where the blur begins and where it is full
 uniform bool fxaa = false;
 
-// exact inverse of the code of the renderer, also far above 1
+// exact inverse of the code of the renderer, also far above 1. A pixel that is no number is black: its exponent has all bits. Not isnan():
+// Chrome on a Mac then turns off the fast mathematics of the whole program (tools/fastMath.mjs).
 vec3 read(vec2 uv) {
-	vec3 s = textureLod(view, uv, 0.0).rgb, c = pow((max(s, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)) * step(vec3(1e-6), s);
-	return (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : clamp(c / BOOST, vec3(0.0), vec3(1000.0));
+	vec3 s = textureLod(view, uv, 0.0).rgb;
+	if (any(equal(floatBitsToUint(s) & uvec3(0x7F800000u), uvec3(0x7F800000u)))) return vec3(0.0);
+	return min(pow((max(s, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)) * step(vec3(1e-6), s) / BOOST, vec3(1000.0));
 }
 float luma(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return sqrt(l / (1.0 + l)); }
 float noise(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -48,6 +50,13 @@ vec3 agx(vec3 c) {
 	return clamp(from2020 * pow(max(c, vec3(0.0)), vec3(2.2)), vec3(0.0), vec3(1.0));
 }
 
+// AgX makes each bright red or orange pale. Light of nearly one pure colour (a flame, a red flare) keeps a part of it; no paint or cloth is so pure.
+vec3 keep_flames(vec3 graded, vec3 c) {
+	float top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
+	float pure = clamp(1.0 - 5.0 * low / max(top, 1e-4), 0.0, 1.0);
+	return mix(graded, max(graded.r, max(graded.g, graded.b)) * c / max(top, 1e-4), 0.8 * pure * pure * smoothstep(0.15, 0.5, top));
+}
+
 void fragment() {
 	vec2 size = 1.0 / SCREEN_PIXEL_SIZE, texel = 1.0 / vec2(textureSize(view, 0));
 	vec2 q = (SCREEN_UV - 0.5) * vec2(size.x / size.y, 1.0);
@@ -61,13 +70,14 @@ void fragment() {
 		}
 		c /= 13.0;
 	} else c = fxaa ? smooth_edges(SCREEN_UV, texel) : read(SCREEN_UV);
+	vec3 seen = c;
 	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 	c = mix(vec3(l), c, 0.8);                                                              // muted colour
 	c *= mix(vec3(0.93, 0.98, 1.05), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));      // cool shadows, warmer lights
 	c = mix(c, vec3(l) * vec3(0.98, 1.0, 1.02), 0.04);
 	c *= mix(1.0, 0.8, smoothstep(0.45, 1.05, length(q)));                                  // vignette
 	c += (noise(FRAGCOORD.xy + fract(seconds) * 91.7) - 0.5) * 0.012 * (0.4 + l);            // film grain
-	c = agx(max(c, vec3(0.0)) * exposure);
+	c = keep_flames(agx(max(c, vec3(0.0)) * exposure), seen);
 	c = mix(12.92 * c, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(vec3(0.0031308), c));
 	COLOR = vec4(c + (noise(FRAGCOORD.xy * 1.37 + fract(seconds * 0.61) * 57.3) - 0.5) / 255.0, 1.0);
 }

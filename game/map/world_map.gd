@@ -17,6 +17,7 @@ const NEAREST := 6.0                                       ## px for a metre: th
 const OPEN := 1.15
 const CLICK := 6.0                                         ## px: a shorter drag is a click; the cursor is at an icon
 const NEAR := 20.0
+const ASIDE := 29.0                                        ## px from the sign of a sector to an icon beside it
 const ARRIVED := 9.0                                       ## m: the way point is reached
 const CROWD_MIN := 3                                       ## a crowd: this many players within CROWD_R m of one of them
 const CROWD_R := 60.0
@@ -32,6 +33,8 @@ const KINDS: Dictionary[String, Array] = {
 	"car": ["car", Color("f1ecdd"), Color("33403a"), "map.car"],
 	"sos": ["radio", Color("fff6dc"), Color("d02a18"), "map.sos"],
 	"goal": ["check", Color("1a2119"), Color("e8b84a"), "map.goal"],
+	"turret": ["tur_mg", Color("1a2119"), Color("c9d08a"), "map.turret"],
+	"turret_other": ["tur_mg", Color("d8d8d0"), Color("5a5f5a"), "map.turret.other"],
 	"fog": ["skull", Color("e6ecec"), Color("4a5357"), "map.fog"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
@@ -65,6 +68,7 @@ var marks: Array = []               ## {kind, x, z}, with `name` when it has one
 var scale_now := 1.0                ## px for a metre
 var hover := {}
 var crowd := PackedVector2Array()
+var front := FrontView.new()        ## the war for the sectors, on layer 1
 
 var _data := {}
 var _tiles: Dictionary[Vector3i, Tile] = {}
@@ -84,24 +88,32 @@ var _speed := Vector2.ZERO
 var _last_ms := 0
 var _icons: Array[Dictionary] = []
 var _heat := ColorRect.new()
-var _top := Control.new()           ## what lies over the heat
+var _top := Control.new()           ## what lies over the heat: names and icons
+var _ahead := Control.new()         ## the way, the player, the cursor
 
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	clip_contents = true
+	front.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(front)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://map/heat.gdshader")
 	_heat.material = m
 	_heat.mouse_filter = MOUSE_FILTER_IGNORE
 	_heat.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(_heat)
-	_top.mouse_filter = MOUSE_FILTER_IGNORE
-	_top.set_anchors_preset(PRESET_FULL_RECT)
-	_top.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for n: Control in [_top, _ahead]:
+		n.mouse_filter = MOUSE_FILTER_IGNORE
+		n.set_anchors_preset(PRESET_FULL_RECT)
+		n.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_top.draw.connect(_draw_top)
+	_ahead.draw.connect(_draw_ahead)
 	add_child(_top)
+	add_child(front.titles)
+	add_child(_ahead)
+	add_child(front.card)
 
 
 ## The detailed houses with their names, and the worker with its data.
@@ -136,6 +148,12 @@ func setup(places: Places) -> void:
 	if not failed:
 		_data = JSON.parse_string(answer.get_string_from_utf8())
 		ready_to_draw = true
+		# behind the loading page: who opens the map in his first seconds has no black squares
+		_take_ratio()
+		var tiles := _whole()
+		tiles.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return Vector2(a.y + 0.5, a.z + 0.5).length_squared() < Vector2(b.y + 0.5, b.z + 0.5).length_squared())
+		for key in tiles:
+			await _ask(key)
 
 
 func _add_house(label: Callable, height: float, rings: Array, small := false) -> void:
@@ -206,14 +224,29 @@ func trim(keep: int) -> void:
 			_tiles.erase(key)
 
 
-## The ground in a window of `area` px on `on`, `s` px for a metre, `middle` = the game point in its middle; `fine` = pixels of the screen for a px.
-## Both maps have the same tiles, so they need the same pixel ratio: else the world map would open on an empty ground.
-func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, fine: float) -> void:
+## The tiles of the smallest level: the whole territory.
+static func _whole() -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var side := TILE / 2.0 ** LEAST_LEVEL
+	for k in range(floori(EXTENT[1] / side), floori(EXTENT[3] / side) + 1):
+		for i in range(floori(EXTENT[0] / side), floori(EXTENT[2] / side) + 1):
+			out.append(Vector3i(LEAST_LEVEL, i, k))
+	return out
+
+
+## Tiles that were drawn for another pixel ratio are of no use.
+func _take_ratio() -> void:
 	var ratio := snappedf(maxf(1.0, _over()), 0.01)
 	if _ratio != ratio:
 		_ratio = ratio
 		_asked.clear()
 		_tiles.clear()
+
+
+## The ground in a window of `area` px on `on`, `s` px for a metre, `middle` = the game point in its middle; `fine` = pixels of the screen for a px.
+## Both maps have the same tiles, so they need the same pixel ratio: else the world map would open on an empty ground.
+func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, fine: float) -> void:
+	_take_ratio()
 	var level := clampi(ceili(log(s * fine) / log(2.0) - 0.2), LEAST_LEVEL, MOST_LEVEL)
 	var side := TILE / 2.0 ** level
 	var from := (middle - area / 2.0 / s).max(Vector2(EXTENT[0], EXTENT[1]))
@@ -247,10 +280,8 @@ func draw_ground(on: CanvasItem, area: Vector2, middle: Vector2, s: float, fine:
 			shown[key] = tile
 			on.draw_texture_rect(tile.texture, box, false, Color(1, 1, 1, part))
 	# the tiles of the whole territory come first: they stand in for all others
-	var whole := TILE / 2.0 ** LEAST_LEVEL
-	for k in range(floori(EXTENT[1] / whole), floori(EXTENT[3] / whole) + 1):
-		for i in range(floori(EXTENT[0] / whole), floori(EXTENT[2] / whole) + 1):
-			_ask(Vector3i(LEAST_LEVEL, i, k))
+	for key in _whole():
+		_ask(key)
 	missing.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
 	for m in missing:
 		_ask(m[1])
@@ -275,6 +306,38 @@ func text(on: CanvasItem, s: String, at: Vector2, px: float, color := Glyphs.CRE
 	on.draw_set_transform(Vector2.ZERO)
 
 
+## A bold text that stays the same for many pictures: its letters are set only when it changes.
+class Caption:
+	extends RefCounted
+	var text := ""
+	var at := Vector2.ZERO          ## its middle
+	var wide := 0.0
+	var _line := TextLine.new()
+	var _corner := Vector2.ZERO     ## of the line from its middle
+
+	## True = it is another text now.
+	func write(to: String, px: int) -> bool:
+		if to == text:
+			return false
+		text = to
+		var font := WorldMap._spaced(true, 0.0)
+		_line.clear()
+		_line.add_string(to, font, px)
+		wide = WorldMap._width(to, px, true)
+		_corner = Vector2(-wide / 2.0, (font.get_ascent(px) - font.get_descent(px)) / 2.0 - _line.get_line_ascent())
+		return true
+
+
+## Texts of one size and colour: first all edges, then all letters. Each of the two lies in one picture, so many texts are few draw calls.
+func captions(on: CanvasItem, list: Array[Caption], color: Color, halo: int, edge: Color) -> void:
+	var item := on.get_canvas_item()
+	var over := _over()
+	for c in list:
+		c._line.draw_outline(item, c.at + c._corner, halo, edge, over)
+	for c in list:
+		c._line.draw(item, c.at + c._corner, color, over)
+
+
 static var _fonts: Dictionary[Vector2i, FontVariation] = {}
 
 
@@ -293,14 +356,45 @@ static func _width(s: String, px: float, bold: bool, space := 0.0) -> float:
 
 
 ## A shop or a vehicle: a round plate with a rim.
-static func blip(on: CanvasItem, kind: String, at: Vector2, r: float, hot := false) -> void:
+## `more` = the mark: `icon` = a pictogram of its own, `sign` = `empty` (a dot) or `wreck` (a cross).
+static func blip(on: CanvasItem, kind: String, at: Vector2, r: float, hot := false, more := {}) -> void:
 	var k: Array = KINDS[kind]
 	if hot:
 		r *= 1.2
 	on.draw_circle(at + Vector2(0, 0.12 * r), r + 1.5, Color(0, 0, 0, 0.45), true, -1.0, true)
 	on.draw_circle(at, r, k[2], true, -1.0, true)
 	on.draw_arc(at, r, 0, TAU, 40, Color.WHITE if hot else Glyphs.CREAM, maxf(1.2, 0.12 * r), true)
-	on.draw_texture_rect(Glyphs.texture(k[0]), Rect2(at - Vector2(0.68, 0.68) * r, Vector2(1.36, 1.36) * r), false, k[1])
+	on.draw_texture_rect(Glyphs.texture(more.get("icon", k[0])), Rect2(at - Vector2(0.68, 0.68) * r, Vector2(1.36, 1.36) * r), false, k[1])
+	match more.get("sign", ""):
+		"empty":
+			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.42 * r, Color(0, 0, 0, 0.6), true, -1.0, true)
+			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.32 * r, RED, true, -1.0, true)
+		"armed":                                       # a triangle with a stroke: it fires at strangers
+			var c := at + Vector2(0.85, -0.85) * r
+			var shape := PackedVector2Array([c + Vector2(0, -0.62) * r, c + Vector2(0.62, 0.46) * r, c + Vector2(-0.62, 0.46) * r])
+			on.draw_colored_polygon(shape, Glyphs.CREAM)
+			shape.append_array([shape[0], shape[1]])
+			on.draw_polyline(shape, Color(0, 0, 0, 0.9), maxf(1.2, 0.12 * r), true)
+			on.draw_line(c + Vector2(0, -0.28) * r, c + Vector2(0, 0.12) * r, Color.BLACK, maxf(1.4, 0.16 * r), true)
+			on.draw_circle(c + Vector2(0, 0.3) * r, maxf(0.8, 0.09 * r), Color.BLACK, true, -1.0, true)
+		"wreck":
+			for d: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
+				on.draw_line(at - d * 0.8 * r, at + d * 0.8 * r, Color(0, 0, 0, 0.6), 0.36 * r, true)
+				on.draw_line(at - d * 0.8 * r, at + d * 0.8 * r, RED, 0.2 * r, true)
+
+
+## The arc and the range of a turret, thin; `s` px for a metre.
+static func fan(on: CanvasItem, at: Vector2, m: Dictionary, s: float) -> void:
+	var r: float = m.range * s
+	if r < 9.0 or m.sign == "wreck":
+		return
+	var color: Color = Color(KINDS[m.kind][2], 0.9)
+	var points := PackedVector2Array([at])
+	for i in 17:
+		points.append(at + Vector2.from_angle(-m.yaw - PI / 2.0 + lerpf(-m.arc / 2.0, m.arc / 2.0, i / 16.0)) * r)
+	on.draw_colored_polygon(points, Color(color, 0.13))
+	points.append(at)
+	on.draw_polyline(points, Color(color, 0.75), 1.4, true)
 
 
 static func arrow(on: CanvasItem, at: Vector2, yaw: float, side: float) -> void:
@@ -458,6 +552,8 @@ func release() -> void:
 		way = {}
 	elif hover:
 		way = {"x": hover.x, "z": hover.z, "name": hover.name}
+	elif front.hot:
+		way = {"x": front.hot.sp.x, "z": front.hot.sp.z, "name": front.hot.name}
 	else:
 		var p := _view + (_cursor - size / 2.0) / scale_now
 		way = {"x": p.x, "z": p.y, "name": ""}
@@ -489,8 +585,10 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("radius", maxf(90.0 * scale_now, 30.0))
 		m.set_shader_parameter("area", size)
 	blips()
+	front.step(self, layer == 1)
 	queue_redraw()
 	_top.queue_redraw()
+	_ahead.queue_redraw()
 
 
 func _notification(what: int) -> void:
@@ -504,13 +602,25 @@ func _draw() -> void:
 	trim(KEEP)
 
 
+## Where an icon stands: a dealer or a vehicle at a strongpoint stands beside the sign of the sector, not on it.
+func _place(b: Dictionary) -> Vector2:
+	var at := to_px(b.x, b.z)
+	if not b.kind in ["shop", "car", "btr"] or not front.shown() or layer != 1:
+		return at
+	for p in front.strongpoints():
+		var sign := to_px(p.x, p.y)
+		if absf(at.x - sign.x) < ASIDE and absf(at.y - sign.y) < ASIDE:
+			return sign + Vector2(ASIDE if at.x >= sign.x else -ASIDE, clampf(at.y - sign.y, -8.0, 4.0))
+	return at
+
+
 ## The icons with their names: vehicles, calls for help, goals and bad fog, then shops.
 func blips() -> Array[Dictionary]:
 	_icons.clear()
 	for m: Dictionary in marks:
-		_icons.append({"kind": m.kind, "x": m.x, "z": m.z, "name": m.name if m.get("name") else I18n.text(KINDS[m.kind][3])})
+		_icons.append(m.merged({"name": m.name if m.get("name") else I18n.text(KINDS[m.kind][3])}, true))
 	for p: Dictionary in shops:
-		_icons.append({"kind": "shop", "x": p.x, "z": p.z, "name": I18n.named(p.name) if p.get("name") else I18n.text("map.dealer")})
+		_icons.append({"kind": "shop", "x": p.x, "z": p.z, "name": p.title if p.has("title") else I18n.named(p.name) if p.get("name") else I18n.text("map.dealer")})
 	return _icons
 
 
@@ -526,16 +636,39 @@ func _draw_top() -> void:
 	if not ready_to_draw and _tiles.is_empty():
 		text(on, I18n.text("map.failed" if failed else "map.loading"), size / 2.0, 30, Glyphs.CREAM, true)
 	hover = {}
-	var r := clampf(9.0 + 3.4 * log(scale_now / 0.25 + 1.0) / log(2.0), 10.0, 17.0)
+	var r := _icon_px()
 	var best := NEAR
 	for b in icons:
-		var d := to_px(b.x, b.z).distance_to(_cursor)
+		var d := _place(b).distance_to(_cursor)
 		if d < best and _cursor_shown and not _dragged:
 			best = d
 			hover = b
+	front.point(self, _cursor if _cursor_shown and not _dragged and not hover else Vector2.INF)
+	for b in icons:
+		if b.has("arc"):
+			fan(on, to_px(b.x, b.z), b, scale_now)
 	for b in icons:
 		if b != hover:
-			blip(on, b.kind, to_px(b.x, b.z), 0.82 * r if b.kind == "car" else r)
+			blip(on, b.kind, _place(b), 0.82 * r if b.kind == "car" else r, false, b)
+
+
+func _way_text() -> String:
+	return metres(Vector2(way.x - me.x, way.z - me.z).length())
+
+
+## Where its distance stands: over the pin when a sector has its time and its name below.
+func _way_side() -> Vector2:
+	return Vector2(0, -46 if front.shown() and layer == 1 else 28)
+
+
+## Half of the side of an icon.
+func _icon_px() -> float:
+	return clampf(9.0 + 3.4 * log(scale_now / 0.25 + 1.0) / log(2.0), 10.0, 17.0)
+
+
+func _draw_ahead() -> void:
+	var on := _ahead
+	var own := to_px(me.x, me.z)
 	if way:
 		var at := to_px(way.x, way.z)
 		var step := (at - own).normalized() * 11.0
@@ -543,12 +676,13 @@ func _draw_top() -> void:
 			on.draw_circle(own + step * i, 3.0, Color(10 / 255.0, 14 / 255.0, 10 / 255.0, 0.55))
 			on.draw_circle(own + step * i, 1.8, Glyphs.BRASS)
 		pin(on, at, 11.0)
-		text(on, metres(Vector2(way.x - me.x, way.z - me.z).length()), at + Vector2(0, 28), 20, Color("ffe2a0"), true, 0, 0, 4)
+		text(on, _way_text(), at + _way_side(), 20, Color("ffe2a0"), true, 0, 0, 4)
 	arrow(on, own, me.y, 13.0)
 	if hover:
-		var at := to_px(hover.x, hover.z)
-		blip(on, hover.kind, at, r, true)
-		_plate(on, at - Vector2(0, r + 28), hover.name, metres(Vector2(hover.x - me.x, hover.z - me.z).length()))
+		var at := _place(hover)
+		var r := _icon_px()
+		blip(on, hover.kind, at, r, true, hover)
+		_plate(on, at - Vector2(0, r + 28), hover.name, metres(Vector2(hover.x - me.x, hover.z - me.z).length()) + (" · " + hover.note if hover.get("note") else ""))
 	if _cursor_shown:
 		for pass_: Array in [[Color(0, 0, 0, 0.6), 4.5], [Glyphs.BRASS if _dragged else Color.WHITE, 2.0]]:
 			for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
@@ -569,11 +703,19 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 		var n := absf(sin(angle))
 		var box := Vector2(w * c + h * n, w * n + h * c)
 		var r := Rect2(at - box / 2.0, box)
-		if not window.intersects(r) or used.any(func(u: Rect2) -> bool: return u.intersects(r)):
+		if not window.intersects(r):
 			return false
+		for u in used:
+			if u.intersects(r):
+				return false
 		used.append(r)
 		return true
 	var dim := 0.6 if calm else 1.0
+	front.reserve(used)
+	if way and front.shown():
+		var w := _width(_way_text(), 20, true) + 8.0
+		used.append(Rect2(to_px(way.x, way.z) + Vector2(-w / 2.0, -58), Vector2(w, 58)))
+	var drawn: Array[String] = []
 	# the settlements: large and wide from far, a quiet name from near
 	var far := clampf((3.2 - s) / 1.6, 0.25, 1.0)
 	for p: Dictionary in _data.places:
@@ -583,8 +725,12 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 		var space := px * 0.24
 		var name: String = String(p.name).to_upper()
 		var at := to_px(p.x, p.z)
-		if free.call(at, _width(name, px, true, space) + 14.0, px + 8.0):
-			text(on, name, at, px, Color(Glyphs.CREAM, 0.95 * far * dim), true, space, 0, 4.5, Color(12 / 255.0, 18 / 255.0, 13 / 255.0, 0.6))
+		for by: float in front.shifts():
+			if free.call(at + Vector2(0, by), _width(name, px, true, space) + 14.0, px + 8.0):
+				text(on, name, at + Vector2(0, by), px, Color(Glyphs.CREAM, 0.95 * far * dim), true, space, 0, 4.5, Color(12 / 255.0, 18 / 255.0, 13 / 255.0, 0.6))
+				drawn.append(p.name)
+				break
+	front.place_names(free, drawn)
 	for w: Dictionary in _data.waters:
 		var at := to_px(w.x, w.z)
 		if w.room * s > 20.0 and free.call(at, _width(w.name, 17, false, 2.2), 21.0):
@@ -592,7 +738,7 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 	for p: Dictionary in _data.spots:
 		var at := to_px(p.x, p.z)
 		var name := I18n.named(p.name)
-		if s > 0.3 and free.call(at, _width(name, 17, true, 1), 22.0):
+		if s > 0.3 and not front.names(name) and free.call(at, _width(name, 17, true, 1), 22.0):
 			text(on, name, at, 17, Color(Color("e9c98a"), dim), true, 1)
 	if s > 0.62:      # the detailed houses: a number on a plate
 		for h in houses:
@@ -603,7 +749,7 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 			var px := 16.0 if h.small else 18.0
 			var w := _width(name, px, true) + 14.0
 			for b in icons:      # beside the icon of a car
-				var q := to_px(b.x, b.z)
+				var q := _place(b)
 				if absf(q.x - at.x) < w / 2.0 + 16.0 and absf(q.y - at.y) < 27.0:
 					at.y = q.y + (-30.0 if q.y > at.y else 30.0)
 					break
@@ -642,6 +788,7 @@ func draw_mini(on: CanvasItem, side: float, half: float, under: Callable) -> voi
 	on.draw_set_transform(middle - own * s, 0, Vector2(s, s))
 	under.call(on, s)
 	on.draw_set_transform(Vector2.ZERO)
+	front.draw_mini_line(on, middle - own * s, s, side)
 
 
 ## The signs of the minimap over the shade of its rim.
@@ -655,7 +802,10 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 	var edge := side / 2.0 - 14.0 * u
 	var all := blips()
 	# the nearest shop and the nearest BTR stay on the rim, the calls and the goals from any distance, the others only inside
-	for kind: String in ["car", "btr", "shop", "fog", "goal", "sos"]:
+	for b in all:
+		if b.has("arc") and Vector2(b.x, b.z).distance_to(own) * s < side:
+			fan(on, middle + (Vector2(b.x, b.z) - own) * s, b, s)
+	for kind: String in ["car", "btr", "shop", "turret_other", "turret", "fog", "goal", "sos"]:
 		var near: Array[Array] = []
 		for b in all:
 			if b.kind == kind:
@@ -664,9 +814,10 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 		for i in near.size():
 			var by: Vector2 = (Vector2(near[i][1].x, near[i][1].z) - own) * s
 			var out := by.length() > edge
-			if out and not kind in ["sos", "goal"] and (kind in ["car", "fog"] or i < near.size() - 1 or near[i][0] > 600.0):
+			if out and not kind in ["sos", "goal"] and (kind in ["car", "fog", "turret", "turret_other"] or i < near.size() - 1 or near[i][0] > 600.0):
 				continue
-			blip(on, kind, middle + by.limit_length(edge), (7.5 if out else 8.0 if kind == "car" else 10.0) * u)
+			blip(on, kind, middle + by.limit_length(edge), (7.5 if out else 8.0 if kind == "car" else 10.0) * u, false, near[i][1])
+	front.draw_mini_signs(on, own, middle, s, edge, u)
 	if way:
 		var by := (Vector2(way.x, way.z) - own) * s
 		if by.length() > edge:

@@ -1,28 +1,30 @@
 extends Node3D
-## The survivors (folk.js): people in different parts of the map who are under attack, shoot back and call for help; the saved
-## ones stand at house 16 and shoot in the next siege. The server owns their health, their shots and their ways (they follow
+## The survivors (folk.js): people in different parts of the map who are under attack, shoot back and call for help, and the squads
+## of the strongpoints (#95; squads.gd). The server owns their health, their shots and their ways (they follow
 ## the trail of a player); this page draws them, their shots, their wounds and the signal rockets.
 
 const LIFT := 4.0                  ## s of the held key
 const REACH := 2.0                 ## m to a wounded one
 const SPEAK := 2.6
+const MISS := 0.04                 ## m for each m of the way, at most
 const TRACER := 0.09               ## s
+const CLEAR := 0.55                ## m between a streak and a player
 const FALLEN := 25.0               ## s that a dead one lies
 const FLARE_UP := 2.7              ## s
 const FLARE_FOR := 13.0
 const FLARE_HIGH := 70.0           ## m
 const SOUND := 340.0               ## m/s: the pop of a rocket comes later
-const HEARD := 1300.0              ## m: their fight is heard before anybody sees it
 
 class Flare:
 	var node: MeshInstance3D
-	var light: StandardMaterial3D
+	var light: ShaderMaterial
 	var from: Vector3
 	var t := 0.0
 	var smoke := 0.0
 	var lean := randf() * TAU
 
 var all: Dictionary[int, Survivor] = {}
+var squads := Squads.new()
 
 var _world: World
 var _net: Node
@@ -31,15 +33,17 @@ var _view := Actor.View.new()
 var _flares: Array[Flare] = []
 var _tracers: Array[Array] = []    ## [from, to, s left]
 var _lines := ImmediateMesh.new()
-var _light: StandardMaterial3D     ## of a signal rocket
+var _light := ShaderMaterial.new()      ## of a signal rocket
 var _trace := _shine()             ## of a bullet on its way
-var _far_in := 3.0
 
 
 func setup(world: World) -> void:
 	_world = world
 	_effects = ZombieEffects.new(world)
 	_net = world.module(&"net")
+	squads.name = "Squads"
+	add_child(squads)
+	squads.setup(world, self)
 	var node := MeshInstance3D.new()
 	node.mesh = _lines
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -49,10 +53,8 @@ func setup(world: World) -> void:
 	_trace.vertex_color_is_srgb = true
 	node.material_override = _trace
 	add_child(node)
-	_light = _shine()
-	_light.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	_light.billboard_keep_scale = true
-	_light.albedo_texture = _spot()
+	_light.shader = load("res://folk/flare.gdshader")
+	_light.set_shader_parameter("spot", _spot())
 	if _net:
 		_net.event.connect(_on_event)
 		_net.closed.connect(func(_reason: String) -> void: clear())
@@ -107,7 +109,8 @@ func use_at(feet: Vector3) -> Dictionary:
 			continue
 		var down := n.state == "down"
 		var d := Vector2(n.position.x - feet.x, n.position.z - feet.z).length() - (1.0 if down else 0.0)
-		if d < least and (not down or d < REACH):
+		var first := down and best and best.state != "down"      # a wounded one goes before all who stand
+		if (d < least or first) and (not down or d < REACH) and not (best and best.state == "down" and not down):
 			best = n
 			least = d
 	if best == null:
@@ -118,25 +121,54 @@ func use_at(feet: Vector3) -> Dictionary:
 	if best.state == "down":
 		if quests and quests.needs_bag(best.quest):
 			return {}
-		return {"key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
+		return {"rank": UseKey.WOUNDED, "key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
 	if best.quest and best.state != "follow" and quests and quests.leads(best.quest):
 		return {"key": "f%dl" % best.id, "text": "call.lead", "with": who, "hold": 0.0, "event": {"t": "lead", "f": best.id}}
+	if best.sec:
+		return {}                      # `squads.usable`, for those who look at him
 	if best.quest == 0:
 		return {"key": "f%dg" % best.id, "text": "call.greet", "with": who, "hold": 0.0, "event": {"t": "greet", "f": best.id}}
 	return {}
 
 
 ## Those who lie wounded near the player: marks on the screen.
-func wounded() -> PackedVector3Array:
-	var out := PackedVector3Array()
+func wounded() -> Array[Survivor]:
+	var out: Array[Survivor] = []
 	for id in all:
 		if all[id].state == "down" and _away(all[id]) < 90.0:
-			out.append(all[id].position)
+			out.append(all[id])
 	return out
 
 
+## The use key at the crate of a squad and at one of its people.
+func usable(from: Vector3, to: Vector3) -> Dictionary:
+	if _net == null or _net.mode != "play" or not _net.alive or _net.seated:
+		return {}
+	var crate := squads.usable(from, to)
+	if crate:
+		return crate
+	var best: Survivor = null
+	var least := SPEAK
+	for id in all:
+		var n := all[id]
+		if n.sec.is_empty() or n.state in ["dead", "down"] or n.actor == null:
+			continue
+		var d := n.position.distance_to(_world.player.position)
+		if d < least and from.direction_to(to).dot(from.direction_to(n.actor.bone_world("spine_03").origin)) > 0.9:
+			best = n
+			least = d
+	if best == null:
+		return {}
+	var who := squads.card(best)
+	return {"dist": least, "parts": who[0], "text": who[1], "use": func() -> void: _net.send({"t": "greet", "f": best.id})}
+
+
+func map_marks() -> Array[Dictionary]:
+	return squads.map_marks()
+
+
 func stats() -> Dictionary:
-	return {"folk": all.values().map(func(n: Survivor) -> Array: return [n.id, n.name, n.state, ZombieBrain.rounded(n.position), n.hp, n.quest, n.actor != null]), "flares": _flares.size()}
+	return {"squads": squads.stats(), "folk": all.values().map(func(n: Survivor) -> Array: return [n.id, n.name, n.state, ZombieBrain.rounded(n.position), n.hp, n.quest, n.actor != null]), "flares": _flares.size()}
 
 
 # ---------------------------------------------------------------- the server
@@ -150,8 +182,8 @@ func _female(n: Survivor) -> bool:
 	return players != null and n.look < players.looks.size() and players.looks[n.look].body == "f"
 
 
-func _voice(n: Survivor, title: String, up := 0.0) -> void:
-	_effects.sound("%s_%s" % [title, "f" if _female(n) else "m"], n.position + Vector3(0, up, 0))
+func voice(n: Survivor, title: String, up := 0.0, level := 1.0) -> void:
+	_effects.sound("%s_%s" % [title, "f" if _female(n) else "m"], n.position + Vector3(0, up, 0), level)
 
 
 func _put(e: Dictionary, first := false) -> void:
@@ -161,19 +193,23 @@ func _put(e: Dictionary, first := false) -> void:
 		n = Survivor.new(e)
 		all[n.id] = n
 	var was := n.state
-	n.take(e, first)
+	var battles := n.battles
+	n.take(e, first or was == "")
+	if n.sec and was and not first:
+		squads.promoted(n, battles)
 	if first or was == "":
 		return
 	if n.state == "down" and was != "down":
-		_voice(n, "call_pain")
+		voice(n, "call_pain")
 		var hud := _world.module(&"hud")
 		if hud and _away(n) < 60.0:
 			hud.note([&"skull", I18n.text("call.down", {"name": n.name})])
 	elif was == "down" and n.state != "down" and n.state != "dead":
-		_voice(n, "call_relief")
+		voice(n, "call_relief")
 
 
 func _drop(n: Survivor) -> void:
+	squads.left(n)
 	n.leave()
 	all.erase(n.id)
 
@@ -186,6 +222,7 @@ func clear() -> void:
 	_flares.clear()
 	_tracers.clear()
 	_lines.clear_surfaces()
+	squads.clear()
 
 
 func _on_event(ev: Dictionary) -> void:
@@ -202,7 +239,11 @@ func _on_event(ev: Dictionary) -> void:
 			for row: Array in ev.f:
 				if all.has(int(row[0])):
 					all[int(row[0])].goal = Vector3(row[1], row[2], row[3])
-					all[int(row[0])].goal_yaw = row[4]
+					all[int(row[0])].turn_to(row[4])
+		"fpose":
+			for row: Array in ev.l:
+				if all.has(int(row[0])):
+					all[int(row[0])].pose_to(int(row[1]), int(row[2]))
 		"fshot":
 			if n:
 				_shot(n, int(ev.z), int(ev.hit))
@@ -214,6 +255,8 @@ func _on_event(ev: Dictionary) -> void:
 					_effects.sound("z_claw", n.position, 0.8)
 				n.hp = ev.hp
 		"fgone":
+			if n and ev.why == "dead" and n.sec:
+				squads.fell(n)
 			if n and ev.why == "dead" and n.actor:
 				n.state = "dead"
 				n.gone_in = FALLEN
@@ -222,6 +265,7 @@ func _on_event(ev: Dictionary) -> void:
 				_drop(n)
 		"flare":
 			_fire_flare(Vector3(ev.p[0], ev.p[1], ev.p[2]))
+	squads.take(ev)
 
 
 ## One round at zombie `id`: `hit` = 0 a miss, 1 the body, 2 the head.
@@ -230,11 +274,11 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	var z: Zombie = zombies.all.get(id) if zombies else null
 	if z == null:
 		return
-	var to := z.draw + Vector3(0, z.height() * (0.93 if hit == 2 else 0.3 if z.kind.has("low") else 0.62), 0)
-	if hit == 0:
-		to += Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8))
-	n.aim = z
-	n.aim_for = 1.6
+	n.fires()
+	n.aim_to(z, 1.6)
+	var to := z.draw + (Survivor.head(z) if hit == 2 else Survivor.chest(z))
+	if hit == 0:                       # beside him, but no farther than a barrel in the hands goes aside
+		to = z.draw + n.aim_at + Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8)).limit_length(MISS * n.position.distance_to(z.draw))
 	var from := n.position + Vector3(0, 1.4, 0)
 	if n.actor and n.actor.has_model():
 		n.actor.fire()
@@ -244,11 +288,16 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	if audio:
 		audio.shot(n.weapon, from)
 	if _away(n) > 220.0:
+		var battles := _world.module(&"battles")
+		if battles:
+			battles.far_shot(from, to)
 		return
 	var fx := _world.module(&"fx")
 	if n.actor and fx:
 		fx.flash(from + way * 0.25, Guns.id(n.weapon), 1.0, [from])
-	_tracers.append([from, to, TRACER])
+		fx.muzzle(from, way, n.weapon)
+	if not FolkWatch.meets(from, to, FolkWatch.standing(_world), CLEAR):      # a miss goes aside: never past the ear of a player
+		_tracers.append([from, to, TRACER])
 	if hit:
 		_effects.blood(to, way)
 		if audio:
@@ -288,7 +337,7 @@ func _burn(delta: float) -> void:
 		# it stays visible from a kilometre: never smaller than some pixels
 		var d := f.node.position.distance_to(eye)
 		f.node.scale = Vector3.ONE * maxf(3.0, d * 0.035) * randf_range(0.85, 1.15) * (0.5 if up < 1.0 else 1.0)
-		f.light.albedo_color.a = minf(1.0, (FLARE_FOR - f.t) / 2.0)
+		f.light.set_shader_parameter("strength", minf(1.0, (FLARE_FOR - f.t) / 2.0))
 		f.smoke -= delta
 		if f.smoke < 0.0 and d < 500.0:
 			f.smoke = 0.09
@@ -321,6 +370,7 @@ func _draw_tracers(delta: float) -> void:
 func _process(delta: float) -> void:
 	_burn(delta)
 	_draw_tracers(delta)
+	squads.step(delta)
 	if all.is_empty():
 		return
 	var camera := get_viewport().get_camera_3d()
@@ -328,10 +378,6 @@ func _process(delta: float) -> void:
 		return
 	_view.eye = camera.global_position
 	_view.planes = camera.get_frustum()
-	_far_in -= delta
-	if _far_in < 0.0:
-		_far_in = randf_range(5.0, 11.0)
-		_hear_far()
 	for id: int in all.keys():
 		var n := all[id]
 		if n.gone_in > 0.0:
@@ -339,18 +385,13 @@ func _process(delta: float) -> void:
 			if n.gone_in <= 0.0:
 				_drop(n)
 				continue
-		if n.step(delta, _world, _view, self) and n.state == "shoot" and _away(n) < 90.0:
+		var stands := n.step(delta, _world, _view, self)
+		if n.sec:
+			squads.tag(n, _view.eye)
+		if stands and not n.sec and n.state == "shoot" and _away(n) < 90.0:
 			n.voice_in -= delta
 			if n.voice_in < 0.0:
 				n.voice_in = randf_range(6.0, 14.0)
-				_voice(n, "call_shout", 1.6)
+				voice(n, "call_shout", 1.6)
+	squads.part_tags(camera)
 
-
-func _hear_far() -> void:
-	for id in all:
-		var n := all[id]
-		if n.quest and not n.state in ["dead", "follow", "ride"]:
-			var d := _away(n)
-			if d >= 150.0 and d < HEARD:
-				_effects.sound("call_fight_far", n.position)
-			return

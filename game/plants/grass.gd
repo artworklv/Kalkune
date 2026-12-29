@@ -3,6 +3,7 @@ extends Node3D
 ## one small map, the ground seen from above (`_bake`), made again when the camera moved 12 m from its middle.
 ## The grass has no effect on the game: no collision, no shadow of its own.
 
+const BARE := 8                   ## circles without blades
 const SPAN := 160.0                       ## m, the map; `TEXELS` of a side
 const TEXELS := 512
 const MOVE := 12.0
@@ -34,10 +35,12 @@ var _middle := Vector2.INF
 var _base := 0.0                      # the height (m) round which the map was drawn: it holds only what is near it
 var _dirty := true
 var _bake_frames := 0
+var _picture: Node                    # the module `environment`
 var _drawn := false                   # one map was drawn with all its programs: from now on a new one needs one frame
 var _eye := Vector3.INF
 var _way := Vector3.ZERO
 var _cars: Array = []
+var _bare: Array[Vector3] = []
 
 
 func setup(world: World, pack: Pack) -> void:
@@ -61,6 +64,7 @@ func setup(world: World, pack: Pack) -> void:
 	_map.add_child(_eye_down)
 	add_child(_map)
 	var environment := world.module(&"environment")
+	_picture = environment
 	if environment:
 		environment.feed(_map)      # `baked` and the map of the same frame belong together
 	_ground = ShaderMaterial.new()
@@ -104,9 +108,11 @@ func setup(world: World, pack: Pack) -> void:
 		if node is MeshInstance3D and node.material_override and node.material_override.resource_name == "k16_grass":
 			_blades.set_shader_parameter("soil", _mean(node.material_override))
 			break
-	var ground := world.module(&"destruction")
-	if ground:
-		ground.crater_made.connect(func(_at: Vector3, _r: float, _b: float, _k: int) -> void: _heights.clear())
+
+
+## A crater is there, or the ground is whole again.
+func ground_changed() -> void:
+	_heights.clear()
 
 
 ## The mean colour of a material of the site (linear).
@@ -192,6 +198,22 @@ func set_vehicles(list: Array) -> void:
 	_cars = list
 
 
+## No blades in these circles: [Vector3(x, z, radius), ...]. The nearest 8 count.
+func set_bare(list: Array[Vector3]) -> void:
+	_bare = list
+	_send_bare()
+
+
+func _send_bare() -> void:
+	var eye := Vector2(_eye.x, _eye.z)
+	if _bare.size() > BARE and _eye.is_finite():
+		_bare.sort_custom(func(a: Vector3, b: Vector3) -> bool: return eye.distance_squared_to(Vector2(a.x, a.y)) < eye.distance_squared_to(Vector2(b.x, b.y)))
+	var rows := PackedVector3Array(_bare.slice(0, BARE))
+	_blades.set_shader_parameter("bare_count", rows.size())
+	rows.resize(BARE)
+	_blades.set_shader_parameter("bare", rows)
+
+
 func set_enabled(on: bool) -> void:
 	enabled = on
 	_eye = Vector3.INF
@@ -234,7 +256,9 @@ func _height(cell: Vector2i, eye: Vector3) -> float:
 
 
 func _process(_delta: float) -> void:
-	if _bake_frames > 0 and (_drawn or Shaders.waiting() == 0):      # a draw call without its program is left out: the map would stay empty
+	if _bake_frames > 0 and _picture and _picture.rests():
+		_bake_frames = 2 if _drawn else 3      # nothing is drawn under the world map: from its end on
+	elif _bake_frames > 0 and (_drawn or Shaders.waiting() == 0):      # a draw call without its program is left out: the map would stay empty
 		_bake_frames -= 1
 		if _bake_frames == 0:
 			_map.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -252,6 +276,8 @@ func _physics_process(_delta: float) -> void:
 	if _dirty or Vector2(eye.x, eye.z).distance_to(_middle) > MOVE or absf(eye.y - _base) > RISE:
 		_bake(eye)
 	var near: PackedVector4Array = []
+	if _cars.size() > 4:                      # the nearest ones
+		_cars.sort_custom(func(a: Array, b: Array) -> bool: return eye.distance_squared_to(a[0]) < eye.distance_squared_to(b[0]))
 	for car: Array in _cars:
 		if near.size() < 4 and eye.distance_to(car[0]) < REACH[2]:
 			var nose := Vector2(car[1].x, car[1].z).normalized() * (0.6 if int(car[2]) == 1 else 1.0)      # a shorter axis: a larger vehicle
@@ -263,6 +289,8 @@ func _physics_process(_delta: float) -> void:
 		_eye = eye
 		_way = way
 		_place(eye, way, camera)
+		if _bare.size() > BARE:
+			_send_bare()
 
 
 func _place(eye: Vector3, way: Vector3, camera: Camera3D) -> void:

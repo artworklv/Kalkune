@@ -8,6 +8,10 @@ const LEAVE := 90.0              ## m: farther away a body leaves the memory of 
 const PIECE := 27000             ## corners of one message: 0.3 MB
 const SCAN := 0.002              ## s of a frame for the look at the bodies, at most
 const ROUND := 30                ## frames for a look at all of them, after the first one
+const AWAY := 40.0               ## m more than LEAVE to the nearest one: a look takes AWAY_ROUND frames
+const AWAY_ROUND := 240
+const WIDE := 300.0
+const DOORS := 15.0              ## m that he goes before the doors round him are collected again
 const EACH := 0.15               ## s between two questions for the ways
 const WORKER := "waysWorker.js"
 
@@ -17,12 +21,12 @@ class Leaf:
 	var index := -1               ## of `Site.doors`
 	var town: Object = null       ## a door of the module territory
 	var middle: Vector3
-	var beaten := 0               ## blows of the zombies
-	var told := [0.0, 0.0, false]
+	var told := []
 
+	## Its angle, that to which it turns, it is gone.
 	func state(site: Site) -> Array:
 		if town:
-			return [town.angle, town.target, false]
+			return [town.angle, town.target, town.broken]
 		var d := site.doors[index]
 		return [d.angle, d.target, d.gone]
 
@@ -36,6 +40,7 @@ class Solid:
 	var known := false            ## the box is there
 
 var leaves: Dictionary[int, Leaf] = {}
+var doors: ZombieDoors            ## what a shut leaf costs
 var places := 0                   ## for the tests: ways that came
 
 var _world: World
@@ -47,6 +52,13 @@ var _queue: Array[Solid] = []
 var _next := 0
 var _at := 0                      ## the solid that the scan looks at
 var _rounds := 0
+var _eye := Vector3.INF
+var _by: Array = []              ## the ids of the leaves within RADIUS + DOORS of `_by_at`
+var _by_at := Vector3.INF
+var _by_of := 0                  ## leaves when they were collected
+var _look_in := 0.0
+var _nearest := INF              ## m to the nearest body in this round
+var _round := ROUND              ## frames of a round now
 var _wait := 0.0
 var _asking := false
 var _busy := 0                    ## messages without an answer
@@ -57,6 +69,9 @@ var _answered := 0
 var _doors: Dictionary[int, Array] = {}      ## the leaves that the worker does not know yet
 var _turned: Array = []           ## … and those that moved
 var _away: Array[int] = []        ## … and those whose tile went away
+var _walls: Dictionary[int, Array] = {}      ## the sandbag walls that the worker knows, as ZombieWalls.row_of
+var _built: Array = []            ## … those that are new or worn
+var _fell: Array[int] = []        ## … and those that are gone
 
 signal _native(id: int, bytes: PackedByteArray)
 
@@ -95,7 +110,7 @@ func _on_added(node: Node) -> void:
 	if body.has_meta("door") or body.has_meta("town_door"):
 		_add_leaf(body, node)
 		return
-	if body.collision_layer & Site.LAYER_WORLD == 0:
+	if body.collision_layer & Site.LAYER_WORLD == 0 or body.has_meta("work"):      # a sandbag wall: `_look_at_walls`
 		return
 	_next += 1
 	var s := Solid.new()
@@ -199,13 +214,18 @@ static func _box(faces: PackedVector3Array) -> AABB:
 
 ## Looks at some of the bodies: new ones, those that changed, those that came near or are far now.
 func _scan(eye: Vector3) -> void:
+	if eye.distance_squared_to(_eye) > 400.0:      # a new life or a jump: look at all of them soon
+		_round = ROUND
+	_eye = eye
 	var until := Time.get_ticks_usec() + int(SCAN * 1e6)
-	var most := _solids.size() if _rounds == 0 else _solids.size() / ROUND + 1
+	var most := _solids.size() if _rounds == 0 else _solids.size() / _round + 1
 	while most > 0 and Time.get_ticks_usec() < until:
 		most -= 1
 		if _at >= _solids.size():
 			_at = 0
 			_rounds += 1
+			_round = AWAY_ROUND if _nearest > LEAVE + AWAY else ROUND
+			_nearest = INF
 			if _solids.is_empty():
 				return
 		var s := _solids[_at]
@@ -217,6 +237,8 @@ func _scan(eye: Vector3) -> void:
 			s.known = true
 			s.box = _box(_faces(s)) if s.shape else AABB()
 		var d := Vector2(maxf(maxf(s.box.position.x - eye.x, eye.x - s.box.end.x), 0.0), maxf(maxf(s.box.position.z - eye.z, eye.z - s.box.end.z), 0.0)).length()
+		if s.box.size.x < WIDE and s.box.size.z < WIDE:      # not the ground
+			_nearest = minf(_nearest, d)
 		if s.pieces and (not on or d > LEAVE):
 			_forget(s)
 		elif on and s.shape and s.pieces == 0 and d < RADIUS and not s in _queue:
@@ -234,9 +256,11 @@ func _tell() -> void:
 		for i in ceili(faces.size() / float(PIECE)):
 			add.append(["%d:%d" % [s.id, i], Marshalls.raw_to_base64(faces.slice(i * PIECE, (i + 1) * PIECE).to_byte_array())])
 			s.pieces = i + 1
-	if add.is_empty() and _dropped.is_empty() and _doors.is_empty() and _turned.is_empty() and _away.is_empty():
+	if add.is_empty() and _dropped.is_empty() and _doors.is_empty() and _turned.is_empty() and _away.is_empty() and _built.is_empty() and _fell.is_empty():
 		return
-	var question := {"op": "world", "add": add, "drop": _dropped.duplicate(), "doors": _doors.values(), "turn": _turned.duplicate(), "away": _away.duplicate()}
+	var question := {"op": "world", "add": add, "drop": _dropped.duplicate(), "doors": _doors.values(), "turn": _turned.duplicate(), "away": _away.duplicate(), "walls": _built.duplicate(), "fell": _fell.duplicate()}
+	_built.clear()
+	_fell.clear()
 	_dropped.clear()
 	_doors.clear()
 	_turned.clear()
@@ -249,16 +273,62 @@ func complete() -> bool:
 	return _rounds > 0 and _queue.is_empty() and _busy == 0
 
 
+func _gather(eye: Vector3) -> void:
+	if _by_of == leaves.size() and Vector2(eye.x - _by_at.x, eye.z - _by_at.z).length_squared() < DOORS * DOORS:
+		return
+	_by_of = leaves.size()
+	_by_at = eye
+	_by.clear()
+	for id in leaves:
+		var middle := leaves[id].middle
+		if absf(middle.x - eye.x) < RADIUS + DOORS and absf(middle.z - eye.z) < RADIUS + DOORS:
+			_by.append(id)
+
+
+## No door is near `at`, as far as this knows: it knows only those round the player.
+func no_doors(at: Vector3) -> bool:
+	return _by.is_empty() and _by_of == leaves.size() and absf(at.x - _by_at.x) < RADIUS and absf(at.z - _by_at.z) < RADIUS
+
+
+## The next `step` may ask for the ways: it needs a list of now.
+func due(delta: float) -> bool:
+	return _wait <= delta and not _asking
+
+
 ## The doors that moved.
 func _look_at_doors(eye: Vector3) -> void:
-	for id in leaves:
+	_gather(eye)
+	for id in _by:
+		if not leaves.has(id):
+			continue
 		var leaf := leaves[id]
 		if absf(leaf.middle.x - eye.x) > RADIUS or absf(leaf.middle.z - eye.z) > RADIUS:
 			continue
 		var now := leaf.state(_world.site)
+		now.append(doors.cost(leaf))
 		if now != leaf.told:
 			leaf.told = now
-			_turned.append([id, now[0], now[1], now[2]])
+			_turned.append([id] + now)
+
+
+## The sandbag walls near the player: a wall stops nobody for ever, so the worker knows what a step over it is worth.
+func _look_at_walls(eye: Vector3) -> void:
+	var works := _world.module(&"works")
+	if works == null or works.pieces.is_empty() and _walls.is_empty():
+		return
+	for id: int in _walls.keys():
+		var p: Object = works.pieces.get(id)
+		if p == null or ZombieWalls.top_of(works, p) < ZombieWalls.LOW or p.place.distance_squared_to(eye) > LEAVE * LEAVE:
+			_walls.erase(id)
+			_fell.append(id)
+	for id: int in works.pieces:
+		var p: Object = works.pieces[id]
+		if p.rows == 0 or absf(p.place.x - eye.x) > RADIUS or absf(p.place.z - eye.z) > RADIUS or ZombieWalls.top_of(works, p) < ZombieWalls.LOW:
+			continue
+		var row := ZombieWalls.row_of(works, p)
+		if _walls.get(id) != row:
+			_walls[id] = row
+			_built.append(row)
 
 
 static func shut(leaf: Leaf, site: Site) -> bool:
@@ -274,8 +344,11 @@ func step(delta: float, eye: Vector3, list: Array[Zombie]) -> void:
 	_wait -= delta
 	if _busy > 2:
 		return
-	if _wait <= 0.0:
+	_look_in -= delta
+	if _look_in <= 0.0:
+		_look_in = EACH
 		_look_at_doors(eye)
+		_look_at_walls(eye)
 	_tell()
 	if _wait > 0.0 or _asking or _rounds == 0 or _queue.size() > 0:
 		return

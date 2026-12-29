@@ -9,6 +9,7 @@ const PICK := 28.0                 ## px of travel before a sector follows the p
 const REACH := 140.0
 const GAP := 0.018
 const ICON := Vector2(150, 62)
+const LEAST := Vector2(552, 552)      ## px of the page
 const GOLD := Color(0.94, 0.84, 0.59, 0.95)
 ## Seats of the car in its frame: x forward, y to the right (m).
 const CAR_SEATS: Array[Rect2] = [Rect2(0.05, -0.62, 0.57, 0.54), Rect2(0.05, 0.08, 0.57, 0.54), Rect2(-0.95, -0.66, 0.55, 0.42), Rect2(-0.95, -0.21, 0.55, 0.42), Rect2(-0.95, 0.24, 0.55, 0.42)]
@@ -24,7 +25,6 @@ var _travel := 0.0
 
 
 func _init() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
@@ -36,6 +36,7 @@ func show_for(names: Array[String], who: Array[String], kind: int, first: int) -
 	hover = first
 	_pointer = Vector2.ZERO
 	_travel = 0.0
+	Stage.fit_page(self, LEAST)
 	open = true
 	visible = true
 	queue_redraw()
@@ -84,10 +85,14 @@ func _draw() -> void:
 		var at := c + Vector2.from_angle(middle) * ((R_IN + R_OUT) / 2.0 + (6.0 if on else 0.0))
 		_icon(at - Vector2(0, 12), i, (0.72 if _names.size() > 5 else 1.0), 1.0 if on else 0.8)
 		_write(_who[i], at + Vector2(0, 34), 20, Color.WHITE, 130.0)
-		_write(str(i + 1), at - Vector2(0, ICON.y / 2.0 + 22), 16, Color(1, 1, 1, 0.55))
+		_write(_key(i), at - Vector2(0, ICON.y / 2.0 + 22), 16, Color(1, 1, 1, 0.55))
 	draw_circle(c, R_IN - 8.0, Color(0.047, 0.086, 0.059, 0.84), true, -1.0, true)
 	_write(_names[hover], c - Vector2(0, 10), 27, Color.WHITE, 2.0 * (R_IN - 16.0))
 	_write(_who[hover], c + Vector2(0, 16), 19, GOLD, 2.0 * (R_IN - 20.0))
+
+
+func _key(i: int) -> String:
+	return str(i + 1)
 
 
 # the vehicle from above with this seat in red, its front to the right

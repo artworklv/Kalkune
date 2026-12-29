@@ -3,7 +3,7 @@ extends RefCounted
 ## One skeleton of the zombies with its looks and clips (web/src/zombieRig.js). The clips are a texture of bone matrices for the
 ## shader and a table of the large bones for the hits.
 
-const FPS := 30.0
+const FPS := 30.0                 ## rows a second of a hit
 const STATE := 45                 ## texels of a row of the state of a body (horde.gd)
 const CUTS := ["head", "lowerarm_l", "lowerarm_r", "calf_l", "calf_r"]
 const HOLDERS := ["neck_01", "upperarm_l", "upperarm_r", "thigh_l", "thigh_r"]      ## the bone that carries the stump of a cut
@@ -14,7 +14,7 @@ const LARGE: Dictionary[String, int] = {"pelvis": 0, "spine_01": 1, "spine_02": 
 const STEP := 216                 ## floats of a row of `poses`: 18 bones × 12
 
 var bones: Array
-var clips: Dictionary             ## name -> [first row, rows, s]
+var clips: Dictionary             ## name -> [first row, rows, s, rows a second]
 var hits: Dictionary
 var meta: Dictionary              ## name -> {dur, hit, speed}
 var poses: PackedFloat32Array
@@ -31,7 +31,7 @@ func build(tree: SceneTree, pack: Pack, info: Dictionary, state: Texture2D) -> v
 	bones = doc.bones
 	clips = doc.clips
 	hits = doc.hits
-	meta = info
+	meta = info.merged(doc.more)
 	poses = pack.floats(doc.poses)
 	var places := pack.floats(doc.rest)
 	for bone: String in LARGE:

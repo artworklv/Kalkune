@@ -8,6 +8,7 @@ const LOWER := ["Root", "pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foo
 const LEGS := ["Idle", "Walk", "Jog", "Sprint", "CrouchIdle", "CrouchWalk", "Jump", "Sit", "Drive", "ProneIdle", "ProneCrawl", "SwimIdle",
 	"Sill0", "Sill1", "Sill2", "Sill3", "Sill4", "Sill5", "StepL", "StepR", "JumpStart", "JumpLand", "TurnL", "TurnR"]
 const HITS := ["HitChest", "HitHead"]
+const UNPACKED := 64      ## IMPORT_FORCE_DISABLE_MESH_COMPRESSION of EditorSceneFormatImporter, a class that only the editor has
 const OVER_WORLD := "res://weapons/first_person.gdshaderinc"      ## of the module `weapons`
 const SOFT := "hair|eyebrow|eyelash|ponytail|bob0|short0|long0|braid|afro"
 
@@ -17,6 +18,7 @@ class Body:
 	var skeleton: Skeleton3D          ## without meshes
 	var skin: Skin
 	var meshes: Dictionary[String, Mesh] = {}
+	var coarse: Dictionary[String, Mesh] = {}          ## those that `Bodies.coarse` made
 	var materials: Dictionary[String, Array] = {}
 	var looks: Dictionary             ## look -> names of its meshes
 	var arms: Dictionary
@@ -24,10 +26,14 @@ class Body:
 	var aim: Dictionary               ## gun -> {pos, quat}: the gun in the space of the actor
 	var hits: Dictionary[String, Dictionary] = {}      ## clip -> bone -> Animation track
 	var hands: Dictionary[String, Transform3D] = {}    ## gun -> the gun in the space of the right hand
+	var lines: Dictionary[String, Quaternion] = {}     ## gun -> its barrel to the look
 	var solid: Dictionary[String, Array] = {}          ## mesh -> [faces, uv of each corner] at rest
-	var seat: Dictionary[String, Vector3] = {}         ## clip -> the pelvis of its first frame
+	var pelvis: Dictionary[String, Transform3D] = {}   ## clip -> the pelvis of its first frame
 
-var looks: Array                      ## of chars_meta.json: {body, name, meshes}
+## A look with the meshes of another one: it has a portrait of its own, but no body yet (#153). The server knows its number (`MAX_LOOK`).
+const SAME: Dictionary[int, int] = {12: 3}
+
+var looks: Array                      ## of chars_meta.json: {body, name, meshes}, then those of SAME
 var more: Dictionary                  ## anims_meta.json
 var speeds: Dictionary = {}
 var load_ms := 0                      ## the time on the thread of the game
@@ -46,6 +52,8 @@ func load_all(tree: SceneTree) -> void:
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	more = await Files.json("models/anims_meta.json")
 	looks = meta.looks
+	for look: int in SAME:
+		looks.append(looks[SAME[look]])
 	for body: String in ["m", "f"]:
 		var pack := Pack.open(await Files.fetch("models/chars_%s.glb" % body, Files.BODY))
 		if pack == null:
@@ -63,7 +71,8 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 	body.key = key
 	var state := GLTFState.new()
 	var doc := GLTFDocument.new()
-	var err := doc.append_from_buffer(pack.bytes(pack.doc.glb), "", state)
+	# without compressed vertices, as all other meshes of the game: another form is one more pipeline for each kind of pass (docs/modules.md)
+	var err := doc.append_from_buffer(pack.bytes(pack.doc.glb), "", state, UNPACKED)
 	if err != OK:
 		push_error("bodies: chars_%s.glb: %s" % [key, error_string(err)])
 		return
@@ -75,6 +84,10 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 	_meshes(body, scene, state, pack)
 	body.looks = pack.doc.looks
 	body.arms = pack.doc.arms
+	for look: int in SAME:
+		if body.looks.has(str(SAME[look])):
+			body.looks[str(look)] = body.looks[str(SAME[look])]
+			body.arms[str(look)] = body.arms[str(SAME[look])]
 	for title: String in pack.doc.solid:
 		body.solid[title] = [pack.vec3(pack.doc.solid[title][0]), pack.vec2(pack.doc.solid[title][1])]
 	body.eye = Vector3(meta.eye[key][0], meta.eye[key][1], meta.eye[key][2])
@@ -91,6 +104,7 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 			load_ms += Time.get_ticks_msec() - began
 			await tree.process_frame
 			began = Time.get_ticks_msec()
+	_add_pulls(body)
 	for title: String in HITS:
 		body.hits[title] = _moving(body, title)
 	_bodies[key] = body
@@ -111,6 +125,31 @@ func _add_levels(state: GLTFState, pack: Pack) -> void:
 		var to := ImporterMesh.new()
 		to.add_surface(Mesh.PRIMITIVE_TRIANGLES, from.get_surface_arrays(0), [], lods, from.get_surface_material(0), "", from.get_surface_format(0))
 		m.mesh = to
+
+
+## The first coarser level of the mesh `title` alone: for the shadow of the own body. The engine takes the finest one for each thing at
+## the eye, and draws it into the 6 sides of each lamp.
+static func coarse(body: Body, title: String) -> Mesh:
+	if not body.coarse.has(title):
+		body.coarse[title] = body.meshes[title]
+		var fine := body.meshes[title] as ArrayMesh
+		var levels: Array = RenderingServer.mesh_get_surface(fine.get_rid(), 0).get("lods", []) if fine and fine.get_surface_count() == 1 else []
+		var arrays := fine.surface_get_arrays(0) if levels else []
+		if arrays:
+			var data: PackedByteArray = levels[0].index_data
+			var index := PackedInt32Array()
+			if arrays[Mesh.ARRAY_VERTEX].size() > 65535:
+				index = data.to_int32_array()
+			else:
+				index.resize(data.size() / 2)
+				for i in index.size():
+					index[i] = data.decode_u16(2 * i)
+			arrays[Mesh.ARRAY_INDEX] = index
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(0, fine.surface_get_material(0))
+			body.coarse[title] = mesh
+	return body.coarse[title]
 
 
 func _meshes(body: Body, scene: Node, state: GLTFState, pack: Pack) -> void:
@@ -154,7 +193,7 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 	var d: Dictionary = state.json.materials[index]
 	var pbr: Dictionary = d.pbrMetallicRoughness
 	var head := ""
-	for flag: Array in [["HAIR", hair], ["ARMS", arms], ["HAS_NORMAL", from.normal_texture != null], ["HAS_ORM", pbr.has("metallicRoughnessTexture")]]:
+	for flag: Array in [["HAIR", hair], ["ARMS", arms]]:
 		if flag[1]:
 			head += "#define %s\n" % flag[0]
 	# the arms and the gun in them need the same way to draw over the world
@@ -175,6 +214,7 @@ func _material(from: BaseMaterial3D, title: String, state: GLTFState, pack: Pack
 	out.set_shader_parameter("rough", pbr.get("roughnessFactor", 1.0))
 	out.set_shader_parameter("metal", pbr.get("metallicFactor", 1.0))
 	if from.normal_texture:
+		out.set_shader_parameter("has_normal", true)
 		out.set_shader_parameter("normal_map", _shared(from.normal_texture, state, pack))
 		out.set_shader_parameter("normal_scale", from.normal_scale)
 	if pbr.has("metallicRoughnessTexture"):
@@ -194,6 +234,30 @@ func _clip(pack: Pack, clip: Dictionary, legs: bool) -> Animation:
 		a.track_set_interpolation_loop_wrap(i, false)
 		a.set("tracks/%d/keys" % i, pack.floats(t[2]))
 	return a
+
+
+## The clips of a player whom a zombie pulls out of a car (`players/pulls.json`).
+func _add_pulls(body: Body) -> void:
+	var file := CarPulls.data()
+	var names: Array = file.bones[body.key]
+	for title: String in file.clips[body.key]:
+		var clip: Dictionary = file.clips[body.key][title]
+		var turns := Marshalls.base64_to_raw(clip.q)
+		var places := Marshalls.base64_to_raw(clip.p)
+		var rows := int(clip.rows)
+		var a := Animation.new()
+		a.length = (rows - 1) / float(clip.fps)
+		for b in names.size():
+			var track := a.add_track(Animation.TYPE_ROTATION_3D)
+			a.track_set_path(track, NodePath("S:" + str(names[b])))
+			for r in rows:
+				var at := 8 * (r * names.size() + b)
+				a.rotation_track_insert_key(track, r / float(clip.fps), Quaternion(turns.decode_s16(at), turns.decode_s16(at + 2), turns.decode_s16(at + 4), turns.decode_s16(at + 6)).normalized())
+		var hips := a.add_track(Animation.TYPE_POSITION_3D)
+		a.track_set_path(hips, NodePath("S:pelvis"))
+		for r in rows:
+			a.position_track_insert_key(hips, r / float(clip.fps), Vector3(places.decode_s16(6 * r), places.decode_s16(6 * r + 2), places.decode_s16(6 * r + 4)) / 8192.0)
+		body.library.add_animation(title, a)
 
 
 ## The bones of the upper body that a hit clip moves against its first frame.

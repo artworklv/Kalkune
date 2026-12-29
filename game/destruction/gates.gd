@@ -20,6 +20,7 @@ class Leaf:
 	var door: Site.Door
 	var body: RigidBody3D
 	var time := 0.0
+	var speed := 0.0      ## m/s in the last step
 	var pose: Transform3D
 
 var _home: Node3D
@@ -177,7 +178,7 @@ func _fly(leaf: Leaf, blast: Vector4) -> void:
 		leaf.body.queue_free()
 	var body := RigidBody3D.new()
 	body.collision_layer = LAYER_DEBRIS
-	body.collision_mask = Site.LAYER_WORLD | LAYER_DEBRIS | 16
+	body.collision_mask = Site.LAYER_WORLD | LAYER_DEBRIS | Chassis.LAYER_SHELL
 	body.mass = LEAF_MASS
 	body.continuous_cd = true
 	body.linear_damp = 0.1
@@ -193,6 +194,7 @@ func _fly(leaf: Leaf, blast: Vector4) -> void:
 	body.linear_velocity = way.normalized() * speed * randf_range(0.8, 1.2)
 	body.angular_velocity = Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * speed
 	leaf.body = body
+	leaf.speed = body.linear_velocity.length()
 	leaf.time = 0.0
 
 
@@ -222,6 +224,13 @@ func _physics_process(delta: float) -> void:
 		if leaf.body == null:
 			continue
 		leaf.time += delta
+		# it hits the ground or a wall
+		var speed := leaf.body.linear_velocity.length()
+		if leaf.speed - speed > 2.5:
+			var audio: Node = _home.world.module(&"audio")
+			if audio:
+				audio.play("hit_metal", leaf.body.global_position, minf(1.0, (leaf.speed - speed) / 6.0))
+		leaf.speed = speed
 		var basis := leaf.body.global_basis
 		leaf.pose = Transform3D(basis, leaf.body.global_position - basis * leaf.door.box.get_center())
 		_site.place_leaf(leaf.door.index, leaf.pose)

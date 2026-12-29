@@ -21,10 +21,25 @@ func _initialize() -> void:
 			if title.begins_with("test_") and await suite.call(title) != true:
 				failed += 1
 				push_error("FAIL %s.%s did not finish" % [file, title])
+		# its world goes with it: all worlds together have more bodies than the physics can hold
+		var world: Variant = suite.get("_world")
+		if is_instance_valid(world) and world is Node and world.get_parent() == root and world not in _shared():
+			world.queue_free()
+			await process_frame
+			await process_frame
 		if suite is Node:
 			suite.free()
+		# a suite of the vehicles lets the time run faster (driving_ground.gd): not for the next one
+		Engine.time_scale = 1.0
+		Engine.physics_ticks_per_second = 60
+		Engine.max_physics_steps_per_frame = 8
 	print("Results: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
+
+
+## The worlds in static variables: more than one suite uses them.
+func _shared() -> Array:
+	return [load("res://tests/stage.gd").world, load("res://tests/test_destruction.gd")._world]
 
 
 func check(ok: bool, label: String) -> void:

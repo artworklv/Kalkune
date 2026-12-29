@@ -1,5 +1,5 @@
 extends Node
-## The link to the game server (kalkune-16-server, protocol 17). Text frames carry JSON events; binary frames (little
+## The link to the game server (kalkune-16-server, protocol 18). Text frames carry JSON events; binary frames (little
 ## endian, byte 0 = type): 1 = the own state (out), 2 = the snapshot of the players that moved (in), 3 / 4 / 5 = `shot`,
 ## `land`, `rico` of the bullets of the others (in, they come as `event`), 6 = the state of a car that this page drives
 ## (out), 7 = the cars that changed (in), 8 = the zombies (in), 9 = the zombies that this page moves (out).
@@ -15,7 +15,7 @@ signal snapshot(data: PackedByteArray)
 signal cars(data: PackedByteArray)
 signal zombies(data: PackedByteArray)
 
-const PROTO := 17                ## another number of the server: it answers `stale`, and the player reloads the page
+const PROTO := 18                ## another number of the server: it answers `stale`, and the player reloads the page
 const PRODUCTION := "wss://k16.70-34-221-126.sslip.io/ws"
 const PARTS := ["doors", "panes", "lamps", "switches", "panels", "meters", "curtains"]      ## the order of the server
 const SEND := 1.0 / 30.0         ## s: the tick of the server
@@ -23,6 +23,7 @@ const SEND_SPECTATOR := 0.25
 const RETRY := 3.0               ## s: a spectator joins again
 const EARLY := 20.0             ## s in the game: a link that breaks before gets one more try by itself
 const AGAIN := 1.0               ## s before that try
+const REACH := 10.0              ## s: a server that does not answer the call of the page in this time is not there
 const EVEN := 0.25               ## s: a frame in time
 const EVEN_FRAMES := 30          ## so many in a row: the page is ready for the server
 const EVEN_WAIT := 30.0          ## s: a slow computer joins all the same
@@ -33,7 +34,8 @@ var my_id := 0
 var welcome := {}
 var mode := "menu"               ## menu, play, spec
 var alive := false               ## the own player; module `players` sets it
-var alone := false               ## he plays or watches without a server (`is_alone`): no `welcome`, no other players
+var alone := false               ## he plays or watches without a server (`is_alone`, or nobody answers): no `welcome`, no other players
+var unreached := false           ## … because no server answers, not because this page may not join
 var player_name := ""
 var look := 0
 var signed := false              ## this connection has the profile
@@ -59,6 +61,8 @@ var _url := PRODUCTION
 var _link: NetLink = NetLink.new()
 var _access := {}
 var _was_open := false
+var _met := false                ## the server answered since the player chose to play
+var _calls := 0.0                ## s that the link waits for the server
 var _send_in := 0.0
 var _retry := 0.0
 var _tries := 0                  ## new tries by itself that are left
@@ -77,6 +81,7 @@ var _keep: JavaScriptObject
 func _init() -> void:
 	if OS.has_feature("web"):
 		_page = JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))", true))
+		published = JavaScriptBridge.eval("location.hostname", true) == PUBLISHED
 	_url = _page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
 
 
@@ -109,14 +114,17 @@ func complete() -> bool:
 
 ## The owner's acceptance of the whole port (docs/parity.md). All modules can be there before it, and the server of the players can
 ## have a newer protocol: then it would refuse the page. Only the pull request of the acceptance sets this to true.
-const ACCEPTED := false
+const ACCEPTED := true
 var accepted := ACCEPTED            ## a test changes it
+## Only the published page joins the players: a build on the computer of a developer, a test and the CI never do.
+const PUBLISHED := "edgarmeinart.github.io"
+var published := false              ## this page is it; a test changes it
 
 
 ## The server of the players gives a page the zombies and the cars near it to move. A page without all modules cannot move
 ## them: they would stand still for everybody. So it stays alone; only a server for tests takes it.
 func is_alone() -> bool:
-	return not is_local(_url) and not (accepted and complete())
+	return not is_local(_url) and not (published and accepted and complete())
 
 
 ## Joins the game. `access`: {"pass"} or {"token"} of the profile, or {} = a guest.
@@ -144,15 +152,21 @@ func _start(to: String, title: String, body: int, access: Dictionary) -> void:
 	player_name = title
 	look = body
 	mode = to
-	alone = is_alone()
-	if alone:
-		_access = {}
-		alive = mode == "play"
-		if alive and _world:
-			var spawn: Dictionary = _world.meta.spawn
-			_world.player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
+	_met = false
+	if is_alone():
+		_stay_alone()
 	mode_changed.emit(mode, "")
 	_connect()
+
+
+## He goes on without a server.
+func _stay_alone() -> void:
+	alone = true
+	_access = {}
+	alive = mode == "play"
+	if alive and _world:
+		var spawn: Dictionary = _world.meta.spawn
+		_world.player.place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
 
 
 ## The page draws in time: so many frames in a row. A server closes the link of a page that joins and then stands still.
@@ -187,9 +201,11 @@ func _drop() -> void:
 	_was_open = false
 	_retry = 0.0
 	_played = 0.0
+	_calls = 0.0
 	signed = false
 	alive = false
 	alone = false
+	unreached = false
 	my_id = 0
 	welcome = {}
 	time = INF
@@ -202,11 +218,18 @@ func _is_connected() -> bool:
 	return _link.state == NetLink.OPEN
 
 
+## The clock of the server at this moment (s), the same on all pages within some ms; INF = no snapshot came yet. `time` is the past
+## that the picture shows.
+func server_time() -> float:
+	return playout.server(Time.get_ticks_usec() / 1e6) + maxf(ping, 0.0) / 2000.0
+
+
 func _get_ping() -> float:
 	return _link.ping
 
 
-## The link is gone: a spectator tries again and again, a player once when he had just come, else he goes back to the menu.
+## The link is gone: a spectator tries again and again, a player once when he had just come, else he goes back to the menu. A player
+## whom no server answered at all plays alone.
 func _lost() -> void:
 	if mode == "spec":
 		_drop()
@@ -220,7 +243,14 @@ func _lost() -> void:
 			_access = profile.access("")
 		closed.emit("net.again")
 		_retry = AGAIN
-		joining_again.emit()
+		if _met:
+			joining_again.emit()
+	elif not _met:
+		push_warning("net: no server at %s: he plays alone" % _url)
+		_drop()
+		_stay_alone()
+		unreached = true
+		mode_changed.emit(mode, "")
 	else:
 		_end("net.offline")
 
@@ -235,7 +265,7 @@ func _end(reason: String) -> void:
 
 func send(ev: Dictionary) -> void:
 	if connected:
-		_link.send_text(JSON.stringify(ev, "", false, true))
+		_link.send_text(JSON.stringify(ev, "", false))      # 14 digits: the full precision makes 2.8000000000000003 of 2.8
 	elif alone:
 		unsent.emit(ev)
 
@@ -305,8 +335,14 @@ func _poll(delta: float) -> void:
 		return
 	var serial := _link.serial
 	var came := _link.frames()
+	if _link.state == NetLink.CONNECTING:
+		_calls += minf(delta, 1.0)
+		if _calls > REACH:
+			_lost()
+			return
 	if _link.state == NetLink.OPEN and not _was_open:
 		_was_open = true
+		_met = true
 		opened.emit()
 		_join()
 	for f in came:
@@ -427,7 +463,7 @@ static func _vec(data: PackedByteArray, at: int) -> Array[float]:
 	return [data.decode_float(at), data.decode_float(at + 4), data.decode_float(at + 8)]
 
 
-## The doors of `welcome` and of `set`.
+## The doors of `welcome`, `set`, `gates` and of a restored map.
 func _table(ev: Dictionary) -> void:
 	if ev.t == "welcome":
 		for d in _world.site.doors:
@@ -437,6 +473,10 @@ func _table(ev: Dictionary) -> void:
 			_world.site.turn(int(row[0]), float(row[1]), true)
 	elif ev.t == "set" and ev.k == "door":
 		_world.site.turn(int(ev.i), float(ev.v))
+	elif ev.t == "rebuild":              # the map is new: all its doors are shut, `gates` opens some boxes after it
+		for d in _world.site.doors:
+			if d.house == int(ev.h) and (d.target != 0.0 or d.angle != 0.0):
+				_world.site.turn(d.index, 0.0, true)
 	elif ev.t == "gates":
 		for row: Array in ev.d:
 			_world.site.turn(int(row[0]), float(row[1]), true)

@@ -33,6 +33,7 @@ static var _live: ShaderMaterial
 static var _live_port: SubViewport
 static var _live_page: Dash
 static var _live_state := {}
+static var _font: FontVariation               ## the numbers are bold
 
 var page: Page
 var rects: Dictionary
@@ -50,6 +51,7 @@ class Face:
 	var _parts: Array[VehicleModels.Part] = []
 	var _angles: Array[float] = [-SWEEP, -SWEEP]
 	var _lit := false
+	var _bent: Array[ShaderMaterial] = []     ## the pictures of a dash with dents, by day and with the light on
 
 	func _init(models: VehicleModels) -> void:
 		var parts := models.car_parts
@@ -71,6 +73,22 @@ class Face:
 		add_child(out)
 		return out
 
+	## The face goes in with the body; the needles stay straight.
+	func bend(dents: Array[Dent]) -> void:
+		if Dash._day == null:
+			return
+		_bent.clear()
+		if dents:
+			_bent = [Dash._day.duplicate(), Dash._night.duplicate()]
+			VehicleModels.show_dents({"day": _bent[0], "night": _bent[1]}, dents)
+		_dress()
+
+	func _dress() -> void:
+		var shared := Dash._night if _lit else Dash._day
+		for n in _needles:
+			n.material_override = shared
+		_face.material_override = _bent[int(_lit)] if _bent else shared
+
 	func show_state(v: Vehicle, kmh: float, far: float, dt: float) -> void:
 		var near := far < NEAR and v.st != 2
 		var own: bool = v.vehicles.me in v.seats
@@ -82,8 +100,7 @@ class Face:
 			return
 		if v.lights != _lit and Dash._day:
 			_lit = v.lights
-			for node: MeshInstance3D in [_face] + _needles:
-				node.material_override = Dash._night if _lit else Dash._day
+			_dress()
 		var f := 1.0 - exp(-dt / NEEDLE_TAU)
 		for i in 2:
 			_angles[i] += (Dash.turn(kmh / SPEED_MAX if i else v.rpm / RPM_MAX) - _angles[i]) * f
@@ -196,7 +213,11 @@ func _box(r: Rect2, fill: Color, line := Color.TRANSPARENT, radius := 10.0, widt
 
 
 func _write(words: String, at: Vector2, px: int, color: Color) -> void:
-	var font := ThemeDB.fallback_font
+	if _font == null:
+		_font = FontVariation.new()
+		_font.base_font = ThemeDB.fallback_font
+		_font.variation_embolden = 0.5
+	var font := _font
 	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
 	draw_string(font, at + Vector2(-wide.x / 2.0, font.get_ascent(px) - wide.y / 2.0), words, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
 

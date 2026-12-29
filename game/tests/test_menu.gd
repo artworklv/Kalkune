@@ -59,6 +59,11 @@ func test_the_font_has_each_letter_of_the_texts() -> bool:
 	var font := Glyphs.font()
 	var missing := {}
 	for l: Array in I18n.LANGS:
+		for key: String in I18n._texts[l[0]]:
+			if key.begins_with("menu.") or key.begins_with("siege.st"):      # the first page and the pause
+				for c: String in I18n._texts[l[0]][key] + l[1]:
+					if not Glyphs.pixel_font().has_char(c.unicode_at(0)):
+						missing[c] = true
 		for s: String in I18n._texts[l[0]].values():
 			for c in s:
 				if not font.has_char(c.unicode_at(0)):
@@ -81,22 +86,26 @@ func test_a_new_key_moves_the_actions_and_a_conflict_swaps() -> bool:
 	var stored := Prefs.text(Binds.STORE)
 	Binds.reset()
 	t.check(_press(KEY_R).is_action(&"reload"), "R reloads")
-	t.check(Binds.bind("KeyR", "KeyU"), "R -> U")
-	t.check(_press(KEY_U).is_action(&"reload") and not _press(KEY_R).is_action(&"reload"), "only U reloads")
-	t.equal([Binds.slot_of("KeyR"), Binds.slot_of("KeyU"), Binds.slot_of("KeyO")], ["", "KeyR", "KeyO"], "R does nothing now")
+	t.check(Binds.bind("KeyR", "KeyJ"), "R -> J")
+	t.check(_press(KEY_J).is_action(&"reload") and not _press(KEY_R).is_action(&"reload"), "only J reloads")
+	t.equal([Binds.slot_of("KeyR"), Binds.slot_of("KeyJ"), Binds.slot_of("KeyO")], ["", "KeyR", "KeyO"], "R does nothing now")
 	# forward gets the key of the use of doors: they swap
 	t.check(Binds.bind("KeyW", "KeyF"), "W -> F")
 	t.check(_press(KEY_F).is_action(&"forward") and _press(KEY_W).is_action(&"use") and not _press(KEY_F).is_action(&"use"), "W and F swap")
-	t.check(not Binds.bind("KeyW", "Escape") and not Binds.bind("KeyY", "KeyO"), "a fixed key, a key without a slot")
+	t.check(not Binds.bind("KeyW", "Escape") and not Binds.bind("KeyJ", "KeyO"), "a fixed key, a key without a slot")
 	# one slot on foot and in the car
 	Binds.bind("Space", "KeyO")
 	t.check(_press(KEY_O).is_action(&"jump") and _press(KEY_O).is_action(&"brake"), "jump and brake go together")
 	Binds._read()
 	Binds.apply()
-	t.equal([Binds.label("KeyR"), Binds.label("KeyW"), Binds.label("KeyE"), Binds.label("Space")], ["U", "F", "W", "O"], "stored")
+	t.equal([Binds.label("KeyR"), Binds.label("KeyW"), Binds.label("KeyE"), Binds.label("Space")], ["J", "F", "W", "O"], "stored")
 	Prefs.put(Binds.STORE, "{\"KeyR\": \"KeyT\"}")
 	Binds._read()
 	t.equal(Binds.label("KeyR"), "R", "two slots on one key: a broken value")
+	Prefs.put(Binds.STORE, "{\"KeyR\": \"KeyY\"}")
+	Binds._read()
+	t.equal(Binds.label("KeyR"), "Y", "a new action does not take the key of a player")
+	t.check(Binds.label("KeyY") != "Y" and Binds.SLOTS.all(func(slot: String) -> bool: return slot == "KeyY" or Binds.key_for(slot) != Binds.key_for("KeyY")), "it gets a free one: %s" % Binds.label("KeyY"))
 	Prefs.put(Binds.STORE, "no json")
 	Binds._read()
 	t.equal(Binds.label("KeyR"), "R", "no JSON")
@@ -139,6 +148,26 @@ func test_the_new_default_keys_and_who_changed_them_before() -> bool:
 	Binds.reset()
 	Binds._read()
 	t.equal(three.map(Binds.key_for), ["KeyF", "KeyE", "KeyX"], "the defaults after a reset")
+	Prefs.put(Binds.STORE, stored[0])
+	Prefs.put(Binds.OLD, stored[1])
+	Binds._read()
+	Binds.apply()
+	return true
+
+
+## The slot of the key J went away with the talks: a table that has it loads, and the other keys of the player stay.
+func test_a_saved_table_with_the_old_slot_of_j() -> bool:
+	var stored := [Prefs.text(Binds.STORE), Prefs.text(Binds.OLD)]
+	var table := {}
+	for slot in Binds.SLOTS:
+		table[slot] = Binds.MOVED.get(slot, slot)
+	# J and reload changed places, the grenade went to O
+	table.merge({"KeyJ": "KeyR", "KeyR": "KeyJ", "KeyG": "KeyO"}, true)
+	t.equal(_started(JSON.stringify(table), "", ["KeyR", "KeyG", "KeyE"]), ["KeyJ", "KeyO", "KeyF"], "his keys")
+	Binds.apply()
+	t.check(_press(KEY_J).is_action(&"reload") and _press(KEY_O).is_action(&"grenade") and not _press(KEY_R).is_action(&"reload"), "J reloads, O throws, R does nothing")
+	t.check(Binds.bind("KeyR", "KeyR") and _press(KEY_R).is_action(&"reload"), "R is free for him again")
+	t.equal(_started("", "{\"KeyJ\": \"KeyU\", \"KeyG\": \"KeyO\"}", ["KeyG", "KeyE"]), ["KeyO", "KeyF"], "the older kind of table")
 	Prefs.put(Binds.STORE, stored[0])
 	Prefs.put(Binds.OLD, stored[1])
 	Binds._read()

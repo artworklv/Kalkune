@@ -1,8 +1,8 @@
 // The rows of the parts of a tile (`inst`) as buffers of MultiMesh, and the things of the streets (thingKinds.js) as numbers.
 import { AJAR, CLASSES, frameOf, leavesOf, partOf, restOf, thingId } from './thingKinds.js';
 
-const SEARCH = 8, SQUARE = 32, SURFACES = ['wood', 'metal', 'brick', 'concrete'];      // game/territory/things.gd
-const CLASS = Object.keys(CLASSES), KIND = ['panel', 'post', 'gate', 'wicket', 'thing'];
+const SEARCH = 8, SQUARE = 32, SURFACES = ['wood', 'metal', 'brick', 'concrete', 'soft'];      // game/territory/things.gd
+const CLASS = Object.keys(CLASSES), KIND = ['panel', 'post', 'gate', 'wicket', 'thing', 'loose'];
 
 /** The frame of a row as [columns x, y, z, origin] of Transform3D. */
 const matrixOf = ({ c, n, X, Y, Z, rise }, x, y, z) => [[c * X, rise * X, -n * X], [0, Y, 0], [n * Z, 0, c * Z], [x, y, z]];
@@ -10,14 +10,15 @@ const turned = (a, [X, Y, Z, O], at) => {           // T(at) · R(a) · m
   const c = Math.cos(a), s = Math.sin(a), r = ([x, y, z]) => [c * x + s * z, y, c * z - s * x], o = r(O);
   return [r(X), r(Y), r(Z), [o[0] + at[0], o[1] + at[1], o[2] + at[2]]];
 };
-/** The buffer of a MultiMesh: 12 numbers for each row, 4 more for its colour. */
-function bufferOf(rows, matrices, lamp) {
-  const colored = lamp || rows.some((r) => r.length > 9), w = colored ? 16 : 12, out = new Float32Array(w * rows.length);
+/** The buffer of a MultiMesh: 12 numbers for each row, 4 more for its colour. Rows without one are white: a second form of the rows is
+ * a second pipeline of each shader (docs/modules.md, "Rules of the shaders"). The alpha of a lamp that lies goes to 0: no light. */
+function bufferOf(rows, matrices) {
+  const w = 16, out = new Float32Array(w * rows.length);
   matrices.forEach(([X, Y, Z, O], i) => {
     for (let k = 0; k < 3; k++) { out[w * i + 4 * k] = X[k]; out[w * i + 4 * k + 1] = Y[k]; out[w * i + 4 * k + 2] = Z[k]; out[w * i + 4 * k + 3] = O[k]; }
-    if (colored) out.set(rows[i].length > 9 ? [rows[i][9], rows[i][10], rows[i][11], 1] : [1, 1, 1, 1], w * i + 12);
+    out.set(rows[i].length > 9 ? [rows[i][9], rows[i][10], rows[i][11], 1] : [1, 1, 1, 1], w * i + 12);
   });
-  return { colored, out };
+  return out;
 }
 function boxOf(matrices) {
   const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -33,8 +34,7 @@ function boxOf(matrices) {
 export function packInstances(pack, lists) {
   const entries = [], numbers = new Map();
   const put = (part, rows, matrices) => {
-    const { colored, out } = bufferOf(rows, matrices, /^(lamp_|pole|old_pole|signal|tl_)/.test(part));      // the alpha of a lamp that lies goes to 0: no light
-    entries.push({ part, n: rows.length, colored, rows: pack.add(out), box: boxOf(matrices) });
+    entries.push({ part, n: rows.length, rows: pack.add(bufferOf(rows, matrices)), box: boxOf(matrices) });
   };
   for (const [at, [inst, brk]] of lists.entries()) {
     for (const [name, rows] of Object.entries(inst ?? {})) {

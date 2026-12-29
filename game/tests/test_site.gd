@@ -153,3 +153,15 @@ func test_the_quarter_has_the_pictures_of_its_walls_and_roofs() -> bool:
 		var picture: Texture2D = _site.material(title, Site.QUARTER).get_shader_parameter("albedo_map")
 		t.check(picture != null and picture.get_width() > 16, "%s has the picture of the material that it shares" % title)
 	return true
+
+
+func test_the_meshes_know_their_house() -> bool:
+	await _start()
+	var found: Dictionary[int, bool] = {}
+	for node in _site.get_children():
+		if node.has_meta(&"part"):
+			found[Occlusion.house_of(node.get_meta(&"part"))] = true
+	var houses := found.keys()
+	houses.sort()
+	t.equal(houses, [-1, 0, 1, 2, 3, 4, 5, 6, 7], "the houses of the keys")
+	return true

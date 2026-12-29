@@ -21,7 +21,8 @@ let destruction = null;
 const MAKE = {
   flat: async (url) => flattenGlb(await buffer(url)),
   scene: async (url) => unpackGlb(await buffer(url)),
-  rig: async (url) => buildRig(await buffer(url)),
+  // `url` = zombies_<rig>.glb: the clips of clips_<rig>.bin belong to it
+  rig: async (url) => buildRig(...await Promise.all([buffer(url), buffer(url.replace(/zombies_(\w+)\.glb/, 'clips_$1.bin'))])),
   raw: buffer,
   noise: async () => weatherNoise(),
   lamps: async (url) => buildLamps(await json(`${url}/k16_meta.json`), await json(`${url}/kvartal.json`)),
@@ -36,7 +37,7 @@ const MAKE = {
   site: async (url) => {
     const [k16, kvartal, m, q, roads, town] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), json(`${url}/k16_meta.json`), json(`${url}/kvartal.json`), buffer(`${url}/site_roads.glb`), buffer(`${url}/town_parts.glb`)]);
     self.postMessage({ here: true });      // the network is free for the files of later
-    return buildSite(k16, kvartal, m, q, roads, (bodies) => { site = [m, q, bodies]; }, town);
+    return buildSite(k16, kvartal, m, q, roads, (bodies, leaves) => { site = [m, q, bodies, leaves]; }, town);
   },
 };
 

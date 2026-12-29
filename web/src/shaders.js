@@ -4,24 +4,41 @@
 // world. The first picture has some hundred of them, and the engine also makes 4 variants of each shader that nobody draws.
 // This file stands between the engine and WebGL. A new program is only noted: the engine gets the answers "compiled" and
 // "linked", and the names of the uniforms come from the text. The first draw call asks for the program, the driver compiles
-// some of them side by side (KHR_parallel_shader_compile), and until one is ready its draw calls are left out. The loading page
-// waits for `waiting()`; later a new effect comes some frames late instead of a stop.
+// some of them side by side, and until one is ready its draw calls are left out. The loading page waits for `waiting()`; later a
+// new effect comes some frames late instead of a stop.
 //
-// Programs that do not draw the world (canvas, sky, copies, blend shapes) compile at their first use, because one lost
-// call can stay visible.
+// On Linux (OpenGL, measured with NVIDIA) the end of a program is work of the graphics process itself (0.1 s, up to 0.3 s), and all calls
+// of the page and of the browser wait for it. So we ask for the end of one program at a time: validateProgram(), the only such call that
+// waits for no answer (useProgram() asks for LINK_STATUS), and a fence after it. There nobody may take KHR_parallel_shader_compile
+// (glState.js hides it from the engine): with it the browser ends all programs that are complete in one go, and the tab stood for 0.5 to 2 s.
+// With Metal and Direct3D the compiler is another process or thread, and the end is short: there the extension says which program is complete.
+//
+// Programs that do not draw the world (canvas, sky, copies, blend shapes) must be ready at their first use, because one lost
+// call can stay visible. The build knows their texts too (programs.bin), so most of them are ready before it.
 //
 // The engine draws the depth of all things first, and the colours only where the depth is the same. With a colour program that is not ready
 // this made flat black shapes (the lawn, the hands, at dusk the whole world). So a thing gets its depth in the first pass only when its
-// colours were drawn in the last frame, and else with its colours.
+// colours were drawn in the last frame, and else with its colours. When it is too late for that, because its depth is there already, the frame does not
+// go to the screen: the last picture stays, and the next frames draw no depth first.
 //
 // Several programs of the engine can share one of the driver (passes.js). Each keeps its own values of the uniforms.
 import { UNITS } from './glState.js';
-import { bodyOf, join, passOf } from './passes.js';
+import { createCardTime } from './cardTime.js';
+import { createOcclusion } from './occlusion.js';
+import { bodyOf, join, passOf, plainDepth, steady } from './passes.js';
+import { isLast, shareOcclusion } from './post.js';
+import { fit } from './shaderStore.js';
 
 const COMPLETED = 0x91B1, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
 const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
 // the text of a program for the depth only, without its light (ONLY_DEPTH in game/world/depth.gdshaderinc)
 const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false';
+const rendererOf = (c) => c.getParameter(c.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? 0x1F01);
+const UNSHADED = /^#define MODE_UNSHADED *$/m;
+const TELLS = /Metal|Direct3D/;
+const LIGHTS = 3;      // the light programs that end in one go
+const BUDGET = { loading: 100, game: 20 }, SOME = 8, NONE = {};      // ms for the first draw calls of a frame; so many new meshes in one question (one on a Mac)
+const LIGHT = /^#define MODE_(RENDER_DEPTH|UNSHADED)\b/m;      // a program that the driver ends in a third of the time
 const UNIFORM = /\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+(\w+)\s*(?:\[\s*(\w+)\s*\])?\s*;/g, BLOCK = /\buniform\s+(\w+)\s*\{/g;
 
 /** The uniforms of a program from its text: more than the driver finds, because the text also has the parts that an #ifdef removes. */
@@ -42,25 +59,29 @@ export function uniformsOf(...texts) {
 // 53 bits and the length: the texts themselves are 40 MB
 function hash(text) {
   let a = 0xdeadbeef, b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 2654435761);
-    b = Math.imul(b ^ c, 1597334677);
+  for (let i = 0; i < text.length; i += 2) {
+    a = Math.imul(a ^ text.charCodeAt(i), 2654435761);
+    b = Math.imul(b ^ a ^ text.charCodeAt(i + 1), 1597334677);
   }
   return `${text.length}.${((b ^ (b >>> 16)) >>> 11) * 4294967296 + ((a ^ (a >>> 13)) >>> 0)}`;
 }
 
-/** A program of the driver. `owners` = the programs of the engine that use it; more than one: `shared`. */
+/** A program of the driver. `owners` = the programs of the engine that use it. `feedback` = [names, mode] of what it writes into a buffer (blend shapes, skeletons, particles). */
 class Work {
-  constructor(vertex, fragment, wait, shared) {
-    this.vertex = vertex; this.fragment = fragment; this.wait = wait; this.shared = shared;
+  constructor(vertex, fragment, feedback) {
+    this.vertex = vertex; this.fragment = fragment; this.feedback = feedback; this.wait = !feedback && (vertex.includes(WORLD) || fragment.includes(WORLD));
+    this.heavy = this.wait && !LIGHT.test(fragment.slice(0, 3000));
     this.step = NOTED; this.program = null; this.parts = null; this.owners = new Set();
     this.fixed = new Map();      // values that are the same for all owners: the units of the textures
     this.binds = new Map();      // name of a block -> its place
     this.last = null;            // the state whose values it has
     this.now = new Map();        // name -> the value that the driver has
+    this.dueAt = 0;
+    this.met = new Map();        // the meshes that it drew while the page loads
   }
 }
+
+const titleOf = ({ list }) => { const own = list.filter((u) => u.name.startsWith('m_')); return (own.length ? own : list).slice(0, 4).map((u) => u.name.replace('m_', '')).join(' '); };
 
 /** The place of a uniform in a program of the engine. */
 class Place {
@@ -69,12 +90,10 @@ class Place {
 
 /**
  * Puts the queue into the WebGL functions of `P` (WebGL2RenderingContext.prototype). `atOnce` = the programs that the driver makes side by
- * side. `early` = a promise of the [vertex, fragment] texts that will be needed: they begin as soon as there is a context.
- * `firsts` = how many programs draw for the first time in one frame: the driver works again at the first use, and 150 programs that were ready
- * before the first picture made one frame of 3 s.
- * `collect` = only note the programs that a draw call asks for (tools/programs.mjs).
+ * side. `early` = a promise of the [vertex, fragment, feedback] texts that will be needed: they begin as soon as there is a context.
+ * `after` calls a function when the engine has ended its frame. `collect` = only note the programs that a draw call asks for (tools/programs.mjs).
  */
-export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early = null, collect = false } = {}) {
+export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrotask, early = null, collect = false } = {}) {
   const gl = {};      // the functions of the browser
   for (const k of Object.getOwnPropertyNames(P)) {
     const d = Object.getOwnPropertyDescriptor(P, k);
@@ -82,21 +101,32 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   }
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set(), wanted = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
-  const used = [], kept = [], missed = [];
-  let left = firsts, due = 0, over = true;
-  // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
-  const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2;
-  let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false;
-  let current = null, bound = null, ahead = 0, parallel, ticking = false, limit = atOnce, was = 0;
+  const used = [], kept = [], missed = new Set();
+  // `spent`: ms of this frame that the first draw calls took, `due`: programs that it left for the next one, `unmeasured`: first draw calls since the last question
+  let playing = false, spent = 0, due = 0, unmeasured = 0, over = true;
+  // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn,
+  // flat: it has no light. Then its colours write the depth and the depth has no draw call of its own: that would cost more than the pixels it saves }
+  // `depths`, `depthAt`: its programs for the depth, the last frame that drew with one
+  const shaders = new Map(), NEVER = -9, WARY = 6, BLEND = 0x0BE2, CULL = 0x0B44, COLOR = 0x4000, READ = 0x8CA8;
+  // `suns`: this frame has a pass for the sun after that of a lamp; `together`: the last one had, so the pass of the lamp does both (passes.js)
+  let suns = false, together = false;
+  let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false, copied = false;
+  // `common`: the last frame with a depth that many simple materials share; `kept`: the last frame that did not go to the screen, `keeps`: how many
+  let common = NEVER, keptAt = NEVER, keeps = 0, target = null;
+  let current = null, bound = null, asked = null, parallel, rest = 0, was = 0, ticking = false;      // `asked`: { list, fence }: the programs whose end the graphics process works on
+
+  // the boxes that ask what walls hide are drawn between the depth and the colours of a picture (occlusion.js): what the context has then
+  const occlusion = createOcclusion(gl), card = createCardTime(gl, rendererOf);
+  let size = [0, 0], array = null, depth = 0x0203, cull = false, colors = [true, true, true, true];
 
   const bind = (c, program) => { if (bound !== program) { gl.useProgram.call(c, program); bound = program; } };
 
-  // a program for the world, by its text; more owners can come
-  function work(c, vertex, fragment) {
-    const key = `${hash(vertex)} ${hash(fragment)}`;
+  // a program by its text; more owners can come
+  function work(c, vertex, fragment, feedback = null) {
+    const key = `${hash(vertex)} ${hash(fragment)} ${feedback}`;
     let w = joined.get(key);
     if (!w) {
-      joined.set(key, w = new Work(vertex, fragment, true, true));
+      joined.set(key, w = new Work(vertex, fragment, feedback));
       w.program = gl.createProgram.call(c);
       w.key = key;
       Object.assign(w, uniformsOf(vertex, fragment));
@@ -108,14 +138,16 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   function begin(c) {
     const list = early;
     early = null;
+    if (!collect) occlusion.prepare(c);
     list.then((texts) => {
-      for (const [vertex, fragment] of texts) {
-        const w = work(c, vertex, fragment);
-        if (w.step !== NOTED) continue;
-        w.step = ASKED;
+      const most = c.getParameter(c.MAX_UNIFORM_BLOCK_SIZE);
+      for (const [vertex, fragment, feedback] of texts) {
+        const w = work(c, fit(vertex, most), fit(fragment, most), feedback);
+        if (w.kept) continue;
         w.kept = true;
         kept.push(w);
-        ahead++;
+        if (w.step !== NOTED) { missed.delete(w); continue; }      // the engine needed it before the file was here
+        w.step = ASKED;
         counts.early++;
         queue.push(w);
       }
@@ -132,6 +164,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       gl.attachShader.call(c, w.program, part);
       return part;
     });
+    if (w.feedback) gl.transformFeedbackVaryings.call(c, w.program, ...w.feedback);
     gl.linkProgram.call(c, w.program);
   }
 
@@ -150,34 +183,38 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       gl.deleteProgram.call(c, w.program);
       joined.delete(w.key);
       w.step = READY;
-      ahead--;
       return;
     }
     if (!good) {
       console.error('shader:', gl.getProgramInfoLog.call(c, w.program), ...w.parts.map((x) => gl.getShaderInfoLog.call(c, x)));
     }
     for (const part of w.parts) gl.deleteShader.call(c, part);
+    // the browser asks the graphics process once for all places of a program: now it has nothing to do, at the first draw call it has
+    gl.getUniformBlockIndex.call(c, w.program, WORLD);
+    placeOf(c, w, 'x');
     for (const [name, unit] of w.binds) bindBlock(c, w, name, unit);
     const before = bound;
     bind(c, w.program);
     for (const [name, [set, ...v]] of w.fixed) gl[set].call(c, placeOf(c, w, name), ...v);
     w.vertex = w.fragment = w.parts = null;
     w.step = READY;
-    if (w.kept) ahead--;
     wanted.delete(w);
     counts.ready++;
-    if (!w.shared) {
-      // one owner: the engine gets the real places, so a call later needs nothing of this file
-      const [p] = w.owners, s = states.get(p), known = p.uniformLocsById;
-      for (const place of s.places.values()) if (place.set) { place.real = placeOf(c, w, place.name); gl[place.set].call(c, place.real, ...place.v); }
-      for (const id in known) if (known[id] instanceof Place) known[id] = known[id].real === undefined ? (known[id].real = placeOf(c, w, known[id].name)) : known[id].real;
-      s.places = null;
-    }
     if (!current || states.get(current)?.work !== w) bind(c, before);
   }
 
+  // a draw call needs `w`: with `collect` it goes into the file
+  function need(w) {
+    if (w.needed) return;
+    w.needed = true;
+    if (!w.kept) missed.add(w);
+    if (collect) used.push([w.vertex, w.fragment, ...(w.feedback ? [w.feedback] : [])]);
+  }
+
   function force(c, w) {
+    w.seen = true;
     if (w.step === READY) return;
+    need(w);
     if (w.step !== RUNNING) start(c, w);
     running.delete(w);
     const i = queue.indexOf(w);
@@ -188,36 +225,44 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   function tick(c) {
     ticking = false;
     if (c.isContextLost()) return;
-    // a driver that makes one program after the other holds the page for all of them: then fewer at once
-    const now = performance.now(), held = now - was;
-    // (while the world is built the page itself is busy: that says nothing)
-    if (ahead > 0) limit = atOnce;
-    else if (held > 500) limit = Math.max(1, limit - 1);
-    else if (held < 100) limit = Math.min(atOnce, limit + 0.1);
-    was = now;
-    for (const w of running) {
-      if (!w.owners.size && !w.kept) running.delete(w);
-      else if (!parallel || gl.getProgramParameter.call(c, w.program, COMPLETED)) {
-        running.delete(w);
-        finish(c, w);
-        if (!parallel) break;
-      }
+    if (asked && gl.getSyncParameter.call(c, asked.fence, c.SYNC_STATUS) === c.SIGNALED) {
+      const { list, fence } = asked;
+      gl.deleteSync.call(c, fence);
+      asked = null;
+      for (const w of list) if (running.delete(w)) finish(c, w);
     }
-    while (queue.length && running.size < (parallel ? Math.floor(limit) : 1)) {
+    while (queue.length && running.size < (atOnce)) {
       // first what a picture waits for, then what the build promised
       const i = wanted.size ? queue.findIndex((x) => wanted.has(x)) : 0, [w] = queue.splice(Math.max(i, 0), 1);
       if (w.step !== ASKED || !(w.owners.size || w.kept)) continue;
       running.add(w);
       start(c, w);
     }
+    if (parallel) {
+      for (const w of running) if (gl.getProgramParameter.call(c, w.program, COMPLETED)) { running.delete(w); finish(c, w); }
+    } else if (!asked && performance.now() > rest) {
+      // one that is heavy, or some light ones: more when the page itself works long, because this comes only between its frames
+      const now = performance.now(), list = [], many = now - was > 100 ? 2 * LIGHTS : LIGHTS;
+      for (const w of running) {
+        if (!w.owners.size && !w.kept) { running.delete(w); continue; }
+        if (w.heavy && list.length) break;
+        list.push(w);
+        if (w.heavy || list.length === many) break;
+      }
+      if (list.length) {
+        for (const w of list) gl.validateProgram.call(c, w.program);
+        was = now;
+        asked = { list, fence: gl.fenceSync.call(c, c.SYNC_GPU_COMMANDS_COMPLETE, 0) };
+      }
+    }
+    gl.flush.call(c);
     wake(c);
   }
 
   function wake(c) {
-    if (ticking || !(queue.length || running.size)) return;
-    parallel ??= !!c.getExtension('KHR_parallel_shader_compile');
+    if (ticking || !(queue.length || running.size || asked)) return;
+    parallel ??= TELLS.test(rendererOf(c)) && !!c.getExtension('KHR_parallel_shader_compile');
     ticking = true;
-    if (!running.size) was = performance.now();
     timer(() => tick(c), 4);
   }
 
@@ -225,28 +270,73 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   // simple materials: then no colours at all may be late.
   function depthFirst(shader) {
     if (shader.first === NEVER) shader.first = frame;
+    if (frame - keptAt <= WARY) return false;
     return shader.colours ? shader.drawn && shader.late < frame - 1 : shader.first < frame - 1 && late < frame - 1;
   }
 
   function leftOut(s) {
-    if (s.pass === 'colour') s.shader.late = late = frame;
+    if (s.pass === 'colour') {
+      s.shader.late = late = frame;
+      // its depth is in this picture: a black shape, and when a light changes the whole world is one
+      if (playing && !blend && keptAt !== frame && (s.shader.depths ? s.shader.depthAt : common) === frame) { keptAt = frame; keeps++; }
+    }
     else if (s.pass === 'depth') bare = frame;
+  }
+
+  // The driver works again at the first draw call of a program: 15 ms with NVIDIA, 0.2 s on a Mac, and there again for each other form of the
+  // vertices. So a frame measures them, and what comes after `BUDGET` ms waits for the next one. While the page loads each new pair of a program and
+  // a mesh counts, in the game only a new program: the tiles bring new meshes all the time.
+  function isNew(w) {
+    if (!w.drawn) return true;
+    if (playing) return false;
+    const mode = `${blend} ${colors} ${size}`;
+    return !w.met.get(mode)?.has(array ?? NONE);
+  }
+  function met(w) {
+    if (!playing) {
+      const mode = `${blend} ${colors} ${size}`;
+      (w.met.get(mode) ?? w.met.set(mode, new WeakSet()).get(mode)).add(array ?? NONE);
+    }
+    unmeasured = w.drawn ? unmeasured + 1 : SOME;
+    w.drawn = true;
+  }
+  // On a Mac the first draw call of a program waits for the same compiler that makes the others, up to 1 s: so while the page loads they come after all
+  // programs are made
+  const held = () => !!parallel && !playing && queue.length + running.size > 0;
+  // after the draw call: an answer of the graphics process comes when it is through with all calls before it
+  function measure(c) {
+    if (unmeasured < (parallel ? 1 : SOME)) return;
+    unmeasured = 0;
+    const from = performance.now();
+    gl.getError.call(c);
+    spent += performance.now() - from;
   }
 
   // before a draw call: false = the program is not ready
   function mayDraw(c) {
     const s = current && states.get(current);
     fill = false;
+    if (stays()) return false;
     if (!s) return true;
     const w = s.work;
     w.seen = true;
+    if (w.post) copied = true;
     if (over) {
       over = false;
       frame++;
-      left = firsts;
+      together = suns;
+      suns = false;
+      spent = 0;
       due = 0;
-      timer(() => { over = true; }, 0);
+      if (playing) card.begin(c);
+      after(() => { over = true; card.end(c); });
     }
+    if (s.lights === 'sun') {
+      suns = true;
+      if (together) return false;
+    } else if (s.lights === 'lamp' && s.together !== together) note(s, 'k16_sun', 'uniform1i', [(s.together = together) ? 1 : 0]);
+    if (s.pass === 'colour' && frame - keptAt > WARY && occlusion.due(...size)) occlusion.draw(c, { program: bound, array, depth, cull, writes, colors });
+    if (s.pass === 'depth' && s.shader.flat && s.shader.colours) return false;
     if (s.pass === 'depth' && w.step === READY && !collect && !depthFirst(s.shader)) { bare = frame; return false; }
     if (w.step !== READY) {
       if (w.wait) {
@@ -254,9 +344,8 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
         if (w.step === NOTED) {
           w.step = ASKED;
           counts.asked++;
-          missed.push(w);
-          if (collect) used.push([w.vertex, w.fragment]);
-          else queue.push(w);
+          need(w);
+          if (!collect) queue.push(w);
           wake(c);
         }
         counts.late++;
@@ -265,36 +354,33 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       }
       force(c, w);
     }
-    if (w.wait && !w.drawn) {
-      if (!left) {
-        due++;
+    if (w.wait && isNew(w)) {
+      if (held() || spent > (playing ? BUDGET.game : BUDGET.loading)) {
+        if (w.dueAt !== frame) { w.dueAt = frame; due++; }
         leftOut(s);
         return false;
       }
-      left--;
-      w.drawn = true;
+      met(w);
     }
     if (s.pass === 'colour') {
       s.shader.drawn = true;
-      fill = bare === frame && !blend && !writes;      // its depth was left out: the engine thinks that it is there
+      fill = (bare === frame || s.shader.flat) && !blend && !writes;      // its depth was left out: the engine thinks that it is there
+    } else if (s.pass === 'depth') { if (s.shader.colours) s.shader.depthAt = frame; else common = frame; }
+    bind(c, w.program);
+    // the same program of the engine as at the last draw call: only what changed since then
+    const list = w.last === s ? s.changed : s.used;
+    for (let i = 0; i < list.length; i++) {
+      const place = list[i], has = w.now.get(place.name);
+      if (has === place && !place.fresh) continue;
+      w.now.set(place.name, place);
+      const known = has && has !== place && !has.fresh && same(has, place);
+      place.fresh = false;
+      if (known) continue;
+      const real = place.real === undefined ? (place.real = placeOf(c, w, place.name)) : place.real;
+      if (real) gl[place.set].call(c, real, ...place.v);
     }
-    if (w.shared) {
-      bind(c, w.program);
-      // the same program of the engine as at the last draw call: only what changed since then
-      const list = w.last === s ? s.changed : s.used;
-      for (let i = 0; i < list.length; i++) {
-        const place = list[i], has = w.now.get(place.name);
-        if (has === place && !place.fresh) continue;
-        w.now.set(place.name, place);
-        const known = has && has !== place && !has.fresh && same(has, place);
-        place.fresh = false;
-        if (known) continue;
-        const real = place.real === undefined ? (place.real = placeOf(c, w, place.name)) : place.real;
-        if (real) gl[place.set].call(c, real, ...place.v);
-      }
-      s.changed.length = 0;
-      w.last = s;
-    }
+    s.changed.length = 0;
+    w.last = s;
     return true;
   }
   const same = (a, b) => a.set === b.set && a.v.length === b.v.length && a.v.every((x, i) => (typeof x === 'object' ? equal(x, b.v[i]) : x === b.v[i]));
@@ -317,16 +403,13 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   };
   P.attachShader = function (p, shader) {
     let s = states.get(p);
-    if (!s) states.set(p, s = { vertex: '', fragment: '', places: new Map(), used: [], changed: [], list: null, blocks: null, feedback: false, work: null, pass: '', shader: null });
+    if (!s) states.set(p, s = { vertex: '', fragment: '', places: new Map(), used: [], changed: [], list: null, blocks: null, feedback: null, work: null, pass: '', shader: null });
     const { type, text } = texts.get(shader);
     if (type === this.VERTEX_SHADER) s.vertex = text;
     else s.fragment = LIGHTLESS.test(text) ? text.replace(SWITCH, 'm_ONLY_DEPTH=true') : text;
   };
   P.detachShader = function () {};
-  P.transformFeedbackVaryings = function (p, ...how) {
-    states.get(p).feedback = true;
-    return gl.transformFeedbackVaryings.call(this, p, ...how);
-  };
+  P.transformFeedbackVaryings = function (p, names, mode) { states.get(p).feedback = [[...names], mode]; };
   P.linkProgram = function (p) {
     const s = states.get(p);
     if (!s) return gl.linkProgram.call(this, p);
@@ -335,21 +418,18 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     s.pass = world ? passOf(s.fragment) : '';
     if (s.pass) {
       const key = `${hash(bodyOf(s.vertex))} ${hash(bodyOf(s.fragment.replace('m_ONLY_DEPTH=true', SWITCH)))}`;
-      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, first: NEVER, late: NEVER, drawn: false }).get(key);
-      if (s.pass === 'colour') s.shader.colours++;
+      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, depths: 0, first: NEVER, depthAt: NEVER, late: NEVER, drawn: false, flat: UNSHADED.test(s.fragment) }).get(key);
+      if (s.pass === 'colour') s.shader.colours++; else if (s.pass === 'depth') s.shader.depths++;
     }
-    const shared = world && (join(s.vertex, s.fragment) ?? { vertex: s.vertex, fragment: s.fragment, flags: {} });
-    if (shared) {
-      const w = s.work = work(this, shared.vertex, shared.fragment);
-      for (const [name, on] of Object.entries(shared.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);
-      s.list = w.list;
-      s.blocks = w.blocks;
-    } else {
-      s.work = new Work(s.vertex, s.fragment, world, false);
-      s.work.program = p;
-      Object.assign(s, uniformsOf(s.vertex, s.fragment));
-      counts.works++;
-    }
+    const last = !world && isLast(s.fragment);
+    const text = (world && (plainDepth(s.vertex, s.fragment) ?? join(s.vertex, s.fragment))) || { vertex: s.vertex, fragment: last ? shareOcclusion(s.fragment) : s.fragment, flags: {} };
+    const w = s.work = work(this, steady(text.vertex), steady(text.fragment), s.feedback);
+    w.post = last;
+    for (const [name, on] of Object.entries(text.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);
+    const { k16_base: base, k16_omni: omni } = text.flags;
+    s.lights = base === undefined ? '' : base && omni ? 'lamp' : !base && !omni ? 'sun' : '';
+    s.list = w.list;
+    s.blocks = w.blocks;
     s.vertex = s.fragment = null;
     s.work.owners.add(p);
   };
@@ -363,10 +443,9 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     return place;
   }
 
-  const open = (s) => s && (s.work.shared || s.work.step !== READY);      // this file answers for the program
   P.getProgramParameter = function (p, what) {
     const s = states.get(p);
-    if (open(s)) {
+    if (s) {
       if (what === this.LINK_STATUS) return true;
       if (what === this.ACTIVE_UNIFORMS) return s.list.length;
       force(this, s.work);
@@ -376,24 +455,24 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   };
   P.getActiveUniform = function (p, i) {
     const s = states.get(p);
-    return open(s) ? s.list[i] : gl.getActiveUniform.call(this, p, i);
+    return s ? s.list[i] : gl.getActiveUniform.call(this, p, i);
   };
   P.getUniformLocation = function (p, name) {
     const s = states.get(p);
-    if (!open(s)) return gl.getUniformLocation.call(this, p, name);
+    if (!s) return gl.getUniformLocation.call(this, p, name);
     let place = s.places.get(name);
     if (!place) s.places.set(name, place = new Place(s, name));
     return place;
   };
   P.getUniformBlockIndex = function (p, name) {
     const s = states.get(p);
-    if (!open(s)) return gl.getUniformBlockIndex.call(this, p, name);
+    if (!s) return gl.getUniformBlockIndex.call(this, p, name);
     const i = s.blocks.indexOf(name);
     return i < 0 ? ABSENT : i;
   };
   P.uniformBlockBinding = function (p, index, unit) {
     const s = states.get(p);
-    if (!open(s)) return gl.uniformBlockBinding.call(this, p, index, unit);
+    if (!s) return gl.uniformBlockBinding.call(this, p, index, unit);
     const w = s.work, name = s.blocks[index];
     if (w.binds.get(name) === unit) return;
     w.binds.set(name, unit);
@@ -412,12 +491,10 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       const w = s.work;
       w.owners.delete(p);
       if (w.last === s) w.last = null;
-      if (s.pass === 'colour') s.shader.colours--;
-      if (w.shared) {
-        if (!w.owners.size) wanted.delete(w);
-        for (const [name, place] of w.now) if (place.state === s) w.now.delete(name);
-        if (!w.owners.size) { joined.delete(w.key); gl.deleteProgram.call(this, w.program); if (bound === w.program) bound = null; }
-      }
+      if (s.pass === 'colour') s.shader.colours--; else if (s.pass === 'depth') s.shader.depths--;
+      if (!w.owners.size) wanted.delete(w);
+      for (const [name, place] of w.now) if (place.state === s) w.now.delete(name);
+      if (!w.owners.size) { joined.delete(w.key); gl.deleteProgram.call(this, w.program); if (bound === w.program) bound = null; }
       states.delete(p);
       if (current === p) current = null;
     }
@@ -427,9 +504,8 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
   P.useProgram = function (p) {
     const s = p && states.get(p);
     current = p;
-    if (s?.feedback) force(this, s.work);      // beginTransformFeedback needs it before the draw call
-    if (s && (s.work.shared || s.work.step !== READY)) return;      // at the draw call
-    bind(this, p);
+    if (s?.feedback) { force(this, s.work); bind(this, s.work.program); }      // beginTransformFeedback needs it before the draw call
+    else if (!s?.work) bind(this, p);      // the others at the draw call
   };
   // 30 000 of these calls are in a frame: no new array and no call of the driver for a value that is there already
   const isSampler = (place, w) => {
@@ -462,9 +538,8 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       P[k] = function (place, ...v) {
         if (!(place instanceof Place)) return gl[k].call(this, place, ...v);
         const w = place.state.work;
-        if (!w.shared && w.step === READY) return place.real && gl[k].call(this, place.real, ...v);
         const at = matrix ? 1 : 0, heap = v[at], from = v[at + 1] ?? 0, n = v[at + 2] || heap.length - from;
-        if (w.shared && (place.sampler ??= isSampler(place, w))) { unit(this, w, place.name, k, heap.slice(from, from + n)); return; }
+        if ((place.sampler ??= isSampler(place, w))) { unit(this, w, place.name, k, heap.slice(from, from + n)); return; }
         let copy = place.set === k ? place.v[at] : null, i = 0;
         if (copy?.length === n) {
           while (i < n && copy[i] === heap[from + i]) i++;
@@ -482,8 +557,7 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       P[k] = function (place, a, b, c, d) {
         if (!(place instanceof Place)) return gl[k].call(this, place, a, b, c, d);
         const w = place.state.work;
-        if (!w.shared && w.step === READY) return place.real && gl[k].call(this, place.real, a, b, c, d);
-        if (w.shared && (place.sampler ??= isSampler(place, w))) { unit(this, w, place.name, k, a); return; }
+        if ((place.sampler ??= isSampler(place, w))) { unit(this, w, place.name, k, a); return; }
         const v = place.v;
         if (place.set === k && v[0] === a && (n < 2 || v[1] === b) && (n < 3 || v[2] === c) && (n < 4 || v[3] === d)) return;
         if (place.set === k) { v[0] = a; if (n > 1) v[1] = b; if (n > 2) v[2] = c; if (n > 3) v[3] = d; } else place.v = [a, b, c, d].slice(0, n);
@@ -491,14 +565,28 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
       };
     }
   }
+  // Nothing goes to the screen in a frame that is wrong: a canvas without a call shows its last picture.
+  const stays = () => target === null && keptAt === frame && !over;
+  P.bindFramebuffer = function (at, buffer) { if (at !== READ) target = buffer ?? null; gl.bindFramebuffer.call(this, at, buffer); };
+  for (const k of ['clear', 'clearBufferfv', 'clearBufferiv', 'clearBufferuiv', 'clearBufferfi']) if (gl[k]) P[k] = function (...a) { if (!stays()) gl[k].apply(this, a); };
   function draw(c, k, a) {
     if (fill) gl.depthMask.call(c, true);
     gl[k].apply(c, a);
     if (fill) gl.depthMask.call(c, false);
+    measure(c);
   }
+  // after its last pass the engine copies the depth for things that would be drawn over the picture: this game has none
+  P.blitFramebuffer = function (...a) {
+    if (copied && !(a[8] & COLOR)) copied = false;
+    else if (!stays()) gl.blitFramebuffer.apply(this, a);
+  };
   P.depthMask = function (on) { writes = !!on; gl.depthMask.call(this, on); };
-  P.enable = function (what) { if (what === BLEND) blend = true; gl.enable.call(this, what); };
-  P.disable = function (what) { if (what === BLEND) blend = false; gl.disable.call(this, what); };
+  P.depthFunc = function (how) { depth = how; gl.depthFunc.call(this, how); };
+  P.colorMask = function (...on) { colors = on; gl.colorMask.apply(this, on); };
+  P.viewport = function (x, y, w, h) { size = [w, h]; gl.viewport.call(this, x, y, w, h); };
+  P.bindVertexArray = function (a) { array = a; gl.bindVertexArray.call(this, a); };
+  P.enable = function (what) { if (what === CULL) cull = true; if (what === BLEND) blend = true; gl.enable.call(this, what); };
+  P.disable = function (what) { if (what === CULL) cull = false; if (what === BLEND) blend = false; gl.disable.call(this, what); };
   for (const k of ['drawArraysInstanced', 'drawElementsInstanced']) P[k] = function (...a) { if (mayDraw(this)) draw(this, k, a); };
   for (const k of ['drawArrays', 'drawElements', 'drawRangeElements']) {
     P[k] = function (...a) {
@@ -519,13 +607,23 @@ export function install(P, { atOnce = 4, firsts = 12, timer = setTimeout, early 
     if (gl[k]) P[k] = function (i, ...v) { if (i >= 12) alone = false; gl[k].call(this, i, ...v); };
   }
   return {
-    counts,
+    counts, occlusion,
     /** The programs that a draw call asked for and that are not ready, and the draw calls that the last frame left for the next one. */
     waiting: () => wanted.size + due,
+    /** Programs wait for the next picture only. */
+    due: () => due > 0 && !held(),
+    /** What the graphics card and the page need for a frame (cardTime.js). */
+    card,
+    /** The frames that did not go to the screen, because something in them was black. */
+    keeps: () => keeps,
+    /** The loading is over. */
+    play() { playing = true; },
+    /** True = the graphics process ends no program now, and gets none for 0.2 s. */
+    quiet() { rest = Math.max(rest, performance.now() + 200); return !asked; },
     /** How good programs.bin is: its programs, those that no draw call used until now, and the programs that it does not have. */
-    file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: missed.length,
-      names: missed.slice(0, 12).map((w) => w.list.filter((u) => u.name.startsWith('m_')).slice(0, 4).map((u) => u.name.slice(2)).join(' ')) }),
-    /** With `collect`: the [vertex, fragment] texts. */
+    file: () => ({ inFile: kept.length, notUsed: kept.filter((w) => !w.seen).length, notInFile: missed.size,
+      names: [...missed].slice(0, 12).map(titleOf) }),
+    /** With `collect`: the [vertex, fragment, feedback] texts. */
     used,
   };
 }

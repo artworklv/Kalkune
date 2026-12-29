@@ -1,6 +1,24 @@
 extends RefCounted
 ## The territory with real tiles (build/tile, tools/tiles.mjs): the player walks, the doors and gates open, fences fall.
 
+## The module `fx`: what a thing throws as it falls.
+class Fx extends Node:
+	class Marks extends RefCounted:
+		var gone: Callable
+
+		func wipe(is_gone: Callable) -> void:
+			gone = is_gone
+
+	var marks := Marks.new()
+	var thrown: Array[Dictionary] = []
+	var arcs: Array[Vector3] = []
+
+	func particles(spec: Dictionary) -> void:
+		thrown.append(spec)
+
+	func electric(at: Vector3, _normal: Vector3, _power: float, _life: float, _size: float) -> void:
+		arcs.append(at)
+
 var t: Object
 var _world: World
 var _land: Territory
@@ -233,12 +251,13 @@ func test_fence_falls_and_stands_again() -> bool:
 	# a slow car stops, a quick one goes through and loses its energy
 	var car := Transform3D(Basis(Vector3.UP, atan2(side.x, side.z)), middle + side * 2.3)
 	var size := Vector4(0.84, 2.14, -1.5, 1.5)
-	var slow := things.drive(car, -side * 1.0, 1100.0, size, 1.0 / 60.0)
-	t.check(slow.is_equal_approx(-side * 1.0) and not things.is_down(id), "1 m/s fells nothing")
+	var kind: VehicleKind = load("res://tests/driving_ground.gd").car_kind()
+	var slow := things.drive(car, -side * 0.3, kind, size, 1.0 / 60.0)
+	t.check(slow.is_equal_approx(-side * 0.3) and not things.is_down(id), "a car that rolls at 0.3 m/s fells nothing")
 	var told: Array = []
 	var listen := func(list: Array, _v: float) -> void: told.append_array(list)
 	things.fell_here.connect(listen)
-	var fast := things.drive(car, -side * 10.0, 1100.0, size, 1.0 / 60.0)
+	var fast := things.drive(car, -side * 10.0, kind, size, 1.0 / 60.0)
 	t.check(things.is_down(id) and fast.length() < 10.0 and fast.length() > 9.0, "10 m/s goes through: %.2f" % fast.length())
 	await _run(0.2)
 	t.check(id in told, "the page tells the server")
@@ -249,6 +268,96 @@ func test_fence_falls_and_stands_again() -> bool:
 	things.up(id)
 	await _run(0.1)
 	t.equal(_land.thing_of(_world.ray(middle + side, middle - side, TownTile.LAYER_THINGS)), id, "the server puts it up again")
+	return true
+
+
+func test_what_falls_throws_chips_and_takes_its_bullet_holes_with_it() -> bool:
+	await _start()
+	await _go(-60, -300)
+	await _until(_land.settled)
+	var fx := Fx.new()
+	_world.modules[&"fx"] = fx
+	_world.add_child(fx)
+	var things := _land.things
+	var at := _first(TownThings.PANEL, "picket")
+	var box := things.boxes(at[0], at[1])[0]
+	var middle: Vector3 = box[0].origin
+	_player.place(middle + Vector3(4, 1, 4), 0.0)
+	things.down(int(at[0].ids[at[1]]), 0, 10.0)
+	t.check(fx.marks.gone.call(middle + box[0].basis.z * box[1].z), "the hole in the panel goes")
+	t.check(not fx.marks.gone.call(middle + Vector3(0, 0, 0) + box[0].basis.z * (box[1].z + 0.3)), "a hole in a wall behind it stays")
+	t.check(fx.thrown.size() == 1 and fx.thrown[0].n == 18 and fx.thrown[0].color == 0x7a5c3f, "chips of wood: %s" % [fx.thrown])
+	t.check(fx.arcs.is_empty(), "no arc")
+	var lamp: Array = []
+	var bare: Array = []                   # a pole for wires
+	for l: TownThings.Layer in things.layers.values():
+		for n in l.ids.size():
+			if String(things.class_of(l, n).title).begins_with("lamp"):
+				if things._pieces(l, n).any(func(p: Array) -> bool: return TownThings.has_lamp(l.tile.doc.entries[p[0]].part)):
+					lamp = [l, n]
+				else:
+					bare = [l, n]
+	t.check(lamp and bare, "a lamp post and a pole without a lamp")
+	_player.place(things._at(bare[0], bare[1]) + Vector3(4, 1, 4), 0.0)
+	things.down(int(bare[0].ids[bare[1]]), 0, 10.0)
+	t.check(fx.arcs.is_empty(), "a pole without a lamp makes no arc")
+	things.up(int(bare[0].ids[bare[1]]))
+	var foot: Vector3 = things._at(lamp[0], lamp[1])
+	_player.place(foot + Vector3(4, 1, 4), 0.0)
+	things.down(int(lamp[0].ids[lamp[1]]), 0, 10.0)
+	t.check(fx.arcs.size() == 1 and fx.arcs[0].y > foot.y + 0.9 * lamp[0].rows[lamp[1] * 14 + 6], "its lamp makes an arc at the top: %s over %s" % [fx.arcs, foot])
+	things.up(int(at[0].ids[at[1]]))
+	things.up(int(lamp[0].ids[lamp[1]]))
+	_world.modules.erase(&"fx")
+	fx.free()
+	return true
+
+
+func test_a_better_load_of_a_tile_takes_its_place_in_one_frame() -> bool:
+	await _start()
+	await _go(-60, -300)
+	await _until(_land.settled)
+	for simple: bool in [false, true]:
+		await _swap(simple)
+	return true
+
+
+## `simple`: the tile came without its detail file, so without houses that open; else only without its waters.
+func _swap(simple: bool) -> void:
+	var key := _land.key_at(-60, -300)
+	var first: TownTile = _land.tiles[key]
+	var house: TownHouses.House = _land.houses._of_tile[key][0]
+	if simple:
+		_land.houses.remove(key)
+	first.simple = true                    # it asks again
+	var without := 0
+	var seen := 0
+	var gone := 0
+	var ends := Time.get_ticks_msec() + 60000
+	var over := func() -> bool: return _land.tiles.has(key) and _land.tiles[key] != first and _land.tiles[key].solid and _land.tiles[key].shown
+	while not over.call() and Time.get_ticks_msec() < ends:
+		await (t as SceneTree).process_frame
+		seen += 1
+		var there: bool = is_instance_valid(first) and first.visible or _land.tiles.has(key) and _land.tiles[key].visible
+		var ground := _world.ray(Vector3(-60, 5, -300), Vector3(-60, -40, -300))
+		gone += int(not there or not _land.ready_at(-60, -300) or ground.is_empty())
+		without += int(not _land.things.layers.has(key) or not _land._lamps.has(key) or _land.houses.holds(key) == (simple and _land.tiles[key] == first))
+	t.check(over.call(), "the new tile is there after %d frames" % seen)
+	t.equal(gone, 0, "in no frame the ground or the picture is missing")
+	t.equal(without, 0, "in no frame its things, street lamps or houses are missing")
+	t.check((_land.houses._of_tile[key][0] == house) != simple, "the houses that were there keep their rooms")
+	for i in 3:
+		await (t as SceneTree).process_frame
+	t.check(_land._old.is_empty(), "the old one goes")
+
+
+func test_the_eye_under_the_river_sees_what_the_water_mirrors() -> bool:
+	var eye := Transform3D(Basis.from_euler(Vector3(-0.1, 0.7, 0.0)), Vector3(40, 3, -20))
+	var under := TownCity.under(eye, -8.0)
+	t.check(absf(under.basis.determinant() - 1.0) < 1e-5, "a turn, not a mirror: the front faces stay in front")
+	for p: Vector3 in [Vector3(300, 20, -500), Vector3(-100, 5, -900)]:
+		var in_water := eye.affine_inverse() * Vector3(p.x, -16.0 - p.y, p.z)
+		t.check((under.affine_inverse() * p).distance_to(Vector3(in_water.x, -in_water.y, in_water.z)) < 1e-3, "%s is in its picture where the water shows it, upside down" % p)
 	return true
 
 

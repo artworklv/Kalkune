@@ -4,17 +4,21 @@ extends CanvasLayer
 ## does against the one in the hand. The game goes on behind it; the server sells.
 
 const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"]]
-const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "vest": "vest"}
+const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest", "tur_sg": "tur_sg", "tur_mg": "tur_mg", "tur_mk": "tur_mk"}
 const WHY := {"money": "shop.money", "full": "shop.full", "far": "shop.far"}
 const BACK := Color(10 / 255.0, 18 / 255.0, 13 / 255.0, 0.9)
 const GREEN := Color(43 / 255.0, 62 / 255.0, 48 / 255.0, 0.62)
 const ARSENAL := "res://weapons/arsenal.gd"
+const LETTER := 20.16                ## px of the letters of this page; the old page: 1.05 % of the width of the window, 15 to 21 px
+const NARROW := 1200.0               ## px: a page less wide has smaller letters, so that all fits
+const TILE := 240.0
 
 signal buys(id: String)
 signal takes(w: int)
 signal closes
 
 var shop: Shops.Shop                 ## the open one, or null
+var title := ""                     ## the name of its dealer
 var picked := ""
 var world: World
 var purse := {}                      ## {money, own, gren}
@@ -29,14 +33,16 @@ var _scroll := ScrollContainer.new()
 var _card := PeopleUi.column(9)
 var _why := ""
 var _covered: Array[CanvasLayer] = []
+var _frame := PeopleUi.plate(BACK, Color.TRANSPARENT, SIDE_LEFT, 0)
+var _paper: PanelContainer
+var _columns := 3
 
 
 func _init(game: World) -> void:
 	world = game
 	layer = 15                 # over the HUD and the minimap, under the menu
 	visible = false
-	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root.add_theme_stylebox_override("panel", PeopleUi.plate(BACK, Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(110, 54, 110, 54)))
+	_root.add_theme_stylebox_override("panel", _frame)
 	add_child(_root)
 	var all := PeopleUi.column(14)
 	_root.add_child(all)
@@ -53,14 +59,38 @@ func _init(game: World) -> void:
 	_goods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_goods)
 	middle.add_child(_scroll)
-	var card := PeopleUi.panel(PeopleUi.plate(PeopleUi.TEXT, Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(22, 18, 22, 20)), _card)
-	card.custom_minimum_size.x = 500
-	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	middle.add_child(card)
+	_paper = PeopleUi.panel(PeopleUi.plate(PeopleUi.TEXT, Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(22, 18, 22, 20)), _card)
+	_paper.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	middle.add_child(_paper)
 	var foot := PeopleUi.row()
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	foot.name = "Foot"
 	all.add_child(foot)
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(fit)
+	fit()
+
+
+## The letters have at least the px of the old page.
+func fit() -> void:
+	var view := _root.get_viewport_rect().size
+	var px := Stage.page_px(_root)
+	var k := maxf(1.0, minf(clampf(0.0105 * view.x / px, 15.0, 21.0) * px / LETTER, view.x / NARROW))
+	_root.scale = Vector2(k, k)
+	_root.size = view / k
+	var side := minf(110.0, 0.06 * _root.size.x)
+	var top := minf(54.0, 0.05 * _root.size.y)
+	_frame.content_margin_left = side
+	_frame.content_margin_right = side
+	_frame.content_margin_top = top
+	_frame.content_margin_bottom = top
+	_paper.custom_minimum_size.x = clampf(0.26 * _root.size.x, 400.0, 500.0)
+	_columns = clampi(floori((_root.size.x - 2.0 * side - _paper.custom_minimum_size.x - 46.0) / TILE), 1, 3)
+	if shop:
+		Stage.sharpen(_root, k)
+	draw()
 
 
 func open(s: Shops.Shop) -> void:
@@ -74,7 +104,7 @@ func open(s: Shops.Shop) -> void:
 					picked = id
 	visible = true
 	Stage.cover(world, self, _covered, true)
-	draw()
+	fit()
 
 
 func close() -> void:
@@ -122,7 +152,7 @@ func _button(content: Control, box: StyleBoxFlat, over: Color, act: Callable) ->
 func _tile(id: String) -> Button:
 	var it := Shops.item(id)
 	var why := Shops.stop(id, purse, armor)
-	var n := Shops.NADES.find(id)
+	var n := Shops.count(id, purse)
 	var on := id == picked
 	var box := PeopleUi.column(6)
 	var top := PeopleUi.row()
@@ -135,7 +165,7 @@ func _tile(id: String) -> Button:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(title)
 	if n >= 0:
-		foot.add_child(PeopleUi.label("%d/%d" % [int(purse.gren[n]), it.max], 22, 600, PeopleUi.GREEN))
+		foot.add_child(PeopleUi.label("%d/%d" % [n, it.max], 22, 600, PeopleUi.GREEN))
 	elif why == "full":
 		foot.add_child(PeopleUi.icon("check", 26, PeopleUi.GREEN))
 	var cost := PeopleUi.label(Shops.price(it.price), 22, 800, PeopleUi.RED if why == "money" else PeopleUi.BRASS)
@@ -177,20 +207,23 @@ func draw() -> void:
 		return
 	PeopleUi.empty(_head)
 	_head.add_child(PeopleUi.icon("shop", 54, PeopleUi.BRASS))
-	var title := PeopleUi.label(I18n.named(shop.name), 52, 800)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_head.add_child(title)
+	var sign := PeopleUi.label(title, 52, 800)
+	sign.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_head.add_child(sign)
 	_head.add_child(PeopleUi.label(Shops.price(int(purse.money)), 46, 800, PeopleUi.BRASS))
 	var at := _scroll.scroll_vertical
 	PeopleUi.empty(_goods)
 	for group: Array in GROUPS:
-		_grid(Shops.goods(group[0]), 3, group[1])
-	_grid(Shops.gear(), 4, "shop.gear")
+		_grid(Shops.goods(group[0]), _columns, group[1])
+	_grid(Shops.gear(purse), 4 if _columns == 3 else _columns, "shop.gear")
+	_grid(Shops.turret_goods(), _columns, "shop.turrets")
 	_scroll.set_deferred("scroll_vertical", at)
 	_draw_card()
 	var foot := _root.find_child("Foot", true, false)
 	PeopleUi.empty(foot)
-	var leave := _button(PeopleUi.label(I18n.text("shop.leave"), 24), PeopleUi.plate(Color(GREEN, 0.8), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(26, 10, 26, 10)), Color(62 / 255.0, 88 / 255.0, 68 / 255.0, 0.8), close)
+	var word := PeopleUi.label(I18n.text("shop.leave"), 24)
+	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var leave := _button(word, PeopleUi.plate(Color(GREEN, 0.8), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(26, 10, 26, 10)), Color(62 / 255.0, 88 / 255.0, 68 / 255.0, 0.8), close)
 	leave.custom_minimum_size = Vector2(150, 50)
 	leave.name = "leave"
 	foot.add_child(leave)
@@ -217,7 +250,7 @@ static func bars(w: int) -> Array[float]:
 
 func _bar(old: float, new: float) -> Control:
 	var n := Control.new()
-	n.custom_minimum_size = Vector2(250, 9)
+	n.custom_minimum_size = Vector2(120, 9)
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	n.draw.connect(func() -> void:
@@ -232,6 +265,7 @@ func _draw_card() -> void:
 	var ink := Color("1c2c21")
 	var it := Shops.item(picked)
 	var why := Shops.stop(picked, purse, armor)
+	var wide := _paper.custom_minimum_size.x - 60.0
 	PeopleUi.empty(_card)
 	var pic := PeopleUi.row()
 	pic.custom_minimum_size.y = 160
@@ -252,9 +286,9 @@ func _draw_card() -> void:
 			grid.add_child(PeopleUi.label(I18n.text(names[i]), 21, 600, ink))
 			grid.add_child(_bar(old[i], new[i]))
 		_card.add_child(grid)
-		_card.add_child(PeopleUi.lines(I18n.text("shop.compare", {"name": I18n.named(Guns.list[other].name)}), 20, 440.0, Color("55614f")))
+		_card.add_child(PeopleUi.lines(I18n.text("shop.compare", {"name": I18n.named(Guns.list[other].name)}), 20, wide, Color("55614f")))
 	else:
-		_card.add_child(PeopleUi.lines(I18n.text("shop." + picked), 20, 440.0, Color("55614f")))
+		_card.add_child(PeopleUi.lines(I18n.text("shop." + picked), 20, wide, Color("55614f")))
 	var has: bool = it.w >= 0 and why == "full"
 	var off: bool = it.w in kit if has else why != ""
 	var word := PeopleUi.label(I18n.text("shop.take") if has else I18n.text("shop.buy", {"price": Shops.price(it.price)}), 28, 800, Color("59604f") if off else PeopleUi.TEXT)

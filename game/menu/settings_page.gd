@@ -13,10 +13,11 @@ const BREAKERS: Array[Array] = [
 	["aa", "edge"], ["fxaa", "edge"], ["dynres", "gauge"], ["ao", "ao"], ["shadows", "shadow"], ["bump", "bump"], ["lod", "far"],
 	["grass", "grass"], ["trees3d", "tree"], ["ssr", "puddle"], ["bloom", "glow"], ["rays", "rays"], ["dof", "blur"],
 ]
-const TABS: Array[Array] = [["gfx", "", "set.gfx"], ["sound", "", "set.sound"], ["mouse", "", "set.mouse"], ["screen", "", "set.screen"], ["lang", "", "menu.language"], ["profile", "", "profile.title"]]
+const TABS: Array[Array] = [["gfx", "", "set.gfx"], ["sound", "", "set.sound"], ["mouse", "", "set.mouse"], ["screen", "", "set.screen"], ["front", "", "war.tab"], ["lang", "", "menu.language"], ["profile", "", "profile.title"]]
 const MS_MAX := 20.0         ## ms of a frame at the right end of the meter
 
 var set_tab: Callable
+var _front_tab: Control
 var _pages: Dictionary[String, Control] = {}
 var _breakers: Dictionary[String, Breaker] = {}
 var _scale: HSlider
@@ -58,14 +59,19 @@ func _init() -> void:
 	_slider(_pages.mouse, "set.adsSens", "adsSens", 20, 300, 5)
 	_check(_pages.mouse, "set.invertY", "invertY")
 	_slider(_pages.screen, "set.hud", "hud", 80, 160, 10)
+	_slider(_pages.screen, "set.shake", "shake", 0, 100, 50)
+	_check(_pages.screen, "set.splash", "splash")
 	_check(_pages.screen, "set.minimap", "minimap")
+	_check(_pages.screen, "set.hints", "hints")
 	_check(_pages.screen, "set.perf", "perf")
+	var front := FrontOptions.new()
+	front.changed.connect(options_changed.emit)
+	_pages.front.add_child(front)
 	for l: Array in I18n.LANGS:
 		var b := WordButton.make(l[1], 54, Glyphs.CREAM).as_line()
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.pressed.connect(func() -> void:
 			I18n.choose(l[0])
-			_mark_language()
 			language_chosen.emit())
 		_pages.lang.add_child(b)
 		_languages[l[0]] = b
@@ -73,14 +79,28 @@ func _init() -> void:
 	set_tab = Stage.tabs(tabs, TABS, func(id: String) -> void:
 		for other in _pages:
 			_pages[other].visible = other == id)
+	_front_tab = tabs.get_child(TABS.find_custom(func(t: Array) -> bool: return t[0] == "front"))
+	show_front(false)
 	set_tab.call("gfx")
 	_mark_language()
 	sync()
 
 
+## The tab of the front is there only while the server has one.
+func show_front(on: bool) -> void:
+	_front_tab.visible = on
+	if not on and _pages.front.visible:
+		set_tab.call("gfx")
+
+
 func _mark_language() -> void:
 	for l in _languages:
 		_languages[l].chosen = l == I18n.language
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:      # the first page has the languages too
+		_mark_language()
 
 
 func _slider(box: Control, key: String, option: String, lo: float, hi: float, step: float) -> void:
@@ -97,7 +117,7 @@ func _slider(box: Control, key: String, option: String, lo: float, hi: float, st
 
 
 func _check(box: Control, key: String, option: String) -> void:
-	var n := Stage.check(key, Options.opts[option])
+	var n := Pill.make(key, Options.opts[option])
 	n.toggled.connect(func(on: bool) -> void:
 		Options.opts[option] = on
 		options_changed.emit())
@@ -188,7 +208,7 @@ func meter(fps: int, ms: float) -> void:
 	for i in 3:
 		_digits[i].text = text[i]
 	_ms.text = I18n.text("set.noFrame") if fps < 0 else I18n.text("set.frame", {"n": roundi(ms)})
-	_disc.position.x = 418.0 * clampf(ms / MS_MAX, 0.0, 1.0) - 13.0
+	create_tween().tween_property(_disc, ^"position:x", 418.0 * clampf(ms / MS_MAX, 0.0, 1.0) - 13.0, 0.3).set_trans(Tween.TRANS_SINE)
 
 
 func _build_profile(box: VBoxContainer) -> void:

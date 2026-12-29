@@ -48,6 +48,7 @@ var _world: World
 var _files := TownFiles.new()
 var _falls := TownFalls.new()
 var _built: Dictionary[String, bool] = {}
+var _old: Dictionary[String, TownTile] = {}      ## the simple tile while its better load is made
 var _far: Dictionary[String, Array] = {}
 var _parts: Dictionary[String, Array] = {}
 var _wanted: Dictionary[String, float] = {}
@@ -402,7 +403,8 @@ func _fault(key: String, what: String) -> void:
 	_back[key] = [b[0] + 1, Time.get_ticks_msec() + TownTile.back_off(b[0])]
 
 
-## One tile after the other. A second load of a tile replaces it in one frame: the simple houses go, the detailed come.
+## One tile after the other. A second load of a tile replaces it in one frame: the simple houses go, the detailed come, and its trees,
+## lawn, doors and street lamps do not go away in between.
 func _make_tiles() -> void:
 	while not _ready_packs.is_empty():
 		var first := 0
@@ -424,8 +426,7 @@ func _make(key: String, pack: Pack) -> void:
 		if tiles.has(key):
 			return
 	elif _back.erase(key):
-		for other: String in _back:      # the host is there again: the others need not wait
-			_back[other][1] = 0
+		_ask_again()
 	var tile := TownTile.new()
 	tile.working = true
 	await _fill(tile, key, pack)
@@ -433,6 +434,23 @@ func _make(key: String, pack: Pack) -> void:
 		tile.reveal()
 		for node: Node3D in _far.get(key, []):
 			node.visible = false
+		if _old.has(key):
+			_old[key].visible = false
+			if tile.solid:
+				_drop_old(key)
+
+
+func _drop_old(key: String) -> void:
+	if _old.has(key):
+		_old[key].discard()
+		_old.erase(key)
+
+
+## The host is there again: no file waits longer.
+func _ask_again() -> void:
+	for key: String in _back:
+		_back[key][1] = 0
+	houses.ask_again()
 
 
 func _fill(tile: TownTile, key: String, pack: Pack) -> void:
@@ -441,25 +459,36 @@ func _fill(tile: TownTile, key: String, pack: Pack) -> void:
 	await breathe("open")
 	add_child(tile)
 	await tile.draw(materials.made, _part, breathe)
-	if not _wanted.has(key) and not tiles.has(key):
+	var old: TownTile = tiles.get(key)
+	var same := old != null and houses.holds(key)      # only its waters were missing: the houses, their rooms and doors stay
+	var made: Array[TownHouses.House] = []
+	if not same:
+		made = await houses.prepare(tile.doc, pack)
+	if tiles.get(key) != old or not _wanted.has(key) and old == null:
 		tile.discard()
 		return
-	var old: TownTile = tiles.get(key)
-	if old:
-		_unload(old)
+	var lawn := _grass_of.has(key)
+	if old:                                   # it stays in the picture and under the feet until the new one is there
+		_unload(old, true)
+		_old[key] = old
 	tiles[key] = tile
-	await houses.add(key, tile.doc, pack)
-	if tile.dead:
-		houses.remove(key)
-		return
-	await breathe("houses")
-	if tile.dead:
-		return
+	if not same:
+		houses.add(key, made, tile.doc, pack)
+	if old == null:
+		await breathe("houses")
+		if tile.dead:
+			return
 	things.add(tile, pack, _squares)
 	things.restore_state(tile)
 	tile.jobs(_squares)
 	_add_lamps(key, tile, pack)
 	_falls.add(tile, tile.doc.falls)
+	if old:
+		_plant(tile, false)
+		if lawn:
+			_grass_of[key] = true
+			_world.module(&"plants").add_ground(key, tile.grass)
+		return
 	await breathe("things")
 	if not tile.dead:
 		await _plant(tile)
@@ -488,23 +517,27 @@ func _floors() -> PackedVector3Array:
 	return out
 
 
-func _plant(tile: TownTile) -> void:
+func _plant(tile: TownTile, pauses := true) -> void:
 	if not _planted or tile.dead or _planted_of.has(tile.key):
 		return
 	_planted_of[tile.key] = true
 	var plants := _world.module(&"plants")
 	plants.add_trees(tile.key, tile.trees)
-	await breathe("trees")
+	if pauses:
+		await breathe("trees")
 	if _planted_of.has(tile.key):
 		plants.add_reeds(tile.key, tile.reeds)
-		await breathe("reeds")
+		if pauses:
+			await breathe("reeds")
 
 
-func _unload(tile: TownTile) -> void:
+## `follows` = another load of this tile comes at once: this one stays until then.
+func _unload(tile: TownTile, follows := false) -> void:
 	_mark("unload")
 	things.remove(tile.key)
 	_mark("unload things")
-	houses.remove(tile.key)
+	if not (follows and houses.holds(tile.key)):
+		houses.remove(tile.key)
 	_mark("unload houses")
 	_lamps.erase(tile.key)
 	if _planted_of.erase(tile.key):
@@ -515,9 +548,11 @@ func _unload(tile: TownTile) -> void:
 		_mark("unload plants")
 	_grass_of.erase(tile.key)
 	tiles.erase(tile.key)
-	for node: Node3D in _far.get(tile.key, []):
-		node.visible = true
-	tile.discard()
+	if not follows:
+		for node: Node3D in _far.get(tile.key, []):
+			node.visible = true
+		tile.discard()
+		_drop_old(tile.key)
 	tile_unloaded.emit(tile.key)
 
 
@@ -540,6 +575,8 @@ func _build_solids(eye: Vector3) -> void:
 			continue
 		tile.build(job[1])
 		if tile.solid:
+			if tile.shown:
+				_drop_old(tile.key)
 			if houses.holes:
 				houses.cut_tile(tile)
 			tile_loaded.emit(tile.key, tile.rect)
@@ -653,9 +690,8 @@ func _add_lamps(key: String, tile: TownTile, pack: Pack) -> void:
 		if words.size() != 4 or words[0] != "lamp" or not LAMP_COLOR.has(words[3]):
 			continue
 		var rows := pack.floats(e.rows)
-		var w := 16 if e.colored else 12
 		for i in int(e.n):
-			var o := i * w
+			var o := i * 16
 			var at := Vector3(rows[o + 3], rows[o + 7], rows[o + 11])
 			var side := Vector3(rows[o + 2], 0, rows[o + 10]).normalized()
 			for k: float in ([1.0, -1.0] if words[2] == "2" else [1.0]):
@@ -666,10 +702,11 @@ func _add_lamps(key: String, tile: TownTile, pack: Pack) -> void:
 
 ## The nearest street lamps give light; a lamp comes in over the last metres, not at once.
 func _light_lamps(delta: float, eye: Vector3) -> void:
-	_lamp_time -= delta
+	_lamp_time -= delta      # a dip of the lamps (`lamps.dipped`) sets it to 0
 	if _lamp_time > 0.0:
 		return
 	_lamp_time = 0.25
+	var lamps := _world.module(&"lamps")
 	var hour := fposmod(clock(), 24.0)
 	var on := night() if hour >= 16.6667 or hour < 7.3333 else 0.0
 	var near: Array[Array] = []
@@ -689,7 +726,7 @@ func _light_lamps(delta: float, eye: Vector3) -> void:
 		if light.visible:
 			light.position = near[i][1][0]
 			light.light_color = near[i][1][1]
-			light.light_energy = 30.0 / PI * on * clampf((end - near[i][0]) / LAMP_FADE, 0.0, 1.0)
+			light.light_energy = 30.0 / PI * on * clampf((end - near[i][0]) / LAMP_FADE, 0.0, 1.0) * (lamps.dim(light.position) if lamps else 1.0)
 
 
 # ---------------------------------------------------------------- what the other modules ask
@@ -710,7 +747,7 @@ func ready_at(x: float, z: float, y := NAN) -> bool:
 	var key := key_at(x, z)
 	if not _built.has(key):
 		return true
-	return tiles.has(key) and tiles[key].solid_at(x, z)
+	return tiles.has(key) and tiles[key].solid_at(x, z) or _old.has(key) and _old[key].solid_at(x, z)
 
 
 ## The height of the ground; NAN where no tile is loaded.
@@ -901,11 +938,13 @@ func thing_strength(id: int) -> float:
 
 func _connect_net() -> void:
 	things.changed.connect(func() -> void: _things_lie = true)
+	houses.host_is_back.connect(_ask_again)
 	var net := _world.module(&"net")
 	if net == null:
 		return
 	net.event.connect(_on_event)
 	things.fell_here.connect(func(list: Array, speed: float) -> void: _send({"t": "tfell", "f": list, "v": clampi(roundi(speed), 0, 255)}))      # the server reads whole numbers only
+	things.loose.moved_here.connect(func(rows: Array) -> void: _send({"t": "tmove", "m": rows}))
 	things.gate_used.connect(func(id: int, open: bool) -> void: _send({"t": "tset", "k": "gate", "i": id, "v": 1 if open else 0}))
 	houses.door_used.connect(func(key: int, angle: float) -> void: _send({"t": "tset", "k": "door", "i": key, "v": angle}))
 	houses.switch_used.connect(func(key: int, on: bool) -> void: _send({"t": "tset", "k": "sw", "i": key, "v": 1 if on else 0}))
@@ -939,6 +978,11 @@ func _on_event(ev: Dictionary) -> void:
 			houses.mend_parts(ev.get("g", []), ev.get("l", []))
 		"tfell":
 			things.fall(ev.f, float(ev.get("v", 5.0)))
+		"tmove":
+			things.loose.take(ev.m)
+		"thome":
+			for id: Variant in ev.i:
+				things.loose.reset(int(id))
 		"tstand":
 			for id: Variant in ev.i:
 				things.up(int(id))

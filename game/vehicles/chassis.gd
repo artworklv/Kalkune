@@ -8,14 +8,27 @@ extends RigidBody3D
 
 const LAYER := 16
 const LAYER_BUMPER := 4096                ## only for cars
-const LAYER_SHELL := 2048                 ## only for players: a player does not hold a vehicle up or stop it
+const LAYER_SHELL := 2048                 ## for players and what flies: they do not hold a vehicle up or stop it
 const LAYER_STOPS := 512                  ## trunks that stop a vehicle (module `plants`)
 const GROUND := Site.LAYER_WORLD | LAYER
-const MEETS := Site.LAYER_WORLD | Site.LAYER_DOORS | LAYER | 32 | 128 | LAYER_BUMPER | LAYER_STOPS
+## Not what flies or lies loose (layer 32: panels of a fence, shards, doors). It does not see the body of a vehicle, so here it would
+## push back like a wedge that nothing moves: a panel of 8 kg threw the BTR over. It meets the shell (LAYER_SHELL). Never this body:
+## its sweep (`continuous_cd`) stops at each thing that sees it, also when that thing has no push.
+const MEETS := Site.LAYER_WORLD | Site.LAYER_DOORS | LAYER | 128 | LAYER_BUMPER | LAYER_STOPS
 const G := 9.81
 const FORWARD_PART := 0.5                 ## of the friction circle of a wheel
 const SIDE_DAMPING := 0.2
 const ROLL_INFLUENCE := 0.1
+# the round shape of a wheel that rolls faster than ROUND_FROM: the places of its rays along the wheel and the height of the
+# circle there, sqrt(1 - k²), for a radius of 1; a slower wheel has only the ray in the middle
+const ROUND_AT: Array[float] = [-0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75]
+const ROUND_PART: Array[float] = [0.661438, 0.866025, 0.968246, 1.0, 0.968246, 0.866025, 0.661438]
+const ROUND_MIDDLE := 3
+const ROUND_FROM := 3.0                   ## m/s
+# a slow wheel of a kind that `stops_at_steps` stops at a face that is higher than this part of its radius and steeper than 60°
+const STEP := 0.7
+const STEP_CHORD := 0.953939              ## sqrt(1 - (1 - STEP)²)
+const STEP_STEEP := 0.5                   ## the upright part of the normal of a face of 60°
 # a crash: a change of the velocity in one step opens it (`hit_dv` of the kind); the steps that it adds up (a contact can need
 # more than one), the time between two crashes; the server has the other rules
 const HIT_STEPS := 3
@@ -30,6 +43,10 @@ const DRY_S := 3.0
 const FLOOD_S := 18.0
 const DRAIN_S := 10.0
 const DEEP := 1.7                         ## m of water over the ground that cover the roof
+# a body that lies: half its width along the way of a wheel, half its length across it, the time for which the wheels find it
+const LIES_WIDE := 0.45
+const LIES_LONG := 0.85
+const LIES_S := 3.0
 const REST_S := 1.0                       ## s: a vehicle without a driver sleeps after this time at rest
 
 class Hit:
@@ -40,6 +57,12 @@ class Hit:
 	var points: Array[Vector3] = []       ## in the frame of the vehicle
 	var other: Chassis
 	var other_before: Vector3
+
+## Somebody whom it knocked down.
+class Lying:
+	var at: Vector3
+	var way: Vector2                      ## of the vehicle: he lies across it
+	var until: float
 
 ## It hit something: the message `crash` of the server without its type.
 signal crashed(report: Dictionary)
@@ -83,6 +106,9 @@ var crash_at := -INF
 var time := 0.0
 var has_prev := false
 var rest_t := 0.0
+var bodies: Array[Lying] = []             ## that it knocked down: the wheels climb over them
+var corpses := PackedVector3Array()       ## others that lie near it
+var choke := 0.0                          ## s for which a crowd holds it: the gas does nothing, the way back is free
 var hull_nodes: Array[CollisionShape3D] = []
 var hull_points: Array[PackedVector3Array]
 
@@ -94,6 +120,7 @@ var _dry_t := 0.0
 var _water_dv := Vector3.ZERO
 var _held := false
 var _rays: Array[PhysicsRayQueryParameters3D] = []
+var _feeler := PhysicsRayQueryParameters3D.new()      ## of a slow wheel for a step
 var _shells: Array[AnimatableBody3D] = []
 var _reaction: Array[Array] = []          ## what cars did to the bumper: [impulse, place]
 # of the step that runs
@@ -140,6 +167,7 @@ func _init(k: VehicleKind, n: int, owner_node: Node) -> void:
 		var ray := PhysicsRayQueryParameters3D.new()
 		ray.collision_mask = GROUND
 		_rays.append(ray)
+	_feeler.collision_mask = Site.LAYER_WORLD
 	set_hulls(k.hulls)
 
 
@@ -249,6 +277,11 @@ func at_rest() -> bool:
 	return mine and sleeping
 
 
+## The driver uses the engine.
+func pushes() -> bool:
+	return driven and engine_on and throttle + back > 0.0
+
+
 ## The new velocity that the last step gave; for all vehicles before one of them steps.
 func look(dt: float, seen: Vector3) -> void:
 	time += dt
@@ -289,6 +322,8 @@ func step(dt: float) -> void:
 	_c = global_position + _turn * kind.com
 	_v = linear_velocity
 	_w = angular_velocity
+	if bodies and bodies[0].until < time:
+		bodies.pop_front()
 	for r: Array in _reaction:
 		_impulse(r[0], r[1])
 	_reaction.clear()
@@ -334,6 +369,12 @@ func kick(j: Vector3, at: Vector3, spin := Vector3.ZERO) -> void:
 	angular_velocity += _spin((at - global_position - _turn * kind.com).cross(j) + spin)
 
 
+## As `kick`, by a body that the vehicle goes over: this change of its speed is no crash, so a crowd throws nobody out of it.
+func yields(j: Vector3, at: Vector3) -> void:
+	kick(j, at)
+	_water_dv += j / kind.mass
+
+
 # ---------------------------------------------------------------- the drive
 
 func forward() -> Vector3:
@@ -346,7 +387,7 @@ func _drive(dt: float) -> void:
 	if wreck:                                 # it rolls and stops
 		engine_on = false
 		for i in n:
-			_cast(i, k.radius)
+			_cast(i, k.radius, 0.0, _v.length() > ROUND_FROM)
 		var parked: Array[float] = []
 		parked.resize(n)
 		parked.fill(k.parked * dt)
@@ -367,6 +408,9 @@ func _drive(dt: float) -> void:
 	engine_on = driven and not stalled
 	var gas := throttle if driven else 0.0
 	var pedal_back := back if driven else 0.0
+	choke = 0.0 if pedal_back > 0.0 else maxf(0.0, choke - dt)
+	if choke > 0.0:
+		gas = 0.0
 	var pedal_foot := only_brake if driven else 0.0
 	var held := driven and hand_key
 	# (the soft hull of the BTR lifts its nose under load: its way tells the slope)
@@ -429,9 +473,14 @@ func _drive(dt: float) -> void:
 	if speed > 0.05:
 		_v -= _v * ((k.cd_a * speed * speed + (_roll if touches else 0.0)) * dt / speed / k.mass)
 	for i in n:
-		_cast(i, k.flat_radius if (flat >> i) & 1 else k.radius)
+		_cast(i, _radius(i), angles[i], speed > ROUND_FROM)
 	_wheels(dt, forces, brakes, angles, slips, sides)
 	_anti_roll(dt)
+	if k.stops_at_steps and speed <= ROUND_FROM:
+		var goes := _v.dot(ahead)
+		for i in n:
+			if k.wheels[i].y * goes < 0.0:    # the axle that goes first: behind it the car can stand across a narrow island
+				_stop_at_steps(i, _radius(i), angles[i])
 	if k.lean_h > 0.0 and touches:            # a high hull leans out of the turn
 		_w += _spin(ahead * (k.lean_h * k.mass * _w.y * vf * dt))
 	has_prev = true
@@ -442,29 +491,97 @@ var _hard: PackedVector3Array
 var _touch: PackedVector3Array
 var _normal: PackedVector3Array
 
-func _cast(i: int, radius: float) -> void:
+
+func _radius(i: int) -> float:
+	return kind.flat_radius if (flat >> i) & 1 else kind.radius
+
+
+## The ground under wheel `i`, for a round tyre: a ray falls into a pothole and hits its steep wall, a tyre rolls over the edge.
+## The rays lie in the plane of the wheel, which `angle` turns. The one that lifts the wheel the most gives the contact; the
+## normal is the mean of all that find ground, also where the tyre does not reach it: else one steep wall alone turns the car.
+func _cast(i: int, radius: float, angle: float, is_round: bool) -> void:
 	var k := kind
 	if _hard.size() != k.wheels.size():
 		_hard.resize(k.wheels.size())
 		_touch.resize(k.wheels.size())
 		_normal.resize(k.wheels.size())
 	var hard := global_position + _turn * Vector3(k.wheels[i].x, k.connect_y, k.wheels[i].y)
-	var way := -_turn.y * (k.rest + radius)
+	var up := _turn.y
+	var ahead := -_turn.z if angle == 0.0 else -_turn.z.rotated(up, angle)
+	var space := get_world_3d().direct_space_state
 	var ray := _rays[i]
-	ray.from = hard
-	ray.to = hard + way
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var least := INF
+	var first := {}
+	var normals := Vector3.ZERO
+	for r in range(0 if is_round else ROUND_MIDDLE, ROUND_AT.size() if is_round else ROUND_MIDDLE + 1):
+		var from := hard + ahead * (radius * ROUND_AT[r])
+		ray.from = from
+		ray.to = from - up * (k.rest + radius)
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty():
+			continue
+		normals += hit.normal
+		var length := from.distance_to(hit.position) - radius * ROUND_PART[r]
+		if length < least:
+			least = length
+			first = hit
 	_hard[i] = hard
-	contact[i] = not hit.is_empty()
-	if hit:
-		_touch[i] = hit.position
-		_normal[i] = hit.normal
-		susp[i] = clampf(hard.distance_to(hit.position) - radius, k.rest - k.travel, k.rest + k.travel)
-		surface[i] = hit.collider.get_meta("surface", "plaster")
+	if least < INF and (bodies or corpses):
+		least -= _body_under(hard) * k.body_h
+	contact[i] = least <= k.rest
+	if contact[i]:
+		_touch[i] = first.position
+		_normal[i] = normals.normalized()
+		susp[i] = clampf(least, k.rest - k.travel, k.rest + k.travel)
+		surface[i] = first.collider.get_meta("surface", "plaster")
 	else:
-		_touch[i] = hard + way
-		_normal[i] = _turn.y
+		_touch[i] = hard - up * (k.rest + radius)
+		_normal[i] = up
 		susp[i] = k.rest
+
+
+## 0..1: how high the wheel at `p` stands on somebody who lies there. He is no part of the physics: he cannot stop or turn a wheel.
+func _body_under(p: Vector3) -> float:
+	var out := 0.0
+	for b in bodies:
+		var d := Vector2(p.x - b.at.x, p.z - b.at.z)
+		if absf(d.cross(b.way)) < LIES_LONG and absf(p.y - b.at.y) < 2.0:
+			out = maxf(out, 1.0 - (d.dot(b.way) / LIES_WIDE) ** 2)
+	for c in corpses:
+		if absf(p.y - c.y) < 2.0:
+			out = maxf(out, 1.0 - Vector2(p.x - c.x, p.z - c.z).length_squared() / (LIES_WIDE * LIES_WIDE))
+	return out
+
+
+## It knocked somebody down at `at`, on its way `way`.
+func goes_over(at: Vector3, way: Vector3) -> void:
+	var b := Lying.new()
+	b.at = at
+	b.way = Vector2(way.x, way.z).normalized()
+	b.until = time + LIES_S
+	bodies.append(b)
+	if bodies.size() > 12:
+		bodies.pop_front()
+
+
+## One ray under the hub sees a step only when the hub is over it, and the spring lifts the car onto it. So a slow wheel looks
+## ahead, along the chord of its circle at the height STEP.
+func _stop_at_steps(i: int, radius: float, angle: float) -> void:
+	var up := _turn.y
+	var ahead := -_turn.z if angle == 0.0 else -_turn.z.rotated(up, angle)
+	if _v.dot(ahead) < 0.0:
+		ahead = -ahead
+	_feeler.from = _hard[i] - up * (susp[i] + radius * (1.0 - STEP))
+	_feeler.to = _feeler.from + ahead * (radius * STEP_CHORD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(_feeler)
+	if hit.is_empty():
+		return
+	var normal: Vector3 = hit.normal
+	var closing := normal.dot(_velocity_at(hit.position))
+	if absf(normal.dot(up)) > STEP_STEEP or closing >= 0.0:
+		return
+	var arm: Vector3 = hit.position - _c
+	_impulse(normal * (-closing / (1.0 / kind.mass + normal.dot(_spin(arm.cross(normal)).cross(arm)))), hit.position)
 
 
 func _wheels(dt: float, forces: Array[float], brakes: Array[float], angles: Array[float], slips: Array[float], sides: Array[float]) -> void:
@@ -660,7 +777,7 @@ func _find_contacts(h: Hit) -> void:
 	# the physics has some points of the contact, not its whole width: all that is near counts
 	var inverse := global_transform.affine_inverse()
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.collision_mask = MEETS & ~32
+	q.collision_mask = MEETS
 	q.exclude = _rays[0].exclude
 	q.margin = TOUCH
 	q.transform = global_transform

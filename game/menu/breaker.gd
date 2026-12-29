@@ -4,7 +4,10 @@ extends Button
 
 const PLATE := Color("d9d4c2")
 
+const GO := 0.1                  ## s: the lever goes to the other end
+
 var _pic: Pict
+var _at := 0.0                   ## of the lever: 0 = off, 1 = on
 
 
 static func make(key: String, pic: String) -> Breaker:
@@ -34,6 +37,17 @@ func _notification(what: int) -> void:
 		queue_redraw()
 
 
+func _ready() -> void:
+	_at = float(button_pressed)
+
+
+func _process(delta: float) -> void:
+	var to := float(button_pressed)
+	if _at != to:
+		_at = move_toward(_at, to, delta / GO)
+		queue_redraw()
+
+
 func _draw() -> void:
 	var box := Stage.flat(PLATE.lightened(0.25) if is_hovered() else PLATE, Color.TRANSPARENT, 0, 5)
 	box.shadow_color = Color(0, 0, 0, 0.35)
@@ -41,7 +55,7 @@ func _draw() -> void:
 	draw_style_box(box, Rect2(0, 0, 148, 246))
 	draw_style_box(Stage.flat(Color("1b1c19"), Color.TRANSPARENT, 0, 6), Rect2(42, 84, 64, 142))
 	draw_style_box(Stage.flat(Color("2a2c28"), Color.TRANSPARENT, 0, 6), Rect2(44, 90, 60, 134))
-	var top := 92.0 if button_pressed else 146.0
+	var top := lerpf(146.0, 92.0, smoothstep(0.0, 1.0, _at))
 	draw_style_box(Stage.flat(Color(0, 0, 0, 0.5), Color.TRANSPARENT, 0, 5), Rect2(51, top + 4, 46, 72))
 	draw_style_box(Stage.flat(Color("216b41") if button_pressed else Color("4a4d45"), Color.TRANSPARENT, 0, 5), Rect2(51, top, 46, 72))
 	if button_pressed:

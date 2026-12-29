@@ -12,7 +12,9 @@ const RAGDOLLS := 8                 ## at most so many bodies move at the same t
 const FRESH := 0.5                  ## s: a hit or a blast this long before a death pushes the body
 const DROWNED := 202                ## kill.w of the server
 const NOBODY: Dictionary[int, String] = {200: "car.blast", 201: "car.name"}      ## the name of what killed without a player, beside the zombies
+const REST := 1.0                   ## s in the same pose: the clips have faded into each other
 const FALL := 0.5                   ## s from the death to the sound of the body on the ground
+const OUT_OF_HEAD := 0.5            ## m from the own dead head: nearer, the camera sees the face and the sleeves from inside
 
 var list: Dictionary[int, RemotePlayer] = {}
 var bodies := Bodies.new()
@@ -24,6 +26,8 @@ var _net: Node
 var _view := Actor.View.new()
 var _shadow: Actor
 var _shadow_look := -1
+var _shadow_pose := []              ## what his pose followed in the last frame
+var _shadow_rest := 0.0             ## s in this pose
 var _own_state := Actor.State.new()
 var _own_ride: Ride
 var _own_seat := {}
@@ -33,6 +37,7 @@ var _flight: DeathFlight
 var _flight_t := 0.0
 var _flight_camera: Camera3D
 var _next := {}
+var back := ComeBack.new()         ## the yard or the front
 var _blast := Vector3.INF
 var _blast_t := -INF
 var _fallen: Array[Actor] = []
@@ -95,7 +100,16 @@ func get_player(id: int) -> RemotePlayer:
 func name_of(id: int) -> String:
 	if _net and id == _net.my_id:
 		return _net.player_name
-	return list[id].name if list.has(id) else "#%d" % id
+	if list.has(id):
+		return list[id].name
+	var turret: Turret = _turret(id)
+	return turret.whose() if turret else "#%d" % id
+
+
+## `kill.by` and `hurt.by` can be the number of a turret.
+func _turret(id: int) -> Turret:
+	var turrets := _world.module(&"turrets")
+	return turrets.all.get(id) if turrets else null
 
 
 func online() -> int:
@@ -196,9 +210,12 @@ func fired(id: int, w: int) -> void:
 	if p == null or not p.alive or p.actor == null or p.actor.gun.is_empty():
 		return
 	p.actor.fire()
+	var vehicles := _world.module(&"vehicles")
+	if p.lean and p.seat and vehicles and vehicles.kind(p.seat.c) == 1:
+		vehicles.port_shot(p.seat.c, false, Guns.effect(w, p.mods_of(w)).quiet)
 	var fx := _world.module(&"fx")
-	if fx and p.actor.visible and not Guns.effect(w, p.mods_of(w)).quiet:
-		fx.muzzle(p.actor.muzzle_world(), p.actor.muzzle_way(), w)
+	if fx and p.actor.visible:
+		fx.muzzle(p.actor.muzzle_world(), p.actor.muzzle_way(), w, false, p.mods_of(w))
 
 
 ## Player `id` was hit: the wound, the blood, the flinch, the sound, and the push if he dies of it. `part` = "": the nearest.
@@ -275,8 +292,9 @@ func _add(d: Dictionary) -> void:
 func _label(text: String, size: int, color: Color) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
+	l.font = Glyphs.font(800)
 	l.font_size = size
-	l.outline_size = 8
+	l.outline_size = 12
 	l.modulate = color
 	l.pixel_size = 1.2 / 256.0
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -299,6 +317,7 @@ func _remove(id: int) -> void:
 func _clear() -> void:
 	for id: int in list.keys():
 		_remove(id)
+	back.clear()
 	_end_flight()
 	_own_seat = {}
 	_own_ride = null
@@ -387,7 +406,10 @@ func _on_event(ev: Dictionary) -> void:
 			_on_spawn(int(ev.id), Vector3(ev.p[0], ev.p[1], ev.p[2]), float(ev.yaw))
 		"next":
 			_next = ev
-			if _flight:
+			var wish := back.take(ev, _is_new())
+			if wish:
+				_net.send(wish)
+			if _flight and back.fits():
 				_flight.aim(_grounded(Vector3(ev.p[0], ev.p[1], ev.p[2])), float(ev.yaw))
 		"kill":
 			_on_kill(int(ev.by), int(ev.id), int(ev.w))
@@ -425,6 +447,7 @@ func _grounded(at: Vector3) -> Vector3:
 
 func _on_spawn(id: int, at: Vector3, turn: float) -> void:
 	if id == _net.my_id:
+		back.clear()
 		_end_flight()
 		_net.alive = true
 		_world.player.revive(_grounded(at), turn)
@@ -541,8 +564,9 @@ func _on_hurt(by: int, damage: float) -> void:
 	var k := 0.04 * damage / 25.0
 	var from: RemotePlayer = list.get(by)
 	var way := NAN
-	if from:
-		var d := player.position - from.position
+	var turret := _turret(by)
+	if from or turret:
+		var d := player.position - (from.position if from else turret.at())
 		d.y = 0.0
 		d = d.normalized()
 		way = atan2(d.x, d.z)
@@ -574,6 +598,8 @@ func _start_flight(by: int, w: int) -> void:
 	var down := _world.ray(eye + Vector3(0, 90, 0), eye)
 	var roof: float = down.position.y if down and down.position.y > eye.y + 0.3 else NAN
 	_corpse = Actor.new(_world, bodies, guns, _net.look)
+	_corpse.shadow_only = true                 # `_step_flight` shows it when the eye is out of its head
+	_corpse.set_shadows(_shadows)
 	add_child(_corpse)
 	var gun: int = _net.weapon if _own_seat.is_empty() else 255
 	_corpse.set_weapon(gun, _own_mods(gun))
@@ -604,11 +630,48 @@ func _start_flight(by: int, w: int) -> void:
 	_flight_camera.make_current()
 
 
+## He has no visit before this one: see FirstSteps.
+func _is_new() -> bool:
+	var people := _world.module(&"people")
+	return people == null or not people.first_steps.known.has("old")
+
+
+## s in which a dead player can still choose his place; 0 = he cannot.
+func choice_left() -> float:
+	return maxf(0.0, ComeBack.LATEST - _flight_t) if _flight and back.offers else 0.0
+
+
+## Left = the yard, right = the front, as their cards stand; the use key changes between them.
+func _unhandled_input(event: InputEvent) -> void:
+	if choice_left() <= 0.0 or not event.is_pressed() or event.is_echo():
+		return
+	var arrow: int = (event as InputEventKey).physical_keycode if event is InputEventKey else 0
+	var yard := back.home
+	if event.is_action_pressed("left") or arrow == KEY_LEFT:
+		yard = true
+	elif event.is_action_pressed("right") or arrow == KEY_RIGHT:
+		yard = false
+	elif event.is_action_pressed("use"):
+		yard = not back.home
+	else:
+		return
+	get_viewport().set_input_as_handled()
+	var wish := back.choose(yard)
+	if wish:
+		_net.send(wish)
+		var audio := _world.module(&"audio")
+		if audio:
+			audio.play("ui_click")
+
+
 func _step_flight(delta: float) -> void:
 	_flight_t += delta
 	_flight.at(_flight_t)
 	_flight_camera.position = _flight.position
 	_flight_camera.rotation = Vector3(_flight.pitch, _flight.yaw, 0)
+	if _corpse.shadow_only and _corpse.bone_world("head").origin.distance_to(_flight.position) > OUT_OF_HEAD:
+		_corpse.shadow_only = false
+		_corpse.set_shadows(_shadows)
 	grade.emit(_flight.gray, _flight.flash)
 
 
@@ -659,6 +722,10 @@ func _own(delta: float) -> Actor.State:
 	var vehicles := _world.module(&"vehicles")
 	if vehicles == null:
 		return st
+	st.pull = vehicles.pull_pose(_net.my_id) if _net and vehicles.has_method("pull_pose") else {}
+	if st.pull:
+		_own_ride = null
+		return st
 	if _own_ride:
 		match _own_ride.step(delta, vehicles.pose(_own_ride.car), st.position):
 			Ride.Phase.WALK:
@@ -681,6 +748,13 @@ func _look_from(camera: Camera3D) -> void:
 	_view.planes = camera.get_frustum()
 
 
+## What the pose of the own body follows, empty when he moves in any case.
+func _pose_of(st: Actor.State) -> Array:
+	if st.velocity.length_squared() > 1e-4 or st.pull or st.swims or st.ride or st.thrown:
+		return []
+	return [st.position, st.yaw, st.pitch, st.crouched, st.prone, st.on_floor, st.mounted, st.peek, st.ladder, st.seat, st.car, st.rel_yaw, st.seat_dead]
+
+
 ## The own player has a body that only casts a shadow.
 func _move_shadow(delta: float) -> void:
 	var there: bool = _net == null or _net.mode == "menu" or (_net.mode == "play" and _net.alive)
@@ -694,12 +768,20 @@ func _move_shadow(delta: float) -> void:
 			_shadow.queue_free()
 		_shadow = Actor.new(_world, bodies, guns, look, true)
 		_shadow_look = look
+		_shadow_pose = []
 		add_child(_shadow)
 	var w: int = _net.weapon if _net and _net.mode == "play" else 255
 	_shadow.set_weapon(w, _own_mods(w))
 	if _shadow.armored != _own_armor():
 		_shadow.set_armor(_own_armor())
-	_shadow.update(delta, _own(delta), _view)
+		_shadow_rest = 0.0
+	# The engine draws all 6 sides of the shadow of a lamp again when a body near it moves: one that stands still does not breathe
+	var st := _own(delta)
+	var pose := _pose_of(st)
+	_shadow_rest = _shadow_rest + delta if pose and pose == _shadow_pose and _shadow.rests() else 0.0
+	_shadow_pose = pose
+	if _shadow_rest < REST:
+		_shadow.update(delta, st, _view)
 
 
 func _process(delta: float) -> void:
@@ -710,7 +792,7 @@ func _process(delta: float) -> void:
 			var st := _own(delta)
 			st.seat_dead = true
 			_corpse.update(delta, st, _view)
-		else:
+		elif not _corpse.alive:        # a body whose seat became free keeps its pose until he lives again
 			_corpse.update(delta, null, _view)
 	_move_shadow(delta)
 	var time: float = _net.time if _net else INF

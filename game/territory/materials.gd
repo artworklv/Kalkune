@@ -105,6 +105,8 @@ func _tune(m: Dictionary) -> void:
 	match m.name:
 		"k16_dt_rd_dirt":
 			m.scale = 0.45      # trodden earth: the wet light made waves of the gravel in the picture
+		"k16_town_far":
+			m.color = [1.0, 1.0, 1.0, 1.0]      # the vertices have the colours of the houses (web/src/territory/far.js)
 		"k16_dt_rd_puddle":
 			m.color = [4.6, 3.6, 2.6, 1.0]      # muddy water: the picture is that of a black hole
 	if m.name in ["k16_dt_rd_dirt", "k16_dt_rd_gravel", "k16_dt_rd_mud"]:
@@ -188,19 +190,20 @@ func _make_all() -> void:
 
 func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	var modes: Array[String] = ["cull_disabled"]
-	var heads: Array = ["LAYER_%s" % String(layer).to_upper()] + extra
+	# the ground has the shader of the interiors with the uniform `earth`
+	var heads: Array = ["LAYER_%s" % String(&"inside" if layer == &"ground" else layer).to_upper()] + extra
 	if layer in OUTSIDE:
 		heads.append("NO_REAL_LAMPS")
 	var texture := ""
 	var own := ""
 	var color := Color.WHITE
 	match layer:
-		&"ground", &"town", &"far":
+		&"town", &"far":
 			heads.append("USES_MAPS")
 		&"cable":
 			heads.append_array(["USES_MAPS", "BLENDS"])
 			modes.append("depth_draw_never")
-		&"inside":
+		&"inside", &"ground":
 			heads.append_array(["USES_MAPS", "USES_ROOMS"])
 		&"decal":
 			heads.append_array(["HAS_MAP", "BLENDS"])
@@ -264,6 +267,8 @@ func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 			out.set_shader_parameter("color", Vector4(color.r, color.g, color.b, 1.0))
 	if "USES_ROOMS" in heads:
 		out.set_shader_parameter("rooms", rooms)
+	if layer == &"ground":
+		out.set_shader_parameter("earth", true)
 	if layer == &"glass":
 		out.set_shader_parameter("panes", panes)
 	if layer in [&"decal", &"glass", &"window", &"film", &"lakefilm", &"veil"]:

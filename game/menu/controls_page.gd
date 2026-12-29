@@ -10,7 +10,7 @@ const TABS: Array[Array] = [["foot", "stand", "keys.foot"], ["car", "car", "keys
 const FOOT := {
 	"ShiftLeft": ["run", "run"], "Space": ["jump", "jump"], "KeyC": CROUCH, "ControlLeft": CROUCH, "KeyZ": ["prone", "prone"],
 	"KeyE": ["door", "use"], "KeyV": ["bipod", "sill"], "KeyQ": ["peekL", "peekL"], "KeyX": ["peekR", "peekR"], "KeyR": ["reload", "reload"], "KeyB": ["mode", "mode"],
-	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyJ": ["stand", "part"],
+	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyL": ["flare", "flare"], "KeyY": ["wall", "build"], "KeyU": ["people", "squad"],
 }
 const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4"]
 const CAR := {
@@ -19,7 +19,7 @@ const CAR := {
 }
 const BTR := {
 	"KeyW": ["gas", "btrGas"], "KeyS": ["brake", "reverse"], "KeyA": ["wheel", "steerL"], "KeyD": ["wheel", "steerR"], "Space": ["brake", "brake"],
-	"ShiftLeft": ["park", "park"], "KeyE": ["exit", "exit"], "KeyV": ["cam", "btrCam"], "KeyQ": ["eye", "btrAim"], "KeyL": ["beam", "beam"], "KeyH": ["horn", "horn"],
+	"ShiftLeft": ["park", "park"], "KeyE": ["exit", "exit"], "KeyV": ["cam", "btrCam"], "KeyQ": ["port", "btrAim"], "KeyL": ["beam", "beam"], "KeyH": ["horn", "horn"],
 	"KeyX": ["kpvt", "btrGun"], "KeyR": ["reload", "btrBelt"], "Digit1": ["wheel", "btrDriver"], "Digit2": ["eye", "btrCommander"], "Digit3": ["aim", "btrGunner"], "Digit4": ["people", "btrTroops"], "Digit5": ["people", "btrTroops"],
 }
 const CHARGE := {"Digit5": ["c4", "charge"], "KeyT": ["timer", "timer"], "KeyF": ["radio", "radio"], "KeyE": ["check", "defuse"]}
@@ -37,9 +37,9 @@ const GAP := 8.0
 ## The steps of the combinations: `K:slot` the key of a slot, `H:slot` a held key, m0 m1 m2 the mouse (h = held), + and > between them, else a pictogram.
 const COMBOS := {
 	"foot": [["hm2 + H:ShiftLeft", "breath"], ["hm1 > right > m1", "wheel"], ["K:KeyZ > bipod", "bipod"], ["eye + K:KeyV > m0", "sill"], ["eye + K:Space", "vault"],
-		["H:ShiftLeft + H:KeyW", "run"], ["ladder + H:KeyW", "ladder"], ["H:KeyQ + hm2 + m0", "corner"], ["H:KeyG + hm2", "lob"], ["shop + K:KeyE", "buy"], ["K:KeyM > K:Digit1 K:Digit2", "layers"]],
+		["H:ShiftLeft + H:KeyW", "run"], ["ladder + H:KeyW", "ladder"], ["H:KeyQ + hm2 + m0", "corner"], ["H:KeyG + hm2", "lob"], ["K:KeyL > H:KeyL", "flare"], ["shop + K:KeyE", "buy"], ["K:KeyM > K:Digit1 K:Digit2", "layers"], ["K:KeyY > m0 > H:KeyE", "build"], ["eye > K:KeyU", "squad"]],
 	"car": [["K:KeyE > K:Digit1 right K:Digit5", "seat"], ["K:KeyQ > m0", "window"], ["brake > H:KeyS", "reverse"], ["K:KeyQ > K:Digit4 > m0", "rpg"]],
-	"btr": [["K:KeyE > K:Digit1 right K:Digit8", "seat"], ["K:Digit3 > m0", "turret"], ["hm2", "zoom"], ["m1", "guns"]],
+	"btr": [["K:KeyE > K:Digit1 right K:Digit8", "seat"], ["K:Digit3 > m0", "turret"], ["K:Digit4 > K:KeyQ > m0", "port"], ["hm2", "zoom"], ["m1", "guns"]],
 	"c4": [["K:Digit5 > m0 > K:KeyF", "radio"], ["K:Digit5 > K:KeyT > m0", "timer"], ["eye + K:KeyE", "defuse"]],
 	"water": [["H:KeyW + down", "dive"], ["H:Space", "surface"]],
 }
@@ -258,10 +258,8 @@ func _swap(option: String) -> Control:
 	box.add_theme_constant_override("separation", 16)
 	var hold := Glyphs.label("keys.hold", 40, 600, Glyphs.CREAM)
 	var toggle := Glyphs.label("keys.toggle", 40, 600, Glyphs.CREAM)
-	var pill := Stage.check("", Options.opts[option])
+	var pill := Pill.make("", Options.opts[option], true)
 	pill.tooltip_text = "keys.toggleLabel"
-	for side: String in ["checked", "checked_mirrored"]:      # both ends are a choice: no green
-		pill.add_theme_icon_override(side, Glyphs.svg("<rect x=\"2\" y=\"2\" width=\"88\" height=\"42\" rx=\"21\" fill=\"none\" stroke=\"#f1ecdd\" stroke-width=\"4\"/><circle cx=\"69\" cy=\"23\" r=\"14\" fill=\"#f1ecdd\"/>", Vector2(92, 46), 1.0))
 	var mark := func() -> void:
 		var on: bool = Options.opts[option]
 		hold.modulate.a = 0.7 if on else 1.0

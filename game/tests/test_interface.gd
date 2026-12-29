@@ -3,6 +3,13 @@ extends RefCounted
 
 var t: Object
 var _world: World
+## A player whom the server knows.
+class Signed:
+	var on := true
+	var name := "Berta"
+	var problem := ""
+
+
 var _menu: Node
 var _hud: Node
 var _map: Node
@@ -78,12 +85,23 @@ func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
 	await _start()
 	t.check(not _world.player.active, "the player waits for the menu")
 	_menu.show_page("menu")
+	var signed := Signed.new()
+	_menu._start.show_profile(signed)
+	_menu._start.show_buttons("", true, false, "", false)
+	signed.on = false
+	_menu._start.show_profile(signed)
+	_menu._start.name_input.grab_focus()
+	t.check(_menu._start.name_input.has_focus(), "after a sign-out he can type another name")
 	_menu._start.name_input.text = ""
 	_menu._start.name_input.grab_focus()
 	await (t as SceneTree).process_frame
 	t.check(_menu._start.name_input.is_editing(), "the name can be typed at once")
 	_menu._start.button("play").pressed.emit()
 	t.check(not _menu._running and _menu._start._net_status.visible, "no name: no game")
+	_menu._start.say("", {}, true)
+	_menu._start.name_input.unedit()      # as after Esc
+	await _press(KEY_ENTER)
+	t.check(_menu._start._net_status.visible and _menu._start.name_input.is_editing(), "Enter in a field without its cursor says it too")
 	_menu._start.name_input.text = "Test"
 	_menu._start.button("play").pressed.emit()
 	await (t as SceneTree).process_frame
@@ -101,6 +119,71 @@ func test_the_first_page_asks_for_a_name_and_starts_the_game() -> bool:
 	await _press(KEY_P)
 	t.equal(_menu.open_page, "envpage", "P: time and weather")
 	_menu.resume()
+	return true
+
+
+func test_the_first_page_changes_the_language_at_any_time() -> bool:
+	await _start()
+	_menu._running = false
+	_menu.show_page("menu")
+	var page: StartPage = _menu._start
+	_menu._show_profile()
+	page.say("load.model", {"n": 40})
+	var told := [0]
+	var count := func() -> void: told[0] += 1
+	_menu.language_changed.connect(count)
+	for b: WordButton in page._switch.get_children():
+		var l: String = b.get_meta("language")
+		b.pressed.emit()
+		await (t as SceneTree).process_frame
+		t.equal([I18n.language, Prefs.text(I18n.KEY)], [l, l], "%s is chosen and kept" % l)
+		t.equal(page._switch.get_children().filter(func(n: WordButton) -> bool: return n.chosen), [b], "%s has the line" % l)
+		t.check(_menu._settings._languages[l].chosen, "%s in the settings too" % l)
+		t.equal(page._status.text, I18n.text("load.model", {"n": 40}), "the progress in %s" % l)
+		for look: int in [0, 10, 12]:
+			page.look = look
+			t.check(page._look_name.text == (I18n.text("menu.look%d" % look) if look else I18n.named(page.looks[0])), "the look %d in %s" % [look, l])
+	t.equal(told[0], 3, "the other modules hear of each language")
+	_menu.language_changed.disconnect(count)
+	page._choose_language("en")
+	page.say("")
+	_menu.resume()
+	return true
+
+
+func test_the_picture_moves_with_its_depth_and_never_shows_its_edge() -> bool:
+	await _start()
+	var front: FrontPicture = _menu._start._back
+	var kept := front.size
+	for window: Vector2 in [Vector2(1920, 1080), Vector2(2560, 1080), Vector2(1080, 1320)]:
+		front.size = window
+		for eye: Vector2 in [Vector2(-1, -1), Vector2(1, 1)]:
+			front.eye = eye
+			front._place()
+			var last := 0.0
+			for row: float in [FrontPicture.HORIZON, 117.0, 157.0, 223.0, FrontPicture.SIZE.y]:
+				t.check(front.shift(row).length() > last, "row %d moves more than what is behind it" % row)
+				last = front.shift(row).length()
+			var k := front._picture.scale.x
+			var free := -front._picture.position / k      # px of the picture outside of the window at the left and above
+			t.check(front.shift(FrontPicture.SIZE.y).abs().x <= free.x and front.shift(FrontPicture.SIZE.y).abs().y <= free.y, "no edge at %s" % window)
+	front.size = kept
+	front.eye = Vector2.ZERO
+	return true
+
+
+func test_each_look_has_its_picture() -> bool:
+	await _start()
+	var page: StartPage = _menu._start
+	var kept := page.look
+	t.equal(page.looks.size() + Bodies.SAME.size(), StartPage.LOOKS, "a picture for each look of chars_meta.json")
+	page.look = 0
+	page.look -= 1
+	t.equal(page.look, StartPage.LOOKS - 1, "before the first is the last")
+	t.check(page._face.texture != null and page._look_name.text != "", "its picture and name")
+	page.look += 1
+	t.equal(page.look, 0, "after the last is the first")
+	page.look = kept
 	return true
 
 
@@ -157,6 +240,30 @@ func test_the_next_code_word_replaces_the_wrong_one() -> bool:
 	return true
 
 
+func test_a_window_that_a_death_closes_does_not_wake_the_dead() -> bool:
+	await _start()
+	var net: Node = load("res://net/net.gd").new()
+	_world.modules[&"net"] = net
+	_world.add_child(net)
+	net.mode = "play"
+	net.alive = true
+	var ran: bool = _menu._running
+	_menu._running = true
+	_menu.take_mouse(self)
+	t.check(not _world.player.active, "he stands while the window is open")
+	_menu.give_back(self)
+	t.check(_world.player.active, "he walks again")
+	_menu.take_mouse(self)
+	net.alive = false
+	_menu.give_back(self)
+	t.check(not _world.player.active, "a dead player waits for his spawn")
+	_menu._running = ran
+	_world.modules.erase(&"net")
+	net.free()
+	_menu.resume()
+	return true
+
+
 func test_a_new_key_is_taken_on_the_page() -> bool:
 	await _start()
 	_menu.show_page("controls")
@@ -180,7 +287,7 @@ func test_all_sounds_are_there() -> bool:
 	var late := RegEx.create_from_string(_audio.LATE)
 	for title: String in _audio._t.takes:
 		if late.search(title) == null:
-			t.check(_audio.has(title) and _audio._takes[title].size() == int(_audio._t.takes[title]), "takes of %s" % title)
+			t.check(_audio.has(title) and _audio._takes[title] == int(_audio._t.takes[title]), "takes of %s" % title)
 	return true
 
 
@@ -269,6 +376,55 @@ func test_the_map_shows_the_plan_in_a_house_and_the_world_outside() -> bool:
 	await _press(KEY_M)
 	t.check(not _map.world_shown and _map._sheet.visible and _map._caption.text.contains("Floor 3"), "the landing: the plan of floor 3: %s" % _map._caption.text)
 	await _press(KEY_M)
+	return true
+
+
+func test_the_marks_of_goals_leave_the_hud_free() -> bool:
+	await _start()
+	var tree: SceneTree = t
+	var was := tree.root.size
+	var page := QuestPage.new(_world)
+	_world.add_child(page)
+	var camera := _world.player.camera
+	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(3440, 1440)]:
+		tree.root.size = size
+		await tree.process_frame
+		for l: String in ["en", "lv", "ru"]:
+			I18n.language = l
+			_hud._view.visible = true
+			_hud.body("stand", 100, 40)
+			_hud.gun({"w": 1, "n": 30, "max": 30, "mode": "auto"})
+			_hud.nades([1, 1, 1], 0, 5)
+			await tree.process_frame
+			await tree.process_frame
+			_hud.body("stand", 100, 40)
+			_hud.gun({"w": 1, "n": 30, "max": 30, "mode": "auto"})
+			var parts: Array[Rect2] = page.areas()
+			var view: Vector2 = page._marks.get_viewport_rect().size
+			t.check(parts.size() >= 3, "%s %s: health, gun, grenades: %d parts" % [size, l, parts.size()])
+			var box := Rect2(-34, -13, 68, 49)
+			var covered := 0
+			for i in 72:      # a goal all round the player, near and far
+				var way := Vector3(sin(TAU * i / 72.0), -0.05, cos(TAU * i / 72.0))
+				var at: Vector2 = QuestPage.pin(camera, camera.global_transform * (way * 700.0), view)[0]
+				at = MarkPlace.clear_of(at, box, parts, view)
+				var own := Rect2(at + box.position, box.size)
+				covered += int(parts.any(func(p: Rect2) -> bool: return p.intersects(own)) or not Rect2(Vector2.ZERO, view).grow(0.1).encloses(own))
+			t.equal(covered, 0, "%s %s: no mark on the HUD" % [size, l])
+	tree.root.size = was
+	I18n.language = "en"
+	page.queue_free()
+	return true
+
+
+func test_a_mark_goes_the_shortest_way() -> bool:
+	var view := Vector2(1000, 600)
+	var box := Rect2(-20, -10, 40, 30)
+	var parts: Array[Rect2] = [Rect2(700, 500, 280, 80), Rect2(760, 420, 220, 70)]
+	t.equal(MarkPlace.clear_of(Vector2(300, 300), box, parts, view), Vector2(300, 300), "a free place stays")
+	t.equal(MarkPlace.clear_of(Vector2(710, 540), box, parts, view), Vector2(700 - 20 - MarkPlace.GAP, 540), "out at the near side")
+	var out := MarkPlace.clear_of(Vector2(900, 520), box, parts, view)
+	t.check(not parts.any(func(p: Rect2) -> bool: return p.intersects(Rect2(out + box.position, box.size))), "not from one part into the other: %s" % out)
 	return true
 
 

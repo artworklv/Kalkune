@@ -26,6 +26,19 @@ class State:
 	var ankles: Array[Vector3] = []     ## on the floor of the car
 	var rel_yaw := 0.0                  ## the look against the car
 	var seat_dead := false
+	var pull := {}                      ## a zombie pulls him out of a car: {clip, t, at, yaw} (CarPulls)
+	var headless := false               ## the own eye is in this body
+	var port := {}                      ## his gun is in a port of a BTR: {at (the ball), way, up}
+	var window := 0.0                   ## out of the window: the yaw of its side against the car, 0 = he sits inside
+	var cover := 0.0                    ## behind a wall: 0 = stands .. 1 = hidden (CoverClips); the way there takes time
+	var quick := false                  ## … he comes up at once: his shot is here
+	var wall := NAN                     ## the yaw to his wall: his feet keep it while he looks to the sides
+	var low := false                    ## on the way with the gun low; a run is bent
+	var calm := false                   ## the gun hangs on the back
+	var task := &""                     ## a clip of CoverClips for the whole body: he carries, builds, helps
+	var task_t := 0.0                   ## s since its start, for one that runs once
+	var face := Vector3.INF             ## the place that his head turns to
+	var pace := 1.0                     ## of the clips of a person who stands or kneels
 	var ride := {}                      ## on the way into the seat: {k: 0 = beside the door .. 1 = sits, at, right}
 
 ## The eye of this frame: what it does not see is not animated.
@@ -90,7 +103,7 @@ const SPRING_C := 16.0
 const FAR := 90.0
 const NEAR := 30.0                      ## m: farther away the animation runs at 15 Hz
 const SHADOW_NEAR := 12.0               ## m: nearer than this also behind the camera: its shadow is in the view
-const CROUCH_UP := 0.45                 ## rad: the chest of a crouched player who throws a grenade
+const CROUCH_DOWN := 0.10               ## m: the upright chest of a crouched player ends as high as the leaning one of the clip
 const PRONE_TIME := 0.25
 const CARRY_TIME := 0.22                ## s: the gun goes down for a sprint, or up
 const AIR_MIN := 0.07                   ## s: shorter than this is a step of a stair
@@ -104,6 +117,16 @@ const SWIM_HIPS := 1.06
 const SWIM_UP := 0.34                   ## m: the body higher, so that it lies at the surface
 const FADE_IN := 0.06
 const FADE_OUT := 0.15
+const PORT_OUT := 0.32                  ## m: the muzzle before the ball of a port
+const COVER_UP := 0.45                  ## s: behind the wall to upright, down again, and up for a shot that is here
+const COVER_DOWN := 0.35
+const COVER_QUICK := 0.2
+const COVER_FADE := 0.08               ## s: these clips begin where the one before ends; a longer mix moves the feet
+const BENT_RUN := 2.0                   ## m/s: slower than this he walks also with a low gun
+const FACE_MOST := 1.05                 ## rad: a head turns so far
+const VERY_FAR := 90.0                  ## m: from here on 5 times a second
+const DOWN := 0.2                        ## rad: how much a hidden person lowers his gun
+const SLING := Transform3D(Basis(Vector3(0, 0, 1), Vector3(-0.9, -0.436, 0), Vector3(0.436, -0.9, 0)), Vector3(-0.05, 1.18, -0.17))      ## the gun on the back, at rest
 const LEGS_TIME := 0.25                 ## s: the legs of a bipod open or fold
 
 var look: int
@@ -120,10 +143,15 @@ var wounds: Wounds
 var _bodies: Bodies
 var _guns: Guns
 var _world: World
+var _port := {}
 var _base: Act
 var _base_key := ""
 var _leaving: Array[Act] = []           ## the bases before, on their way out
 var _base_in := 1.0
+var _melts: Array[Quaternion] = []      ## the pose before a clip that is far from it, and its hips
+var _melt_hips := Vector3.ZERO
+var _melt_t := 0.0                      ## s that are left of the way from it
+var _melt_s := 1.0
 var _aim: Act
 var _prone_aim: Act
 var _carry: Act
@@ -133,6 +161,8 @@ var _gun_number := -1
 var _gun_node: Node3D
 var _gun_places := {}
 var _gun_rest := Transform3D.IDENTITY   ## in the space of the right hand
+var _butt := Vector3.ZERO                ## of butt(), in the turn of the look
+var _line := Quaternion.IDENTITY         ## of _line_up
 var _gun_at := Transform3D.IDENTITY
 var _gun_parts: Dictionary[String, Node3D] = {}
 var _reload := 2.0
@@ -151,6 +181,11 @@ var _hit_clip := ""
 var _hit_t := 0.0
 var _hit_weight := 0.0
 var _extras: Array[Extra] = []
+var phase := 0.0                        ## 0..1: where his quiet loops begin, so that no two people breathe together
+var far_sight := FAR                    ## m: farther away he is not drawn
+var _cover := 0.0                       ## 0 = upright .. 1 = hidden
+var _slung := false                     ## the gun is on his back
+var _face := Quaternion.IDENTITY        ## the turn of the head to `State.face`
 var _dropped: RigidBody3D
 var _dropped_t := 0.0
 var _clock := 0.0
@@ -158,6 +193,8 @@ var _prone_t := 0.0                     ## 0 = upright .. 1 = lies
 var _legs_t := 0.0
 var _still := 0.0
 var _offset := 0.0                      ## the hips toward a sideways move
+var _bent := 0.0                         ## 1 = the bent run: the chest keeps the lean of the clip
+var _free := 1.0                        ## 1 = the chest may go to the look, 0 = the clip has the whole body
 var _twist := 0.0                       ## the part of it that the spine turns back
 var _planted := NAN                     ## the yaw of the feet of a player who stands
 var _turning := {}
@@ -167,6 +204,7 @@ var _air := 0.0
 var _fall := 0.0
 var _lay := -1                          ## the last `prone`; −1 = not known
 var _peek := 0.0
+var _low := 0.0                         ## 0 = upright .. 1 = crouches
 var _wet := 0.0                         ## 0 = upright .. 1 = swims along
 var _tilt := 0.0
 var _swing := 0.0
@@ -195,6 +233,8 @@ func _init(world: World, bodies: Bodies, guns: Guns, which: int, shadow := false
 	for title in meshes:
 		if title.begins_with("vest"):
 			meshes[title].visible = false
+		if shadow_only:
+			meshes[title].mesh = Bodies.coarse(from, title)
 	set_shadows(true)
 	_set_base("Idle", 1.0)
 
@@ -202,7 +242,7 @@ func _init(world: World, bodies: Bodies, guns: Guns, which: int, shadow := false
 ## Does the body cast a shadow, with all that it holds? That of the own player does nothing else.
 func set_shadows(on: bool) -> void:
 	_cast = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow_only else GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for m: GeometryInstance3D in skeleton.find_children("*", "GeometryInstance3D", true, false):
+	for m: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):      # also the gun that fell
 		m.cast_shadow = _cast
 
 
@@ -263,6 +303,7 @@ func set_weapon(w: int, mods: Array = []) -> void:
 		_take_held()
 	if id:
 		_gun_rest = _hand_of(id)
+		_line = _line_up(id)
 		_gun_at = _gun_rest
 		if not model.is_empty():
 			_gun_node = model.node
@@ -287,6 +328,23 @@ func _carry_node(node: Node3D) -> void:
 	skeleton.add_child(node)
 	for m: GeometryInstance3D in node.find_children("*", "GeometryInstance3D", true, false):
 		m.cast_shadow = _cast
+
+
+## The turn that brings the barrel of the gun `id` to the look: its quiet clip holds it up to 5° beside it.
+func _line_up(id: String) -> Quaternion:
+	if not body.lines.has(id):
+		stop_all()
+		var a := play("FP_%s_idle" % id if has_clip("FP_%s_idle" % id) else "Aim_%s" % id, false, 1.0)
+		play("Idle_lower", false, 1.0).speed = 0.0
+		var way := Vector3.ZERO
+		for i in 8:                                # the mean of a breath
+			a.time = a.length * i / 8.0
+			advance(0.0)
+			var hips := _pelvis("Idle").basis.get_rotation_quaternion() * bone_pose(bones.pelvis).basis.get_rotation_quaternion().inverse()
+			way += Quaternion(Vector3.UP, -PI) * hips * (bone_pose(bones.hand_r).basis * _gun_rest.basis * Vector3.FORWARD)
+		body.lines[id] = Quaternion(way.normalized(), Vector3.BACK)
+		stop_all()
+	return body.lines[id]
 
 
 ## The gun in the space of the right hand, from the pose in which the build aimed it.
@@ -351,6 +409,18 @@ func _step_held(delta: float, on: bool) -> void:
 	_held_arm.weight = over(0.999 * ease_in_out(_held_k))
 
 
+## Where a sack lies between the palms, in the space of the skeleton: its bottom middle, x along it.
+func between_palms() -> Transform3D:
+	var at: Array[Vector3] = []
+	for side: String in ["l", "r"]:
+		var hand := bone_pose(bones["hand_" + side]).origin
+		at.append(hand + hand.direction_to(bone_pose(bones["middle_01_" + side]).origin) * CoverClips.PALM)
+	var x := at[0].direction_to(at[1]) * -1.0
+	var z := x.cross(Vector3.UP).normalized()
+	var turned := Basis(x, z.cross(x), z)
+	return Transform3D(turned, (at[0] + at[1]) / 2.0 - turned.y * CoverClips.GRIP.y)
+
+
 # ---------------------------------------------------------------- a grenade
 
 ## An action of ACTS.
@@ -367,17 +437,24 @@ func do_act(title: String) -> void:
 		play_act(title)
 
 
-## The left hand takes grenade `kind` (0 F-1, 1 RGD-5, 2 RDG-2b), pulls the pin and waits behind the ear.
+## A burning hand flare in the left hand: it takes it if it has none. null = the body cannot show it.
+func flare_in_hand() -> Node3D:
+	if _throw.is_empty():
+		_throw_start(Grenades.FLARE)
+	return _throw.node if _throw and _throw.kind == Grenades.FLARE and _throw.node.visible else null
+
+
+## The left hand takes grenade `kind` (0 F-1, 1 RGD-5, 2 RDG-2b, 3 a hand flare), pulls the pin and waits behind the ear.
 func _throw_start(kind: int) -> void:
 	if not alive or _seated:
 		return
 	_end_throw()
-	var node := _model(["f1", "rgd5", "rdg2"][kind])
+	var node := _model(Grenades.KINDS[kind].id)
 	if node == null:
 		node = Node3D.new()
 	_carry_node(node)
 	node.visible = false
-	var at: Dictionary = _bodies.more.throw[body.key].hold["stick" if kind == 2 else "egg"]
+	var at: Dictionary = _bodies.more.throw[body.key].hold["stick" if kind >= 2 else "egg"]
 	# the lever lies under the thumb
 	var lever := _named(node, "_lever")
 	var turned := 0.0
@@ -460,6 +537,11 @@ func _step_throw(delta: float) -> void:
 
 # ---------------------------------------------------------------- the frame
 
+## No clip runs but that of the stance.
+func rests() -> bool:
+	return _extras.is_empty() and _leaving.is_empty() and _throw.is_empty() and _shot == null
+
+
 func update(delta: float, st: State, view: View) -> void:
 	if not alive:
 		_update_dead(delta)
@@ -471,11 +553,38 @@ func update(delta: float, st: State, view: View) -> void:
 	_crouched = st.crouched
 	var middle := st.position + (Vector3.ZERO if st.seat else Vector3(0, 0.9, 0))
 	var far := middle.distance_to(view.eye)
-	visible = shadow_only or (far < FAR and (far < SHADOW_NEAR or view.sees(middle, 1.3)))
-	if st.seat:
+	visible = shadow_only or (far < far_sight and (far < SHADOW_NEAR or view.sees(middle, 1.3)))
+	if st.pull:
+		_update_pulled(delta, st, far)
+	elif st.seat:
 		_update_seated(delta, st, far)
 	else:
 		_update_walking(delta, st, far)
+
+
+## Dragged out of a car, on the ground under a zombie, up again: the whole body from the clip at its time.
+func _update_pulled(delta: float, st: State, far: float) -> void:
+	_seated = false
+	_riding = false
+	_set_sill(delta, NAN)
+	_step_held(delta, false)
+	_end_throw()
+	_reset_walk()
+	if _gun_node:
+		_gun_node.visible = false
+	position = st.pull.at
+	quaternion = Quaternion(Vector3.UP, st.pull.yaw)
+	yaw = st.pull.yaw
+	pitch = 0.0
+	_offset = 0.0
+	_twist = 0.0
+	skeleton.position = Vector3.ZERO
+	skeleton.rotation = Vector3(0, PI, 0)
+	_set_base(st.pull.clip, 0.0, true)
+	_base.time = clampf(st.pull.t, 0.0, _base.length)
+	_animate(delta, minf(far, NEAR), true)
+	if st.headless:
+		skeleton.set_bone_pose_scale(bones.head, Vector3.ONE * 0.01)
 
 
 func _reset_walk() -> void:
@@ -489,6 +598,7 @@ func _reset_walk() -> void:
 	_fall = 0.0
 	_swing = 0.0
 	_prone_t = 0.0
+	_low = 0.0
 	for e in _extras:
 		stop(e.act)
 	_extras.clear()
@@ -498,6 +608,7 @@ func _update_seated(delta: float, st: State, far: float) -> void:
 	_seated = true
 	_seat_dead = st.seat_dead
 	_ankles = st.ankles
+	_port = st.port
 	quaternion = st.car
 	var clip := "Drive" if st.seat == "drive" else "Sit"
 	_set_sill(delta, NAN)
@@ -514,9 +625,16 @@ func _update_seated(delta: float, st: State, far: float) -> void:
 	if _gun_node:
 		_gun_node.visible = not full
 	_offset = 0.0 if _seat_dead else clampf(st.rel_yaw, -PI / 3.0, PI / 3.0)
+	var hips := 0.0
+	if st.window and not _seat_dead:
+		# he shoots to all sides of his window: what the spine cannot turn, the hips do
+		var to := st.window + wrapf(st.rel_yaw - st.window, -PI, PI)
+		_offset = clampf(to, -TURN_MAX, TURN_MAX)
+		hips = to - _offset
 	_twist = _offset
-	skeleton.rotation = Vector3(0, PI, 0)
-	skeleton.position = -_sit_pelvis(clip)
+	skeleton.rotation = Vector3(0, PI + hips, 0)
+	skeleton.position = -(Basis(Vector3.UP, hips) * _sit_pelvis(clip))
+	_free = 0.0 if full else 1.0
 	_set_base(clip, 1.0, full)
 	_animate(delta, far, full)
 
@@ -536,6 +654,7 @@ func _update_ride(delta: float, st: State, far: float, seat: String) -> void:
 		_gun_node.visible = false
 	_offset = 0.0
 	_twist = 0.0
+	_free = 0.0
 	pitch *= k
 	# beside the car he stands upright, in it he leans with it
 	var up := Quaternion(Vector3.UP, atan2(2.0 * (st.car.w * st.car.y + st.car.x * st.car.z), 1.0 - 2.0 * (st.car.x * st.car.x + st.car.y * st.car.y)))
@@ -551,9 +670,13 @@ func _update_ride(delta: float, st: State, far: float, seat: String) -> void:
 	_animate(delta, far, true)
 
 
-## The pelvis of the first frame of a seated clip against the node, with the skeleton turned by π.
 func _sit_pelvis(clip: String) -> Vector3:
-	if not body.seat.has(clip):
+	return _pelvis(clip).origin
+
+
+## The pelvis of the first frame of a clip against the node, with the skeleton turned by π.
+func _pelvis(clip: String) -> Transform3D:
+	if not body.pelvis.has(clip):
 		var a := body.library.get_animation(clip)
 		var at := Transform3D(Basis(Vector3.UP, PI))
 		for bone: String in ["Root", "pelvis"]:
@@ -565,8 +688,8 @@ func _sit_pelvis(clip: String) -> Vector3:
 			if r >= 0:
 				local.basis = Basis(a.rotation_track_interpolate(r, 0.0))
 			at *= local
-		body.seat[clip] = at.origin
-	return body.seat[clip]
+		body.pelvis[clip] = at
+	return body.pelvis[clip]
 
 
 func _speed_of(clip: String) -> float:
@@ -606,13 +729,16 @@ func _update_walking(delta: float, st: State, far: float) -> void:
 	var armed := not gun.is_empty()
 	var still := speed < 0.3 and not st.prone and st.thrown.is_empty() and not st.swims and not ladder and st.on_floor
 	var full := false           # the whole body from the clip, the gun away
+	var at := -1.0              # s: the clip stands at this time
 	var steps := false          # a step aside: the hips stay on `yaw`
 	if _lay >= 0 and _lay != int(st.prone) and st.thrown.is_empty() and not st.swims:
 		play_act("LieDown" if st.prone else "GetUp", false, 0.12, 0.18)
 	_lay = int(st.prone)
 	_jump(delta, st, speed, armed)
 	_prone_t = move_toward(_prone_t, 1.0 if st.prone else 0.0, delta / PRONE_TIME)
+	_low = move_toward(_low, 1.0 if st.crouched and not st.prone and st.thrown.is_empty() and not st.swims and not ladder else 0.0, delta / 0.2)
 	# the legs of the bipod open by themselves when the player lies still or rests the gun on a sill
+	_step_cover(delta, st)
 	_still = _still + delta if (st.prone or st.mounted) and speed < 0.2 else 0.0
 	_move_legs(delta, _still > LEGS_TIME)
 	if ladder:
@@ -630,6 +756,21 @@ func _update_walking(delta: float, st: State, far: float) -> void:
 		if speed >= 0.15:
 			clip = "ProneCrawl"
 			rate = clampf(speed / _speed_of(clip), 0.4, 1.6)
+	elif st.task:
+		clip = st.task
+		full = true
+		if clip == "SackCarry":
+			rate = clampf(speed / _speed_of("Walk"), 0.6, 1.6)
+		elif clip != "LiftKneel":
+			at = st.task_t
+	elif st.low and speed >= BENT_RUN:
+		clip = "CoverRun"
+		rate = clampf(speed / _speed_of("Jog"), 0.6, 1.6)
+	elif _cover > 0.0 and speed < 0.3:
+		clip = "CoverIdle" if _cover == 1.0 else "CoverRise"
+		rate = st.pace
+		if _cover < 1.0:
+			at = (1.0 - _cover) * CoverClips.RISE
 	elif st.crouched and st.thrown.is_empty():
 		clip = "CrouchIdle"
 		if speed >= 0.3:
@@ -656,7 +797,7 @@ func _update_walking(delta: float, st: State, far: float) -> void:
 	elif speed >= 0.3 and not st.prone and not steps and not ladder:
 		target = clampf(atan2(side, absf(forward)) * (-1.0 if back else 1.0), -PI / 3.0, PI / 3.0)
 	if still:
-		_stand(delta, st.yaw, clip == "Idle")
+		_stand(delta, st.yaw, clip == "Idle", st.wall)
 	else:
 		_planted = NAN
 		_turning = {}
@@ -669,8 +810,18 @@ func _update_walking(delta: float, st: State, far: float) -> void:
 		skeleton.rotation.y = st.ladder.yaw + PI
 		_twist = clampf(_offset, -0.6, 0.6)
 		pitch = clampf(pitch, -0.5, 0.5) * 0.6
+	var slung := _slung
+	_slung = full and st.task or st.calm and clip in ["Idle", "Walk", "Jog", "TurnL", "TurnR"]
+	full = full or _slung
+	_free = 0.0 if full or st.thrown else 1.0
+	_bent = move_toward(_bent, 1.0 if clip == "CoverRun" else 0.0, delta / 0.2)
+	if slung != _slung and _base and not st.task:
+		_melt(0.25)
+		_base_key = ""
 	if _gun_node:
-		_gun_node.visible = not full
+		_gun_node.visible = not full or _slung
+	if clip == "Idle":
+		rate = st.pace
 	_swim_tilt(delta, st, full and st.swims, speed)
 	var at_sill := _set_sill(delta, NAN if clip != "Sill0" else SILL_USUAL if is_nan(st.sill) else st.sill)
 	if at_sill:
@@ -680,12 +831,16 @@ func _update_walking(delta: float, st: State, far: float) -> void:
 		_throw_cancel()
 	_step_throw(delta)
 	_set_base(clip, rate, full)
+	if at >= 0.0:
+		_base.speed = 0.0
+		_base.time = minf(at, _base.length - 0.001)
 	# the hands and the feet stay on the rungs: the time of the clip is the height
 	if ladder:
 		_base.time = fposmod(st.ladder.h / (2.0 * _bodies.more.rung), 1.0) * _base.length
-	var carries := clip == "Sprint" and rate > 0.0 and _carry and _busy == 0.0 and _shot == null and _throw.is_empty()
+	var carries := (clip == "Sprint" and rate > 0.0 or st.low and speed >= 0.3) and _carry and _busy == 0.0 and _shot == null and _throw.is_empty()
 	_carry_t = move_toward(_carry_t, 1.0 if carries else 0.0, delta / CARRY_TIME)
 	# an armed player who walks: the chest turns against the hips
+	_turn_face(delta, st)
 	_swing = minf(1.0, speed / 2.0) if armed and not full and clip in ["Walk", "Jog", "CrouchWalk"] else 0.0
 	_animate(delta, far, full)
 
@@ -707,10 +862,44 @@ func _jump(delta: float, st: State, speed: float, armed: bool) -> void:
 		play_act("JumpStart", armed, 0.05, 0.2)
 
 
-## The feet of a player who stands stay where they are; the hips follow the look by steps. `clip`: he stands upright.
-func _stand(delta: float, to: float, clip: bool) -> void:
+## A person at a wall goes down and comes up; a gun that rests on the wall needs no way upright.
+func _step_cover(delta: float, st: State) -> void:
+	if st.mounted or st.prone:
+		_cover = 0.0
+	elif _base_key.begins_with("Sill") and st.cover == 1.0:
+		_cover = 1.0
+	else:
+		_cover = move_toward(_cover, st.cover, delta * st.pace / (COVER_DOWN if st.cover > _cover else COVER_QUICK if st.quick else COVER_UP))
+
+
+## Without the way there: he was in this pose before the page saw him.
+func set_cover(k: float) -> void:
+	_cover = k
+
+
+## The part of the turn of the head to `st.face`; the bones get it after the clips.
+func _turn_face(delta: float, st: State) -> void:
+	var want := Quaternion.IDENTITY
+	if st.face != Vector3.INF:
+		var head := bone_world("head")
+		var into := skeleton.global_basis.inverse().get_rotation_quaternion()
+		var now := (skeleton.get_bone_global_pose(bones.head).basis.get_rotation_quaternion() * skeleton.get_bone_global_rest(bones.head).basis.get_rotation_quaternion().inverse()) * Vector3.BACK
+		var from := _face.inverse() * now          # without the turn that he has already
+		var by := Quaternion(from.normalized(), (into * (st.face - head.origin)).normalized())
+		want = Quaternion.IDENTITY.slerp(by, minf(1.0, FACE_MOST / maxf(by.get_angle(), 0.01)))
+	_face = _face.slerp(want, 1.0 - exp(-6.0 * delta))
+
+
+## The feet of a player who stands stay where they are; the hips follow the look by steps. `clip`: he stands upright. `wall`: the yaw
+## that the feet of a person at a wall keep.
+func _stand(delta: float, to: float, clip: bool, wall := NAN) -> void:
 	if is_nan(_planted):
 		_planted = to - _offset
+	if not is_nan(wall) and absf(wrapf(to - wall, -PI, PI)) < TURN_MAX:
+		_planted = wrapf(rotate_toward(_planted, wall, 4.0 * delta), -PI, PI)
+		_turning = {}
+		_offset = clampf(wrapf(to - _planted, -PI, PI), -TURN_MAX, TURN_MAX)
+		return
 	var off := wrapf(to - _planted, -PI, PI)
 	if _turning.is_empty() and absf(off) > TURN_AT:
 		_turning = {"t": 0.0, "side": signf(off), "done": 0.0}
@@ -801,9 +990,46 @@ func _set_base(clip: String, rate: float, full := false) -> void:
 		if _base:
 			_leaving.append(_base)
 		_base_in = 0.0 if _base else 1.0
+		if _apart(clip) or _apart(_base_key):
+			_melt(COVER_FADE if clip.begins_with("Cover") and _base_key.get_slice("_", 0) in ["Idle", "CoverIdle", "CoverRise"] else 0.2)
+			_base_in = 1.0
 		_base = play(key)
 		_base_key = key
+		if phase and clip in ["Idle", "CoverIdle", "LiftKneel"]:
+			_base.time = phase * _base.length
 	_base.speed = rate
+
+
+## A pose of CoverClips is up to half a turn from the rest of a bone: the engine mixes it with another clip the wrong way round. So the
+## body goes from its last pose to the new one by itself (`_from_melt`).
+static func _apart(clip: String) -> bool:
+	return clip.begins_with("Cover") or clip.begins_with("Sack") or clip.begins_with("LiftKneel")
+
+
+func _melt(s: float) -> void:
+	if not visible or not is_inside_tree():
+		return
+	for a in _leaving:
+		stop(a)
+	_leaving.clear()
+	stop(_base)
+	_base = null
+	_melts.resize(skeleton.get_bone_count())
+	for i in _melts.size():
+		_melts[i] = skeleton.get_bone_pose_rotation(i)
+	_melt_hips = skeleton.get_bone_pose_position(bones.pelvis)
+	_melt_s = s
+	_melt_t = s
+
+
+func _from_melt(delta: float) -> void:
+	if _melt_t <= 0.0:
+		return
+	_melt_t -= delta
+	var k := 1.0 - smoothstep(0.0, 1.0, _melt_t / _melt_s)
+	for i in _melts.size():
+		skeleton.set_bone_pose_rotation(i, _melts[i].slerp(skeleton.get_bone_pose_rotation(i), k))
+	skeleton.set_bone_pose_position(bones.pelvis, _melt_hips.lerp(skeleton.get_bone_pose_position(bones.pelvis), k))
 
 
 func _fade_base(delta: float) -> void:
@@ -919,7 +1145,7 @@ func _animate(delta: float, far: float, full: bool) -> void:
 	if not visible:
 		return
 	_clock += delta
-	if far > NEAR and _clock < 1.0 / 15.0:
+	if far > NEAR and _clock < (1.0 / 15.0 if far < VERY_FAR else 0.2):
 		return
 	var step := _clock
 	_clock = 0.0
@@ -939,9 +1165,12 @@ func _animate(delta: float, far: float, full: bool) -> void:
 	if _carry:
 		var k := 0.0 if full else ease_in_out(_carry_t)
 		_carry.weight = over(k)
-		_carry.time = fposmod(_base.time, _carry.length)
+		_carry.time = fposmod(_base.time, _carry.length) if _base_key.begins_with("Sprint") or _base_key.begins_with("CoverRun") else 0.0
 	advance(step)
+	if gun:
+		share_twist(rests())
 	_post_pose(step)
+	_from_melt(step)
 	_place_gun(p)
 
 
@@ -958,11 +1187,21 @@ func _place_gun(p: float) -> void:
 			var run: Array = _guns.prone.get("%s %s %s" % [body.key, gun, _shot.title], []) if _shot.prone and p > 0.5 else _shot.clip.way.get(body.key, [])
 			if run:
 				_gun_at = _gun_rest.interpolate_with(hand.affine_inverse() * _shot.clip.at(run, _shot.arms.time), _shot.w)
-		_gun_node.transform = hand * _gun_at
+		_gun_node.transform = hand * _gun_at if not _slung else bone_pose(bones.spine_03) * skeleton.get_bone_global_rest(bones.spine_03).affine_inverse() * SLING
+		if _port and _seated:
+			_gun_node.transform = skeleton.global_transform.affine_inverse() * _in_port()
 	if _held:
 		_held.transform = hand * _held_rest
 	if _throw:
 		_throw.node.transform = bone_pose(bones.hand_l) * _throw.rest
+
+
+## The gun in the world, its muzzle before the ball of the port.
+func _in_port() -> Transform3D:
+	var turn := Basis.looking_at(_port.way, _port.up)
+	var m: Node3D = _gun_places.get("muzzle")
+	var ahead := (_gun_node.global_transform.affine_inverse() * m.global_position) if m else Vector3(0, 0, -0.6)
+	return Transform3D(turn, _port.at + _port.way * PORT_OUT - turn * ahead)
 
 
 ## After the clips: the turn of the hips and the spine, the pitch of the look, the hits. All in the space of the skeleton.
@@ -977,27 +1216,20 @@ func _post_pose(delta: float) -> void:
 			for bone: int in moved:
 				var by := a.rotation_track_interpolate(moved[bone], 0.0).inverse() * a.rotation_track_interpolate(moved[bone], _hit_t)
 				skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone) * Quaternion.IDENTITY.slerp(by, _hit_weight))
-	var nod := pitch * (1.0 - 0.5 * _prone_t)
-	if _throw:
-		nod += CROUCH_UP * _throw.k * _throw.low
-	var bend := Quaternion(RIGHT, nod / 3.0) * Quaternion(Vector3.UP, _twist / 3.0)
-	for bone: String in SPINE:
-		turn(bones[bone], bend)
+	_aim_chest()
 	if _swing > 0.0 and not _seated:
 		var a := _base.time / _base.length * TAU
 		var k := _swing * (1.0 - _carry_t)
 		turn(bones.spine_02, Quaternion(Vector3.UP, 0.075 * k * cos(a)) * Quaternion(RIGHT, 0.02 * k * cos(2.0 * a)))
-	turn(bones.head, Quaternion(RIGHT, -1.2 if _seat_dead else pitch * 0.3))
-	if _peek != 0.0 and not _seated:
-		# round a corner: the hips and the spine bend aside, the head stays more upright, the feet stay where they are
-		var left := bone_pose(bones.foot_l).origin
-		var right := bone_pose(bones.foot_r).origin
-		turn(bones.pelvis, Quaternion(Vector3.BACK, 0.16 * _peek))
-		for bone: String in SPINE:
-			turn(bones[bone], Quaternion(Vector3.BACK, 0.19 * _peek))
-		turn(bones.head, Quaternion(Vector3.BACK, -0.3 * _peek))
-		_leg_to("l", left)
-		_leg_to("r", right)
+	if _cover > 0.0 and gun and not _slung:
+		# both arms round the line through the shoulders: the hands stay on the gun
+		var by := Quaternion(bone_pose(bones.upperarm_r).origin.direction_to(bone_pose(bones.upperarm_l).origin), DOWN * _cover)
+		turn(bones.upperarm_l, by)
+		turn(bones.upperarm_r, by)
+	if _face.w < 0.9999:
+		var half := Quaternion.IDENTITY.slerp(_face, 0.5)
+		turn(bones.neck_01, half)
+		turn(bones.head, half)
 	var n := ceili(delta * 120.0)
 	var h := delta / maxi(n, 1)
 	for bone: int in _springs.keys():
@@ -1015,8 +1247,46 @@ func _post_pose(delta: float) -> void:
 		_leg_to("r", bone_pose(bones.foot_r).origin.lerp(into * _ankles[1], _feet_k))
 
 
-## Bends a leg so that its ankle comes to `to`: the knee up, the foot keeps its angle.
-func _leg_to(side: String, to: Vector3) -> void:
+## The chest, the gun and the head go to the look. The clips of a gun belong to the hips of a person who stands or lies: the hips of
+## another clip (a crouch leans 25° ahead) must not turn the barrel, so the spine takes that turn back.
+func _aim_chest() -> void:
+	var aside := 0.0 if _seated else _peek
+	var lower := CROUCH_DOWN * _low if gun and _free > 0.0 and not _seated else 0.0
+	if aside != 0.0 or lower > 0.0:
+		# round a corner: the hips and the spine bend aside, the head stays more upright, the feet stay where they are
+		var left := bone_pose(bones.foot_l).origin
+		var right := bone_pose(bones.foot_r).origin
+		turn(bones.pelvis, Quaternion(Vector3.BACK, 0.16 * aside))
+		var up := bone_pose(skeleton.get_bone_parent(bones.pelvis))
+		skeleton.set_bone_pose_position(bones.pelvis, up.affine_inverse() * (bone_pose(bones.pelvis).origin + Vector3.DOWN * lower))
+		_leg_to("l", left, true)
+		_leg_to("r", right, true)
+	var part: float = _free * (1.0 if gun else _throw.k * _throw.low if _throw else 0.0) * (1.0 - ease_in_out(_carry_t)) * (1.0 - _cover) * (1.0 - _bent)
+	for e in _extras:
+		if not e.arm and not e.act.clip.ends_with("_lower"):
+			part *= 1.0 - e.k
+	var hips := Quaternion.IDENTITY
+	if part > 0.0:
+		var right_hips := _pelvis("Idle").basis.get_rotation_quaternion().slerp(_pelvis("ProneIdle").basis.get_rotation_quaternion(), ease_in_out(_prone_t))
+		var back := Quaternion(Vector3.UP, -PI) * right_hips * bone_pose(bones.pelvis).basis.get_rotation_quaternion().inverse()
+		if gun:
+			back = Quaternion.IDENTITY.slerp(_line, 1.0 - ease_in_out(_prone_t)) * back
+		hips = Quaternion.IDENTITY.slerp(back, part)
+	# a third for each bone of the whole turn: the lean about the barrel, then up, then to the side
+	var nod := pitch * (1.0 - 0.5 * _prone_t * (1.0 - part))
+	var lean := Quaternion(Vector3.BACK, (0.57 + 0.16 * part) * aside)
+	var whole := Quaternion(Vector3.UP, _twist) * Quaternion(RIGHT, nod) * lean * hips
+	var bend := Quaternion.IDENTITY.slerp(whole, 1.0 / 3.0)
+	for bone: String in SPINE:
+		turn(bones[bone], bend)
+	# the cheek is at the stock; without a gun the head goes ahead of the chest
+	turn(bones.head, Quaternion(RIGHT, -1.2 if _seat_dead else pitch * 0.3 * (1.0 - part)))
+	if aside != 0.0:
+		turn(bones.head, Quaternion(Vector3.BACK, -0.3 * aside))
+
+
+## Bends a leg so that its ankle comes to `to`: the knee up, or (`same`) to the side where it is; the foot keeps its angle.
+func _leg_to(side: String, to: Vector3, same := false) -> void:
 	var thigh: int = bones["thigh_" + side]
 	var calf: int = bones["calf_" + side]
 	var foot: int = bones["foot_" + side]
@@ -1030,7 +1300,7 @@ func _leg_to(side: String, to: Vector3) -> void:
 	var d := clampf(way.length(), absf(a - b) + 0.01, a + b - 0.01)
 	way = way.normalized()
 	var along := (a * a + d * d - b * b) / (2.0 * d)
-	var pole := Vector3.UP - way * way.y
+	var pole := knee - way * knee.dot(way) if same else Vector3.UP - way * way.y
 	if pole.length_squared() < 1e-4:          # the leg points straight down: the knee goes ahead
 		pole = Vector3.BACK
 	var bent := pole.normalized() * sqrt(maxf(0.0, a * a - along * along)) + way * along
@@ -1165,6 +1435,12 @@ func reload(empty: bool) -> void:
 		_play_shot("reload", _reload)
 
 
+## He looks at his gun: it comes up as when he takes it.
+func check_gun() -> void:
+	if gun and _shot == null:
+		_play_shot("draw", 0.0, 0.1)
+
+
 ## The grenade in the tube of the RPG-7: off after a shot, on when a reload puts it in.
 func set_round(on: bool) -> void:
 	if gun == "rpg7" and _gun_parts.has("mag"):
@@ -1194,6 +1470,17 @@ func muzzle_world() -> Vector3:
 
 func muzzle_way() -> Vector3:
 	return -_gun_node.global_basis.z.normalized() if _gun_node else Vector3(-sin(yaw), 0, -cos(yaw))
+
+
+## Where the line of the barrel passes the right shoulder: a look from here to a target brings the barrel to it, in each stance.
+func butt() -> Vector3:
+	var shoulder := bone_world("upperarm_r").origin
+	var look := Basis.from_euler(Vector3(pitch, yaw, 0))
+	if _gun_node and _shot == null:
+		var to := muzzle_world() - shoulder
+		var way := muzzle_way()
+		_butt = look.inverse() * (to - way * to.dot(way))
+	return shoulder + look * _butt
 
 
 ## The front of the laser or the light on the gun; INF = none.
@@ -1294,6 +1581,9 @@ func respawn() -> void:
 	_busy = 0.0
 	_still = 0.0
 	_peek = 0.0
+	_cover = 0.0
+	_melt_t = 0.0
+	_face = Quaternion.IDENTITY
 	_seated = false
 	_seat_dead = false
 	_riding = false

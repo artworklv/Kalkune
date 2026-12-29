@@ -1,31 +1,29 @@
 extends Node3D
-## The people of the yard, their quests, the arms dealers (quests.js, shops.js, shopView.js). The server runs them: it writes the
-## texts in the language of the player, checks each step, gives the rewards and sells. This page shows them and tells when the
-## player uses the use key.
+## The missions and the arms dealers (quests.js, shops.js, shopView.js). The server runs them: it writes the texts in the language
+## of the player, checks each step, gives the rewards and sells. This page shows them and tells when the player uses the use key.
 
-const HEAR := 45.0               ## m: a line in the yard
-const VOTES := [KEY_7, KEY_8, KEY_9]
-const CHOICES := [KEY_1, KEY_2, KEY_3]
-const BLOW := 0.55               ## s between two blows on a door while the key is down
-const BLOWS := 1.6               ## s: three of them
+const HEARD := 40.0              ## m to a dealer who says something
+const PICK := 1.0                ## s between two selections of the missions that the screen shows
 
-var persons: Dictionary[int, Person] = {}
 var quests := Quests.new()
 var shops := Shops.new()
 var page: QuestPage
 var shop_page: ShopPage
 var things: QuestThings
+var supplies: Supplies            ## the crates of the strongpoints
+var first_steps := FirstSteps.new()
 var purse := {"money": 0, "own": 0, "gren": [0, 0, 0]}      ## the last `purse` of the server
 
 var _world: World
 var _net: Node
 var _view := Actor.View.new()
 var _open := false               ## the server sent its `welcome`
+var _paper: Array = []             ## the lines of the war report of this join, until `report` adds its own
 var _hold := 0.0                 ## s that the use key is down for `_hold_for`
 var _hold_for := ""
-var _reveal := 0.0               ## s: the hidden zombies have marks
 var _real := RealClock.new()
-var _end_in := 0.0               ## s to the end of a talk that the person ended
+var _shown: Array[Quests.Quest] = []      ## who has the first right to a card and a mark comes first
+var _pick_in := 0.0
 
 
 func setup(world: World) -> void:
@@ -34,11 +32,12 @@ func setup(world: World) -> void:
 	page = QuestPage.new(world)
 	shop_page = ShopPage.new(world)
 	things = QuestThings.new(world)
-	for n: Node in [shops, page, shop_page, things]:
+	supplies = Supplies.new(world)
+	for n: Node in [shops, page, shop_page, things, supplies, first_steps]:
 		add_child(n)
 	shops.setup(world)
-	page.answered.connect(_answer)
-	page.typing.connect(func(on: bool) -> void: _world.player.active = not on)
+	first_steps.setup(world, quests, shops)      # before `_pick` below: the first call for help takes its card
+	quests.car_at = _car_at
 	quests.came.connect(func(_q: Quests.Quest) -> void: _sound("light_click"))
 	quests.went_on.connect(func(_q: Quests.Quest) -> void:
 		_sound("ui_kill")
@@ -48,9 +47,8 @@ func setup(world: World) -> void:
 	quests.ended.connect(func(q: Quests.Quest) -> void: _sound("armor_pickup" if q.ok else "dry_fire"))
 	quests.gone.connect(func(q: Quests.Quest) -> void:
 		things.take("q%d" % q.id)
-		page.drop_card(q.id)
-		page.draw_vote(quests.voting()))
-	quests.ticked.connect(_on_tick)
+		_pick())
+	quests.ticked.connect(page.tick)
 	shop_page.buys.connect(_buy)
 	shop_page.takes.connect(take_gun)
 	shop_page.closes.connect(_on_shop_closed)
@@ -63,10 +61,9 @@ func setup(world: World) -> void:
 	var menu := world.module(&"menu")
 	if menu and menu.has_signal("language_changed"):
 		menu.language_changed.connect(_on_language)
+		menu.options_changed.connect(page.fit)
 	if world.has_signal(&"built"):
-		world.built.connect(func() -> void:
-			shops.load_models()
-			things.load_models())
+		world.built.connect(shops.load_models)
 
 
 func _sound(title: String, at: Variant = null) -> void:
@@ -93,28 +90,10 @@ func _lives() -> bool:
 	return _net != null and _net.mode == "play" and _net.alive
 
 
-## The rules of `weapons` on this page for a player without a server, else null: he has the dealers, but no people, no quests and no siege.
+## The rules of `weapons` on this page for a player without a server, else null: he has the dealers, but no missions and no siege.
 func _rules() -> Object:
 	var weapons := _world.module(&"weapons")
 	return weapons.get("local") if weapons else null
-
-
-## They go in while a horde is at them, not at others far away.
-func _hides() -> bool:
-	var zombies := _world.module(&"zombies")
-	return zombies != null and zombies.state.st == "wave" and zombies.here()
-
-
-func _player_at(id: int) -> Vector3:
-	if id == _me():
-		return _world.player.position
-	var players := _world.module(&"players")
-	var p: RemotePlayer = players.get_player(id) if players else null
-	return p.position if p else Vector3.INF
-
-
-func _person_at(id: int) -> Vector3:
-	return persons[id].position if persons.has(id) else Vector3.INF
 
 
 func _car_at(c: int) -> Vector3:
@@ -124,63 +103,55 @@ func _car_at(c: int) -> Vector3:
 
 # ---------------------------------------------------------------- for the other modules
 
-## The talk is open: the keys 1 to 3 belong to it.
-func talking() -> bool:
-	return not page.talk.is_empty()
-
-
 func shop_open() -> bool:
 	return shop_page.shop != null
 
 
-## The places of the dealers for the map: [{x, z, name (Russian)}].
+## The dealers who are there, for the map: [{x, z, title}].
 func shop_places() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for s in shops.list:
-		out.append({"x": s.at.origin.x, "z": s.at.origin.z, "name": s.name})
+		if s.open:
+			out.append({"x": s.at.origin.x, "z": s.at.origin.z, "title": shops.title(s)})
 	return out
 
 
-## The calls for help and the goals of the quests for the maps.
+## The calls for help and the goals of the missions for the maps; a spectator has none.
 func map_marks() -> Array[Dictionary]:
-	return quests.calls()
+	var out: Array[Dictionary] = []
+	return quests.calls() if _plays() else out
 
 
 func stats() -> Dictionary:
-	return {"persons": persons.values().map(func(p: Person) -> Array: return [p.id, p.name, ZombieBrain.rounded(p.position), p.actor != null]), "quests": quests.list.values().map(func(q: Quests.Quest) -> Dictionary: return q.data),
-		"talk": page.talk, "things": things.count(), "crates": quests.crates.size(), "purse": purse, "shops": shops.list.map(func(s: Shops.Shop) -> Array: return [s.id, s.built, ZombieBrain.rounded(s.counter), s.yaw]),
+	return {"quests": quests.list.values().map(func(q: Quests.Quest) -> Dictionary: return q.data),
+		"cards": _shown.slice(0, Quests.CARDS).map(func(q: Quests.Quest) -> int: return q.id), "things": things.count(), "crates": quests.crates.size(), "purse": purse, "shops": shops.list.map(func(s: Shops.Shop) -> Array: return [s.id, s.built, ZombieBrain.rounded(s.counter), s.yaw, s.open]), "supplies": supplies.stats(),
 		"shop": shop_page.shop.id if shop_page.shop else "", "picked": shop_page.picked}
 
 
 ## The quest, the crate or the survivor that the use key is for, as Quests.usable; `with` = the names in its text.
 func _find_use() -> Dictionary:
 	var feet := _world.player.position
-	var u := quests.usable(feet, _me(), _player_at)
 	var folk := _world.module(&"folk")
-	return folk.use_at(feet) if u.is_empty() and folk else u
+	var f: Dictionary = folk.use_at(feet) if folk else {}
+	var u := quests.usable(feet, _me()) if f.get("rank", UseKey.THING) != UseKey.WOUNDED else {}
+	return u if u else f
 
 
-## What the use key does here, before the doors: the quests, the crates, the survivors, the people, the dealers.
+## What the use key does here, before the doors: the missions, the crates, the survivors, the dealers.
 func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 	if not _lives() or _net.seated or shop_open():
 		return {}
-	if talking():
-		return {"dist": 0.0, "use": end_talk}
 	var feet := _world.player.position
 	var u := _find_use()
 	if u:
 		var text := I18n.text(u.text, u.get("with", {}))
 		if _hold_for == u.key and _hold > 0.0:
 			text += " %d%%" % roundi(100.0 * _hold / u.hold)
-		return {"dist": 0.0, "parts": [text], "text": text, "use": _press.bind(u)}
-	var person := _near_person()
-	if person:
-		var text := I18n.text("talk.start", {"name": person.name})
-		return {"dist": 0.0, "parts": [text], "text": text, "use": start_talk.bind(person.id)}
+		return {"rank": u.get("rank", UseKey.THING), "dist": 0.0, "parts": [text], "text": text, "use": _press.bind(u)}
 	var s := shops.at(feet)
 	if s and Shops.faces(s, _world.player.camera.global_position, _world.player.yaw):
-		return {"dist": 0.0, "parts": [&"shop"], "text": I18n.text("shop.hint", {"name": I18n.named(s.name)}), "use": open_shop.bind(s)}
-	return {}
+		return {"dist": 0.0, "parts": [&"shop"], "text": I18n.text("shop.hint", {"name": shops.title(s)}), "use": open_shop.bind(s)}
+	return supplies.usable(feet)
 
 
 func _press(u: Dictionary) -> void:
@@ -197,107 +168,12 @@ func _do(u: Dictionary) -> void:
 		_sound(u.sound)
 
 
-# ---------------------------------------------------------------- the talk
+# ---------------------------------------------------------------- the missions
 
-func _near_person() -> Person:
-	if _hides():
-		return null
-	var feet := _world.player.position
-	var best: Person = null
-	var least := Quests.TALK
-	for id in persons:
-		var p := persons[id].position
-		var d := Vector2(p.x - feet.x, p.z - feet.z).length()
-		if d < least and absf(p.y - feet.y) < 1.5:
-			best = persons[id]
-			least = d
-	return best
+## A spectator gets the missions of the `welcome` too, but no news of them.
+func _plays() -> bool:
+	return _net != null and _net.mode == "play"
 
-
-func start_talk(id: int) -> void:
-	page.open_talk(id)
-	_end_in = 0.0
-	_net.send({"t": "talk", "npc": id})
-	_draw_talk()
-
-
-func _draw_talk() -> void:
-	var p: Person = persons.get(page.talk.npc)
-	page.draw_talk(p.name if p else "", p.role if p else "")
-
-
-## The answer of the player: {choice} or {text}.
-func _answer(body: Dictionary) -> void:
-	if page.talk.is_empty() or page.talk.wait:
-		return
-	page.talk.wait = true
-	page.talk.choices = []
-	_net.send({"t": "talk", "npc": page.talk.npc}.merged(body))
-	_draw_talk()
-
-
-func end_talk(tell := true) -> void:
-	if page.talk.is_empty():
-		return
-	if tell:
-		_net.send({"t": "bye", "npc": page.talk.npc})
-	page.end_talk()
-
-
-func _on_talk(ev: Dictionary) -> void:
-	if page.talk.is_empty() or page.talk.npc != int(ev.npc):
-		return
-	page.talk.wait = bool(ev.get("wait", false))
-	page.talk.choices = ev.choices if ev.get("choices") is Array else []
-	if not page.talk.wait:
-		page.talk.text = str(ev.text)
-		page.talk.shown = 0.0
-	_draw_talk()
-	if ev.get("end", false):
-		_end_in = 1.5 + str(ev.text).length() * 0.045
-
-
-## Before the keys of the game: the talk takes the digits, Enter and what the player types.
-func _input(event: InputEvent) -> void:
-	if not _open or not event is InputEventKey or shop_open():
-		return
-	var key: Key = event.physical_keycode
-	if page.is_typing():
-		if event.pressed and key == KEY_ESCAPE:
-			page.stop_typing()
-			get_viewport().set_input_as_handled()
-		return
-	if not event.pressed or event.echo or not _world.player.active:
-		return
-	if talking():
-		var i := CHOICES.find(key)
-		if i >= 0:
-			if i < page.talk.choices.size():
-				_answer({"choice": i})
-			get_viewport().set_input_as_handled()
-			return
-		if key in [KEY_ENTER, KEY_KP_ENTER] and not page.talk.wait:
-			page.start_typing()
-			get_viewport().set_input_as_handled()
-			return
-	var poll := quests.voting()
-	var v := VOTES.find(key)
-	if v >= 0 and poll and v < poll.step.options.size():
-		_net.send({"t": "vote", "q": poll.id, "o": v})
-		poll.voted = v
-		page.draw_vote(poll)
-		get_viewport().set_input_as_handled()
-	elif event.is_action(&"take_part"):
-		var event_quest := quests.open_event()
-		if event_quest:
-			_net.send({"t": "qjoin", "id": event_quest.id})
-		else:                                   # he takes part: the same key leaves
-			event_quest = quests.open_event(true)
-			if event_quest:
-				_net.send({"t": "qleave", "id": event_quest.id})
-
-
-# ---------------------------------------------------------------- the quests
 
 func _carries(q: Quests.Quest) -> String:
 	var carrier: int = int(q.step.carrier) if q.step.get("carrier") != null else 0
@@ -310,23 +186,29 @@ func _carries(q: Quests.Quest) -> String:
 func _on_changed(q: Quests.Quest) -> void:
 	var kind := q.thing()
 	things.put("q%d" % q.id, kind, Quests.point(q.step.thing if q.step.get("thing") != null else q.step.get("p")), q.id)
-	page.draw_card(q, _carries(q))
-	page.draw_vote(quests.voting())
+	page.drop_card(q.id)
+	_pick()
 
 
-func _on_tick(q: Quests.Quest) -> void:
-	page.tick(q)
-	if q.step.get("type") == "defuse":
-		_sound("c4_beep", Quests.point(q.step.p))
-		things.blink("q%d" % q.id)
+## Selects the missions that the screen shows here and now.
+func _pick() -> void:
+	_pick_in = PICK
+	var feet := _world.player.position
+	_shown.clear()
+	if _plays():
+		_shown = quests.shown(feet)
+	var rows: Array[Array] = []
+	for q: Quests.Quest in _shown.slice(0, Quests.CARDS):
+		rows.append([q, quests.away(q, feet), _carries(q)])
+	page.show_cards(rows)
 
 
 func _on_language() -> void:
 	for id in quests.list:
-		page.draw_card(quests.list[id], _carries(quests.list[id]))
-	page.draw_vote(quests.voting())
-	if talking():
-		_draw_talk()
+		page.drop_card(id)
+	_pick()
+	if shop_open():
+		shop_page.title = shops.title(shop_page.shop)
 	shop_page.draw()
 
 
@@ -334,6 +216,7 @@ func _on_language() -> void:
 
 func open_shop(s: Shops.Shop) -> void:
 	_read_kit()
+	shop_page.title = shops.title(s)
 	shop_page.open(s)
 	var menu := _world.module(&"menu")
 	if menu and menu.has_method("take_mouse"):
@@ -389,7 +272,7 @@ func take_gun(w: int) -> void:
 
 func _on_purse(ev: Dictionary) -> void:
 	var fresh := Shops.bought(int(purse.own), int(ev.own))
-	purse = {"money": int(ev.money), "own": int(ev.own), "gren": ev.gren}
+	purse = {"money": int(ev.money), "own": int(ev.own), "gren": ev.gren, "flares": int(ev.get("flares", -1))}
 	if not shop_open():
 		return
 	_read_kit()
@@ -402,67 +285,95 @@ func _on_purse(ev: Dictionary) -> void:
 
 # ---------------------------------------------------------------- the server
 
-func _set_people(list: Array) -> void:
-	for e: Dictionary in list:
-		var old: Person = persons.get(int(e.id))
-		if old:
-			old.rename(e)
-		else:
-			persons[int(e.id)] = Person.new(e)
-	if talking():
-		_draw_talk()
-
-
 func _put_crate(ev: Dictionary) -> void:
 	var id := int(ev.id)
 	quests.crates[id] = Quests.point(ev.p)
-	things.put("c%d" % id, "crate", quests.crates[id], id)
+	if not supplies.put(id, quests.crates[id]):
+		things.put("c%d" % id, "crate", quests.crates[id], id)
+
+
+## The crates of the strongpoints are at their places, all others are things.
+func _sort_crates() -> void:
+	supplies.begin()
+	for id: int in quests.crates:
+		if supplies.put(id, quests.crates[id]):
+			things.take("c%d" % id)
+		else:
+			things.put("c%d" % id, "crate", quests.crates[id], id)
+
+
+## The dealer of a sector comes, or packs his things before an attack.
+func _on_dealer(ev: Dictionary) -> void:
+	var s := shops.change(int(ev.s), ev.open)
+	if s == null or s.open:
+		return
+	if shop_page.shop == s:
+		shop_page.close()
+	if s.built and s.at.origin.distance_to(_world.player.position) < HEARD:
+		page.show_line(I18n.text("shop.dealer"), I18n.text("shop.packs"), false)
+		_sound("cloth", s.feet)
 
 
 func _on_event(ev: Dictionary) -> void:
 	quests.step(_real.step())      # the time before this event does not count for what it brings
+	first_steps.take(ev)
 	match ev.t:
 		"welcome":
 			clear()
 			_open = true
-			_set_people(ev.get("npcs", []))
+			_paper = []
+			shops.take(ev.get("dealers", []))
 			for q: Dictionary in ev.get("quests", []):
 				quests.take(q)
 			for c: Dictionary in ev.get("crates", []):
-				_put_crate(c)
-		"npcs":
-			_set_people(ev.npcs)
+				if ev.has("dealers"):
+					quests.crates[int(c.id)] = Quests.point(c.p)
+				else:
+					_put_crate(c)
+			_sort_crates.call_deferred()      # the module `sectors` hears of this event after this one
 		"quest":
 			quests.take(ev.q)
 		"qend":
 			quests.end(ev)
-		"talk":
-			_on_talk(ev)
 		"say":
-			var p: Person = persons.get(int(ev.npc)) if ev.get("npc") != null else null
 			var radio: bool = ev.get("radio", false)
+			if radio or ev.get("f") != null:         # only the radio and the survivors speak
+				var folk := _world.module(&"folk")
+				var survivor: String = folk.name_of(int(ev.f)) if folk and ev.get("f") != null else ""
+				var audio := _world.module(&"audio")
+				page.show_line(survivor if survivor else I18n.text("radio"), str(ev.text), radio)
+				_sound("cloth" if not radio else "call_radio" if audio and audio.has("call_radio") else "light_click")
+		"bark":
 			var folk := _world.module(&"folk")
-			var survivor: String = folk.name_of(int(ev.f)) if folk and ev.get("f") != null else ""
-			var audio := _world.module(&"audio")
-			if radio or p == null or p.position.distance_to(_view.eye) < HEAR:
-				page.show_line(survivor if survivor else p.name if p else I18n.text("radio"), str(ev.text), radio)
-				_sound("cloth" if not radio else "call_radio" if audio and audio.has("call_radio") else "light_click", null if radio or p == null else p.position)
+			var words := Barks.text(ev, folk.squads.name_of) if folk and ev.get("radio", false) else ""      # the squads show their own lines
+			if words:
+				page.show_line(I18n.text("radio"), words, true)
+				var audio := _world.module(&"audio")
+				_sound("call_radio" if audio and audio.has("call_radio") else "light_click")
 		"news":
 			if ev.get("items"):
-				page.show_news(str(ev.title), ev.items)
+				_paper = ev.items
+				page.show_report(str(ev.title), ev.items)
+		"report":
+			var more := Away.lines(ev, _world.module(&"sectors"))
+			if more:
+				page.show_report(I18n.text("away.title"), _paper + more)
+			_paper = []
 		"crate":
 			_put_crate(ev)
 		"crateoff":
 			var id := int(ev.id)
+			var by := int(ev.by) if ev.get("by") != null else 0
+			var ours := supplies.off(id, by)
 			if quests.crates.has(id):
-				_sound("door_creak", quests.crates[id])
+				if by or not ours:      # a crate that somebody only locks says nothing
+					_sound("door_creak", quests.crates[id])
 				quests.crates.erase(id)
 				things.take("c%d" % id)
 			if ev.get("by") != null and int(ev.by) == _me():
 				_note([&"vest", &"check", I18n.text("crate.taken")])
-		"reveal":
-			_reveal = ev.left
-			_note([&"eye", PeopleUi.clock(ev.left), I18n.text("reveal")])
+		"dealer":
+			_on_dealer(ev)
 		"fury":
 			_note([&"fire", PeopleUi.clock(ev.left), I18n.text("fury")])
 		"purse":
@@ -475,15 +386,12 @@ func _on_event(ev: Dictionary) -> void:
 
 func clear() -> void:
 	_open = false
-	_reveal = 0.0
 	_hold_for = ""
 	shop_page.close()
-	for id in persons:
-		persons[id].leave()
-	persons.clear()
 	quests.clear()
 	things.clear()
 	page.clear()
+	first_steps.clear()
 
 
 # ---------------------------------------------------------------- the frame
@@ -498,27 +406,24 @@ func _process(delta: float) -> void:
 	shops.step(delta, _view, players)
 	if not _open:
 		return
-	var feet := _world.player.position
-	var away := _hides()
-	for id in persons:
-		persons[id].step(delta, _world, players, _view, feet, away)
 	quests.step(_real.step())
+	supplies.step(delta, _view.eye)
 	_step_hold(delta)
-	if talking():
-		var at := _person_at(page.talk.npc)
-		if not _lives() or away or not at.is_finite() or Vector2(at.x - feet.x, at.z - feet.z).length() > Quests.TALK + 1.2:
-			end_talk()
-		elif _end_in > 0.0:
-			_end_in -= delta
-			if _end_in <= 0.0:
-				end_talk(false)
-	_reveal = maxf(0.0, _reveal - delta)
-	page.show_marks(_marks())
+	_pick_in -= delta
+	if _pick_in <= 0.0:
+		_pick()
 	var menu := _world.module(&"menu")
-	page.step(delta, not shop_open() and (menu == null or menu.open_page == ""))
+	var shows: bool = not shop_open() and (menu == null or menu.open_page == "")
+	if not _lives():
+		first_steps.rest()
+	elif shows and _world.player.active:
+		first_steps.step(delta)
+	page.show_marks(_marks())
+	var map := _world.module(&"map")
+	page.step(delta, shows, _world.player.active and not (map and map.open))
 
 
-## The use key held at a hidden thing, a bomb, a door or a wounded survivor.
+## The use key held at a hidden thing, a switch or a wounded survivor.
 func _step_hold(delta: float) -> void:
 	if _hold_for.is_empty():
 		return
@@ -527,10 +432,6 @@ func _step_hold(delta: float) -> void:
 		_hold = 0.0
 		_hold_for = ""
 		return
-	if u.has("knock") and _hold < BLOWS and floori(_hold / BLOW) != floori((_hold + delta) / BLOW):
-		var audio := _world.module(&"audio")
-		if audio:
-			audio.play("hit_wood", u.knock, 1.4)
 	_hold += delta
 	if _hold >= u.hold:
 		_hold = 0.0
@@ -538,20 +439,26 @@ func _step_hold(delta: float) -> void:
 		_do(u)
 
 
+## The marks in the view: first the wounded survivors, the nearest first, because they die in less than a minute; then the first
+## call for help of a new player, the marks of the first steps, the missions.
 func _marks() -> Array[Array]:
 	var out: Array[Array] = []
 	if not _lives():
 		return out
-	for id in quests.list:
-		var at := quests.mark(quests.list[id], _me(), _player_at, _person_at, _car_at)
-		if at.is_finite():
-			out.append([at, PeopleUi.BRASS])
-	var zombies := _world.module(&"zombies")
-	if _reveal > 0.0 and zombies:
-		for at: Vector3 in zombies.lurkers():
-			out.append([at + Vector3(0, 0.9, 0), Color("d8492e")])
+	var feet := _world.player.position
 	var folk := _world.module(&"folk")
 	if folk:
-		for at: Vector3 in folk.wounded():
-			out.append([at + Vector3(0, 0.9, 0), Color("d8492e")])
-	return out
+		for n: Survivor in folk.wounded():
+			out.append([n.position + Vector3(0, 0.9, 0), Color("d8492e"), false, n.left()])
+		out.sort_custom(func(a: Array, b: Array) -> bool: return feet.distance_squared_to(a[0]) < feet.distance_squared_to(b[0]))
+		var target: Vector3 = folk.squads.orders.marked() if folk.get("squads") else Vector3.INF
+		if target != Vector3.INF:
+			out.push_front([target, PeopleUi.CREAM, true])
+	var goals: Array[Array] = []
+	for q in _shown:
+		var at := quests.mark(q, feet)
+		if at.is_finite():
+			(out if q.id == quests.first else goals).append([at, PeopleUi.BRASS])
+	out.append_array(first_steps.marks())
+	out.append_array(goals)
+	return out.slice(0, Quests.MARKS)

@@ -28,7 +28,9 @@ class Bullet:
 	var ricochets := 0
 	var heard := false
 	var stopped := false
-	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": []}
+	var poses: Array[Dictionary] = []      ## the zombies near its line when it left: a dodge takes no hit back
+	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": [], "b": []}
+	var sand := 0.0            ## cm: so deep it still goes into sand
 	var town := {"g": [], "l": []}
 
 var combat: Combat
@@ -60,10 +62,13 @@ func add(own: bool, s: int, id: int, w: int, from: Vector3, way: Vector3, muzzle
 	b.skip = skip
 	b.e = e
 	b.k = e.k
+	b.sand = e.sand
 	b.start = from
 	b.p = from
 	b.from = muzzle
 	b.v = way.normalized() * e.v0
+	if own:
+		b.poses = trace.seen(from, b.v.normalized())
 	flying.append(b)
 	return b
 
@@ -105,6 +110,11 @@ func drop(b: Bullet, show := false) -> void:
 		_ends.append({"a": _tail(b), "b": b.p, "bright": b.e.tracer, "until": _now + LAST_LOOK})
 
 
+## A line of a round that this file does not move (guns of a BTR): for one picture, or for `seconds`.
+func streak(a: Vector3, b: Vector3, bright: bool, seconds := 0.0) -> void:
+	_ends.append({"a": a, "b": b, "bright": bright, "until": _now + seconds, "new": true})
+
+
 func clear() -> void:
 	flying.clear()
 	_ends.clear()
@@ -121,8 +131,10 @@ func _tail(b: Bullet) -> Vector3:
 func _draw() -> void:
 	_mesh.clear_surfaces()
 	visible = true
-	_ends = _ends.filter(func(e: Dictionary) -> bool: return e.until > _now)
+	_ends = _ends.filter(func(e: Dictionary) -> bool: return e.until > _now or e.get("new", false))
 	var lines := _ends.duplicate()
+	for e in _ends:
+		e.erase("new")
 	for b in flying:
 		if not b.stopped:
 			lines.append({"a": _tail(b), "b": b.p, "bright": b.e.tracer})
@@ -163,7 +175,7 @@ func advance(b: Bullet, dt: float) -> Dictionary:
 
 	var hit := trace.reach(from, way, length, false)
 	var near: float = hit.dist if hit else length
-	var target := trace.living(from, from + way * near, b.skip)
+	var target := trace.living(from, from + way * near, b.skip, -1, b.poses)
 	if target:
 		near = target.dist
 	var parts := trace.car_parts(from, way, near, b.skip)
@@ -183,6 +195,9 @@ func advance(b: Bullet, dt: float) -> Dictionary:
 	if stops:
 		b.p = from + way * near
 		b.flown += near
+		if target.is_empty() and hit.work >= 0 and _through_sand(b, way, hit):
+			b.from = from
+			return {}
 		# a player never deflects a bullet
 		if target.is_empty() and glance(b, way, hit):
 			b.from = from
@@ -224,6 +239,21 @@ func _through_car(b: Bullet, part: Dictionary, from: Vector3, way: Vector3) -> D
 	return {"hit": {}, "target": {}, "car": {"c": part.car, "part": part.part}, "from": from, "way": way}
 
 
+## The sacks of a wall: a round that goes deep enough into sand flies on behind them, slower.
+func _through_sand(b: Bullet, way: Vector3, hit: Dictionary) -> bool:
+	var works := world_module(&"works")
+	var out: Dictionary = works.shot(hit.work, hit.position, way, b.sand, b.broken.b)
+	if out.is_empty():
+		return false
+	combat.fx_call(&"impact", [hit.position, hit.normal, "sandbag", b.w, way])
+	combat.fx_call(&"sand_out", [out.at, way])
+	combat.sound(&"impact", ["sandbag", hit.position])
+	b.sand = out.sand
+	b.p = out.at + way * 0.02
+	b.v *= WorksLayout.KEEPS
+	return true
+
+
 ## It glances off the surface `hit` and flies on, and the server gets `rico`; false = it stops there.
 func glance(b: Bullet, way: Vector3, hit: Dictionary) -> bool:
 	var speed := b.v.length()
@@ -241,6 +271,7 @@ func glance(b: Bullet, way: Vector3, hit: Dictionary) -> bool:
 ## A new leg from `at` with the velocity `v`; the bullet tumbles.
 func turn(b: Bullet, at: Vector3, v: Vector3) -> void:
 	b.ricochets += 1
+	b.poses = []
 	b.p = at
 	b.v = v
 	b.k *= Ballistics.RICOCHET_DRAG

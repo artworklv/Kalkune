@@ -23,7 +23,7 @@ static func from(material: BaseMaterial3D, wet := "") -> ShaderMaterial:
 		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC: "filter_linear_mipmap_anisotropic"}.get(material.texture_filter, "filter_linear_mipmap")
 	var normal: Texture2D = material.normal_texture if material.normal_enabled else null
 	var head := "shader_type spatial;\nrender_mode %s;\n#define SAMPLING %s, %s\n" % [modes, filter, "repeat_enable" if material.texture_repeat else "repeat_disable"]
-	for flag: Array in [["VERTEX_COLOR", material.vertex_color_use_as_albedo], ["HAS_NORMAL", normal != null], ["BLEND", blend], ["MASK", masked]]:
+	for flag: Array in [["BLEND", blend], ["MASK", masked]]:
 		if flag[1]:
 			head += "#define %s\n" % flag[0]
 	if not _shaders.has(head):
@@ -36,6 +36,7 @@ static func from(material: BaseMaterial3D, wet := "") -> ShaderMaterial:
 	out.render_priority = material.render_priority
 	out.set_shader_parameter("albedo", material.albedo_color)
 	out.set_shader_parameter("albedo_map", material.albedo_texture)
+	out.set_shader_parameter("vertex_color", material.vertex_color_use_as_albedo)
 	out.set_shader_parameter("rough", material.roughness)
 	out.set_shader_parameter("metal", material.metallic)
 	if material is ORMMaterial3D:
@@ -47,6 +48,7 @@ static func from(material: BaseMaterial3D, wet := "") -> ShaderMaterial:
 		out.set_shader_parameter("metal_map", material.metallic_texture)
 		out.set_shader_parameter("metal_part", _channel(material.metallic_texture_channel))
 	if normal:
+		out.set_shader_parameter("has_normal", true)
 		out.set_shader_parameter("normal_map", normal)
 		out.set_shader_parameter("normal_scale", material.normal_scale)
 	out.set_shader_parameter("cutoff", material.alpha_scissor_threshold)

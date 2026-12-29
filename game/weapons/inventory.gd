@@ -8,7 +8,10 @@ const GROUPS: Array[Array] = [["pistol", "kit.pistols"], ["rifle", "kit.rifles"]
 const PAINTS: Dictionary[String, Color] = {"stock": Color("4a433d"), "black": Color("16181a"), "sand": Color("b99f74"), "olive": Color("5b6440"), "winter": Color("dfe5e8"), "gold": Color("d9a526")}
 const LINES: Array[String] = ["stat.dmg", "stat.ads", "stat.hip", "stat.kick", "stat.adsTime", "stat.mag", "stat.reload", "stat.noise"]
 const MORE_IS_BETTER: Array[bool] = [true, true, true, false, false, true, false, false]
-const SIDE := 330.0
+const SIDE := 330.0            ## px of a column, at most this part of the page
+const SIDE_PART := 0.3
+const LEAST := Vector2(960, 480)
+const DAY_EXPOSURE := 1.15       ## of the environment: the brightness of the gun was chosen with it
 const FOOT := 64.0
 
 var open := false
@@ -27,7 +30,7 @@ var _rows: Dictionary[int, Control] = {}
 var _points: Array[Dictionary] = []       ## {slot, at (in the axes of the gun), button}
 var _holder := Node3D.new()
 var _gun: Node3D
-var _light: Object
+var _lit: Dictionary[Material, ShaderMaterial] = {}       ## the materials of the guns with the lamps of this page
 var _yaw := 0.35
 var _pitch := 0.12
 var _dist := 1.0
@@ -35,11 +38,11 @@ var _zoom := 1.0
 var _idle := 0.0
 var _drag := false
 var _covered: Array[CanvasLayer] = []
+var _columns: Array[VBoxContainer] = []
 
 
 func _init(weapons: Combat) -> void:
 	combat = weapons
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_force_pass_scroll_events = false      # a list at its end does not give the wheel to the game
@@ -73,8 +76,6 @@ func _init(weapons: Combat) -> void:
 func _column(box: VBoxContainer, under: VBoxContainer, right: bool) -> ScrollContainer:
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE if right else Control.PRESET_LEFT_WIDE)
-	column.offset_left = -SIDE - 16.0 if right else 16.0
-	column.offset_right = -16.0 if right else SIDE + 16.0
 	column.offset_top = 16.0
 	column.offset_bottom = -FOOT - 8.0
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -87,7 +88,24 @@ func _column(box: VBoxContainer, under: VBoxContainer, right: bool) -> ScrollCon
 	column.add_child(scroll)
 	column.add_child(under)
 	add_child(column)
+	_columns.append(column)
 	return scroll
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(fit)
+	fit()
+
+
+func fit() -> void:
+	Stage.fit_page(self, LEAST)
+	var side := minf(SIDE, SIDE_PART * size.x)
+	_columns[0].offset_left = 16.0
+	_columns[0].offset_right = side + 16.0
+	_columns[1].offset_left = -side - 16.0
+	_columns[1].offset_right = -16.0
+	if open:
+		Stage.sharpen(self, scale.x)
 
 
 func toggle() -> void:
@@ -95,6 +113,12 @@ func toggle() -> void:
 		close()
 	elif combat.alive and combat.seat().is_empty() and not combat.wheel.open:
 		_start()
+
+
+func _input(event: InputEvent) -> void:
+	if open and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		close()
 
 
 func _start() -> void:
@@ -107,7 +131,6 @@ func _start() -> void:
 	_zoom = 1.0
 	_idle = 0.0
 	combat.world.player.camera.add_child(_holder)
-	_light = combat.flash("inspect", combat.view.origin)
 	var menu := combat.world.module(&"menu")
 	if menu:
 		menu.take_mouse(self)
@@ -117,6 +140,7 @@ func _start() -> void:
 	combat._aim_held = false
 	combat._show_hands()
 	select(shown)
+	fit()
 	combat.sound(&"play", ["ui_click"])
 
 
@@ -131,9 +155,6 @@ func close() -> void:
 		_gun.queue_free()
 		_gun = null
 	_holder.get_parent().remove_child(_holder)
-	if _light:
-		_light.end()
-		_light = null
 	combat.flush_kit()
 	combat._show_hands()
 	var menu := combat.world.module(&"menu")
@@ -489,6 +510,7 @@ func _build_gun() -> void:
 		var part := at * m.mesh.get_aabb()
 		box = part if first else box.merge(part)
 		first = false
+	_light_up()
 	_dist = maxf(0.45, 0.95 * maxf(box.size.z, box.size.y * 1.6))
 	_gun.position = -box.get_center()
 	_holder.add_child(_gun)
@@ -503,6 +525,21 @@ func _build_gun() -> void:
 	if mag:
 		var mesh: MeshInstance3D = mag if mag is MeshInstance3D else mag.get_child(0)
 		_add_point(Arsenal.MAG, mag, (mesh.transform if mesh != mag else Transform3D.IDENTITY) * mesh.mesh.get_aabb().get_center())
+
+
+## The gun is as bright at night as by day: it has lamps of its own, and they follow the exposure of the picture.
+func _light_up() -> void:
+	var environment := combat.world.module(&"environment")
+	var strength: float = DAY_EXPOSURE / environment.exposure if environment else 1.0
+	for m: MeshInstance3D in _gun.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_surface_override_material_count():
+			var from := m.get_surface_override_material(i) as ShaderMaterial
+			if from == null or not from.shader.code.contains("weapons/gun.gdshaderinc"):
+				continue
+			if not _lit.has(from):
+				_lit[from] = from.duplicate()
+			_lit[from].set_shader_parameter("studio", strength)
+			m.set_surface_override_material(i, _lit[from])
 
 
 func _add_point(s: int, node: Node3D, offset := Vector3.ZERO) -> void:
@@ -527,8 +564,6 @@ func _process(delta: float) -> void:
 		_yaw += delta * 0.25
 	# the muzzle to the left, the gun from its left side: the side of the module on it
 	_holder.transform = Transform3D(Basis.from_euler(Vector3(_pitch, _yaw + PI / 2.0, 0), EULER_ORDER_XYZ), Vector3(0, 0.04 * _dist, -_dist * _zoom))
-	if _light:
-		_light.position = combat.view * Vector3(0.35 * _dist, 0.5 * _dist, 0.1)
 	var camera := combat.world.player.camera
 	for p in _points:
 		var at: Vector3 = p.node.global_transform * p.offset
@@ -544,7 +579,7 @@ func _draw_line() -> void:
 		if p.slot != _slot or not _rows.has(_slot):
 			continue
 		var row := _rows[_slot]
-		_stage.draw_dashed_line(p.button.position + Vector2(8, 8), Vector2(row.global_position.x, row.global_position.y + row.size.y / 2.0), Color(PageLook.BRASS, 0.8), 1.5, 5.0)
+		_stage.draw_dashed_line(p.button.position + Vector2(8, 8), _stage.get_global_transform().affine_inverse() * (row.get_global_transform() * Vector2(0, row.size.y / 2.0)), Color(PageLook.BRASS, 0.8), 1.5, 5.0)
 
 
 func _on_stage(event: InputEvent) -> void:

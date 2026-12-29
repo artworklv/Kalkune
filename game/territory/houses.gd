@@ -85,10 +85,20 @@ class Door:
 	var room: int
 	var angle := 0.0
 	var target := 0.0
+	var broken := false
+	var pieces: Array[Transform3D] = []      ## it is drawn in pieces, or as one leaf that left its frame (zombies/door_view.gd)
 	var body: StaticBody3D
 
 	func pose() -> Transform3D:
 		return Transform3D(Basis(Vector3.UP, yaw + angle), hinge)
+
+	## It breaks to pieces: the styles of `TORN` in web/src/territory/parts.js.
+	func tears() -> bool:
+		return style in ["inner", "padded", "board", "panel"]
+
+	## The blows of the dead that it stands, as in web/src/doorKinds.js.
+	func blows() -> int:
+		return 7 if style == "metal" or style == "gate" else 6 if outside else 5 if style == "padded" else 4
 
 class Interior:
 	var house: House
@@ -114,6 +124,7 @@ class House:
 	var interiors: Array[Interior] = []
 	var panes: PackedFloat32Array ## middle (3), axis x, z, width, height, room
 	var pane_body: StaticBody3D = null
+	var doors: Vector2i           ## the first row of its doors in the tile, their number
 
 	func local(x: float, z: float) -> Vector2:
 		var d := Vector2(x - rect[0], z - rect[1])
@@ -129,6 +140,7 @@ class House:
 
 signal door_used(key: int, angle: float)
 signal switch_used(key: int, on: bool)
+signal host_is_back                                    ## an interior came after a fault
 signal cut_done                                        ## the walls of a tile have their new holes
 
 var houses: Dictionary[int, House] = {}
@@ -136,6 +148,7 @@ var doors: Dictionary[int, Door] = {}
 var holes: Array[Vector4] = []       ## the oldest first, as the server has them
 var _hole_reaches: Dictionary[Vector4, bool] = {}   ## a blast at a placeholder house or in a field cuts nothing here
 var door_state: Dictionary[int, float] = {}
+var broken_doors: Dictionary[int, bool] = {}       ## the dead broke them: the frame is empty
 var switch_state: Dictionary[int, Array] = {}      ## key -> [on, game hour]
 var broken_panes: Dictionary[int, bool] = {}
 var broken_lamps: Dictionary[int, bool] = {}
@@ -170,7 +183,7 @@ func setup(world: World, files: TownFiles, materials: TownMaterials, parts: Dict
 	files.arrived.connect(_arrived)
 	var leaf := materials.variant(&"inside", ["ROOM_OF_INSTANCE"])
 	for title in parts:
-		if not title.begins_with("leaf_"):
+		if not (title.begins_with("leaf_") or title.begins_with("piece_")):
 			continue
 		var list: Array = []
 		for part: Array in parts[title]:
@@ -233,13 +246,18 @@ func hour() -> float:
 
 # ---------------------------------------------------------------- the houses of the loaded tiles
 
-func add(key: String, doc: Dictionary, pack: Pack) -> void:
+## The houses of a tile are here.
+func holds(key: String) -> bool:
+	return not _of_tile.get(key, []).is_empty()
+
+
+## The houses of a tile as `add` takes them, with pauses: nothing of the game knows them yet.
+func prepare(doc: Dictionary, pack: Pack) -> Array[House]:
 	var h: Dictionary = doc.houses
 	var words: Array = h.words
 	var list := pack.floats(h.list)
 	var rooms := pack.floats(h.rooms)
 	var panes := pack.floats(h.panes)
-	var rows := pack.floats(h.doors)
 	var chunks := pack.floats(h.chunks)
 	var roofs := pack.floats(h.roofs) if h.has("roofs") else PackedFloat32Array()
 	var made: Array[House] = []
@@ -268,15 +286,21 @@ func add(key: String, doc: Dictionary, pack: Pack) -> void:
 			part.number = int(chunks[c])
 			part.box = AABB(Vector3(chunks[c + 1], chunks[c + 2], chunks[c + 3]), Vector3(chunks[c + 4] - chunks[c + 1], chunks[c + 5] - chunks[c + 2], chunks[c + 6] - chunks[c + 3]))
 			house.interiors.append(part)
-		for k in int(list[o + 21]):
-			_door(house, k, rows, (int(list[o + 20]) + k) * 15, words)
+		house.doors = Vector2i(int(list[o + 20]), int(list[o + 21]))
+		made.append(house)
+		await _pause.call("house")
+	return made
+
+
+func add(key: String, made: Array[House], doc: Dictionary, pack: Pack) -> void:
+	var rows := pack.floats(doc.houses.doors)
+	var now := hour()
+	for house in made:
+		for k in house.doors.y:
+			_door(house, k, rows, (house.doors.x + k) * 15, doc.houses.words)
 		for k in house.panes.size() / 8:
 			if broken_panes.has(house.id * 1024 + k):
 				_set_pane(house, k, true)
-		made.append(house)
-		await _pause.call("house")
-	var now := hour()
-	for house in made:
 		houses[house.id] = house
 		for r in house.rooms:
 			_relight(r, now)
@@ -330,6 +354,7 @@ func _door(house: House, k: int, v: PackedFloat32Array, o: int, words: Array) ->
 	d.room = house.room_base + int(v[o + 14])
 	d.angle = door_state.get(d.key, 0.0)
 	d.target = d.angle
+	d.broken = broken_doors.has(d.key)
 	doors[d.key] = d
 	if d.outside:
 		_solid_door(d)
@@ -342,7 +367,7 @@ func _solid_door(d: Door) -> void:
 	node.shape = shape
 	node.position = Vector3(d.size.x / 2.0, d.size.y / 2.0, 0)
 	d.body = StaticBody3D.new()
-	d.body.collision_layer = Site.LAYER_DOORS
+	d.body.collision_layer = 0 if d.broken else Site.LAYER_DOORS
 	d.body.collision_mask = 0
 	d.body.set_meta("surface", "metal" if d.style in ["metal", "gate"] else "wood")
 	d.body.set_meta("town_door", d)
@@ -502,8 +527,17 @@ func _arrived(title: String, pack: Pack, fault: String) -> void:
 				c.again = Time.get_ticks_msec() + TownTile.back_off(c.fails)
 				c.fails += 1
 			else:
+				if c.fails > 0:
+					host_is_back.emit()
 				c.fails = 0
 				_show(c, pack)
+
+
+## The host answers again: no interior waits longer.
+func ask_again() -> void:
+	for house: House in houses.values():
+		for c in house.interiors:
+			c.again = 0.0
 
 
 func _show(c: Interior, pack: Pack) -> void:
@@ -571,17 +605,25 @@ func _fill(multi: MultiMesh, rows: Array[Array]) -> void:
 	for i in rows.size():
 		multi.set_instance_transform(i, rows[i][0])
 		multi.set_instance_color(i, rows[i][1])
-		multi.set_instance_custom_data(i, Color(rows[i][2], 0, 0))
+		# the web build keeps these numbers with 11 bits: a room above 2048 needs two of them
+		var room := int(rows[i][2])
+		multi.set_instance_custom_data(i, Color(room & 1023, room >> 10, 0))
 	multi.visible_instance_count = rows.size()
 
 
 func _draw_doors(eye: Vector3) -> void:
 	var rows: Dictionary[String, Array] = {}
 	for d: Door in doors.values():
-		if d.body == null or d.hinge.distance_to(eye) > (3.0 if d.outside else 1.0) * DOOR_FAR or sdf(d.hinge + Vector3.UP) < -0.3:
+		if d.body == null or (d.broken and d.pieces.is_empty()) or d.hinge.distance_to(eye) > (3.0 if d.outside else 1.0) * DOOR_FAR or sdf(d.hinge + Vector3.UP) < -0.3:
 			continue
+		var size := Basis.from_scale(d.size)
 		var list: Array[Array] = []
-		rows.get_or_add(d.style if _pools.has(d.style) else "inner", list).append([d.pose() * Transform3D(Basis.from_scale(d.size)), d.tint, float(d.room)])
+		if d.pieces:
+			for k in d.pieces.size():
+				var own: Array[Array] = []
+				rows.get_or_add("piece_%s_%d" % [d.style, k] if d.pieces.size() > 1 else d.style, own).append([d.pieces[k] * Transform3D(size), d.tint, float(d.room)])
+			continue
+		rows.get_or_add(d.style if _pools.has(d.style) else "inner", list).append([d.pose() * Transform3D(size), d.tint, float(d.room)])
 	for style in _pools:
 		var list: Array[Array] = []
 		for multi: MultiMesh in _pools[style]:
@@ -912,6 +954,10 @@ func room_at(at: Vector3) -> Room:
 	return null
 
 
+func touch_doors() -> void:
+	_doors_dirty = true
+
+
 ## The interior behind the door is there.
 func usable(d: Door) -> bool:
 	for c in d.house.interiors:
@@ -932,6 +978,21 @@ func use_door(d: Door, eye: Vector3) -> void:
 		angle = d.open_angle if signf(d.open_angle) == signf(away) or not in_sweep else away
 	set_door(d.key, angle)
 	door_used.emit(d.key, angle)
+
+
+## The leaf is out of its frame, or hangs there again.
+func break_door(key: int, on: bool) -> void:
+	if on:
+		broken_doors[key] = true
+	else:
+		broken_doors.erase(key)
+	var d: Door = doors.get(key)
+	if d == null:
+		return
+	d.broken = on
+	if d.body:
+		d.body.collision_layer = 0 if on else Site.LAYER_DOORS
+	_doors_dirty = true
 
 
 func set_door(key: int, angle: float) -> void:

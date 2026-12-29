@@ -217,6 +217,13 @@ func leaf_open(door: int, from: Vector3, to: Vector3) -> bool:
 	return false
 
 
+## The whole panes of the leaf `door` break; `from` = who strikes it.
+func break_leaf(door: int, from: Vector3) -> void:
+	for pane: Pane in _of_door.get(door, []):
+		if not pane.broken:
+			break_pane(pane.index, null, null, 2.0, from)
+
+
 func is_broken(index: int) -> bool:
 	return index >= 0 and index < panes.size() and panes[index].broken
 
@@ -565,9 +572,7 @@ func smash(win: Dictionary, at: Vector3, way: Vector3) -> void:
 		return
 	break_pane(win.index, at, way, 1.0, null, true)
 	if audio:
-		audio.impact("glass", at)
-		audio.play("glass_break", at)
-		audio.play("glass_shards", at, 1.0, 0.25)
+		audio.glass(at)
 	var net := world.module(&"net")
 	if net:
 		net.send({"t": "smash", "g": [win.index]})
@@ -720,4 +725,4 @@ func _on_event(event: Dictionary) -> void:
 					break_pane(i, null, null, 1.0, null, true)
 					var audio := world.module(&"audio")
 					if audio and i < panes.size():
-						audio.play("glass", panes[i].centre())
+						audio.glass(panes[i].centre())

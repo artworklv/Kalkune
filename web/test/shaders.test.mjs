@@ -1,15 +1,25 @@
 import { expect, test } from 'bun:test';
+import { steady } from '../src/passes.js';
 import { install, uniformsOf } from '../src/shaders.js';
 
-// a WebGL2 with a slow driver: a program is ready when the test says so
-function card(options = {}) {
+// a WebGL2 with a slow driver: a program is ready when the test says so. `renderer` = the name that a browser gives to the driver
+function card({ renderer = 'ANGLE (NVIDIA, OpenGL 4.5.0)', wait = 0, ...options } = {}) {
   const calls = [];
+  let ends = [];
   class GL {
     VERTEX_SHADER = 1; FRAGMENT_SHADER = 2; COMPILE_STATUS = 3; LINK_STATUS = 4; ACTIVE_UNIFORMS = 5;
     done = new Set(); bad = false;
     isContextLost() { return false; }
-    getExtension() { return {}; }
-    getParameter() { return 32; }
+    SYNC_STATUS = 6; SIGNALED = 7;
+    getExtension(name) { if (name.includes('timer')) return null; if (name === 'KHR_parallel_shader_compile') calls.push(['parallel']); return {}; }
+    MAX_UNIFORM_BLOCK_SIZE = 8;
+    getParameter(what) { return what === 8 ? 16384 : renderer; }
+    validateProgram(p) { ends.push(p); calls.push(['end', p]); }
+    fenceSync() { const before = ends; ends = []; return { before }; }
+    getSyncParameter(f) { return f.before.every((p) => this.done.has(p)) ? 7 : 0; }
+    deleteSync() {}
+    flush() {}
+    getError() { for (const end = performance.now() + wait; performance.now() < end;); return 0; }
     createShader(type) { return { type }; }
     shaderSource(s, text) { s.text = text; }
     compileShader() {}
@@ -18,8 +28,9 @@ function card(options = {}) {
     createProgram() { return {}; }
     attachShader(p, s) { p[s.type] = s.text; }
     detachShader() {}
-    transformFeedbackVaryings() {}
-    linkProgram(p) { p.linked = true; calls.push(['link', p]); }
+    transformFeedbackVaryings(p, ...how) { p.writes = how; }
+    linkProgram(p) { p.linked = true; if (!p[1].includes('corner')) calls.push(['link', p]); }      // not the program of occlusion.js
+    bindAttribLocation() {}
     getProgramParameter(p, what) { return what === 0x91B1 ? this.done.has(p) : what === this.LINK_STATUS ? !p[2]?.includes('BROKEN') : 0; }
     getActiveUniform() {}
     getProgramInfoLog() { return ''; }
@@ -34,9 +45,11 @@ function card(options = {}) {
     disable() {}
     depthMask(on) { this.writes = on; }
     drawArrays() { calls.push(['draw', this.now, ...(this.writes === undefined ? [] : [this.writes])]); }
+    bindFramebuffer() {}
+    clear() { calls.push(['clear']); }
     drawElements() { calls.push(['draw', this.now]); }
   }
-  const timers = [], queue = install(GL.prototype, { atOnce: 2, timer: (f) => timers.push(f), ...options }), gl = new GL();
+  const timers = [], queue = install(GL.prototype, { atOnce: 2, timer: (f) => timers.push(f), after: (f) => timers.push(f), ...options }), gl = new GL();
   const program = (fragment) => {
     const p = gl.createProgram();
     for (const [type, text] of [[1, 'void main() {}'], [2, fragment]]) {
@@ -81,7 +94,7 @@ test('draw calls of the world are left out until the program is ready, then it h
   expect(queue.waiting()).toBe(1);
   tick();
   gl.drawElements();
-  expect(calls.map(([k]) => k)).toEqual(['link']);
+  expect(calls.map(([k]) => k)).toEqual(['link', 'end']);
   const made = calls.splice(0)[0][1];
   gl.done.add(made);
   tick();
@@ -101,7 +114,8 @@ test('a program that does not draw the world is ready at its first draw call', (
   gl.useProgram(p);
   gl.uniform1i(gl.getUniformLocation(p, 'source'), 1);
   gl.drawArrays();
-  expect(calls).toEqual([['link', p], ['uniform1i', 'source', 1, true], ['draw', p]]);
+  const made = calls[0][1];
+  expect(calls).toEqual([['link', made], ['uniform1i', 'source', 1, true], ['draw', made]]);
 });
 
 test('another program that is ready draws while one waits', () => {
@@ -110,11 +124,12 @@ test('another program that is ready draws while one waits', () => {
   gl.drawArrays();
   gl.useProgram(ready);
   gl.drawArrays();
+  const own = calls[0][1];
   tick();
   gl.done.add(calls.filter(([k]) => k === 'link').at(-1)[1]);
   tick();
   gl.drawArrays();
-  expect(calls.filter(([k]) => k === 'draw')).toEqual([['draw', ready], ['draw', ready]]);
+  expect(calls.filter(([k]) => k === 'draw')).toEqual([['draw', own], ['draw', own]]);
 });
 
 test('a program with transform feedback is ready before its draw call', () => {
@@ -127,8 +142,8 @@ test('a program with transform feedback is ready before its draw call', () => {
   gl.transformFeedbackVaryings(p, ['out_vertex'], 1);
   gl.linkProgram(p);
   gl.useProgram(p);
-  expect(calls.some(([k]) => k === 'link')).toBe(true);
-  expect(gl.now).toBe(p);
+  expect(gl.now).toBe(calls.find(([k]) => k === 'link')[1]);
+  expect(gl.now.writes).toEqual([['out_vertex'], 1]);
 });
 
 test('the programs of the depth have no light', () => {
@@ -150,6 +165,7 @@ uniform lowp uint positional_shadow_index;
 struct DirectionalShadowData { vec4 a; };
 uniform lowp uint directional_shadow_index;
 #endif
+out highp vec4 shadow_coord;
 void main() {
 #ifdef USE_ADDITIVE_LIGHTING
 #if defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)
@@ -174,7 +190,10 @@ struct DirectionalShadowData { vec4 a; };
 #if !defined(ADDITIVE_OMNI)
 float sample_shadow() { return 1.0; }
 #endif
+in highp vec4 shadow_coord;
 void main() {
+	vec3 albedo = vec3(1.0);
+	vec3 backlight = vec3(0.0);
 #ifdef BASE_PASS
 #else // !BASE_PASS
 	frag_color = vec4(0.0, 0.0, 0.0, alpha);
@@ -192,11 +211,10 @@ void main() {
 #ifdef ADDITIVE_SPOT
 	float spot_shadow = 1.0f;
 #endif
+	frag_color.rgb += additive_light_color;
 }`;
 
-test('the light passes of a shader share one program and each keeps its values', () => {
-  const { gl, calls, queue, tick } = card();
-  const make = (names) => {
+const maker = (gl) => (names) => {
     const p = gl.createProgram();
     for (const [type, text] of [[1, vertexOf(names)], [2, fragmentOf(names)]]) {
       const s = gl.createShader(type);
@@ -206,15 +224,18 @@ test('the light passes of a shader share one program and each keeps its values',
     gl.linkProgram(p);
     return p;
   };
-  const lamp = make(['USE_RADIANCE_MAP', 'BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI', 'DISABLE_LIGHT_DIRECTIONAL']), sun = make(['DISABLE_LIGHT_OMNI', 'USE_ADDITIVE_LIGHTING', 'DISABLE_LIGHT_DIRECTIONAL']);
+
+test('the light passes of a shader share one program and each keeps its values', () => {
+  const { gl, calls, queue, tick } = card(), make = maker(gl);
+  const lamp = make(['USE_RADIANCE_MAP', 'BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI', 'DISABLE_LIGHT_DIRECTIONAL']), other = make(['DISABLE_LIGHT_OMNI', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI', 'DISABLE_LIGHT_DIRECTIONAL']);
   expect(queue.counts).toMatchObject({ made: 2, works: 1 });
   const at = (p) => gl.getUniformLocation(p, 'world_transform');
   gl.useProgram(lamp);
   gl.uniform1i(gl.getUniformLocation(lamp, 'omni_shadow_texture'), 29);
   gl.uniformMatrix4fv(at(lamp), false, new Float32Array([1]), 0, 1);
   gl.drawArrays();
-  gl.useProgram(sun);
-  gl.uniformMatrix4fv(at(sun), false, new Float32Array([2]), 0, 1);
+  gl.useProgram(other);
+  gl.uniformMatrix4fv(at(other), false, new Float32Array([2]), 0, 1);
   gl.drawArrays();
   expect(queue.waiting()).toBe(1);
   tick();
@@ -230,11 +251,32 @@ test('the light passes of a shader share one program and each keeps its values',
   gl.useProgram(lamp);
   gl.drawArrays();
   expect(what()).toContain('world_transform=1');
-  gl.useProgram(sun);
-  gl.uniformMatrix4fv(at(sun), false, new Float32Array([3]), 0, 1);
+  gl.useProgram(other);
+  gl.uniformMatrix4fv(at(other), false, new Float32Array([3]), 0, 1);
   gl.drawArrays();
   expect(what()).toContain('world_transform=3');
   expect(gl.now).toBe(program);
+});
+
+test('the pass of a lamp does the light of the sun too, and only while the engine draws a pass for the sun', () => {
+  const { gl, calls, tick } = card(), make = maker(gl);
+  const lamp = make(['BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'ADDITIVE_OMNI']), sun = make(['DISABLE_LIGHT_OMNI', 'USE_ADDITIVE_LIGHTING']);
+  const frame = (...list) => {
+    tick();
+    calls.length = 0;
+    for (const p of list) { gl.useProgram(p); gl.drawArrays(); }
+    return calls.filter(([k, name]) => k === 'draw' || name === 'k16_sun').map(([k, name, v]) => (k === 'draw' ? 'draw' : `${name}=${v}`));
+  };
+  frame(lamp, sun);
+  tick();
+  gl.done.add(calls.find(([k]) => k === 'link')[1]);
+  expect(frame(lamp, sun)).toEqual(['k16_sun=1', 'draw']);
+  expect(frame(lamp, sun)).toEqual(['draw']);
+  frame(lamp);      // the option for the shadows is off now
+  expect(frame(lamp)).toEqual(['k16_sun=0', 'draw']);
+  frame(sun);
+  frame(lamp, sun);
+  expect(frame(lamp, sun)).toEqual(['draw']);
 });
 
 test('the programs of the build begin before the engine asks, and the engine gets them', async () => {
@@ -257,6 +299,17 @@ test('the programs of the build begin before the engine asks, and the engine get
   expect(queue.file()).toMatchObject({ inFile: 1, notUsed: 0, notInFile: 0 });
   expect(calls.filter(([k]) => k === 'link').length).toBe(1);
   expect(queue.counts.early).toBe(1);
+});
+
+test('a program that the engine needed before the file was here counts as one of the file, and is made once', async () => {
+  const canvas = 'uniform sampler2D source;\n', { gl, calls, program, queue, tick } = card({ early: Promise.resolve([['void main() {}', canvas]]) });
+  gl.useProgram(program(canvas));
+  gl.drawArrays();
+  expect(queue.file()).toMatchObject({ inFile: 0, notInFile: 1 });
+  await Promise.resolve();
+  tick();
+  expect(queue.file()).toMatchObject({ inFile: 1, notUsed: 0, notInFile: 0 });
+  expect(calls.filter(([k]) => k === 'link').length).toBe(1);
 });
 
 test('with `collect` the page notes the programs and compiles none', () => {
@@ -304,18 +357,116 @@ test('a text of the file that the driver refuses is gone, and nothing uses its p
   expect(queue.waiting()).toBe(1);
 });
 
-test('one frame has the first use of some programs only, the others come in the next frames', () => {
-  const { gl, calls, program, queue, tick } = card({ atOnce: 9, firsts: 2 }), list = ['a', 'b', 'c'].map((x) => program(`// ${x}\n${WORLD}`));
+test('a frame ends the first use of programs when the driver was slow, the others come in the next frames', () => {
+  const { gl, calls, program, queue, tick } = card({ atOnce: 9, wait: 60 }), list = ['a', 'b', 'c'].map((x) => program(`// ${x}\n${WORLD}`));
   const picture = () => { calls.length = 0; for (const p of list) { gl.useProgram(p); gl.drawArrays(); } return calls.filter(([k]) => k === 'draw').length; };
   picture();
   tick();
   for (const [k, p] of calls) if (k === 'link') gl.done.add(p);
-  tick();
-  expect(picture()).toBe(2);
+  for (let i = 0; i < 3; i++) tick();
+  expect(picture()).toBe(2);                      // 2 x 60 ms are over the 100 ms of the loading
   expect(queue.waiting()).toBe(1);               // the picture is not complete
   tick();                                         // the frame is over
   expect(picture()).toBe(3);
   expect(queue.waiting()).toBe(0);
+  // in the game a frame has 20 ms
+  queue.play();
+  list.push(...['d', 'e'].map((x) => program(`// ${x}\n${WORLD}`)));
+  tick();
+  picture();
+  tick();
+  for (const [k, p] of calls) if (k === 'link') gl.done.add(p);
+  for (let i = 0; i < 2; i++) tick();
+  expect(picture()).toBe(4);
+});
+
+const ends = (calls) => calls.splice(0).filter(([k]) => k === 'end').length;
+test('OpenGL ends one heavy program at a time or 3 light ones, and none while somebody reads a picture', async () => {
+  const early = [...['a', 'b'].map((x) => `// ${x}\n${WORLD}`), ...['c', 'd', 'e', 'f'].map((x) => `#define MODE_UNSHADED\n// ${x}\n${WORLD}`)].map((f) => ['void main() {}', f]);
+  const { gl, calls, program, queue, tick } = card({ atOnce: 8, early: Promise.resolve(early) });
+  program('void main() {}');
+  await Promise.resolve();
+  const done = () => { for (const [k, p] of calls) if (k === 'end') gl.done.add(p); };
+  tick();
+  done();
+  expect(calls.some(([k]) => k === 'parallel')).toBe(false);
+  expect(ends(calls)).toBe(1);
+  expect(queue.quiet()).toBe(false);             // from now on it gets no other program for 0.2 s
+  tick();
+  expect(ends(calls)).toBe(0);
+  expect(queue.quiet()).toBe(true);
+  await Bun.sleep(210);
+  tick();
+  done();
+  expect(ends(calls)).toBe(1);
+  tick();
+  done();
+  expect(ends(calls)).toBe(3);
+  tick();
+  expect(ends(calls)).toBe(1);
+});
+
+test('with Metal the first draw calls come after all programs are made, in the game at once', async () => {
+  const early = ['a', 'b'].map((x) => ['void main() {}', `// ${x}\n${WORLD}`]);
+  const { gl, calls, program, queue, tick } = card({ renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro)', early: Promise.resolve(early) });
+  const p = program(early[0][1]);
+  await Promise.resolve();
+  gl.getProgramParameter = ((f) => function (x, what) { return what === 0x91B1 ? this.done.has(x) : f.call(this, x, what); })(gl.getProgramParameter);
+  tick();
+  const [first, second] = calls.filter(([k]) => k === 'link').map(([, x]) => x);
+  expect(calls.some(([k]) => k === 'parallel')).toBe(true);
+  expect(calls.some(([k]) => k === 'end')).toBe(false);
+  gl.done.add(first);
+  tick();
+  gl.useProgram(p);
+  gl.drawArrays();
+  expect(calls.some(([k]) => k === 'draw')).toBe(false);
+  expect(queue.waiting()).toBe(1);
+  expect(queue.due()).toBe(false);               // another picture would not show more
+  gl.done.add(second);
+  tick();
+  expect(queue.due()).toBe(true);
+  gl.drawArrays();
+  expect(calls.at(-1)).toEqual(['draw', first]);
+});
+
+test('a program of the canvas that the build knows needs no compiler at its first draw call', async () => {
+  const canvas = 'uniform sampler2D source;\n', { gl, calls, program, tick } = card({ early: Promise.resolve([['void main() {}', canvas]]) });
+  program('void main() {}');
+  await Promise.resolve();
+  tick();
+  gl.done.add(calls[0][1]);
+  tick();
+  const p = program(canvas);
+  calls.length = 0;
+  gl.useProgram(p);
+  gl.drawArrays();
+  expect(calls.map(([k]) => k)).toEqual(['draw']);
+});
+
+test('the file has the programs that write a buffer, and those of the canvas fit a card with small blocks', async () => {
+  const canvas = (n) => `#define MAX_LIGHTS ${n}\nuniform sampler2D source;\n`, write = 'out vec4 out_vertex;\n';
+  const { gl, calls, program, queue, tick } = card({ early: Promise.resolve([['void main() {}', canvas(256)], ['void main() {}', write, [['out_vertex'], 1]]]) });
+  program('void main() {}');
+  await Promise.resolve();
+  tick();
+  for (const [k, p] of calls) if (k === 'link') gl.done.add(p);
+  tick(); tick();
+  gl.useProgram(program(canvas(64)));
+  gl.drawArrays();
+  const p = gl.createProgram();
+  for (const [type, text] of [[1, 'void main() {}'], [2, write]]) { const s = gl.createShader(type); gl.shaderSource(s, text); gl.attachShader(p, s); }
+  gl.transformFeedbackVaryings(p, ['out_vertex'], 1);
+  gl.linkProgram(p);
+  gl.useProgram(p);
+  expect(gl.now.writes).toEqual([['out_vertex'], 1]);
+  expect(queue.file()).toMatchObject({ inFile: 2, notUsed: 0, notInFile: 0 });
+});
+
+test('a loop with a constant end stays a loop for the driver', () => {
+  const body = 'for (int m_i=0;(m_i < 7);m_i++) {}\nfor (int m_i=0;(m_i < m_count);m_i++) {}\n';
+  expect(steady(`x\nprecision highp int;\n${body}`)).toBe(`x\nprecision highp int;\nuniform int k16_zero;\n${body.replace('m_i < 7', 'm_i < (7 + k16_zero)')}`);
+  expect(steady(body)).toBe(body);               // without the place for the uniform the text stays
 });
 
 test('a value that the program has already does not go to the driver again, a new one always does', () => {
@@ -363,4 +514,53 @@ test('a thing whose colours are not ready leaves no black shape: its depth comes
   expect(gl.writes).toBe(false);
   frame();
   expect(frame()).toEqual([['depth', true], ['colour', false]]);
+});
+
+test('a frame with a black shape does not go to the screen, and the next ones draw no depth first', () => {
+  const { gl, calls, program, queue, tick } = card(), of = (names, x = '') => program(`${HEAD(names)}${WORLD}${x}`);
+  const depth = of(['MODE_RENDER_DEPTH ']), colour = of(['BASE_PASS', 'USE_ADDITIVE_LIGHTING']), dark = of(['USE_ADDITIVE_LIGHTING', 'BASE_PASS', 'DISABLE_FOG']), screen = program('void main() {}');
+  let which = colour;
+  const frame = () => {
+    calls.length = 0;
+    gl.bindFramebuffer(0x8D40, {});
+    for (const [p, writes] of [[depth, true], [which, false]]) { gl.depthMask(writes); gl.useProgram(p); gl.drawArrays(); }
+    gl.bindFramebuffer(0x8D40, null);
+    gl.clear();
+    gl.useProgram(screen);
+    gl.drawArrays();
+    tick();
+    const out = calls.filter(([k]) => k === 'draw' || k === 'clear').map(([k, p]) => (k === 'clear' ? 'clear' : !p[2].includes(WORLD) ? 'screen' : p[2].includes('MODE_RENDER_DEPTH') ? 'depth' : 'colour'));
+    for (const [k, p] of calls) if (k === 'link' && p !== late) gl.done.add(p);
+    return out;
+  };
+  let late = null;
+  for (let i = 0; i < 8; i++) frame();
+  queue.play();
+  expect(frame()).toEqual(['depth', 'colour', 'clear', 'screen']);
+  which = dark;                                   // a light comes: another program for the same thing
+  gl.done.add = () => {};
+  expect(frame()).toEqual(['depth']);
+  expect(frame()).toEqual(['clear', 'screen']);  // the thing is missing, what is behind it shows
+  expect(queue.keeps()).toBe(1);
+});
+
+test('a material without light has no depth of its own: its colours write it', () => {
+  const { gl, calls, program, tick } = card(), of = (names) => program(`${HEAD(names)}${WORLD}`);
+  const depth = of(['MODE_RENDER_DEPTH ', 'MODE_UNSHADED']), colour = of(['BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'MODE_UNSHADED']);
+  const frame = () => {
+    calls.length = 0;
+    gl.depthMask(true);
+    gl.useProgram(depth);
+    gl.drawArrays();
+    gl.depthMask(false);
+    gl.useProgram(colour);
+    gl.drawArrays();
+    tick();
+    return calls.filter(([k]) => k === 'draw').map(([, p, writes]) => [p[2].includes('MODE_RENDER_DEPTH') ? 'depth' : 'colour', writes]);
+  };
+  frame();
+  for (const [, p] of calls.filter(([k]) => k === 'link')) gl.done.add(p);
+  for (let i = 0; i < 4; i++) frame();
+  expect(frame()).toEqual([['colour', true]]);
+  expect(gl.writes).toBe(false);
 });

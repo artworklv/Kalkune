@@ -8,8 +8,8 @@
 
 export const CELL = 0.5;
 const RANGE = 55;             // m of way: farther zombies walk straight (zombies.js)
+const FAR = 110, ENOUGH = 20000;      // … but round a player on an upper floor there are few places up to there: the search goes on to the street
 const JUMP = 12;              // m: the player cannot walk this far while a field is in the making
-const DOOR_COST = 5;          // m: a closed door on the way (they beat it open)
 const REACH = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const key = (i, k, y) => ((i + 8192) * 16384 + (k + 8192)) * 512 + Math.round(y * 2) + 200;
 
@@ -20,6 +20,8 @@ const key = (i, k, y) => ((i + 8192) * 16384 + (k + 8192)) * 512 + Math.round(y 
  *   open(a, b) -> true if no wall is between 2 places ({ x, y, z })
  *   door(a, b) -> the door leaf between them, or null
  *   shut(door) -> true while it stops a body
+ *   cost(door) -> m that a shut one is worth: the time until they broke it
+ *   wall(a, b) -> the sandbag wall between them, or null: a step over it is a link too, up to 3 cells long, and `shut` and `cost` take it as a door
  */
 export function createNav(probe) {
   const places = new Map();        // key -> place, or null = nobody can stand there
@@ -49,13 +51,29 @@ export function createNav(probe) {
       // a diagonal only past two open sides: nobody cuts a corner
       if (di && dk && !(free.get(`${di},0`) && free.get(`0,${dk}`))) continue;
       const q = place(p.i + di, p.k + dk, p.y);
-      if (!q || Math.abs(q.y - p.y) > 0.6 || !probe.open(q, p)) continue;
+      if (!q || Math.abs(q.y - p.y) > 0.6 || !probe.open(q, p) || probe.wall(q, p)) {
+        if (!di !== !dk) over(p, di, dk, out);
+        continue;
+      }
       const door = probe.door(q, p);
       if (!door) free.set(`${di},${dk}`, true);
       if (door && di && dk) continue;
       out.push([q, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z), door]);
     }
     return (p.links = out);
+  }
+
+  // The first place behind a sandbag wall in this direction
+  function over(p, di, dk, out) {
+    for (let n = 1; n <= 3; n++) {
+      const q = place(p.i + n * di, p.k + n * dk, p.y);
+      if (!q || Math.abs(q.y - p.y) > 0.6) continue;
+      const wall = probe.wall(q, p);
+      if (!wall && n > 1) return;
+      if (!wall) continue;
+      if (probe.open(q, p) && !probe.door(q, p)) out.push([q, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z), wall]);
+      return;
+    }
   }
 
   function push(heap, d, p) {
@@ -89,7 +107,7 @@ export function createNav(probe) {
   // A field uses one of 2 slots of each place (`g`, `d`, `to`, `door`, `set`): the old one serves until the new one is done.
   function begin(x, y, z) {
     const slot = front ? 1 - front.slot : 0;
-    const f = { slot, gen: ++gen, heap: [], done: false, x, y, z };
+    const f = { slot, gen: ++gen, heap: [], done: false, n: 0, x, y, z };
     const i0 = Math.floor(x / CELL), k0 = Math.floor(z / CELL);
     for (let r = 0; r <= 2 && !f.heap.length; r++) {
       for (let i = i0 - r; i <= i0 + r; i++) for (let k = k0 - r; k <= k0 + r; k++) {
@@ -115,8 +133,9 @@ export function createNav(probe) {
       const [d, p] = pop(f.heap);
       if (d > p.d[s] || p.set[s] === f.gen) continue;
       p.set[s] = f.gen;
-      if (d > RANGE) continue;
-      for (const [q, len, door] of links(p)) offer(f, q, d + len + (door && probe.shut(door) ? DOOR_COST : 0), p, door);
+      f.n++;
+      if (d > (f.n < ENOUGH ? FAR : RANGE)) continue;
+      for (const [q, len, door] of links(p)) offer(f, q, d + len + (door && probe.shut(door) ? probe.cost(door) : 0), p, door);
       if (now() >= until) return;
     }
     f.done = true;
@@ -162,7 +181,7 @@ export function createNav(probe) {
         if (d >= bestD) continue;
         // not a place behind a wall or behind a closed door: the way through the door goes over the place before it
         const from = { x, y, z }, door = probe.door(from, p);
-        if ((door && probe.shut(door)) || (Math.hypot(p.x - x, p.z - z) >= 0.3 && !probe.open(from, p))) continue;
+        if ((door && probe.shut(door)) || (Math.hypot(p.x - x, p.z - z) >= 0.3 && !probe.open(from, p)) || probe.wall(from, p)) continue;
         best = p; slot = s; bestD = d;
       }
       if (!best) return out;
@@ -199,6 +218,8 @@ export function createNav(probe) {
       back = null;
       if (front) front.stale = true;
     },
+    /** The same places, but a door on a way changed: the next search is a new one. */
+    renew() { back = null; if (front) front.stale = true; },
     clear() { places.clear(); front = back = null; },
     stats: () => ({ places: places.size, sampled, busy: !!back }),
   };

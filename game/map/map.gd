@@ -37,10 +37,11 @@ var _clock: Array[HBoxContainer] = []
 var _panels := Control.new()
 var _tabs := HBoxContainer.new()
 var _legend := PanelContainer.new()
-var _legend_rows := VBoxContainer.new()
+var _legend_rows := GridContainer.new()
 var _heat_bar := PanelContainer.new()
 var _keys := HBoxContainer.new()
 var _scale_text: Label
+var _silent := PanelContainer.new()   ## no news from the front
 var _bar := Control.new()
 var _head := HBoxContainer.new()
 var _wait := 0.0
@@ -113,6 +114,11 @@ func _build_mini() -> void:
 		_marker.draw_string_outline(font, from, note, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0, 0, 0, 0.7))
 		_marker.draw_string(font, from, note, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("ffe7b4")))
 	_hud.add_child(_marker)
+
+
+## Where the minimap lies on the screen; an empty one = it does not show.
+func minimap_rect() -> Rect2:
+	return _mini_view.get_global_rect() if _mini_view.is_visible_in_tree() else Rect2()
 
 
 func _head_parts(box: HBoxContainer, color: Color) -> void:
@@ -196,12 +202,16 @@ func _build_panels() -> void:
 	for side: Array in [[SIDE_LEFT, 18], [SIDE_RIGHT, 26], [SIDE_TOP, 18], [SIDE_BOTTOM, 18]]:
 		dark.set_content_margin(side[0], side[1])
 	_legend.add_theme_stylebox_override("panel", dark)
-	_legend_rows.add_theme_constant_override("separation", 6)
+	_legend_rows.add_theme_constant_override("v_separation", 6)
+	_legend_rows.add_theme_constant_override("h_separation", 30)
 	_legend.add_child(_legend_rows)
 	_panels.add_child(_legend)
 	var plain := Stage.flat(Color(16 / 255.0, 28 / 255.0, 20 / 255.0, 0.78))
 	plain.set_content_margin_all(12)
 	_heat_bar.add_theme_stylebox_override("panel", plain)
+	_silent.add_theme_stylebox_override("panel", plain)
+	_silent.add_child(Glyphs.label("war.noNews", 25))
+	_panels.add_child(_silent)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	_heat_bar.add_child(row)
@@ -269,7 +279,20 @@ func _fill_panels() -> void:
 	var view := Vector2(32, 32)
 	_legend_row(Glyphs.svg("<path d=\"M16 3L25 27 16 22 7 27z\" fill=\"#e0452b\" stroke=\"#fff\" stroke-width=\"2.6\" stroke-linejoin=\"round\"/>", view), "map.you")
 	_legend_row(Glyphs.svg("<path d=\"M16 31C13 23 6 20 6 11a10 10 0 0 1 20 0C26 20 19 23 16 31z\" fill=\"#e0b45a\"/><circle cx=\"16\" cy=\"11\" r=\"4\" fill=\"#101a13\"/>", view), "map.way")
+	_legend_rows.columns = 2 if world_map.layer == 1 and world_map.front.shown() else 1
 	if world_map.layer == 1:
+		if world_map.front.shown():
+			for st in FrontSigns.SHAPES:
+				var sign := Control.new()
+				sign.draw.connect(func() -> void: FrontSigns.sign(sign, st, Vector2(16, 16), 12.0))
+				_legend_row(sign, "war.st.%s" % st)
+			if world_map.front.knows_safe():
+				var safe := Control.new()
+				safe.draw.connect(func() -> void: FrontSigns.sign(safe, "free", Vector2(16, 16), 12.0, 100, false, true))
+				_legend_row(safe, "war.safeLand")
+			var line := Control.new()
+			line.draw.connect(func() -> void: FrontView.draw_sample(line))
+			_legend_row(line, "war.line")
 		for kind in WorldMap.KINDS:
 			if kind == "shop" and world_map.shops.is_empty():
 				continue
@@ -320,12 +343,23 @@ func setup(at: World) -> void:
 	world_map.shops = (load("res://map/shops.json") as JSON).data
 	for n: PlanView in [_plan, _mini_plan]:
 		n.setup(places, _draw_marks)
+	var sectors := world.module(&"sectors") as Sectors
+	if sectors:
+		world_map.front.open(sectors)
+		sectors.war_changed.connect(_fill_panels)
 	var menu := world.module(&"menu")
 	if menu:
 		menu.options_changed.connect(_fit)
+		menu.options_changed.connect(func() -> void:
+			world_map.front.recolor()
+			_fill_panels())
 		menu.language_changed.connect(func() -> void:
 			_seen = ""
+			_bar.remove_meta("wide")      # the unit has another word
 			_fill_panels())
+	var environment := world.module(&"environment")
+	if environment:      # each way to take the map away ends here, also a page that hides its layer
+		world_map.visibility_changed.connect(func() -> void: environment.cover(world_map.is_visible_in_tree()))
 	get_viewport().size_changed.connect(_fit)
 	_fill_panels()
 	var signs := RoadSigns.new()
@@ -346,9 +380,10 @@ func _fit() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var z := _zoom()
 	# the world map counts in px of the page
-	var k := maxf(1.0, DisplayServer.screen_get_scale()) / maxf(0.01, get_viewport().get_screen_transform().get_scale().x)
+	var k := Stage.page_px(world_map)
 	world_map.scale = Vector2(k, k)
 	world_map.size = view / k
+	world_map.front.card.zoom = z / k
 	_mini_view.size = Vector2(228, 228) * z
 	_mini_view.position = Vector2(view.x - (40 + 222) * z, 30 * z)
 	_marker.scale = Vector2(z, z)
@@ -356,7 +391,7 @@ func _fit() -> void:
 	(_panels.get_node("Shade") as Control).size = view
 	# a narrow window: the address goes on in more lines and does not lie over the tabs
 	_place[1].custom_minimum_size.x = clampf((view.x / z - _tabs.get_combined_minimum_size().x) / 2.0 - 74.0, 230.0, 560.0)
-	for row: Array in [[_head, Vector2(0, 0), Vector2(44, 34)], [_tabs, Vector2(0.5, 0), Vector2(0, 34)], [_legend, Vector2(0, 1), Vector2(44, -96)], [_bar, Vector2(1, 1), Vector2(-44, -96)],
+	for row: Array in [[_head, Vector2(0, 0), Vector2(44, 34)], [_tabs, Vector2(0.5, 0), Vector2(0, 34)], [_silent, Vector2(0.5, 0), Vector2(0, 104)], [_legend, Vector2(0, 1), Vector2(44, -96)], [_bar, Vector2(1, 1), Vector2(-44, -96)],
 			[_heat_bar, Vector2(0.5, 1), Vector2(0, -96)], [_keys, Vector2(0.5, 1), Vector2(0, -26)]]:
 		var n: Control = row[0]
 		n.scale = Vector2(z, z)
@@ -436,15 +471,14 @@ func _update() -> void:
 		world_map.reopen()
 	elif not world_shown:
 		world.player.blind.erase(&"map")
-	if was != world_shown:
-		get_viewport().disable_3d = world_shown      # the world map covers the window: no 3D picture under it
-	_layer.visible = open
+	_layer.visible = open and world.player.active      # a pause shows the world
 	world_map.visible = world_shown
 	_panels.visible = world_shown
 	_sheet.visible = open and _indoors
 	if not open:
 		return
 	_write_head(p)
+	_silent.visible = world_map.front.silent()
 	if _indoors:
 		_draw_sheet(p, me)
 
@@ -616,10 +650,6 @@ func _process(delta: float) -> void:
 	if open and menu and menu.open_page and not menu._running:
 		show_map(false)
 	_layer.visible = open and plays
-	if world_shown and not plays and get_viewport().disable_3d:
-		get_viewport().disable_3d = false
-	elif world_shown and plays and not get_viewport().disable_3d:
-		get_viewport().disable_3d = true
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = TICK
@@ -631,6 +661,9 @@ func _process(delta: float) -> void:
 	for title in world.modules:
 		if world.modules[title].has_method("map_marks"):
 			world_map.marks.append_array(world.modules[title].map_marks())
+	var people := world.module(&"people")
+	if people and people.has_method("shop_places"):
+		world_map.shops = people.shop_places()
 	if world_shown:
 		var players := world.module(&"players")
 		world_map.players = players.crowd() if players else PackedVector2Array()
@@ -638,14 +671,16 @@ func _process(delta: float) -> void:
 		_show_scale()
 	_guide(plays and not open)
 	var shows: bool = plays and Options.opts.minimap and not world_shown and not (hud and hud.away())
+	_turn = not _turn or shows and not _mini_view.visible      # it is new in the first picture after the map
 	_mini_view.visible = shows
-	_turn = not _turn
 	if shows and _turn:
 		var driving: bool = vehicles != null and vehicles.has_method("seated") and vehicles.seated()
 		_half += ((MINI_CAR_M if driving else MINI_M) - _half) * 0.06
 		_mini_plan.visible = _indoors
 		_mini_ground.visible = not _indoors
 		_mini_signs.visible = not _indoors
+		# the ground covers all of it. Then it has the format of the screen and no pipelines of its own (docs/modules.md, "Rules of the shaders")
+		_mini_port.transparent_bg = _indoors
 		_mini_ground.queue_redraw()
 		_mini_signs.queue_redraw()
 		_mini_port.render_target_update_mode = SubViewport.UPDATE_ONCE

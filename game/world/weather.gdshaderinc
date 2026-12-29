@@ -44,7 +44,11 @@ float env_hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45
 float env_value(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(env_hash(i), env_hash(i + vec2(1.0, 0.0)), f.x), mix(env_hash(i + vec2(0.0, 1.0)), env_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+	// env_hash of the 4 corners at once: the driver has less to compile, and this is in each material 20 times
+	vec4 x = fract(vec2(i.x, i.x + 1.0).xyxy * 123.34), y = fract(vec2(i.y, i.y + 1.0).xxyy * 456.21), d = x * (x + 45.32) + y * (y + 45.32);
+	vec4 h = fract((x + d) * (y + d));
+	vec2 row = mix(h.xz, h.yw, f.x);
+	return mix(row.x, row.y, f.y);
 }
 // env_hash of whole numbers repeats in rows: the leaves lay on a grid
 float env_hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

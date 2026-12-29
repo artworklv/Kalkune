@@ -98,6 +98,11 @@ static func font(weight := 600) -> Font:
 	return _fonts[weight]
 
 
+## Press Start 2P (OFL): the letters of the first page and of the pause. Its grid is 8 × 8, so a size of 8 px × n is even.
+static func pixel_font() -> Font:
+	return load("res://hud/font/press-start-2p.ttf")
+
+
 static func label(text: String, px: int, weight := 600, color := CREAM, shadow := false) -> Label:
 	var n := Label.new()
 	n.text = text
@@ -109,8 +114,8 @@ static func label(text: String, px: int, weight := 600, color := CREAM, shadow :
 	n.add_theme_color_override("font_color", color)
 	n.add_theme_constant_override("line_spacing", 0)
 	if shadow:
-		n.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-		n.add_theme_constant_override("outline_size", 6)
+		n.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		n.add_theme_constant_override("outline_size", 8)
 		n.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.3))
 		n.add_theme_constant_override("shadow_offset_x", 0)
 		n.add_theme_constant_override("shadow_offset_y", 1)
@@ -128,8 +133,10 @@ static func keycap(text: String, px := 40, color := CREAM, shadow := false) -> C
 	box.content_margin_left = 0.32 * px
 	box.content_margin_right = 0.32 * px
 	if shadow:
-		box.shadow_color = Color(0, 0, 0, 0.35)
-		box.shadow_size = 2
+		box.draw_center = true         # a white door behind it: the key is dark inside
+		box.bg_color = Color(0, 0, 0, 0.55)
+		box.shadow_color = Color(0, 0, 0, 0.7)
+		box.shadow_size = 3
 	var n := label(text, px, 800, color, shadow)
 	n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

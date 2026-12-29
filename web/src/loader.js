@@ -6,18 +6,20 @@
 // Of game/territory/files.gd: `kalkune.tile(name, done)` gives a number for `kalkune.drop(number)`.
 // The site has a worker of its own: it keeps the triangles for the destruction, `ask(json, done)`.
 import { createGet, patient } from './again.js';
+import { createAudio } from './audio.js';
 import { createEarly, steady } from './crew.js';
 import { pageLink } from './link.js';
+import { install as count } from './pipelines.js';
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
 import { pack, recall } from './shaderStore.js';
 import { createSounds } from './sounds.js';
 
-const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2, SOUND_HZ = 44100;
+const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2;
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
 // ?tiles=<address> takes the streamed files of another host
 const host = new URLSearchParams(location.search).get('tiles') ?? undefined;
-let last = 0, home = null, decoder = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload', failed: 'Loading failed: {why}. Reload the page (F5).' };
+let last = 0, home = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload', failed: 'Loading failed: {why}. Reload the page (F5).' };
 
 const get = createGet({ fetch: window.fetch.bind(window) }), soundOf = createSounds({ dir: new URL('models/sfx', document.baseURI).href, get });
 const make = (file) => steady(new URL(file, document.baseURI), (url) => new Worker(url, { type: 'module' }), { lost: (url) => stop(words.failed.replace('{why}', url.pathname.split('/').pop())) });
@@ -81,21 +83,48 @@ function stop(text) {
 const lock = Element.prototype.requestPointerLock;
 Element.prototype.requestPointerLock = function (...how) { return lock.apply(this, how)?.catch(() => {}); };
 
+// The engine asks twice if there is WebGL, with a canvas that it forgets. The browser took these contexts away some seconds later, while the
+// driver compiled, and the tab stood for 0.6 to 0.9 s. So they go at once.
+const context = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (kind, ...how) {
+  const c = context.call(this, kind, ...how);
+  if (c && kind.startsWith('webgl') && !this.isConnected) setTimeout(() => c.getExtension('WEBGL_lose_context')?.loseContext());
+  return c;
+};
+
 // before the queue: it uses the functions that it finds
 // ?plainshaders = the page without both, to look for the cause of a fault in another browser
 const plain = new URLSearchParams(location.search).has('plainshaders') || !window.WebGL2RenderingContext;
+// ?pipelines = count the pipelines of the frames (tools/pipelines.mjs); first of all, so it sees the calls that the browser gets
+const pipelines = !plain && new URLSearchParams(location.search).has('pipelines') ? count(WebGL2RenderingContext.prototype) : null;
 if (!plain) filter(WebGL2RenderingContext.prototype);
 const collect = new URLSearchParams(location.search).has('collect');
 const programs = plain ? null : install(WebGL2RenderingContext.prototype, collect ? { collect } : { early: recall() });
+if (programs) {
+  const frame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => frame((t) => { programs.card.start(); f(t); });
+}
 
 window.kalkune = {
+  // of game/audio/audio.gd
+  audio: createAudio({ read: soundOf }),
   // of game/net/link.gd: the worker starts now, a page that stands still later cannot start one
   link: pageLink(make('linkWorker.js')),
   /** The programs of the graphics card that a picture waits for. */
   shaders: () => programs?.waiting() ?? 0,
+  /** True = the next picture shows more, without a new program. */
+  due: () => programs?.due() ?? false,
+  /** True = the graphics process has no program to end now, and gets none for 0.2 s: the moment to read a picture. */
+  quiet: () => programs?.quiet() ?? true,
+  /** The ms of the graphics card for a frame; 0 = no new answer, -1 = the browser does not tell it (cardTime.js). */
+  card: () => programs?.card.ms() ?? -1,
+  /** The ms that the page itself works in a frame. */
+  work: () => programs?.card.page() ?? 0,
   /** With ?collect: the file programs.bin as base64. */
   async collected() { let s = ''; for (const b of new Uint8Array(await pack(programs.used))) s += String.fromCharCode(b); return btoa(s); },
-  programs,
+  programs, pipelines,
+  // of game/core/occlusion.gd
+  occlusion: programs?.occlusion ?? null,
   ask(json, done) {
     waiting.set(++last, done);
     home.postMessage({ id: last, ask: json });
@@ -123,23 +152,13 @@ window.kalkune = {
     box.textContent = text;
   },
   /** The first picture is there. */
-  started() { started = true; },
+  started() { started = true; programs?.play(); },
   /** A file that the game cannot start without did not come. */
   stop,
   task(file, message, done) {
     if (!own.has(file)) own.set(file, worker(file));
     waiting.set(++last, done);
     own.get(file).postMessage({ ...JSON.parse(message), id: last, base: document.baseURI });
-  },
-  // a sound file as 16-bit samples with SOUND_HZ in a second: Godot mixes these without a decoder
-  sound(url, done) {
-    soundOf(url.split('/').pop())
-      .then((file) => (decoder ??= new OfflineAudioContext(1, 1, SOUND_HZ)).decodeAudioData(file))
-      .then((sound) => {
-        const from = sound.getChannelData(0), to = new Int16Array(from.length);
-        for (let i = 0; i < from.length; i++) to[i] = Math.max(-1, Math.min(1, from[i])) * 32767;
-        done(to.buffer, '');
-      }).catch((e) => done(null, String(e?.message ?? e)));
   },
   page(lang, title, lost, reload, failed) {
     document.documentElement.lang = lang;

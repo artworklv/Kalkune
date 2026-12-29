@@ -51,6 +51,9 @@ uniform vec4 color = vec4(1.0);      // linear
 #ifdef USES_ROOMS
 uniform sampler2D rooms : filter_nearest, repeat_disable;      // (place of the lamp, its power), (its light on all sides, the sky); a sky below 0 = the interior is loaded
 #endif
+#ifdef LAYER_INSIDE
+uniform bool earth = false;           // the ground of a tile: one shader with the interiors (docs/modules.md, "Rules of the shaders")
+#endif
 #ifdef LAYER_FIXTURE
 uniform float emissive = 0.0;
 #endif
@@ -121,9 +124,11 @@ void vertex() {
 #endif
 	part = CUSTOM0.y;
 	base_house = CUSTOM0.x;
+#ifdef LAYER_TOWN      // a shader that writes VERTEX has a depth program of its own (`plainDepth` in passes.js)
 	if ((int(more.z + 0.5) & 2) == 2 && COLOR.a < 0.5) VERTEX = vec3(0.0);      // the glass of a lamp that lies
+#endif
 #ifdef ROOM_OF_INSTANCE
-	part = INSTANCE_CUSTOM.x;
+	part = INSTANCE_CUSTOM.x + 1024.0 * INSTANCE_CUSTOM.y + float(KEEP);      // no hole cuts a leaf: it stands or it is gone
 #endif
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
@@ -199,9 +204,13 @@ void fragment() {
 #endif
 	vec3 c = texel.rgb, glow = vec3(0.0), bump = vec3(0.0), smooth_normal = NORMAL;
 	float sky = 1.0, broken = 10.0;
-#if defined(LAYER_GROUND) || defined(LAYER_DECAL)
+#ifdef LAYER_DECAL
 	float cover = 0.0;
 	if (dug(game_at, 0.45, cover)) discard;
+#endif
+#ifdef LAYER_INSIDE
+	float cover = 0.0;
+	if (earth && dug(game_at, 0.45, cover)) discard;
 #endif
 #ifdef LAYER_SHRUB
 	float cover = 0.0;
@@ -245,6 +254,7 @@ void fragment() {
 	}
 #endif
 #ifdef LAYER_FAR
+	c *= COLOR.rgb;
 	// the windows of a far house by rule: UV = metres along the facade and up, UV2 = its length and the distance of the windows
 	if (UV2.y > 0.1 && storeys.x > 0.1) {
 		float bays = max(1.0, floor(UV2.x / UV2.y + 0.5)), wide = UV2.x / bays, window = floor(UV.x / wide), u = fract(UV.x / wide);
@@ -257,7 +267,6 @@ void fragment() {
 	}
 #endif
 #ifndef LAYER_WINDOW
-#ifndef LAYER_FAR
 	if (bend.z < 1.0) {
 		// the tangents from the screen (three.js `getTangentFrame`)
 		vec3 q0 = dFdx(VERTEX), q1 = dFdy(VERTEX), n1 = cross(q1, NORMAL), n0 = cross(NORMAL, q0);
@@ -265,7 +274,6 @@ void fragment() {
 		float d = max(dot(t, t), dot(b, b));
 		if (d > 0.0) NORMAL = normalize((t * bend.x + b * bend.y) * inversesqrt(d) + NORMAL * bend.z);
 	}
-#endif
 #endif
 	vec3 out_up = normalize(game_normal);
 #ifdef WEATHER_INC
@@ -275,8 +283,11 @@ void fragment() {
 #else
 	if ((flags & 4) == 4) c *= COLOR.rgb;
 #endif
-#if defined(LAYER_GROUND) || defined(LAYER_DECAL) || defined(LAYER_SHRUB)
+#if defined(LAYER_DECAL) || defined(LAYER_SHRUB)
 	c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
+#endif
+#ifdef LAYER_INSIDE
+	if (earth) c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
 #endif
 #ifdef CUT
 	if (broken < 0.5) {
@@ -293,6 +304,9 @@ void fragment() {
 	glow = texel.rgb * emissive;
 #endif
 #ifdef USES_ROOMS
+#ifdef LAYER_INSIDE
+	if (!earth)
+#endif
 	{
 		// The lamp of the room of the surface: its light does not go through walls.
 		ivec2 at = room_texel(part);

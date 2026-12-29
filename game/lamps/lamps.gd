@@ -9,7 +9,14 @@ const POOL := 3
 const REAL_REACH := 14.0
 const KEEP := 1.5
 const FADE_S := 0.3
-const COLUMNS := 9                        ## of lamp_data (lamplight.gdshaderinc)
+const RAYS := 3                           ## in a frame, to find the lamps whose light is in the view (`_look_for_light`)
+const SEEN_S := 4.0                       ## a lamp keeps its shadow for so long after a ray found its light
+const COLUMNS := 10                       ## of lamp_data (lamplight.gdshaderinc)
+## The last column is a map: which lamps of the yard reach a square of 8 m. The same numbers are in lamplight.gdshaderinc.
+const YARD_AT := Vector2(-24, -260)
+const YARD_CELL := 8.0
+const YARD_W := 32
+const YARD_H := 48
 const FX_MAX := 6
 const HALO_MAX := 512
 const HALO_FAR := 80.0
@@ -41,9 +48,10 @@ const FLASHES := {
 	"c4": {"color": 0xffe2b0, "power": 900.0, "range": 40.0, "life": 0.14, "tail": {"color": 0xff7a2a, "power": 160.0, "life": 0.9}},
 	"arc": {"color": 0xc4d6ff, "power": 8.0, "range": 4.0, "life": 0.07}, "rico": {"color": 0xffd08a, "power": 1.5, "range": 2.5, "life": 0.04},
 	"glance": {"color": 0xffc070, "power": 30.0, "range": 8.0, "life": 0.12}, "headlight": {"color": 0xfff0d0, "power": 30.0, "range": 16.0, "hold": true},
-	"torch": {"color": 0xfff1d6, "power": 26.0, "range": 14.0, "hold": true}, "inspect": {"color": 0xffffff, "power": 16.0, "range": 4.0, "hold": true},
+	"torch": {"color": 0xfff1d6, "power": 26.0, "range": 14.0, "hold": true},
 	"frag": {"color": 0xffe6b8, "power": 260.0, "range": 20.0, "life": 0.07, "tail": {"color": 0xff8a3a, "power": 30.0, "life": 0.25}},
 	"shoplamp": {"color": 0xffb060, "power": 9.0, "range": 9.0, "flicker": 0.06, "hold": true}, "kpvt": {"color": 0xffc27a, "power": 34.0, "range": 18.0, "life": 0.07},
+	"handflare": {"color": 0xff1a0c, "power": 32.0, "range": 20.0, "flicker": 0.22, "hold": true},
 	"carfire": {"color": 0xff7a2a, "power": 60.0, "range": 14.0, "flicker": 0.5, "hold": true},
 }
 
@@ -74,12 +82,14 @@ class Lamp:
 	var gone := false           ## in a hole
 	var lit := false
 	var level := 0.0
+	var dim := 1.0              ## a dip of the net
 	var w := 0.0                ## the part that a real light has
 	var slot := false
 	var flick := 0.0
 	var hold := 0.0
 	var warm := -1.0
 	var score := 0.0
+	var seen := -INF            ## ms: when a ray found a point in its light (`_look_for_light`)
 	var out_index := -1
 	var parts: Array[Part] = []
 
@@ -149,9 +159,12 @@ class Flash:
 	var dead := false
 	var level := 0.0
 	var score := 0.0
+	var seen := -INF            ## ms: when a ray found a point in its light (`_look_for_light`)
 	var color := Vector3.ZERO
 	func end() -> void:
 		dead = true
+
+signal dipped                              ## lamps went down, or came back (`dip`)
 
 var lamps: Array[Lamp] = []
 var switches: Array[Switch] = []
@@ -173,11 +186,14 @@ var _data := PackedFloat32Array()
 var _texture: ImageTexture
 var _rows := 0
 var _dirty := true
+var _dip := {}
 var _outs: Array[Lamp] = []
 var _road: Array = []
 var _anim: Dictionary[Lamp, bool] = {}
 var _swinging: Dictionary[StairPanel, bool] = {}
 var _slots: Array[Dictionary] = []
+var _reach: Array[Lamp] = []              ## the lit lamps near the eye that could get a shadow
+var _rays := 0
 var _flashes: Array[Flash] = []
 var _hour := 0.0
 var _slow := 0.0
@@ -218,12 +234,24 @@ func setup(world: World) -> void:
 	add_child(curtains)
 	await curtains.setup(world, self)
 	_send()
+	world.built.connect(_listen, CONNECT_ONE_SHOT)
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(_on_event)
 		net.welcomed.connect(func() -> void: _on_welcome(net.welcome))
 		if not net.welcome.is_empty():
 			_on_welcome(net.welcome)
+
+
+## `destruction` starts after this module. A hole at any distance takes its fixtures at once: a lit lamp in the air shows from far away.
+func _listen() -> void:
+	var destruction := _world.module(&"destruction")
+	if destruction:
+		destruction.hole_made.connect(func(_house: int, at: Vector3, radius: float) -> void:
+			for list: Array in [lamps, switches, panels]:
+				for o: Object in list:
+					if o.pos.distance_squared_to(at) < (radius + 1.0) * (radius + 1.0):
+						_look_for_hole(o, destruction))
 
 
 ## The lamps and meters know each other: without this they stay in memory.
@@ -321,15 +349,40 @@ func _widen(h: int, at: Vector3) -> void:
 
 # ---------------------------------------------------------------- the textures of the shaders
 func _build_data() -> void:
-	_rows = maxi(lamps.size(), _outs.size() + 8)
+	_rows = maxi(maxi(lamps.size(), _outs.size() + 8), YARD_W * YARD_H)
 	_data.resize(_rows * COLUMNS * 4)
 	for l in lamps:
 		_cell(0, l.i, Vector4(l.pos.x, l.pos.y, l.pos.z, l.def.range))
 		_cell(2, l.i, Vector4(0, 0, 0, _doc.lamps[l.i].sky))
 	for l in _outs:
 		_cell(3, l.out_index, Vector4(l.pos.x, l.pos.y, l.pos.z, 0))
+		_put_in_yard(l)
 	_texture = ImageTexture.create_from_image(_picture())
 	RenderingServer.global_shader_parameter_set("lamp_data", _texture)
+
+
+## Writes a lamp of the yard into the squares of the map that its light reaches: at most 4 in one square.
+func _put_in_yard(l: Lamp) -> void:
+	var at := Vector2(l.pos.x, l.pos.z) - YARD_AT
+	var reach := Vector2.ONE * float(l.def.range)
+	var from := Vector2i(((at - reach) / YARD_CELL).floor())
+	var to := Vector2i(((at + reach) / YARD_CELL).floor())
+	if from.x < 0 or from.y < 0 or to.x >= YARD_W or to.y >= YARD_H:
+		push_error("lamps: a lamp of the yard at %s is not in the map (YARD_AT)" % l.pos)
+		return
+	for z in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var corner := Vector2(x, z) * YARD_CELL
+			if at.distance_to(at.clamp(corner, corner + Vector2.ONE * YARD_CELL)) >= reach.x:
+				continue
+			var o := 4 * ((z * YARD_W + x) * COLUMNS + COLUMNS - 1)
+			var k := 0
+			while k < 4 and _data[o + k] > 0.0:
+				k += 1
+			if k == 4:
+				push_error("lamps: more than 4 lamps of the yard reach the square %d, %d" % [x, z])
+				return
+			_data[o + k] = l.out_index + 1
 
 
 func _picture() -> Image:
@@ -346,13 +399,13 @@ func _cell(column: int, row: int, v: Vector4) -> void:
 
 
 func _write_row(l: Lamp) -> void:
-	var direct := l.color * (float(l.def.power) * l.level * (1.0 - l.w))
-	var back := l.color * (float(l.def.power) * l.level * l.bounce)
+	var direct := l.color * (float(l.def.power) * l.level * l.dim * (1.0 - l.w))
+	var back := l.color * (float(l.def.power) * l.level * l.dim * l.bounce)
 	_cell(1, l.i, Vector4(direct.x, direct.y, direct.z, 0))
-	_cell(8, l.i, Vector4(l.color.x, l.color.y, l.color.z, 0) * float(l.def.power) * l.level)
+	_cell(8, l.i, Vector4(l.color.x, l.color.y, l.color.z, 0) * float(l.def.power) * l.level * l.dim)
 	_cell(2, l.i, Vector4(back.x, back.y, back.z, _data[4 * (l.i * COLUMNS + 2) + 3]))
 	if l.out_index >= 0:
-		var full := l.color * (float(l.def.power) * l.level)
+		var full := l.color * (float(l.def.power) * l.level * l.dim)
 		_cell(3, l.out_index, Vector4(l.pos.x, l.pos.y, l.pos.z, l.def.range if l.level > 0.0 else 0.0))
 		_cell(4, l.out_index, Vector4(full.x, full.y, full.z, l.w))
 
@@ -361,11 +414,37 @@ func _send() -> void:
 	if _dirty:
 		_dirty = false
 		_texture.update(_picture())
-	var outs := 0
-	for k in _outs.size() + _road.size():
-		if _data[4 * (k * COLUMNS + 3) + 3] > 0.0:
-			outs = k + 1
-	RenderingServer.global_shader_parameter_set("lamp_count", Vector4(outs, mini(FX_MAX, _flashes.size()), 1, 0))
+	var lit := func(k: int) -> bool: return _data[4 * (k * COLUMNS + 3) + 3] > 0.0
+	var roads := 0
+	for k in _road.size():
+		if lit.call(_outs.size() + k):
+			roads = k + 1
+	var yard := range(_outs.size()).any(lit)
+	RenderingServer.global_shader_parameter_set("lamp_count", Vector4(roads, mini(FX_MAX, _flashes.size()), 2 if yard else 1, _outs.size()))
+
+
+## The net of the place is weak: the lamps within `radius` of `at` go down to `level` for `seconds`.
+func dip(at: Vector3, radius: float, level: float, seconds: float) -> void:
+	if seconds <= 0.0:
+		return
+	_dip = {"at": at, "radius": radius, "level": level, "left": seconds}
+	_show_dip()
+
+
+## The part of its light that a lamp at `at` gives now.
+func dim(at: Vector3) -> float:
+	return _dip.level if _dip and Vector2(at.x - _dip.at.x, at.z - _dip.at.z).length() < _dip.radius else 1.0
+
+
+func _show_dip() -> void:
+	for l in lamps:
+		var now := dim(l.pos)
+		if l.dim != now:
+			l.dim = now
+			if l.level > 0.0:
+				_write_row(l)
+				_show_lamp(l)
+	dipped.emit()
 
 
 ## The nearest lit lamps of the roads: at most 8 of {pos: Vector3, color: Color, power, range, level}.
@@ -435,6 +514,7 @@ func _build_fixtures() -> void:
 					owner.parts.append(p)
 				var instance := MultiMeshInstance3D.new()
 				instance.multimesh = mm
+				instance.set_meta(&"part", "%d|%s" % [key.x, key])      # core/occlusion.gd
 				instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var mat_key := "%s|%s|%s" % [model, part, ""]
 				if not materials.has(mat_key):
@@ -484,7 +564,7 @@ func _glass_shader(from: Shader) -> Shader:
 func _show_lamp(l: Lamp) -> void:
 	var bare: bool = l.def.get("bulb", false) and (l.broken or l.dead)      # the bulb is gone: only the socket stays
 	for p in l.parts:
-		p.put(l.level, not l.gone and not (bare and p.name in ["glow", "glass"]))
+		p.put(l.level * l.dim, not l.gone and not (bare and p.name in ["glow", "glass"]))
 
 
 func _show_switch(s: Switch) -> void:
@@ -760,10 +840,11 @@ func _build_real() -> void:
 
 
 ## The lamps of the room of the camera first, then the nearest. A floor stops the light: only the lamps of the same
-## storey count, on the stairs also those of the next ones.
+## storey count. A stair hall is open from floor to floor: its lamps, and for an eye in it also those of the flats, count one storey farther.
 func _assign(eye: Vector3) -> void:
 	var here := lamp_at(eye)
-	var storey := {}
+	_reach.clear()
+	var in_hall := Array(here).any(func(i: int) -> bool: return lamps[i].stair)
 	var list: Array[Lamp] = []
 	for h in _houses.size():
 		if _away(h) > REAL_REACH:
@@ -776,7 +857,10 @@ func _assign(eye: Vector3) -> void:
 				var d := l.pos.distance_to(eye)
 				if d > REAL_REACH:
 					continue
-				if not l.out and not here.has(l.i) and absf(l.pos.y - 1.0 - eye.y) > (3.6 if l.stair else 1.7):
+				if not l.out and not here.has(l.i) and absf(l.pos.y - 1.0 - eye.y) > (3.6 if l.stair or in_hall else 1.7):
+					continue
+				_reach.append(l)
+				if not here.has(l.i) and Time.get_ticks_msec() - l.seen > 1000.0 * SEEN_S:
 					continue
 				l.score = d - (100.0 if here.has(l.i) else 0.0) - (KEEP if l.slot else 0.0)
 				list.append(l)
@@ -794,6 +878,28 @@ func _assign(eye: Vector3) -> void:
 				s.want = l
 				l.slot = true
 				break
+
+
+## Each lamp with a shadow costs a pass over all things near it, also when its light is behind a wall. So a lamp of another room gets its shadow
+## only when a ray from the eye ends at a point that its light reaches: through an open door, a window or a hole. Without a shadow it
+## shines in its own room as before. Every second ray goes into the view, the others go to all sides, for the next turn.
+func _look_for_light(camera: Camera3D) -> void:
+	if camera == null or _reach.is_empty():
+		return
+	var eye := camera.global_position
+	var now := Time.get_ticks_msec()
+	for k in RAYS:
+		_rays += 1
+		var a := fposmod(_rays * 0.7548777, 1.0)      # points that fill a square evenly
+		var b := fposmod(_rays * 0.5698403, 1.0)
+		var way := camera.project_ray_normal(Vector2(a, b) * get_viewport().get_visible_rect().size) if _rays % 2 else Vector3(sqrt(1.0 - (2.0 * b - 1.0) ** 2) * cos(TAU * a), 2.0 * b - 1.0, sqrt(1.0 - (2.0 * b - 1.0) ** 2) * sin(TAU * a))
+		var hit := _world.ray(eye, eye + way * 2.0 * REAL_REACH)
+		if hit.is_empty():
+			continue
+		var at: Vector3 = hit.position + hit.normal * 0.05
+		for l in _reach:
+			if now - l.seen > 500.0 and at.distance_to(l.pos) < l.def.range and _world.ray(at, l.pos.move_toward(at, 0.15)).is_empty():
+				l.seen = now
 
 
 func _move_slots(delta: float) -> void:
@@ -1383,6 +1489,11 @@ func _process(delta: float) -> void:
 			_near.append_array(list.filter(func(o: Object) -> bool: return o.pos.distance_squared_to(eye) < 900.0))
 	_look_for_holes()
 	_animate(delta)
+	if _dip:
+		_dip.left -= delta
+		if _dip.left <= 0.0:
+			_dip = {}
+			_show_dip()
 	for p: StairPanel in _swinging.keys():
 		var target := PANEL_OPEN if p.open else 0.0
 		p.angle = move_toward(p.angle, target, PANEL_SPEED * delta)
@@ -1398,6 +1509,7 @@ func _process(delta: float) -> void:
 		if _programs_waited and not waits:
 			Shaders.renew_shadows(get_tree())
 		_programs_waited = waits
+	_look_for_light(camera)
 	_move_slots(delta)
 	var glow := _short_lights(delta, eye)
 	_send()
@@ -1422,20 +1534,23 @@ func _look_for_holes() -> void:
 		return
 	for k in mini(24, _near.size()):
 		_hole_at = (_hole_at + 1) % _near.size()
-		var o: Object = _near[_hole_at]
-		if o is Lamp and o.out:
-			continue
-		var gone: bool = destruction.sdf(o.at if o is Lamp else o.pos) < 0.15       # its edge hangs in the hole
-		if gone == o.gone:
-			continue
-		o.gone = gone
-		if o is Lamp:
-			_relight(o)
-		elif o is Switch:
-			_show_switch(o)
-		else:
-			_show_panel(o)
-			_turn_leaf(o)
+		_look_for_hole(_near[_hole_at], destruction)
+
+
+func _look_for_hole(o: Object, destruction: Node) -> void:
+	if o is Lamp and o.out:
+		return
+	var gone: bool = destruction.sdf(o.at if o is Lamp else o.pos) < 0.15       # its edge hangs in the hole
+	if gone == o.gone:
+		return
+	o.gone = gone
+	if o is Lamp:
+		_relight(o)
+	elif o is Switch:
+		_show_switch(o)
+	else:
+		_show_panel(o)
+		_turn_leaf(o)
 
 
 # ---------------------------------------------------------------- halos and the red light of the water tower

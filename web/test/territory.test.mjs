@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { layerOf, OPAQUE } from '../src/territory/materials.js';
+import { paint } from '../src/territory/far.js';
 import { address } from '../src/territory/store.js';
 import { packHouses } from '../src/territory/houses.js';
 import { surfaces } from '../src/territory/surface.js';
@@ -58,4 +59,12 @@ test('a bed is not over the ground: the heights of a bridge in it become those o
   expect(lowerBeds(bed, 3, ground, tile)).toBe(1);
   expect(bed).toEqual([5, -26, 5, 8, -30, 5, 21, -15.5, 20]);
   expect(lowerBeds([50, -20, 50], 3, ground.fill(NaN), tile)).toBe(0);
+});
+
+test('a far house has the colours of its walls and its roof, one without them the sand of before', () => {
+  const colors = Uint8Array.from([0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0]), pos = new Float32Array(6), col = (material) => [...paint({ material, pos, fid: [1, 0] }, colors).col].map((x) => +x.toFixed(3));
+  expect(col('k16_town_far')).toEqual([1, 0, 0, 0.624, 0.546, 0.381]);
+  expect(col('k16_town_roof_slate')).toEqual([0, 1, 0, 0.176, 0.176, 0.176]);
+  const grass = { material: 'k16_town_grass', pos, fid: [1, 0] };
+  expect(paint(grass, colors)).toBe(grass);
 });

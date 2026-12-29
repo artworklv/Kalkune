@@ -8,6 +8,7 @@ extends Node
 const TICK := 0.25                ## s: a look at the place of the ears
 const HUSH := 90.0                ## s: a flat stays silent after its door was open
 const FADE := 1.5
+const HUSHED := 0.2               ## the part of the volume that is left in the silence before an assault: −14 dB
 const HUSH_FADE := 0.8
 const FLAT_RANGE := 18.0          ## m: the flat doors that the ears hear
 const FLAT_LOOPS := 4             ## the loudest flats have their TV or music, the others only events
@@ -107,6 +108,8 @@ var _wait := 0.0
 var _second := 0.0
 var _next_car := 5.0
 var _last_event := 0.0
+var _loops: Array[Voice] = []
+var _hush_left := 0.0
 
 
 func setup(world: World, audio: Node) -> void:
@@ -289,7 +292,7 @@ func _keep(o: Object, title: String, at: Vector3, way: Array) -> void:
 	if title == "":
 		return
 	if o.voice == null or not o.voice.is_playing():
-		o.voice = _audio.voice(title, at, {"loop": true, "volume": way[1], "cut": way[0], "fade": FADE, "rate": 0.96 + 0.08 * habit([o.key, title])})
+		o.voice = _loop(title, at, {"loop": true, "volume": way[1], "cut": way[0], "fade": FADE, "rate": 0.96 + 0.08 * habit([o.key, title])})
 		o.title = title if o.voice else ""
 	else:
 		o.voice.set_mix(way[1], way[0], 1.0)
@@ -375,6 +378,8 @@ static func _flat_events(f: Flat, m: Dictionary, t: float) -> Array:
 
 
 func _once(title: String, at: Vector3, options: Dictionary) -> void:
+	if _hush_left > 0.0:
+		return
 	if _audio.voice(title, at, options):
 		events[title] = events.get(title, 0) + 1
 
@@ -382,15 +387,15 @@ func _once(title: String, at: Vector3, options: Dictionary) -> void:
 # ---------------------------------------------------------------- nature and roads
 
 ## A loop of the open air that follows the ears: started, moved or stopped by its volume.
-func _follow(v: Voice, title: String, at: Vector3, level: float, least: float, rate := 1.0) -> Voice:
+func _follow(v: Voice, title: String, at: Vector3, level: float, least: float, rate := 1.0, glide := 2.0) -> Voice:
 	if level < least:
 		if v:
 			v.stop(3.0)
 		return null
 	if v == null or not v.is_playing():
-		return _audio.voice(title, at, {"loop": true, "volume": level, "fade": 3.0, "outdoor": true, "rate": rate})
-	v.move(at, 2.0)
-	v.set_mix(level, 20000.0, 2.0)
+		return _loop(title, at, {"loop": true, "volume": level, "fade": 3.0, "outdoor": true, "rate": rate})
+	v.move(at, glide)
+	v.set_mix(level, 20000.0, maxf(2.0, glide))
 	return v
 
 
@@ -466,7 +471,7 @@ func _update_roads(ears: Vector3, level: float) -> void:
 	for title in _road_voices:
 		var s: Array = _road_voices[title]
 		# near a road its far hum gives way to the single cars
-		s[0] = _follow(s[0], "traffic_far_loop", s[1], level * TRAFFIC[title] * smoothstep(20.0, 90.0, s[2]), 0.01)
+		s[0] = _follow(s[0], "traffic_far_loop", s[1], level * TRAFFIC[title] * smoothstep(20.0, 90.0, s[2]), 0.01, 1.0, 3.0)
 
 
 ## The nearest point of a shore; over the water the waves are right below the ears.
@@ -490,14 +495,14 @@ func _update_shore(ears: Vector3) -> void:
 				best = d
 				at = Vector3(near.x, s.level, near.y)
 				waves = s.waves
-	_shore = _follow(_shore, "shore_loop", at, waves * (0.4 + 0.6 * wind), 0.001)
+	_shore = _follow(_shore, "shore_loop", at, waves * (0.4 + 0.6 * wind), 0.001, 1.0, 1.0)
 
 
 func _update_stream(ears: Vector3) -> void:
 	var territory := _world.module(&"territory")
 	var s: Dictionary = territory.stream(ears.x, ears.z, STREAM_RANGE) if territory and territory.has_method("stream") else {}
 	var level: float = minf(1.0, s.v / STREAM_FULL) if s and s.kind != "ditch" else 0.0
-	_brook = _follow(_brook, "stream_loop", Vector3(s.x, s.y, s.z) if s else Vector3.ZERO, level, 0.15)
+	_brook = _follow(_brook, "stream_loop", Vector3(s.x, s.y, s.z) if s else Vector3.ZERO, level, 0.15, 1.0, 1.0)
 
 
 ## A car on a road far away: 5 s of its way.
@@ -535,7 +540,29 @@ func _birds(ears: Vector3, day: float, rain: float, t: float) -> void:
 		_far("dog_far", ears, 150.0, 500.0, 0.0)
 
 
+func _loop(title: String, at: Variant, options: Dictionary) -> Voice:
+	var v: Voice = _audio.voice(title, at, options)
+	if v:
+		v._mixed = options.get("volume", 1.0)
+		_loops = _loops.filter(func(x: Voice) -> bool: return not x.stopped)
+		_loops.append(v)
+		if _hush_left > 0.0:
+			v.quiet(HUSHED, 0.1)
+	return v
+
+
+## The place falls silent for `seconds` (0 = it is over): the wind and the roads go down in 2 s, no bird and no dog calls.
+func hush(seconds: float) -> void:
+	_hush_left = seconds
+	for v in _loops:
+		v.quiet(HUSHED if seconds > 0.0 else 1.0, 2.0)
+
+
 func _process(delta: float) -> void:
+	if _hush_left > 0.0:
+		_hush_left -= delta
+		if _hush_left <= 0.0:
+			hush(0.0)
 	_clock += delta
 	_wait -= delta
 	if _wait > 0.0 or _world == null:
@@ -553,7 +580,11 @@ func _process(delta: float) -> void:
 	wind += (WIND.get(weather, 0.4) - wind) * 0.02
 	var ears: Vector3 = _audio.ears()
 	var high := clampf((ears.y - 2.0) / 25.0, 0.0, 1.0)
-	_wind = _follow(_wind, "wind_loop", Vector3.INF, wind * (0.35 + 0.65 * high), 0.0) if _wind else _audio.voice("wind_loop", null, {"loop": true, "volume": 0.2, "fade": 3.0, "outdoor": true})
+	var gust := wind * (0.35 + 0.65 * high)
+	if _wind:
+		_wind.set_mix(gust, 20000.0, 2.0)
+	else:
+		_wind = _loop("wind_loop", null, {"loop": true, "volume": gust, "fade": 3.0, "outdoor": true})
 	var level := HOURS[floori(t)]
 	_second -= TICK
 	if _second <= 0.0:

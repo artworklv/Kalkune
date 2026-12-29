@@ -12,6 +12,8 @@ const vec3 REACH = vec3(6.0, 20.0, 48.0), PART = vec3(1.0, 0.3333333, 0.1);
 uniform highp sampler2D field : filter_linear, repeat_disable;
 uniform vec3 baked;                       // the middle of the map (x, z), its base height (y)
 uniform vec4 pressed[4];                  // the vehicles near the eye: x, z, the direction of the nose
+uniform vec3 bare[8];                     // holes of the dead near the eye: x, z, the radius without blades
+uniform int bare_count = 0;
 uniform vec3 soil = vec3(0.1);            // the mean colour of the ground material (linear)
 uniform vec2 lift = vec2(1.6, 1.15);      // the tone near and at the end of the range, against SSAO
 varying vec3 own;
@@ -36,13 +38,14 @@ void vertex() {
 	vec2 xz = corner + 2.0 + p, st = (xz - baked.xz) / SPAN + 0.5;
 	vec4 g = textureLod(field, st, 0.0);
 	if (g.a >= 0.9 && g.r > 0.0 && g.r < 1.0) {      // 0 and 1 = the ground is out of the range of the map: its height is not known
-		vec3 root = vec3(xz.x, baked.y + 9.98 - g.r * 64.0, xz.y), eye = CAMERA_POSITION_WORLD;
+		vec3 root = vec3(xz.x, baked.y + 21.98 - g.r * 72.0, xz.y), eye = CAMERA_POSITION_WORLD;
 		float d = distance(root, eye), k = keep(d), thin = k * g.g, cover = 0.0;
 		float grow = clamp((thin - CUSTOM0.z) / (0.25 * thin + 1e-4), 0.0, 1.0);
 		for (int i = 0; i < 4; i++) {
 			vec2 q = xz - pressed[i].xy;
 			if (abs(dot(q, pressed[i].zw)) < 2.1 && abs(q.x * pressed[i].w - q.y * pressed[i].z) < 0.9) grow = 0.0;
 		}
+		for (int i = 0; i < bare_count; i++) if (distance(xz, bare[i].xy) < bare[i].z) grow = 0.0;
 		if (crater_on > 0.5 && crater_at(xz).g > 0.02) grow = 0.0;      // no blades in a crater
 		if (grow > 0.0) {
 			float t = CUSTOM1.y, clump = fract(CUSTOM1.z + h0), rnd = CUSTOM1.w;
