@@ -12,6 +12,7 @@ const MIRROR_M := 700.0               ## m from the middle of the river
 const LAYER := 1 << 25                ## not in the mask of a usual camera: only the second one sees what is farther
 const HAZE_CLEAR := 9000.0            ## m to 1/e in the clear weather
 const MIN_VISIBLE := 0.02
+const CROWN := 40.0                   ## m: a tree or a lamp is not wider
 
 var meta: Dictionary
 var enabled := true
@@ -28,6 +29,9 @@ var _shaders: Dictionary[String, Shader] = {}
 var _code := FileAccess.get_file_as_string("res://territory/city.gdshaderinc")
 var _lamps: Array[ShaderMaterial] = []
 var _beacons: Array[ShaderMaterial] = []
+var _parts: Array[Array] = []        ## [node, its squares on the map (city.js) if the camera of the game draws it, 1 = lamps, 2 = beacons]
+var _looked := Vector3.INF
+var _lit := Vector2(-1, -1)          ## the lamps and the beacons burn so much
 
 
 func build(pack: Pack, pause: Callable) -> void:
@@ -56,6 +60,8 @@ func build(pack: Pack, pause: Callable) -> void:
 			node.name = "%s_%d" % ["far" if far else "near", meta.surfaces.find(s)]
 			node.material_override = made[s.layer]
 			_put(node, layers)
+			if not far and s.layer == "ground":
+				_parts.append([node, meta.ground_at, 0])
 			await pause.call()
 		for kind: String in ["trees", "lamps", "beacons"]:
 			var multi := MultiMesh.new()
@@ -68,6 +74,7 @@ func build(pack: Pack, pause: Callable) -> void:
 			node.multimesh = multi
 			node.material_override = made[{"trees": "tree", "lamps": "lamp", "beacons": "beacon"}[kind]]
 			_put(node, layers)
+			_parts.append([node, [] if far else meta[kind].at, ["trees", "lamps", "beacons"].find(kind)])
 			await pause.call()
 	_view.name = "Picture"
 	_view.msaa_3d = Viewport.MSAA_4X
@@ -169,6 +176,7 @@ func update(camera: Camera3D, hour: float, day: float, night: float, fog: float,
 		m.set_shader_parameter("on", on)
 	for m in _beacons:
 		m.set_shader_parameter("on", night)
+	_choose(camera, Vector2(on, night))
 	var f := 1.0 / tan(deg_to_rad(camera.fov) / 2.0)
 	var project := Projection(Vector4(f * size.y / size.x, 0, 0, 0), Vector4(0, f, 0, 0), Vector4(0, 0, -1, -1), Vector4(0, 0, -1, 0))
 	for node in [_quad, _water]:
@@ -176,6 +184,28 @@ func update(camera: Camera3D, hour: float, day: float, night: float, fog: float,
 		node.material_override.set_shader_parameter("picture", (_mirror if under_water else _view).get_texture())
 		node.material_override.set_shader_parameter("picture_view", project * Projection((_eye_under if under_water else camera).global_transform.affine_inverse()))
 		node.material_override.set_shader_parameter("picture_on", 1.0)
+
+
+## Hides what draws nothing, for each is a render pipeline (docs/modules.md, "Rules of the shaders"): lights that are off, and near things
+## that are all behind the far plane. The engine knows only one box for all of them.
+func _choose(camera: Camera3D, lit: Vector2) -> void:
+	var at := camera.global_position
+	if at.distance_squared_to(_looked) < 100.0 and lit == _lit:
+		return
+	_looked = at
+	_lit = lit
+	for part in _parts:
+		part[0].visible = (part[2] == 0 or lit[part[2] - 1] > 0.0) and (part[1].is_empty() or _reaches(at, part[1], camera.far + CROWN))
+
+
+func _reaches(at: Vector3, squares: Array, far: float) -> bool:
+	var side := float(meta.square)
+	for i in range(0, squares.size(), 2):
+		var x := at.x - clampf(at.x, squares[i], squares[i] + side)
+		var z := at.z - clampf(at.z, squares[i + 1], squares[i + 1] + side)
+		if x * x + z * z < far * far:
+			return true
+	return false
 
 
 ## The eye that sees through the water at height `level` what `eye` sees in the water. Its picture is upside down, not left to right.

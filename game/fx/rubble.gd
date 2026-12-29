@@ -105,6 +105,7 @@ func _set_of(title: StringName, destruction: Node) -> MultiMesh:
 	node.name = "rubble_%s" % title
 	node.multimesh = MultiMesh.new()
 	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	node.multimesh.use_custom_data = true      # as debris.gd
 	node.multimesh.mesh = shape.mesh
 	node.multimesh.instance_count = CAP
 	node.multimesh.custom_aabb = AABB(Vector3.ONE * -16384.0, Vector3.ONE * 32768.0)

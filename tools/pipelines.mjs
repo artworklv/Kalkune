@@ -93,6 +93,7 @@ async function assault(hour) {
   await Bun.sleep(1500);
   await emit({ t: 'blast', id: 8000 + hour, p: rowsOf[0].p, hole: 0, crater: 2, deep: rowsOf[0].id });
   await emit({ t: 'gblast', id: 8100 + hour, by: 77, k: 0, p: [x + 3, y + 0.1, z - 7] });
+  for (const z of [2, 3, 4]) await emit({ t: 'zdie', z: 50000 + z, by: 99, w: 4, part: 0, p: [0, 2, 1], gib: true });      // torn parts lie there
   await watch({ name, hour, what: 'the 5 s after a blast', limit: AFTER }, 5, async (i) => { if (i % 3 === 0) await fight(i); });
   if (o.shot) await page.shot(`${o.shot}-${hour}.png`);
   for (let i = 0; i < 4; i++) await emit({ t: 'fgone', f: 60000 + i, why: 'left' });
