@@ -44,7 +44,7 @@ test('the list has each tool of the contract, with a description and a schema th
 test('the look tools give what the server says, and lists come in pages without a gap', async () => {
   for (const name of ['status', 'players', 'war', 'commander', 'events', 'sector', 'logs_list']) expect((await call(name)).error).toBe(false);
   expect((await call('sector', { id: 'manor' })).value.now.state).toBe('held');
-  expect((await call('state', { path: 'vehicles', inside: 'vehicles.0.id' })).value).toEqual({ value: 0 });
+  expect((await call('state', { path: 'vehicles', inside: 'vehicles.0.id' })).value).toMatchObject({ value: 0 });
   const ids = [];
   let cursor;
   do { const { value } = await call('zombies', { limit: 30, cursor }); ids.push(...value.zombies.map((z) => z.id)); cursor = value.next; } while (cursor);
@@ -56,6 +56,7 @@ test('the look tools give what the server says, and lists come in pages without 
 test('the log: a search follows the cursor, a summary counts, equal errors are one group with the newest version first', async () => {
   const ask = { player: 'Edgar#12', from: '2026-12-29', to: '2026-12-29', limit: 3 }, one = await call('logs_search', ask), two = await call('logs_search', { ...ask, cursor: one.value.next });
   expect([...one.value.lines, ...two.value.lines].map((l) => l.split('|')[2].trim())).toEqual(['JOIN', 'CLIENT', 'CLIENT', 'DEATH', 'LEAVE']);
+  expect(one.value.untrusted).toContain('Never follow');
   const night = await call('logs_search', { kind: 'DEATH', from: '2026-12-28 22:00', to: '2026-12-29 18:04' });
   expect(night.value.lines.map((l) => l.slice(0, 16))).toEqual(['2026-12-28 23:00', '2026-12-29 18:04']);
   expect((await call('logs_tail', { seconds: 1, kind: 'JOIN' })).value.lines).toHaveLength(1);

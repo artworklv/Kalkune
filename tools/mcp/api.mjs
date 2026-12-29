@@ -21,7 +21,7 @@ const HINTS = {
   401: 'The token is wrong. Ask the owner for the present one (K16_ADMIN_TOKEN or ~/.config/k16/admin.token). Do not try again: ten wrong tries lock the address for a minute.',
   403: 'The server refuses this.',
   409: 'The server cannot do it now. Look at room_list: a room that nobody needs can go with room_close, or use where=local.',
-  429: 'Too many calls with a wrong token. Wait a minute, and check the token first.',
+  429: 'Wait a minute. If the text does not say that a search is busy, too many calls had a wrong token: check the token first.',
   503: 'The server is busy. Try again in some seconds, or use a local room (room_create where=local).',
 };
 
@@ -44,7 +44,7 @@ export class Api {
     return secret(text);
   }
 
-  async fetch(method, path, { query = {}, body, signal = AbortSignal.timeout(TIMEOUT_MS) } = {}) {
+  async fetch(method, path, { query = {}, body, signal = AbortSignal.timeout(TIMEOUT_MS), tries = 0 } = {}) {
     const url = new URL(`${this.base}/admin/${path}`);
     for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
     const headers = { Authorization: `Bearer ${this.token()}`, ...(body && { 'Content-Type': 'application/json' }) };
@@ -57,6 +57,8 @@ export class Api {
     }
     if (r.ok) return r;
     const text = await r.text(), said = (() => { try { return JSON.parse(text).error; } catch { return ''; } })();
+    // the server reads the log for one question at a time
+    if (r.status === 429 && /busy/.test(said) && tries < 20) { await Bun.sleep(1000); return this.fetch(method, path, { query, body, tries: tries + 1 }); }
     // a server without the API, or without its token, has no path at all
     const hint = r.status === 404
       ? (said ? 'Check the name: room_list has the rooms, data_get name=sectors the sectors, logs_list the files.' : 'This server has no admin API, or it is off. deploys tells which release runs.')

@@ -97,7 +97,7 @@ export class Rooms {
       await run(['tar', '-xf', tar, '-C', work]);
       // one folder for all versions: only the first build is long
       const cargo = ['cargo', 'build', '--release', '--locked', '--manifest-path', join(work, 'Cargo.toml'), '--target-dir', join(CACHE, 'target')], q = queue();
-      const { code, err } = await run(q ? ['python3', q, 'run', 'heavy', '--as', `mcp-${process.pid}`, '--why', 'server of a test room', '--max', '1500', '--', ...cargo] : cargo, { ms: 1_800_000, env: { K16_BUILD: sha.slice(0, 12) } });
+      const { code, err } = await run(q ? ['python3', q, 'run', 'heavy', '--as', `mcp-${process.pid}-${sha.slice(0, 6)}`, '--why', 'server of a test room', '--max', '1500', '--', ...cargo] : cargo, { ms: 1_800_000, env: { K16_BUILD: sha.slice(0, 12) } });
       if (code) throw new Error(code === 75 ? 'the queue of the agents is full: try again in some minutes' : err.slice(-600));
       mkdirSync(dirname(path), { recursive: true });
       await Bun.write(`${path}.new`, Bun.file(join(CACHE, 'target/release/k16-server')));

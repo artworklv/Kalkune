@@ -53,6 +53,7 @@ export function fake({ hash, port = 0, rooms = true, frame = 200 }) {
       if (req.method === 'GET') {
         if (what === 'test/rooms') return Response.json({ rooms: [...open.values()] });
         if (what === 'logs/tail') return new Response(new ReadableStream({ async start(c) { for (const l of LOG.slice(0, 3)) c.enqueue(`data: ${l}\n\n`); } }), { headers: { 'content-type': 'text/event-stream' } });
+        if (what === 'logs/read' && calls.filter((c) => c.what === what).length === 2) return no(429, 'the search is busy');
         const r = READ[what]?.(q);
         return r ? Response.json(r) : no(404, 'unknown path');
       }

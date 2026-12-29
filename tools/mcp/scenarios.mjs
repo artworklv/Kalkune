@@ -4,7 +4,7 @@
 //   not_judged  the question needs the physics, the walls or the picture of a page; the facts are what the server alone showed
 import { Problem } from './api.mjs';
 import { ACTIONS, kindOf } from './bot.mjs';
-import { SECTORS, WORLD, dist, flat, height, metres, route, sectorOf } from './world.mjs';
+import { SECTORS, WORLD, dist, flat, height, metres, place, route, sectorOf } from './world.mjs';
 
 const pause = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const secs = () => performance.now() / 1000;
@@ -58,7 +58,7 @@ export const SCENARIOS = {
         await pause(0.4);
       }
       await stop();
-      return { verdict: frees ? 'pass' : 'fail', why: frees ? undefined : stage()?.why ?? (b.closed || `not over after ${Math.round(secs() - t0)} s, in stage ${was}`), sector: s.id, s: Math.round(secs() - t0), stage_s: stages, last_stage: stage(), kills: b.stats.kills, bosses: b.log.filter((e) => e.kind === 'boss').length };
+      return { verdict: frees ? 'pass' : 'fail', why: frees ? undefined : stage()?.why ?? (b.closed || `not over after ${Math.round(secs() - t0)} s, in stage ${was}`), sector: s.id, s: Math.round(secs() - t0), stage_s: stages, last_stage: stage(), kills: b.stats.kills, bosses: b.log.filter((e) => e.kind === 'boss').map((e) => e.who) };
     },
   },
 
@@ -88,6 +88,11 @@ export const SCENARIOS = {
       await c.do('clear', {});
       let car = [...b.cars.values()].filter((x) => x.kind === BTR && !x.st)[0];
       if (!car) throw new Problem('The room has no BTR that is whole. Make a new room.');
+      // away from the yard: near it no Brute touches the vehicle of a new player; and away from the guns of a squad
+      const field = place([-172, -154]);
+      await c.do('vehicle', { vehicle: car.c, p: field });
+      await wait(b, () => flat(b.cars.get(car.c).p, field) < 2, 5);
+      car = b.cars.get(car.c);
       await put(c, near(car.p, 3, 0));
       await act(c, 'sit', { vehicle: car.c, seat: GUNNER });
       car = b.cars.get(car.c);
@@ -162,12 +167,16 @@ export const SCENARIOS = {
   },
 
   corner_shot: {
-    about: 'A survivor without a line of sight gets a corner from the page, goes there, leans out and shoots. The bot plays the page and names a free place. not_judged for the picture and the walls; the facts say if the server moved him and if he fired. 1 minute.', s: 60,
+    about: 'A survivor without a line of sight gets a corner from the page, goes there, leans out and shoots. The bot plays the page and names a free place. not_judged for the picture and the walls; the facts say if the server moved him and if he fired. Up to 6 minutes, because it waits for the first call for help.', s: 60,
     async play(c) {
-      const b = c.bot, home = sectorOf('home').sp.p;
+      const b = c.bot, home = sectorOf('home').sp.p, one = () => [...b.folk.values()].filter((f) => !f.sec && ['stand', 'shoot'].includes(f.st)).sort((x, y) => dist(x.p, b.p) - dist(y.p, b.p))[0];
+      await c.do('god', { player: b.id, on: true });
       await put(c, near(home, 3, 3));
-      const man = await wait(b, () => [...b.folk.values()].filter((f) => !f.sec && dist(f.p, b.p) < 75).sort((x, y) => dist(x.p, b.p) - dist(y.p, b.p))[0], 10);
-      if (!man) return { verdict: 'not_judged', why: 'no survivor without a squad is within 75 m of the yard of house 16 in this room' };
+      // a clean room has only squads: the first call for help to a new player brings survivors after about 3 minutes
+      const stop = guard(c, 'good'), man = await wait(b, one, 270);
+      await stop();
+      if (!man) return { verdict: 'not_judged', why: 'no survivor without a squad came in 270 s' };
+      await put(c, near(man.p, 6, 6));
       const first = b.n, from = [...man.p], shots = b.folkShots ?? 0;
       b.corner = (f) => { const p = f.id === man.id ? near(from, 2, 0) : f.p; return [p[0], p[1], p[2], 1]; };
       const foe = near(from, 0, 22);
