@@ -161,6 +161,20 @@ func _dock(n: Control, at: Vector2, by: Vector2, own: Vector2, gap := -1) -> voi
 	n.minimum_size_changed.connect(_place.bind(n))
 
 
+## The parts of the screen that a mark of a goal must not cover: what shows now in the corners and at the edges, and the minimap.
+func areas() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if not _view.is_visible_in_tree():
+		return out
+	for n: Control in [_body, _gun, _nades, _slots, _purse, _car, _btr, _feed, _air, _perf, _alone, siege, sector]:
+		if n.is_visible_in_tree() and n.modulate.a > 0.05 and n.size.x > 0.0:
+			out.append(n.get_global_rect())
+	var map := world.module(&"map") if world else null
+	if map and map.has_method("minimap_rect"):
+		out.append(map.minimap_rect())
+	return out
+
+
 func _place(n: Control) -> void:
 	var d: Array = _docks[n]
 	n.size = n.get_combined_minimum_size()

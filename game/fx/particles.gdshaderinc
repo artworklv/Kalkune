@@ -25,6 +25,16 @@ vec3 unpack(float x) {
 	return c * c * exp2(float(u & 7u));
 }
 
+#ifdef CLOUD
+const float VEIL = 14.0;           // no book: a soft veil, and many of them are one column without an edge
+float veil_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float veil_noise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(veil_hash(i), veil_hash(i + vec2(1.0, 0.0)), f.x), mix(veil_hash(i + vec2(0.0, 1.0)), veil_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+#endif
+
 void vertex() {
 	vec3 v0 = MODEL_MATRIX[0].xyz, one = MODEL_MATRIX[1].xyz, two = MODEL_MATRIX[2].xyz, p = MODEL_MATRIX[3].xyz;
 	float age = now - one.x, t = age / one.y;
@@ -67,7 +77,14 @@ void vertex() {
 		c0 = mix(c0, unpack(two.z), t);
 		turn = INSTANCE_CUSTOM.x;
 		q.x = 0.5 + corner.x * INSTANCE_CUSTOM.z;
-		if (book >= 0.0) open_book(book, from + (1.0 - from) * t, q, pair, blend);
+		if (book == VEIL) {
+			// it stands upright, for the flame is below it; only its wisps turn
+			alpha = INSTANCE_CUSTOM.w * smoothstep(0.0, 0.1, t) * pow(1.0 - t, 1.3);
+			c0 = mix(unpack(one.z), unpack(two.z), sqrt(t));      // the light of the flame ends soon
+			float s = sin(turn), c = cos(turn);
+			pair = vec4(mat2(vec2(c, s), vec2(-s, c)) * corner * 3.4 + vec2(turn * 31.0, from * 57.0 - age * 0.35), corner);
+			turn = 0.0;
+		} else if (book >= 0.0) open_book(book, from + (1.0 - from) * t, q, pair, blend);
 #else
 		size = two.x + (two.y - two.x) * sqrt(t);
 		alpha = INSTANCE_CUSTOM.w * (hold ? min(1.0, (1.0 - t) / 0.1) : book >= 0.0 ? 1.0 - t * t : 1.0 - t);
@@ -116,6 +133,10 @@ void fragment() {
 		float k = color.a * exp(-7.0 * r * r) * (1.0 - smoothstep(0.6, 1.0, r));
 		light = to_srgb_step(color.rgb * k);
 		a = 0.0;
+	} else if (book == VEIL) {
+		float fall = max(0.0, 1.0 - 4.0 * dot(frames.zw, frames.zw)), n = 0.65 * veil_noise(frames.xy) + 0.35 * veil_noise(frames.xy * 2.7 + 5.3);
+		a = color.a * fall * fall * smoothstep(0.22, 0.78, n + 0.12 * fall) * smoothstep(0.2, 1.2, depth);
+		light = to_srgb(color.rgb * ambient * (1.0 - 0.9 * frames.w) * (0.25 + 1.3 * n)) * a;
 	} else {
 		vec3 s = read_book(frames, mixed);
 #ifdef FIRE

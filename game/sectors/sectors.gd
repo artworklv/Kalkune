@@ -408,7 +408,11 @@ func _process(delta: float) -> void:
 		_look(hud, block, feet, t)
 	if block.visible:
 		block.turn(feet, _world.player.camera.global_rotation.y)
-		block.marks.show_points(_shown.get("points", []), _world.player.camera)
+		var points: Array = _shown.get("points", [])
+		var parts: Array[Rect2] = []
+		if points:
+			parts = hud.areas()
+		block.marks.show_points(points, _world.player.camera, parts)
 	elif block.marks.visible:
 		block.marks.visible = false
 
