@@ -29,7 +29,9 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 var world: World
 var siege := SiegeHud.new()
 var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
+var aims := TurretAims.new()   ## a turret aims at the own player: module `turrets` fills it
 var turrets := TurretHud.new() ## the own turrets that need something: module `turrets` fills it
+var start := GuideStart.new()  ## the pictures of the first visit: `FirstSteps` opens them
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
 var _layer := CanvasLayer.new()
@@ -51,6 +53,7 @@ var _slots := HBoxContainer.new()
 var _feed := VBoxContainer.new()
 var _note := HBoxContainer.new()
 var _tip := HBoxContainer.new()
+var _guide := GuideCard.new()       ## the card of the guide, at the side
 var _hint := HBoxContainer.new()
 var _at_person := false             ## the hint is about a person
 var _acts := HBoxContainer.new()
@@ -138,7 +141,11 @@ func _init() -> void:
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
 	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
 	_view.add_child(sector.marks)
+	aims.look = _look_yaw
+	_view.add_child(aims)
 	_dock(turrets, Vector2(1, 0.5), Vector2(-50, -20), Vector2(1, 0.5))
+	_dock(start, Vector2(0.5, 0.5), Vector2(0, 30), Vector2(0.5, 0.5))
+	_view.add_child(_guide)
 	_title.gap = 10
 	_title.centre = true
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))
@@ -175,18 +182,19 @@ func view_size() -> Vector2:
 ## The words in the middle of the view and the place of the sight: no name lies there.
 func middle() -> Array[Rect2]:
 	var out: Array[Rect2] = [Rect2(_view.get_global_rect().get_center() - SIGHT / 2.0, SIGHT)]
-	for n: Control in [_hint, _acts, _tip, _note, _title, _card]:
+	for n: Control in [_hint, _acts, _tip, _note, _title, _card, start]:
 		if n.is_visible_in_tree() and n.modulate.a > 0.05 and n.get_child_count() > 0:
 			out.append(n.get_global_rect())
 	return out
 
 
-## The parts of the screen that a mark of a goal must not cover: what shows now in the corners and at the edges, and the minimap.
-func areas() -> Array[Rect2]:
+## The parts of the screen that a mark of a goal must not cover: what shows now in the corners and at the edges, and the minimap. Without
+## `guide` also the card of the guide looks for its place.
+func areas(guide := true) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if not _view.is_visible_in_tree():
 		return out
-	for n: Control in [_body, _gun, _nades, _slots, _purse, _car, _btr, _feed, _air, _perf, _alone, siege, sector]:
+	for n: Control in [_body, _gun, _nades, _slots, _purse, _car, _btr, _feed, _air, _perf, _alone, siege, sector, turrets] + ([_guide] if guide else []):
 		if n.is_visible_in_tree() and n.modulate.a > 0.05 and n.size.x > 0.0:
 			out.append(n.get_global_rect())
 	var map := world.module(&"map") if world else null
@@ -311,7 +319,9 @@ func setup(at: World) -> void:
 	var menu := world.module(&"menu")
 	if menu:
 		menu.options_changed.connect(_fit)
-		menu.language_changed.connect(func() -> void: _seen.clear())
+		menu.language_changed.connect(func() -> void:
+			_seen.clear()
+			_guide.again())
 	get_viewport().size_changed.connect(_fit)
 	siege.beat.connect(func() -> void: _sound("siege_heart"))
 	var net := world.module(&"net")
@@ -485,6 +495,34 @@ func note(parts: Array, words := "") -> void:
 func tip(parts: Array, words := "") -> void:
 	say(words)
 	Glyphs.fill(_tip, parts, 40, 58)
+
+
+## A card of the guide until the next call; "" = none, `learned` = he did the thing. False = the picture or the place for it is missing now,
+## or a title has the attention.
+func guide(id: String, learned := false) -> bool:
+	if id == "":
+		_guide.show_card("", learned)
+		return true
+	if Guide.picture(id) == null or _timers.has(&"title") or _timers.has(&"card") and not Guide.CARDS[id].get("life", false):
+		return false
+	_guide.show_card(id)
+	_step_guide(0.0)
+	if not _guide.fits:
+		_guide.show_card("")
+		return false
+	say("%s. %s" % [Guide.title(id), Guide.words(id)])
+	return true
+
+
+func _step_guide(delta: float) -> void:
+	if _guide.id == "":
+		return
+	var weapons := world.module(&"weapons")
+	var map := world.module(&"map")
+	var people := world.module(&"people")
+	var page: Object = people.get("page") if people else null
+	var away: bool = map != null and map.open or weapons != null and weapons.get("page_open") == true
+	_guide.step(delta, _view.size, page.areas(false) if page else areas(false), _zoom, not away)
 
 
 ## The page has an element for screen readers: the canvas says nothing to them.
@@ -971,6 +1009,8 @@ func _process(delta: float) -> void:
 			dead([])
 	_show_back()
 	_show_marks()
+	_step_guide(delta)
+	start.step(delta, _view.visible)
 	_show_hint()
 	_show_window()
 	_show_perf()
@@ -1026,19 +1066,20 @@ func _show_hint() -> void:
 		Glyphs.fill(_hint, ([{"key": now[0]}] if now[0] else []) + now[1], 40, 58)
 
 
-## At a window: Space jumps out, V rests the gun on the sill and takes it off.
+## At a window or a sandbag wall: Space jumps out or climbs over, V rests the gun there and takes it off.
 func _show_window() -> void:
 	var list := []
 	var player := world.player
 	var weapons := world.module(&"weapons")
 	if player and not player.window.is_empty() and not (weapons and weapons.aiming):
 		var gun: String = weapons.sill_gun() if weapons else ""
+		var wall: bool = player.window.has("work")
 		if player.window.get("jump", false):
-			list.append([&"jump", "window", "", I18n.text("hud.vault")])
+			list.append([&"jump", "wall" if wall else "window", "", I18n.text("hud.over" if wall else "hud.vault")])
 		if player.mounted:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:
-			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.sillRest")])
+			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.wallRest" if wall else "hud.sillRest")])
 	if not (_hint.visible and _at_person) and _tip.get_child_count() == 0:      # one hint about people in the middle, and advice goes first
 		list.append_array(_offers)
 	_offers.clear()

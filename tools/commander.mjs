@@ -119,7 +119,7 @@ async function load(size = SMALL) {
 
 /** The player walks to the pack on the road and shoots it: W, the left button, R. */
 async function clear(p) {
-  let fires = false, last = 0, lit = 0;
+  let fires = false, last = 0, lit = 0, same = '', since = 0;
   const hold = async (on) => { if (on !== fires) { fires = on; await button(on ? 'mousePressed' : 'mouseReleased'); } };
   await press('Digit1');
   for (const end = Date.now() + 150000; Date.now() < end;) {
@@ -132,8 +132,10 @@ async function clear(p) {
     if (!aim) { await hold(false); await turn(s.at, p); await page.key('KeyW', Math.hypot(s.at[0] - p[0], s.at[2] - p[2]) > 12); await Bun.sleep(150); continue; }
     const far = Math.hypot(aim[3][0] - s.at[0], aim[3][2] - s.at[2]);
     if (near.length !== last) { last = near.length; say(`${last} zombies, the nearest ${far.toFixed(0)} m away, health ${await ask('module("weapons").hp')}`); }
-    await turn(s.at, aim[3], aim[2] === 3 ? 0.3 : 1.05);
-    await page.key('KeyW', far > 28);
+    if (same !== `${aim[0]} ${aim[4]}`) [same, since] = [`${aim[0]} ${aim[4]}`, Date.now()];
+    const missed = Date.now() - since;      // it lies on the ground or behind something: lower, and nearer
+    await turn(s.at, aim[3], [1.05, 0.3, 0.7][Math.floor(missed / 2500) % 3]);
+    await page.key('KeyW', far > (missed > 5000 ? 8 : 28));
     await page.key('KeyS', far < 6);
     if (Number(await ask('module("weapons").ammo[module("weapons").current]')) === 0) { await hold(false); await press('KeyR'); await Bun.sleep(300); } else await hold(far < 34);
     await Bun.sleep(40);

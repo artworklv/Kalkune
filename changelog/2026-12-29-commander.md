@@ -23,13 +23,13 @@ A server without a commander changes nothing on the page.
 
 ## Checks
 
-- The tests of the change passed: `commander` 684, `map` 1,503, `front_map` 3,992, `people` 260, `sector_hud` 2,342. The complete suite runs in the CI.
-- `tools/commander.mjs` ran the debug web build against a private server with a commander. The war file of the server got the orders before the player joined.
+- The tests of the change passed: `commander` 684, `map` 1,503, `front_map` 3,995, `people` 260, `sector_hud` 2,360, `sectors` 128, `gifts` 56, `menu` 71, `interface` 322. The complete suite runs in the CI.
+- `tools/commander.mjs` ran the debug web build against a private server with a commander, before and after the merge with `main`. The war file of the server got the orders before the player joined.
   - A page that joined in the warning knew the commander, his habit, the nest and the attack. The attack had no name of a feint until its first hand.
-  - The player came near a cut road and read the line. He shot the 5 zombies with real mouse clicks, and the road was open for all pages. The tool turned his view, because a browser without a window has no mouse lock.
+  - The player came near a cut road and read the line. He shot the 7 zombies with real mouse clicks, and the road was open. The tool turned his view, because a browser without a window has no mouse lock.
   - The server stopped and started again, the page joined again, and the next warning told of the boss.
 - We looked at the map and the radio line at 1280 × 720 and 1920 × 1080 in the three languages.
-- The page ran for 75 s in a warning on a server without a commander. It had no fault, no card and no mark of him.
+- Before the merge with `main`, the page ran for 75 s in a warning on a server without a commander. It had no fault, no card and no mark of him.
 
 ![The line on the radio and the mark in the view](img/2026-12-29-commander/radio.webp)
 ![The map in Russian](img/2026-12-29-commander/map-ru.webp)

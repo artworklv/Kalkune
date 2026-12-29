@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // The seats of the vehicles with two pages on a private server and real keys: LOOK at the pictures in build/seats.
 //   seats.mjs --server <dir of the server repository> --binary <k16-server> --profile <dir of agent_queue.py> --ports      the firing ports of the BTR (#184)
+//   … --hull      the dead round the BTR, from each seat (#220)
 //   … --pull      the dead pull the driver out of his car, twice: a friend helps, then he throws it off (#186); both pages compare the two bodies
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/seats') },
-  ports: { type: 'boolean' }, pull: { type: 'boolean' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
+  ports: { type: 'boolean' }, pull: { type: 'boolean' }, hull: { type: 'boolean' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
 const pages = [];
 const PORT = 5197, WS = 'ws://127.0.0.1:8797/ws';
 mkdirSync(o.out, { recursive: true });
@@ -113,6 +114,49 @@ async function ports() {
   }
 }
 
+// the dead round the BTR with the player in it (#220): they come by themselves, and no body is in the hull from any seat
+async function hull() {
+  const a = await player('Anna', [1280, 720]);
+  let n = 0;
+  while ((await a.ask(`module("vehicles").kind(${n})`)) !== '1') n++;
+  const v = `module("vehicles").list[${n}]`, vec = (t) => t.replace(/[()]/g, '').split(',').map(Number);
+  await a.ask('module("environment").set_env({"hour":13.0,"rate":0.0,"weather":"clear"}, true, false)');
+  const at = vec(await a.ask(`${v}.position`));
+  await a.stand([at[0] + 3, at[1] + 0.3, at[2]], at);
+  await Bun.sleep(4000);
+  for (let i = 0; i < 6 && (await a.ask('module("vehicles").seat_state().get("s", -1)')) !== '3'; i++) { await a.ask(`module("vehicles").seats.sit(${n}, 3)`); await Bun.sleep(1200); }
+  await a.ask('module("zombies").siege(true)');
+  let near = 0, inside = 0, shots = 0;
+  const end = Date.now() + 150000;
+  const seats = [3, 0, 1, 2, 4, 6, 7];
+  while (Date.now() < end && shots < seats.length + 2) {
+    await Bun.sleep(400);
+    const ids = (await a.ask('module("zombies").all.keys()')).replace(/[\[\]]/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+    near = 0;
+    for (const id of ids) {
+      const l = vec(await a.ask(`${v}.transform.affine_inverse() * module("zombies").all[${id}].draw`));
+      if (Math.abs(l[0]) < 2.6 && Math.abs(l[2]) < 5) near++;
+      if (Math.abs(l[0]) < 1.4 && Math.abs(l[2]) < 3.4 && l[1] < 1.8) { inside++; console.log(`     zombie ${id} in the hull at ${l}`); }
+    }
+    if (near < 5) continue;
+    if (shots < seats.length) {
+      await a.ask(`module("vehicles").seats.sit(${n}, ${seats[shots]})`);
+      await Bun.sleep(1500);
+      await a.shot(`hull-seat-${seats[shots]}`);
+    } else {
+      await a.press('KeyV');
+      await Bun.sleep(700);
+      await a.shot(`hull-outside-${shots - seats.length}`);
+    }
+    shots++;
+  }
+  check(shots >= seats.length, `${near} of the dead stood at the hull, ${shots} pictures`);
+  check(inside === 0, `${inside} times one in the hull`);
+  await a.page.key('KeyW', true); await Bun.sleep(2500); await a.shot('hull-drives'); await a.page.key('KeyW', false);
+  const faults = a.page.log.filter(([, t]) => /SCRIPT ERROR/.test(t));
+  check(faults.length === 0, `${faults.length} script errors ${faults[0] ?? ''}`);
+}
+
 async function pull() {
   const a = await player('Anna', [1280, 720]), b = await player('Boris', [960, 540]);
   const sits = (p) => p.ask('module("vehicles").seat_state().get("s", -1)');
@@ -209,6 +253,7 @@ try {
   await Bun.sleep(1200);
   if (o.ports) await ports();
   if (o.pull) await pull();
+  if (o.hull) await hull();
 } finally {
   for (const p of pages) p.close();
   srv.kill();

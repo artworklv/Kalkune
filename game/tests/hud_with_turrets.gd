@@ -2,6 +2,7 @@ extends Node
 ## A HUD that has only the part of the turrets.
 
 var turrets: TurretHud
+var aims: TurretAims
 var said: Array = []
 
 
@@ -15,3 +16,7 @@ func feed(parts: Array) -> void:
 
 func hint(_action: StringName, _parts: Array = [], _text := "") -> void:
 	pass
+
+
+func say(words: String) -> void:
+	said.append(words)

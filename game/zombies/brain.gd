@@ -7,6 +7,7 @@ extends RefCounted
 const Mode := ZombieKinds.Mode
 const Attack := ZombieKinds.Attack
 const GRAVITY := 9.81
+const STRIDE_D := 9.0             ## m to its victim: nearer it takes whole steps
 const STEP_UP := 0.95            ## m over the feet: a floor up to here is a step of a stair
 const STUCK_S := 1.4
 const STUCK_M := 0.35
@@ -54,6 +55,7 @@ var fed_for := 0.0                                   ## … for so many s
 var clock := 0.0
 var night := false
 var pulled := func(_id: int) -> Dictionary: return {}      ## a pull out of a car has this zombie: {at, yaw}, `walk` = it goes there itself (CarPulls)
+var armoured := false                                ## the own player sits in a BTR: only a boss hurts him there
 var ring: CarRing                                    ## round the car of the own player, null = he is in no slow car
 var spares := false                                  ## the dead keep off the own player: one of them has him, or he just got free
 var dodges: ZombieDodges
@@ -126,7 +128,8 @@ func sight(z: Zombie, at: Vector3) -> bool:
 	var from := z.position + Vector3(0, 0.4 if z.crawls() else z.height() * 0.85, 0)
 	var to := at + Vector3(0, _hunt.eye, 0)
 	var length := from.distance_to(to)
-	return reach(from, from.direction_to(to), length) >= length - 0.35 and not _door_between(z.position, at)
+	var solid := 0.75 if _hunt.thing else 0.35      # the ray ends at the body of a turret
+	return reach(from, from.direction_to(to), length) >= length - solid and not _door_between(z.position, at)
 
 
 ## The resident `z` sees the own player: he is in front of it, near enough for the light and his stance, and nothing is between them.
@@ -312,6 +315,10 @@ func think(z: Zombie, h: float) -> void:
 			_keep_off(z, h, at, d)      # no place at the car is free
 			return
 
+	if armoured and hunt == prey and not z.boss():      # no blow and no leap at one behind the plates
+		_walk(z, h, at, d, dy, 0.0)
+		return
+
 	# ---- what now
 	var length: float = z.kind.reach * (0.85 if z.crawls() and not z.kind.has("low") else 1.0)
 	if z.sees and flat and d < length * 0.88 and z.cooldown <= 0.0:
@@ -374,7 +381,7 @@ func _surround(z: Zombie, h: float, d: float, flat: bool) -> void:
 	z.velocity = Vector3.ZERO
 	_fall(z, h)
 	_turn(z, ring.yaw_at(spot), h, 6.0)
-	if z.sees and flat and d < z.kind.reach * 0.88 and z.cooldown <= 0.0:
+	if z.sees and flat and d < z.kind.reach * 0.88 and z.cooldown <= 0.0 and not armoured:
 		attack(z)
 		return
 	set_mode(z, Mode.BASH)
@@ -395,6 +402,8 @@ static func _yaw_to(from: Vector3, to: Vector3) -> float:
 
 func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float) -> void:
 	if doors.keeps(z, h) or walls.keeps(z, h):
+		return
+	if z.cheap and _stride(z, h, at, d):
 		return
 	var speed: float = z.kind.speed * z.pace
 	var run: bool = z.kind.has("run")
@@ -452,6 +461,45 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 	set_mode(z, Mode.IDLE if speed < 0.05 else Mode.CRAWL if z.crawls() else Mode.RUN if run else Mode.WALK)
 	_move(z, h)
 	_look_stuck(z, h, speed, at)
+
+
+## The step of one of many, far from the eye. On its way it needs only a ray down in each third step: the finder knows the walls.
+## Without a way it has one ray in each step, by turns ahead and down. False = something is there, and the whole step looks at it.
+func _stride(z: Zombie, h: float, at: Vector3, d: float) -> bool:
+	if d < STRIDE_D or z.k == ZombieKinds.SIREN or z.boss() or z.side_time > 0.0 or z.slow_for > 0.0 or z.fall < 0.0 or not z.landed:
+		return false
+	var i := _next_place(z)
+	var on_way := i >= 0
+	if on_way:
+		if z.way[i + 3] != -1.0 or i + 8 < z.way.size() and z.way[i + 8] != -1.0:      # a door or a wall
+			return false
+		at = Vector3(z.way[i], z.way[i + 1], z.way[i + 2])
+	var low := z.crawls()
+	var run: bool = not low and (z.kind.has("run") or z.rage)
+	var speed: float = (minf(1.0, z.kind.speed) if low else z.kind.speed) * z.pace
+	if d > 32.0 and not z.kind.has("run"):
+		speed *= 2.0 if low else 2.1
+	var face := Vector3(at.x - z.position.x, 0, at.z - z.position.z).normalized()
+	face = _apart(z, face if on_way else face.rotated(Vector3.UP, 0.22 * sin(clock * 0.31 + z.id * 1.7)))      # a front, not one line
+	_turn(z, atan2(-face.x, -face.z), h, 7.0 if run else 4.0)
+	var ahead := Vector3(-sin(z.yaw), 0, -cos(z.yaw))
+	var far := speed * h * 2.0 + 1.0
+	z.stride += 1
+	if on_way and z.stride % 3:
+		pass
+	elif not on_way and z.stride & 1:
+		if reach(z.position + Vector3(0, 0.9, 0), ahead, far) < far or _effects.water_over(z.position) > 0.3:
+			return false
+	else:
+		var f := floor_at(z.position, STEP_UP, 1.5)
+		if is_nan(f):
+			return false
+		z.position.y += clampf(f - z.position.y, -10.0 * h, 10.0 * h)
+	z.velocity = z.velocity.lerp(ahead * speed * maxf(0.15, ahead.dot(face)), 1.0 - exp(-(5.0 if run else 8.0) * h))
+	z.position += Vector3(z.velocity.x, 0, z.velocity.z) * h
+	set_mode(z, Mode.CRAWL if low else Mode.RUN if run else Mode.WALK)
+	_look_stuck(z, h, speed, at)
+	return true
 
 
 ## The present place of the way: the first number of it in `z.way`, −1 = no way.

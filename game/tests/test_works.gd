@@ -431,6 +431,90 @@ func test_sacks_fall_to_their_places() -> bool:
 	return true
 
 
+## A gun rests at each place of a wall, and a player gets over what is not too high (#129).
+func test_a_player_rests_and_climbs_at_a_wall() -> bool:
+	await _open()
+	var high := {}
+	for row: Array in [[0, 240.0, 1.1, true], [0, 110.0, 0.74, true], [2, 120.0, 0.55, true], [3, 300.0, 0.72, false], [0, 0.0, NAN, false]]:
+		_works.demo([[1, row[0], 0, 0, 0, 0.0, row[1], WorksLayout.WALLS.kinds[row[0]].sacks, 1, 0]])
+		await _settle()
+		for side: float in [-1.0, 1.0]:
+			var win: Dictionary = _works.rest_at(Vector3(0.1, 0, side * 0.5), Vector3(0, 0, -side))
+			if is_nan(row[2]):
+				t.equal(win, {}, "nothing at a heap")
+				continue
+			t.check(win.get("rest", false) and absf(win.sill - row[2]) < 0.03 and win.out.z * side < -0.99, "%s from %d: %s" % [row, side, win])
+			t.equal(win.get("jump", false), row[3], "over it: %s" % [row])
+			high[row[2]] = win.get("up_s", 0.0) + win.get("through_s", 0.0) if row[3] else 0.0
+		t.equal(_works.rest_at(Vector3(0.1, 0, 0.5), Vector3.BACK), {}, "not with the back to it")
+		t.equal(_works.rest_at(Vector3(0.1, 0, 1.6), Vector3.FORWARD), {}, "not from far away")
+	t.check(absf(high[1.1] - 0.75) < 0.01 and absf(high[0.55] - 0.45) < 0.01, "the times: %s" % high)
+	# a car or a tree stands behind it
+	_works.demo([_row(1, 0, 0, 0)])
+	await _settle()
+	_block(Vector3(0, 0.75, -0.8), Vector3(1.6, 1.5, 0.6))
+	await _steps(2)
+	var shut: Dictionary = _works.rest_at(Vector3(0.1, 0, 0.5), Vector3.FORWARD)
+	t.check(not shut.get("jump", false), "nobody jumps into a thing behind it: %s" % shut)
+	_close()
+	# along a curve the place of the gun does not jump
+	await _open()
+	_works.demo(_curve(0.3))
+	await _settle()
+	var last := Vector3.INF
+	var places := 0
+	for row in _curve(0.3):
+		var pose := Transform3D(Basis(Vector3.UP, row[5]), Vector3(row[2], row[3], row[4]))
+		for x: float in [-0.75, -0.25, 0.25, 0.75]:
+			var win: Dictionary = _works.rest_at(pose * Vector3(x, 0, 0.5), pose.basis * Vector3.FORWARD)
+			places += int(win.get("rest", false))
+			if win and last.is_finite():
+				t.check(last.distance_to(Vector3(win.centre.x, win.sill, win.centre.z)) < 0.75, "from %s to %s" % [last, win.centre])
+			last = Vector3(win.centre.x, win.sill, win.centre.z) if win else Vector3.INF
+	t.check(places >= 22, "the gun lies at %d of 24 places" % places)
+	_close()
+	return true
+
+
+## The own player: Space brings him over, the gun lies on the wall, and it goes up when the wall loses a row.
+func test_the_player_at_a_wall() -> bool:
+	await _open()
+	var player := _world.player
+	player.world = _world
+	player.site = Site.new()
+	_world.add_child(player.site)
+	player.set_physics_process(true)
+	player.on_floor = true
+	_works.demo([_row(1, 0, 0, 0)])
+	await _settle()
+	player.place(Vector3(0.1, 0.02, 0.6), 0.0)
+	await _steps(20)
+	t.check(player.start_vault(), "Space at a whole wall: %s" % player.window)
+	var ticks := 0
+	while player._vault and ticks < 120:
+		await _steps(1)
+		ticks += 1
+	t.check(absf(ticks / 60.0 - 0.75) < 0.12, "over it in %.2f s" % (ticks / 60.0))
+	await _steps(50)
+	t.check(player.position.z < -0.5 and absf(player.position.y) < 0.1, "he stands behind it: %s" % player.position)
+	_module(&"weapons", Rifle.new())
+	player.place(Vector3(0.1, 0.02, 0.6), 0.0)
+	await _steps(20)
+	t.check(player.start_mount(), "the key V: %s" % player.window)
+	await _steps(40)
+	t.check(player.mounted and absf(player.sill - 1.1) < 0.03, "the gun lies %.2f m over the feet" % player.sill)
+	_works.take({"t": "bhp", "l": [[1, 110.0, 24, 16]]})
+	await _steps(14)
+	t.check(not player.mounted and is_nan(player.sill), "the wall fell: the gun is up")
+	_close()
+	return true
+
+
+class Rifle extends Node:
+	func sill_gun() -> String:
+		return "bipod"
+
+
 func test_a_late_page_gets_all_pieces_in_steps() -> bool:
 	await _open()
 	var rows := []

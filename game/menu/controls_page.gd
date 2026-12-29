@@ -3,7 +3,7 @@ extends Control
 ## The keys: a keyboard and a mouse with what each key does here, the chosen key below them, the combinations.
 
 const MOVE := {"KeyW": ["up", "up"], "KeyS": ["down", "down"], "KeyA": ["left", "left"], "KeyD": ["right", "right"]}
-const COMMON := {"KeyM": ["map", "map"], "KeyP": ["sun", "env"]}
+const COMMON := {"KeyM": ["map", "map"], "KeyP": ["sun", "env"], "KeyK": ["eye", "hintsOff"]}
 const CROUCH := ["crouch", "crouch", "crouchToggle"]
 ## The slots of each tab: [pictogram or gun number, text `keys.<name>`, the option `press in place of hold`].
 const TABS: Array[Array] = [["foot", "stand", "keys.foot"], ["car", "car", "keys.car"], ["btr", "btr", "keys.btr"], ["c4", "c4", "keys.c4"], ["water", "water", "keys.water"]]

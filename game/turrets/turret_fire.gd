@@ -21,6 +21,7 @@ class Round:
 	extends RefCounted
 	var t: Turret
 	var z := 0
+	var who := 0                   ## … or a player
 	var hit := 0
 	var at := 0.0                  ## s of the clock
 	var last := Vector3.ZERO       ## where the target was
@@ -44,17 +45,18 @@ func clear() -> void:
 
 
 ## One burst of `t` at zombie `z`: `h` = 0 a miss, 1 the body, 2 the head, for each round or pellet.
-func burst(t: Turret, z: int, h: Array) -> void:
+func burst(t: Turret, z: int, h: Array, who := 0) -> void:
 	var pellets := maxi(1, int(t.kind.get("pellets", 1)))
 	var apart := float(t.kind.get("burst_s", 0.0)) / maxf(1.0, float(t.kind.get("burst", 1)))
 	for i in h.size():
 		var r := Round.new()
 		r.t = t
 		r.z = z
+		r.who = who
 		r.hit = int(h[i])
 		r.at = _clock + int(i / pellets) * apart
 		r.alone = i % pellets == 0
-		r.last = _target(z, t)
+		r.last = _target(z, t, who)
 		_queue.append(r)
 
 
@@ -64,12 +66,22 @@ func step(delta: float) -> void:
 		_shoot(_queue.pop_front())
 
 
-func _target(z: int, t: Turret) -> Vector3:
+func _target(z: int, t: Turret, who := 0) -> Vector3:
+	if who:
+		var there: Variant = _person(who)
+		if there != null:
+			return there
 	var zombies := _world.module(&"zombies")
 	var it: Zombie = zombies.all.get(z) if zombies else null
 	if it:
 		return it.draw
 	return t.at() + Basis(Vector3.UP, t.body.turn if t.body else t.yaw) * Vector3(0, 0, -minf(12.0, float(t.kind.range)))
+
+
+## The middle of a player, null = he is not there.
+func _person(who: int) -> Variant:
+	var turrets := _world.module(&"turrets")
+	return turrets.warns.person(who) if turrets else null
 
 
 func _shoot(r: Round) -> void:
@@ -80,10 +92,13 @@ func _shoot(r: Round) -> void:
 	if z:
 		r.last = z.draw
 	var from := t.body.muzzle() if t.body else t.at() + Vector3(0, 1.3, 0)
-	var middle: Vector3 = r.last + (Survivor.chest(z) if z else Vector3(0, 1.1, 0))
+	var there: Variant = _person(r.who) if r.who else null
+	if there != null:
+		r.last = there
+	var middle: Vector3 = r.last + (TurretEyes.chest(z) if z else Vector3.ZERO if r.who else Vector3(0, 1.1, 0))
 	var to := middle
 	if r.hit == 2 and z:
-		to = r.last + Survivor.head(z)
+		to = r.last + TurretEyes.head(z)
 	elif r.hit == 0:
 		var wide := MISS * from.distance_to(middle)
 		to = middle + Vector3(randf_range(-1, 1), randf_range(-0.5, 0.8), randf_range(-1, 1)).normalized() * clampf(wide, 0.45, 2.0)
@@ -99,6 +114,10 @@ func _shoot(r: Round) -> void:
 		if battles and r.alone:
 			battles.far_shot(from, middle)
 		return
+	var net := _world.module(&"net")
+	if r.who and net and r.who == net.my_id:
+		_at_me(r, from, way, middle)
+		return
 	var end := to
 	if r.hit == 0:
 		var hit := _world.ray(from + way * 0.7, to)
@@ -112,8 +131,18 @@ func _shoot(r: Round) -> void:
 		if r.alone:
 			_thud(to)
 	var weapons := _world.module(&"weapons")
-	if weapons and weapons.get("shots") and not FolkWatch.meets(from, end, FolkWatch.standing(_world), CLEAR):
+	if weapons and weapons.get("shots") and (r.who or not FolkWatch.meets(from, end, FolkWatch.standing(_world), CLEAR)):
 		weapons.shots.streak(from + way * 0.4, end, r.alone and t.k == 1, TRACER)
+
+
+## A round at the own player: the crack at the ears when it misses, a streak that ends before the eye. The server tells the wound (`hurt`).
+func _at_me(r: Round, from: Vector3, way: Vector3, middle: Vector3) -> void:
+	var weapons := _world.module(&"weapons")
+	if weapons and weapons.get("shots"):
+		weapons.shots.streak(from + way * 0.4, from + way * maxf(0.5, from.distance_to(middle) - CLEAR), r.alone and r.t.k == 1, TRACER)
+	var audio := _world.module(&"audio")
+	if audio and r.hit == 0:
+		audio.flyby(from, way, from.distance_to(middle) + 5.0, 700.0, from, 1.0)
 
 
 func _thud(at: Vector3) -> void:
