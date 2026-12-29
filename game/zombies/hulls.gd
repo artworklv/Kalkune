@@ -35,6 +35,11 @@ func begin(vehicles: Node, eye: Vector3) -> void:
 			_near.append(v)
 
 
+## No vehicle is near.
+func is_empty() -> bool:
+	return _near.is_empty()
+
+
 ## The nearest place to `at` where a body of the height `tall` stands before all hulls, `room` m from them.
 func out(at: Vector3, tall: float, room := ROOM) -> Vector3:
 	for v in _near:
