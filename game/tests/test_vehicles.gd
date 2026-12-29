@@ -1165,6 +1165,27 @@ class Trees extends Water:
 		return velocity * (1.0 - 6.0 / velocity.length()) if id == 0 and steps == 12 else velocity
 
 
+func test_a_car_that_the_dead_beat_to_pieces_does_not_drive() -> bool:
+	await _join()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(1.0)
+	var car: Vehicle = _v.list[0]
+	_net.event.emit({"t": "cdmg", "c": 0, "hp": 30, "flat": 0, "glass": 0, "by": 0})
+	var from := car.position
+	_world.player.keys[&"forward"] = true
+	_v.seats.keys[&"forward"] = true
+	await _pass(2.0)
+	t.check(car.broken() and car.hud().stalled and car.position.distance_to(from) < 0.3, "30 hp: the engine is dead: %.2f m" % car.position.distance_to(from))
+	_net.event.emit({"t": "cdmg", "c": 0, "hp": 600, "flat": 0, "glass": 0, "by": 0})
+	await _pass(2.0)
+	t.check(not car.broken() and car.position.distance_to(from) > 1.0, "mended it drives: %.2f m" % car.position.distance_to(from))
+	_v.seats.keys.clear()
+	_world.player.keys.clear()
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 0})
+	await _pass(1.0)
+	return true
+
+
 func test_a_tree_that_a_car_fells_bends_it() -> bool:
 	await _join()
 	var trees := Trees.new()

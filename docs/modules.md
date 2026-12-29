@@ -210,7 +210,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   **The rim** is a circle of 0.55 m (boss 1.10 m) round the middle of the hole at the height of the ground: the palms lie on it, and the soil has its edge
   there. `climb.json` comes from `blender/build_climb.py make` of `kalkune-16` and the clips from `blender/build_clips.py`:
   change them together. `clips_<rig>.bin` holds all clips that came after `zombies_<rig>.glb`: a new group is one module of `build_clips.py`, not a new
-  file. A rig has 2048 rows in its texture; the script counts them.
+  file. A rig has 3072 rows in its texture; the script counts them.
 - **Blasts in a hole** (`zombies/burrows.gd`): `mouth(at)` = the open hole that a thing over `at` falls into, `aimed(from, way)` = the hole that a charge can
   fly into, `cave_in(id)` = C4 closed it. `burrow.d` = the grenades that hit it, `burrow.x` = a blast closed it and its earth stays until `healed`.
   `fx.column` has the earth that shoots up, `destruction.debris.fountain` the stones, `audio.deep_blast` the sound.
@@ -221,6 +221,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
 - **The dead at walls** (`zombies/at_walls.gd`, `wall_clips.json`): `brain.walls` decides who climbs, leaps or tears, and moves the root along the clip. `way_finder.gd` sends the walls as
   lines `[id, m that it is worth, y, top, ends …]` and not as triangles, and a point of a way has −2 − id where it goes over one. `wall_clips.json` comes from `blender/build_walls.py` of `kalkune-16`.
+- **The dead on vehicles** (`zombies/on_cars.gd`, `car_clips.json`): the server decides who is on which place (event `mount`), and `riders.pose(z)` gives the place, the clip and its second in
+  this frame from the clock of the server and the drawn vehicle. `car_ring.gd` says who asks for a place. The clips, the places, the ways of the root and the seconds of the blows come from
+  `blender/build_cars.py make` of `kalkune-16`, and `tools/mounts.py` of the server reads the same file: change all three together. `tools/riders.mjs` takes pictures of each climb, blow and fall without a server.
 - **What a free sector gives (#112)**: `sectors.gifts` = the server has it (`welcome.dealers`). `people.shops` has the dealers of the sectors after those of the yard (`Shop.sec`, `open`), `people.supplies`
   (`sectors/supplies.gd`) the crates of the strongpoints; `people.shop_places()` = the dealers for the map. `players.back` (`ComeBack`) = the choice of the place after a death, `hud.back` its cards.
 - **`people`**: `usable(from, to)` gives the use key for a mission, a crate, a survivor or a dealer before the doors. The server says who takes part in

@@ -83,6 +83,7 @@ var hand_key := false
 # its damage
 var flat := 0
 var wreck := false
+var broken := false                       ## its engine does not run any more
 var open := false                         ## a pane or a door is gone or down: the water comes in faster
 
 var engine_on := false
@@ -405,7 +406,7 @@ func _drive(dt: float) -> void:
 	var ahead := -_turn.z
 	var speed := _v.length()
 	var vf := _v.dot(ahead)
-	engine_on = driven and not stalled
+	engine_on = driven and not stalled and not broken
 	var gas := throttle if driven else 0.0
 	var pedal_back := back if driven else 0.0
 	choke = 0.0 if pedal_back > 0.0 else maxf(0.0, choke - dt)
