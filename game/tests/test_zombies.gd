@@ -492,6 +492,99 @@ func test_a_pull_out_of_a_car_moves_its_zombie_on_all_pages() -> bool:
 	return true
 
 
+## The parts of the living that are in a plate, a panel or the cabin of `car`: "part of clip".
+func _in_hull(car: Vehicle) -> Array[String]:
+	var out: Array[String] = []
+	var space := _world.get_world_3d().direct_space_state
+	var q := PhysicsPointQueryParameters3D.new()
+	q.collision_mask = Chassis.LAYER
+	for id in _zombies.all:
+		var z: Zombie = _zombies.all[id]
+		if z.body == null or not z.body.visible:
+			continue
+		for p in z.body.parts:
+			var ends := z.body.capsule(p)
+			for k in 5:
+				q.position = car.body.transform * (car.transform.affine_inverse() * ends[0].lerp(ends[1], k / 4.0))
+				if space.intersect_point(q, 1):
+					out.append("%s of %s" % [p.part, z.body.shot.clip if z.body.shot else z.body.base.clip if z.body.base else ""])
+					break
+	return out
+
+
+## A full ring round a car and round the BTR, the own player in each seat, at rest and on the way; half of the dead come from another
+## page, which sends them straight to him. No arm and no head is in the hull (#220).
+func test_no_zombie_is_in_the_hull_of_a_vehicle() -> bool:
+	await _start()
+	var tree: SceneTree = t
+	var camera: Camera3D = _world.player.get_node("Camera")
+	for armour: bool in [false, true]:
+		var kind := Ground.btr_kind() if armour else Ground.car_kind()
+		_reset()
+		_net.clock = 900.0
+		var cars := Cars.new()
+		_world.add_child(cars)
+		cars.world = _world
+		var models := Ground.models()
+		if kind.armour:
+			models.btr = kind
+			models.btr_shell = VehicleModels.shell_of_hulls(kind.hulls)
+		var car := Vehicle.new(cars, models, 0, kind)
+		car.position = _world.player.position + Vector3(0, 0.05, -12)
+		cars.list.append(car)
+		cars.pulls = CarPulls.new(cars)
+		cars.seats = VehicleSeats.new(cars)
+		cars.seats.v = car
+		_world.modules[&"vehicles"] = cars
+		car.body.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
+		car.body.process_mode = Node.PROCESS_MODE_DISABLED
+		car.body.transform = car.transform
+		_world.add_child(car.body)
+		await tree.physics_frame
+		await tree.physics_frame
+		var found: Dictionary[String, int] = {}
+		var seen := 0
+		for s in kind.seats.size():
+			for speed: float in [0.0, 4.0]:
+				_zombies.clear()
+				cars.seats.s = s
+				var kinds := [0, 1, 2, 3, 5, 6, 0, 1, 0, 1, 0, 0]
+				for i in kinds.size():
+					var turn := TAU * i / kinds.size()
+					var at := car.transform * (Vector3(sin(turn), 0, cos(turn)) * (kind.half.z + 1.5))
+					_add(kinds[i], at, {"own": 1.0 if i % 2 else 2.0})
+				for n in 420:
+					car.position += car.basis * Vector3(0, 0, -speed * FRAME)
+					car.velocity = car.basis * Vector3(0, 0, -speed)
+					_world.player.position = car.seat_pose(s, false).origin
+					camera.global_transform = car.transform * Transform3D(Basis(), Vector3(0, 3.0, 9.0)).looking_at(Vector3(0, 0.5, 0))      # the whole ring
+					_net.time = 100.0 + n * FRAME
+					for id: int in _zombies.all:
+						var z: Zombie = _zombies.all[id]
+						if z.own == 2:
+							var from := z.track.at if n else z.position
+							z.track.push(_net.time, from.move_toward(_world.player.position * Vector3(1, 0, 1) + Vector3(0, from.y, 0), 2.0 * FRAME), 0.0)
+							z.yaw = 0.0
+							z.mode = Mode.BASH if n % 200 > 100 else Mode.WALK
+							if n % 70 == 0:
+								_net.event.emit({"t": "zatk", "z": float(id), "a": float(n / 70 % 4)})
+					_zombies._process(FRAME)
+					for what in _in_hull(car) if n % 6 == 0 else [] as Array[String]:
+						what = "seat %d, %s m/s: %s" % [s, speed, what]
+						found[what] = found.get(what, 0) + 1
+					seen += _zombies.all.values().filter(func(z: Zombie) -> bool: return z.body != null and z.body.visible and z.draw.distance_to(car.position) < kind.half.z + 1.0).size()
+		t.check(seen > 5000, "a ring of the dead was at the %s: %d" % ["BTR" if armour else "car", seen])
+		t.check(found.is_empty(), "%s: in the hull: %s" % ["BTR" if kind.armour else "car", found])
+		_zombies.clear()
+		_world.modules.erase(&"vehicles")
+		cars.seats.free()
+		cars.pulls.free()
+		car.body.free()
+		cars.free()
+		car.free()
+	return true
+
+
 func test_a_climb_begins_at_the_time_of_the_server() -> bool:
 	await _start()
 	for own: float in [1.0, 2.0]:
