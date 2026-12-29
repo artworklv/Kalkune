@@ -678,11 +678,9 @@ func _show_pull(z: Zombie, delta: float) -> bool:
 			z.body.stop(0.2)
 		return false
 	var clip: String = pose.clip if z.body.has(pose.clip) else PULL_CLIPS[pose.clip]
-	if z.held != pose.clip:
-		z.held = pose.clip
-		z.body.play(clip, 1.0, 0.12, true)
-	if z.body.shot:
-		z.body.seek(pose.t - delta)
+	z.held = pose.clip
+	if z.body.has(clip):
+		z.body.pose(clip, pose.t, 0.12)
 	z.shown = z.mode
 	_drawn(z, delta, 0.0)
 	return true
