@@ -56,7 +56,7 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 				return _assault(s, focus)
 			"contested":
 				return _stage(s, focus, feet)
-		return {"kind": "warn", "id": focus.id, "name": focus.name, "left": ceili(s.left(focus.until)), "from": focus.breach}
+		return {"kind": "warn", "id": focus.id, "name": focus.name, "left": ceili(s.left(focus.until)), "from": focus.breach, "lookout": s.looked_out(focus)}
 	if far:
 		var way := Sectors.travel(own, far)
 		return {"kind": "far", "id": far.id, "name": far.name, "metres": WorldMap.metres(way.far), "walk": way.walk, "drive": way.drive, "left": ceili(s.left(far.until))}

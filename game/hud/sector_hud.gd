@@ -202,6 +202,8 @@ static func _parts(s: Dictionary) -> Array:
 	match s.kind:
 		"enter":
 			return [FrontCard.gives(s.gives)] if s.gives else []
+		"warn":
+			return [&"eye", I18n.text("war.lookout")] if s.get("lookout", false) else []
 		"held":
 			return [I18n.text("war.%s" % (s.barred if s.barred else "find"))]
 		"assault":

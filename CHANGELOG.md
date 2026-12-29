@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- A free sector helps you: a crate with health and a vest, a place to come back after a death, and in some sectors an arms dealer, a car or an earlier warning. Two cards let you choose the yard or the front. Nothing of this shows until the server sends it. [Details](changelog/2026-12-29-sector-gifts.md)
 - For the developer: the list of the things that walls hide has one box for each house again. The number of the house was read together with the digits of its section. [Details](changelog/2026-12-29-whole-houses.md)
 - The game is faster in Chrome on a Mac where many houses of the site are in the view: a frame at the manor needs 19 ms, before 25 ms. The small meshes of a house are one mesh for each material. [Details](changelog/2026-12-29-draw-calls.md)
 - People with names defend the strongpoints behind walls of sacks: a gunner, two riflemen and a medic. They take cover, shoot, repair their wall and lift the wounded. The key U gives them orders, and a player repairs a wall with the use key. They come when the server has them. [Details](changelog/2026-12-29-squads.md)
