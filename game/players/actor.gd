@@ -26,6 +26,7 @@ class State:
 	var ankles: Array[Vector3] = []     ## on the floor of the car
 	var rel_yaw := 0.0                  ## the look against the car
 	var seat_dead := false
+	var port := {}                      ## his gun is in a port of a BTR: {at (the ball), way, up}
 	var window := 0.0                   ## out of the window: the yaw of its side against the car, 0 = he sits inside
 	var ride := {}                      ## on the way into the seat: {k: 0 = beside the door .. 1 = sits, at, right}
 
@@ -105,6 +106,7 @@ const SWIM_HIPS := 1.06
 const SWIM_UP := 0.34                   ## m: the body higher, so that it lies at the surface
 const FADE_IN := 0.06
 const FADE_OUT := 0.15
+const PORT_OUT := 0.32                  ## m: the muzzle before the ball of a port
 const LEGS_TIME := 0.25                 ## s: the legs of a bipod open or fold
 
 var look: int
@@ -121,6 +123,7 @@ var wounds: Wounds
 var _bodies: Bodies
 var _guns: Guns
 var _world: World
+var _port := {}
 var _base: Act
 var _base_key := ""
 var _leaving: Array[Act] = []           ## the bases before, on their way out
@@ -536,6 +539,7 @@ func _update_seated(delta: float, st: State, far: float) -> void:
 	_seated = true
 	_seat_dead = st.seat_dead
 	_ankles = st.ankles
+	_port = st.port
 	quaternion = st.car
 	var clip := "Drive" if st.seat == "drive" else "Sit"
 	_set_sill(delta, NAN)
@@ -1013,10 +1017,20 @@ func _place_gun(p: float) -> void:
 			if run:
 				_gun_at = _gun_rest.interpolate_with(hand.affine_inverse() * _shot.clip.at(run, _shot.arms.time), _shot.w)
 		_gun_node.transform = hand * _gun_at
+		if _port and _seated:
+			_gun_node.transform = skeleton.global_transform.affine_inverse() * _in_port()
 	if _held:
 		_held.transform = hand * _held_rest
 	if _throw:
 		_throw.node.transform = bone_pose(bones.hand_l) * _throw.rest
+
+
+## The gun in the world, its muzzle before the ball of the port.
+func _in_port() -> Transform3D:
+	var turn := Basis.looking_at(_port.way, _port.up)
+	var m: Node3D = _gun_places.get("muzzle")
+	var ahead := (_gun_node.global_transform.affine_inverse() * m.global_position) if m else Vector3(0, 0, -0.6)
+	return Transform3D(turn, _port.at + _port.way * PORT_OUT - turn * ahead)
 
 
 ## After the clips: the turn of the hips and the spine, the pitch of the look, the hits. All in the space of the skeleton.

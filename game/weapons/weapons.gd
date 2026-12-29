@@ -352,7 +352,12 @@ func _on_the_way() -> Dictionary:
 
 ## The own player has a gun of a BTR or the wheel of a car: the hands are away.
 func _crew(s: Dictionary) -> bool:
-	return not s.is_empty() and (int(s.s) == 0 or bool(s.get("btr", false)))
+	return not s.is_empty() and (int(s.s) == 0 or _in_hull(s))
+
+
+## He sits in a BTR, and his gun is not in the port of his seat.
+static func _in_hull(s: Dictionary) -> bool:
+	return s.get("btr", false) and not s.get("port", false)
 
 
 # ---------------------------------------------------------------- for the modules `players`, `net` and `hud`
@@ -664,7 +669,7 @@ func _motion() -> FirstPerson.Motion:
 
 
 func _stance() -> Dictionary:
-	return BIPOD if _deployed else REST if world.player.mounted else PRONE if world.player.prone else STAND
+	return BIPOD if _deployed else REST if world.player.mounted or seat().get("port", false) else PRONE if world.player.prone else STAND
 
 
 ## The view turns by the recoil: that is no move of the mouse.
@@ -764,6 +769,9 @@ func _seat_allows(s: Dictionary) -> bool:
 	if s.view == "drone":
 		note([{"icon": "cam"}, {"icon": "fire", "cls": "ban"}], text("car.droneFire"))
 		return false
+	if current == Arsenal.RPG and s.get("port", false):
+		note([{"icon": "port"}, {"gun": Arsenal.RPG, "cls": "ban"}], text("car.rpgPort"))
+		return false
 	if current == Arsenal.RPG and not s.get("lean", false):
 		note([{"gun": Arsenal.RPG}, {"icon": "lean"}], text("car.rpg"))
 		return false
@@ -814,6 +822,9 @@ func _try_fire() -> void:
 			far = parts[-1].dist
 		from = world.module(&"vehicles").eye_of(s)
 		way = (view.origin + way * far - from).normalized()
+	elif s.get("port", false):
+		way = world.module(&"vehicles").seats.in_port(way)
+		world.module(&"vehicles").port_shot(int(s.c), true, e.quiet)
 	sound(&"shot", [current, null, e.quiet])
 	var look := MuzzleFlash.shot(current, kit.m[current], _daylight())
 	hands.fire(look)
@@ -989,7 +1000,7 @@ func break_glass(from: Vector3, to: Vector3, way: Vector3) -> bool:
 # ---------------------------------------------------------------- magazines
 
 func start_reload(w: int) -> void:
-	if not alive or w == Arsenal.NONE or _reload or throw_view.active or seat().get("btr", false) or ammo[w] < 0 or ammo[w] >= gun_stats(w).mag:
+	if not alive or w == Arsenal.NONE or _reload or throw_view.active or _in_hull(seat()) or ammo[w] < 0 or ammo[w] >= gun_stats(w).mag:
 		return
 	var time := gun_stats(w).reload
 	_burst = 0
@@ -1050,14 +1061,14 @@ func _cycle(way: int) -> void:
 	if _now - _wheel_time < 0.15:         # a trackpad sends a burst of these events
 		return
 	_wheel_time = _now
-	if alive and not seat().get("btr", false):
+	if alive and not _in_hull(seat()):
 		select(carried[posmod(maxi(carried.find(current), 0) + way, carried.size())])
 
 
 func _open_wheel() -> void:
 	if wheel.open:
 		select(wheel.picked())
-	elif alive and not seat().get("btr", false):
+	elif alive and not _in_hull(seat()):
 		_firing = false
 		wheel.show_for(carried, current)
 		sound(&"play", ["ui_click"])
