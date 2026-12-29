@@ -17,6 +17,7 @@ const NEAREST := 6.0                                       ## px for a metre: th
 const OPEN := 1.15
 const CLICK := 6.0                                         ## px: a shorter drag is a click; the cursor is at an icon
 const NEAR := 20.0
+const ASIDE := 29.0                                        ## px from the sign of a sector to an icon beside it
 const ARRIVED := 9.0                                       ## m: the way point is reached
 const CROWD_MIN := 3                                       ## a crowd: this many players within CROWD_R m of one of them
 const CROWD_R := 60.0
@@ -368,6 +369,14 @@ static func blip(on: CanvasItem, kind: String, at: Vector2, r: float, hot := fal
 		"empty":
 			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.42 * r, Color(0, 0, 0, 0.6), true, -1.0, true)
 			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.32 * r, RED, true, -1.0, true)
+		"armed":                                       # a triangle with a stroke: it fires at strangers
+			var c := at + Vector2(0.85, -0.85) * r
+			var shape := PackedVector2Array([c + Vector2(0, -0.62) * r, c + Vector2(0.62, 0.46) * r, c + Vector2(-0.62, 0.46) * r])
+			on.draw_colored_polygon(shape, Glyphs.CREAM)
+			shape.append_array([shape[0], shape[1]])
+			on.draw_polyline(shape, Color(0, 0, 0, 0.9), maxf(1.2, 0.12 * r), true)
+			on.draw_line(c + Vector2(0, -0.28) * r, c + Vector2(0, 0.12) * r, Color.BLACK, maxf(1.4, 0.16 * r), true)
+			on.draw_circle(c + Vector2(0, 0.3) * r, maxf(0.8, 0.09 * r), Color.BLACK, true, -1.0, true)
 		"wreck":
 			for d: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
 				on.draw_line(at - d * 0.8 * r, at + d * 0.8 * r, Color(0, 0, 0, 0.6), 0.36 * r, true)
@@ -593,13 +602,25 @@ func _draw() -> void:
 	trim(KEEP)
 
 
+## Where an icon stands: a dealer or a vehicle at a strongpoint stands beside the sign of the sector, not on it.
+func _place(b: Dictionary) -> Vector2:
+	var at := to_px(b.x, b.z)
+	if not b.kind in ["shop", "car", "btr"] or not front.shown() or layer != 1:
+		return at
+	for p in front.strongpoints():
+		var sign := to_px(p.x, p.y)
+		if absf(at.x - sign.x) < ASIDE and absf(at.y - sign.y) < ASIDE:
+			return sign + Vector2(ASIDE if at.x >= sign.x else -ASIDE, clampf(at.y - sign.y, -8.0, 4.0))
+	return at
+
+
 ## The icons with their names: vehicles, calls for help, goals and bad fog, then shops.
 func blips() -> Array[Dictionary]:
 	_icons.clear()
 	for m: Dictionary in marks:
 		_icons.append(m.merged({"name": m.name if m.get("name") else I18n.text(KINDS[m.kind][3])}, true))
 	for p: Dictionary in shops:
-		_icons.append({"kind": "shop", "x": p.x, "z": p.z, "name": I18n.named(p.name) if p.get("name") else I18n.text("map.dealer")})
+		_icons.append({"kind": "shop", "x": p.x, "z": p.z, "name": p.title if p.has("title") else I18n.named(p.name) if p.get("name") else I18n.text("map.dealer")})
 	return _icons
 
 
@@ -618,7 +639,7 @@ func _draw_top() -> void:
 	var r := _icon_px()
 	var best := NEAR
 	for b in icons:
-		var d := to_px(b.x, b.z).distance_to(_cursor)
+		var d := _place(b).distance_to(_cursor)
 		if d < best and _cursor_shown and not _dragged:
 			best = d
 			hover = b
@@ -628,7 +649,7 @@ func _draw_top() -> void:
 			fan(on, to_px(b.x, b.z), b, scale_now)
 	for b in icons:
 		if b != hover:
-			blip(on, b.kind, to_px(b.x, b.z), 0.82 * r if b.kind == "car" else r, false, b)
+			blip(on, b.kind, _place(b), 0.82 * r if b.kind == "car" else r, false, b)
 
 
 func _way_text() -> String:
@@ -658,10 +679,10 @@ func _draw_ahead() -> void:
 		text(on, _way_text(), at + _way_side(), 20, Color("ffe2a0"), true, 0, 0, 4)
 	arrow(on, own, me.y, 13.0)
 	if hover:
-		var at := to_px(hover.x, hover.z)
+		var at := _place(hover)
 		var r := _icon_px()
 		blip(on, hover.kind, at, r, true, hover)
-		_plate(on, at - Vector2(0, r + 28), hover.name, metres(Vector2(hover.x - me.x, hover.z - me.z).length()))
+		_plate(on, at - Vector2(0, r + 28), hover.name, metres(Vector2(hover.x - me.x, hover.z - me.z).length()) + (" · " + hover.note if hover.get("note") else ""))
 	if _cursor_shown:
 		for pass_: Array in [[Color(0, 0, 0, 0.6), 4.5], [Glyphs.BRASS if _dragged else Color.WHITE, 2.0]]:
 			for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
@@ -728,7 +749,7 @@ func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
 			var px := 16.0 if h.small else 18.0
 			var w := _width(name, px, true) + 14.0
 			for b in icons:      # beside the icon of a car
-				var q := to_px(b.x, b.z)
+				var q := _place(b)
 				if absf(q.x - at.x) < w / 2.0 + 16.0 and absf(q.y - at.y) < 27.0:
 					at.y = q.y + (-30.0 if q.y > at.y else 30.0)
 					break

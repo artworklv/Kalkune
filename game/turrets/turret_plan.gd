@@ -356,6 +356,11 @@ func _blocked(at: Vector3) -> bool:
 	return not _world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
+## A place without fire at players (#143): the turret can stand there and fires at zombies.
+func note() -> String:
+	return _turrets.warns.words(pose.origin)
+
+
 ## The event for the server.
 func event() -> Dictionary:
 	var yaw := snappedf(wrapf(pose.basis.get_euler().y, -PI, PI), 0.001)

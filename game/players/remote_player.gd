@@ -207,8 +207,7 @@ func _sill_height(world: World) -> float:
 		return NAN
 	if not _sill_at.is_finite() or _sill_at.distance_to(position) > 0.1:
 		_sill_at = position
-		var glass := world.module(&"glass")
-		var window: Dictionary = glass.window_at(position, Vector3(-sin(yaw), 0, -cos(yaw))) if glass and glass.has_method("window_at") else {}
+		var window := Ledge.at(world, position, Vector3(-sin(yaw), 0, -cos(yaw)))
 		_sill = window.sill - position.y if window else NAN
 	return _sill
 

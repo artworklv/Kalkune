@@ -29,6 +29,7 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 var world: World
 var siege := SiegeHud.new()
 var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
+var aims := TurretAims.new()   ## a turret aims at the own player: module `turrets` fills it
 var turrets := TurretHud.new() ## the own turrets that need something: module `turrets` fills it
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
@@ -55,6 +56,7 @@ var _hint := HBoxContainer.new()
 var _at_person := false             ## the hint is about a person
 var _acts := HBoxContainer.new()
 var _dead := HBoxContainer.new()
+var back := BackCards.new()              ## the yard or the front, after a death
 var _boom := HBoxContainer.new()
 var _pulled := HBoxContainer.new()        ## the dead at the own car, and the key that throws one off
 var _pull_ring: Ring
@@ -130,12 +132,15 @@ func _init() -> void:
 	_dock(_boom, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_pulled, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_dead, Vector2(0.5, 0.36), Vector2.ZERO, Vector2(0.5, 0), 26)
+	_dock(back, Vector2(0.5, 0.5), Vector2.ZERO, Vector2(0.5, 0))
 	_breath.stroke = 3.0
 	_dock(_breath, Vector2(0.5, 0.5), Vector2.ZERO, Vector2(0.5, 0.5))
 	_dock(_air, Vector2(0.5, 1), Vector2(0, -60), Vector2(0.5, 1))
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
 	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
 	_view.add_child(sector.marks)
+	aims.look = _look_yaw
+	_view.add_child(aims)
 	_dock(turrets, Vector2(1, 0.5), Vector2(-50, -20), Vector2(1, 0.5))
 	_title.gap = 10
 	_title.centre = true
@@ -151,7 +156,7 @@ func _init() -> void:
 	_dock(_alone, Vector2(0.5, 1), Vector2(0, -36), Vector2(0.5, 1))
 	_build_car()
 	_build_btr()
-	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _pulled, _dead, _breath, _air, _car, _btr, _struck, _mark, _sight, _reticle, _perf, _alone]:
+	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _pulled, _dead, back, _breath, _air, _car, _btr, _struck, _mark, _sight, _reticle, _perf, _alone]:
 		n.visible = false
 	for n: Control in [_purse, _slots, _title, _card]:
 		n.modulate.a = 0.0
@@ -967,10 +972,28 @@ func _process(delta: float) -> void:
 			dead([&"net"])
 		else:
 			dead([])
+	_show_back()
 	_show_marks()
 	_show_hint()
 	_show_window()
 	_show_perf()
+
+
+## The two places where he can come back, while the line of his death shows.
+func _show_back() -> void:
+	var players := world.module(&"players")
+	var sectors := world.module(&"sectors") as Sectors
+	var choice: ComeBack = players.get("back") if players else null
+	if choice == null or not choice.offers or not _dead.visible or not _dead_from or sectors == null or not sectors.rows.has(choice.front):
+		if back.visible:
+			back.hide_choice()
+		return
+	var from := world.player.position
+	var own := Vector2(from.x, from.z)
+	var front := sectors.rows[choice.front]
+	var yard := sectors.row("home")
+	var ways: Array[String] = [WorldMap.metres(own.distance_to(yard.at() if yard else Vector2.ZERO)), WorldMap.metres(own.distance_to(front.at()))]
+	back.show_choice([I18n.text("back.yard"), front.name], ways, [Binds.action_label(&"left"), Binds.action_label(&"right")], choice.home, players.choice_left() <= 0.0)
 
 
 ## The own player and his gun come from the module weapons.
@@ -1006,19 +1029,20 @@ func _show_hint() -> void:
 		Glyphs.fill(_hint, ([{"key": now[0]}] if now[0] else []) + now[1], 40, 58)
 
 
-## At a window: Space jumps out, V rests the gun on the sill and takes it off.
+## At a window or a sandbag wall: Space jumps out or climbs over, V rests the gun there and takes it off.
 func _show_window() -> void:
 	var list := []
 	var player := world.player
 	var weapons := world.module(&"weapons")
 	if player and not player.window.is_empty() and not (weapons and weapons.aiming):
 		var gun: String = weapons.sill_gun() if weapons else ""
+		var wall: bool = player.window.has("work")
 		if player.window.get("jump", false):
-			list.append([&"jump", "window", "", I18n.text("hud.vault")])
+			list.append([&"jump", "wall" if wall else "window", "", I18n.text("hud.over" if wall else "hud.vault")])
 		if player.mounted:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:
-			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.sillRest")])
+			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.wallRest" if wall else "hud.sillRest")])
 	if not (_hint.visible and _at_person) and _tip.get_child_count() == 0:      # one hint about people in the middle, and advice goes first
 		list.append_array(_offers)
 	_offers.clear()
