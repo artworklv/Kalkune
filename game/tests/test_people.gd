@@ -762,3 +762,40 @@ func test_shop() -> bool:
 	for i in 3:
 		await (t as SceneTree).process_frame
 	return true
+
+
+## `report` comes after `news` and adds what the war report has no line for; each text fits a window of 1280 x 720.
+func test_the_report_after_an_absence() -> bool:
+	await _start()
+	var page: QuestPage = _people.page
+	var words := func() -> Array: return page._report.find_children("*", "Label", true, false).map(func(n: Label) -> String: return n.text)
+	var ground := preload("res://tests/front_ground.gd")
+	var was: Variant = _world.modules.get(&"sectors")
+	var ids := ["darza", "sidings", "jeruzaleme", "zemnieku", "south_field"]
+	var facts := {"t": "report", "hours": 80, "lost": ids.map(func(i: String) -> Array: return [i, "nobody"]), "held": [], "freed": [["brick", ["Anna"]]], "cut": ids, "weak": "south_field", "line": 5}
+	for l: String in ["en", "lv", "ru"]:
+		I18n.language = l
+		var s: Sectors = ground.open(l)
+		_world.modules[&"sectors"] = s
+		_welcome()
+		var line := "Орда заняла: Конный завод, Мичуринское озеро, улица Стрельниеку +5. Там никого не было."      # 88 of the 90 letters
+		_tell({"t": "news", "title": "T", "items": [line, line, line, line]})
+		_tell(facts)
+		var all: Array = words.call()
+		t.equal([all.size(), all[0]], [8, I18n.text("away.title")], "the four lines of the server and three more, %s" % l)
+		t.check(all[5].contains("5") and all[6].contains("+2") and all[7].contains(s.row("south_field").name.get_slice(", ", 0)), "the facts: %s" % [all.slice(5)])
+		await _frames()
+		var high := page._report.get_combined_minimum_size().y
+		# a window of 1280 x 720: 1080 units / 1.05 (`hud_scale`), and 330 below the paper
+		t.check(high < 690.0, "it fits in a small window, %s: %d px" % [l, high])
+		_tell({"t": "news", "title": "T", "items": ["one"]})
+		_tell(facts.merged({"hours": 9, "cut": [], "weak": null}, true))
+		t.equal(words.call(), ["T", "•  one"], "nothing to add: the paper of the server stays")
+		s.free()
+	I18n.language = "en"
+	_world.modules.erase(&"sectors")
+	if was != null:
+		_world.modules[&"sectors"] = was
+	_tell(facts)
+	t.equal(words.call(), ["T", "•  one"], "a page without sectors")
+	return true
