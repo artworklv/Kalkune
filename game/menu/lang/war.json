@@ -92,7 +92,17 @@
   "war.far.0": "All",
   "war.far.1": "Neighbours of my sector",
   "war.far.2": "None",
-  "war.still": "Less motion"
+  "war.still": "Less motion",
+  "war.chief": "A boss comes with them",
+  "war.nest": "A nest: they get stronger. Shut a hole to destroy it",
+  "war.sign.strong": "They got stronger here",
+  "war.sign.left": "The dead gave it up",
+  "war.sign.probe": "They look at the defence here",
+  "war.sign.feint": "The last attack was a feint",
+  "war.voice": "Voice of the horde",
+  "war.voice.0": "On",
+  "war.voice.1": "Text only",
+  "war.voice.2": "Off"
  },
  "lv": {
   "war.tab": "Fronte",
@@ -187,7 +197,17 @@
   "war.far.0": "Visi",
   "war.far.1": "Mana sektora kaimiņi",
   "war.far.2": "Nekādi",
-  "war.still": "Mazāk kustības"
+  "war.still": "Mazāk kustības",
+  "war.chief": "Kopā ar viņiem nāk boss",
+  "war.nest": "Ligzda: viņi kļūst stiprāki. Aizberiet alu, lai to iznīcinātu",
+  "war.sign.strong": "Viņi te kļuva stiprāki",
+  "war.sign.left": "Miroņi to pameta",
+  "war.sign.probe": "Viņi te izlūko aizsardzību",
+  "war.sign.feint": "Pēdējais uzbrukums bija viltus",
+  "war.voice": "Ordas balss",
+  "war.voice.0": "Ieslēgta",
+  "war.voice.1": "Tikai teksts",
+  "war.voice.2": "Izslēgta"
  },
  "ru": {
   "war.tab": "Фронт",
@@ -282,6 +302,16 @@
   "war.far.0": "Все",
   "war.far.1": "Соседи моего сектора",
   "war.far.2": "Никакие",
-  "war.still": "Меньше движения"
+  "war.still": "Меньше движения",
+  "war.chief": "С ними идёт босс",
+  "war.nest": "Гнездо: они становятся сильнее. Закройте нору, чтобы уничтожить его",
+  "war.sign.strong": "Здесь они стали сильнее",
+  "war.sign.left": "Мертвецы его оставили",
+  "war.sign.probe": "Они разведывают здесь оборону",
+  "war.sign.feint": "Последняя атака была ложной",
+  "war.voice": "Голос орды",
+  "war.voice.0": "Включён",
+  "war.voice.1": "Только текст",
+  "war.voice.2": "Выключен"
  }
 }

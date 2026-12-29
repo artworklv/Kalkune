@@ -313,6 +313,18 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `titles` are drawn again only after a change: a new thing in them must be part of what they compare.
 - Texts: `game/menu/lang/war.json`. Made events for a test: `game/tests/front_ground.gd`.
 
+## The commander of the horde
+
+- `commander` (`game/commander/commander.gd`) hears `horde`, `roadblock`, `raid`, `war` and `welcome`, after `sectors`, and looks at the rows of `sectors`. Its first
+  comment gives their form. `who` = "" means that the server has no commander, or one that this page does not know: then nothing of him shows.
+- It writes `nest` and `sign` of a `Sector` and emits `sectors.changed`. The maps, the card of a sector and the HUD read only these two.
+  `sectors.marks` = its marks in the view. `map_marks()` gives the cut roads, `legend()` what the legend of the map explains.
+- A feint has its name only when the server says so (`siege.kind` or `assault_end.why` = `feint`). `siege.chief` = the warning tells of a boss.
+- `CommanderRadio` selects a line on the page: at least 5 min between two lines, none during an assault, none after 20 s of waiting, none in a hidden tab. A line of
+  somebody else goes first (`QuestPage.speaks()`). All pages take the same seed, so they get the same line. The option `hordeVoice` stops the sound or all of it.
+- Texts: `menu/lang/commander.json`, the lines in `menu/lang/commander_lines.json`. `menu/lang/commanders.json` is a copy: `tools/commanders.mjs <server>` makes it.
+- `tools/commander.mjs` plays a feint, a cut road, a lost link and a boss on a private server.
+
 ## Battles far away
 
 - `battles` (`game/battles/battles.gd`) hears `welcome.war.battles`, `battle` and `battleoff`. `FarBattle` makes the list of events of a step from its numbers and
