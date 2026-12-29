@@ -91,7 +91,10 @@
  {"id": "flamer", "name": "Огнемёт", "cls": "heavy", "price": 2400, "dmg": 100, "cd": 0.1, "mag": 80, "reload": 4.8, "range": 12, "fuel": true, "as": "pkp", "modes": ["auto"],
   "hip": 0.0, "ads": 0.0, "kick": [0.0105, 0.0, 0.0], "heat": 0.0, "fov": 62, "adsTime": 0.4, "move": 0.84, "sway": 0.004,
   "recoil": [0.02, 0.02, 0.0], "flashSize": 0.0, "flinch": 0, "push": 0, "hitWeight": 0, "blood": 0.0, "fit": {"muzzle": ["wide"]}},
-  {"id": "katana", "name": "Катана", "cls": "blade", "price": 900, "dmg": 180, "cd": 0.43, "mag": 1, "reload": 1.0, "range": 2.05, "as": "pm", "move": 1.0, "recoil": [0.0, 0.0, 0.0], "sway": 0.004, "hip": 0.0, "ads": 0.0, "fov": 72, "adsTime": 0.3, "flashSize": 0.0, "flinch": 0, "push": 0, "hitWeight": 0, "blood": 0.9}
+  {"id": "katana", "name": "Катана", "cls": "blade", "price": 900, "dmg": 180, "cd": 0.43, "mag": 1, "reload": 1.0, "range": 2.05, "as": "pm", "move": 1.0, "recoil": [0.0, 0.0, 0.0], "sway": 0.004, "hip": 0.0, "ads": 0.0, "fov": 72, "adsTime": 0.3, "flashSize": 0.0, "flinch": 0, "push": 0, "hitWeight": 0, "blood": 0.9},
+ {"id": "chainsaw", "name": "Бензопила", "cls": "heavy", "price": 1600, "dmg": 25, "cd": 0.1, "mag": 100, "reload": 4.0, "range": 1.45, "fuel": true, "as": "pkp", "modes": ["auto"],
+  "hip": 0.0, "ads": 0.0, "kick": [0.0, 0.0, 0.0], "heat": 0.0, "fov": 72, "adsTime": 0.25, "move": 0.86, "sway": 0.004,
+  "recoil": [0.0, 0.0, 0.0], "flashSize": 0.0, "flinch": 0, "push": 0, "hitWeight": 0, "blood": 0.8}
 ],
 "gear": [
  {"id": "f1", "name": "Ф-1", "price": 250, "max": 4},

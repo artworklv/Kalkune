@@ -1,5 +1,13 @@
 {
 "mix": {
+  "saw_idle_loop": [0.30,3,60],
+  "saw_revs_loop": [0.50,6,260],
+  "saw_flesh_loop": [0.55,6,260],
+  "saw_wood_loop": [0.55,6,260],
+  "saw_cord": [0.55,3,50],
+  "saw_catch": [0.55,5,160],
+  "saw_brake": [0.40,3,40],
+  "saw_clank": [0.60,4,70],
   "pistol": [0.9,10,700],
   "ak": [0.9,12,900],
   "rifle": [1,14,1200],
@@ -352,6 +360,14 @@
   {"id":"m249","cls":"heavy","quiet":false}
 ],
 "takes": {
+  "saw_idle_loop": 1,
+  "saw_revs_loop": 1,
+  "saw_flesh_loop": 1,
+  "saw_wood_loop": 1,
+  "saw_cord": 1,
+  "saw_catch": 1,
+  "saw_brake": 1,
+  "saw_clank": 1,
   "pistol": 5,
   "ak": 4,
   "rifle": 4,

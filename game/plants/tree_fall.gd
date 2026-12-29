@@ -57,6 +57,8 @@ var _vehicles: Dictionary[int, Array] = {}      # of the last step: id -> [place
 var _bodies_wait := 0.0
 var _broken: Dictionary[Trees.Plant, bool] = {}
 var cuts: Dictionary[int, int] = {}      ## the number of a tree that a blade felled -> the tilt of the cut, 64 parts of a half turn
+var notches: Dictionary[int, Array] = {} ## the number of a tree -> [the direction of its fall, m, until when]
+var _wedges := MultiMesh.new()
 var _faces := MultiMesh.new()        ## the smooth faces of the cuts, at the stump and at the trunk
 var _wood := MultiMesh.new()
 var _wood_due := false
@@ -123,6 +125,16 @@ func setup(world: World, trees: Trees) -> void:
 	clean.material_override = node.material_override
 	clean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(clean)
+	_wedges.transform_format = MultiMesh.TRANSFORM_3D
+	_wedges.mesh = _wedge()
+	_wedges.instance_count = 32
+	_wedges.visible_instance_count = 0
+	_wedges.custom_aabb = _wood.custom_aabb
+	var cut := MultiMeshInstance3D.new()
+	cut.multimesh = _wedges
+	cut.material_override = node.material_override
+	cut.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(cut)
 
 
 ## A cut face of the radius 1: the rings of the wood, the dark bark at the edge, and a low rim that closes the trunk.
@@ -145,6 +157,83 @@ func _face() -> ArrayMesh:
 		for v: Vector3 in [p, p + low, q, q, p + low, q + low]:
 			st.set_normal(Vector3(v.x, 0, v.z).normalized())
 			st.add_vertex(v)
+	return st.commit()
+
+
+## A chainsaw made a notch in a tree: it will fall in the direction `d` for `left` s; 0 = the notch is over.
+func notch(id: int, d: int, y: int, left: float) -> void:
+	if left <= 0.0:
+		notches.erase(id)
+	else:
+		notches[id] = [d, y / 10.0, _clock + left]
+	_wood_due = true
+
+
+## The trunk cracks before it falls.
+func crack(id: int, d: int, y: int) -> void:
+	notches.erase(id)
+	_wood_due = true
+	var t: Trees.Plant = _trees.by_id.get(id)
+	if t == null:
+		return
+	var at := t.over(y / 10.0)
+	_play("tree_crack", at, 1.0, 0.9)
+	_particles({"n": 26, "p": at, "jitter": t.r, "dir": Vector3.UP, "cone": 1.4, "speed": [0.6, 2.6], "tile": SHARD, "color": 0xd2ab72, "size": 0.014, "life": 1.0, "gravity": 1.0, "drag": 0.8, "stretch": 0.2, "hold": true})
+	if _seen(t) and not t.down:
+		var a := d / float(DIRS) * TAU
+		_motion(t).v += Vector2(cos(a), sin(a)) * 0.05
+		_leaves(t, 14, 0.8)
+
+
+## The part 0..1 of the work of a saw that is `since` s at tree `t`, for who stands at `from` (the times of the server: src/game/saw.rs).
+func saw_part(t: Trees.Plant, from: Vector3, since: float) -> float:
+	if t.down:
+		return minf(1.0, since / 2.0)
+	var wide := 2.0 * t.r
+	if wide < 0.12 or not notches.has(t.id):
+		return minf(1.0, since / 0.6)
+	var side := dir_of(from.x - t.at.x, from.z - t.at.z)
+	var off := absi(posmod(side + DIRS / 2 - int(notches[t.id][0]) + DIRS / 2, DIRS) - DIRS / 2)
+	return minf(1.0, since / ((0.6 + 5.0 * wide) * (1.0 if off <= 5 else 1.5)))
+
+
+## The first trunk that lies in the way of a short tool: {t, s (m)} or {}.
+func lying(from: Vector3, way: Vector3, far: float) -> Dictionary:
+	var out := {}
+	for t: Trees.Plant in _trees.near(from.x, from.z, 24.0):
+		if not t.down or state.get(t.id, Vector3i.ZERO).x >= FLAT:
+			continue
+		for i in 40:
+			var y := t.fall.z + 0.3 + i * 0.4
+			if y > 0.75 * t.h:
+				break
+			var p := t.point(y)
+			var s := clampf((p - from).dot(way), 0.0, far)
+			if (from + way * s).distance_to(p) < 0.22 + t.r:
+				if out.is_empty() or s < out.s:
+					out = {"t": t, "s": s}
+	return out
+
+
+## The cut of a chainsaw that does not go through: a wedge of pale wood at the bark. Its origin is the middle of the trunk, +x the way of the fall.
+func _wedge() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pale := Color(1.12, 1.06, 0.96)
+	var dark := Color(0.62, 0.50, 0.38)
+	for i in 8:
+		var a := lerpf(-0.95, 0.95, i / 8.0)
+		var b := lerpf(-0.95, 0.95, (i + 1) / 8.0)
+		var p := Vector3(cos(a), 0.0, sin(a)) * 1.02
+		var q := Vector3(cos(b), 0.0, sin(b)) * 1.02
+		var foot := func(v: Vector3) -> Vector3: return Vector3(0.42, 0.0, v.z * 0.9)
+		for face: Array in [[-0.03, pale], [0.42, dark]]:      # the floor of the notch and its roof
+			var up := Vector3(0, face[0], 0)
+			var n := Vector3(0.5 if face[0] > 0.0 else 0.0, -1.0 if face[0] > 0.0 else 1.0, 0.0).normalized()
+			st.set_color(face[1])
+			st.set_normal(n)
+			for v: Vector3 in [foot.call(p), p + up, q + up, foot.call(p), q + up, foot.call(q)]:
+				st.add_vertex(v)
 	return st.commit()
 
 
@@ -212,6 +301,14 @@ func _show_wood() -> void:
 		_wood.set_instance_transform(n, Transform3D(Basis(Vector3.UP, TAU * t.hash).scaled_local(Vector3(r, minf(0.28, 1.4 * r), r)), t.over(t.fall.z)))
 		n += 1
 	_wood.visible_instance_count = n
+	var wedges := 0
+	for id: int in notches:
+		var t: Trees.Plant = _trees.by_id.get(id)
+		if t and t.shown and not t.down and wedges < _wedges.instance_count:
+			var r := t.r * (1.0 - 0.8 * float(notches[id][1]) / t.h)
+			_wedges.set_instance_transform(wedges, Transform3D(Basis(Vector3.UP, -int(notches[id][0]) / float(DIRS) * TAU).scaled_local(Vector3(r, 0.7 * r, r)), t.over(notches[id][1])))
+			wedges += 1
+	_wedges.visible_instance_count = wedges
 	_faces.visible_instance_count = faces
 
 

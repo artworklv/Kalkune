@@ -64,6 +64,7 @@ var lives_alone := false          ## a visitor without a server, not the page of
 var next := {}                    ## {p, yaw}: where the dead player comes back
 
 var _loading := {}                ## {w, at}
+var _saw := {}                         ## the engine of the chainsaw: {at, used, work}
 var _stroke := {}                 ## the last `slash`
 var _last: Array[float] = []
 var _shots: Dictionary[int, Dictionary] = {}
@@ -212,6 +213,8 @@ func send(ev: Dictionary) -> void:
 				_shots[ev.s] = {"w": ev.w, "e": _stats(ev.w), "rico": 0, "d": ev.d}
 		"jet":
 			_jet(ev)
+		"saw":
+			_saws(ev)
 		"slash":
 			_stroke = ev
 		"cut":
@@ -314,6 +317,45 @@ func send(ev: Dictionary) -> void:
 
 
 ## The stream of the flamethrower: its fuel, and where it stays and burns.
+## The chainsaw of who plays alone: the engine always starts, the fuel and the wood are those of the server.
+func _saws(ev: Dictionary) -> void:
+	var w := Arsenal.CHAINSAW
+	var act := int(ev.act)
+	if act == 0 or not alive or not _carries(w) or ammo[w] <= 0 or _loading.get("w", -1) == w:
+		if _saw:
+			_saw = {}
+			event.emit({"t": "sawst", "st": 0, "fuel": ammo[w]})
+		return
+	if act == 1:
+		if _saw.is_empty():
+			_saw = {"at": now, "used": 0.0, "work": {}}
+			event.emit({"t": "sawst", "st": 1, "fuel": ammo[w], "ok": true, "s": 0.75})
+		return
+	if _saw.is_empty() or act != 3:
+		return
+	var s := minf(0.2, now - _saw.at)
+	_saw.at = now
+	_saw.used += s * (4.0 if ev.has("th") or ev.has("tr") or ev.has("z") or ev.has("door") else 2.0)
+	while _saw.used >= 1.0 and ammo[w] > 0:
+		_saw.used -= 1.0
+		ammo[w] -= 1
+	if ev.has("th"):
+		_wear_down({"th": [ev.th]}, 25.0, posmod(roundi(atan2(ev.d[2], ev.d[0]) / TAU * DIRS), DIRS), 0.0)
+	elif ev.has("tr"):
+		var id := int(ev.tr[0])
+		var done: float = _saw.work.get(id, 0.0) + s
+		_saw.work[id] = done
+		var wide: float = ev.tr[1] / 100.0
+		if done >= (0.6 if wide < 0.12 else 1.5 + 7.5 * wide):
+			_saw.work.erase(id)
+			var d := posmod(roundi(atan2(ev.d[2], ev.d[0]) / TAU * DIRS), DIRS)
+			event.emit({"t": "trees", "f": [float(id), 58.0, float(d), float(ev.tr[2])], "v": 2.0})
+			event.emit({"t": "tcut", "f": [float(id), 0.0]})
+	event.emit({"t": "sawst", "st": 3 if ammo[w] > 0 else 0, "fuel": ammo[w]})
+	if ammo[w] <= 0:
+		_saw = {}
+
+
 func _jet(ev: Dictionary) -> void:
 	var w := FireModule.W
 	if not ev.on or not alive or not _carries(w) or ammo[w] <= 0 or _loading.get("w", -1) == w:

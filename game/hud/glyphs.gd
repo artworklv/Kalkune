@@ -16,7 +16,8 @@ const GUN_ASPECT := 300.0 / 124.0
 const C4 := 4                  ## the charge is a brick: its silhouette says nothing, the pictogram does
 const FLAMER := 14
 const KATANA := 15
-const SQUARE := {C4: "c4", FLAMER: "flame", KATANA: "katana"}      ## guns with an icon
+const CHAINSAW := 16
+const SQUARE := {C4: "c4", FLAMER: "flame", KATANA: "katana", CHAINSAW: "chainsaw"}      ## guns with an icon
 
 static var _icons: Dictionary = (load("res://hud/art/icons.json") as JSON).data
 static var _atlas: Image = load("res://hud/art/icons.webp")

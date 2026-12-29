@@ -274,7 +274,7 @@ func _draw_card() -> void:
 	_card.add_child(pic)
 	_card.add_child(PeopleUi.label(I18n.named(it.name), 42, 800, ink))
 	var blade: bool = it.w >= 0 and Guns.list[it.w].cls == "blade"
-	if it.w >= 0 and not blade:
+	if it.w >= 0 and not I18n.has("shop." + picked):      # a tool has words in place of the numbers of a gun
 		var other := rival(it.w)
 		var old := bars(other)
 		var new := bars(it.w)

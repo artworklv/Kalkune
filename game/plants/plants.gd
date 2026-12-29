@@ -77,6 +77,14 @@ func _on_event(ev: Dictionary) -> void:
 			falls.lean(ev.f, ev.get("v", 0.0))
 		"tcut":
 			falls.clean(ev.f)
+		"notch":
+			falls.notch(int(ev.i), int(ev.d), int(ev.y), float(ev.s))
+		"crack":
+			falls.crack(int(ev.i), int(ev.d), int(ev.y))
+		"welcome":
+			falls.notches.clear()
+			for n: Array in ev.get("notches", []):
+				falls.notch(int(n[0]), int(n[1]), int(n[2]), n[3] / 10.0)
 		"treeset":
 			falls.put(ev.f)
 		"treset":

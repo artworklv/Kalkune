@@ -195,6 +195,7 @@ var _sill_k := 0.0
 var _springs: Dictionary[int, Spring] = {}
 var _stroke := {}                     ## of the katana: {a, t, from, sweep, all, k}
 var _stroke_now := Vector2.ZERO
+var saw := 0                           ## the state of his chainsaw (Chainsaw.OFF …)
 var _hit_clip := ""
 var _hit_t := 0.0
 var _hit_weight := 0.0
@@ -330,7 +331,7 @@ func set_weapon(w: int, mods: Array = []) -> void:
 			_stock = _stock_of(id)
 			_slid = 0.0
 			_palm = Transform3D.IDENTITY
-			for role: String in Guns.ROLES:
+			for role: String in Guns.ROLES + (["chain", "chain_b", "run"] if Guns.id(w) == "chainsaw" else []):
 				var part := Guns.find(_gun_node, role)
 				if part:
 					_gun_parts[role] = part
@@ -1240,6 +1241,14 @@ func _place_gun(p: float) -> void:
 			var k := _stroke_now.x * _stroke_now.y
 			var by := Basis(Vector3.BACK, 1.2 * _stroke_now.y) if is_nan(a) else Basis(Vector3.BACK, -1.3 * cos(a) * _stroke_now.y) * Basis(Vector3.RIGHT, 1.1 * k)
 			_gun_at = Transform3D(_gun_at.basis * by, _gun_at.origin)
+		if saw >= Chainsaw.IDLE:
+			var much := 0.35 if saw in [Chainsaw.IDLE, Chainsaw.STUCK] else 1.0
+			_gun_at.origin += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.004 * much
+			var odd := Engine.get_process_frames() % 2 == 1
+			var fast := saw in [Chainsaw.REVS, Chainsaw.CUTS]
+			for row: Array in [["chain", not (fast and odd)], ["chain_b", fast and odd], ["run", fast]]:
+				if _gun_parts.has(row[0]):
+					_gun_parts[row[0]].visible = row[1]
 		_gun_node.transform = hand * _gun_at if not _slung else bone_pose(bones.spine_03) * skeleton.get_bone_global_rest(bones.spine_03).affine_inverse() * SLING
 		if _port and _seated:
 			_gun_node.transform = skeleton.global_transform.affine_inverse() * _in_port()
