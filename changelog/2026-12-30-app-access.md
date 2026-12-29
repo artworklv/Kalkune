@@ -1,6 +1,6 @@
 # The app hears the system: less motion and a screen reader
 
-Date: 2026-12-30. Issue: [277](https://github.com/edgarMeinart/Kalkune/issues/277), part 7. Pull request: PR_LINK
+Date: 2026-12-30. Issue: [277](https://github.com/edgarMeinart/Kalkune/issues/277), part 7. Pull request: [279](https://github.com/edgarMeinart/Kalkune/pull/279)
 
 In the page the browser says if the player wants less motion, and the page has an element that a screen reader reads. The app had neither: the first picture always swayed, the card of the guide always slid in, and a screen reader heard nothing.
 
