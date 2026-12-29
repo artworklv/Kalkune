@@ -20,6 +20,7 @@ const LOST := 3.0                ## s without a sight
 const SEEK := 1.1                ## m/s
 const SPIT_T := 1.05
 const CAR_BLOW_S := 4.0          ## s between two blows of one zombie at a person in a car: he has time to see what comes
+const ASK_S := 0.8               ## s between two questions for a place on a vehicle
 const FELLED_S := 1.4            ## s on the ground after a vehicle
 const FALL_TURN := 8.0          ## rad/s: a zombie that is hit from the side turns in its fall
 const THROWN := 4.5              ## m/s: the server takes no quicker way of a walker
@@ -379,6 +380,14 @@ func _surround(z: Zombie, h: float, d: float, flat: bool) -> void:
 		return
 	z.velocity = Vector3.ZERO
 	_fall(z, h)
+	if ring.climbs.has(z.id):          # it looks at the vehicle and asks the server for its place
+		var up := ring.climbs[z.id]
+		_turn(z, ring.car.basis.get_euler().y + up.yaw, h, 6.0)
+		set_mode(z, Mode.IDLE)
+		if clock - z.asked > ASK_S:
+			z.asked = clock
+			says.emit({"t": "mount", "z": z.id, "c": ring.car.c, "s": up.slot, "f": up.f})
+		return
 	_turn(z, ring.yaw_at(spot), h, 6.0)
 	if z.sees and flat and d < z.kind.reach * 0.88 and z.cooldown <= 0.0 and not armoured:
 		attack(z)
