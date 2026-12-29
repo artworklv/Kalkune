@@ -6,6 +6,7 @@ const NEAR := 25.0                 ## m to a person of the squad who stands
 const EYE := 70.0                  ## m
 const LOOK := 100                  ## ms between two looks
 const WATCH_S := 4000              ## ms: a hint goes after this time in calm, and always that of the order for all other places
+const WATCHES := 15000             ## ms that they watch a side, as the server
 const MARK_S := 1000               ## ms of the mark over a target
 const FEED := 60.0                 ## m
 const ROW := -2.6                  ## m from the crate: the second row stands behind this line …
@@ -25,6 +26,7 @@ var _squads: Squads
 var _next := 0
 var _wait_until := 0
 var _watch_from := 0
+var _given: Dictionary[String, int] = {}      ## sector -> ms of the last `forder`
 
 
 func _init(world: World, squads: Squads) -> void:
@@ -35,6 +37,7 @@ func _init(world: World, squads: Squads) -> void:
 func clear() -> void:
 	now = {}
 	runs.clear()
+	_given.clear()
 	mark_until = 0
 	_wait_until = 0
 
@@ -43,6 +46,7 @@ func take(ev: Dictionary) -> void:
 	if ev.t != "forder":
 		return
 	runs[ev.s] = ev
+	_given[ev.s] = Time.get_ticks_msec()
 	var point: Squads.Point = Squads.points.get(ev.s)
 	if point == null or point.crate.distance_to(_world.player.position) > FEED:
 		return
@@ -61,6 +65,11 @@ func take(ev: Dictionary) -> void:
 	var hud := _world.module(&"hud")
 	if hud:
 		hud.feed([players.name_of(int(ev.by)) if players else "", StringName(ICONS.get(ev.k, "people")), words(ev.k, name)])
+
+
+## The riflemen of this sector look where a player told them to.
+func watches(sec: String) -> bool:
+	return runs.has(sec) and runs[sec].k == "watch" and Time.get_ticks_msec() - _given[sec] < WATCHES
 
 
 static func words(k: String, name := "") -> String:

@@ -19,6 +19,7 @@ const EYE := 7.0                  ## m from the eye
 const APART := 3.0                ## s to take a piece apart
 const HURT := 20                  ## health lost at once
 const FALL := 0.5                 ## s in the air
+const LAMP_S := 1.5               ## s that the lamp stays on after the work
 const NO_S := 2.5                 ## s that a refusal of the server stays
 ## The words of the server (`bno.why`) that are reasons here with the same name.
 const WORDS: Array[StringName] = [&"far", &"sector", &"room", &"money", &"wait"]
@@ -55,6 +56,7 @@ var _work_t := 0.0
 var _hp := 0
 var _air := 0.0
 var _clock := 0.0
+var _lamp := 0.0                  ## s until the lamp goes off, 0 = it is not on for the work
 
 
 func _init(world: World, works: Node3D) -> void:
@@ -445,7 +447,10 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 		_over = 0
 		return {}
 	var parts := _parts(_works.pieces[_over], _over_free)
-	if _works.apart_from(_works.pieces[_over], feet) > HAND:      # he sees that it waits for him
+	if _works.apart_from(_works.pieces[_over], feet) > HAND:      # who builds sees that it waits for him
+		if mode == OFF:
+			_over = 0
+			return {}
 		return {"dist": minf(least, from.distance_to(to)), "dead": true, "rank": UseKey.REST, "parts": parts + [{"text": says(&"far"), "cls": "bad"}], "text": says(&"far")}
 	return {"dist": minf(least, from.distance_to(to)), "parts": parts, "text": _says_work(_works.pieces[_over], _over_free), "use": begin_work.bind(_over, _over_free)}
 
@@ -540,7 +545,20 @@ func _work(delta: float) -> void:
 
 # ---------------------------------------------------------------- the frame
 
+## In the dark he sees the outline and the sacks.
+func _light(delta: float) -> void:
+	var works := mode != OFF or work_id != 0
+	if not works and _lamp <= 0.0:
+		return
+	var began := _lamp <= 0.0
+	_lamp = LAMP_S if works else _lamp - delta
+	var weapons := _weapons()
+	if weapons and weapons.has_method("work_light") and (began or _lamp <= 0.0):
+		weapons.work_light(works)
+
+
 func _process(delta: float) -> void:
+	_light(delta)
 	if mode == OFF and work_id == 0:
 		return
 	_clock += delta

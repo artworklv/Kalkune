@@ -2,6 +2,7 @@ extends Node
 ## The HUD: pictograms in place of text, no panels. Each part keeps what it shows and is built again only when that
 ## changes. The sizes are px of a stage of 1920 × 1080 times the option `HUD size` (`menu.hud_scale`).
 
+const SIGHT := Vector2(150, 70)      ## the middle that names leave free
 const LOW_HP := 30             ## the figure and its number are red
 const TICKS_MAX := 45          ## a larger magazine: tens and the rest
 const SLOTS_S := 1.2           ## s: the carried guns after a change
@@ -49,6 +50,7 @@ var _feed := VBoxContainer.new()
 var _note := HBoxContainer.new()
 var _tip := HBoxContainer.new()
 var _hint := HBoxContainer.new()
+var _at_person := false             ## the hint is about a person
 var _acts := HBoxContainer.new()
 var _dead := HBoxContainer.new()
 var _boom := HBoxContainer.new()
@@ -159,6 +161,19 @@ func _dock(n: Control, at: Vector2, by: Vector2, own: Vector2, gap := -1) -> voi
 	(_front if n == _feed or n == _note else _view).add_child(n)
 	_docks[n] = [at, by, own]
 	n.minimum_size_changed.connect(_place.bind(n))
+
+
+func view_size() -> Vector2:
+	return _view.get_viewport_rect().size
+
+
+## The words in the middle of the view and the place of the sight: no name lies there.
+func middle() -> Array[Rect2]:
+	var out: Array[Rect2] = [Rect2(_view.get_global_rect().get_center() - SIGHT / 2.0, SIGHT)]
+	for n: Control in [_hint, _acts, _tip, _note, _title, _card]:
+		if n.is_visible_in_tree() and n.modulate.a > 0.05 and n.get_child_count() > 0:
+			out.append(n.get_global_rect())
+	return out
 
 
 ## The parts of the screen that a mark of a goal must not cover: what shows now in the corners and at the edges, and the minimap.
@@ -487,9 +502,11 @@ func feed(parts: Array) -> void:
 		old.queue_free()
 
 
-## What the use key does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words.
-func hint(action: StringName, parts: Array = [], text := "") -> void:
+## What the use key does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words; `people` = it
+## is about a person.
+func hint(action: StringName, parts: Array = [], text := "", people := false) -> void:
 	_want = [action, parts, text]
+	_at_person = people
 
 
 ## One more thing that a key does here, for this frame, with a few words beside its pictogram.
@@ -997,7 +1014,8 @@ func _show_window() -> void:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:
 			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.sillRest")])
-	list.append_array(_offers)
+	if not (_hint.visible and _at_person) and _tip.get_child_count() == 0:      # one hint about people in the middle, and advice goes first
+		list.append_array(_offers)
 	_offers.clear()
 	acts(list)
 
