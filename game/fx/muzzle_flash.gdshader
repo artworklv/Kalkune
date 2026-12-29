@@ -69,7 +69,7 @@ void fragment() {
 	if (!empty) {
 		vec2 drift = p * 5.0 - (form == TORCH ? ahead.xy * shot.x * 14.0 : ahead.xy * shot.y * 3.0 - shot.x * vec2(37.0, 91.0));      // a torch: shot.x = its seconds
 		vec2 bend = vec2(clumps(drift), clumps(drift + 19.3)) - 0.5;
-		vec3 ray = normalize(at + vec3(bend * size * 0.26 * min(1.0, length(p) * 2.0), 0.0));
+		vec3 ray = normalize(at + vec3(bend * size * 0.17 * min(1.0, length(p) * 2.0), 0.0));
 		float hot = 0.0, ball = 0.0;
 		hot += 2.0 * jet(ray, mouth, ahead, 0.1 * size, 0.045 * size);
 		if (form == PLAIN) {
@@ -103,7 +103,7 @@ void fragment() {
 			ball += 1.2 * jet(ray, mouth + ahead * 0.05 * size, ahead, 0.95 * size, 0.25 * size);
 		}
 		float flame = clumps(drift * 1.5 + 41.0);
-		heat = hot * first * (0.55 + 0.9 * flame) + min(1.1, ball * second * smoothstep(0.12, 0.85, flame) * 1.7);
+		heat = hot * first * (0.85 + 1.0 * flame) + min(1.1, ball * second * smoothstep(0.12, 0.85, flame) * 1.7);
 	}
 	// deep orange where the gas is thin, yellow, white in the core. The last pass takes much of the colour away, so it is purer here than on a photo.
 	vec3 light = vec3(1.0, 0.16, 0.0) * heat * 0.5 + vec3(1.0, 0.45, 0.0) * heat * heat * 0.7 + vec3(1.0, 0.8, 0.45) * 0.9 * pow(max(heat - 0.75, 0.0), 2.0);

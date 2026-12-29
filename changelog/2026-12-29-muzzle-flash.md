@@ -31,14 +31,22 @@ The shader of the own flash added its light to the picture, and the fog of the e
 
 - `tools/effects.mjs --flashes` fires in fog and measures the light: 0.08 to 0.20 % of the picture. With the fault built in again it is 3.8 to 25.7 %, and the tool fails.
 - `game/tests/test_fx.gd`: day and night, the short barrel, the suppressor, the end of a flash.
+- Frame time at 1280 × 720 at night, on our Linux computer. A flash in each frame, switched on and off 8 times: 7.8 ms with it and 7.9 ms without it, the median of the differences is 0.1 ms. In 12 bursts of the AK-74M a frame takes 1.25 ms more than at rest, before the change and after it.
 - The web build in Chromium with the real number keys and the real mouse button: the two night pictures below.
 
 ## Limits
 
-- The frame time in long fire is not measured yet.
+- The frame times come from a computer with other work on it. The run of 12 bursts resolves about 0.7 ms, and not the 0.3 ms of the issue. The test with a flash in each frame is the finer one.
+- The gas of a suppressor is thin, and nearly invisible at night.
 - The game has no shotgun, so there is no flash for one.
 
 ## Pictures
+
+Real photos on the left, the game on the right: a Makarov, a Glock 17 beside the Desert Eagle, the AK-74M by day, an M240B beside the PKP:
+
+![Photos beside the game](img/2026-12-29-muzzle-flash/beside-photos.webp)
+
+The photos are from Wikimedia Commons: SteveStrumm and Jonathanmallard (CC BY-SA 3.0), Clinton & Charles Robertson (CC BY 2.0), Vitaly V. Kuzmin (CC BY-SA 4.0), Cpl. Elijah Abernathy (public domain). They are cut. After these pictures the jets became a little straighter and hotter.
 
 The SVD by day, before and now:
 
