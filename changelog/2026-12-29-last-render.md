@@ -1,6 +1,6 @@
 # No black frame, a sharp picture with a slow processor, all programs in the file
 
-Date: 2026-12-29. Pull request: [#PR](https://github.com/edgarMeinart/Kalkune/pull/PR). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-29. Pull request: [206](https://github.com/edgarMeinart/Kalkune/pull/206). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes for the player
 
