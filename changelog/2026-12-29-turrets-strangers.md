@@ -38,8 +38,8 @@ Two pages on one computer with real keys, on a private server.
 
 | Item | Result |
 | --- | --- |
-| From the warning to the first burst, two runs | 1.52 and 1.59 s |
-| From the warning to the first wound, two runs | 1.60 and 1.59 s |
+| From the warning to the first burst, three runs | 1.52, 1.59 and 1.63 s |
+| From the warning to the first wound, three runs | 1.60, 1.59 and 1.63 s |
 | Warnings in the first 10 s of life | 0 |
 | Warnings for a friend in the arc | 0 |
 | Render pipelines that turrets and a wreck add, before | 1 to 2 |
