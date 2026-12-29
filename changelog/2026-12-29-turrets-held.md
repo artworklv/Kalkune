@@ -17,6 +17,16 @@ You can put a turret on the land that the dead hold. It helps a player who fight
 - The page follows three numbers of the server: `hole_r`, `alone_r` and `target.calm`. A server without them keeps the old rules, and the page asks nothing new of it.
 - Only a turret in a sector that is held or contested has the quiet dead as targets.
 
+## Measurements
+
+The files of the published page with a private server, at the railway sidings.
+
+| Item | Result |
+| --- | --- |
+| The first target | a zombie that slept and lay on the ground |
+| Zombies that fell with 130 rounds | 21 |
+| The pick up from held land | the turret is in the stock with its 20 rounds |
+
 ## Files
 
 `game/turrets/turret_eyes.gd`, `game/turrets/turret_plan.gd`, `game/turrets/turrets.gd`, `game/menu/lang/turret.json`, `tools/turrets_play.mjs`.

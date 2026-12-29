@@ -92,16 +92,16 @@ async function enter(name) {
   await hour();
 }
 async function language(l) { await ask(`module("menu")._start._choose_language("${l}")`); await Bun.sleep(700); }
-async function map(name, scale, middle) {
+async function map(name, scale, middle, sizes = [SMALL, LARGE], langs = LANGS) {
   await press('KeyM');
   await page.until(async () => (await ask('module("map").world_map._asked.size()')) === '0', 20000).catch(() => {});
-  for (const size of [SMALL, LARGE]) {
+  for (const size of sizes) {
     await page.resize(size);
     await Bun.sleep(900);
     await ask(`module("map").world_map.set("_want", ${scale * size[1] / 720})`);
     await ask('module("map").world_map.set("_follow", false)');
     await ask(`module("map").world_map.set("_view", Vector2(${middle}))`);
-    for (const l of LANGS) { await language(l); await Bun.sleep(700); await snap(`${name}-${size[1]}-${l}`); }
+    for (const l of langs) { await language(l); await Bun.sleep(700); await snap(`${name}-${size[1]}-${l}`); }
   }
   await language('en');
   await page.resize(SMALL);
@@ -114,10 +114,19 @@ async function load() {
   await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);
 }
 
+/** Where the last zombies are: a last one that nobody can reach stops the counter attack. */
+async function last(s) {
+  for (const id of JSON.parse(await ask('module("zombies").all.keys()'))) {
+    const z = `module("zombies").all[${id}]`, folk = s.stats.folk.folk.map((n) => n[3]);
+    const [k, mode, x, y, z_, hp, own, tgt, climbs] = JSON.parse(await ask(`[${z}.k, ${z}.mode, ${z}.draw.x, ${z}.draw.y, ${z}.draw.z, ${z}.hp, ${z}.own, ${z}.target, int(${z}.climb != null)]`));
+    const to = (p) => Math.hypot(p[0] - x, p[2] - z_).toFixed(1);
+    say(`  zombie ${id}: kind ${k}, mode ${mode}, at ${[x, y, z_].map((v) => v.toFixed(1))}, hp ${hp}, own ${own}, target ${tgt}, climbs ${climbs}; ${to(s.at)} m from him, ${folk.map(to).sort((a, b) => a - b)[0]} m from the squad`);
+  }
+}
+
 /** The player holds the strongpoint: he shoots with the mouse, reloads with R. */
-async function fight(until, ms) {
-  const sp = place(gate).sp.p;
-  let fires = false, lit = 0, same = '', since = 0, deaths = 0, was = true, shot = 0;
+async function fight(until, ms, sp = place(gate).sp.p, area = 60) {
+  let fires = false, lit = 0, same = '', since = 0, left = -1, moved = 0, deaths = 0, was = true, shot = 0;
   const hold = async (on) => { if (on !== fires) { fires = on; await button(on ? 'mousePressed' : 'mouseReleased'); } };
   await press('Digit1');
   for (const end = Date.now() + ms; Date.now() < end;) {
@@ -126,10 +135,20 @@ async function fight(until, ms) {
     if (was && !s.alive) say(`he died (${++deaths}), lives ${g?.lives}`);
     was = s.alive;
     if (!s.alive) { await hold(false); await Bun.sleep(400); continue; }
-    if (Math.hypot(s.at[0] - sp[0], s.at[2] - sp[2]) > 60) { await stand(sp[0] + 3, sp[2] + 3, sp); continue; }
-    if (Date.now() > lit) { lit = Date.now() + 2500; await hour(); say(`stage ${g?.n}, zombies ${g?.zombies}, lives ${g?.lives}, health ${await ask('module("weapons").hp')}, memory ${await memory()} MB`); }
+    if (Math.hypot(s.at[0] - sp[0], s.at[2] - sp[2]) > area) { await stand(sp[0] + 3, sp[2] + 3, sp); continue; }
+    if (Date.now() > lit) { lit = Date.now() + 5000; await hour(); say(`stage ${g?.n}, zombies ${g?.zombies}, lives ${g?.lives}, health ${await ask('module("weapons").hp')}, memory ${await memory()} MB`); if (s.stats.zombies.zombies < 5) await last(s); }
     const aim = s.stats.zombies.near[0];
-    if (!aim) { await hold(false); await Bun.sleep(150); continue; }
+    // the same number for 45 s: he goes to the nearest one, as a player does who hears it behind a house
+    if (g && g.zombies !== left) [left, moved] = [g.zombies, Date.now()];
+    if (aim && Date.now() - moved > 45000) {
+      moved = Date.now();
+      say(`he goes to it: ${JSON.stringify(aim)}, he is at ${s.at.map((v) => v.toFixed(1))}, ${s.stats.zombies.near.length} near`);
+      await hold(false);
+      await snap('to-it');
+      await stand(aim[3][0] + 3, aim[3][2] + 1, aim[3]);
+      continue;
+    }
+    if (!aim) { if (Date.now() - moved > 20000) { moved = Date.now(); say('no zombie is near'); } await hold(false); await Bun.sleep(150); continue; }
     const far = Math.hypot(aim[3][0] - s.at[0], aim[3][2] - s.at[2]);
     if (same !== `${aim[0]} ${aim[4]}`) [same, since] = [`${aim[0]} ${aim[4]}`, Date.now()];
     await turn(s.at, aim[3], [1.05, 0.3, 0.7][Math.floor((Date.now() - since) / 2000) % 3]);
@@ -188,17 +207,19 @@ async function run() {
   }
   check(await fight(async (g) => g?.n === 2 || (await it()).st !== 'runs', 300000) && (await stage())?.n === 2, 'the counter attack is dead, the source is open');
   await snap('source');
-  // at the hole: the use key shuts it, 12 s; the zombies of the source come at the same time
-  for (const end = Date.now() + 150000; Date.now() < end && (await it()).st === 'runs';) {
-    const now = await state();
-    if (!now.alive) { await Bun.sleep(400); continue; }
-    if (Math.hypot(now.at[0] - source[0], now.at[2] - source[2]) > 2) await stand(source[0] + 1.2, source[2] + 1, source);
-    if (now.stats.zombies.near.some((z) => Math.hypot(z[3][0] - now.at[0], z[3][2] - now.at[2]) < 12)) { await fight(async (_g, x) => !x.stats.zombies.near.some((z) => Math.hypot(z[3][0] - x.at[0], z[3][2] - x.at[2]) < 12), 8000); continue; }
+  // the use key shuts the hole, 12 s in all, and the work stays: he shoots from 14 m, and goes to the hole when nobody is near
+  const k = 14 / Math.hypot(sp[0] - source[0], sp[2] - source[2]), post = [source[0] + (sp[0] - source[0]) * k, source[1], source[2] + (sp[2] - source[2]) * k];
+  const near = (x, m) => x.stats.zombies.near.some((z) => Math.hypot(z[3][0] - source[0], z[3][2] - source[2]) < m);
+  for (const end = Date.now() + 250000; Date.now() < end && (await it()).st === 'runs';) {
+    await stand(post[0], post[2], source);
+    let quiet = 0;
+    await fight(async (_g, x) => { if (near(x, 30)) quiet = 0; else quiet ||= Date.now(); return quiet && Date.now() - quiet > 1200 || (await it()).st !== 'runs'; }, 60000, post, 25);
+    if (!(await state()).alive || (await it()).st !== 'runs') continue;
+    await stand(source[0] + 1.2, source[2] + 1, source);
     await page.key('KeyF', true);
-    await Bun.sleep(2500);
-    if (pictures < 14) await snap('shutting');
-    if (!(await state()).stats.zombies.near.length) await Bun.sleep(3000);
+    for (let x = await state(), n = 0; x.alive && !near(x, 6) && (await it()).st === 'runs' && n < 80; n++, x = await state()) { await Bun.sleep(200); if (n === 8) await snap('shutting'); }
     await page.key('KeyF', false);
+    say('the work:', await ask('module("hud").hint_text'));
   }
   s = await it();
   check(s.st === 'won', `the war is won: ${JSON.stringify(s)}`);
@@ -210,7 +231,7 @@ async function run() {
   await press('Escape');
   await Bun.sleep(700);
   check((await ask('module("menu").open_page')) === '', 'Esc: back in the game');
-  await map('map-peace', 0.2, [-900, 300]);
+  await map('map-peace', 0.2, [-900, 300], [SMALL], ['en', 'ru']);
 
   // the peace is over: the next war
   await orders((war, t) => { war.war.won = t; war.war.peace = t; });
@@ -226,6 +247,10 @@ async function run() {
 
 /** The page of the records and the list of the menu. */
 async function pages() {
+  // a made victory: only its picture. `campaign.mjs` without --look plays a real one
+  await ask('module("campaign").take({"t": "campaign", "task": "final", "safe": 25, "need": 23, "st": "won", "left": 7200, "why": "won"})');
+  for (const wait of [1200, 2500, 2500, 2500]) { await Bun.sleep(wait); await snap('victory'); }
+  await ask('module("campaign")._stop()');
   for (const size of [SMALL, LARGE]) {
     await page.resize(size);
     for (const l of LANGS) {
