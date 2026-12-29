@@ -41,6 +41,7 @@ func _stop() -> void:
 		v.free()
 	_cars.free()
 	_world.free()
+	_riders = null                 # its clock holds this suite
 
 
 func _kinds() -> Array[VehicleKind]:
