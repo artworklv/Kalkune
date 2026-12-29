@@ -12,6 +12,8 @@ const REST := 0.045               ## s between two looks at the clip and the sou
 const MANY := 64                 ## more zombies than this: those far away cost less
 const FULL_ONES := 28            ## … and so many of the nearest go in full, never less than those within TIGHT m
 const TIGHT := 10.0
+const INNER_ONES := 12           ## … and so many of the nearest have a pose in each frame, never less than those within INNER m; the others
+const INNER := 6.0               ## of FULL_ONES have 30 poses and 15 thoughts in a second
 const FAR_OFF := 40.0            ## m / zoom: farther away its pose changes 11 times in a second
 const HEAR := 0.1                 ## s between two looks at the horde far away and the music
 const SEND := 1.0 / 30.0
@@ -53,6 +55,7 @@ var _voices: ZombieVoices
 var _hear_in := 0.0
 var _close := CLOSE              ## m / zoom: CLOSE, or less in a crowd
 var _close_in := 0.0
+var _inner := CLOSE              ## m / zoom: nearer than this a pose in each frame; `_close`, or less in a crowd
 var _hunters: Array[Zombie] = []   ## those that this page moves, some frames old
 var _send_in := 0.0
 var _full_in := 0.0
@@ -629,7 +632,7 @@ func _animate(z: Zombie, delta: float) -> void:
 		Mode.CHARGE:
 			_go(z, "Charge", speed)
 		Mode.EAT:
-			body.loop("Eat")
+			body.loop("Eat" if body.has("Eat") else "Idle1")
 		Mode.RISE, Mode.STAGGER:
 			if body.base == null:
 				body.loop("CrawlIdle" if low else "Idle1")
@@ -648,17 +651,19 @@ func _animate(z: Zombie, delta: float) -> void:
 ## A body that is not near can keep its clip for some frames: it only goes on.
 func _waits(z: Zombie, eye: Vector3) -> bool:
 	return z.body != null and z.shown == z.mode and z.dodge == null and z.climb == null and z.held == "" and z.ready == 0.0 \
-		and z.how != ZombieKinds.How.DIG and z.draw.distance_squared_to(eye) > _close * _close * horde.zoom * horde.zoom
+		and z.how != ZombieKinds.How.DIG and z.draw.distance_squared_to(eye) > _inner * _inner * horde.zoom * horde.zoom
 
 
 ## How near a zombie must be to go in full.
 func _crowd_radius(eye: Vector3) -> float:
 	if all.size() <= MANY:
+		_inner = CLOSE
 		return CLOSE
 	var far := PackedFloat32Array()
 	for id in all:
 		far.append(all[id].draw.distance_squared_to(eye))
 	far.sort()
+	_inner = clampf(sqrt(far[INNER_ONES]) / horde.zoom, INNER, CLOSE)
 	return clampf(sqrt(far[FULL_ONES]) / horde.zoom, TIGHT, CLOSE)
 
 
@@ -847,17 +852,20 @@ func _drawn(z: Zombie, delta: float, speed: float) -> void:
 	var dodged := dodges.show(z)
 	z.aside *= exp(-ZombieHulls.BACK * delta) if z.aside.length_squared() > 1e-5 else 0.0
 	horde.move(z.body, delta, z.draw + z.aside, z.yaw)
-	if z.body.visible and z.mode != Mode.DEAD and z.held == "":      # who pulls somebody out reaches through the open door
+	if not hulls.is_empty() and z.body.visible and z.mode != Mode.DEAD and z.held == "":      # who pulls somebody out reaches through the open door
 		hulls.clear(z)
 	if z.climb == null or z.climb.phase > ZombieClimb.Phase.HAND:      # the mouth is full of earth
 		_voices.step(z, delta, 0.0 if dodged else speed)
 
 
 func _go(z: Zombie, title: String, speed: float) -> void:
-	if not z.body.has(title):
-		title = "Crawl" if z.crawls() else z.kind.walk[0]
-	var own: float = z.body.info(title).get("speed", 0.0)
-	z.body.loop(title, clampf(speed / own, 0.35, 2.4) if own > 0.0 else 1.0)
+	if title != z.gait or z.body != z.gait_body or z.crawls() != z.gait_low:
+		z.gait = title
+		z.gait_body = z.body
+		z.gait_low = z.crawls()
+		z.gait_clip = title if z.body.has(title) else "Crawl" if z.gait_low else z.kind.walk[0]
+		z.gait_speed = z.body.info(z.gait_clip).get("speed", 0.0)
+	z.body.loop(z.gait_clip, clampf(speed / z.gait_speed, 0.35, 2.4) if z.gait_speed > 0.0 else 1.0)
 
 
 func _enter(z: Zombie) -> void:
@@ -1433,10 +1441,11 @@ func _process(delta: float) -> void:
 	if _close_in <= 0.0:
 		_close_in = 0.25
 		_close = _crowd_radius(eye)
-	var ease := 1.0 - exp(-9.0 * delta)
+	var parked := not hulls.is_empty()
+	var mounted := not riders.list.is_empty()
 	for id: int in all.keys():
 		var z := all[id]
-		if riders.has(id):
+		if mounted and riders.has(id):
 			if z.body == null and not built and z.draw.distance_to(eye) < NO_BODY * horde.zoom:
 				built = _body(z) != null
 			_ride(z, delta, riders.pose(z))
@@ -1452,7 +1461,7 @@ func _process(delta: float) -> void:
 		if z.glides and z.wait + delta < z.step and z.rest + delta < z.pose_each and z.shown == z.mode and z.dodge == null and z.body and not scenes:
 			z.wait += delta
 			z.rest += delta
-			z.draw = z.draw.lerp(z.position, ease)
+			z.draw = z.draw.lerp(z.position, delta / maxf(z.step - z.wait, delta))      # steadily: it is there when it thinks again
 			z.body.position = z.draw + z.aside
 			z.body.yaw = z.yaw
 			continue
@@ -1467,7 +1476,7 @@ func _process(delta: float) -> void:
 			z.velocity = z.velocity.lerp(z.track.velocity, 1.0 - exp(-10.0 * delta))
 		if scenes:
 			_pull(z)
-		if z.mode != Mode.DEAD and z.held == "":
+		if parked and z.mode != Mode.DEAD and z.held == "":
 			_keep_out(z)
 		# at most one new body in a frame: a wave does not stop the game
 		z.ghost = maxf(0.0, z.ghost - delta)
@@ -1475,7 +1484,7 @@ func _process(delta: float) -> void:
 			built = _body(z) != null
 		z.rest += delta
 		var waits := _waits(z, eye)
-		z.glides = waits and z.cheap and z.name == "" and _mine(z) and not z.idles()
+		z.glides = waits and (z.cheap or z.ringed) and z.name == "" and _mine(z) and not z.idles()
 		if z.rest < z.pose_each and waits:
 			horde.glide(z.body, z.draw + z.aside, z.yaw)
 		else:
@@ -1617,16 +1626,23 @@ func _show_name(z: Zombie, eye: Vector3) -> void:
 
 
 func _simulate(z: Zombie, delta: float, eye: Vector3) -> void:
-	# near ones think 30 times in a second, those from 25 m 10 to 15 times, from 40 m 7 times, from 70 m 5 times. The sight of a gun counts.
+	# near ones think 30 times in a second, those from 25 m 7 to 15 times, from 40 m 5 to 7 times, from 70 m 4 to 5 times. The sight of a gun counts.
 	var far := z.position.distance_squared_to(eye) / (horde.zoom * horde.zoom)
 	var slow := z.mode != Mode.AIR and z.mode != Mode.CHARGE and z.dodge == null and far > _close * _close
 	z.cheap = far > _close * _close
-	var step := (6.0 if far > 4900.0 else 4.0 if far > 1600.0 else 3.0 if all.size() > MANY else 2.0) * STEP if slow else STEP
+	var many := all.size() > MANY
+	var step := STEP
+	if slow:
+		step *= (8.0 if far > 4900.0 else 6.0 if far > 1600.0 else 4.0) if many else 6.0 if far > 4900.0 else 4.0 if far > 1600.0 else 2.0
+	var ring := not slow and all.size() > MANY and far > maxf(_inner * _inner, 64.0) and z.mode in [Mode.WALK, Mode.RUN, Mode.CRAWL] and not z.attack and z.dodge == null
+	if ring:
+		step = 2.0 * STEP
+	z.ringed = ring
 	z.step = step
-	z.pose_each = 2.0 * REST if z.cheap and far > FAR_OFF * FAR_OFF and all.size() > MANY else REST
+	z.pose_each = 2.0 * REST if z.cheap and far > FAR_OFF * FAR_OFF and all.size() > MANY else REST if z.cheap else 0.03
 	z.wait = minf(z.wait + delta, maxf(step, 3.0 * STEP))
 	while z.wait >= step - 1e-6:
 		z.wait -= step
 		brain.think(z, step)
 		z.thought = true
-	z.draw = z.draw.lerp(z.position, 1.0 - exp(-(6.0 if step > 0.15 else 9.0 if slow else 20.0) * delta))
+	z.draw = z.draw.lerp(z.position, minf(delta / maxf(step - z.wait, delta), 1.0) if slow or ring else 1.0 - exp(-20.0 * delta))

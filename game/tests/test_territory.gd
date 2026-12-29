@@ -136,7 +136,7 @@ func test_the_city_chooses_again_only_when_it_must() -> bool:
 	camera.far = 1200.0
 	city._choose(camera, 0.3, 0.0)
 	t.check(lamps.visible and trees.visible, "a camera that sees farther is one")
-	for node: Node in [city._water, lamps, trees, camera, city]:
+	for node: Node in [city._water, city._view, city._eye, city._mirror, city._eye_under, lamps, trees, camera, city]:
 		node.free()
 	return true
 

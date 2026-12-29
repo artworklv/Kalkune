@@ -1,6 +1,6 @@
 extends Node
 ## The commander of the horde as the server tells it (#150): who he is, his phase, the nests and the cut roads that the players know, and what they
-## saw of his orders. All of it comes from the server: `horde`, `welcome.horde` = {who, phase, known, nests, why}; `roadblock`,
+## saw of his orders. All of it comes from the server: `horde`, `welcome.horde` = {who, phase, known, nests, why, clues, post, saw}; `roadblock`,
 ## `welcome.roadblocks` = {a, b, p, left}, left = 0: the road is open; the rows of `sectors`; `raid` at a breach place = a probe;
 ## `assault_end` with why = `feint`. A server without a commander gives no `who`, and nothing of this shows.
 
@@ -30,6 +30,10 @@ var known := false               ## the players know his habit
 var orders: Array[Order] = []    ## the newest first
 var blocks: Dictionary[String, Dictionary] = {}      ## "a|b" -> {a, b, p, until}
 var radio := CommanderRadio.new()
+var clues := 0                   ## of him that the players have, at most 2
+var post := ""                   ## the sector of his command post, "" = nobody knows it
+var _war := 0                    ## the number of the war of the last news
+var saw: Array = []              ## his journal, the oldest first: {s, by, at (time of the server), seen, decoy}
 
 static var persons: Dictionary = (load("res://menu/lang/commanders.json") as JSON).data
 
@@ -107,6 +111,9 @@ func _clear() -> void:
 	phase = ""
 	known = false
 	orders.clear()
+	clues = 0
+	post = ""
+	saw = []
 	blocks.clear()
 	radio.clear()
 	_signs.clear()
@@ -124,10 +131,12 @@ func _remember() -> void:
 
 
 func _take_horde(ev: Dictionary, late: bool) -> void:
+	var before := who
 	who = ev.who if persons.has(ev.who) else ""      # a newer server can have more of them
 	phase = ev.phase
 	known = ev.get("known", false)
 	var why: String = ev.get("why", "") if who else ""
+	_take_post(ev, why, before)
 	if why == "new":
 		orders.clear()
 	var nests: Array = ev.get("nests", [])
@@ -154,6 +163,39 @@ func _take_horde(ev: Dictionary, late: bool) -> void:
 				_add("left", [_freed[0]], "")
 				_sign(_freed[0], "left")
 			_speak("lost")
+
+
+## His clues, his command post and his journal (#161). `before` = who commanded till now.
+func _take_post(ev: Dictionary, why: String, before: String) -> void:
+	var was := _sectors.row(post)
+	clues = int(ev.get("clues", 0)) if who else 0
+	post = str(ev.get("post", "")) if who else ""
+	saw = ev.get("saw", []) if who else []
+	for id in _sectors.rows:
+		var s := _sectors.rows[id]
+		if s.post != (id == post):
+			s.post = id == post
+			_sectors.changed.emit(id)
+	match why:
+		"clue":
+			_title("cmd.clue", "cmd.clueSub" if clues < 2 else "cmd.postDo", {})
+		"post":
+			if _sectors.row(post):
+				_title("cmd.postFound", "cmd.postAt", {"at": _sectors.row(post).name})
+		"new":
+			if before and _war == _sectors.number:      # the title of the next war says it too
+				_title("cmd.fell" if was and was.ours() else "cmd.leaves", "cmd.next", {"name": persons[before].name[I18n.language], "next": text("name")})
+	_war = _sectors.number
+
+
+func _title(title: String, sub: String, with: Dictionary) -> void:
+	_sectors.watch.said.append({"title": title, "sub": sub, "mood": "win", "id": "", "with": with})
+
+
+## The time since `at` on the clock of the server in words.
+func ago(at: float) -> String:
+	var now: float = _net.server_time() if _net else INF
+	return I18n.text("cmd.ago", {"n": maxi(1, roundi((now - at) / 60.0))}) if is_finite(now) and now - at < 3600.0 else I18n.text("cmd.before")
 
 
 func _take_block(ev: Dictionary, late: bool) -> void:
@@ -316,7 +358,7 @@ func map_marks() -> Array[Dictionary]:
 func legend() -> Array[String]:
 	var out: Array[String] = []
 	for mark: String in FrontSigns.MARKS:
-		if _sectors.rows.values().any(func(s: Sectors.Sector) -> bool: return s.nest if mark == "nest" else s.sign == mark):
+		if _sectors.rows.values().any(func(s: Sectors.Sector) -> bool: return FrontSigns.has_mark(s, mark)):
 			out.append(mark)
 	if blocks:
 		out.append("cut")
@@ -332,8 +374,8 @@ func points(feet: Vector3) -> Array[Array]:
 		out.append(["probe", p[0]])
 	for id in _sectors.rows:
 		var s := _sectors.rows[id]
-		if s.nest and s.st == "held":
-			out.append(["nest", s.sp])
+		if (s.nest or s.post) and s.st == "held":
+			out.append(["post" if s.post else "nest", s.sp])
 	return out.filter(func(p: Array) -> bool: return feet.distance_to(p[1]) < SEEN)
 
 
@@ -360,7 +402,7 @@ func look(feet: Vector3) -> void:
 
 
 func stats() -> Dictionary:
-	return {"who": who, "phase": phase, "known": known, "orders": orders.map(func(o: Order) -> Array: return [o.act, o.at, o.result]),
+	return {"who": who, "phase": phase, "known": known, "clues": clues, "post": post, "saw": saw, "orders": orders.map(func(o: Order) -> Array: return [o.act, o.at, o.result]),
 		"blocks": blocks.values().map(func(b: Dictionary) -> Array: return [b.a, b.b, b.p.x, b.p.y, b.p.z, roundi(_sectors.left(b.until))]),
 		"nests": _sectors.rows.values().filter(func(s: Sectors.Sector) -> bool: return s.nest).map(func(s: Sectors.Sector) -> String: return s.id) if _sectors else [],
 		"signs": _signs.keys().map(func(id: String) -> Array: return [id, _sectors.rows[id].sign]), "marks": _sectors.marks.size() if _sectors else 0}

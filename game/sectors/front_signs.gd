@@ -20,8 +20,8 @@ const SHAPES: Dictionary[String, Array] = {
 	"contested": ["M24 0L48 24 24 48 0 24z", "flag", Glyphs.CREAM, 0.58, Vector2(24, 24)],
 }
 const BARS: Array[String] = ["M14 32h20v5H14z", "M13 23h22v5H13z", "M13 14h22v5H13z"]      ## of the shield: the defence
-## What the commander of the horde did at a sector -> its pictogram, at the corner of the sign.
-const MARKS: Dictionary[String, String] = {"nest": "nest", "strong": "stronger", "left": "exit", "probe": "eye", "feint": "feint"}
+## The final operation, the command post, and what the commander of the horde did at a sector -> its pictogram, at the corner of the sign.
+const MARKS: Dictionary[String, String] = {"last": "flare", "post": "post", "nest": "nest", "strong": "stronger", "left": "exit", "probe": "eye", "feint": "feint"}
 const LEAST_MARK := 9.0           ## px: half of the side of such a mark
 
 static var _sheet: Texture2D
@@ -97,10 +97,20 @@ static func sign(on: CanvasItem, st: String, at: Vector2, r: float, defence := 1
 		_put(on, "safe", at + Vector2(0.85, 0.75) * r, 0.62 * r, Color.WHITE)
 
 
-## The marks of the commander at the upper corners of a sign: the nest on the left, the last deed on the right.
+## Sector `s` has the mark `name`.
+static func has_mark(s: Sectors.Sector, name: String) -> bool:
+	return s.last != "" if name == "last" else s.post if name == "post" else s.nest if name == "nest" else s.sign == name
+
+
+static func marked(s: Sectors.Sector) -> bool:
+	return s.nest or s.post or s.sign != "" or s.last != ""
+
+
+## The marks at the upper corners of a sign: the final operation, the command post or the nest on the left, the last deed of the horde on the right.
 static func marks(on: CanvasItem, s: Sectors.Sector, at: Vector2, r: float) -> void:
-	if s.nest:
-		mark(on, "nest", at + Vector2(-1.0, -0.95) * r, maxf(LEAST_MARK, 0.66 * r))
+	var first := "last" if s.last else "post" if s.post else "nest" if s.nest else ""
+	if first:
+		mark(on, first, at + Vector2(-1.0, -0.95) * r, maxf(LEAST_MARK, 0.66 * r))
 	if s.sign:
 		mark(on, s.sign, at + Vector2(1.0, -0.95) * r, maxf(LEAST_MARK, 0.66 * r))
 

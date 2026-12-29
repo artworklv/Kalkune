@@ -5,6 +5,7 @@ render_mode cull_disabled, specular_occlusion_disabled;
 #include "res://world/holes.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 
 uniform sampler2DArray kinds : filter_nearest, repeat_disable;
 uniform sampler2DArray soil_color : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -30,8 +31,8 @@ vec3 flat_color(int l) {
 // the pictures in the colours of wet Latvian soil: the sand damp and browner
 vec3 layer_color(int l, vec3 p, vec3 w) {
 	if (!textured) return flat_color(l);
-	vec3 c = env_linear(texture(soil_color, vec3(p.zy * SCALE, float(l))).rgb) * w.x + env_linear(texture(soil_color, vec3(p.xz * SCALE, float(l))).rgb) * w.y
-		+ env_linear(texture(soil_color, vec3(p.xy * SCALE, float(l))).rgb) * w.z;
+	vec3 c = env_linear(SMOOTH_LAYER(soil_color, p.zy * SCALE, float(l)).rgb) * w.x + env_linear(SMOOTH_LAYER(soil_color, p.xz * SCALE, float(l)).rgb) * w.y
+		+ env_linear(SMOOTH_LAYER(soil_color, p.xy * SCALE, float(l)).rgb) * w.z;
 	return l == 2 ? c * vec3(0.72, 0.62, 0.48) : c;
 }
 

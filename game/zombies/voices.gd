@@ -34,9 +34,12 @@ func _say(title: String, at: Vector3, rate := 1.0) -> void:
 
 ## The sounds of one zombie in this frame; `speed` = m/s over the ground.
 func step(z: Zombie, delta: float, speed: float) -> void:
+	z.voice_in -= delta
+	z.walked += speed * delta
+	if z.voice_in > 0.0 and z.walked <= 0.75 and z.k != ZombieKinds.SIREN:      # nothing to hear now
+		return
 	var low := z.crawls()
 	var d := z.draw.distance_to(_effects.ears())
-	z.voice_in -= delta
 	if z.voice_in <= 0.0:
 		var quiet := z.mode == Mode.HIDDEN or z.mode == Mode.DEAD
 		z.voice_in = randf_range(6, 13) if quiet else randf_range(1.8, 4) if z.kind.has("run") else randf_range(3, 9)
@@ -50,7 +53,6 @@ func step(z: Zombie, delta: float, speed: float) -> void:
 			elif z.kind.voice:
 				_say("z_idle_f" if z.k == 0 and z.body and z.body.look.rig == "fem" else z.kind.voice, at, rate)
 	# the steps: by the way, not by the time
-	z.walked += speed * delta
 	var brute := z.k == ZombieKinds.BRUTE
 	if z.walked > (1.25 if brute else 1.5 if z.kind.has("run") else 0.75) and z.mode != Mode.AIR:
 		z.walked = 0.0

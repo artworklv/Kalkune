@@ -15,8 +15,11 @@ const GFX := {"ao": true, "shadows": true, "bump": true, "bloom": false, "rays":
 const LOW := {"aa": false, "fxaa": false, "dynres": true, "ao": false, "shadows": false, "bump": false, "lod": true, "grass": false, "trees3d": false, "ssr": false, "bloom": false, "rays": false, "dof": false, "scale": 70}
 const HIGH := {"aa": true, "fxaa": false, "dynres": true, "ao": true, "shadows": true, "bump": true, "lod": true, "grass": true, "trees3d": true, "ssr": true, "bloom": true, "rays": true, "dof": true, "scale": 100}
 
+## The style of the picture is no question of a weak or a strong computer: the presets leave it. retroLines = its height in large pixels.
+const STYLE := {"retro": false, "retroLines": 270, "retroTexels": true, "retroDither": true}
+
 static var opts: Dictionary = _read(OPTS_KEY, OPTS)
-static var gfx: Dictionary = _read(GFX_KEY, GFX)
+static var gfx: Dictionary = _read(GFX_KEY, GFX.merged(STYLE))
 
 
 static func store_opts() -> void:
