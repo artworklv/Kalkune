@@ -742,7 +742,7 @@ func _process(delta: float) -> void:
 			var st := _own(delta)
 			st.seat_dead = true
 			_corpse.update(delta, st, _view)
-		else:
+		elif not _corpse.alive:        # a body whose seat became free keeps its pose until he lives again
 			_corpse.update(delta, null, _view)
 	_move_shadow(delta)
 	var time: float = _net.time if _net else INF
