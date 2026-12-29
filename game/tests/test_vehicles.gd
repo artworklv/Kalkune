@@ -252,6 +252,20 @@ func test_the_stop_at_steps_is_no_trap() -> bool:
 	return true
 
 
+## The hole of a burrow (0.59 m deep, 1 m to its edge) under the wheels of one side: a car crosses it and drives on.
+func test_a_car_crosses_a_burrow() -> bool:
+	for kmh: float in [12.0, 40.0]:
+		_empty()
+		var holes: Array[Vector4] = [Vector4(-0.62, -12.0, 1.0, 0.59)]
+		_ground.lay_holes(holes, -140.0)
+		var c := await _car(Ground.car_kind())
+		c.linear_velocity = Vector3(0, 0, -kmh / 3.6)
+		c.throttle = 0.7
+		await _ground.run(12.0, func(_s: float) -> bool: return c.position.z > -26.0)
+		t.check(c.position.z < -25.0 and c.global_basis.y.y > 0.9, "at %.0f km/h it is at %.1f m, up %.2f" % [kmh, c.position.z, c.global_basis.y.y])
+	return true
+
+
 func test_the_btr_drives_as_in_the_old_game() -> bool:
 	_road()
 	var c := await _car(Ground.btr_kind())
@@ -406,6 +420,7 @@ func _press(action: StringName) -> void:
 		var e := InputEventAction.new()
 		e.action = action
 		e.pressed = down
+		_v.pulls._input(e)
 		_v.seats._unhandled_input(e)
 
 
@@ -893,6 +908,109 @@ func test_a_thrown_player_flies_lies_and_gets_up() -> bool:
 	await _pass(2.0)
 	t.check(_v.seats.thrown.is_empty() and not player.crouched and player.on_floor, "then he stands up")
 	player.keys.clear()
+	return true
+
+
+## A pull of the own player out of seat 0 of car 0, the zombie 5, up to the step `st`.
+func _pull(st: int, more := {}) -> Dictionary:
+	var ev := {"t": "pull", "i": 3, "c": 0, "s": 0, "id": 7, "z": 5, "st": st, "at": _net.clock}
+	ev.merge(more)
+	_net.event.emit(ev)
+	return ev
+
+
+func test_a_zombie_pulls_the_driver_out_and_the_key_throws_it_off() -> bool:
+	await _join()
+	_net.clock = 100.0
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(1.0)
+	var car: Vehicle = _v.list[0]
+	var player := _world.player
+	_net.sent.clear()
+	_pull(0)
+	var ready: Array = _net.got("pullready")
+	t.check(ready.size() == 1 and ready[0].has("p"), "the page says where he will lie: %s" % [ready])
+	var at := Vector3(ready[0].p[0], ready[0].p[1], ready[0].p[2])
+	var l := car.transform.affine_inverse() * at
+	t.check(-l.x > 1.2 and -l.x < 2.4 and absf(l.y) < 0.6, "beside the door of the driver: %s" % l)
+	t.check(_v.pulls._shown().own and _v.seat_state().view != "", "he sees the warning, and he can still drive")
+	var where := {"p": ready[0].p, "yaw": ready[0].yaw}
+	_pull(1, where)
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 0})
+	t.check(player.seat == _v.pulls and _v.seats.v == null and _v.seat_state().s == 0, "he is out of the seat, and has no gun")
+	_press(&"use")
+	t.equal(_net.got("pullfree").size(), 0, "too early in the fall")
+	_net.clock += 1.2
+	await _pass(0.3)
+	t.check(player.position.distance_to(at) < 0.05, "he lies at his place: %s, %s" % [player.position, at])
+	_pull(2, where)
+	await _pass(0.2)
+	t.check(player.camera.global_position.y < at.y + 0.6, "his eye is near the ground: %s" % player.camera.global_position)
+	t.check(_v.pulls._shown().has("key"), "he sees the key")
+	_press(&"use")
+	_press(&"use")
+	t.equal(_net.got("pullfree").size(), 1, "one press, one message")
+	_pull(3, where)
+	_net.clock += 1.7
+	await _pass(0.1)
+	_pull(5, {"why": "free"})
+	await _pass(0.2)
+	t.check(player.seat == null and not player.crouched and _v.pulls.list.is_empty() and _v.seat_state().is_empty(), "he stands and has control again")
+	t.check(_v.pulls.keeps_off(), "the dead keep off for a moment")
+	return true
+
+
+func test_a_wall_beside_the_door_saves_the_driver() -> bool:
+	await _join()
+	_net.clock = 100.0
+	_net.event.emit({"t": "seat", "c": 0, "s": 0, "id": 7})
+	await _pass(1.0)
+	var car: Vehicle = _v.list[0]
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	wall.add_child(Chassis._box(AABB(Vector3(-0.5, -1, -6), Vector3(1, 4, 12))))
+	wall.transform = car.transform.translated_local(Vector3(-2.0, 0, 0))
+	_world.add_child(wall)
+	await _pass(0.1)
+	_net.sent.clear()
+	_pull(0)
+	var ready: Array = _net.got("pullready")
+	t.check(ready.size() == 1 and not ready[0].has("p"), "no room for him: %s" % [ready])
+	_pull(5, {"why": "away"})
+	t.check(_v.seats.v == car, "he sits")
+	wall.free()
+	return true
+
+
+## All come from the front of the car, as after a drive into them.
+func test_the_dead_take_places_round_a_slow_car() -> bool:
+	await _join()
+	var car: Vehicle = _v.list[0]
+	for seat in 5:
+		for count: int in [3, 8]:
+			var ring: CarRing
+			var all: Dictionary[int, Zombie] = {}
+			for i in count:
+				var at := car.transform * Vector3(-2.0 + 0.5 * i, 0, -6.0 - 0.3 * (i % 3))
+				all[i + 1] = Zombie.new({"id": i + 1, "k": 0, "v": 0, "p": [at.x, at.y, at.z], "yaw": 0.0, "hp": 100, "max": 100, "own": 7, "how": 0})
+			var inside := 0
+			for n in 400:
+				var next := CarRing.of(car, seat)
+				next.share(all, func(_z: Zombie) -> bool: return true, ring)
+				ring = next
+				for id in all:
+					var z := all[id]
+					z.position = z.position.move_toward(ring.step(z.position, ring.places[id]), 0.05)
+					var l := car.transform.affine_inverse() * z.position
+					inside += int(absf(l.x) < car.kind.half.x and absf(l.z) < car.kind.half.z)
+			var corners := {}
+			var door := INF
+			for id in all:
+				var l := car.transform.affine_inverse() * all[id].position
+				t.check(maxf(absf(l.x) - car.kind.half.x, absf(l.z) - car.kind.half.z) < 0.6, "seat %d, %d of them: one stands away from the car: %s" % [seat, count, l])
+				corners[Vector2(signf(l.x), signf(l.z))] = true
+				door = minf(door, Vector2(l.x, l.z).distance_to(ring.spots[0]))
+			t.check(corners.size() >= 3 and door < 0.1 and inside == 0, "seat %d, %d of them: %d corners, %.2f m to the door, %d steps in the hull" % [seat, count, corners.size(), door, inside])
 	return true
 
 

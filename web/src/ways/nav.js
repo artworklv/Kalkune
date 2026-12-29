@@ -9,7 +9,6 @@
 export const CELL = 0.5;
 const RANGE = 55;             // m of way: farther zombies walk straight (zombies.js)
 const JUMP = 12;              // m: the player cannot walk this far while a field is in the making
-const DOOR_COST = 5;          // m: a closed door on the way (they beat it open)
 const REACH = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const key = (i, k, y) => ((i + 8192) * 16384 + (k + 8192)) * 512 + Math.round(y * 2) + 200;
 
@@ -20,6 +19,7 @@ const key = (i, k, y) => ((i + 8192) * 16384 + (k + 8192)) * 512 + Math.round(y 
  *   open(a, b) -> true if no wall is between 2 places ({ x, y, z })
  *   door(a, b) -> the door leaf between them, or null
  *   shut(door) -> true while it stops a body
+ *   cost(door) -> m that a shut one is worth: the time until they broke it
  */
 export function createNav(probe) {
   const places = new Map();        // key -> place, or null = nobody can stand there
@@ -116,7 +116,7 @@ export function createNav(probe) {
       if (d > p.d[s] || p.set[s] === f.gen) continue;
       p.set[s] = f.gen;
       if (d > RANGE) continue;
-      for (const [q, len, door] of links(p)) offer(f, q, d + len + (door && probe.shut(door) ? DOOR_COST : 0), p, door);
+      for (const [q, len, door] of links(p)) offer(f, q, d + len + (door && probe.shut(door) ? probe.cost(door) : 0), p, door);
       if (now() >= until) return;
     }
     f.done = true;
@@ -199,6 +199,8 @@ export function createNav(probe) {
       back = null;
       if (front) front.stale = true;
     },
+    /** The same places, but a door on a way changed: the next search is a new one. */
+    renew() { back = null; if (front) front.stale = true; },
     clear() { places.clear(); front = back = null; },
     stats: () => ({ places: places.size, sampled, busy: !!back }),
   };

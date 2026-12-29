@@ -76,6 +76,28 @@ describe.if(existsSync(PACK))('destruction', () => {
     expect(Math.min(...low)).toBeGreaterThan(-3);
   });
 
+  test('the hole of a burrow: open, and healed between two craters', () => {
+    const W = world(), T = W.terrain, at = [24, -0.96, -9], y0 = T.surfaceY(24, -9), at2 = (dx, dz) => T.surfaceY(24 + dx, -9 + dz);
+    const beside = [[21.4, -0.95, -9, 1.5], [26.9, -0.95, -8, 1.2]];
+    for (const c of beside) W.ask({ op: 'blast', hole: null, crater: c });
+    const points = Array.from({ length: 900 }, (_, i) => [(i % 30) / 3 - 5, Math.floor(i / 30) / 3 - 5]), before = points.map(([a, b]) => at2(a, b)), holes = points.map(([a, b]) => T.dugAt(24 + a, -9 + b));
+    const open = read(W.ask({ op: 'burrow', id: 7, at, r: 0.7 })).doc;
+    expect(open.soil.length).toBeGreaterThan(0);
+    expect(y0 - at2(0, 0)).toBeGreaterThan(0.5);
+    expect(T.dugAt(24, -9)).toBe(true);
+    // the soil that the page draws (burrow.gdshader) lies over the cut
+    for (let u = 0; u < 1; u += 0.05) expect(at2(0.55 * u, 0) - y0).toBeLessThan(-0.55 * (1 - u ** 5) + 0.03);
+    // a new state of the map (a player joins again) leaves the hole open
+    W.ask({ op: 'state', holes: [], craters: beside });
+    expect(y0 - at2(0, 0)).toBeGreaterThan(0.5);
+    const healed = read(W.ask({ op: 'burrow', id: 7 })).doc;
+    expect(healed.solids.length + healed.soil.length).toBeGreaterThan(0);
+    points.forEach(([a, b], i) => { expect(Math.abs(at2(a, b) - before[i])).toBeLessThan(0.005); expect(T.dugAt(24 + a, -9 + b)).toBe(holes[i]); });
+    W.ask({ op: 'state', holes: [], craters: [] });
+    expect(at2(0, 0)).toBeCloseTo(y0, 4);
+    expect(T.dugAt(24, -9)).toBe(false);
+  });
+
   test('the craters are the old height map', () => {
     const W = world(), T = W.terrain, list = cratersOf(), points = crateredPoints(list), height = floats(old.surface), dug = unbits(old.dug, POINTS);
     list.forEach(([x, up, z, r], i) => {

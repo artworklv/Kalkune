@@ -151,6 +151,42 @@ func test_a_crater_holds_the_player_below_the_street() -> bool:
 	return true
 
 
+## The hole of a burrow: made before the break, open at the break, a player walks through it, and it heals.
+func test_a_player_crosses_an_open_burrow() -> bool:
+	await _start()
+	var at := Vector3(-23.75, 0.0, 18.25)
+	at.y = _home.surface(at.x, at.z)
+	for r: float in [0.7, 1.4]:
+		t.check(_home.prepare_burrow(5, at, r), "the ground is there")
+		await _settle()
+		t.check(not _home.dug(at.x, at.z), "it waits for the break")
+		_home.open_burrow(5)
+		var frames := 0
+		while not _home.dug(at.x, at.z) and frames < 20:
+			await (t as SceneTree).process_frame
+			frames += 1
+		t.check(frames <= 2, "open after %d frames" % frames)
+		await _settle()
+		for side: float in [0.0, 0.35]:
+			_player.place(at + Vector3(side, 0.3, r + 2.2), 0.0)
+			await _run(0.3)
+			var deep := 0.0
+			_player.keys[&"forward"] = true
+			for i in 240:
+				await (t as SceneTree).physics_frame
+				deep = maxf(deep, at.y - _player.position.y)
+			_player.keys.clear()
+			t.check(_player.position.z < at.z - r - 1.0, "r %.1f, %.2f m beside its middle: he is %.1f m on" % [r, side, at.z - _player.position.z])
+			t.check(deep > 0.15 and deep < 1.0, "he goes %.2f m down in it" % deep)
+		_home.close_burrow(5)
+		await _settle()
+		t.check(not _home.dug(at.x, at.z) and absf(_home.surface(at.x, at.z) - at.y) < 0.02, "the ground is whole")
+	_player.place(at + Vector3(0, 0.3, 0), 0.0)
+	await _run(0.6)
+	t.check(absf(_player.position.y - at.y) < 0.1, "and carries him")
+	return true
+
+
 func test_a_hole_in_the_basement_wall_shows_earth() -> bool:
 	await _start()
 	_home.blast(Vector3(3.0, -1.8, 9.85), 1.5, 0.0, &"heat")
