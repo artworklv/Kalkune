@@ -30,8 +30,8 @@ static func of(v: Vehicle, s: int) -> CarRing:
 	return r
 
 
-## Each spot gets the nearest one; who has a place keeps it unless another spot needs him.
-func share(all: Dictionary[int, Zombie], mine: Callable, before: Dictionary[int, Vector2]) -> void:
+## Each spot gets the nearest one; who had a place in `before`, the ring of the last frame (or null), keeps it unless another spot needs him.
+func share(all: Dictionary[int, Zombie], mine: Callable, before: CarRing) -> void:
 	var back := pose.affine_inverse()
 	var near: Array[Zombie] = []
 	var others: Array[Vector2] = []
@@ -53,7 +53,7 @@ func share(all: Dictionary[int, Zombie], mine: Callable, before: Dictionary[int,
 		var least := INF
 		for z in near:
 			var at := back * z.position
-			var d := spot.distance_to(Vector2(at.x, at.z)) - (1.5 if before.get(z.id) == spot else 0.0)
+			var d := spot.distance_to(Vector2(at.x, at.z)) - (1.5 if before and before.places.get(z.id) == spot else 0.0)
 			if d < least:
 				least = d
 				best = z

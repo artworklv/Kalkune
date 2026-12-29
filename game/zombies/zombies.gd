@@ -553,9 +553,9 @@ func _see_car() -> void:
 	if v == null or v.kind.armour or v.st != 0 or v.velocity.length() > CarRing.SLOW:
 		brain.ring = null
 		return
-	var before: Dictionary[int, Vector2] = brain.ring.places if brain.ring else {} as Dictionary[int, Vector2]
-	brain.ring = CarRing.of(v, seats.s)
-	brain.ring.share(all, _mine, before)
+	var ring := CarRing.of(v, seats.s)
+	ring.share(all, _mine, brain.ring)
+	brain.ring = ring
 
 
 func _drawn(z: Zombie, delta: float, speed: float) -> void:

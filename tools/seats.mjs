@@ -132,7 +132,7 @@ async function pull() {
   };
   for (const turn of ['key', 'friend']) {
     let rounds = 0;
-    check(await until(a, [0], 150000, async () => { if (++rounds % 60 === 0) { await b.shot(`pull-${turn}-ring`); console.log(`     health ${await a.ask('module("weapons").hp')}, ${await a.ask('module("zombies").all.size()')} zombies, places ${await a.ask('module("zombies").brain.ring.places.size()')}, seat ${await sits(a)}`); } }), `${turn}: the dead stand round the car and warn`);
+    check(await until(a, [0], 150000, async () => { for (const [p, i] of [[a, 0], [b, 4]]) if ((await sits(p)) === '-1' && (await p.ask('module("net").alive')) === 'true') { await p.stand([at[0] + 2.2, at[1] + 0.3, at[2] + i / 2], at); await p.ask(`module("vehicles").seats.sit(${car}, ${i})`); await Bun.sleep(900); if (p === b) await b.press('KeyV'); } if (++rounds % 60 === 0) { await b.shot(`pull-${turn}-ring`); console.log(`     health ${await a.ask('module("weapons").hp')}, ${await a.ask('module("zombies").all.size()')} zombies, places ${await a.ask('module("zombies").brain.ring.places')}, seat ${await sits(a)}`); } }), `${turn}: the dead stand round the car and warn`);
     await Bun.sleep(500);
     await Promise.all([a.shot(`pull-${turn}-warn-own`), b.shot(`pull-${turn}-warn-seen`)]);
     if (!await until(a, [1], 60000)) { check(false, `${turn}: he is pulled out`); break; }
@@ -163,7 +163,7 @@ async function pull() {
     await Bun.sleep(300);
     await a.shot(`pull-${turn}-after-own`);
     check((await a.ask('player.seat')) === '<null>' || (await a.ask('player.seat == null')) === 'true', `${turn}: he has control`);
-    if (turn === 'key') { await Bun.sleep(16000); await sit(a, 0); }
+    if (turn === 'key') { await sit(a, 0); }
   }
   console.log(`     steps: ${seen}`);
   for (const p of [a, b]) for (const [k, t] of p.page.log.filter(([k, t]) => /SCRIPT ERROR|Invalid/.test(t)).slice(0, 8)) console.log(`     ${p.name} ${k}: ${t}`);

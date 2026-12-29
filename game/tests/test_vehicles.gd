@@ -974,17 +974,16 @@ func test_the_dead_take_places_round_a_slow_car() -> bool:
 	var car: Vehicle = _v.list[0]
 	for seat in 5:
 		for count: int in [3, 8]:
-			var ring := CarRing.of(car, seat)
+			var ring: CarRing
 			var all: Dictionary[int, Zombie] = {}
 			for i in count:
 				var at := car.transform * Vector3(-2.0 + 0.5 * i, 0, -6.0 - 0.3 * (i % 3))
 				all[i + 1] = Zombie.new({"id": i + 1, "k": 0, "v": 0, "p": [at.x, at.y, at.z], "yaw": 0.0, "hp": 100, "max": 100, "own": 7, "how": 0})
 			var inside := 0
-			var kept: Dictionary[int, Vector2] = {}
 			for n in 400:
-				ring.places = {}
-				ring.share(all, func(_z: Zombie) -> bool: return true, kept)
-				kept = ring.places
+				var next := CarRing.of(car, seat)
+				next.share(all, func(_z: Zombie) -> bool: return true, ring)
+				ring = next
 				for id in all:
 					var z := all[id]
 					z.position = z.position.move_toward(ring.step(z.position, ring.places[id]), 0.05)
