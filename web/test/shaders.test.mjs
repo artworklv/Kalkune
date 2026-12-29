@@ -481,3 +481,24 @@ test('a thing whose colours are not ready leaves no black shape: its depth comes
   frame();
   expect(frame()).toEqual([['depth', true], ['colour', false]]);
 });
+
+test('a material without light has no depth of its own: its colours write it', () => {
+  const { gl, calls, program, tick } = card(), of = (names) => program(`${HEAD(names)}${WORLD}`);
+  const depth = of(['MODE_RENDER_DEPTH ', 'MODE_UNSHADED']), colour = of(['BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'MODE_UNSHADED']);
+  const frame = () => {
+    calls.length = 0;
+    gl.depthMask(true);
+    gl.useProgram(depth);
+    gl.drawArrays();
+    gl.depthMask(false);
+    gl.useProgram(colour);
+    gl.drawArrays();
+    tick();
+    return calls.filter(([k]) => k === 'draw').map(([, p, writes]) => [p[2].includes('MODE_RENDER_DEPTH') ? 'depth' : 'colour', writes]);
+  };
+  frame();
+  for (const [, p] of calls.filter(([k]) => k === 'link')) gl.done.add(p);
+  for (let i = 0; i < 4; i++) frame();
+  expect(frame()).toEqual([['colour', true]]);
+  expect(gl.writes).toBe(false);
+});
