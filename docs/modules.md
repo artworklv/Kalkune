@@ -345,6 +345,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   are in `WorldMap.KINDS`).
 - The default keys: F uses, Q and E look round a corner, X fires the radio charges, E takes the other gun of a BTR. The slots keep
   their old names (`KeyE` = use; `Binds.MOVED`): the texts show `menu.key_label(action)`, never a letter.
+- `Access.less_motion()` (`game/core/access.gd`) = the system of the player asks for less motion: the page asks the browser, a run without a page asks
+  Godot (an answer only on macOS and Windows). A new motion that runs by itself asks it and the option `Options.opts.still`. `Access.say(words)` gives words to a
+  screen reader: the element of the page, or the line `Access.said()` without a page. `Hud.say` calls it.
 - `?debug` in the address starts without the menu, `?debug&menu` with it. A local server also gives the page
   `k16(code)` (`game/core/probe.gd`) and `kalkune.debug(command)` (`game/net/debug.gd`).
 
