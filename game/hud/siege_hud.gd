@@ -35,6 +35,7 @@ func _init() -> void:
 	_ways.custom_minimum_size = Vector2(74, 74)
 	_ways.size_flags_horizontal = SIZE_SHRINK_CENTER
 	_ways.mouse_filter = MOUSE_FILTER_IGNORE
+	_ways.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ways.draw.connect(_draw_ways)
 	add_child(_ways)
 	_wave = _word(42, 800)
@@ -160,5 +161,4 @@ func _line() -> void:
 
 func _draw_ways() -> void:
 	for a in _angles:
-		_ways.draw_set_transform(_ways.size / 2.0, a)
-		_ways.draw_colored_polygon([Vector2(0, -37), Vector2(13, -13), Vector2(-13, -13)], Glyphs.RED)
+		Glyphs.stamp(_ways, "aim.siege", _ways.size / 2.0 + Vector2(0, -24).rotated(a), 30.0, a)

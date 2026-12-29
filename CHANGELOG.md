@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- All icons are pixel pictures in the style of the main menu: the HUD, the maps, Controls, Settings, the weather, the shop and the turrets. 40 of them move. "Less motion" stops them. [Details](changelog/2026-12-29-pixel-icons.md)
 - For the owner: the game as an app for a Mac with an Apple chip, to compare its speed with the browser. GitHub builds it only on request. It has no sound, no drawn map and no other players yet. [Details](changelog/2026-12-29-mac-app.md)
 - The dealers sell a flamethrower for 2400 Ls. It burns a strip across a street, and zombies, players and vehicles burn on after they leave the fire. Trees, wooden houses and fences burn, and their smoke hides you. [Details](changelog/2026-12-29-flamethrower.md)
 - For developers: an MCP server gives AI agents the state of the live game, the event log, private test rooms and bots. [Details](changelog/2026-12-29-mcp.md)

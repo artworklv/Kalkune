@@ -125,6 +125,7 @@ func _init() -> void:
 	for n: Node2D in [_around, _garages, _marks]:
 		_ground.add_child(n)
 		n.z_index = 1
+	_marks.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_marks.draw.connect(_draw_player)
 	_garages.draw.connect(func() -> void:
 		if _places == null:                    # a frame can come before `setup`
@@ -189,9 +190,4 @@ func show_plans(plans: Array, z: float, middle: Vector2, px: float, turn: float,
 func _draw_player() -> void:
 	if _draw_marks.is_valid():
 		_draw_marks.call(_marks, _z, _px)
-	_marks.draw_set_transform(Vector2(_me.x, _me.z) * _px, -_me.y, Vector2.ONE * (1.0 if names else 1.6))
-	var shape := PackedVector2Array([Vector2(0, -9), Vector2(6, 7), Vector2(-6, 7)])
-	if not names:
-		_marks.draw_polyline(PackedVector2Array([shape[0], shape[1], shape[2], shape[0]]), Color.WHITE, 2.5, true)
-	_marks.draw_colored_polygon(shape, Color("e0452b"))
-	_marks.draw_set_transform(Vector2.ZERO)
+	Glyphs.stamp(_marks, "map.you", Vector2(_me.x, _me.z) * _px, 20.0 if names else 32.0, -_me.y)

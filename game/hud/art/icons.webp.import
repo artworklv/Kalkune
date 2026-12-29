@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://njbd3njj4gog"
+path="res://.godot/imported/icons.webp-7d89b4aee59742e54790ebc3a57e4f0e.image"
+
+[deps]
+
+source_file="res://hud/art/icons.webp"
+dest_files=["res://.godot/imported/icons.webp-7d89b4aee59742e54790ebc3a57e4f0e.image"]
+
+[params]
+

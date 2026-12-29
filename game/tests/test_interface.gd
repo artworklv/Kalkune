@@ -552,6 +552,57 @@ func test_the_crowd_needs_three() -> bool:
 	return true
 
 
+## Each frame of an icon lies in the atlas, is not empty, has no half transparent px, and does not touch its own edge on all sides (then it would be cut).
+func test_the_frames_of_the_icons_are_whole() -> bool:
+	var colours := {}
+	var faults: Array[String] = []
+	for name: String in Glyphs._icons:
+		var row := Glyphs.info(name)
+		if not Rect2i(Vector2i.ZERO, Glyphs._atlas.get_size()).encloses(Rect2i(int(row.at[0]), int(row.at[1]), (int(row.size[0]) + 1) * Glyphs.frames(name) - 1, int(row.size[1]))) or Glyphs.rest(name) >= Glyphs.frames(name):
+			faults.append("%s: its place" % name)
+			continue
+		for i in Glyphs.frames(name):
+			var image := Glyphs.picture(name, i)
+			var full := 0
+			for y in image.get_height():
+				for x in image.get_width():
+					var c := image.get_pixel(x, y)
+					full += int(c.a == 1.0)
+					if c.a > 0.0 and c.a < 1.0:
+						faults.append("%s %d: a half transparent px" % [name, i])
+					elif c.a == 1.0 and not name.get_slice(".", 0) in ["plate", "ink", "sign"]:
+						colours[c.to_rgba32()] = true
+			if full < 20 or full == image.get_width() * image.get_height():
+				faults.append("%s %d: %d px" % [name, i, full])
+	t.equal(faults, [], "whole frames")
+	t.check(colours.size() <= 48, "one palette: %d colours" % colours.size())
+	return true
+
+
+func test_an_icon_moves_and_rests() -> bool:
+	t.equal([Glyphs.frame_at("run", 0, 0), Glyphs.frame_at("run", 100, 0), Glyphs.frame_at("run", 8 * 1000 / 12 + 10, 0)], [0, 1, 0], "a loop has the clock of all")
+	t.equal([Glyphs.frame_at("jump", 5000, 0), Glyphs.frame_at("jump", 5000, 200), Glyphs.frame_at("jump", 5000, 9000)], [0, 2, Glyphs.rest("jump")], "once, then it rests")
+	var was: bool = Options.opts.still
+	var n := Glyphs.icon("run")
+	(t as SceneTree).root.add_child(n)
+	Options.opts.still = true
+	var seen := {}
+	for i in 30:
+		n._process(0.0)
+		seen[n._frame] = true
+		OS.delay_msec(10)
+	t.equal(seen.keys(), [Glyphs.rest("run")], "less motion: it stands still")
+	Options.opts.still = false
+	for i in 30:
+		n._process(0.0)
+		seen[n._frame] = true
+		OS.delay_msec(10)
+	t.check(seen.size() >= 3, "it moves")
+	Options.opts.still = was
+	n.free()
+	return true
+
+
 ## The next tests build the same site at the same place: this one must go.
 func test_the_world_can_be_closed() -> bool:
 	await _start()

@@ -60,7 +60,7 @@ func render() -> void:
 			box.content_margin_left = 16
 			b.add_theme_stylebox_override(state[0], box)
 		b.add_theme_stylebox_override("focus", Stage.focus_box())
-		for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(state, Glyphs.CREAM)
 		b.pressed.connect(choose.bind(int(r.n)))
 		b.focus_entered.connect(choose.bind(int(r.n)))

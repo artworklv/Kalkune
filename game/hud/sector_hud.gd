@@ -59,13 +59,12 @@ func _init() -> void:
 	_digits = _label(800)
 	_ways.custom_minimum_size = Vector2(84, 84)
 	_ways.mouse_filter = MOUSE_FILTER_IGNORE
+	_ways.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ways.draw.connect(func() -> void:      # heads that stand apart round a dot: two near directions stay two arrows
 		_ways.draw_circle(_ways.size / 2.0, 6.0, Color(0, 0, 0, 0.6), true, -1.0, true)
 		_ways.draw_circle(_ways.size / 2.0, 4.0, Glyphs.CREAM, true, -1.0, true)
 		for a in _angles:
-			_ways.draw_set_transform(_ways.size / 2.0, a)
-			_ways.draw_colored_polygon([Vector2(0, -44), Vector2(12, -17), Vector2(0, -20), Vector2(-12, -17)], Color(0, 0, 0, 0.6))
-			_ways.draw_colored_polygon([Vector2(0, -40), Vector2(9, -19), Vector2(0, -23), Vector2(-9, -19)], FrontSigns.color("threatened")))
+			Glyphs.stamp(_ways, "aim.sector", _ways.size / 2.0 + Vector2(0, -29).rotated(a), 32.0, a))
 	add_child(_ways)
 	_bar = Control.new()
 	_bar.custom_minimum_size = Vector2(420, 8)

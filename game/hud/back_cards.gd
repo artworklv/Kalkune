@@ -103,20 +103,20 @@ func _draw() -> void:
 		plate.shadow_size = 8
 		draw_style_box(plate, box)
 		var middle := _corner(i) + Vector2(CARD.x / 2.0, 74)
-		var tint := Color(Glyphs.CREAM, 1.0 if mine else 0.6)
+		var alpha := 1.0 if mine else 0.6
 		if i == 0:
-			_icon(&"tree", middle + Vector2(-78, 14), 62, Color(tint, 0.55 * tint.a))
-			_icon(&"house", middle, 112, tint)
-			_icon(&"tree", middle + Vector2(80, 8), 74, Color(tint, 0.55 * tint.a))
+			_icon(&"tree", middle + Vector2(-78, 14), 62, 0.6 * alpha)
+			_icon(&"house", middle, 112, alpha)
+			_icon(&"tree", middle + Vector2(80, 8), 74, 0.6 * alpha)
 		else:
-			_front(middle, tint.a)
+			_front(middle, alpha)
 		if mine:      # the hook: this one
 			draw_circle(box.position + Vector2(box.size.x - 26, 26), 17.0, Glyphs.BRASS, true, -1.0, true)
-			_icon(&"check", box.position + Vector2(box.size.x - 26, 26), 24, Glyphs.DADO)
+			_icon(&"check", box.position + Vector2(box.size.x - 26, 26), 26)
 
 
-func _icon(title: StringName, at: Vector2, side: float, tint: Color) -> void:
-	draw_texture_rect(Glyphs.texture(title), Rect2(at - Vector2(side, side) / 2.0, Vector2(side, side)), false, tint)
+func _icon(title: StringName, at: Vector2, side: float, alpha := 1.0) -> void:
+	draw_texture_rect(Glyphs.texture(title), Rect2(at - Vector2(side, side) / 2.0, Vector2(side, side)), false, Color(1, 1, 1, alpha))
 
 
 ## The shield of a free sector on our side of the front line, the skull of the dead behind it.
@@ -128,7 +128,7 @@ func _front(middle: Vector2, a: float) -> void:
 	for k in 5:
 		var y := 24.0 + 24.5 * k
 		draw_colored_polygon([Vector2(line, y - 8), Vector2(line - 13, y), Vector2(line, y + 8)], Color(land, a))
-	_icon(&"skull", Vector2(line + 47, middle.y), 54, Color(Glyphs.CREAM, 0.55 * a))
+	_icon(&"skull", Vector2(line + 47, middle.y), 54, 0.75 * a)
 	draw_set_transform(middle + Vector2(-42, 0))
 	FrontSigns.sign(self, "free", Vector2.ZERO, 50.0, 100)
 	draw_set_transform(Vector2.ZERO)

@@ -466,9 +466,7 @@ func nades(counts: Array, kind := 0, flares := -1, lit := false) -> void:
 
 ## The money for some seconds, with its change `gain`.
 func purse(money: int, gain := 0) -> void:
-	var coin := Glyphs.icon("money", 44, "", true)
-	coin.tint = Glyphs.BRASS
-	var row: Array = [coin, I18n.number(money)]
+	var row: Array = [Glyphs.icon("money", 44, "", true), I18n.number(money)]
 	if gain:
 		var change := Glyphs.label(("+" if gain > 0 else "−") + I18n.number(absi(gain)), 34, 600, Color("8fdc8f") if gain > 0 else Glyphs.RED, true)
 		row.append(change)
@@ -625,7 +623,7 @@ func air(part: float, under := false) -> void:
 	if _air.visible:
 		_air.part = part
 		_air.color = Glyphs.RED if part < 0.25 else Glyphs.CREAM
-		(_air.inner as Pict).tint = _air.color
+		(_air.inner as Pict).mark("bad" if part < 0.25 else "")
 
 
 func _space(wide: float) -> Control:
@@ -669,7 +667,6 @@ func car(h: Dictionary, seat := 0, ids: Array = [], lights := false, id := 0, lo
 	var row: Array = []
 	if wet:
 		var drop := Glyphs.icon("water", 40, "", true)
-		drop.tint = Color("8fd4f0")
 		var flood := HBoxContainer.new()
 		flood.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		flood.add_theme_constant_override("separation", 8)

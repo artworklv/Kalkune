@@ -101,13 +101,11 @@ func _build_card() -> void:
 	_look_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Stage.put(_fields, _look_name, 20, 400, 520, 44)
 	for side: int in [-1, 1]:
-		var b := Stage.icon_button("left", 60, Color("d8b56c"))
-		b.icon = Glyphs.svg("<path d=\"%s\" fill=\"none\" stroke=\"#fff\" stroke-width=\"8\"/>" % ("M28 6L8 31l20 25" if side < 0 else "M6 6l20 25L6 56"), Vector2(34, 62))
-		b.add_theme_color_override("icon_hover_color", Color("fff0c8"))
+		var b := Stage.icon_button("nav.prev" if side < 0 else "nav.next", 60)
 		b.tooltip_text = "menu.lookPrev" if side < 0 else "menu.lookNext"
 		for state: String in ["normal", "hover", "pressed", "disabled"]:
 			var pad := StyleBoxEmpty.new()
-			pad.set_content_margin_all(20)
+			pad.set_content_margin_all(8)
 			b.add_theme_stylebox_override(state, pad)
 		Stage.put(_fields, b, 14 if side < 0 else 472, 161, 74, 102)
 		b.pressed.connect(func() -> void:
@@ -131,7 +129,7 @@ func _build_card() -> void:
 		box.content_margin_right = 68
 		code_input.add_theme_stylebox_override(state, box)
 	Stage.put(_code_box, code_input, 0, 0, 440, 80)
-	_eye = Stage.icon_button("eye", 44, Color("2c1c08"))
+	_eye = Stage.icon_button("eye", 44)
 	_eye.tooltip_text = "profile.show"
 	_eye.modulate.a = 0.55
 	Stage.put(_code_box, _eye, 382, 18, 44, 44)
