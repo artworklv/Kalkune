@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- Three cars of different colours stand at the yard and at each free strongpoint: who comes back to life there can drive at once. A car that is gone comes again after some minutes. [Details](changelog/2026-12-29-base-cars.md)
 - The town is new: 4813 detailed buildings and 1575 interiors, before 2509 and 691. Most of Grīva, the centre of Lower Kalkūni and the kindergarten are there now. Each house that one can enter has a way from the road. [Details](changelog/2026-12-29-town.md)
 - The gun lies right in the hands again after you place a turret or a wall. Before, it stayed turned before the eyes when you took another gun during the work. [Details](changelog/2026-12-29-gun-after-build.md)
 - A survivor near you calls out when a zombie comes at your back. He says it only when it is true. [Issue #256](https://github.com/edgarMeinart/Kalkune/issues/256)
