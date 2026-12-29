@@ -42,8 +42,8 @@
    "size": 3875976
   },
   "clips_avg.bin": {
-   "sha256": "691c3bfed7be2e475fe061849a0666d05e2522adb65d585ffe18fa6d4fc3df39",
-   "size": 109417
+   "sha256": "1151d0ef907a2c339421bc95aeed26f8123934b00922096b323476a6c4db8fee",
+   "size": 122931
   },
   "clips_brute.bin": {
    "sha256": "626f27ab74f68c85f8810bb5721a9e95253c41cd519c4c047d424e5d5c40c1c8",
@@ -54,8 +54,8 @@
    "size": 70661
   },
   "clips_fem.bin": {
-   "sha256": "83522117a4ad139d044cec78567dcc610550c3a3c8e36800f2f042cdaced8e7f",
-   "size": 136178
+   "sha256": "b11345208a084703a82dcd05ad3ea78335ee4ceadde95335ac526265f887b2aa",
+   "size": 150447
   },
   "clips_glutton.bin": {
    "sha256": "f028f5debcb26afaab6bcd93dfdae98187f54a867b01add444e95565b7bba350",
@@ -66,12 +66,12 @@
    "size": 32500
   },
   "clips_thin.bin": {
-   "sha256": "ec9f176f07d80c07a8b4e0bcb990afa21a1c70e7cbe969acc24e533dc4563f1d",
-   "size": 87714
+   "sha256": "aa54ceed8ac62fa65848db9aa3c8f2f15cca494ff7f993ebd66996b2f06c36e5",
+   "size": 101510
   },
   "data.tar.gz": {
-   "sha256": "ecf159f9650f8aa0b58f3dbbc9b57f5733b0c575d4910487f4920315b81a3019",
-   "size": 34424890
+   "sha256": "dd06d8d5b3a1dfa48431616214c0fef5669bd3d7792a305745aa69cca4d5e249",
+   "size": 34425022
   },
   "detail_parts.glb": {
    "sha256": "911692d88c8c3391477c8f3cb44dc5e8dca1f7b0cba204c9f049366f13cd0728",
