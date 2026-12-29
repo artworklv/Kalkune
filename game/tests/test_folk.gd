@@ -91,6 +91,7 @@ class Vehicles extends Node:
 		return [Vector3(20.2, 0.25, -0.6), Vector3(20.4, 0.25, -0.6)]
 
 var t: Object
+var room: Node                   ## the parent of the world, null = the root
 var _world: World
 var _net: Net
 var _audio: Audio
@@ -105,7 +106,7 @@ func _start() -> void:
 		return
 	var tree: SceneTree = t
 	_world = World.new()
-	tree.root.add_child(_world)
+	(room if room else tree.root).add_child(_world)
 	_world.site = Site.new()
 	_world.add_child(_world.site)
 	var player := Player.new()

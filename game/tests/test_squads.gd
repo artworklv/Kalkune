@@ -8,6 +8,7 @@ const SEC := "manor"
 var t: Object
 var _base: Object                ## the world of test_folk.gd
 var _folk: Node
+var _world: SubViewport          ## a space of its own: the bodies of the other suites are in the way of a ray
 
 
 func _start() -> void:
@@ -15,6 +16,11 @@ func _start() -> void:
 		return
 	_base = Folk.new()
 	_base.t = t
+	_world = SubViewport.new()
+	_world.own_world_3d = true
+	_world.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	(t as SceneTree).root.add_child(_world)
+	_base.room = _world
 	await _base._start()
 	_folk = _base._folk
 
