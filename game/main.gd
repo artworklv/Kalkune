@@ -179,7 +179,7 @@ func _aim() -> void:
 	elif _other.get("wait", false):
 		hud.hint(&"", [&"wait"], I18n.text("hud.loading"))
 	elif _other.has("parts"):
-		hud.hint(&"" if _other.get("dead", false) else &"use", _other.parts, _other.get("text", ""))
+		hud.hint(&"" if _other.get("dead", false) else &"use", _other.parts, _other.get("text", ""), _other.module.name in [&"people", &"folk"])
 	elif _other.has("kind"):
 		hud.hint_door(_other.kind, _other.get("open", false))
 

@@ -19,13 +19,17 @@ static var points: Dictionary[String, Point] = {}
 const SHOWS := 120.0               ## m to a strongpoint: from here on it has its cart
 const NEWS := 250.0                ## m
 const HEARD := 30.0                ## m to a person who says a line
-const NAMED := 12.0                ## m: his name shows
+const NAMED := 12.0                ## m: his name shows, and fades out …
+const FADED := 18.0                ## … up to here
 const SAYS := 2.6                  ## s of a line over the head, and more for a long one
 const OLD := 4000                  ## ms: an older line does not show when a hidden tab comes back
 const RADIO := 20000               ## ms that the place of a message shows on the map
 const RANKS: Array[int] = [3, 8, 15, 30]        ## battles (#159)
 const CRATE_R := 2.8               ## m: 0.2 m inside the limit of the server
 const CRACKS := 45.0               ## m to a crack in the ground that somebody points at
+const SIGN := 45.0                 ## m to a zombie that wakes a squad
+const RAID_NEAR := 60.0            ## m from a squad to the player whom a raid comes for
+const RAID_S := 10.0               ## s after its countdown
 const STUCK := 1.0                 ## s that a body cannot go on, then the server hears it
 const AGAIN := 3.0                 ## s before the next word about him; until then he goes on
 const AHEAD := 0.7                 ## m
@@ -57,6 +61,8 @@ var _work: Dictionary[int, Work] = {}
 var _look_in := 0.0
 var _lines: Dictionary[int, Line] = {}
 var _tags: Dictionary[int, Label3D] = {}
+var _covered: Dictionary[int, bool] = {}        ## tags that give way to other words
+var _raids: Dictionary[int, Array] = {}         ## announced raids: [where from, ms until they count]
 
 var _world: World
 var _folk: Node3D
@@ -101,6 +107,8 @@ func clear() -> void:
 	orders.clear()
 	rounds.clear()
 	calls.clear()
+	_raids.clear()
+	_covered.clear()
 	_look_in = 0.0
 	_lines.clear()
 	for id: int in _tags.keys():
@@ -121,6 +129,14 @@ func take(ev: Dictionary) -> void:
 				_thanks(ev.s)
 		"bark":
 			_hear(ev)
+		"forder":
+			_look_in = 0.0
+		"welcome":
+			for r: Dictionary in ev.get("raids", []):
+				_raids[int(r.id)] = [Vector3(r.p[0], r.p[1], r.p[2]), _raid_end(r)]
+		"raid":
+			_raids[int(ev.id)] = [Vector3(ev.p[0], ev.p[1], ev.p[2]), _raid_end(ev)]
+			_look_in = 0.0
 		"fgone":
 			_lines.erase(int(ev.f))
 
@@ -133,6 +149,7 @@ func step(delta: float) -> void:
 		_look_in = 0.5
 		_step_stores()
 		_point_at_cracks()
+		_keep_watch()
 	for sec in stores:
 		var store := stores[sec]
 		store.hands.clear()
@@ -204,7 +221,7 @@ func tag(n: Survivor, eye: Vector3) -> void:
 		_lines.erase(n.id)
 		l = null
 	var far := n.position.distance_to(eye)
-	var shows: bool = n.actor != null and n.actor.visible and n.state != "dead" and far < (HEARD if l else NAMED)
+	var shows: bool = n.actor != null and n.actor.visible and n.state != "dead" and far < (HEARD if l else FADED)
 	var label: Label3D = _tags.get(n.id)
 	if label == null:
 		if not shows:
@@ -224,12 +241,55 @@ func tag(n: Survivor, eye: Vector3) -> void:
 	if not shows:
 		return
 	label.text = l.text if l else n.name
-	label.font_size = 30 if l else 26
-	label.modulate = Color("ffe9b8") if l else Color(1, 1, 1, clampf((NAMED - far) / 3.0, 0.0, 0.85))
+	label.font_size = 30 if l else 22
+	label.modulate = Color("ffe9b8") if l else Color(1, 1, 1, 0.85 * clampf((FADED - far) / (FADED - NAMED), 0.0, 1.0))
 	# the letters have the same size on the screen from 2 m on
 	label.pixel_size = 1.2 / 256.0 * maxf(2.0, far) / 6.0
 	label.position = n.actor.tag_point()
 	label.offset = Vector2(0, label.font_size * 0.5)
+
+
+## No words over other words: a line goes before a name, the nearer person before the other, and all give way to the HUD.
+func part_tags(camera: Camera3D) -> void:
+	var list: Array[int] = []
+	for id in _tags:
+		if _tags[id].visible:
+			list.append(id)
+	if list.is_empty():
+		_covered.clear()
+		return
+	var hud := _hud()
+	var view := Vector2(1920, 1080)
+	var taken: Array[Rect2] = []
+	if hud and hud.has_method("middle"):
+		view = hud.view_size()
+		taken = hud.middle()
+		taken.append_array(hud.areas())
+	var eye := camera.global_position
+	list.sort_custom(func(a: int, b: int) -> bool:
+		if _lines.has(a) != _lines.has(b):
+			return _lines.has(a)
+		return _tags[a].position.distance_squared_to(eye) < _tags[b].position.distance_squared_to(eye))
+	var covered: Dictionary[int, bool] = {}
+	for id in list:
+		var box := box_of(_tags[id], camera, view)
+		if _covered.has(id):              # it comes back when there is some room
+			box = box.grow(10.0)
+		if taken.any(func(r: Rect2) -> bool: return r.intersects(box)):
+			covered[id] = true
+			_tags[id].visible = false
+		else:
+			taken.append(box)
+	_covered = covered
+
+
+## Where the words of a label are on a view of this size.
+static func box_of(label: Label3D, camera: Camera3D, view: Vector2) -> Rect2:
+	var p := camera.global_transform.affine_inverse() * label.position
+	var per_m := view.y / (2.0 * maxf(-p.z, 0.1) * tan(deg_to_rad(camera.fov) / 2.0))
+	var at := view / 2.0 + Vector2(p.x, -p.y) * per_m
+	var size := label.font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, label.width, label.font_size) * label.pixel_size * per_m
+	return Rect2(at.x - size.x / 2.0, at.y - label.offset.y * label.pixel_size * per_m - size.y, size.x, size.y)
 
 
 func _untag(id: int) -> void:
@@ -348,6 +408,54 @@ func _point_at_cracks() -> void:
 				continue
 			people.sort_custom(func(x: Survivor, y: Survivor) -> bool: return x.position.distance_squared_to(b.at) < y.position.distance_squared_to(b.at))
 			people.pop_front().crack = b.place.origin
+
+
+static func _raid_end(ev: Dictionary) -> int:
+	return Time.get_ticks_msec() + int((float(ev.left) + RAID_S) * 1000.0)
+
+
+## In a calm time one of each squad has his gun ready, and all look to the front. At the first sign of the dead all of them turn to it.
+func _keep_watch() -> void:
+	for sec in stores:
+		var sign := _sign(sec)
+		var guard: Survivor = null
+		for n in of(sec):
+			n.ordered = orders.watches(sec) and n.post % Survivor.INNER in [1, 2]
+			n.sign = sign[1]
+			n.alarmed = sign[0]
+			n.guard = false
+			if n.state == "stand" and n.pose in [Survivor.Pose.STANDS, Survivor.Pose.RESTS] and (guard == null or n.post < guard.post):
+				guard = n
+		if guard:
+			guard.guard = true
+
+
+## [there is a sign, where it is; INF = no place]: a fight here, a raid that is announced, a crack in the ground, a zombie that comes near.
+func _sign(sec: String) -> Array:
+	var crate := points[sec].crate
+	var zombies := _world.module(&"zombies")
+	var best := Vector3.INF
+	if zombies:
+		var least := SIGN
+		for id: int in zombies.all:
+			var z: Zombie = zombies.all[id]
+			var far := z.draw.distance_to(crate)
+			if far < least and z.mode not in FolkWatch.ASLEEP:
+				least = far
+				best = z.draw
+	if best != Vector3.INF:
+		return [true, best]
+	for id: int in _raids.keys():
+		if Time.get_ticks_msec() > _raids[id][1]:
+			_raids.erase(id)
+		elif _world.player.position.distance_to(crate) < RAID_NEAR:      # a raid comes to a player
+			return [true, _raids[id][0]]
+	var burrows: ZombieBurrows = zombies.get("burrows") if zombies else null
+	for id in burrows.all if burrows else ({} as Dictionary[int, ZombieBurrows.Burrow]):
+		if burrows.all[id].st == "sign" and burrows.all[id].at.distance_to(crate) < CRACKS:
+			return [true, burrows.all[id].at]
+	var fights: Variant = zombies.get("assaults") if zombies else null
+	return [fights is Dictionary and fights.has(sec) or of(sec).any(func(n: Survivor) -> bool: return n.state == "shoot"), Vector3.INF]
 
 
 func _close(sec: String) -> void:
