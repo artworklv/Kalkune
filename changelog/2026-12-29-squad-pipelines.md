@@ -1,6 +1,6 @@
 # Room for a fight with a squad: fewer render pipelines
 
-Date: 2026-12-29. Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-29. Pull request: [230](https://github.com/edgarMeinart/Kalkune/pull/230). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
