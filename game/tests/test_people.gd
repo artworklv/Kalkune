@@ -147,6 +147,8 @@ func _welcome(more := {}) -> void:
 	_world.player.position = Vector3(0, 0, 0)
 	_world.player.yaw = 0.0
 	_tell({"t": "welcome", "id": 1, "npcs": [{"id": 1, "name": "Zinaida Petrovna", "role": "the eyes of house 16", "look": 5, "p": [0, 0, -3], "yaw": 3.0}], "quests": [], "crates": []}.merged(more, true))
+	_people.first_steps._judged = true      # his purse came
+	_people.first_steps.evening.on = false
 
 
 func _frames(n := 2) -> void:
@@ -354,7 +356,8 @@ func _forget() -> void:
 	steps.watch = GuideWatch.new(_world)
 	_purse()
 	Prefs.put(FirstSteps.STORE, "")
-	steps.known = {"walk": true, "kit": true}      # test_guide.gd has the cards; here only those of the first minutes
+	steps.evening.on = false
+	steps.known = {"goal": true, "walk": true, "kit": true}      # `goal` = no first evening (test_evening.gd); test_guide.gd has the cards; here only those of the first minutes
 
 
 func _purse(money := 1000) -> void:
@@ -431,7 +434,7 @@ func test_the_first_steps() -> bool:
 	_welcome()
 	_world.player.position.y = HIGH
 	_pass(20.0)
-	t.equal([hud.titles, hud.tips], [[I18n.text("hint.goal")] as Array[String], [] as Array[String]], "the goal, and no line without a cause")
+	t.equal(hud.tips, [] as Array[String], "no line without a cause")
 	# the first group digs out far away
 	zombies.all[1] = _zombie(1, 58.0)
 	_pass(5.5)
@@ -583,24 +586,10 @@ func test_the_first_steps_in_a_fight() -> bool:
 	_forget()
 	_welcome()
 	_world.player.position.y = HIGH
-	# the title waits for the end of a siege, a raid and a fight
-	zombies.state = {"st": "wave"}
-	_pass(3.0)
-	zombies.state = {"st": "idle"}
-	zombies.all[1] = _zombie(1, 20.0)
-	_pass(3.0)
-	zombies.all.clear()
-	_tell({"t": "raid", "id": 7, "p": [97, HIGH, 0], "n": 5, "left": 10})
-	_pass(3.0)
-	t.equal([hud.titles.size(), steps.known.has("goal")], [0, false], "no title over a siege, a zombie, a countdown")
 	# this raid is called off: no second group
+	_tell({"t": "raid", "id": 7, "p": [97, HIGH, 0], "n": 5, "left": 10})
 	_tell({"t": "raid", "id": 7, "p": [97, HIGH, 0], "n": 5, "left": 0})
 	t.check(not steps._raided, "a raid that ends 10 s too early did not come")
-	_pass(1.0)
-	t.equal([hud.titles.size(), steps.known.has("goal")], [1, false], "now the goal; one second is too short to read it")
-	steps.rest()
-	_pass(3.0)
-	t.equal([hud.titles.size(), Prefs.table(FirstSteps.STORE).has("goal")], [2, true], "he died: it comes again, and then it is stored")
 	# "Buy a gun" gives way to a zombie, and a short sight does not count
 	steps.watch.beaten = true
 	steps.watch.money = 1000
@@ -628,21 +617,21 @@ func test_the_first_steps_in_a_fight() -> bool:
 	_tell(_quest({"type": "reach", "text": "Go there", "p": [700, HIGH, 0]}, {"id": 2, "kind": "rescue", "mine": false}))
 	t.check(_people._marks().size() == 3 and _marks_at()[0] == 10.0 and _marks_at()[1] == 700.0, "the wounded, the first call, the dealer: %s" % [_marks_at()])
 	folk.down = []
-	# who is not new
-	for old: Array in [[1000, 40, true], [1350, 0, false], [1000, 4, false], [1000, 40, false]]:
+	# who is new: an old server does not say it, then the kills and the purse of the first moment count
+	for old: Array in [[1000, 40, true, null], [1350, 0, false, null], [1000, 4, false, null], [1000, 40, false, null], [1000, 0, false, false], [1350, 0, false, true]]:
 		_net.closed.emit("")
 		steps.known = {}
-		steps._judged = false
-		hud.titles.clear()
 		_net.signed = old[1] > 0 and old[2] or old[1] == 4
 		_net.profile.stats = {"kills": float(old[1])}
-		_welcome()
+		var ev := {"t": "welcome", "id": 1, "quests": [], "crates": []}
+		if old[3] != null:
+			ev.beginner = old[3]
+		_tell(ev)
 		_pass(1.0)
-		t.equal(hud.titles.size(), 0, "nothing before his purse came")
+		t.check(not steps._judged, "nothing before his purse came")
 		_purse(old[0])
-		_pass(5.0)
-		var is_old: bool = old[2] or old[0] != 1000
-		t.equal([hud.titles.size(), steps.known.has("old")], [0 if is_old else 1, is_old], "money %d, kills %d, signed in: %s" % [old[0], old[1], _net.signed])
+		var is_new: bool = old[3] if old[3] != null else not old[2] and old[0] == 1000
+		t.equal([steps.evening.on, steps.known.has("old")], [is_new, not is_new], "%s" % [old])
 	_net.signed = false
 	_net.closed.emit("")
 	_forget()

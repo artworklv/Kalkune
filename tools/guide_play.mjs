@@ -3,7 +3,7 @@
 // come at their moment and go by doing the thing, the key that switches them off, a reload. It takes pictures: LOOK at them.
 //   guide_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--lang lv] [--size 1280x720] [--out build/guide]
 //   guide_play.mjs … --more        the other cards: turret, charge, dealer, BTR, firing port, strongpoint, flare, grenade
-//   guide_play.mjs … --look        only pictures: each card and the page "Guide" in 3 languages and 5 sizes
+//   guide_play.mjs … --look        only pictures: the steps of the first evening, a card and the page "Guide" in 3 languages and 3 sizes
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -74,18 +74,47 @@ async function up() {
   return `http://127.0.0.1:${PORT}/?debug&server=${WS}`;
 }
 
+const EVENING = `${STEPS}.evening`;
+/** Goes on when step `id` of the first evening shows, does it, and looks that it is done. */
+async function step(id, act, ms = 60000) {
+  try { await page.until(async () => (await line()) === id, ms); } catch { fail(`no step ${id}: ${await line()}`); return; }
+  await Bun.sleep(500);
+  await snap(`evening-${id}`);
+  await act();
+  try { await page.until(async () => (await ask(`${EVENING}.done("${id}")`)) === 'true', ms); say(`step ${id} is done`); } catch { fail(`step ${id} is not done`); }
+}
+/** The first evening (#262) with real keys; the test turns only the view. */
+async function evening() {
+  await step('position', async () => { await page.key('KeyW', true); await Bun.sleep(3000); await page.key('KeyW', false); });
+  await step('crouch', () => press('KeyC', 1500));
+  const button = (type, name) => page.send('Input.dispatchMouseEvent', { type, x: SIZE[0] / 2, y: SIZE[1] / 2, button: name, clickCount: 1 });
+  const turn = async () => {
+    const [x, y, z] = await json(`[${EVENING}.approach().x, ${EVENING}.approach().y, ${EVENING}.approach().z]`), e = await json('[player.camera.global_position.x, player.camera.global_position.y, player.camera.global_position.z]');
+    await ask(`player.set("yaw", ${Math.atan2(-(x - e[0]), -(z - e[2]))})`);
+    await ask(`player.set("pitch", ${Math.atan2(y - e[1], Math.hypot(x - e[0], z - e[2]))})`);
+  };
+  await step('sights', async () => { await turn(); await button('mousePressed', 'right'); await Bun.sleep(2500); await button('mouseReleased', 'right'); });
+  await step('defend', async () => {
+    for (let i = 0; i < 150 && (await ask(`${EVENING}.done("defend")`)) !== 'true' && (await line()) === 'defend'; i++) { await turn(); if ((await ask(`${EVENING}.target != null`)) === 'true') await page.click(); await Bun.sleep(250); }
+  }, 90000);
+  await step('load', () => press('KeyR'));
+  await step('unfold', () => press('KeyM'), 90000);
+  await step('pin', async () => {
+    const at = await json(`[module("map").world_map.goal_px().x, module("map").world_map.goal_px().y]`), size = await json('[module("map").world_map.size.x, module("map").world_map.size.y]');
+    await ask(`module("map").world_map.move(Vector2(${at[0] - size[0] / 2}, ${at[1] - size[1] / 2}))`);
+    await Bun.sleep(300);
+    await page.click();
+  });
+  await press('KeyM');
+  await step('depart', async () => { const way = await json('[module("map").world_map.way.x, module("map").world_map.way.z]'), e = await json('[player.position.x, player.position.z]'); await ask(`player.set("yaw", ${Math.atan2(-(way[0] - e[0]), -(way[1] - e[1]))})`); await page.key('KeyW', true); await Bun.sleep(9000); await page.key('KeyW', false); });
+  await snap('evening-goal');
+}
+
 async function play() {
   const url = await up();
   page = await open(url, { profile: o.profile, size: SIZE, before: `if (!sessionStorage.k16new) { sessionStorage.k16new = 1; localStorage.clear(); localStorage.setItem('k16.lang', '${o.lang}'); }` });
   await enter('Newcomer');
-  await page.until(async () => (await ask('module("hud").start.open')) === 'true', 12000).catch(() => fail('no pictures of the first visit'));
-  await Bun.sleep(600);
-  await snap('first-visit');
-  await Bun.sleep(800);
-  await page.key('KeyW', true); await Bun.sleep(1500); await page.key('KeyW', false);
-  if ((await ask('module("hud").start.open')) !== 'false') fail('a key does not close them');
-  say('the pictures went with W, and he walked', await ask(`${STEPS}.watch.moved`), 'm');
-  await snap('goal');
+  await evening();
   await ask('module("net").send({"t": "env", "hour": 23.5})');
   await card('lamp', () => press('KeyN'));
   // free land south of the houses, far from the first zombies
@@ -127,7 +156,7 @@ async function play() {
   await Bun.sleep(1500);
   await enter('Newcomer');
   const off = await page.eval("JSON.parse(localStorage.getItem('k16.opts')).hints");
-  for (let i = 0; i < 30; i++) { if ((await line()) !== '' || (await ask('module("hud").start.open')) === 'true') { fail(`after a reload: ${await line()}`); break; } await Bun.sleep(1000); }
+  for (let i = 0; i < 30; i++) { if ((await line()) !== '') { fail(`after a reload: ${await line()}`); break; } await Bun.sleep(1000); }
   say('after a reload the option is', off, 'and no card came in 30 s');
   if (off !== false) fail('the option is not stored');
 }
@@ -184,20 +213,24 @@ async function look() {
   await ask('module("menu")._guide.render()').catch(() => {});
   const ids = await json('module("menu")._guide._buttons.keys()');
   const set = async (l, size) => { await page.resize(size); await ask(`module("menu")._start._choose_language("${l}")`); await Bun.sleep(700); };
-  for (const [l, size] of [['en', [1280, 720]], ['lv', [1920, 1080]], ['ru', [3440, 1440]], ['ru', [1024, 768]], ['lv', [2560, 1080]]]) {
+  for (const [l, size] of [['en', [1280, 720]], ['lv', [1920, 1080]], ['ru', [1024, 768]]]) {
     await set(l, size);
     const name = `${l}-${size[0]}`;
-    for (const id of l === 'ru' && size[0] === 1024 ? ids : ['build', 'throw']) {
+    for (const id of ids.slice(6, 7)) {
       if (id === 'shoot') continue;
       await ask(`module("hud").guide("${id}")`);
       await Bun.sleep(600);
       await snap(`card-${name}-${id}`);
     }
+    for (const [i, id] of ['position', 'crouch', 'sights', 'defend', 'load', 'unfold', 'pin', 'depart'].entries()) {
+      if (id === 'pin') { await ask('module("map").show_map(true)'); await Bun.sleep(300); await ask('module("map").world_map.show_goal({"kind": "shop", "x": -36.0, "z": 15.0})'); await Bun.sleep(1500); }
+      await ask(`module("hud").guide("${id}")`);
+      await ask(`module("hud").guide_note(${i + 1}, module("menu").text("${i ? 'dist' : 'evening.role'}", {"n": 34}), false)`);
+      await Bun.sleep(600);
+      await snap(`evening-${name}-${id}`);
+      if (id === 'pin') { await ask('module("map").world_map.show_goal({})'); await ask('module("map").show_map(false)'); await Bun.sleep(300); }
+    }
     await ask('module("hud").guide("")');
-    await ask('module("hud").start.begin()');
-    await Bun.sleep(600);
-    await snap(`first-${name}`);
-    await ask('module("hud").start.close()');
     await ask('module("menu").pause("guide")');
     await Bun.sleep(700);
     await snap(`page-${name}`);

@@ -14,11 +14,11 @@ const POSES = new Set([2, 3, 5, 7, 8]);      // snapshot, shot, ricochet, cars, 
 /**
  * @param {object} o
  * @param {(url: string) => WebSocket} o.connect
- * @param {(message: object, transfer?: Transferable[]) => void} o.tell   to the page: { batch, state, ping, serial }
+ * @param {(message: object, transfer?: Transferable[]) => void} o.tell   to the page: { batch, state, ping, serial, why }
  * @param {() => number} o.now   ms
  */
 export function createLink({ connect, tell, now }) {
-  let ws = null, serial = 0, waiting = [], bytes = 0, free = true, pinged = 0, ping = -1, given = 0, told = 3;
+  let ws = null, serial = 0, waiting = [], bytes = 0, free = true, pinged = 0, ping = -1, given = 0, told = 3, why = '';
   const state = () => (ws ? ws.readyState : 3);
 
   function flush() {
@@ -37,7 +37,7 @@ export function createLink({ connect, tell, now }) {
     free = false;
     given = now();
     told = state();
-    tell({ batch: batch.buffer, state: state(), ping, serial }, [batch.buffer]);
+    tell({ batch: batch.buffer, state: state(), ping, serial, why }, [batch.buffer]);
   }
 
   function drop() {
@@ -53,6 +53,7 @@ export function createLink({ connect, tell, now }) {
     open({ url, serial: n }) {
       drop();
       serial = n;
+      why = '';
       let socket;
       try { socket = connect(url); } catch { flush(); return; }
       ws = socket;
@@ -62,7 +63,11 @@ export function createLink({ connect, tell, now }) {
         pinged = 0;
         flush();
       };
-      socket.onclose = () => { if (ws === socket) flush(); };
+      socket.onclose = (e) => {
+        if (ws !== socket) return;
+        why = e ? `${e.code} ${e.reason}`.trim() : '';
+        flush();
+      };
       socket.onmessage = ({ data }) => {
         if (ws !== socket) return;
         const text = typeof data === 'string';
@@ -109,14 +114,14 @@ export function createLink({ connect, tell, now }) {
 
 /** The side of the page, for link.gd: `take()` gives the frames since the last call as [length u32][1 = text][bytes] … or null. */
 export function pageLink(worker) {
-  let serial = 0, state = 3, ping = -1, batches = [];
+  let serial = 0, state = 3, ping = -1, why = '', batches = [];
   const send = (message, transfer) => worker.postMessage(message, transfer);
   worker.onmessage = ({ data }) => {
     if (data.serial !== serial) {
       send({ do: 'more' });      // of a link before this one
       return;
     }
-    ({ state, ping } = data);
+    ({ state, ping, why } = data);
     batches.push(data.batch);
   };
   return {
@@ -147,5 +152,7 @@ export function pageLink(worker) {
     },
     state: () => (batches.length ? 1 : state),      // the frames before the end come first
     ping: () => ping,
+    /** The code of the end of the link with the words of the server, '' = it did not end or nobody knows. */
+    why: () => why,
   };
 }

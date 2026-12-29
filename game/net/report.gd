@@ -1,0 +1,134 @@
+class_name Report
+extends Node
+## What the page tells the server about itself (the message `clog`): the errors and warnings of the engine, the speed in each minute, and
+## once the load. web/src/faults.js sums, bounds and sends them; nothing goes out before `welcome.clog` says that the server knows the
+## message, because an older one ends the link at an unknown event.
+##
+## A release build tells `push_error`, `push_warning` and the checks inside the engine. The errors of the script machine itself (a call on
+## nothing, an index past the end) are not compiled into it: only a debug build tells those (tools/build.sh --debug).
+
+const MINUTE := 60.0
+const WAIT := 1.0                ## s: the errors go to the page together
+const KINDS := 32                ## different texts in that time
+const STEP := 0.5                ## ms
+const STEPS := 500               ## up to 250 ms; a longer frame counts as the last one
+const LEAST := 60                ## a minute with fewer frames is a hidden page
+const HIDDEN := 1.0              ## s: a longer frame is a hidden page too
+const LATE := 1.5                ## times the usual frame
+
+## Takes each error of the engine. It may be called on any thread and in any place: it only counts.
+class Ear extends Logger:
+	var _lock := Mutex.new()
+	var _heard := {}             ## [kind, text] -> how often
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		var said := rationale if rationale else code
+		if not file.ends_with("variant_utility.cpp"):      # push_error and push_warning: the text tells the place
+			said += " (%s:%d)" % [file.get_file(), line]
+		var key := ["warn" if error_type == ERROR_TYPE_WARNING else "error", said.left(300)]
+		_lock.lock()
+		if _heard.size() < KINDS or _heard.has(key):
+			_heard[key] = _heard.get(key, 0) + 1
+		_lock.unlock()
+
+	func take() -> Dictionary:
+		if _heard.is_empty():
+			return _heard
+		_lock.lock()
+		var out := _heard
+		_heard = {}
+		_lock.unlock()
+		return out
+
+var tell := Callable()           ## (kind, text, count); a test sets it
+var chosen := 0                  ## ms: the player chose to play, the load of the world begins
+
+var _ear := Ear.new()
+var _page: JavaScriptObject
+var _in := WAIT
+var _left := MINUTE
+var _frames := PackedInt32Array()
+var _loaded := false
+
+
+func _init() -> void:
+	name = "Report"
+	_frames.resize(STEPS)
+	if OS.has_feature("web"):
+		_page = JavaScriptBridge.get_interface("kalkune").faults
+		tell = func(kind: String, text: String, n: int) -> void: _page.note(kind, text, n)
+	OS.add_logger(_ear)
+
+
+func _exit_tree() -> void:
+	OS.remove_logger(_ear)
+
+
+## The server of this link takes the reports. The first one is the load.
+func open(yes: bool) -> void:
+	if yes and not _loaded:
+		_loaded = true
+		_tell("load", "play=%.1f s" % ((Time.get_ticks_msec() - chosen) / 1000.0))
+	if _page:
+		_page.open(yes)
+
+
+## `world` = null before the game runs: then the frames do not count.
+func step(delta: float, world: World) -> void:
+	_in -= delta
+	if _in <= 0.0:
+		_in = WAIT
+		take_all()
+	if world == null or delta > HIDDEN:
+		return
+	_frames[mini(int(delta * 1000.0 / STEP), STEPS - 1)] += 1
+	_left -= delta
+	if _left <= 0.0:
+		_left = MINUTE
+		var speed := speed_of(_frames)
+		_frames.fill(0)
+		if speed:
+			_tell("perf", "%s %s" % [speed, _sight(world)])
+
+
+## The errors since the last call go to the page.
+func take_all() -> void:
+	var heard := _ear.take()
+	for key: Array in heard:
+		_tell(key[0], key[1], heard[key])
+
+
+## "fps=60 late=1.2%" of the frames by their length; "" = too few.
+static func speed_of(frames: PackedInt32Array) -> String:
+	var all := 0
+	for n in frames:
+		all += n
+	if all < LEAST:
+		return ""
+	var usual := 0
+	var before := 0
+	while before + frames[usual] <= all / 2:
+		before += frames[usual]
+		usual += 1
+	var ms := (usual + 0.5) * STEP
+	var late := 0
+	for i in range(ceili(ms * LATE / STEP), frames.size()):
+		late += frames[i]
+	return "fps=%d late=%.1f%%" % [roundi(1000.0 / ms), 100.0 * late / all]
+
+
+func _sight(world: World) -> String:
+	var view := DisplayServer.window_get_size()
+	var env := world.module(&"environment")
+	var zombies := world.module(&"zombies")
+	var camera := get_viewport().get_camera_3d()
+	var seen := 0
+	if zombies and camera:
+		for z: Zombie in zombies.all.values():
+			seen += int(camera.is_position_in_frustum(z.position))
+	return "picture=%dx%d@%d%% zombies=%d video=%dMB" % [view.x, view.y, roundi((env.picture_scale() if env else 1.0) * 100.0), seen, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
+
+
+func _tell(kind: String, text: String, n := 1) -> void:
+	if tell.is_valid():
+		tell.call(kind, text, n)

@@ -444,6 +444,87 @@ func test_a_player_whom_no_server_answers_plays_alone() -> bool:
 	return true
 
 
+func test_the_page_reports_what_the_engine_tells() -> bool:
+	var report: Report = _net.report
+	var told := []
+	report.take_all()
+	report.tell = func(kind: String, text: String, n: int) -> void: told.append([kind, text, n])
+	for i in 3:
+		push_warning("net: a report of the test")
+	report.take_all()
+	t.equal(told, [["warn", "net: a report of the test", 3]], "a warning with its number")
+	told.clear()
+	report._loaded = false
+	_net.play("Anna", 0, {})
+	await _until(func() -> bool: return _server.peer != null and _net.connected)
+	_server.tell(WELCOME)
+	await _until(func() -> bool: return _net.my_id == 5)
+	t.equal(told, [], "a server that does not know the reports gets none")
+	report.open(true)
+	report.open(true)
+	t.check(told.size() == 1 and told[0][0] == "load" and told[0][1].begins_with("play="), "the load once: %s" % [told])
+	told.clear()
+	# a minute of 60 Hz with a slow frame in each second
+	for second in 61:
+		for i in 60:
+			report.step(1.0 / 60.0 if i else 0.05, _world)
+	t.check(told.size() == 1 and told[0][1].begins_with("fps=6") and told[0][1].contains("late=1.6%") and told[0][1].contains("zombies=0"), "the speed once in a minute: %s" % [told])
+	var began := Time.get_ticks_usec()
+	for i in 10000:
+		report.step(0.0, _world)
+	var each := (Time.get_ticks_usec() - began) / 10000.0
+	t.check(each < 10.0, "it costs nothing in a frame: %.2f µs" % each)
+	print("report: %.2f µs in a frame" % each)
+	_net.leave()
+	report.tell = Callable()
+	return true
+
+
+func test_a_test_room_leaves_all_as_it_is() -> bool:
+	Prefs.put("k16.test", "mine")
+	_net.profile.accept("Anna", "token")
+	var url: String = _net._url
+	var kept: Profile = _net.profile
+	_net._enter_room({"room": "r7"})
+	t.check(_net.get_node("TestSign").get_child(0).text.contains("TEST"), "the sign on the screen")
+	t.check(not _net.profile.on, "no profile there")
+	Prefs.put("k16.test", "test")
+	t.equal(Prefs.text("k16.test"), "test", "a choice counts in the room")
+	var reasons := []
+	var note := func(reason: String) -> void: reasons.append(reason)
+	_net.closed.connect(note)
+	for case: Array in [["r7", 5, []], ["", 0, ["net.noRoom"]]]:
+		_server.joins = 0
+		reasons.clear()
+		_net.play("Anna", 0, {"pass": "code"})
+		await _until(func() -> bool: return _server.joins == 1)
+		t.equal([_server.texts[-1].get("room"), _server.texts[-1].has("pass")], ["r7", false], "the join names the room, without a code word")
+		_server.tell(WELCOME.merged({"room": case[0]} if case[0] else {}))
+		await _until(func() -> bool: return _net.my_id == 5 or not reasons.is_empty())
+		t.equal([_net.my_id, reasons], [case[1], case[2]], "the room %s of the server" % case[0])
+		_net.leave()
+	reasons.clear()
+	_net.room = ""
+	_net.play("Anna", 0, {})
+	t.equal([reasons, _net._wants_link], [["net.noRoom"], false], "an address without the name of the room: nobody is asked")
+	# nobody answers: no game alone, the test would not see it
+	_net.room = "r7"
+	_net._url = "ws://127.0.0.1:9/ws"
+	reasons.clear()
+	_net.play("Anna", 0, {})
+	await _until(func() -> bool: return reasons.has("net.offline"), 8.0)
+	t.equal([_net.mode, _net.alone], ["menu", false], "no server: back to the menu")
+	_net.closed.disconnect(note)
+	_net._url = url
+	_net.get_node("TestSign").free()
+	_net._enter_room({})
+	_net.profile = kept
+	t.equal(Prefs.text("k16.test"), "mine", "the choices of the player are as before")
+	kept.clear()
+	Prefs.put("k16.test", "")
+	return true
+
+
 func test_a_spectator_comes_back() -> bool:
 	_server.joins = 0
 	_net.spectate()
