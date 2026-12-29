@@ -54,6 +54,7 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
 - `works.gd` has the list `pieces: Dictionary[int, Piece]`, a `StaticBody3D` for each piece (layer 1, metas `surface` = "sandbag" and `work` = its number) and the levels of
   detail. For the others: `piece_at(at) -> int` (0 = none), `near(at, radius) -> Array[Piece]`, `top_at(at) -> float` (NAN = no wall), the signals `changed(id)` and `gone(id)`,
   `on` (the server has walls), `walls` (`data/prices.json` of the server), `demo(rows)` for walls without a server.
+- `shot(id, at, way, sand, list)` = a round at a piece: where it comes out, or {}. `drive(…)` = a vehicle at the walls, as `TownThings.drive`. Both only show what the server decides (`land.b`, `bcar`).
 - `layout.gd` computes the sacks and the boxes of a piece. Its functions are pure and the numbers come from the number of the piece, so each page sees the same wall. A change
   there changes the walls of all players: a page with the old rule and one with the new rule see other sacks, but the same boxes.
 - `heap.gd` draws a cell of 32 m: one MultiMesh for each mesh and level. Boxes inside the sacks (`WorksLayout.shade_of`) cast the shadow, the sacks do not. `Occlusion` has one box for each cell.

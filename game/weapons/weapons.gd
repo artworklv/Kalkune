@@ -932,7 +932,7 @@ func landed(b: Shots.Bullet, end: Dictionary) -> void:
 	var ev := {"t": "land", "s": b.s, "p": point(b.p), "hit": int(target.id) if target and not target.zombie else null, "g": b.broken.g, "l": b.broken.l, "m": b.broken.m}
 	if end.car:
 		ev.merge({"car": end.car.c, "part": end.car.part})
-	for key: String in ["cp", "cg"]:
+	for key: String in ["cp", "cg", "b"]:
 		if b.broken[key]:
 			ev[key] = b.broken[key]
 	if target and target.zombie:

@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- A wall of sandbags stops each gun that a person carries, and each hit wears it. A worn wall lets strong rounds through, the gun of the BTR goes through each one, and a fast car breaks it. [Details](changelog/2026-12-29-wall-shots.md)
 - The dead climb over a wall of sandbags, leap over it or tear it down, and a brute runs through it. A closed ring is no safe place any more, but a gap or a worn piece draws them to the place that you choose. [Details](changelog/2026-12-29-dead-at-walls.md)
 - People with names defend the strongpoints behind walls of sacks: a gunner, two riflemen and a medic. They take cover, shoot, repair their wall and lift the wounded. The key U gives them orders, and a player repairs a wall with the use key. They come when the server has them. [Details](changelog/2026-12-29-squads.md)
 - The game is faster in Chrome on a Mac where many houses of the site are in the view: a frame at the manor needs 19 ms, before 25 ms. The small meshes of a house are one mesh for each material. [Details](changelog/2026-12-29-draw-calls.md)
