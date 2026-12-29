@@ -57,7 +57,7 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
 - `layout.gd` computes the sacks and the boxes of a piece. Its functions are pure and the numbers come from the number of the piece, so each page sees the same wall. A change
   there changes the walls of all players: a page with the old rule and one with the new rule see other sacks, but the same boxes.
 - `heap.gd` draws a cell of 32 m: one MultiMesh for each mesh and level. Boxes inside the sacks (`WorksLayout.shade_of`) cast the shadow, the sacks do not. `Occlusion` has one box for each cell.
-- **Pipelines.** Chrome on a Mac keeps 96 (program, vertex form, blending and target). All of a wall has `sack.gdshader` and one vertex form: 3 pipelines (depth, colour, shadow), also with sites. Make
+- **Pipelines.** Chrome on a Mac keeps 96 (program, vertex form, blending and target). All of a wall has `sack.gdshader` and one vertex form: 2 pipelines (depth, colour), also with sites. The shadow comes from a mesh of corners without a material, and its pipeline is there for the houses too. Make
   a new part with `Sacks.alike(points)`, in a MultiMesh with custom data. The outline has 1 more while the build mode is on.
 - `builder.gd` is the build mode of the own player (#125): `mode` (off, wheel, outline), `aim(eye, way, feet, yaw, snap)` gives the place of the outline, `plan()` sends `bplan`,
   `begin_work(id, apart)` sends `bwork` or `bfree` while the use key is down. The server decides: a site shows only after `bnew`, and `bno` gives the reason.

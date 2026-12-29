@@ -5,11 +5,10 @@ extends Node3D
 
 const BOX := AABB(Vector3(-1.7, -0.7, -1.7), Vector3(3.4, 2.5, 3.4))      ## a piece in the axes of the world, round its place
 
-## A MultiMesh is known by [far, kind or shape, stage or level]; SHADOW = the boxes in the sacks that cast the shadow of both near levels.
-const SHADOW := [false, -1, -1]
+## A MultiMesh is known by [far, kind or shape, stage or level].
 const ROPE := -2                  ## in place of a shape: the pegs and the rope of a site, one mesh for each kind
 
-static var _block: ArrayMesh
+static var CUBE := _cube()        ## 1 m, as triangles
 static var _ropes: Dictionary[int, ArrayMesh] = {}
 
 var version := 0                  ## another number: other nodes or another box
@@ -18,12 +17,14 @@ var dirty := false
 var drawn := 0                    ## MultiMeshes with something in them
 
 var _nodes: Dictionary[Array, MultiMeshInstance3D] = {}
+var _shadow: MeshInstance3D       ## boxes in the sacks: they cast the shadow of both near levels
 
 
 ## Draws `pieces` (Works.Piece) new.
 func draw(sacks: Sacks, pieces: Array) -> void:
 	dirty = false
 	var runs: Dictionary[Array, PackedFloat32Array] = {}
+	var shade := PackedVector3Array()
 	var bounds := AABB()
 	for p: Object in pieces:
 		if p.level < 0:
@@ -37,7 +38,7 @@ func draw(sacks: Sacks, pieces: Array) -> void:
 			continue
 		for shape: int in p.near:
 			_append(runs, [false, shape, mini(p.level, 1)], p.near[shape])
-		_append(runs, SHADOW, p.shade)
+		shade.append_array(p.shade)
 	drawn = 0
 	for key in _nodes.keys():
 		if not runs.has(key):
@@ -56,6 +57,7 @@ func draw(sacks: Sacks, pieces: Array) -> void:
 			node.layers = Occlusion.layers_of(node)
 		node.custom_aabb = AABB(bounds.position - position, bounds.size)
 		drawn += 1
+	_cast(shade)
 	box = bounds
 	version += 1
 
@@ -63,8 +65,32 @@ func draw(sacks: Sacks, pieces: Array) -> void:
 func nodes() -> Array[GeometryInstance3D]:
 	var out: Array[GeometryInstance3D] = []
 	for key in _nodes:
-		if key != SHADOW:
-			out.append(_nodes[key])
+		out.append(_nodes[key])
+	return out
+
+
+## Only the places of the corners and no material: the engine draws the shadow of all such meshes with one program.
+func _cast(points: PackedVector3Array) -> void:
+	if _shadow == null:
+		_shadow = MeshInstance3D.new()
+		_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(_shadow)
+	_shadow.visible = not points.is_empty()
+	if points.is_empty():
+		_shadow.mesh = null
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_shadow.mesh = mesh
+	drawn += 1
+
+
+static func _cube() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	_stick(out, Vector3.DOWN * 0.5, Vector3.UP * 0.5, 0.5)
 	return out
 
 
@@ -82,14 +108,7 @@ func _node(sacks: Sacks, key: Array) -> MultiMeshInstance3D:
 	node.multimesh = MultiMesh.new()
 	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	node.multimesh.use_custom_data = true
-	if key == SHADOW:
-		if _block == null:      # 1 m; the shape is in the pose of an instance
-			var cube := PackedVector3Array()
-			_stick(cube, Vector3.DOWN * 0.5, Vector3.UP * 0.5, 0.5)
-			_block = sacks.alike(cube)
-		node.multimesh.mesh = _block
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	elif key[1] is int and key[1] == ROPE:
+	if key[1] is int and key[1] == ROPE:
 		node.multimesh.mesh = _rope(sacks, key[2])
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:

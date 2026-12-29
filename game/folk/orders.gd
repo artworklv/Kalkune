@@ -98,6 +98,10 @@ func look() -> Dictionary:
 	var player := _world.player
 	if not player.can_act() or not player.on_foot() or not player.blind.is_empty():
 		return {}
+	var works := _world.module(&"works")
+	var builder: WorksBuilder = works.get("builder") if works else null
+	if builder and (builder.mode != WorksBuilder.OFF or builder.work_id):      # his eyes and hands are at his own wall
+		return {}
 	var sec := _hears()
 	if sec.is_empty():
 		return {}

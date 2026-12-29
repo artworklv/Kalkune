@@ -32,7 +32,7 @@ class Piece:
 	var near: Dictionary[int, PackedFloat32Array] = {}      ## shape -> instances in the axes of the cell
 	var far: PackedFloat32Array
 	var mark: PackedFloat32Array        ## the rope and the pegs of a site
-	var shade: PackedFloat32Array       ## the boxes that cast its shadow
+	var shade: PackedVector3Array       ## the triangles that cast its shadow, in the axes of the cell
 	var ground: PackedFloat32Array      ## its heights, [] = not measured yet
 	var body: StaticBody3D
 
@@ -289,9 +289,9 @@ func _solidify(p: Piece, kind: Dictionary, ground: PackedFloat32Array, home: Tra
 	for child in p.body.get_children():
 		p.body.remove_child(child)
 		child.queue_free()
-	p.shade = PackedFloat32Array()
+	p.shade = PackedVector3Array()
 	for box in WorksLayout.boxes(p.kind, kind, p.rows, p.ends):
-		p.shade.append_array(WorksHeap.instance(home * WorksLayout.shade_of(kind, box, ground), Color(0, 0, 0, 0)))
+		p.shade.append_array(home * WorksLayout.shade_of(kind, box, ground) * WorksHeap.CUBE)
 		var made := WorksLayout.shape_of(kind, box, ground)
 		var node := CollisionShape3D.new()
 		node.shape = made[0]

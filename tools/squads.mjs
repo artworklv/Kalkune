@@ -5,14 +5,14 @@
 //   squads.mjs … --play [--binary <k16-server>] [--sector manor]     an assault on a private server with real keys: orders, rounds, a second client that hears the same
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/squads') },
-  frames: { type: 'boolean' }, play: { type: 'boolean' }, rounds: { type: 'string', default: '7' }, sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '40' }, only: { type: 'string', default: '' } } });
+  frames: { type: 'boolean' }, play: { type: 'boolean' }, rounds: { type: 'string', default: '7' }, sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.1' }, only: { type: 'string', default: '' } } });
 if (!o.server) { console.error('squads.mjs --server <directory of kalkune-16-server> --profile <dir>'); process.exit(1); }
 const works = JSON.parse(readFileSync(join(o.server, 'data/works.json'), 'utf8')).sectors;
 const strong = JSON.parse(readFileSync(join(ROOT, 'game/folk/strongpoints.json'), 'utf8')).sectors;
@@ -224,7 +224,7 @@ async function play() {
     await Bun.sleep(1200);
     server = await start(`join=Anna&server=${WS}`);
     await page.until(async () => (await ask('module("net").mode')) === 'play' && Number(await ask('module("net").my_id')) > 0, 60000);
-    const { join: hello } = await import(join(o.server, 'tools/join.mjs'));
+    const { join: hello } = await import(resolve(o.server, 'tools/join.mjs'));
     await eye(spot(at, 0.4, 0.9), spot(at, 0, -8));
     // the second client stands beside the player and hears all
     bot = new WebSocket(WS, { headers: { Origin: `http://127.0.0.1:${PORT}` } });
@@ -252,11 +252,11 @@ async function play() {
       f.setUint8(0, 1); p.forEach((c, k) => f.setInt32(1 + 4 * k, Math.round(c * 100), true)); f.setInt16(13, Math.random() * 100, true); f.setUint8(17, 255);
       bot.send(f.buffer);
     }, 200);
-    const squad = async () => (await json('JSON.stringify(module("folk").stats())').catch(async () => JSON.parse(await ask('module("folk").stats()')))).squads[at] ?? [];
+    const squad = async () => JSON.parse(await ask('module("folk").stats()')).squads[at] ?? [];
     const press = async (code, ms = 80) => { await page.key(code, true); await Bun.sleep(ms); await page.key(code, false); };
     const look = async (x, y, z) => { const p = spot(at, x, z), a = await json('[player.position.x, player.position.y, player.position.z]'); await ask(`player.set("yaw", ${Math.atan2(-(p[0] - a[0]), -(p[2] - a[2]))})`); await ask(`player.set("pitch", ${Math.atan2(p[1] + y - a[1] - 1.6, Math.hypot(p[0] - a[0], p[2] - a[2]))})`); await Bun.sleep(350); };
     const hint = () => ask('module("folk").squads.orders.now');
-    await page.click();
+    await ask('module("weapons").set("always_active", true)');      // no pointer lock without a window
     await page.until(async () => (await squad()).length > 0, 60000);
     await Bun.sleep(4000);
     console.log('squad', JSON.stringify(await squad()));
@@ -267,7 +267,7 @@ async function play() {
     await look(1.15 * (strong[at].side), 0.3, 0.1);
     console.log('at the crate:', await ask('module("hud").hint_text'), 'money', await ask('module("weapons").money'), 'rounds', await ask('module("folk").squads.rounds'));
     await snap('crate');
-    await press('KeyE');
+    await press('KeyF');
     await Bun.sleep(400);
     console.log('after the use key: money', await ask('module("weapons").money'), 'rounds', await ask('module("folk").squads.rounds'));
     // a wall of his own: Y, the third piece, a click, the use key
@@ -287,12 +287,12 @@ async function play() {
       await page.click();
       await Bun.sleep(800);
       const site = await mine(), from = Date.now();
-      await page.key('KeyE', true);
+      await page.key('KeyF', true);
       await Bun.sleep(1500);
       await snap('building');
       await Bun.sleep(3500);
-      await page.key('KeyE', false);
-      console.log(`a wall at ${x}, ${z}: pieces ${before} -> ${site}, the use key for ${Date.now() - from} ms, stats`, await ask('module("works").stats()'), 'money', await ask('module("weapons").money'));
+      await page.key('KeyF', false);
+      console.log('build mode', await ask('module("works").builder.mode'), `a wall at ${x}, ${z}: pieces ${before} -> ${site}, the use key for ${Date.now() - from} ms, stats`, await ask('module("works").stats()'), 'money', await ask('module("weapons").money'));
       await press('KeyY');
       await snap('built');
       if (site > before) break;
@@ -313,7 +313,10 @@ async function play() {
     await Bun.sleep(5200);
     console.log('after "back"', JSON.stringify((await squad()).map((p) => p.slice(1, 6))));
     await snap('second-row');
-    await order('front', 0, 0.6, -7.7);
+    // the nearest front piece of the wall: this order is for who looks at it
+    const { crate: c, pieces: all0 } = works[at], turn = works[at].posts[0][3];
+    const front = all0.map(([, x, y, z]) => [(x - c[0]) * Math.cos(turn) - (z - c[2]) * Math.sin(turn), y - c[1] + 0.5, (x - c[0]) * Math.sin(turn) + (z - c[2]) * Math.cos(turn)]).filter((p) => p[2] < -5.6 && p[2] > -10).sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))[0];
+    await order('front', ...front);
     await Bun.sleep(5200);
     console.log('after "front"', JSON.stringify((await squad()).map((p) => p.slice(1, 6))));
     await order('watch', 14, 3, -20);
@@ -324,7 +327,7 @@ async function play() {
     const began = Date.now(), seen = new Set();
     for (let i = 0; Date.now() - began < 200000; i++) {
       await Bun.sleep(900);
-      const list = await squad(), z = await json('JSON.stringify(module("zombies").stats())').catch(async () => JSON.parse(await ask('module("zombies").stats()')));
+      const list = await squad(), z = JSON.parse(await ask('module("zombies").stats()'));
       for (const [id, , , pose, post] of list) { all++; const p = heard.poses[id]; if (p && p[0] === pose && p[1] === post) same++; }
       const near = z.near.filter((q) => q[2] !== 5 && q[2] !== 6)[0];
       const poses = list.map((p) => p[3]).join('');
@@ -354,11 +357,11 @@ async function play() {
       await eye([w.p[0] + 1.1 * (c[0] - w.p[0]) / far, w.p[1], w.p[2] + 1.1 * (c[2] - w.p[2]) / far], [w.p[0], w.p[1] + 0.3, w.p[2]]);
       await Bun.sleep(500);
       console.log('at the torn wall:', await ask('module("hud").hint_text'), had, 'of', w.sacks * 10);
-      await page.key('KeyE', true);
+      await page.key('KeyF', true);
       await Bun.sleep(1200);
       await snap('repair');
       await Bun.sleep(2000);
-      await page.key('KeyE', false);
+      await page.key('KeyF', false);
       console.log(`repaired by the use key: ${had} -> ${w.hp} in 3.2 s`);
     } else console.log('no torn wall to repair, or the player is dead');
     // the link breaks

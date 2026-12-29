@@ -222,7 +222,7 @@ func step(delta: float, world: World, view: Actor.View, parent: Node3D) -> bool:
 		parent.add_child(actor)
 		_armed = -1
 		_clips = CoverClips.ready(actor.body)
-		if sec and pose == Pose.HIDDEN:
+		if sec and _clips and pose == Pose.HIDDEN:
 			actor.set_cover(1.0)
 	if sec and not _clips:
 		CoverClips.make(actor.body, parent.get_tree())
