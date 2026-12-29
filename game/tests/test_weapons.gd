@@ -356,6 +356,24 @@ func test_a_flare_burns_in_the_hand_and_on_the_ground() -> bool:
 	return true
 
 
+func test_the_gun_of_the_loadout_has_its_own_light() -> bool:
+	await _start()
+	_guns.inventory.toggle()
+	var lit := 0
+	for m: MeshInstance3D in _guns.inventory._gun.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_surface_override_material_count():
+			var skin := m.get_surface_override_material(i) as ShaderMaterial
+			lit += int(skin != null and skin.get_shader_parameter("studio") != null and skin.get_shader_parameter("studio") > 0.0)
+	t.check(lit > 0, "%d surfaces" % lit)
+	_guns.inventory.toggle()
+	var own := 0
+	for m: MeshInstance3D in _guns.hands.gun.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_surface_override_material_count():
+			own += int((m.get_surface_override_material(i) as ShaderMaterial).get_shader_parameter("studio") != null)
+	t.equal(own, 0, "the gun in the hands keeps the light of the world")
+	return true
+
+
 func test_a_flare_of_another_player() -> bool:
 	await _start()
 	while not _guns.models.has("gr_rdg2"):

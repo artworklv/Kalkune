@@ -179,6 +179,9 @@ class Titles:
 	var siege := SiegeHud.new()
 	var heard: Array[String] = []
 
+	func areas() -> Array[Rect2]:
+		return []
+
 	func title(text: String, _mood := "", _sub := "") -> void:
 		heard.append(text)
 

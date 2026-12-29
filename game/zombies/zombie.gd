@@ -50,6 +50,8 @@ var rage := false
 
 # the simulation (brain.gd)
 var time := 0.0                      ## s of the present mode
+var rest := 0.0                      ## s since its body got its clip and its sounds
+var thought := true                  ## since its last pose went out
 var wait := 0.0                      ## s that no step used yet
 var fall := 0.0
 var landed := false                  ## it stood on the ground of this page once
@@ -118,7 +120,8 @@ func _init(e: Dictionary) -> void:
 		mode = ZombieKinds.Mode.CRAWL
 	walk = kind.walk.pick_random()
 	pace = randf_range(0.88, 1.12)
-	wait = randf() / 30.0
+	# they think at different times, also the far ones: no frame has all of them. Who climbs out feels the ground at once
+	wait = randf() / 30.0 if int(e.get("how", 0)) == ZombieKinds.How.DIG else -randf() / 10.0
 	cooldown = randf_range(0.0, 0.5)
 	look_in = randf() * 0.2
 	special = randf_range(3.0, 7.0)
