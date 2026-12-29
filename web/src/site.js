@@ -1,5 +1,5 @@
 // The site (k16.glb and kvartal.glb: 8 houses, the garages, the yard, the quarter) as few meshes for Godot, which has no
-// BatchedMesh. The meshes of one section and one material are one mesh. The leaves of the doors and the panes are such
+// BatchedMesh. The meshes of one section and one material are one mesh, small ones over all sections of a house. The leaves of the doors and the panes are such
 // meshes too: each vertex has the number of its door and of its pane, and the shader turns or hides it
 // (game/world/site.gdshader). The numbers are those of the server: the order of the houses, then `n` of the build.
 import { MeshoptSimplifier } from 'meshoptimizer';
