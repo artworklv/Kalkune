@@ -320,9 +320,9 @@ func _distances(at: Vector3) -> StringName:
 				return &"safe"
 	var sectors := _world.module(&"sectors")
 	var home: Variant = sectors.row("home") if sectors else null
-	for yard in WorksGround.YARD:
-		var near := p.clamp(yard.position, yard.end)
-		if near.distance_to(p) < float(r.safe_r) and (home == null or near.distance_to(home.at()) >= WorksGround.HOME_FREE):
+	# place by place: the server leaves out those at the strongpoint, and not the whole row
+	for spawn in WorksGround.spawns():
+		if spawn.distance_to(p) < float(r.safe_r) and (home == null or spawn.distance_to(home.at()) >= WorksGround.HOME_FREE):
 			return &"safe"
 	for t: Turret in _turrets.all.values():
 		if Vector2(t.place.x, t.place.z).distance_to(p) < float(r.apart):

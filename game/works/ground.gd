@@ -133,6 +133,17 @@ func _ours(at: Vector3) -> bool:
 	return s == null or s.ours() or int(s.stage.get("n", 0)) >= 3
 
 
+static var _yard := PackedVector2Array()
+## Each place of the yard where players come, as the server has them: the grid of `YARD`.
+static func spawns() -> PackedVector2Array:
+	if _yard.is_empty():
+		for r in YARD:
+			for i in floori(r.size.x / YARD_STEP + 0.001) + 1:
+				for k in floori(r.size.y / YARD_STEP + 0.001) + 1:
+					_yard.append(r.position + Vector2(i, k) * YARD_STEP)
+	return _yard
+
+
 ## Slope, water, a roof, a thing under the sacks.
 func _soil(kind: Dictionary, pose: Transform3D) -> StringName:
 	var half := WorksLayout.half_of(kind)

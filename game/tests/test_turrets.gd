@@ -58,6 +58,9 @@ class Fake:
 	func ours() -> bool:
 		return st != "held" and st != "contested"
 
+	func at() -> Vector2:
+		return Vector2(14, -23)        # the strongpoint of Home
+
 	func sector_at(_at: Vector3) -> String:
 		return "manor"
 
@@ -1128,5 +1131,21 @@ func test_a_place_on_held_land() -> bool:
 	_hello_held(false)
 	_net.event.emit({"t": "turstock", "list": [[1, 150, 0, 400]]})
 	t.equal(plan.check(_world.player.position), &"held", "an older server refuses it")
+	await _close()
+	return true
+
+
+## (19, -35) is green on the page and "safe" on the server when a whole row of the yard goes with the places at the strongpoint.
+func test_the_spawn_places_behind_the_strongpoint_of_home() -> bool:
+	await _open()
+	_module(&"sectors", Fake.new())
+	_hello_held()
+	await _steps(2)
+	_turrets.plan._ground = _turrets.ground()
+	t.equal(_turrets.plan._distances(Vector3(19, 0, -35)), &"safe", "the places farther along the row still count")
+	t.check(WorksGround.spawns().size() > 150 and WorksGround.spawns().has(Vector2(26, -18)), "%d places of the yard" % WorksGround.spawns().size())
+	for at: Vector3 in [Vector3(14, 0, -44), Vector3(-36, 0, -33)]:
+		var near := Array(WorksGround.spawns()).any(func(s: Vector2) -> bool: return s.distance_to(Vector2(at.x, at.z)) < 25.0 and s.distance_to(Vector2(14, -23)) >= WorksGround.HOME_FREE)
+		t.equal(_turrets.plan._distances(at), &"safe" if near else &"", "%s: only a place nearer than 25 m refuses it" % at)
 	await _close()
 	return true
