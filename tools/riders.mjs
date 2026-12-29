@@ -22,7 +22,7 @@ const server = serve(o.web), page = await open(NEW.url(server.port), { profile: 
 const gd = (code) => page.eval(`k16(${JSON.stringify(code)})`);
 const net = 'module("net")', zombies = 'module("zombies")', cars = 'module("vehicles")';
 const now = async () => +(await gd(`${net}.server_time()`));
-const emit = (ev) => gd(`${net}.event.emit(str_to_var(${JSON.stringify(JSON.stringify(ev))}))`);
+const emit = (ev) => gd(`${net}.event.emit(str_to_var(${JSON.stringify(JSON.stringify(ev).replace(/"z":(\d+)/, '"z":$1.0'))}))`);      // the net gives floats
 const vec = async (code) => { const out = await gd(code); return (String(out).match(/-?[\d.]+(?:e-?\d+)?/g) ?? (() => { throw new Error(`${code}: ${out}`); })()).map(Number); };
 let next = 1;
 
@@ -30,7 +30,7 @@ let next = 1;
 async function look(c, s) {
   const slot = data.slots[s.kind][s.slot], at = slot.at ?? [0, 2.2, -0.6];
   const side = s.climb && s.name.endsWith('R') && s.name !== 'CarRoofR' ? 1 : -1;
-  const eye = [at[0] + side * 3.4, at[2] - (s.name.includes('Rear') || s.slot === 1 || s.slot === 4 ? -2.2 : 2.2)];
+  const eye = [at[0] + side * 2.9, at[2] - (s.name.includes('Rear') || s.slot === 1 || s.slot === 4 ? -1.9 : 1.9)];
   const [x, y, z] = await vec(`${cars}.list[${c}].transform * Vector3(${eye[0]}, 0.9, ${eye[1]})`), [tx, ty, tz] = await vec(`${cars}.list[${c}].transform * Vector3(${at[0]}, ${at[1] + 0.35}, ${at[2]})`);
   await gd(`player.place(Vector3(${x}, ${y - 0.6}, ${z}), ${Math.atan2(x - tx, z - tz)})`);
   await gd(`player.set("pitch", ${Math.atan2(ty - y - 1.0, Math.hypot(tx - x, tz - z))})`);
