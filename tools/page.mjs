@@ -4,8 +4,9 @@ import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-// without a desktop there is no GLX, only EGL
-const FLAGS = ['--headless=new', `--use-angle=${process.env.DISPLAY ? 'gl' : 'gl-egl'}`, '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows',
+// without a desktop session only EGL finds the graphics card
+const GL = process.env.ANGLE ?? (process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? 'gl' : 'gl-egl');
+const FLAGS = ['--headless=new', `--use-angle=${GL}`, '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required', '--mute-audio'];      // a test plays nothing aloud; the page measures its sounds as before
 
 const CODES = { ShiftLeft: 16, ControlLeft: 17, AltLeft: 18, Space: 32, Escape: 27, Enter: 13, Backspace: 8, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };

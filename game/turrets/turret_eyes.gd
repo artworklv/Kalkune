@@ -162,6 +162,9 @@ func _others(t: Turret, z: Zombie, all: Dictionary[int, Turret]) -> int:
 
 
 func _smoke_between(from: Vector3, to: Vector3) -> bool:
+	var fire := _world.module(&"fire")
+	if fire and fire.smokes(from, to):
+		return true
 	var weapons := _world.module(&"weapons")
 	var grenades: Object = weapons.get("grenades") if weapons else null
 	if grenades == null:
