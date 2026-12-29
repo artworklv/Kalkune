@@ -347,7 +347,10 @@ func _say() -> void:
 
 func map_marks() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var local := _world.module(&"local") if _world else null
 	for b: Dictionary in blocks.values():
+		if local and local.covers(b.a, b.b):
+			continue
 		out.append({"kind": "cut", "x": b.p.x, "z": b.p.z})
 	return out
 
