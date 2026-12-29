@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- The game is faster in Chrome on a Mac where the war happens: a frame needs 20.5 ms at the tower, before 28.5 ms, and 24 ms at Jubilejas, before 32 ms. Chrome keeps only 96 render pipelines for a page and made up to 186 new ones in each frame. [Details](changelog/2026-12-29-pipelines.md)
+
 ## 2026-12-28
 
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)

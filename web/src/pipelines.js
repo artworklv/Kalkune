@@ -4,7 +4,7 @@
 // of them and makes all again, 0.1 ms each: 10 ms at the places with the most things. Below the limit it makes none.
 const FULL = 96, KEPT = 64;
 /** So many are allowed in a view (tools/pipelines.mjs): the next frame can have others. */
-export const LIMIT = 90;
+export const LIMIT = 94;
 const BLEND = 0x0BE2, READ = 0x8CA8, ATTRIBUTES = 0x8B89, FACE = 0x8515, LAST_FACE = 0x851A, CUBE = 0x8513, ACTIVE = 0x84C0;
 
 /** Puts the counter into the WebGL functions of `P`, below those of the other files: it sees what the browser gets. */
