@@ -999,6 +999,39 @@ func test_a_resident_looks_for_him() -> bool:
 	return true
 
 
+## Of a hundred those far away take cheap steps (#223): they come as fast as before, they stay on the ground, and no wall lets them through.
+func test_many_from_far_away() -> bool:
+	await _start()
+	var tree := t as SceneTree
+	var stage := StaticBody3D.new()
+	for box: AABB in [AABB(Vector3(-100, -1, -100), Vector3(200, 1, 200)), AABB(Vector3(-40, 0, -30), Vector3(80, 4, 0.4))]:
+		var form := CollisionShape3D.new()
+		form.shape = BoxShape3D.new()
+		form.shape.size = box.size
+		form.position = box.get_center()
+		stage.add_child(form)
+	_world.add_child(stage)
+	stage.position = Vector3(1500, 20, 1500)
+	await tree.physics_frame
+	await tree.physics_frame
+	var at := stage.position
+	_reset(at)
+	var list: Array[Zombie] = []
+	for i in 100:
+		list.append(_add(0, at + Vector3(-37.0 + 1.5 * (i % 50), 0, (40.0 if i < 50 else -44.0) + randf()), {"own": 1.0}))
+	await _run(8.0)
+	var cheap := list.filter(func(z: Zombie) -> bool: return z.cheap).size()
+	t.check(cheap > 50, "most of them are far: %d" % cheap)
+	var open := list.slice(0, 50)
+	t.check(open.all(func(z: Zombie) -> bool: return z.position.distance_to(at) < 40.0), "over the open ground they come nearer")
+	t.check(list.all(func(z: Zombie) -> bool: return absf(z.position.y - at.y) < 0.15), "on the ground")
+	t.check(list.all(func(z: Zombie) -> bool: return z.draw.distance_to(z.position) < 1.2), "the picture is where they are")
+	t.check(list.slice(50).all(func(z: Zombie) -> bool: return z.position.z < at.z - 29.8 or absf(z.position.x - at.x) > 39.0), "nobody goes through the wall")
+	stage.queue_free()
+	_reset()
+	return true
+
+
 ## The server takes 50 poses in a message, and a page can have more zombies.
 func test_the_poses_of_a_large_horde() -> bool:
 	await _start()
