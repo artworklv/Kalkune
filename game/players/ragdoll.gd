@@ -62,7 +62,9 @@ func _init(actor: Object, cause: Dictionary, capsules: Array = Actor.BODY) -> vo
 		shape.height = maxf(two[0].distance_to(two[1]) + p.r, 2.0 * p.r + 0.02)
 		var node := CollisionShape3D.new()
 		node.shape = shape
-		node.basis = Basis(Quaternion(Vector3.UP, (two[1] - two[0]).normalized()))
+		var way := (two[1] - two[0]).normalized()
+		if way != Vector3.ZERO:      # a cut can leave only the round end of a part: a ball has no direction
+			node.basis = Basis(Quaternion(Vector3.UP, way))
 		body.add_child(node)
 		add_child(body)
 		parts[p.part] = body
@@ -97,6 +99,8 @@ func _join(j: Array, ends: Dictionary[String, PackedVector3Array]) -> void:
 			# the elbow folds the forearm forward, the knee folds the shin back
 			var ahead := Vector3(-sin(_actor.yaw), 0, -cos(_actor.yaw))
 			axis = u.cross(ahead if j[3] == "elbow" else -ahead)
+			if axis.is_zero_approx():      # a cut left no length above the joint: across the facing
+				axis = Vector3(cos(_actor.yaw), 0, -sin(_actor.yaw))
 			bend = 0.0
 		var hinge := HingeJoint3D.new()
 		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
