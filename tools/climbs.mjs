@@ -25,6 +25,10 @@ for (const [light, hour] of [['day', 12], ['night', 23]]) for (const far of [3, 
   for (const [ground, name] of ['earth', 'asphalt', 'setts', 'slabs', 'concrete', 'gravel', 'sand'].entries()) SCENES.push({ name: `ground-${name}-${far}m-${light}`, kind: 'walker', ground, at: ground ? ASPHALT : GRASS, hour, far, side: 0.5, times: [-1.5, -0.2, 0.5, 1.5, 2.6, 5] });
 }
 for (const [light, hour, weather] of [['day', 12, 'clear'], ['night', 23, 'clear'], ['fog', 9, 'fog'], ['rain', 14, 'rain']]) SCENES.push({ name: `sight-${light}`, kind: 'walker', ground: 0, at: GRASS, hour, weather, far: 15, side: 0.3, zoom: true, times: TIMES });
+// C4 in a hole, one grenade in it, and the second one: seconds after the blast
+for (const [light, hour] of [['day', 12], ['night', 23]]) for (const far of [5, 15, 40]) for (const blast of ['c4', 'one', 'two']) {
+  SCENES.push({ name: `blast-${blast}-${far}m-${light}`, blast, ground: 0, at: GRASS, hour, far, side: 2.6, times: blast === 'c4' ? [0.06, 0.4, 0.9, 1.5, 2.2, 3.2, 5, 9, 16] : [0.06, 0.4, 0.8, 1.4, 2.5, 6] });
+}
 
 const server = serve(o.web), page = await open(NEW.url(server.port), { profile: o.profile, size: [1280, 720], expected: /Navigation|no server at/ });
 const gd = (code) => page.eval(`k16(${JSON.stringify(code)})`);
@@ -52,7 +56,7 @@ try {
   await gd(`${net}.set("my_id", 0)`);
   await gd('module("weapons").set("always_active", true)');      // no mouse is in this browser
   if (o.cost) await cost();
-  else for (const s of SCENES.filter((s) => new RegExp(o.only).test(s.name))) await scene(s);
+  else for (const s of SCENES.filter((s) => new RegExp(o.only).test(s.name))) await (s.blast ? blast(s) : scene(s));
   for (const [kind, text] of page.log) if (/ERROR|exception/i.test(`${kind} ${text}`)) console.log(kind, text.slice(0, 300));
 } finally {
   page.close();
@@ -87,6 +91,26 @@ async function scene(s) {
   await Bun.$`magick montage ${files} -crop 860x620+210+80 +repage -resize 640x -tile ${Math.ceil(files.length / 2)}x -geometry +2+2 -quality 84 ${join(o.out, `${s.name}.webp`)}`;
   if (s.zoom) await gd('module("weapons").hold_aim(false)');
   console.log(s.name, state);
+}
+async function blast(s) {
+  await gd('player.camera.set_cull_mask_value(2, false)');
+  await gd(`${zombies}.clear()`);
+  await gd('module("destruction").restore()');
+  await gd(`module("environment").set_env({"hour":${s.hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
+  const y = await floor(...s.at), id = next++, p = [s.at[0], y, s.at[1]], row = { id, p, r: 0.7, g: s.ground, st: 'open', at: (await now()) - 30 }, files = [];
+  await look(s.at, y + { 5: 2.2, 15: 5, 40: 7 }[s.far], s);
+  await emit({ t: 'burrow', b: [row] });
+  await Bun.sleep(1800);
+  const shoot = async () => { const file = join(o.out, `_${files.length}.png`); await page.shot(file); files.push(file); };
+  await shoot();
+  const grenade = (d) => emit({ t: 'gblast', id: 9000 + next++, by: 77, k: 0, p: [p[0], y - 1.2, p[2]], deep: id }).then(() => emit({ t: 'burrow', b: [{ ...row, d, ...(d > 1 ? { st: 'closed', x: 1 } : {}) }] }));
+  if (s.blast === 'two') { await grenade(1); await Bun.sleep(3000); }
+  const from = await now();
+  if (s.blast === 'c4') { await emit({ t: 'blast', id: 8000 + id, p, hole: 0, crater: 2, deep: id }); await emit({ t: 'burrow', b: [{ ...row, st: 'closed', x: 2 }] }); }
+  else await grenade(s.blast === 'two' ? 2 : 1);
+  for (const t of s.times) { while ((await now()) < from + t) await Bun.sleep(4); await shoot(); }
+  await Bun.$`magick montage ${files} -resize 640x -tile ${Math.ceil(files.length / 2)}x -geometry +2+2 -quality 84 ${join(o.out, `${s.name}.webp`)}`;
+  console.log(s.name, await gd(`${zombies}.burrows.stats()`));
 }
 /** The first break of a visit: no frame may wait for a program. Then 48 zombies before the eye, without and with 6 open holes, by turns. */
 async function cost() {
