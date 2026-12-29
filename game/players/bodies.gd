@@ -8,6 +8,7 @@ const LOWER := ["Root", "pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foo
 const LEGS := ["Idle", "Walk", "Jog", "Sprint", "CrouchIdle", "CrouchWalk", "Jump", "Sit", "Drive", "ProneIdle", "ProneCrawl", "SwimIdle",
 	"Sill0", "Sill1", "Sill2", "Sill3", "Sill4", "Sill5", "StepL", "StepR", "JumpStart", "JumpLand", "TurnL", "TurnR"]
 const HITS := ["HitChest", "HitHead"]
+const UNPACKED := 64      ## IMPORT_FORCE_DISABLE_MESH_COMPRESSION of EditorSceneFormatImporter, a class that only the editor has
 const OVER_WORLD := "res://weapons/first_person.gdshaderinc"      ## of the module `weapons`
 const SOFT := "hair|eyebrow|eyelash|ponytail|bob0|short0|long0|braid|afro"
 
@@ -70,7 +71,8 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 	body.key = key
 	var state := GLTFState.new()
 	var doc := GLTFDocument.new()
-	var err := doc.append_from_buffer(pack.bytes(pack.doc.glb), "", state)
+	# without compressed vertices, as all other meshes of the game: another form is one more pipeline for each kind of pass (docs/modules.md)
+	var err := doc.append_from_buffer(pack.bytes(pack.doc.glb), "", state, UNPACKED)
 	if err != OK:
 		push_error("bodies: chars_%s.glb: %s" % [key, error_string(err)])
 		return
