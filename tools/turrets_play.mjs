@@ -4,7 +4,7 @@
 //   turrets_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--second <another dir>] [--sector manor] [--size 0.3 (0 to 1, with :boss)] [--boss brute] [--lang lv] [--small] [--out build/turrets-play]
 //   turrets_play.mjs … --second <dir> --strangers      two pages: Anna's turret fires at Bruno, then he is her friend (#143)
 //   turrets_play.mjs … --held --sector sidings      a turret on held land: the residents near it are its targets (#222)
-//   turrets_play.mjs … --page <url>      the published page with the private server of this computer
+//   turrets_play.mjs … --page <url>      the files of the published page, with the private server of this computer
 //   turrets_play.mjs … --old        a server without turrets: no event of the turrets goes out, and no fault shows
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,16 +18,27 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { binary: { type: 'string' }, profile: { type: 'string' }, second: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/turrets-play') },
   sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, boss: { type: 'string' }, lang: { type: 'string', default: 'en' }, small: { type: 'boolean' }, old: { type: 'boolean' }, strangers: { type: 'boolean' }, held: { type: 'boolean' }, page: { type: 'string' } } });
 const PORT = 5197, GAME = 8797, WS = `ws://127.0.0.1:${GAME}/ws`, WORD = 'berzs-4711', SIZE = o.small ? [1280, 720] : [1600, 900];
-const HOME = o.page ?? `http://127.0.0.1:${PORT}/`;      // --page: the published page, with a server of this computer
+const HOME = `http://127.0.0.1:${PORT}/`;
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), sector = sectors.find((s) => s.id === o.sector);
 const shops = JSON.parse(readFileSync(join(ROOT, 'game/people/shops.json'), 'utf8'));
 mkdirSync(o.out, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), 'k16-turrets-')), log = openSync(join(o.out, 'server.log'), 'w');
 let srv, bad = 0, page, two;
+/** The build, or with --page the files of the published page as they are. Chrome lets no page of the internet speak to this computer, so they come from here. */
+function site() {
+  if (!o.page) return serve(o.root, { port: PORT });
+  const kept = new Map();
+  return Bun.serve({ port: PORT, hostname: '127.0.0.1', idleTimeout: 120, async fetch(req) {
+    const path = new URL(req.url).pathname.slice(1);
+    if (!kept.has(path)) kept.set(path, fetch(new URL(path, o.page)).then(async (r) => ({ status: r.status, type: r.headers.get('content-type'), body: await r.arrayBuffer() })));
+    const r = await kept.get(path);
+    return new Response(r.body, { status: r.status, headers: r.type ? { 'content-type': r.type } : {} });
+  } });
+}
 const say = (...a) => console.log(...a);
 const fail = (words) => { bad++; say('FAULT', words); };
 async function up(more = {}) {
-  srv = spawn(o.binary, [], { env: { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: `127.0.0.1:${GAME}`, K16_ORIGINS: new URL(HOME).origin, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_DATA_DIR: data, ...more }, stdio: ['ignore', log, log] });
+  srv = spawn(o.binary, [], { env: { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: `127.0.0.1:${GAME}`, K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_DATA_DIR: data, ...more }, stdio: ['ignore', log, log] });
   await Bun.sleep(1200);
 }
 const down = async () => { const gone = new Promise((ok) => srv.on('exit', ok)); srv.kill('SIGTERM'); await Promise.race([gone, Bun.sleep(6000)]); };
@@ -95,7 +106,7 @@ async function enter(p, name, access) {
 async function run() {
   // the profile of the player with money: a first visit makes it, then the file gets the money
   await up({ K16_FRONT: '1' });
-  const server = serve(o.root, { port: PORT });
+  const server = site();
   try {
     page = await open(`${HOME}?debug&server=${WS}`, { profile: o.profile, size: SIZE });
     ask = await enter(page, 'Anna', { pass: WORD });
@@ -369,21 +380,24 @@ async function buy(id) {
 }
 
 async function held() {
-  const server = serve(o.root, { port: PORT });
+  const server = site();
   try {
     await rich();
     await buy('tur_mg');
     const { p: sp } = sector.sp;
     say(o.sector, 'is', await ask(`module("sectors").row("${o.sector}").st`), '| stock', JSON.stringify((await stats()).stock));
-    let row;
+    let row, watch;
     // beside those who sleep or walk there: 17 m from one of them, and the arc looks at it
-    const near = async () => (await json('module("zombies").stats()')).residents.map((q) => q[2]).filter((q) => Math.hypot(q[0] - sp[0], q[2] - sp[2]) < 170);
+    const near = async () => (await json('module("zombies").stats()')).residents.filter((q) => Math.hypot(q[2][0] - sp[0], q[2][2] - sp[2]) < 170);
     await stand(sp[0] + 60, sp[2]);
     await page.until(async () => (await near()).length > 3, 40000);
-    const quiet = await near(), spots = quiet.slice(0, 8).flatMap((q) => [0.5, 2.6, 4.7].map((w) => [q, w]));
+    const everybody = await near(), quiet = everybody.map((q) => q[2]);
+    // beside those who sleep, as far as possible from those who are awake: these hunt him and hide what the turret does
+    const awake = everybody.filter((q) => q[1] !== 1).map((q) => q[2]), alone = ([q, w]) => Math.min(999, ...awake.map((e) => Math.hypot(e[0] - q[0] - 20 * Math.sin(w), e[2] - q[2] - 20 * Math.cos(w))));
+    const spots = everybody.filter((q) => q[1] === 1).flatMap((q) => [0.5, 1.5, 2.6, 3.7, 4.7, 5.7].map((w) => [q[2], w])).sort((a, b) => alone(b) - alone(a)).slice(0, 14);
     say('residents near the strongpoint:', quiet.length);
     for (const [q, a] of spots) {
-      const far = 17 + 2, x = q[0] + far * Math.sin(a), z = q[2] + far * Math.cos(a);
+      const far = 18 + 2, x = q[0] + far * Math.sin(a), z = q[2] + far * Math.cos(a);
       if (quiet.some((e) => Math.hypot(e[0] - x, e[2] - z) < 9)) continue;
       await ask(`player.place(Vector3(${x}, ${q[1] + 30}, ${z}), 0.0)`);
       await page.until(async () => (await ask(`module("territory").ready_at(${x}, ${z})`)) === 'true', 40000);
@@ -397,6 +411,8 @@ async function held() {
       say(`${Math.hypot(x - sp[0], z - sp[2]).toFixed(0)} m from the strongpoint:`, why || 'good', '|', await ask('module("works").builder._says.text'));
       if (why) { await press('KeyY'); continue; }
       await snap('held-outline');
+      // the page looks each 20 ms whom the turret aims at, and what that one does in this moment
+      watch = page.eval(`(async () => { const out = [], from = performance.now(); let was = 0; while (performance.now() - from < 60000) { const id = +(/"target": *([0-9]+)/.exec(k16('module("turrets").stats()'))?.[1] ?? 0); if (id && id !== was) { const z = 'module("zombies").all.get(' + id + ')'; out.push([Math.round(performance.now() - from), id, k16('[' + z + '.act, ' + z + '.mode, ' + z + '.idles(), ' + z + '.own]')]); } was = id; await new Promise((ok) => setTimeout(ok, 20)); } return JSON.stringify(out); })()`);
       await page.click();
       await page.until(async () => (await list())[0]?.st === 'scan', 9000).catch(() => {});
       row = (await list())[0];
@@ -408,22 +424,24 @@ async function held() {
     }
     if (!row) return fail('no turret stands on held land');
     say('it stands', JSON.stringify(row));
-    // what the eyes of the turret think of those who are near
     const T = `module("turrets").all[${row.id}]`, E = 'module("turrets").eyes';
-    const close = (await json('module("zombies").stats()')).residents.map((q) => [q[0], q[1], Math.hypot(q[2][0] - row.p[0], q[2][2] - row.p[2])]).sort((a, b) => a[2] - b[2]).slice(0, 6);
-    for (const [id, act, d] of close) { const Z = `module("zombies").all[${id}]`; say(`  resident ${id}, act ${act}, ${d.toFixed(0)} m: value`, await ask(`${E}.value_of(${T}, ${Z}, module("turrets").all)`), 'seen', await ask(`${E}.sees(${T}, ${Z})`), 'mode, deep, own', await ask(`[${Z}.mode, ${Z}.deep, ${Z}.own, ${Z}.idles()]`)); }
     say('  held', await ask(`module("turrets").held(${T}.place)`), 'range', await ask(`${E}.range_of(${T}, ${T}.place)`), 'calm', await ask(`${E}.rules.target.get("calm")`));
-    let calm = 0;
+    await snap('held-stands');
+    // he goes 50 m back: the dead must come for the turret and not for him
+    await stand(row.p[0] + Math.sin(row.yaw) * 50, row.p[2] + Math.cos(row.yaw) * 50, [row.p[0], row.p[2]], 1);
     for (let i = 0; i < Number(o.fight === '170' ? 90 : o.fight); i++) {
       await Bun.sleep(1000);
       const t = (await list()).find((q) => q.id === row.id);
       if (!t) break;
-      if (t.target && (await ask(`module("zombies").all.has(${t.target}) and module("zombies").all[${t.target}].idles()`)) === 'true') { if (!calm++) await snap('held-calm-target'); }
       if (i % 10 === 0) say(`${i} s`, JSON.stringify([t.st, t.n, t.hp, t.kills, t.target]), 'player', await ask('module("weapons").hp'), 'zombies', await ask('module("zombies").all.size()'));
       if (i === 25) await snap('held-fight');
       row = t;
     }
-    say('looks with a resident as its target who hunted nobody:', calm, '| kills', row.kills);
+    const aimed = JSON.parse(await watch).map(([ms, id, z]) => [ms, id, ...JSON.parse(z)]);
+    for (const [ms, id, act, mode, idles, own] of aimed.slice(0, 12)) say(`  ${(ms / 1000).toFixed(1)} s: it aims at ${id}: act ${act}, mode ${mode}, quiet ${idles}, moved by page ${own}`);
+    const quietOnes = aimed.filter((q) => q[4]);
+    say('targets', aimed.length, '| quiet at that moment', quietOnes.length, '| of them asleep', quietOnes.filter((q) => q[2] === 1).length, 'lying', quietOnes.filter((q) => q[3] === 6).length, '| kills', row.kills);
+    if (!quietOnes.length) fail('it aimed at nobody who was quiet');
     if (!row.kills) fail('it killed nobody');
     await snap('held-end');
     // the owner takes it back from there
@@ -432,8 +450,10 @@ async function held() {
       await Bun.sleep(5500);
       await press('KeyF', 90);
       await Bun.sleep(400);
+      say('at the turret: menu', await ask('module("turrets").page.visible'), 'health', await ask('module("weapons").hp'), 'hint', await ask('module("hud").hint_text'));
       await click('module("turrets").page._root', 'take');
-      await Bun.sleep(3200);
+      for (let i = 0; i < 4; i++) { await Bun.sleep(800); if (i === 2) say('  words of the menu:', (await ask('module("turrets").page._note.text')) || '-', '| hands', await ask('module("turrets").work')); }
+      await snap('held-taken');
       say('picked up: in the world', (await list()).length, 'stock', JSON.stringify((await stats()).stock));
     } else say('at the end:', JSON.stringify(await list()));
   } finally { page?.close(); server.stop(true); }
@@ -441,7 +461,7 @@ async function held() {
 
 /** Two pages with real keys: the turret of Anna fires at Bruno (#143). */
 async function strangers() {
-  const X = -88, Z = -32, server = serve(o.root, { port: PORT });
+  const X = -88, Z = -32, server = site();
   try {
     await rich();
     const shop = shops[1];
@@ -557,7 +577,7 @@ async function strangers() {
 /** A server without turrets. */
 async function old() {
   await up({ K16_ASSAULT: `${o.sector}:0.1` });
-  const server = serve(o.root, { port: PORT });
+  const server = site();
   try {
     page = await open(`${HOME}?debug&server=${WS}`, { profile: o.profile, size: SIZE });
     await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);

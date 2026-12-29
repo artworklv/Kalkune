@@ -42,13 +42,12 @@ Two pages on one computer with real keys, on a private server.
 | From the warning to the first wound, two runs | 1.60 and 1.59 s |
 | Warnings in the first 10 s of life | 0 |
 | Warnings for a friend in the arc | 0 |
-| From the end of the link of the owner to the mode "zombies" | 30 s |
 | Render pipelines that turrets and a wreck add, before | 1 to 2 |
 | Render pipelines that turrets and a wreck add, now | 0 at five places |
 | From the contact of the arm to the lean of the mount | the same frame |
 | Script of the module, 4 turrets | 0.06 ms for a frame |
 
-The server keeps a player whose link broke for 30 s, and for this time the owner counts as there.
+Without its owner a turret fires only at zombies.
 
 ## Files
 
