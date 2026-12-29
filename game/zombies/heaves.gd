@@ -86,7 +86,7 @@ func take(ev: Dictionary) -> void:
 
 
 func has(id: int) -> bool:
-	if not list.has(id):
+	if not list.has(id) or not is_finite(_now.call()):      # after `welcome` the clock of the server comes with the first snapshot
 		return false
 	if _t(list[id]) < float(data()[list[id].clip].s):
 		return true
