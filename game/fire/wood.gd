@@ -154,7 +154,7 @@ func _column(id: String) -> void:
 func _soot(at: Vector3, normal: Vector3) -> void:
 	var fx := _world.module(&"fx")
 	if fx and fx.get("soot"):
-		fx.soot.add(at, normal, 1.35)
+		fx.soot.add(at + Vector3(0, randf_range(-0.2, 0.2), 0), normal, randf_range(1.9, 2.3))
 
 
 # ---------------------------------------------------------------- the frame

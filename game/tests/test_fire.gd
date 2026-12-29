@@ -149,6 +149,8 @@ func test_a_wall_stops_the_stream_and_all_behind_it_is_safe() -> bool:
 	t.check(out.has("y") and out.y < 0.0, "the fuel runs down to the ground: %s" % [out])
 	_fire.streams[-1].from = _fire._now
 	t.equal(_fire.report(eye, way), {}, "no fuel in the first 0.15 s")
+	_fire.streams[-1].from = _fire._now - FireModule.VALVE - 0.05
+	t.check(not _fire.report(eye, way).has("y"), "fuel that flies does not burn at the own feet")
 	_fire.valve(false, false)
 	_dead.all.clear()
 	return true
@@ -320,9 +322,9 @@ func test_128_fires_do_not_fill_the_page() -> bool:
 	flames.clear()
 	var from := flames.clock
 	await _wait(1.0)
-	# the ring keeps the dead ones too: the living ones are the starts in the longest life of a near flame
-	var alive := flames._used / maxf(flames.clock - from, 0.1) * 1.75
-	t.check(alive > 200.0 and alive < 1300.0, "%d flames live at one time, of %d places" % [alive, flames.multimesh.instance_count])
+	# the ring keeps the dead ones too: the living ones are the starts in the mean life of a flame
+	var alive := flames._used / maxf(flames.clock - from, 0.1) * 0.9
+	t.check(alive > 200.0 and alive < 1500.0, "%d flames live at one time, of %d places" % [alive, flames.multimesh.instance_count])
 	_fire.clear()
 	return true
 

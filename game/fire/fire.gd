@@ -252,7 +252,8 @@ func report(eye: Vector3, way: Vector3) -> Dictionary:
 	var under := end.p as Vector3 + (end.normal as Vector3) * 0.25
 	var floor_ := _world.ray(under + Vector3(0, 0.2, 0), under - Vector3(0, DOWN, 0), Site.LAYER_WORLD)
 	var territory := _world.module(&"territory")
-	if floor_ and not (territory and territory.water_depth(floor_.position) > 0.05):
+	# fuel that still flies lands nowhere: else the first drops burn at the own feet
+	if floor_ and (end.normal != Vector3.ZERO or reach >= s.reach) and not (territory and territory.water_depth(floor_.position) > 0.05):
 		out.y = snappedf(floor_.position.y, 0.01)
 	if end.car >= 0:
 		out.c = end.car
@@ -415,7 +416,7 @@ func _flames(fx: Node, b: Blaze, full: bool) -> void:
 		return
 	full = full and b.far < NEAR
 	var dying := clampf((b.until - _now) / 1.2, 0.25, 1.0)
-	b.next = _now + (0.09 if full else 0.4) * (1.0 if b.tall == 0.0 else 0.8)
+	b.next = _now + (0.09 if full else 0.4) * (1.0 if b.tall == 0.0 else 0.65)
 	var spot := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * b.wide
 	var up := randf() * b.tall * 0.85
 	var own: bool = b.body == _world.player
@@ -453,7 +454,7 @@ func _flow(fx: Node, s: Stream, eye: Vector3, dt: float) -> void:
 	while s.due >= 1.0:
 		s.due -= 1.0
 		var side := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).limit_length(1.6) * s.radius * 0.42 / FULL * SPEED
-		fx.stream(s.muzzle, s.way * SPEED * randf_range(0.94, 1.03) + side, stop / SPEED * randf_range(0.92, 1.05), 0.25 + 1.3 * s.radius * stop / FULL, FALL * 2.0 * (SPEED / FULL) ** 2)
+		fx.stream(s.muzzle, s.way * SPEED * randf_range(0.94, 1.03) + side, stop / SPEED * randf_range(0.92, 1.05), 0.4 + 1.5 * s.radius * stop / FULL, FALL * 2.0 * (SPEED / FULL) ** 2)
 	if s.normal == Vector3.ZERO or t - VALVE < stop / SPEED:
 		return
 	s.splash += dt * (22.0 if far < NEAR else 8.0)
