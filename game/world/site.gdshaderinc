@@ -127,7 +127,15 @@ void fragment() {
 		grain = (texels ? NEAR_TEXELS(normal_map, UV) : texture(normal_map, UV)).rgb;
 		if (packed_rough) roughness = clamp(roughness * 2.0 * grain.b, 0.03, 1.0);
 	}
-	float puddle = env_surface(game_at, face, COLOR, true, color, roughness, metallic, bump);
+	bool colored = true;
+#ifdef MASK
+	if (leaves) {
+		roughness = rough;
+		metallic = 0.0;
+		colored = false;
+	}
+#endif
+	float puddle = env_surface(game_at, face, COLOR, colored, color, roughness, metallic, bump);
 	if (cover > 0.0) color = mix(color, thrown(game_at, crater_tone), cover);
 	color *= soot;
 	vec3 n = NORMAL;

@@ -83,14 +83,14 @@ func test_soot_goes_with_its_wall() -> bool:
 	await tree.physics_frame
 	soot.add(Vector3(0, LOW + 0.5, 0), Vector3.RIGHT, 2.2)
 	soot.step()
-	var box := soot.marks[0].node.mesh.get_aabb()
+	var box: AABB = soot.marks[0].node.multimesh.mesh.get_aabb()
 	t.check(box.position.y > LOW - 0.001 and box.end.y > LOW + 1.2, "it ends at the lower edge of the wall: %s" % box)
 	wall.position.z = 2.5
 	await tree.physics_frame
 	await tree.physics_frame
 	soot.changed()
 	soot.step()
-	t.check(soot.marks[0].node.mesh.get_aabb().position.z > 0.49, "half of the wall went, half of the soot too")
+	t.check(soot.marks[0].node.multimesh.mesh.get_aabb().position.z > 0.49, "half of the wall went, half of the soot too")
 	wall.queue_free()
 	await tree.physics_frame
 	await tree.physics_frame
