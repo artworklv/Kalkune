@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-29
 
 - A free sector helps you: a crate with health and a vest, a place to come back after a death, and in some sectors an arms dealer, a car or an earlier warning. Two cards let you choose the yard or the front. Nothing of this shows until the server sends it. [Details](changelog/2026-12-29-sector-gifts.md)
+- A turret can fire at strangers. It warns them for 1.5 s with tones, a line, an arrow and words, and it leaves your friends alone. No turret fires at players near house 16, near a dealer or in a fight against the dead. A blow of a zombie moves the turret at the right moment. [Details](changelog/2026-12-29-turrets-strangers.md)
 - At night your lamp goes on by itself while you build a wall, the hints at a squad are fewer and readable on a white door, and the guards of a squad look to the front. [Details](changelog/2026-12-29-squad-look.md)
 - For the developer: the list of the things that walls hide has one box for each house again. The number of the house was read together with the digits of its section. [Details](changelog/2026-12-29-whole-houses.md)
 - Turrets: a dealer sells a Broom, a machine gun and a marksman rifle on a tripod. The key Y puts one on the ground, and it fires at the dead by itself. Fill it, repair it, turn it, name it or take it back. They come when the server has them. [Details](changelog/2026-12-29-turrets.md)

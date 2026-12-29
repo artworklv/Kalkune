@@ -696,7 +696,8 @@ func _shaken(delta: float) -> bool:
 func _show_row() -> void:
 	var shows := mode == PLACE and work_id == 0 and _over == 0
 	var part: float = _works.part_at(pose.origin) if shows else 1.0
-	var now := [shows, kind, why, part, Binds.action_label(&"build"), I18n.language]
+	var tip: String = thing.note() if shows and thing and why == &"" else ""      # it can stand, but not all of it works there
+	var now := [shows, kind, why, tip, part, Binds.action_label(&"build"), I18n.language]
 	if now == _shown:
 		return
 	_shown = now
@@ -704,7 +705,8 @@ func _show_row() -> void:
 	_says.visible = shows
 	if not shows:
 		return
-	_says.text = says(why)
+	_says.text = tip if tip else says(why)
+	_says.add_theme_color_override("font_color", PeopleUi.TEXT if tip else PeopleUi.RED)
 	if thing:
 		var pic: String = ["tur_sg", "tur_mg", "tur_mk"][thing.k]
 		Glyphs.fill(_row, [&"click", {"icon": pic}, "" if thing.of else "%d" % _turrets().stocked(thing.k), _space(), &"mouse", &"reload", _space(), {"key": &"build"}, {"icon": pic, "cls": "ban"}], 32, 44)

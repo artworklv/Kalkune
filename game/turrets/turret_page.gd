@@ -23,6 +23,7 @@ var _note: Label
 var _said := 0.0
 var _name: LineEdit
 var _names := false               ## he writes a name
+var _circle := false              ## the page of the friends is open
 var _dirty := false
 
 
@@ -60,6 +61,7 @@ func open(id: int) -> void:
 		return
 	of = id
 	_names = false
+	_circle = false
 	_said = 0.0
 	visible = true
 	_fill()
@@ -76,6 +78,7 @@ func close() -> void:
 	visible = false
 	of = 0
 	_names = false
+	_circle = false
 	if _turrets.work and _turrets._press.is_empty():
 		_turrets.stop()
 	var menu := _world.module(&"menu")
@@ -120,9 +123,13 @@ func _input(event: InputEvent) -> void:
 			_names = false
 			_fill()
 			_focus("name")
+		elif _circle:
+			_circle = false
+			_fill()
+			_focus("friends")
 		else:
 			close()
-	elif event.is_action(&"use") and not _names:
+	elif event.is_action(&"use") and not _names and not _circle:
 		get_viewport().set_input_as_handled()
 		close()
 
@@ -226,6 +233,8 @@ func _fill() -> void:
 		if t.me:
 			row.add_child(_button("take", I18n.text("turret.clear"), _turrets.begin.bind("take", of), not busy))
 		_all.add_child(row)
+	elif _circle and t.me:
+		_friends()
 	else:
 		var full := int(t.kind.box)
 		_line(I18n.text("turret.rounds"), t.rounds(), "%d / %d" % [t.n, full], _button("fill", _priced("turret.fill", bill.fill), _work.bind({"fill": true}), t.n < full and not busy, false, 250), t.rounds() < 0.3)
@@ -246,11 +255,38 @@ func _fill() -> void:
 	_note = PeopleUi.label(words, 22, 600, PeopleUi.RED)
 	_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(_note)
+	if _circle and t.me and not t.wreck():
+		foot.add_child(_button("back", I18n.text("turret.friends.done"), func() -> void:
+			_circle = false
+			_fill()
+			_focus("friends")))
 	foot.add_child(_button("close", I18n.text("turret.close"), close))
 	_all.add_child(foot)
+	_link()
 	fit()
 	if held:
 		_focus(held)
+
+
+## The rows of the buttons lie at other sides of the page, and the arrows would jump over one: down from a mode comes the row of the owner.
+func _link() -> void:
+	var find := func(names: Array) -> Button:
+		for title: String in names:
+			var b := _root.find_child(title, true, false) as Button
+			if b and not b.disabled:
+				return b
+		return null
+	var mode: Button = find.call(["mode_zombies"])
+	var own: Button = find.call(["name", "back"])
+	var end: Button = find.call(["close"])
+	if mode == null or own == null or end == null:
+		return
+	for n: Button in mode.get_parent().find_children("mode_*", "Button", false, false):
+		n.focus_neighbor_bottom = n.get_path_to(own)
+	for n: Button in own.get_parent().find_children("*", "Button", false, false):
+		n.focus_neighbor_top = n.get_path_to(mode)
+		n.focus_neighbor_bottom = n.get_path_to(end)
+	end.focus_neighbor_top = end.get_path_to(own)
 
 
 func _priced(key: String, price: int) -> String:
@@ -262,13 +298,83 @@ func _modes(t: Turret) -> void:
 	var n := PeopleUi.label(I18n.text("turret.mode"), 24)
 	n.custom_minimum_size.x = 185
 	row.add_child(n)
-	for mode: String in ["zombies", "off"]:
-		row.add_child(_button("mode_" + mode, I18n.text("turret.mode." + mode), _turrets.set_mode.bind(of, mode), t.me, t.mode == mode, 180))
-	var kills := PeopleUi.label(I18n.text("turret.kills", {"n": t.kills}), 24)
-	kills.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	kills.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(kills)
+	var warns: TurretWarn = _turrets.warns
+	var has: bool = not warns.rules().is_empty()      # an older server has no fire at strangers
+	var zone := warns.zone_of(t.place) if has else &""
+	var guest: bool = not _signed()
+	for mode: String in ["zombies", "players", "both", "off"] if has else ["zombies", "off"]:
+		var on := t.me and (mode not in TurretWarn.MODES or zone == &"" and not guest)
+		row.add_child(_button("mode_" + mode, I18n.text("turret.mode." + mode), _turrets.set_mode.bind(of, mode), on, t.mode == mode, 132 if has else 180))
 	_all.add_child(row)
+	var words := warns.words(t.place) if zone or t.me and not guest or not t.me else I18n.text("turret.peace.guest") if has else ""
+	if words.is_empty() and TurretWarn.hunts(t):
+		words = I18n.text("turret.armed")
+	if words:
+		var line := PeopleUi.row(10)
+		line.add_child(PeopleUi.icon("shield" if t.mode not in TurretWarn.MODES or warns.peace(t.place) else "warning", 30, PeopleUi.BRASS))
+		var say := PeopleUi.lines(words, 21, WIDE - 130.0, Color("d8d3bd"))
+		say.name = "peace"
+		line.add_child(say)
+		_all.add_child(line)
+
+
+## This player has a profile: only such an owner can fire at strangers.
+func _signed() -> bool:
+	var net := _world.module(&"net")
+	return net != null and net.get("signed") == true
+
+
+# ---------------------------------------------------------------- the friends
+
+## His friends are no strangers, for all of his turrets. Only a player with a profile can be one.
+func _friends() -> void:
+	var typed := _name.text if is_instance_valid(_name) and _name.name == "friend" else ""
+	var most := int(_turrets.warns.rules().get("friends", 16))
+	_all.add_child(PeopleUi.lines(I18n.text("turret.friends.about", {"n": most}), 22, WIDE - 80.0, Color("d8d3bd")))
+	var list := HFlowContainer.new()
+	list.add_theme_constant_override("h_separation", 10)
+	list.add_theme_constant_override("v_separation", 10)
+	for title: String in _turrets.friends:
+		var b := _button("out_" + title, title + "  ×", _turrets.befriend.bind(title, false))
+		b.tooltip_text = I18n.text("turret.friends.out", {"name": title})
+		list.add_child(b)
+	if _turrets.friends.is_empty():
+		list.add_child(PeopleUi.label(I18n.text("turret.friends.none"), 22, 600, Color(PeopleUi.TEXT, 0.6)))
+	_all.add_child(list)
+	var room: bool = _turrets.friends.size() < most
+	var row := PeopleUi.row(12)
+	_name = LineEdit.new()
+	_name.name = "friend"
+	_name.max_length = LONGEST
+	_name.text = typed
+	_name.editable = room
+	_name.placeholder_text = I18n.text("turret.friends.ask")
+	_name.custom_minimum_size = Vector2(380, 46)
+	_name.add_theme_font_override("font", Glyphs.font(600))
+	_name.add_theme_font_size_override("font_size", 24)
+	_name.text_submitted.connect(func(_text: String) -> void: _add_friend())
+	row.add_child(_name)
+	row.add_child(_button("add", I18n.text("turret.friends.add"), _add_friend, room))
+	_all.add_child(row)
+	var here := HFlowContainer.new()      # who is in the game: a click in place of the letters
+	here.add_theme_constant_override("h_separation", 10)
+	var players := _world.module(&"players")
+	var near: Array = players.list.values().map(func(p: RemotePlayer) -> String: return p.name) if players else []
+	near = near.filter(func(n: String) -> bool: return n not in _turrets.friends)
+	for title: String in near.slice(0, 8) if room else []:
+		here.add_child(_button("in_" + title, "+  " + title, _turrets.befriend.bind(title, true)))
+	if here.get_child_count():
+		_all.add_child(PeopleUi.label(I18n.text("turret.friends.here"), 22))
+		_all.add_child(here)
+	else:
+		here.free()
+
+
+func _add_friend() -> void:
+	var title := _name.text.strip_edges()
+	if title:
+		_name.text = ""
+		_turrets.befriend(title, true)
 
 
 ## The name, the direction, the pick up: only for the owner.
@@ -294,10 +400,18 @@ func _own(t: Turret, busy: bool) -> void:
 			_name.select_all()))
 		row.add_child(_button("turn", I18n.text("turret.turn"), _turn, not busy))
 		row.add_child(_button("take", I18n.text("turret.take"), _turrets.begin.bind("take", of), not busy))
+		if not _turrets.warns.rules().is_empty() and _signed():
+			row.add_child(_button("friends", I18n.text("turret.friends"), func() -> void:
+				_circle = true
+				_fill()
+				_name.grab_focus()))
 	elif t.st == &"empty" and t.box == 0:
 		row.add_child(_button("back", I18n.text("turret.back"), _turrets.send_back.bind(of)))
-	if row.get_child_count():
-		_all.add_child(row)
+	var kills := PeopleUi.label(I18n.text("turret.kills", {"n": t.kills}), 24)
+	kills.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kills.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(kills)
+	_all.add_child(row)
 
 
 func _keep_name() -> void:
