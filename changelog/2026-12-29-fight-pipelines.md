@@ -1,6 +1,6 @@
 # Fewer render pipelines in a fight at house 16
 
-Date: 2026-12-29. Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-29. Pull request: [209](https://github.com/edgarMeinart/Kalkune/pull/209). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
