@@ -55,6 +55,10 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
 - `works.gd` has the list `pieces: Dictionary[int, Piece]`, a `StaticBody3D` for each piece (layer 1, metas `surface` = "sandbag" and `work` = its number) and the levels of
   detail. For the others: `piece_at(at) -> int` (0 = none), `near(at, radius) -> Array[Piece]`, `top_at(at) -> float` (NAN = no wall), the signals `changed(id)` and `gone(id)`,
   `on` (the server has walls), `walls` (`data/prices.json` of the server), `demo(rows)` for walls without a server.
+- `rest_at(feet, forward)` = the wall before a player with the keys of `glass.window_at` and `work`. `core/ledge.gd` asks both modules and takes the nearer one.
+- `shot(id, at, way, sand, list)` = a round at a piece: where it comes out, or {}. `drive(…)` = a vehicle at the walls, as `TownThings.drive`. Both only show what the server decides (`land.b`, `bcar`).
+- `collapse.gd` shows the sacks that fall (at most 40 in the air) and the sand of new tears. A sack in the air ends exactly at its place of `layout.gd`, and until then the picture of the wall leaves
+  it out (`Piece.lies`). What fell first stays where it is: a later stage only adds sacks. A piece that comes with `welcome` shows no fall.
 - `layout.gd` computes the sacks and the boxes of a piece. Its functions are pure and the numbers come from the number of the piece, so each page sees the same wall. A change
   there changes the walls of all players: a page with the old rule and one with the new rule see other sacks, but the same boxes.
 - `heap.gd` draws a cell of 32 m: one MultiMesh for each mesh and level. Boxes inside the sacks (`WorksLayout.shade_of`) cast the shadow, the sacks do not. `Occlusion` has one box for each cell.
@@ -212,6 +216,10 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **Ways** (`way_finder.gd`): the worker `waysWorker.js` searches. It gets each `CollisionShape3D` of layer 1 round the player by itself,
   also those that come later; a new shape on the same node or a new layer counts as a change, so no module must tell of a hole or a tile. A
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
+- **The dead at walls** (`zombies/at_walls.gd`, `wall_clips.json`): `brain.walls` decides who climbs, leaps or tears, and moves the root along the clip. `way_finder.gd` sends the walls as
+  lines `[id, m that it is worth, y, top, ends …]` and not as triangles, and a point of a way has −2 − id where it goes over one. `wall_clips.json` comes from `blender/build_walls.py` of `kalkune-16`.
+- **What a free sector gives (#112)**: `sectors.gifts` = the server has it (`welcome.dealers`). `people.shops` has the dealers of the sectors after those of the yard (`Shop.sec`, `open`), `people.supplies`
+  (`sectors/supplies.gd`) the crates of the strongpoints; `people.shop_places()` = the dealers for the map. `players.back` (`ComeBack`) = the choice of the place after a death, `hud.back` its cards.
 - **`people`**: `usable(from, to)` gives the use key for a mission, a crate, a survivor or a dealer before the doors. The server says who takes part in
   a mission (`mine`): who is within 60 m of its goal. `Quests.shown(feet)` = the order of the missions on the screen: the nearest own one, the nearest
   other one, the rest by distance. The first 2 have a card. The view has at most 3 marks, those of wounded survivors first. A step that the page does
@@ -220,11 +228,17 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab, a menu or the map. The event `report` comes after it: `Away.lines(ev, sectors)` gives its lines about a long absence, sectors without a road and the weak neighbour.
   The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
-- **The first steps** (`game/people/first_steps.gd`): the title with the goal and six short lines for who needs them. The server does not tell who
-  is new: the browser keeps in `k16.hints` what the player saw or did himself, and that never comes again. Who has nothing stored and comes with
-  5 kills in his profile or a used purse is not new and sees none of it. The rules look 4 times in a second at
-  what the page has already (zombies, `raid`, `quest`, `purse`, the gun, the car, the map). `Quests.first` = his first call for help: it always has
-  a card, and its mark comes before those of the other missions. The option `hints` (page Screen) switches the lines off.
+- **The first steps** (`game/people/first_steps.gd`): the only place that decides what teaches the player, one thing at a time: the pictures of the
+  first visit, the title with the goal, three lines in a fight and the cards of the guide. The server does not tell who is new: the browser keeps in
+  `k16.hints` what the player saw or did himself, and that never comes again (`seen` = how often a card came, at most 2 times). Who has nothing
+  stored and comes with 5 kills in his profile or a used purse is not new: he sees only cards without `basic`. The rules look 4 times in a second.
+  `Quests.first` = his first call for help: it always has a card, and its mark comes before those of the other missions. The option `hints`
+  (page Screen, page Guide, the key `hints_off` while a card shows) switches all of it off.
+- **The guide** (`game/guide/`, #225): `Guide.CARDS` is the table of the cards. A new card needs a row there, its place in `ORDER`, the texts `guide.<id>` and
+  `guide.<id>.text` in `menu/lang/guide.json` (`{use}` = the key of the action `use`), a condition in `GuideWatch.wants`, a proof that he did it in `done`,
+  `of_key` or `of_event`, and a picture. Do not show another text that teaches beside it. `hud.guide(id)` shows a card: `GuideCard.place` looks for a free place at the right or left, never in the
+  middle, and gives false when there is none. The pictures are `data/ui/guide.webp`: 5 x 4 of 120 x 68 real pixels in one palette. `tools/build.sh`
+  copies the file, and the page loads it when the player is in the game. `tools/guide_play.mjs` plays it with real keys.
 - `kalkune.debug({"call": [module, function, arguments]})` calls a function of a module, only with a server on this computer.
 
 - **The siege is anywhere**: `zombies.here()` = the horde is within `r` of `at` round the eye. The HUD, the titles and the death screen
