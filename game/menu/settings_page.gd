@@ -13,10 +13,11 @@ const BREAKERS: Array[Array] = [
 	["aa", "edge"], ["fxaa", "edge"], ["dynres", "gauge"], ["ao", "ao"], ["shadows", "shadow"], ["bump", "bump"], ["lod", "far"],
 	["grass", "grass"], ["trees3d", "tree"], ["ssr", "puddle"], ["bloom", "glow"], ["rays", "rays"], ["dof", "blur"],
 ]
-const TABS: Array[Array] = [["gfx", "", "set.gfx"], ["sound", "", "set.sound"], ["mouse", "", "set.mouse"], ["screen", "", "set.screen"], ["lang", "", "menu.language"], ["profile", "", "profile.title"]]
+const TABS: Array[Array] = [["gfx", "", "set.gfx"], ["sound", "", "set.sound"], ["mouse", "", "set.mouse"], ["screen", "", "set.screen"], ["front", "", "war.tab"], ["lang", "", "menu.language"], ["profile", "", "profile.title"]]
 const MS_MAX := 20.0         ## ms of a frame at the right end of the meter
 
 var set_tab: Callable
+var _front_tab: Control
 var _pages: Dictionary[String, Control] = {}
 var _breakers: Dictionary[String, Breaker] = {}
 var _scale: HSlider
@@ -59,7 +60,11 @@ func _init() -> void:
 	_check(_pages.mouse, "set.invertY", "invertY")
 	_slider(_pages.screen, "set.hud", "hud", 80, 160, 10)
 	_check(_pages.screen, "set.minimap", "minimap")
+	_check(_pages.screen, "set.hints", "hints")
 	_check(_pages.screen, "set.perf", "perf")
+	var front := FrontOptions.new()
+	front.changed.connect(options_changed.emit)
+	_pages.front.add_child(front)
 	for l: Array in I18n.LANGS:
 		var b := WordButton.make(l[1], 54, Glyphs.CREAM).as_line()
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -72,9 +77,18 @@ func _init() -> void:
 	set_tab = Stage.tabs(tabs, TABS, func(id: String) -> void:
 		for other in _pages:
 			_pages[other].visible = other == id)
+	_front_tab = tabs.get_child(TABS.find_custom(func(t: Array) -> bool: return t[0] == "front"))
+	show_front(false)
 	set_tab.call("gfx")
 	_mark_language()
 	sync()
+
+
+## The tab of the front is there only while the server has one.
+func show_front(on: bool) -> void:
+	_front_tab.visible = on
+	if not on and _pages.front.visible:
+		set_tab.call("gfx")
 
 
 func _mark_language() -> void:

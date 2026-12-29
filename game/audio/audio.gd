@@ -24,6 +24,7 @@ const UNDER: Array[float] = [550.0, 0.7]     ## ears under water: cut-off, volum
 const AIR := 200.0                      ## m, Hz: the air takes the high tones of a sound that stays (the page does it for the others)
 const AIR_MIN := 500.0
 const WALL: Array[float] = [0.45, 700.0]     ## a sound behind a wall: volume, cut-off
+const HIDDEN := 0.6                     ## the volume of a far battle behind a hill or a house
 const INSIDE_RPM := 700.0
 const LATE := "^(z|boss|siege|amb|call)_"      ## the sounds of the siege, the ambushes and the calls: they load when the first one starts
 const IMPACTS: Dictionary[String, String] = {"flesh": "hit_flesh", "armor": "hit_armor", "wood": "hit_wood", "glass": "hit_glass", "metal": "hit_metal"}
@@ -187,6 +188,20 @@ func play(title: String, at: Variant = null, level := 1.0, delay := 0.0, to: Var
 		_page.play(title, at is Vector3, from.x, from.y, from.z, level, delay, to is Vector3, end.x, end.y, end.z, rate, wall)
 
 
+## A sound of a battle far away: `heard` = its volume at the ears, `hidden` = a hill or a house is between. Of all of them the page plays
+## the 8 loudest at one time.
+func far(title: String, at: Vector3, heard: float, hidden := false, rate := 1.0) -> void:
+	if heard <= 0.0:
+		return
+	if not _takes.has(title):
+		if _late.search(title):
+			load_siege()
+		return
+	_count(title)
+	if _page:
+		_page.far(title, at.x, at.y, at.z, heard, rate, WALL[0] if inside else HIDDEN if hidden else 1.0)
+
+
 ## An ambient voice, or null before the sound is loaded. `options`: loop, volume, cut (Hz: a door, a window, a wall), fade (s),
 ## rate, outdoor (dull when the ears are in a house), to.
 func voice(title: String, at: Variant = null, options: Dictionary = {}) -> Voice:
@@ -270,17 +285,20 @@ func shot(w: int, at: Variant = null, quiet := false) -> void:
 		play(muffled, at)
 	else:
 		var near := 1.0 - smoothstep(NEAR_END[0], NEAR_END[1], d)
-		var far := smoothstep(FAR_START[0], FAR_START[1], d)
+		var distant := smoothstep(FAR_START[0], FAR_START[1], d)
 		if near > 0.0:
 			play(layers.near, at, near, 0.0, null, layers.rate)
 			if layers.get("clank"):
 				play("lmg_clank", at, near * layers.clank)
 		if layers.mid != layers.near:
-			play(layers.mid, at, maxf(0.0, 1.0 - near - far), 0.0, null, layers.rate)
+			play(layers.mid, at, maxf(0.0, 1.0 - near - distant), 0.0, null, layers.rate)
 		elif near < 1.0:
-			play(layers.near, at, 1.0 - near - far, 0.0, null, layers.rate)
-		if far > 0.0:
-			play(layers.far, at, far * layers.farGain, 0.0, null, layers.farRate)
+			play(layers.near, at, 1.0 - near - distant, 0.0, null, layers.rate)
+		if d > FAR_START[1]:                  # from here on it falls slowly: a fight is heard from a kilometre
+			var row: Array = _t.mix[layers.far]
+			far(layers.far, at, row[0] * row[1] / d * (d / FAR_START[1]) ** 0.7 * layers.farGain * (1.0 - smoothstep(0.85 * row[2], row[2], d)), false, layers.farRate)
+		elif distant > 0.0:
+			play(layers.far, at, distant * layers.farGain, 0.0, null, layers.farRate)
 	if d < 5.0:
 		deafen((QUIET_EXPOSE if muffled else float(layers.expose)) * 0.6 * (1.0 - d / 5.0), d / SPEED, SHOT_DEAF_MAX)
 
@@ -523,7 +541,7 @@ func _place(delta: float) -> void:
 		return
 	_inside_at = 0.1
 	var was := inside
-	inside = indoors(ears())
+	inside = indoors(ears()) or _at_a_port()
 	submerge(water_over(ears()) > 0.0 and not _in_dry_cabin())
 	var env := world.module(&"environment")
 	var rain: float = env.rain if env and env.get("rain") != null else 0.0
@@ -531,6 +549,12 @@ func _place(delta: float) -> void:
 		_rain = rain
 		_page.indoors(inside)
 		_page.rain(rain)
+
+
+## The own gun is in a port of a BTR: it sounds in the hull.
+func _at_a_port() -> bool:
+	var vehicles := world.module(&"vehicles")
+	return vehicles != null and bool(vehicles.seat_state().get("port", false))
 
 
 ## The eye in a car can be under the water outside while the head is still dry.

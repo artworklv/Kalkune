@@ -10,7 +10,8 @@ const LAYER_OWN := 2         ## the own arms and gun: no scope and no shadow see
 const SKINS := {"black": [Vector4(0.016, 0.016, 0.018, 0.85), false], "sand": [Vector4(0.42, 0.3, 0.17, 0.85), false],
 	"olive": [Vector4(0.085, 0.1, 0.042, 0.85), false], "winter": [Vector4(0.6, 0.64, 0.68, 0.88), false], "gold": [Vector4(0.95, 0.6, 0.18, 0.95), true]}
 const WINDOWS: Array[String] = ["kobra", "okp7", "holo", "rmr"]
-const HELD: Dictionary[String, String] = {"f1": "gr_f1", "rgd5": "gr_rgd5", "rdg2": "gr_rdg2"}
+var _reds: Dictionary[ShaderMaterial, ShaderMaterial] = {}
+const HELD: Dictionary[String, String] = {"f1": "gr_f1", "rgd5": "gr_rgd5", "rdg2": "gr_rdg2", "flare": "gr_rdg2"}
 
 var _files: Dictionary[String, Glb] = {}
 var _roots: Dictionary[String, Array] = {}          ## name of a root -> [Glb, number of the node]
@@ -351,6 +352,22 @@ static func disc(r: float) -> MeshInstance3D:
 	return out
 
 
-## What a hand holds: "charge", "detonator", "f1", "rgd5", "rdg2".
+## What a hand holds: "charge", "detonator", "f1", "rgd5", "rdg2", "flare" (the tube of the smoke grenade, thinner and red).
 func held(title: String, own := false) -> Node3D:
-	return model({"charge": "c4", "detonator": "detonator"}.get(title, HELD.get(title, title)), own)
+	var node := model({"charge": "c4", "detonator": "detonator"}.get(title, HELD.get(title, title)), own)
+	if node and title == "flare":
+		var tube := Node3D.new()
+		node.scale = Vector3(0.6, 1.1, 0.6)
+		tube.add_child(node)
+		for part: MeshInstance3D in tube.find_children("*", "MeshInstance3D", true, false):
+			for i in part.get_surface_override_material_count():
+				part.set_surface_override_material(i, _red(part.get_surface_override_material(i)))
+		return tube
+	return node
+
+
+func _red(m: ShaderMaterial) -> ShaderMaterial:
+	if not _reds.has(m):
+		_reds[m] = m.duplicate()
+		_reds[m].set_shader_parameter("albedo", Color(0.8, 0.09, 0.07))
+	return _reds[m]

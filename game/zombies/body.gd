@@ -37,7 +37,9 @@ var ragdoll: ZombieRagdoll
 var frozen := PackedFloat32Array()     ## the move of the 11 parts of a dead body
 var dead := 0.0                        ## s since the death
 var sunk := 0.0
+var lies := Vector3.INF                ## where the dead one lies: a vehicle feels it there
 var skip := 0.0                        ## s that wait: a far body moves in steps
+var posed := false                     ## its row of the texture has a pose of its own, not that of the body before it
 var swing := Vector3.ZERO              ## the chest after a hit: axis × angle in the world
 var base: Act
 var shot: Act
@@ -123,6 +125,12 @@ func play(clip: String, rate := 1.0, fade := 0.12, hold := false) -> float:
 	if base:
 		_set_goal(base, 0.0, maxf(fade, 0.01))
 	return shot.length / rate
+
+
+## The clip of `play` is at its second `t` in this frame, also when this body rested for some frames.
+func seek(t: float) -> void:
+	if shot:
+		shot.time = clampf(t - skip, 0.0, shot.length)
 
 
 func stop(fade := 0.18) -> void:

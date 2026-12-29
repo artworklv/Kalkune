@@ -75,6 +75,11 @@ func step(delta: float, most: float, playing: bool, ask: Callable) -> void:
 		_check = 2.0
 
 
+## The last frames do not count.
+func forget() -> void:
+	_times.clear()
+
+
 func _change(to: float) -> void:
 	scale = to
 	_cool = 1.0

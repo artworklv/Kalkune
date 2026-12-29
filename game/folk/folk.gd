@@ -6,13 +6,13 @@ extends Node3D
 const LIFT := 4.0                  ## s of the held key
 const REACH := 2.0                 ## m to a wounded one
 const SPEAK := 2.6
+const MISS := 0.04                 ## m for each m of the way, at most
 const TRACER := 0.09               ## s
 const FALLEN := 25.0               ## s that a dead one lies
 const FLARE_UP := 2.7              ## s
 const FLARE_FOR := 13.0
 const FLARE_HIGH := 70.0           ## m
 const SOUND := 340.0               ## m/s: the pop of a rocket comes later
-const HEARD := 1300.0              ## m: their fight is heard before anybody sees it
 
 class Flare:
 	var node: MeshInstance3D
@@ -33,7 +33,6 @@ var _tracers: Array[Array] = []    ## [from, to, s left]
 var _lines := ImmediateMesh.new()
 var _light := ShaderMaterial.new()      ## of a signal rocket
 var _trace := _shine()             ## of a bullet on its way
-var _far_in := 3.0
 
 
 func setup(world: World) -> void:
@@ -105,7 +104,8 @@ func use_at(feet: Vector3) -> Dictionary:
 			continue
 		var down := n.state == "down"
 		var d := Vector2(n.position.x - feet.x, n.position.z - feet.z).length() - (1.0 if down else 0.0)
-		if d < least and (not down or d < REACH):
+		var first := down and best and best.state != "down"      # a wounded one goes before all who stand
+		if (d < least or first) and (not down or d < REACH) and not (best and best.state == "down" and not down):
 			best = n
 			least = d
 	if best == null:
@@ -116,7 +116,7 @@ func use_at(feet: Vector3) -> Dictionary:
 	if best.state == "down":
 		if quests and quests.needs_bag(best.quest):
 			return {}
-		return {"key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
+		return {"rank": UseKey.WOUNDED, "key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
 	if best.quest and best.state != "follow" and quests and quests.leads(best.quest):
 		return {"key": "f%dl" % best.id, "text": "call.lead", "with": who, "hold": 0.0, "event": {"t": "lead", "f": best.id}}
 	if best.quest == 0:
@@ -200,7 +200,7 @@ func _on_event(ev: Dictionary) -> void:
 			for row: Array in ev.f:
 				if all.has(int(row[0])):
 					all[int(row[0])].goal = Vector3(row[1], row[2], row[3])
-					all[int(row[0])].goal_yaw = row[4]
+					all[int(row[0])].turn_to(row[4])
 		"fshot":
 			if n:
 				_shot(n, int(ev.z), int(ev.hit))
@@ -228,11 +228,10 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	var z: Zombie = zombies.all.get(id) if zombies else null
 	if z == null:
 		return
-	var to := z.draw + Vector3(0, z.height() * (0.93 if hit == 2 else 0.3 if z.kind.has("low") else 0.62), 0)
-	if hit == 0:
-		to += Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8))
-	n.aim = z
-	n.aim_for = 1.6
+	n.aim_to(z, 1.6)
+	var to := z.draw + (Survivor.head(z) if hit == 2 else Survivor.chest(z))
+	if hit == 0:                       # beside him, but no farther than a barrel in the hands goes aside
+		to = z.draw + n.aim_at + Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.7), randf_range(-0.8, 0.8)).limit_length(MISS * n.position.distance_to(z.draw))
 	var from := n.position + Vector3(0, 1.4, 0)
 	if n.actor and n.actor.has_model():
 		n.actor.fire()
@@ -242,10 +241,14 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	if audio:
 		audio.shot(n.weapon, from)
 	if _away(n) > 220.0:
+		var battles := _world.module(&"battles")
+		if battles:
+			battles.far_shot(from, to)
 		return
 	var fx := _world.module(&"fx")
 	if n.actor and fx:
 		fx.flash(from + way * 0.25, Guns.id(n.weapon), 1.0, [from])
+		fx.muzzle(from, way, n.weapon)
 	_tracers.append([from, to, TRACER])
 	if hit:
 		_effects.blood(to, way)
@@ -326,10 +329,6 @@ func _process(delta: float) -> void:
 		return
 	_view.eye = camera.global_position
 	_view.planes = camera.get_frustum()
-	_far_in -= delta
-	if _far_in < 0.0:
-		_far_in = randf_range(5.0, 11.0)
-		_hear_far()
 	for id: int in all.keys():
 		var n := all[id]
 		if n.gone_in > 0.0:
@@ -343,12 +342,3 @@ func _process(delta: float) -> void:
 				n.voice_in = randf_range(6.0, 14.0)
 				_voice(n, "call_shout", 1.6)
 
-
-func _hear_far() -> void:
-	for id in all:
-		var n := all[id]
-		if n.quest and not n.state in ["dead", "follow", "ride"]:
-			var d := _away(n)
-			if d >= 150.0 and d < HEARD:
-				_effects.sound("call_fight_far", n.position)
-			return

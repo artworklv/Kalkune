@@ -9,7 +9,6 @@ const INK := Color("1c1a16")
 const BRASS := Color("e8b84a")
 const RED := Color("ff5a3d")
 const GREEN := Color("8fc36a")
-const DARK := Color(16 / 255.0, 20 / 255.0, 17 / 255.0, 0.88)
 
 
 static func label(text: String, px: int, weight := 600, color := TEXT, shadow := false) -> Label:

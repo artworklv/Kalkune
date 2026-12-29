@@ -2,8 +2,29 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-29
+
+- The commander and the troops of the BTR-80 fire their own guns through the firing ports. The lean key (Q) puts the gun into the port of the seat. The places and the angles follow the Soviet manual. The others see the barrel and the flash. [Details](changelog/2026-12-29-btr-ports.md)
+- Red hand flares: each player has 5. The key L lights one, it burns for 60 s in the hand or where you throw it, and all players see its red light and smoke. The dealers sell more. The page needs a server with flares, and without one it shows none. [Details](changelog/2026-12-29-flares.md)
+- The loose things of the fields and yards move: a vehicle throws barrels, rolls hay and shoves wrecks and tractors by their mass. All players see the same place, also who comes later. [Details](changelog/2026-12-29-loose-things.md)
+- Bosses come in the counter attack of a sector that you take back. The level of the sector and the size of your group decide how many: up to two against one player, up to three against others. Each one climbs out of its own hole. Its bar is grey while nothing can hurt it. Each dead boss adds 100 to the reward. [Details](changelog/2026-12-29-boss-hold.md)
+- A survivor who kneels looks at his target and points his gun at it, before he looked at the ground 25° too low. The same for each other player who kneels, lies, runs, looks round a corner or shoots out of a car. [Details](changelog/2026-12-29-survivor-aim.md)
+- A shot shows fire and not squares: a short core, jets by the form of the muzzle, sparks and thin gas, each shot different, for all players. [Details](changelog/2026-12-29-muzzle-flash.md)
+- A vehicle runs over zombies: they fall, fold, fly or go under the wheels by its speed. The car loses speed and health at each body, shakes over it, and a crowd stops it. The BTR rolls on. [Details](changelog/2026-12-29-crush.md)
+- The BTR goes through each fence of the streets, also brick and concrete, and does not jump any more: before, a picket fence threw it up to 2 m into the air. The car knocks down light fences and stops at heavy ones. [Details](changelog/2026-12-29-fences.md)
+- The dead live on all of the held land, and the attacks have twice as many zombies. [Details](changelog/2026-12-29-horde.md)
+
 ## 2026-12-28
 
+- The mouse turns the view at once after the inventory or a dealer closes. Before, it worked again only after Esc, the menu and Continue. Esc closes the inventory too. [Details](changelog/2026-12-28-mouse-back.md)
+- The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)
+- Milestone 1, the war for Kalkūni: the map shows the front, and the dead attack the free sectors in waves out of holes in the ground. You hold a sector, or you take one back from them. You see and hear a fight from up to 2 km away. The page needs a server with protocol 18. [Details](changelog/2026-12-28-milestone-1.md)
+- The world is not drawn under the open world map any more: a frame needs 3.8 ms on our Linux computer, before 5.8 ms, and 4.6 ms in a large window, before 8.6 ms. A pause over the map does not flicker. [Details](changelog/2026-12-28-map-rests.md)
+- The page can show the war for the sectors on both maps and in the HUD: the front line, attacks, warnings and safe land. Each sector has a card, and you can choose the colours. Nothing shows until the server sends the war. [Details](changelog/2026-12-28-front-map.md)
+- A new player learns the goal in a real fight: the title "Hold Kalkūni" and six short lines that help only who needs them. The war report replaces the newspaper, and its 12 s wait for a hidden tab. The first call for help always has a card. The option "Hints" switches the lines off. [Details](changelog/2026-12-28-first-steps.md)
+- For the developers: a simulation of the planned war for the 29 sectors. It compares sets of rules for 1 to 20 players and has a proposal for a campaign that a small group can finish. Nothing changes in the game. [Details](changelog/2026-12-28-war-sim.md)
+- A pothole shakes a car and does not turn it any more: at 60 to 100 km/h on Kalkūnes iela no car of 54 test runs leaves the road, before 17 did. A slow car stops at a step of 0.24 m. [Details](changelog/2026-12-28-potholes.md)
+- The screen is free for the fight: at most two cards of missions and three marks, and a wounded survivor always comes first. The talks, the votes, the chores of the yard and the key J are gone. Who is within 60 m of a goal takes part by himself. [Details](changelog/2026-12-28-clean-page.md)
 - The view from behind and the drone view of a car have no white dot any more. A passenger keeps it while he aims or fires. The gunner of the BTR sees the X of a hit in the sight. The guns of the BTR do not fire from the drone view. [Details](changelog/2026-12-28-aim-marks.md)
 - For developers: `data/sectors.json` has the 29 sectors of the war with their borders, links, strongpoints and 608 checked places where the dead can climb out. A tool makes the list from the map of the game. Nothing changes in the game yet. [Details](changelog/2026-12-28-sector-list.md)
 - The first page moves: parallax with the mouse, smoke at the horizon and a flare that burns. The browser tab has the name of the game also at a return visit. [Details](changelog/2026-12-28-parallax.md)

@@ -187,6 +187,7 @@ These requirements come from the owner. Do not change them without an instructio
 91. The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in a war; a tree that leans goes lower when a vehicle drives over it. The size of the vehicle and the thickness of the tree count (owner, 2026-12-26).
 92. The zombie siege: waves come out of the fields to the houses of the site, many bodies (thin, fat, torn), sounds, clips, ambushes, bosses. A raid is announced, a timer runs, and at its end the dead howl (section 2ab).
 93. Quests, events and talks with the people of the yard that a language model writes, played by the server (section 2ac). The key is a secret of the server repository and never in the client.
+   Note, 2026-12-28: the owner removed the people of the yard, their talks and their chores (#91, #98, #99). The missions and the calls for help stay.
 94. The languages English, Latvian and Russian, English first. The choice of the language is the first page, without flags (section 2ad).
 95. A player has a name and a code word; the browser remembers the sign-in (section 2ad).
 96. The dead attack without a warning on the way: a local fog, a howl, silence, figures; the player has a chance to turn back (section 2ae; owner, 2026-12-26).

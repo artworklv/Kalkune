@@ -4,8 +4,8 @@ extends Node
 ## A hidden thing leaves only the pictures of the cameras: its shadow stays. Without the page all is drawn.
 
 const HIDDEN := 1 << 20              ## visual layer: in no mask of a camera, in each mask of a light
-const LOOK := 1.0                    ## s: tiles, people and vehicles that came or went
-const LOOSE := 0.4                   ## m: a person or a vehicle moves so far in its box
+const LOOK := 1.0                    ## s: tiles and vehicles that came or went
+const LOOSE := 0.4                   ## m: a vehicle moves so far in its box
 const DOOR_NEAR := 30.0              ## m: while a leaf turns nearer than this nothing is hidden
 
 class Part:
@@ -156,7 +156,7 @@ func _read_site() -> void:
 		_city = _add([], false, territory.city.box)
 
 
-## The tiles, the people and the vehicles that are there now.
+## The tiles and the vehicles that are there now.
 func _look() -> void:
 	var territory := _world.module(&"territory")
 	var found: Dictionary[int, bool] = {}
@@ -175,16 +175,9 @@ func _look() -> void:
 		nodes.append_array(tile.instances)
 		_tiles[key] = [_add(nodes), n]
 	_forget(_tiles, found)
-	var bodies: Array[Node3D] = []
-	var people := _world.module(&"people")
-	for person: Person in people.persons.values() if people else []:
-		if person.actor:
-			bodies.append(person.actor)
 	var vehicles := _world.module(&"vehicles")
-	if vehicles:
-		bodies.append_array(vehicles.list)
 	found = {}
-	for body in bodies:
+	for body: Node3D in vehicles.list if vehicles else []:
 		found[body.get_instance_id()] = true
 		if not _movers.has(body.get_instance_id()):
 			var nodes: Array[GeometryInstance3D] = []

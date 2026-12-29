@@ -26,11 +26,10 @@ class Net extends Node:
 		sent.append(ev)
 
 class Zombies extends Node:
-	var state := {"st": "idle"}
 	var all: Dictionary[int, Zombie] = {}
 
-	func here() -> bool:
-		return true
+	func fight() -> Dictionary:
+		return {"st": "idle"}
 
 class Audio extends Node:
 	var played: Array[String] = []
@@ -71,7 +70,7 @@ class Vehicles extends Node:
 	func flood(_c: int) -> float:
 		return 0.0
 
-	func facing(_c: int, _s: int) -> float:
+	func facing(_c: int, _s: int, _lean := false) -> float:
 		return 0.0
 
 	func seat_pose(_c: int, s: int, _leans: bool) -> Transform3D:
@@ -174,6 +173,12 @@ func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
 	var u: Dictionary = _folk.use_at(n.position + Vector3(1, 0, 0))
 	t.equal([u.get("text"), u.get("hold"), u.get("event")], ["call.lift", 4.0, {"t": "lift", "f": 60001}], "the key holds 4 s")
 	t.equal(_folk.use_at(n.position + Vector3(4, 0, 0)), {}, "too far")
+	# another one stands nearer, listed before him and after him
+	for id: int in [60000, 60002]:
+		_tell({"t": "folk", "list": [_one({"id": id, "st": "help", "quest": 0, "p": [4 + 1.9, 2.5, -3]})]})
+		var both: Dictionary = _folk.use_at(n.position + Vector3(1.8, 0, 0))
+		t.equal([both.get("text"), both.get("rank")], ["call.lift", UseKey.WOUNDED], "the wounded one goes first")
+		_tell({"t": "fgone", "f": id, "why": "away"})
 	_audio.played.clear()
 	_tell({"t": "folk", "list": [_one({"st": "down", "hp": 0, "left": 40})]})
 	t.equal(_audio.played, [] as Array[String], "news of him while he lies: no word")
@@ -189,6 +194,51 @@ func test_a_survivor_shoots_falls_is_lifted_and_dies() -> bool:
 	t.check(_folk.all.has(60001), "his body lies")
 	_run(16.0)
 	t.check(not _folk.all.has(60001), "25 s")
+	return true
+
+
+## The server turns him, waits 0.25 s and shoots (`folk_fight`): then the barrel is on the way of the round.
+func test_the_barrel_of_a_survivor_is_on_the_way_of_his_round() -> bool:
+	await _start()
+	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one({"p": [0, 0, 0], "yaw": 0}), _one({"id": 60002, "p": [3, 0, 0], "yaw": 0, "w": 1})]})
+	for i in 200:                          # until the files of the guns are here
+		_run(0.05)
+		if _folk.all[60001].actor.has_model() and _folk.all[60002].actor.has_model():
+			break
+		await (t as SceneTree).process_frame
+	var places: Array[Vector3] = []
+	for far: float in [5.0, 10.0, 25.0]:
+		for up: float in [-0.35, 0.0, 0.3]:
+			places.append(Vector3(0, up * far, -far).rotated(Vector3.UP, places.size() * 1.3))
+	places.append_array([Vector3(0, -30, -100), Vector3(-200, 20, 0), Vector3(0, 0, 200)])
+	for id: int in [60001, 60002]:         # one kneels, one stands
+		var n: Survivor = _folk.all[id]
+		for i in places.size():
+			_zombies.all.clear()
+			var at := n.position + places[i]
+			var z := Zombie.new({"id": 5, "k": 0, "v": 0, "p": [at.x, at.y, at.z], "yaw": 0, "hp": 100, "max": 100, "lost": 0, "how": 0, "own": 1})
+			_zombies.all[5] = z
+			var title := "%s at %s" % ["kneels" if n._st.crouched else "stands", places[i]]
+			_tell({"t": "fmove", "f": [[id, n.position.x, 0, n.position.z, atan2(-places[i].x, -places[i].z)]]})
+			var was := n.actor.muzzle_way()
+			var most := 0.0
+			for k in 15:
+				_run(FRAME * 1.01)
+				most = maxf(most, rad_to_deg(was.angle_to(n.actor.muzzle_way())))
+				was = n.actor.muzzle_way()
+			t.check(most < 24.0, "%s: no jump to the target: %.1f° in a frame" % [title, most])
+			for round in 3:
+				if places[i].length() > 32.0 and round == 0:
+					_tell({"t": "fshot", "f": id, "z": 5, "hit": 1})      # the page finds only what the server lets him see
+					_run(0.4)
+				_folk._tracers.clear()
+				var barrel := n.actor.muzzle_way()
+				_tell({"t": "fshot", "f": id, "z": 5, "hit": round})
+				var line: Array = _folk._tracers[0]
+				var off := rad_to_deg(barrel.angle_to(line[0].direction_to(line[1])))
+				t.check(off < 5.0, "%s, round %d: the barrel is %.1f° beside it" % [title, round, off])
+				_run(0.6)
+	_zombies.all.clear()
 	return true
 
 
@@ -217,10 +267,6 @@ func test_who_is_far_has_no_body() -> bool:
 	_run(0.1)
 	var n: Survivor = _folk.all[60001]
 	t.equal([n.actor, n.position], [null, Vector3(900, 3, 0)], "he is where the server has him")
-	_audio.played.clear()
-	_folk._far_in = 0.0
-	_run(0.1)
-	t.equal(_audio.played, ["call_fight_far"] as Array[String], "his fight is heard")
 	_tell({"t": "fgone", "f": 60001, "why": "gone"})
 	t.equal(_folk.all.size(), 0, "gone")
 	return true
@@ -231,6 +277,13 @@ func test_a_helper_and_a_signal_rocket() -> bool:
 	_tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_one({"st": "stand", "quest": null, "p": [1, 0, 0]})]})
 	_run(0.1)
 	t.equal(_folk.use_at(Vector3.ZERO).get("event"), {"t": "greet", "f": 60001}, "a word with one who helps at the house")
+	# one without a gun and without a mission: he stands in the yard where the server has him
+	_tell({"t": "folk", "list": [_one({"id": 60002, "name": "Anna", "w": 255, "st": "stand", "quest": null, "p": [-3, 2, 5]})]})
+	_run(0.2)
+	var calm: Survivor = _folk.all[60002]
+	t.check(calm.actor != null and not calm.actor.has_model() and calm.position.is_equal_approx(Vector3(-3, 0, 5)), "a person without a gun stands on the ground: %s" % calm.position)
+	t.check(not calm._st.prone and not calm._st.crouched and _folk.use_at(calm.position).get("text") == "call.greet", "upright, with a word for him")
+	_tell({"t": "fgone", "f": 60002, "why": "gone"})
 	_audio.played.clear()
 	_tell({"t": "flare", "p": [100, 0, 0]})
 	t.equal(_audio.played, ["call_flare"] as Array[String], "the pop")

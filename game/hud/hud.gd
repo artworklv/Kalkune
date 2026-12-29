@@ -25,6 +25,7 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 
 var world: World
 var siege := SiegeHud.new()
+var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
 var _layer := CanvasLayer.new()
@@ -45,6 +46,7 @@ var _purse := HBoxContainer.new()
 var _slots := HBoxContainer.new()
 var _feed := VBoxContainer.new()
 var _note := HBoxContainer.new()
+var _tip := HBoxContainer.new()
 var _hint := HBoxContainer.new()
 var _acts := HBoxContainer.new()
 var _dead := HBoxContainer.new()
@@ -66,6 +68,7 @@ var _btr_row := HBoxContainer.new()
 var _btr_plan := VehiclePlan.make(true)
 var _btr_life: Label
 var _mark := Control.new()
+var _fumes := ColorRect.new()
 var _sight := ColorRect.new()
 var _reticle: TextureRect
 var _blood := ColorRect.new()
@@ -114,12 +117,15 @@ func _init() -> void:
 	_dock(_hint, Vector2(0.5, 0.5), Vector2(0, 46), Vector2(0.5, 0), 16)
 	_dock(_acts, Vector2(0.5, 0.5), Vector2(0, 122), Vector2(0.5, 0), 16)
 	_dock(_note, Vector2(0.5, 0.68), Vector2.ZERO, Vector2(0.5, 0), 16)
+	_dock(_tip, Vector2(0.5, 0.75), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_boom, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_dead, Vector2(0.5, 0.36), Vector2.ZERO, Vector2(0.5, 0), 26)
 	_breath.stroke = 3.0
 	_dock(_breath, Vector2(0.5, 0.5), Vector2.ZERO, Vector2(0.5, 0.5))
 	_dock(_air, Vector2(0.5, 1), Vector2(0, -60), Vector2(0.5, 1))
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
+	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
+	_view.add_child(sector.marks)
 	_title.gap = 10
 	_title.centre = true
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))
@@ -153,7 +159,7 @@ func _place(n: Control) -> void:
 
 
 func _build_overlays() -> void:
-	for n: ColorRect in [_grade, _water, _hurt, _blood, _flash, _sight]:
+	for n: ColorRect in [_grade, _water, _fumes, _hurt, _blood, _flash, _sight]:
 		n.set_anchors_preset(Control.PRESET_FULL_RECT)
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_view.add_child(n)
@@ -165,6 +171,7 @@ func _build_overlays() -> void:
 	_flash.color = Color("e9ecee")
 	_blood.material = _overlay(Color(90 / 255.0, 0, 0, 0), Color(110 / 255.0, 0, 0, 0.55), Color(60 / 255.0, 0, 0, 0.9), Vector2(0.45, 0.75))
 	_water.material = _overlay(Color(24 / 255.0, 66 / 255.0, 68 / 255.0, 0.55), Color(16 / 255.0, 47 / 255.0, 51 / 255.0, 0.715), Color(8 / 255.0, 28 / 255.0, 34 / 255.0, 0.88), Vector2(0.0, 0.5))
+	_fumes.material = _overlay(Color(0.52, 0.51, 0.48, 0.10), Color(0.46, 0.45, 0.42, 0.42), Color(0.36, 0.35, 0.33, 0.72), Vector2(0.1, 0.6))
 	var sight := ShaderMaterial.new()
 	sight.shader = load("res://hud/sight.gdshader")
 	_sight.material = sight
@@ -382,9 +389,10 @@ func gun(g: Dictionary) -> void:
 	_gun.add_child(box)
 
 
-## The grenades: `counts` of the 3 kinds, `kind` = the one that the key throws; [] = none in the hand.
-func nades(counts: Array, kind := 0) -> void:
-	if not _fresh(&"nades", [counts, kind, Binds.action_label(&"grenade")]):
+## The grenades: `counts` of the 3 kinds, `kind` = the one that the key throws; [] = none in the hand. `flares` = the hand flares,
+## -1 = the server has none; `lit` = one burns in the hand.
+func nades(counts: Array, kind := 0, flares := -1, lit := false) -> void:
+	if not _fresh(&"nades", [counts, kind, flares, lit, Binds.action_label(&"grenade"), Binds.action_label(&"flare")]):
 		return
 	_nades.visible = not counts.is_empty()
 	var row: Array = [Glyphs.keycap(Binds.action_label(&"grenade"), 20, Glyphs.CREAM, true)]
@@ -393,6 +401,8 @@ func nades(counts: Array, kind := 0) -> void:
 			row.append_array([Glyphs.icon("gr%d" % i, 50, "" if counts[i] else "dim", true), str(int(counts[i]))])
 		elif counts[i]:
 			row.append(Glyphs.icon("gr%d" % i, 34, "dim", true))
+	if flares >= 0:
+		row.append_array([Glyphs.keycap(Binds.action_label(&"flare"), 20, Glyphs.CREAM, true), Glyphs.icon("flare", 40, "bad" if lit else "" if flares else "dim", true), str(flares)])
 	Glyphs.fill(_nades, row, 34, 34, 34, true, 800)
 
 
@@ -425,6 +435,12 @@ func note(parts: Array, words := "") -> void:
 	say(words if words else " ".join(parts.filter(func(p: Variant) -> bool: return p is String)))
 	Glyphs.fill(_note, parts, 40, 58, 54)
 	_timers[&"note"] = NOTE_S
+
+
+## One line of advice for a new player, until the next call; [] = none. The parts and `words`: as in `note`.
+func tip(parts: Array, words := "") -> void:
+	say(words)
+	Glyphs.fill(_tip, parts, 40, 58)
 
 
 ## The page has an element for screen readers: the canvas says nothing to them.
@@ -599,7 +615,7 @@ func _drives() -> void:
 
 
 ## The own BTR: what `car` gets and {id, s (the seat), ids, lights, turret, look (rad against the hull), fires (he works
-## the guns), gun (0, 1), belts ([{n, max, part (0..1 while it is changed, else null)}]), swims}; {} = not in one.
+## the guns), port (1 = his seat has a firing port, 2 = his gun is in it), gun (0, 1), belts ([{n, max, part (0..1 while it is changed, else null)}]), swims}; {} = not in one.
 func crew(h: Dictionary) -> void:
 	if h.is_empty():
 		if _fresh(&"btr", ""):
@@ -608,7 +624,7 @@ func crew(h: Dictionary) -> void:
 			_seen.erase(&"crew")
 			_drives()
 		return
-	if _fresh(&"crew", [h.id, h.s, h.fires]):
+	if _fresh(&"crew", [h.id, h.s, h.fires, h.get("port", 0)]):
 		var keys: Array = [[&"use", "exit"], [&"camera", "cam"]]
 		if h.fires:
 			keys.append_array([[&"vehicle_gun", "kpvt"], [&"reload", "reload"]])
@@ -616,7 +632,12 @@ func crew(h: Dictionary) -> void:
 			keys.append([&"lean", "eye"])
 		if h.s == 0:
 			keys.append([&"lights", "beam"])
-		_seat_keys(_btr_keys, keys, [Glyphs.keycap("1–5", 28, Glyphs.CREAM, true), Glyphs.icon("people", 42, "", true)])
+		if h.get("port", 0) == 1:
+			keys.push_front([&"lean", "port"])
+		if h.get("port", 0) == 2:              # the numbers choose the gun there
+			_seat_keys(_btr_keys, [[&"lean", "people"], [&"use", "exit"], [&"reload", "reload"]])
+		else:
+			_seat_keys(_btr_keys, keys, [Glyphs.keycap("1–5", 28, Glyphs.CREAM, true), Glyphs.icon("people", 42, "", true)])
 	if absf(_btr_plan.turret - h.turret) + absf(_btr_plan.look - h.look) > 0.002:
 		_btr_plan.turret = h.turret
 		_btr_plan.look = h.look
@@ -657,6 +678,14 @@ func _belt(title: String, b: Dictionary, on: bool) -> Control:
 	ring.color = Glyphs.BRASS if loads else Glyphs.RED if low else Glyphs.CREAM
 	box.add_child(ring)
 	return box
+
+
+## The smoke of the shots in the hull of a BTR, 0..1.
+func fumes(k: float) -> void:
+	k = snappedf(k, 0.01)
+	if _fresh(&"fumes", k):
+		_fumes.visible = k > 0.0
+		(_fumes.material as ShaderMaterial).set_shader_parameter("amount", k)
 
 
 ## The picture of the sight of the BTR: 0 = none, 1 = wide, 2 = near.
@@ -841,7 +870,7 @@ func _process(delta: float) -> void:
 	var here: bool = zombies == null or not zombies.has_method("here") or zombies.here()
 	siege.tick(delta, world.player.position, _look_yaw(), here)
 	if _dead_from:
-		var fight: Variant = zombies.get("state") if zombies and here else null
+		var fight: Variant = zombies.fight() if zombies else null
 		var left: float = _dead_from.until - Time.get_ticks_msec() / 1000.0
 		if _timers.has(&"title"):
 			dead([])              # "They took the place" stands where the line of the death is
@@ -874,7 +903,7 @@ func _read_weapons() -> void:
 		return
 	gun(weapons.gun_state())
 	var g: Dictionary = weapons.nades_state()
-	nades(g.get("counts", []), g.get("k", 0))
+	nades(g.get("counts", []), g.get("k", 0), g.get("flares", -1), g.get("lit", false))
 	breath(weapons.breath_state())
 	var s: Dictionary = weapons.slots_state()
 	if s and _fresh(&"slots", s.time):
