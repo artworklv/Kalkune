@@ -116,7 +116,7 @@ func draw(materials: Dictionary[StringName, ShaderMaterial], part_mesh: Callable
 	for e: Dictionary in doc.get("entries", []):
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.use_colors = e.colored
+		multi.use_colors = true
 		var list: Array = part_mesh.call(e.part)
 		if list.is_empty():
 			push_warning("territory: no part %s" % e.part)
@@ -129,7 +129,7 @@ func draw(materials: Dictionary[StringName, ShaderMaterial], part_mesh: Callable
 			var own := multi if k == 0 else MultiMesh.new()
 			if k > 0:
 				own.transform_format = MultiMesh.TRANSFORM_3D
-				own.use_colors = e.colored
+				own.use_colors = true
 				more.append(own)
 			own.mesh = list[k][1]
 			own.instance_count = int(e.n)

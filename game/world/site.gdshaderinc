@@ -1,8 +1,9 @@
 // The materials of the buildings: one code for each render state (BLEND, MASK, two sides), because the browser needs about a
 // second for each other code. What differs between materials is a uniform.
 //
-// CUSTOM0: a leaf of a door or a pane: [door + 1, lid, pane + 1]; a shard: its number; a part of a fallen balcony: its place
-// before the fall. CUSTOM1.x: how holes cut the vertex, 1000 x kind + base + 500 (web/src/destruction/plans.js); a plant or a
+// CUSTOM0: a shard: its number; a part of a fallen balcony: its place
+// before the fall. CUSTOM1.x: how holes cut the vertex, 1000 x kind + base + 500 (web/src/destruction/plans.js),
+// .y: a leaf of a door and its pane: door + 1 + 4096 x (pane + 1); a plant or a
 // manhole: CUSTOM1.xy = the place of its middle, it goes with the ground under it.
 #define HOUSE
 #include "res://world/holes.gdshaderinc"
@@ -44,7 +45,7 @@ varying vec2 hole_cell;
 
 void vertex() {
 	if (role == PART) {
-		int door = int(CUSTOM0.x + 0.5) - 1, pane = int(CUSTOM0.z + 0.5) - 1;
+		int leaf = int(CUSTOM1.y + 0.5), door = (leaf & 4095) - 1, pane = (leaf >> 12) - 1;
 		if (door >= 0) {
 			vec4 hinge = texelFetch(parts, ivec2(door, 0), 0), axis = texelFetch(parts, ivec2(door, 1), 0);
 			float s = sin(hinge.w), c = cos(hinge.w);
