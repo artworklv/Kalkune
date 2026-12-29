@@ -372,7 +372,7 @@ func veil(index: int, on: bool) -> void:
 ## `count` free places in a row of the texture `parts`, for pieces that move alone; −1 = there are no more.
 func take_slots(count: int) -> int:
 	if _slots.is_empty():
-		for i in range(doors.size(), mini(_image.get_width(), 4095) - count + 1, count)      # a vertex has 12 bits for its number:
+		for i in range(doors.size(), mini(_image.get_width(), 4095) - count + 1, count):      # a vertex has 12 bits for its number
 			_slots.append(i)
 		_slots.reverse()
 	return _slots.pop_back() if _slots.size() > 1 else -1
