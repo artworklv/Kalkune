@@ -69,6 +69,7 @@ var wagon: Vehicle                                   ## the own player sits in i
 var ring: CarRing                                    ## round the car of the own player, null = he is in no slow car
 var spares := false                                  ## the dead keep off the own player: one of them has him, or he just got free
 var dodges: ZombieDodges
+var fire: Node                       ## the module `fire`: its smoke hides who is behind it
 var walls: ZombieWalls
 
 var _world: World
@@ -139,7 +140,7 @@ func sight(z: Zombie, at: Vector3) -> bool:
 	var to := at + Vector3(0, _hunt.eye, 0)
 	var length := from.distance_to(to)
 	var solid := 0.75 if _hunt.thing else 0.35      # the ray ends at the body of a turret
-	return reach(from, from.direction_to(to), length) >= length - solid and not _door_between(z.position, at)
+	return reach(from, from.direction_to(to), length) >= length - solid and not _door_between(z.position, at) and not (fire and fire.smokes(from, to))
 
 
 ## The resident `z` sees the own player: he is in front of it, near enough for the light and his stance, and nothing is between them.
