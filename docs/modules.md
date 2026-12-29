@@ -71,6 +71,18 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - A loop with a constant end in a shader stays a loop (`steady` in `passes.js`): the driver of NVIDIA copied its body before. The same function
   called 4 times in a row is 4 copies too: write a loop.
 - Each new shader costs about 4 programs at the first visit: use a uniform in place of a new shader when the render modes are the same.
+- A view has at most 96 render pipelines. A pipeline is one program with one form of the vertices, one blending, one colour mask and one format of the target.
+  Chrome on a Mac (ANGLE with Metal) has a list of them for each WebGL context: at 96 it drops all but the 64 that it used last. A frame uses its pipelines in the
+  same order as the frame before. So a view with more than 96 finds none of them and makes all of them again in each frame: 10 ms on an M1 Pro.
+  A new shader costs 2 pipelines (depth and colours), and 1 more when it has a shadow. To have few:
+  - Use a uniform in place of a `#define` when the render modes are the same. `cull_disabled` alone makes no other program (`join` in `passes.js`).
+  - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
+  - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
+  - A shader with `unshaded` has no depth of its own: its colours write the depth.
+  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 5 worst places over a turn of 360 degrees, with SwiftShader or a
+    graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh. `?pipelines` in the address has the same counter.
+- Give each sampler a texture, also a 1 x 1 one. The engine has one white texture for all samplers without one. The filter belongs to the texture, so two
+  samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
 - `web/src/passes.js` makes one program of the variants that the engine has for each light pass, for the shadow and for a MultiMesh.
   It edits the text of the shader of Godot 4.7; when a place in the text is missing (another engine version) the variant stays alone.
 - `programs.bin` in the web build has the texts of the programs that the first picture needs. The driver makes them while the world is
@@ -157,6 +169,9 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
   decides the blows (`at`). `lets_through(body, from, to)`: a hole or a fallen leaf lets a shot out. `web/src/destruction/leaf.js` cuts a leaf.
 - **Victims**: a zombie with `target` hunts a survivor (`tgt`, `ztgt` of the server): `folk.prey(id)` gives him as a `ZombieBrain.Prey`, and it goes
   straight on. A zombie with `deep` wakes only by the server; `How.STAND` = it stands in the fog.
+- **The dead of held land**: a zombie with `act` >= 0 is a resident (`Act` in `zombies.gd`, the numbers of the server). With a `stroll` no page moves it: `ZombieStroll.at(time)`
+  gives its place from the server time, with the same result as `Walk::at` of the server (`game/tests/data/walk.json` checks both). `zactivity` changes what it does, `zlost` tells the server
+  that this page lost the player, `torch` tells it that the lamp is on. `tools/horde_ways.py` makes the ways from the map for `data/horde.json` of the server.
 - **Heights**: away from its ground grid the server knows only the height of a player. Zombies, survivors, things and a spawn look for
   the ground of this page (rays from 1, 5 and 14 m over the place), also later when it was not loaded yet.
 

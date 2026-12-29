@@ -36,6 +36,25 @@ export const CLASSES = {
   bench: { e: 4, hp: 400, blast: 0.65, kg: 40, surface: 'wood' },
   bollard: { e: 25, hp: 0, blast: 0.35, kg: 90, surface: 'concrete' },
   cabinet: { e: 30, hp: 0, blast: 0.55, kg: 120, surface: 'metal' },
+  // the loose things of the fields and yards (game/territory/loose.gd): no vehicle breaks them, it pushes them by their mass
+  barrel: { e: 0, hp: 0, blast: 1, kg: 22, surface: 'metal' },
+  crate: { e: 0, hp: 0, blast: 1, kg: 30, surface: 'wood' },
+  tyres: { e: 0, hp: 0, blast: 1, kg: 45, surface: 'soft' },
+  frame: { e: 0, hp: 0, blast: 1, kg: 60, surface: 'metal' },
+  planks: { e: 0, hp: 0, blast: 1, kg: 65, surface: 'wood' },
+  iron: { e: 0, hp: 0, blast: 1, kg: 110, surface: 'metal' },
+  trough: { e: 0, hp: 0, blast: 1, kg: 120, surface: 'metal' },
+  sacks: { e: 0, hp: 0, blast: 1, kg: 120, surface: 'soft' },
+  cart: { e: 0, hp: 0, blast: 1, kg: 180, surface: 'wood' },
+  hay: { e: 0, hp: 0, blast: 1, kg: 240, surface: 'soft' },
+  harrow: { e: 0, hp: 0, blast: 1, kg: 350, surface: 'metal' },
+  logs: { e: 0, hp: 0, blast: 1, kg: 400, surface: 'wood' },
+  haystack: { e: 0, hp: 0, blast: 1, kg: 450, surface: 'soft' },
+  ring: { e: 0, hp: 0, blast: 1, kg: 600, surface: 'concrete' },
+  seeder: { e: 0, hp: 0, blast: 1, kg: 650, surface: 'metal' },
+  wreck: { e: 0, hp: 0, blast: 1, kg: 900, surface: 'metal' },
+  trailer: { e: 0, hp: 0, blast: 1, kg: 950, surface: 'metal' },
+  tractor: { e: 0, hp: 0, blast: 1, kg: 1800, surface: 'metal' },
 };
 
 // ---- the parts of detail_street.py and detail_yard.py: m, the ground = y 0
@@ -71,11 +90,52 @@ const PARTS = {
   yt_bench: ['bench', [-0.8, 0, -0.2, 0.8, 0.86, 0.19]],
   hydrant: ['bollard', [-0.12, 0, -0.12, 0.12, 0.62, 0.12]],
   pasture_fence: ['rail', [-3.05, 0, -0.08, 3.05, 1.2, 0.12]],
+  scarecrow: ['post_wood', [-0.1, 0, -0.1, 0.1, 1.95, 0.1]],
   pasture_gate: ['rail', [-0.08, 0, -0.08, 0.08, 1.4, 0.08], [3.02, 0, -0.08, 3.18, 1.4, 0.08]],
+};
+// what lies loose: [class, box, ...more boxes], the boxes of `COL` in detail_field_props.py and detail_yard_props.py, or round the
+// mesh where the generator has none. All else in the fields stays where it is: wells, foundations, silage pits, towers, huts, heaps, stumps.
+const LOOSE = {
+  barrel: ['barrel', [-0.27, 0, -0.27, 0.27, 0.87, 0.27]],
+  crate: ['crate', [-0.32, 0, -0.23, 0.32, 0.4, 0.23]],
+  tyres: ['tyres', [-0.42, 0, -0.42, 0.42, 0.43, 0.42]],
+  goal: ['frame', [-1.56, 0, -0.06, -1.45, 2, 0.06], [1.45, 0, -0.06, 1.56, 2, 0.06], [-1.45, 1.9, -0.06, 1.45, 2, 0.06]],
+  feeder: ['frame', [-0.95, 0, -0.5, 0.95, 1.6, 0.5]],
+  planks: ['planks', [-1.2, 0, -0.35, 1.2, 0.22, 0.4]],
+  bench_log: ['planks', [-1.1, 0, -0.17, 1.1, 0.42, 0.17]],
+  gearbox: ['iron', [-0.6, 0, -0.2, 0.7, 0.38, 0.5]],
+  engine_cover: ['iron', [-0.6, 0, -0.5, 1.3, 0.3, 0.45]],
+  trough: ['trough', [-1.1, 0, -0.42, 1.1, 0.62, 0.42]],
+  sacks: ['sacks', [-0.55, 0, -0.2, 0.75, 0.6, 0.6]],
+  cart: ['cart', [-1.05, 0, -1.35, 1.05, 1.05, 1.35]],
+  hay_roll: ['hay', [-0.6, 0, -0.62, 0.6, 1.3, 0.62]],
+  harrow: ['harrow', [-1.65, 0, -0.85, 1.65, 0.5, 0.6]],
+  log_pile: ['logs', [-1.0, 0, -0.5, 1.0, 0.85, 0.5]],
+  haystack: ['haystack', [-1.35, 0, -1.35, 1.35, 2.2, 1.35]],
+  concrete_ring: ['ring', [-0.55, 0, -0.55, 0.55, 0.84, 0.55], [1.1, 0, -0.35, 2.2, 1.0, 0.9]],
+  seeder: ['seeder', [-2.05, 0, -0.45, 2.05, 1.27, 0.45]],
+  trailer_wreck: ['trailer', [-1.2, 0, -2.1, 1.2, 1.45, 2.05]],
+  tractor_wreck: ['tractor', [-1.05, 0, -1.1, 1.05, 2.4, 0.5], [-0.8, 0, 0.5, 0.8, 1.44, 2.2]],
+  yt_barrel: ['barrel', [-0.27, 0, -0.27, 0.27, 0.87, 0.27]],
+  yt_beehive: ['crate', [-0.27, 0, -0.27, 0.27, 0.9, 0.27]],
+  yt_grill: ['crate', [-0.38, 0, -0.19, 0.38, 0.8, 0.19]],
+  yt_flower_tyre: ['tyres', [-0.4, 0, -0.4, 0.4, 0.4, 0.4]],
+  yt_swing: ['frame', [-1.1, 0, -0.5, -1.0, 2.0, 0.5], [1.0, 0, -0.5, 1.1, 2.0, 0.5], [-1.0, 1.9, -0.05, 1.0, 2.0, 0.05]],
+  yt_dog_house: ['planks', [-0.55, 0, -0.43, 0.55, 0.85, 0.43]],
+  yt_table: ['planks', [-0.7, 0, -0.4, 0.7, 0.74, 0.4], [-0.7, 0, 0.6, 0.7, 0.44, 0.84], [-0.7, 0, -0.84, 0.7, 0.44, -0.6]],
+  yt_scrap: ['iron', [-0.85, 0, -0.75, 0.9, 0.5, 0.75]],
+  yt_bath_tub: ['trough', [-0.8, 0, -0.34, 0.8, 0.56, 0.34]],
+  yt_timber_pile: ['logs', [-2.0, 0, -0.6, 2.0, 0.42, 0.6]],
+  yt_woodpile: ['logs', [-1.5, 0, -0.4, 1.5, 1.45, 0.4]],
+  yt_concrete_rings: ['ring', [-1.12, 0, -0.52, 0.02, 1.2, 0.55], [0.04, 0, -0.5, 1.12, 0.6, 0.58]],
+  yt_trailer: ['trailer', [-0.9, 0, -0.75, 0.9, 0.8, 0.75]],
+  yt_car_old: ['wreck', [-1.86, 0, -0.76, 1.86, 0.88, 0.76], [-0.5, 0.88, -0.66, 0.85, 1.36, 0.66]],
+  yt_car_lada: ['wreck', [-2.0, 0, -0.8, 2.0, 0.88, 0.8], [-0.5, 0.88, -0.7, 1.0, 1.38, 0.7]],
+  yt_tractor: ['tractor', [-1.45, 0, -0.6, 1.2, 1.15, 0.76]],
 };
 const known = new Map();
 /**
- * How the part `name` breaks, or null: { kind: 'panel' | 'post' | 'gate' | 'wicket' | 'thing', c (class), boxes }. `brk` = `brk` of
+ * How the part `name` breaks, or null: { kind: 'panel' | 'post' | 'gate' | 'wicket' | 'thing' | 'loose', c (class), boxes }. `brk` = `brk` of
  * the extras of a tile, the new parts of a generator: { name: { c, box } }.
  */
 export function partOf(name, brk = null) {
@@ -92,6 +152,7 @@ export function partOf(name, brk = null) {
     else if (f[1] === 'gate' || f[1] === 'yg') p = { kind: 'gate', c: gate, boxes: [[0.05, 0.05, -0.03, GATE / 2, h, 0.095], [GATE / 2, 0.05, -0.03, GATE - 0.05, h, 0.095]] };
     else p = { kind: 'wicket', c: gate, boxes: [[0.05, 0.05, -0.03, WICKET - 0.03, h, 0.095]] };
   } else if (PARTS[name]) p = { kind: 'thing', c: PARTS[name][0], boxes: PARTS[name].slice(1) };
+  else if (LOOSE[name]) p = { kind: 'loose', c: LOOSE[name][0], boxes: LOOSE[name].slice(1) };
   known.set(name, p);
   return p;
 }
@@ -122,7 +183,7 @@ export function thingsOf(lists) {
         const id = thingId(x, z), h = Math.max(...part.boxes.map((b) => b[4])) * f.Y;
         let t = all.get(id);
         if (!t) all.set(id, t = { id, c: part.c, kind: part.kind, x, y, z, yaw: row[3] + closed, h, r: 0, parts: [], boxes: [] });
-        else if (CLASSES[part.c].e > CLASSES[t.c].e) t.c = part.c;
+        else if (CLASSES[part.c].e > CLASSES[t.c].e) { t.c = part.c; if (t.kind === 'loose') t.kind = part.kind; }
         t.parts.push([name, i, layer]);
         if (part.kind === 'gate' || part.kind === 'wicket') {
           t.gate = true;

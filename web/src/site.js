@@ -12,7 +12,7 @@ import { thin } from './territory/solid.js';
 import { createHouses, cutKind, floorCode, houseOf } from './destruction/houses.js';
 import { blowsOf, forced } from './doorKinds.js';
 import { groundOf, SITE_RECT } from './destruction/ground.js';
-import { vertexCode } from './destruction/plans.js';
+import { leafCode, vertexCode } from './destruction/plans.js';
 import { siteGrid } from './destruction/siteGrid.js';
 
 const sectionOf = (name) => /__(K0_-?\d+_-?\d+|[KJTNQ]\d|V\d\d|[A-D])(?:_|$)/.exec(name)?.[1] ?? 'col';
@@ -101,7 +101,7 @@ export function rimOf({ box: [lo, hi], quat, at }, part, code) {
     pos.push(...place(m, ...p));
   }
   for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; idx.push(k, n, 4 + n, k, 4 + n, 4 + k, k, 4 + n, n, k, 4 + k, 4 + n); }      // both sides
-  return { pos: Float32Array.from(pos), nor: Float32Array.from({ length: 24 }, (_, k) => +(k % 3 === 1)), idx: Uint32Array.from(idx), cut: new Float32Array(8).fill(code), part: Float32Array.from({ length: 24 }, (_, k) => part[k % 3]) };
+  return { pos: Float32Array.from(pos), nor: Float32Array.from({ length: 24 }, (_, k) => +(k % 3 === 1)), idx: Uint32Array.from(idx), cut: Float32Array.from({ length: 16 }, (_, k) => (k % 2 ? leafCode(part) : code)) };
 }
 
 const SHEETS = /^k16_gar_(slate|zinc|white|blue|maroon)/, DROP = 0.05;      // m: the step between the sheets of two garages is 4 cm
@@ -202,7 +202,7 @@ function casters(batches, materials, pack, rims) {
       for (const i of b.idx) idx[at++] = i + first;
       first += b.pos.length / 3;
     }
-    return { ...rest, pos: join('pos'), nor: join('nor'), cut: join('cut'), idx: pack.add(idx), ...(list[0].part && { part: join('part') }) };
+    return { ...rest, pos: join('pos'), nor: join('nor'), cut: join('cut'), idx: pack.add(idx) };
   });
 }
 
@@ -212,30 +212,26 @@ class Batch {
   add(p, m, part, code = 0, lod = null) { this.list.push([p, m, part, code, lod]); this.n += p.pos.length / 3; this.i += p.idx.length; }
   write(pack) {
     const pos = new Float32Array(3 * this.n), nor = new Float32Array(3 * this.n), uv = new Float32Array(2 * this.n), idx = new Uint32Array(this.i);
-    const col = this.list.some(([p]) => p.col) ? new Float32Array(4 * this.n).fill(1) : null;
-    const parts = this.list[0][2] ? new Float32Array(3 * this.n) : null;
-    // a plant or a manhole goes with the ground under it: it has the place of its middle
-    const cut = new Float32Array((this.middle ? 2 : 1) * this.n);
+    const col = new Float32Array(4 * this.n).fill(1);      // also when none has a colour: another form of the vertices is a pipeline more for each shader (docs/modules.md)
+    // [how holes cut it, the leaf]; a plant or a manhole goes with the ground under it: it has the place of its middle
+    const cut = new Float32Array(2 * this.n);
     let v = 0, t = 0;
     for (const [p, m, part, code] of this.list) {
       const count = p.pos.length / 3;
       for (let i = 0; i < count; i++) {
         pos.set(place(m, p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]), 3 * (v + i));
         if (p.nor) nor.set(turn(m, p.nor[3 * i], p.nor[3 * i + 1], p.nor[3 * i + 2]), 3 * (v + i));
-        if (parts) parts.set(part, 3 * (v + i));
       }
       if (this.middle) for (let i = 0; i < count; i++) cut.set(code, 2 * (v + i));
-      else if (typeof code === 'number') cut.fill(code, v, v + count); else cut.set(code, v);
+      else for (let i = 0, leaf = part ? leafCode(part) : 0; i < count; i++) { cut[2 * (v + i)] = typeof code === 'number' ? code : code[i]; cut[2 * (v + i) + 1] = leaf; }
       if (p.uv) uv.set(p.uv, 2 * v);
       if (p.col) col.set(p.col, 4 * v);
       for (let i = 0; i < p.idx.length; i++) idx[t + i] = p.idx[i] + v;
       v += count;
       t += p.idx.length;
     }
-    this.made = { pos, nor, idx, cut, part: parts };
-    const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx), cut: pack.add(cut) };
-    if (col) out.col = pack.add(col);
-    if (parts) out.part = pack.add(parts);
+    this.made = { pos, nor, idx, cut };
+    const out = { pos: pack.add(pos), nor: pack.add(nor), uv: pack.add(uv), idx: pack.add(idx), cut: pack.add(cut), col: pack.add(col), painted: this.list.some(([p]) => p.col) };
     if (this.list[0][4]) {
       out.lods = this.list[0][4].edges.map((edge, n) => {
         const index = new Uint32Array(this.list.reduce((sum, [, , , , lod]) => sum + lod.levels[n].length, 0));

@@ -70,7 +70,7 @@ class Vehicles extends Node:
 	func flood(_c: int) -> float:
 		return 0.0
 
-	func facing(_c: int, _s: int) -> float:
+	func facing(_c: int, _s: int, _lean := false) -> float:
 		return 0.0
 
 	func seat_pose(_c: int, s: int, _leans: bool) -> Transform3D:

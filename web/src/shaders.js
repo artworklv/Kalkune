@@ -23,13 +23,14 @@
 // Several programs of the engine can share one of the driver (passes.js). Each keeps its own values of the uniforms.
 import { UNITS } from './glState.js';
 import { createOcclusion } from './occlusion.js';
-import { bodyOf, join, passOf, steady } from './passes.js';
+import { bodyOf, join, passOf, plainDepth, steady } from './passes.js';
 import { isLast, shareOcclusion } from './post.js';
 
 const COMPLETED = 0x91B1, NOTED = 0, ASKED = 1, RUNNING = 2, READY = 3;
 const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
 // the text of a program for the depth only, without its light (ONLY_DEPTH in game/world/depth.gdshaderinc)
 const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false';
+const UNSHADED = /^#define MODE_UNSHADED *$/m;
 const TELLS = /Metal|Direct3D/;
 const LIGHTS = 3;      // the light programs that end in one go
 const BUDGET = { loading: 100, game: 20 }, SOME = 8, NONE = {};      // ms for the first draw calls of a frame; so many new meshes in one question (one on a Mac)
@@ -97,7 +98,8 @@ export function install(P, { atOnce = 8, timer = setTimeout, early = null, colle
   const used = [], kept = [], missed = [];
   // `spent`: ms of this frame that the first draw calls took, `due`: programs that it left for the next one, `unmeasured`: first draw calls since the last question
   let playing = false, spent = 0, due = 0, unmeasured = 0, over = true;
-  // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn }
+  // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn,
+  // flat: it has no light. Then its colours write the depth and the depth has no draw call of its own: that would cost more than the pixels it saves }
   const shaders = new Map(), NEVER = -9, BLEND = 0x0BE2, CULL = 0x0B44, COLOR = 0x4000;
   // `suns`: this frame has a pass for the sun after that of a lamp; `together`: the last one had, so the pass of the lamp does both (passes.js)
   let suns = false, together = false;
@@ -115,7 +117,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, early = null, colle
     const key = `${hash(vertex)} ${hash(fragment)}`;
     let w = joined.get(key);
     if (!w) {
-      joined.set(key, w = new Work(vertex, fragment, fragment.includes(WORLD), true));
+      joined.set(key, w = new Work(vertex, fragment, vertex.includes(WORLD) || fragment.includes(WORLD), true));
       w.program = gl.createProgram.call(c);
       w.key = key;
       Object.assign(w, uniformsOf(vertex, fragment));
@@ -310,6 +312,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, early = null, colle
       if (together) return false;
     } else if (s.lights === 'lamp' && s.together !== together) note(s, 'k16_sun', 'uniform1i', [(s.together = together) ? 1 : 0]);
     if (s.pass === 'colour' && occlusion.due(...size)) occlusion.draw(c, { program: bound, array, depth, cull, writes, colors });
+    if (s.pass === 'depth' && s.shader.flat && s.shader.colours) return false;
     if (s.pass === 'depth' && w.step === READY && !collect && !depthFirst(s.shader)) { bare = frame; return false; }
     if (w.step !== READY) {
       if (w.wait) {
@@ -339,7 +342,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, early = null, colle
     }
     if (s.pass === 'colour') {
       s.shader.drawn = true;
-      fill = bare === frame && !blend && !writes;      // its depth was left out: the engine thinks that it is there
+      fill = (bare === frame || s.shader.flat) && !blend && !writes;      // its depth was left out: the engine thinks that it is there
     }
     if (w.shared) {
       bind(c, w.program);
@@ -398,12 +401,12 @@ export function install(P, { atOnce = 8, timer = setTimeout, early = null, colle
     s.pass = world ? passOf(s.fragment) : '';
     if (s.pass) {
       const key = `${hash(bodyOf(s.vertex))} ${hash(bodyOf(s.fragment.replace('m_ONLY_DEPTH=true', SWITCH)))}`;
-      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, first: NEVER, late: NEVER, drawn: false }).get(key);
+      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, first: NEVER, late: NEVER, drawn: false, flat: UNSHADED.test(s.fragment) }).get(key);
       if (s.pass === 'colour') s.shader.colours++;
     }
     if (!s.feedback) {
       const last = !world && isLast(s.fragment);
-      const text = (world && join(s.vertex, s.fragment)) || { vertex: s.vertex, fragment: last ? shareOcclusion(s.fragment) : s.fragment, flags: {} };
+      const text = (world && (plainDepth(s.vertex, s.fragment) ?? join(s.vertex, s.fragment))) || { vertex: s.vertex, fragment: last ? shareOcclusion(s.fragment) : s.fragment, flags: {} };
       const w = s.work = work(this, steady(text.vertex), steady(text.fragment));
       w.post = last;
       for (const [name, on] of Object.entries(text.flags)) note(s, name, 'uniform1i', [on ? 1 : 0]);

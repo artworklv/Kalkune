@@ -541,7 +541,7 @@ func _place(delta: float) -> void:
 		return
 	_inside_at = 0.1
 	var was := inside
-	inside = indoors(ears())
+	inside = indoors(ears()) or _at_a_port()
 	submerge(water_over(ears()) > 0.0 and not _in_dry_cabin())
 	var env := world.module(&"environment")
 	var rain: float = env.rain if env and env.get("rain") != null else 0.0
@@ -549,6 +549,12 @@ func _place(delta: float) -> void:
 		_rain = rain
 		_page.indoors(inside)
 		_page.rain(rain)
+
+
+## The own gun is in a port of a BTR: it sounds in the hull.
+func _at_a_port() -> bool:
+	var vehicles := world.module(&"vehicles")
+	return vehicles != null and bool(vehicles.seat_state().get("port", false))
 
 
 ## The eye in a car can be under the water outside while the head is still dry.

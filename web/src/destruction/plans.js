@@ -544,3 +544,6 @@ export function rulesOf(p, site) {
   if (out.length > RULES) throw new Error(`plan ${p.key}: ${out.length} rules`);
   return Float32Array.from(out.flat());
 }
+
+/** The leaf of a door (its number + 1) and the pane in it (the same) in one number. All meshes of the site have one form of the vertices (docs/modules.md, "Rules of the shaders"). */
+export const leafCode = ([door, , pane]) => door + 4096 * pane;
