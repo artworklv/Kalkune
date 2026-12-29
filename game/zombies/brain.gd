@@ -768,6 +768,7 @@ func stagger(z: Zombie, s: float) -> void:
 func fell(z: Zombie, push: Vector3) -> void:
 	z.attack = {}
 	z.hop = {}
+	z.dodge = null
 	z.velocity = Vector3(push.x, 0, push.z).limit_length(THROWN)
 	z.felled = FELLED_S
 	set_mode(z, Mode.DEAD)
