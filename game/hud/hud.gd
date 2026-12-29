@@ -1079,9 +1079,10 @@ func _show_window() -> void:
 	var weapons := world.module(&"weapons")
 	if player and not player.window.is_empty() and not (weapons and weapons.aiming):
 		var gun: String = weapons.sill_gun() if weapons else ""
-		var wall: bool = player.window.has("work")
+		var fence: bool = player.window.has("fence")
+		var wall: bool = fence or player.window.has("work")
 		if player.window.get("jump", false):
-			list.append([&"jump", "wall" if wall else "window", "", I18n.text("hud.over" if wall else "hud.vault")])
+			list.append([&"jump", "wall" if wall else "window", "", I18n.text("hud.fence" if fence else "hud.over" if wall else "hud.vault")])
 		if player.mounted:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:

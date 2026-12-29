@@ -323,6 +323,37 @@ func test_an_own_blast_hurts_and_the_vest_helps() -> bool:
 	return true
 
 
+func test_the_left_hand_lies_on_a_fence() -> bool:
+	await _start()
+	await _stand()
+	var players: Node = load("res://players/players.gd").new()
+	_world.add_child(players)
+	await players.setup(_world)
+	_world.modules[&"players"] = players
+	_take(0)
+	await _wait(1.0)
+	t.check(_guns.hands.arms != null, "he has arms")
+	var eye: Vector3 = _guns.view.origin
+	var top := eye + Vector3(-0.25, -0.4, -0.35)
+	_guns.vault(top, Vector3.FORWARD, 0.6)
+	t.check(_guns.lent != null, "the hands are at the fence")
+	var best := INF
+	var low := 0.0
+	var until := _guns._now + 0.7
+	while _guns._now < until:
+		await (t as SceneTree).process_frame
+		if _guns.hands.arms and _guns.lent:
+			best = minf(best, (_guns.hands.get_global_transform_interpolated() * _guns.hands.bone_at("hand_l")).origin.distance_to(top))
+			low = maxf(low, _guns.vault_view._gun_k)
+	t.check(best < 0.12, "the left hand is %.2f m from its place" % best)
+	t.check(low > 0.4, "the gun goes aside")
+	t.check(_guns.lent == null and not _guns.hands.throwing and _guns.hands.gun.visible, "the gun is back")
+	_guns.hands.set_arms(null, "m")
+	_world.modules.erase(&"players")
+	players.free()
+	return true
+
+
 func test_a_flare_burns_in_the_hand_and_on_the_ground() -> bool:
 	await _start()
 	await _stand(0.0, 0.2)
