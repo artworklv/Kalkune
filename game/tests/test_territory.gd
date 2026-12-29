@@ -119,7 +119,7 @@ func test_a_surface_of_the_worker_is_that_of_the_engine() -> bool:
 func test_the_city_chooses_again_only_when_it_must() -> bool:
 	var city := TownCity.new()
 	var camera := Camera3D.new()
-	_world.add_child(camera)
+	(t as SceneTree).root.add_child(camera)
 	var lamps := Node3D.new()
 	var trees := Node3D.new()
 	city.meta = {"square": 100}

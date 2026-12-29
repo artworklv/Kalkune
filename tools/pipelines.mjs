@@ -2,6 +2,7 @@
 // Counts the render pipelines of a frame at the places with the most of them (web/src/pipelines.js says why there is a limit): the war with all
 // its things in one view and walls, and a slow turn round the place. It counts what the page draws, so any computer can do it.
 //   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>] [--with none | walls,squad,turrets,wreck: what stands round the player]
+//     [--memory <minutes>: the assault goes on with the player among the squad, and the memory must stay flat]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,14 +11,17 @@ import { LIMIT } from '../web/src/pipelines.js';
 import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url))), STEP = 15, FRAMES = 4, AFTER = LIMIT + 4;      // a blast lasts only some seconds
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') }, list: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, shot: { type: 'string' }, with: { type: 'string', default: 'walls,squad' } } });
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') }, list: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, shot: { type: 'string' }, memory: { type: 'string', default: '0' }, with: { type: 'string', default: 'walls,squad' } } });
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), of = (id) => sectors.find((s) => s.id === id);
 // the places with the most things in the view (28 of December): the strongpoint, or a breach
 const TURRETS = { rules: { fill_s: 3, repair_s: 6, turn_s: 1, take_s: 2, height: 1.3, spare: 2, same: 2 }, kinds: [[40, 500, 14, 160, 240], [150, 400, 45, 160, 140], [20, 350, 90, 90, 60]].map(([box, health, range, arc, turn]) => ({ box, health, range, arc, turn, every: 1, least: 0.8 })) };
 const COST = { repair: 0.5, wreck: 0.4, kinds: [1200, 2400, 3200].map((price) => ({ price, round: 1 })) };
 const PLACES = [['home', of('home').breach[0].p, 12], ['home', of('home').sp.p, 23], ['manor', of('manor').sp.p, 12], ['jubilejas', of('jubilejas').sp.p, 23], ['tower', of('tower').breach[0].p, 12], ['darza', of('darza').sp.p, 23]];
 const server = serve(o.web, { tiles: o.tiles }), url = `http://127.0.0.1:${server.port}/?debug&pipelines&join=Count&look=0&server=ws://127.0.0.1:9${o.tiles ? `&tiles=http://127.0.0.1:${server.port}/town` : ''}`;
-const page = await open(url, { profile: o.profile });
+// each memory that a program of the page gives away or takes: that of the engine is the largest
+const KEEP = `window.MEMORIES = []; for (const name of ['instantiate', 'instantiateStreaming']) { const was = WebAssembly[name].bind(WebAssembly); WebAssembly[name] = async (from, imports) => { const out = await was(from, imports);
+  for (const list of [out.instance ?? out, ...Object.values(imports ?? {})].map((x) => Object.values(x.exports ?? x))) for (const m of list) if (m instanceof WebAssembly.Memory && !MEMORIES.includes(m)) MEMORIES.push(m); return out; }; }`;
+const page = await open(url, { profile: o.profile, before: KEEP });
 const ask = async (c = {}) => JSON.parse(await page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`));
 const rows = [];
 const emit = (ev) => ask({ run: `module("net").event.emit(${JSON.stringify(ev)})` });
@@ -36,6 +40,7 @@ async function defend(name, [x, y, z]) {
     await ask({ run: `module("turrets").take(${JSON.stringify({ t: 'welcome', turrets: rows, turretkinds: TURRETS, prices: { turrets: COST } })})` });
   }
 }
+let grows = [];
 const gd = (code) => ask({ run: code });
 /** The most pipelines in 4 frames while `s` seconds go, and how many of them a Mac makes again in a frame: at once and in the worst part of a second. */
 async function watch(row, s, act) {
@@ -96,9 +101,41 @@ async function assault(hour) {
   for (const z of [2, 3, 4]) await emit({ t: 'zdie', z: 50000 + z, by: 99, w: 4, part: 0, p: [0, 2, 1], gib: true });      // torn parts lie there
   await watch({ name, hour, what: 'the 5 s after a blast', limit: AFTER }, 5, async (i) => { if (i % 3 === 0) await fight(i); });
   if (o.shot) await page.shot(`${o.shot}-${hour}.png`);
+  if (hour < 20 && +o.memory) await live({ x, y, z, holes: rowsOf, dead, fight, climb });
   for (let i = 0; i < 4; i++) await emit({ t: 'fgone', f: 60000 + i, why: 'left' });
   await gd('module("zombies").clear()');
   await gd('module("weapons").select(1)');
+}
+/** The fight goes on for `--memory` minutes and the player walks among the squad, the heads at 0.3 to 1 m. What is made for each distance or each
+ *  event fills the memory: it must stay flat after the first minute. */
+async function live({ x, y, z, holes, dead, fight, climb }) {
+  const used = async () => ({ wasm: Math.max(0, ...JSON.parse(await page.eval('JSON.stringify(MEMORIES.map((m) => m.buffer.byteLength))'))) / 2 ** 20,
+    ...Object.fromEntries(await Promise.all([['resources', 8], ['nodes', 9], ['card', 14]].map(async ([k, n]) => [k, +(await gd(`Performance.get_monitor(${n})`)).value]))) });
+  const minutes = +o.memory, start = Date.now(), seen = [];
+  for (let i = 0; seen.length <= minutes; i++) {
+    const t = (Date.now() - start) / 1000;
+    if (t >= 60 * seen.length) {
+      seen.push(await used());
+      const { wasm, resources, nodes, card } = seen.at(-1);
+      console.log(`memory after ${seen.length - 1} min: ${wasm.toFixed(0)} MB of the engine, ${(card / 2 ** 20).toFixed(0)} MB of the card, ${resources} resources, ${nodes} nodes`);
+    }
+    const a = (Math.floor(t / 5) % 4) * Math.PI / 2 + 0.4, far = 0.65 + 0.35 * Math.sin(t * 2.3), way = t * 1.7, px = x + 2.6 * Math.sin(a) + far * Math.sin(way), pz = z + 2.6 * Math.cos(a) + far * Math.cos(way);
+    await ask({ place: [px, y + 0.05, pz, way + 0.4 * Math.sin(t * 3.1), 0.2 * Math.sin(t)] });
+    if (i % 3 === 0) await fight(i);
+    if (i % 40 === 20 && i < 320) await climb();
+    if (i % 60 === 30) {
+      const first = 1000 + i;
+      await emit({ t: 'zspawn', z: [0, 1, 2].map((k) => dead(first + k, [x - 4 + 4 * k, y, z - 6])) });
+      await Bun.sleep(300);
+      for (const k of [0, 1, 2]) await emit({ t: 'zdie', z: 50000 + first + k, by: 99, w: 4, part: 0, p: [0, 2, 1], gib: true });
+    }
+    if (i % 120 === 60) await emit({ t: 'blast', id: 9000 + i, p: holes[0].p, hole: 0, crater: 2, deep: holes[0].id });
+    if (i % 120 === 0) await emit({ t: 'gblast', id: 9500 + i, by: 77, k: 0, p: [x + 3, y + 0.1, z - 7] });
+    await Bun.sleep(60);
+  }
+  const from = seen[1], to = seen.at(-1);
+  grows = ['wasm', 'resources', 'nodes', 'card'].filter((k) => to[k] > 1.05 * from[k]);
+  if (grows.length) console.log(`The memory grows: ${grows.join(', ')}.`);
 }
 try {
   await page.until(() => page.eval('!!window.kalkune?.debug'), 600000);
@@ -127,7 +164,7 @@ try {
   if (!o.only.length || o.only.includes('assault')) for (const hour of [12, 23]) await assault(hour);
   if (o.list) writeFileSync(o.list, JSON.stringify(rows.map(({ name, hour, what, list }) => ({ name, hour, what, list })), null, 1));
   if (rows.some((r) => r.most > r.limit)) console.log('Too many. docs/modules.md, "Rules of the shaders", says how to have fewer; --list writes them down.');
-  process.exitCode = rows.length && rows.every((r) => r.most <= r.limit) ? 0 : 1;
+  process.exitCode = rows.length && rows.every((r) => r.most <= r.limit) && !grows.length ? 0 : 1;
 } finally {
   page.close();
   server.stop(true);

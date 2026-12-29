@@ -19,7 +19,7 @@ Chrome on a Mac keeps at most 96 render pipelines. A view that needs more makes 
 - The panes, the windows of the far houses and the film of the lake are one shader.
 - Meshes of one shader have one form of the vertices: C4 and the radio in the hand, the glass of the BTR, the road signs, the things in the shops, soot and pits.
 - The city on the other bank draws near the player only what the camera reaches. Its lights are hidden while they are off.
-- `tools/pipelines.mjs` has the place `assault`: it makes the fight from the events of a server, by day and at night.
+- `tools/pipelines.mjs` has the place `assault`: it makes the fight from the events of a server, by day and at night. With `--memory 3` the fight goes on for 3 minutes with the player among the squad, and the memory must stay flat.
 
 ## Measurement
 
@@ -58,6 +58,8 @@ The time of a frame on a MacBook (M1 Pro, Chrome, 2880 × 1800, no limit of the 
 | Night, 5 s after a blast | 28.5 ms | 29.0 ms |
 
 So the gain is 1.5 to 2 ms by day. At night and after a blast there is none: the differences are smaller than those between two pages of one build.
+
+The memory in 3 minutes of this fight, with the repair of the names of the squad ([239](https://github.com/edgarMeinart/Kalkune/pull/239)): 927 MB of the engine and 1.3 GB of the card at the start and at the end. Without that repair the same check needs 1989 MB after one minute, then the page dies.
 
 ## Known limits
 
