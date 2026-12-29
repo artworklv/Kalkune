@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-29
 
 - Cards with pictures show you what you can do and with which key, at the moment when you can do it: a wall, a turret, an order for a squad, a flare and more. They go when you do it, the key K switches them off, and the page "Guide" in the menu has all of them. [Details](changelog/2026-12-29-guide.md)
+- There are more zombies: up to 128 at one time, before 96, more of them near the holes. The attacks have more walkers, and each walker is weaker. [Details](changelog/2026-12-29-horde-128.md)
 - A free sector helps you: a crate with health and a vest, a place to come back after a death, and in some sectors an arms dealer, a car or an earlier warning. Two cards let you choose the yard or the front. Nothing of this shows until the server sends it. [Details](changelog/2026-12-29-sector-gifts.md)
 - A turret can fire at strangers. It warns them for 1.5 s with tones, a line, an arrow and words, and it leaves your friends alone. No turret fires at players near house 16, near a dealer or in a fight against the dead. A blow of a zombie moves the turret at the right moment. [Details](changelog/2026-12-29-turrets-strangers.md)
 - No zombie stands in the BTR or in the cabin of a car any more. Before, the dead walked through the plates to the seat of the player. Now they stop at the hull, also when the vehicle drives or another page moves them, and their arms and heads stay outside. [Issue #220](https://github.com/edgarMeinart/Kalkune/issues/220)
