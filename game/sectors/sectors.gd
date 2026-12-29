@@ -9,6 +9,7 @@ extends Node
 ## to the assault, to the end of the calm of a free sector, or to the time limit of an assault. An eighth number tells of safe land, which
 ## nobody attacks while no player is there: 0 = safe, more = s until then, −1 = it cannot become safe now.
 ## `welcome.war.routes`, `route` = {s, ok, by, via}: a free sector without a road to Home, and the sectors that open one again (#157).
+## `welcome.dealers` = the free sectors give what `gives` says, a crate and a place to come back to life (#112); an older server has none of it.
 ## `report` = {hours, lost, held, freed, cut, weak, line}: what a player missed (#113).
 
 signal changed(id: String)
@@ -35,6 +36,7 @@ class Sector:
 	var level := 1
 	var gate := false
 	var sp := Vector3.ZERO           ## the strongpoint
+	var yaw := 0.0                   ## … and its look
 	var breach: Array = []           ## [[x, y, z]]
 	var near: Array[String] = []
 	var poly := PackedVector2Array()
@@ -75,6 +77,7 @@ var rows: Dictionary[String, Sector] = {}
 var edges: Array[Array] = []        ## [id, id, PackedVector2Array]: the border of two sectors
 var number := 0                     ## of the war
 var peace_until := 0                ## ms; 0 = war
+var gifts := false                  ## this server gives something for a free sector
 var fights := BattleNews.new()      ## the result of a fight waits for the end of its picture
 var stand_until := 0                ## ms: the last stand at home begins; 0 = none
 var lost_at := -1                   ## ms: the link broke, the clocks stand; −1 = there is news
@@ -110,6 +113,7 @@ func take(ev: Dictionary) -> void:
 			_news = true
 			rows.clear()
 			edges.clear()
+			gifts = ev.has("dealers")
 			lost_at = -1
 			watch = SectorWatch.new()
 			work = SectorWork.new()
@@ -198,6 +202,7 @@ func _take_list(data: Dictionary) -> void:
 		s.level = int(d.level)
 		s.gate = d.get("gate", false)
 		s.sp = Vector3(d.sp.p[0], d.sp.p[1], d.sp.p[2])
+		s.yaw = d.sp.get("yaw", 0.0)
 		s.breach = d.get("breach", [])
 		s.near.assign(d.near.map(func(n: Array) -> String: return n[0]))
 		s.poly = PackedVector2Array(d.poly.map(_point))
@@ -317,6 +322,11 @@ func left(until: int) -> float:
 
 func is_safe(s: Sector) -> bool:
 	return s.ours() and s.safe_at >= 0 and s.safe_at <= now()
+
+
+## People on the water tower see the attack on `s` 30 s earlier.
+func looked_out(s: Sector) -> bool:
+	return gifts and s.near.any(func(id: String) -> bool: return rows.has(id) and rows[id].st == "free" and "lookout" in rows[id].gives)
 
 
 ## The borders between our land and theirs: [our id, their id, points].

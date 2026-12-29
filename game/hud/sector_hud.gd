@@ -201,7 +201,8 @@ static func _what_now(s: Dictionary) -> String:
 static func _parts(s: Dictionary) -> Array:
 	match s.kind:
 		"warn":
-			return [&"skull", I18n.text("war.chief")] if s.get("chief", false) else []
+			var out := [&"skull", I18n.text("war.chief")] if s.get("chief", false) else []
+			return out + ([&"eye", I18n.text("war.lookout")] if s.get("lookout", false) else [])
 		"enter":
 			return _sign_of(s) if s.get("sign") else [FrontCard.gives(s.gives)] if s.gives else []
 		"held":

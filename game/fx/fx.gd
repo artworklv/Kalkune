@@ -7,11 +7,11 @@ enum { SMOKE, DUST, SPARK, DROP, CHIP, GLITTER, SHARD, GLOW, FLASH_SIDE, FLASH_F
 const JET_TILE := FLASH_SIDE + 3               ## the side flash without the jets of a muzzle brake
 ## The tiles of the marks.
 enum Mark { PLASTER_A, PLASTER_B, PLASTER_SOFT, BRICK, WOOD_A, WOOD_B, METAL, CERAMIC, ASPHALT, BLOOD_A, BLOOD_B, DROPS, SCORCH, CLOTH, SKIN, SCUFF }
-const HOLES: Dictionary[String, Array] = {"plaster": [0, 1], "soft": [2], "brick": [3], "wood": [4, 5], "metal": [6], "tile": [7], "asphalt": [8], "grass": []}
-const HOLE_SIZE: Dictionary[String, float] = {"metal": 0.05, "asphalt": 0.08}
+const HOLES: Dictionary[String, Array] = {"plaster": [0, 1], "soft": [2], "brick": [3], "wood": [4, 5], "metal": [6], "tile": [7], "asphalt": [8], "sandbag": [15], "grass": []}
+const HOLE_SIZE: Dictionary[String, float] = {"metal": 0.05, "asphalt": 0.08, "sandbag": 0.1}
 const PITS: Dictionary[String, int] = {"plaster": 0, "tile": 0, "asphalt": 0, "brick": 1, "wood": 2, "metal": 3}
-const DUSTS: Dictionary[String, int] = {"plaster": 0xcfcac0, "soft": 0x6b5d4f, "brick": 0xb0644a, "wood": 0x8a6a48, "metal": 0x8c8c8a, "tile": 0xd8d6d0, "asphalt": 0x5d5d5a, "grass": 0x7a6a55}
-const CHIPS: Dictionary[String, int] = {"plaster": 0xe8e4dc, "soft": 0x6b5d4f, "brick": 0x8a3b26, "wood": 0xa07850, "metal": 0x9a9ea2, "tile": 0xf0f0ec, "asphalt": 0x3a3a38, "grass": 0x4a3a28}
+const DUSTS: Dictionary[String, int] = {"plaster": 0xcfcac0, "soft": 0x6b5d4f, "brick": 0xb0644a, "wood": 0x8a6a48, "metal": 0x8c8c8a, "tile": 0xd8d6d0, "asphalt": 0x5d5d5a, "sandbag": 0xb8a07a, "grass": 0x7a6a55}
+const CHIPS: Dictionary[String, int] = {"plaster": 0xe8e4dc, "soft": 0x6b5d4f, "brick": 0x8a3b26, "wood": 0xa07850, "metal": 0x9a9ea2, "tile": 0xf0f0ec, "asphalt": 0x3a3a38, "sandbag": 0xb79a6c, "grass": 0x4a3a28}
 const JET := 4.6
 const JET_DRAG := 6.0
 const MAX_ZAPS := 12
@@ -268,6 +268,9 @@ func impact(at: Vector3, normal: Vector3, surface: String, _w := 0, way := Vecto
 		"tile":
 			_chips(p, back, CHIPS.tile, 8)
 			_puff(p, normal, DUSTS.tile, 4)
+		"sandbag":
+			_puff(p, normal, DUSTS.sandbag, 2, true)
+			_sand(p, (normal + back * 0.4 + Vector3.UP * 0.3).normalized(), 6)
 		"asphalt", "grass":
 			_puff(p, normal, DUSTS[surface], 8, true)
 			if surface == "grass":
@@ -275,6 +278,18 @@ func impact(at: Vector3, normal: Vector3, surface: String, _w := 0, way := Vecto
 		_:
 			_puff(p, normal, DUSTS.get(surface, DUSTS.plaster), 10)
 			_chips(p, back, CHIPS.get(surface, CHIPS.plaster), 6)
+
+
+## A round comes out of a wall of sacks at `at`: no whole round, but its bits and the sand.
+func sand_out(at: Vector3, way: Vector3) -> void:
+	if marks == null:
+		return
+	_puff(at, way, DUSTS.sandbag, 2, true)
+	_sand(at, way, 10)
+
+
+func _sand(at: Vector3, way: Vector3, n: int) -> void:
+	particles({"n": n, "p": at, "dir": way, "cone": 0.45, "speed": [1.0, 3.6], "tile": CHIP, "color": CHIPS.sandbag, "size": 0.012, "life": 0.7, "gravity": 1.0, "drag": 0.9, "hold": true, "size_jitter": 0.6})
 
 
 ## A bullet glances off and flies on along `way`: a scrape, and what it throws along the way. True: it made sparks.

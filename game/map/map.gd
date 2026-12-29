@@ -679,6 +679,9 @@ func _process(delta: float) -> void:
 	for title in world.modules:
 		if world.modules[title].has_method("map_marks"):
 			world_map.marks.append_array(world.modules[title].map_marks())
+	var people := world.module(&"people")
+	if people and people.has_method("shop_places"):
+		world_map.shops = people.shop_places()
 	if world_shown:
 		var players := world.module(&"players")
 		world_map.players = players.crowd() if players else PackedVector2Array()

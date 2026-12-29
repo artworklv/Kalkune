@@ -169,6 +169,11 @@ func shown() -> bool:
 	return _sectors != null and not _sectors.rows.is_empty()
 
 
+## The strongpoints in metres: their signs stand there.
+func strongpoints() -> Array:
+	return _sectors.rows.values().map(func(s: Sectors.Sector) -> Vector2: return s.at())
+
+
 # ---------------------------------------------------------------- the meshes
 
 func _make() -> void:

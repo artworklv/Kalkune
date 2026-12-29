@@ -497,6 +497,14 @@ func _meet_things(v: Vehicle, dt: float) -> void:
 			v.body.linear_velocity = out
 	if not v.is_mine() or v.body.at_rest():
 		return
+	var works := world.module(&"works")
+	if works:
+		var broken := []
+		var after: Vector3 = works.drive(v.body.global_transform, v.body.linear_velocity, v.kind.mass, THINGS[v.kind.id], dt, broken)
+		if broken:
+			v.body.linear_velocity = after
+			for row: Array in broken:
+				_tell({"t": "bcar", "b": row[0], "c": v.c, "v": snappedf(row[1], 0.01)})
 	var territory := world.module(&"territory")
 	var things: Object = territory.get("things") if territory else null
 	if things and things.has_method("drive"):
