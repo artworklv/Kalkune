@@ -1,7 +1,6 @@
 class_name Glyphs
 extends RefCounted
-## The icons of the HUD and of the menus (hud/art: pixel pictures of tools/icons.py, some with frames), the silhouettes of the
-## guns, the font and the small parts that all pages share.
+## The icons of the HUD and of the menus (hud/art: pixel pictures of tools/icons.py, some with frames), the guns, the font and the small parts that all pages share.
 
 const CREAM := Color("f1ecdd")
 const PAINT := Color("e2d5b4")
@@ -11,8 +10,7 @@ const RED := Color("ff5a3c")
 ## The pictogram of each weather.
 const WEATHER: Dictionary[String, String] = {"clear": "clear", "cloudy": "sun", "overcast": "cloud", "drizzle": "drizzle", "rain": "rain", "fog": "fog", "sleet": "snow"}
 const SCALE := 3               ## px of a texture for a px of a picture: its squares stay sharp at each size on the screen
-const GUN_ROWS := 14           ## rows of 300 × 124 px of ui/guns.webp, in the order of arsenal.json
-const GUN_ASPECT := 300.0 / 124.0
+const GUN_ASPECT := 150.0 / 62.0
 const C4 := 4                  ## the charge is a brick: its silhouette says nothing, the pictogram does
 const FLAMER := 14
 const KATANA := 15
@@ -23,7 +21,9 @@ static var _icons: Dictionary = (load("res://hud/art/icons.json") as JSON).data
 static var _atlas: Image = load("res://hud/art/icons.webp")
 static var _textures: Dictionary[String, ImageTexture] = {}
 static var _fonts: Dictionary[int, Font] = {}
-static var _guns := ImageTexture.new()
+static var _palette: Array = (load("res://hud/art/palette.json") as JSON).data.map(func(c: String) -> Color: return Color(c))
+static var _palette_at: Array = _palette.map(_lab)
+static var _near: Dictionary[int, Color] = {}
 
 
 static func has(name: String) -> bool:
@@ -57,34 +57,20 @@ static func frame_at(name: String, now: int, age: int) -> int:
 
 ## A frame of the icon `name` in its colours, −1 = the still one.
 static func texture(name: String, frame := -1) -> Texture2D:
-	return _of(name, frame, "")
-
-
-## With a pale rim round its dark outline: readable on each picture of the world. It lies in the texture, so it costs no draw call.
-static func rimmed(name: String, frame := -1) -> Texture2D:
-	return _of(name, frame, "rim")
+	return _of(name, frame, false)
 
 
 ## Its outline, filled white.
 static func mask(name: String, frame := -1) -> Texture2D:
-	return _of(name, frame, "mask")
+	return _of(name, frame, true)
 
 
-static func _of(name: String, frame: int, way: String) -> Texture2D:
-	var key := "%s|%d|%s" % [name, frame, way]
+static func _of(name: String, frame: int, white: bool) -> Texture2D:
+	var key := "%s|%d|%s" % [name, frame, white]
 	if not _textures.has(key):
-		var image := picture(name, frame, way == "mask")
+		var image := picture(name, frame, white)
 		if image == null:
 			return null
-		if way == "rim":
-			var white := picture(name, frame, true)
-			var whole := Rect2i(Vector2i.ZERO, image.get_size())
-			var under := Image.create_empty(whole.size.x, whole.size.y, false, Image.FORMAT_RGBA8)
-			for at: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				under.blit_rect_mask(white, white, whole, at)
-			under.adjust_bcs(0.93, 1.0, 1.0)
-			under.blit_rect_mask(image, image, whole, Vector2i.ZERO)
-			image = under
 		image.resize(image.get_width() * SCALE, image.get_height() * SCALE, Image.INTERPOLATE_NEAREST)
 		image.generate_mipmaps()
 		_textures[key] = ImageTexture.create_from_image(image)
@@ -130,39 +116,43 @@ static func svg(body: String, view: Vector2, scale := 2.0) -> Texture2D:
 	return _textures[key]
 
 
-## The picture of the guns arrives with the pictures of the menu.
-static func set_guns(image: Image) -> void:
-	image.convert(Image.FORMAT_RGBA8)
-	image.adjust_bcs(50.0, 1.0, 1.0)      # white: the colour of the picture does not count
-	image.generate_mipmaps()
-	_guns.set_image(image)
+## The colour of the palette of all icons that is next to `c`.
+static func nearest(c: Color) -> Color:
+	var key := c.to_rgba32() & 0xF8F8F8FF
+	if not _near.has(key):
+		var at := _lab(c)
+		var least := INF
+		for i in _palette.size():
+			var d := at.distance_squared_to(_palette_at[i])
+			if d < least:
+				least = d
+				_near[key] = _palette[i]
+	return _near[key]
 
 
-static func icon(name: String, side := 48.0, cls := "", shadow := false) -> Pict:
-	var n := _pict(Vector2(side, side), shadow)
-	n.icon = name
-	return n.mark(cls)
+## OKLab with a stronger hue, as in tools/icons.py.
+static func _lab(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	var m := Vector3(pow(0.4122214708 * l.r + 0.5363325363 * l.g + 0.0514459929 * l.b, 1.0 / 3.0), pow(0.2119034982 * l.r + 0.6806995451 * l.g + 0.1073969566 * l.b, 1.0 / 3.0), pow(0.0883024619 * l.r + 0.2817188376 * l.g + 0.6299787005 * l.b, 1.0 / 3.0))
+	return Vector3(m.dot(Vector3(0.2104542553, 0.7936177850, -0.0040720468)), 2.8 * m.dot(Vector3(1.9779984951, -2.4285922050, 0.4505937099)), 2.8 * m.dot(Vector3(0.0259040371, 0.7827717662, -0.8086757660)))
 
 
-## A gun `height` px high: its silhouette (`w` = its index in arsenal.json) or its icon.
-static func gun(w: int, height := 48.0, cls := "", shadow := false) -> Pict:
-	if SQUARE.has(w):
-		return icon(SQUARE[w], height, cls, shadow)
-	var part := AtlasTexture.new()
-	part.atlas = _guns
-	part.region = Rect2(0, 124.0 * w, 300, 124)
-	var n := _pict(Vector2(height * GUN_ASPECT, height), shadow)
-	n.texture = part
-	return n.mark(cls)
+static func icon(name: String, side := 48.0, cls := "") -> Pict:
+	return _pict(name, Vector2(side, side), cls)
 
 
-static func _pict(side: Vector2, shadow: bool) -> Pict:
+## Gun `w` (its index in arsenal.json) `height` px high, or its icon.
+static func gun(w: int, height := 48.0, cls := "") -> Pict:
+	return icon(SQUARE[w], height, cls) if SQUARE.has(w) else _pict("gun.%d" % w, Vector2(height * GUN_ASPECT, height), cls)
+
+
+static func _pict(name: String, side: Vector2, cls: String) -> Pict:
 	var n := Pict.new()
-	n.shadow = shadow
 	n.custom_minimum_size = side
 	n.size = side
 	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return n
+	n.icon = name
+	return n.mark(cls)
 
 
 ## Fira Sans Extra Condensed (OFL), 600 or 800: Latin with Latvian, Cyrillic.
@@ -233,11 +223,11 @@ static func controls(parts: Array, px: int, icon_px: float, gun_px := icon_px, s
 		if p is Control:
 			out.append(p)
 		elif p is StringName:
-			out.append(icon(p, icon_px, "", shadow))
+			out.append(icon(p, icon_px))
 		elif p is Dictionary and p.has("icon"):
-			out.append(icon(p.icon, icon_px, p.get("cls", ""), shadow))
+			out.append(icon(p.icon, icon_px, p.get("cls", "")))
 		elif p is Dictionary and p.has("gun"):
-			out.append(gun(int(p.gun), gun_px, p.get("cls", ""), shadow))
+			out.append(gun(int(p.gun), gun_px, p.get("cls", "")))
 		elif p is Dictionary and p.has("key"):
 			out.append(keycap(Binds.action_label(p.key), px, CREAM, shadow))
 		else:

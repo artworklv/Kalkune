@@ -89,7 +89,7 @@ func render() -> void:
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		Stage.put(b, title, 8, 123, THUMB.x - 16, 28)
 		if known.has(id):                # he did it already
-			var hook := Glyphs.icon("check", 34, "", true)
+			var hook := Glyphs.icon("check", 34)
 			Stage.put(b, hook, THUMB.x - 44, 8)
 		b.pressed.connect(choose.bind(id))
 		b.focus_entered.connect(choose.bind(id))

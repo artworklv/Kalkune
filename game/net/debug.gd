@@ -4,7 +4,7 @@ extends Node
 ## a gun, {"shoot": w} fires it once at what he looks at (with `players` alone, without the module `weapons`), {"send": ev} sends an
 ## event, {"call": [module, function, arguments]} calls a function of a module; the answer is always the state of the game, with `stats()`
 ## of the modules that have it, {"run": code} runs a GDScript expression with the `world` as its base (`value` of the answer); the answer is always the state of the game. Only a server on this computer takes the commands: no cheats (owner
-## requirement 13).
+## requirement 13). A run without a page takes the same commands through its door for the tests (core/probe.gd).
 
 var world: World
 var may_change := false
@@ -13,6 +13,11 @@ var _shots := 0
 
 
 func _ready() -> void:
+	if not OS.has_feature("web"):
+		var door := Probe.door(world)
+		if door:
+			door.commands["debug"] = func(text: String) -> String: return JSON.stringify(run(JSON.parse_string(text)), "", false)
+		return
 	_call = JavaScriptBridge.create_callback(func(args: Array) -> void:
 		JavaScriptBridge.get_interface("kalkune").answer = JSON.stringify(run(JSON.parse_string(str(args[0]))), "", false))
 	JavaScriptBridge.get_interface("kalkune").debug = _call
