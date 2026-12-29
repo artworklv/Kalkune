@@ -329,6 +329,16 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - Texts: `menu/lang/commander.json`, the lines in `menu/lang/commander_lines.json`. `menu/lang/commanders.json` is a copy: `tools/commanders.mjs <server>` makes it.
 - `tools/commander.mjs` plays a feint, a cut road, a lost link and a boss on a private server.
 
+## Another task in a sector, and a group on its way
+
+- **The task (#158)**: `stage.task` of a sector = `{k, p, on, gate, folk, failed}`, only in stages 1 and 2. `SectorTask.state` (`game/sectors/sector_task.gd`) makes the points and the step
+  of it for the line, the marks and the maps. A task that the page does not know shows only the holes. The holes stay beside each task, because shutting them wins the stage too.
+- A switch is a hole for the server: hole 8 is the first one and hole 9 the second one. `SectorWork` sends `dig` with this number, and the row `work` has the seconds that are left.
+- The server does not say what won stage 2. `SectorTask.won` finds it: both switches are on or in work, or a living survivor was at the gate at the last look. Else the holes won it.
+- The cabinets and the gate are boxes in the material of the walls (`Boards` in `game/works/boards.gd`, as the crates of `supplies.gd`): no new pipeline.
+- **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
+  Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
+
 ## Battles far away
 
 - `battles` (`game/battles/battles.gd`) hears `welcome.war.battles`, `battle` and `battleoff`. `FarBattle` makes the list of events of a step from its numbers and
