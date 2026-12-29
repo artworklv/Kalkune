@@ -24,7 +24,10 @@ const KEEP = `window.MEMORIES = []; for (const name of ['instantiate', 'instanti
 const page = await open(url, { profile: o.profile, before: KEEP });
 const ask = async (c = {}) => JSON.parse(await page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`));
 const rows = [];
-const emit = (ev) => ask({ run: `module("net").event.emit(${JSON.stringify(ev)})` });
+const emit = (ev) => {
+  const text = JSON.stringify(ev, (key, v) => { if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`event ${ev.t}: ${key} is ${v}`); return v; });
+  return ask({ run: `module("net").event.emit(${text})` });
+};
 /** A wall of each kind on each side of the player, a site and the four people of a squad with their store. */
 async function defend(name, [x, y, z]) {
   const SACKS = [24, 18, 12, 30], walls = [], people = [];
@@ -62,6 +65,8 @@ async function watch(row, s, act) {
 async function assault(hour) {
   const HOLES = [[-20.75, 18.25], [-23.75, 15.25], [-17.5, 16]], [x, z] = [-20.75, 29.25], net = 'module("net")', name = 'assault';
   const floor = async (a, b) => +(await gd(`ray(Vector3(${a}, 40, ${b}), Vector3(${a}, -60, ${b})).position.y`)).value, now = async () => +(await gd(`${net}.server_time()`)).value;
+  // without a server the page has no clock of one: a hole and a climb have a time
+  await page.eval(`k16(${JSON.stringify(`${net}.playout.arrive(1000.0, Engine.get_singleton("Time").get_ticks_usec() / 1000000.0)`)})`);
   const y = await floor(x, z), look = () => ask({ place: [x, y + 0.05, z, 0, 0.05] });
   await gd(`module("environment").set_env({"hour":${hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
   await gd('module("destruction").restore()');
@@ -69,7 +74,7 @@ async function assault(hour) {
   await look();
   await Bun.sleep(4000);
   await defend('home', [x, y, z]);
-  const rowsOf = await Promise.all(HOLES.map(async ([a, b], i) => ({ id: 700 + i, p: [a, await floor(a, b), b], r: i ? 0.7 : 1.4, g: 0, st: 'open', at: (await now()) - 30 })));
+  const rowsOf = await Promise.all(HOLES.map(async ([a, b], i) => ({ id: 700 + 20 * hour + i, p: [a, await floor(a, b), b], r: i ? 0.7 : 1.4, g: 0, st: 'open', at: (await now()) - 30 })));
   await emit({ t: 'burrow', b: rowsOf });
   const dead = (i, p, more = {}) => ({ id: 50000 + i, k: i % 10, v: (i * 37) % 256, p, yaw: Math.PI, hp: 100, max: 100, lost: i % 5 === 3 ? 6 : 0, how: 0, own: 99, ...more });
   await emit({ t: 'zspawn', z: Array.from({ length: 14 }, (_, i) => dead(i, [x - 6 + (i % 7) * 2, y, z - 4 - 3 * Math.floor(i / 7)])) });
@@ -97,11 +102,13 @@ async function assault(hour) {
   await gd('module("weapons").select(4)');
   await Bun.sleep(1500);
   await emit({ t: 'blast', id: 8000 + hour, p: rowsOf[0].p, hole: 0, crater: 2, deep: rowsOf[0].id });
+  await emit({ t: 'burrow', b: [{ ...rowsOf[0], st: 'closed', x: 2 }] });
   await emit({ t: 'gblast', id: 8100 + hour, by: 77, k: 0, p: [x + 3, y + 0.1, z - 7] });
   for (const z of [2, 3, 4]) await emit({ t: 'zdie', z: 50000 + z, by: 99, w: 4, part: 0, p: [0, 2, 1], gib: true });      // torn parts lie there
   await watch({ name, hour, what: 'the 5 s after a blast', limit: AFTER }, 5, async (i) => { if (i % 3 === 0) await fight(i); });
   if (o.shot) await page.shot(`${o.shot}-${hour}.png`);
   if (hour < 20 && +o.memory) await live({ x, y, z, holes: rowsOf, dead, fight, climb });
+  await emit({ t: 'burrow', b: rowsOf.map((h) => ({ ...h, st: 'healed' })) });
   for (let i = 0; i < 4; i++) await emit({ t: 'fgone', f: 60000 + i, why: 'left' });
   await gd('module("zombies").clear()');
   await gd('module("weapons").select(1)');
@@ -112,6 +119,7 @@ async function live({ x, y, z, holes, dead, fight, climb }) {
   const used = async () => ({ wasm: Math.max(0, ...JSON.parse(await page.eval('JSON.stringify(MEMORIES.map((m) => m.buffer.byteLength))'))) / 2 ** 20,
     ...Object.fromEntries(await Promise.all([['resources', 8], ['nodes', 9], ['card', 14]].map(async ([k, n]) => [k, +(await gd(`Performance.get_monitor(${n})`)).value]))) });
   const minutes = +o.memory, start = Date.now(), seen = [];
+  let hole = null;
   for (let i = 0; seen.length <= minutes; i++) {
     const t = (Date.now() - start) / 1000;
     if (t >= 60 * seen.length) {
@@ -129,7 +137,15 @@ async function live({ x, y, z, holes, dead, fight, climb }) {
       await Bun.sleep(300);
       for (const k of [0, 1, 2]) await emit({ t: 'zdie', z: 50000 + first + k, by: 99, w: 4, part: 0, p: [0, 2, 1], gib: true });
     }
-    if (i % 120 === 60) await emit({ t: 'blast', id: 9000 + i, p: holes[0].p, hole: 0, crater: 2, deep: holes[0].id });
+    if (i % 120 === 60) {
+      await emit({ t: 'blast', id: 9000 + i, p: hole.p, hole: 0, crater: 2, deep: hole.id });
+      await emit({ t: 'burrow', b: [{ ...hole, st: 'closed', x: 2 }] });
+    }
+    if (i % 120 === 0) {
+      if (hole) await emit({ t: 'burrow', b: [{ ...hole, st: 'healed' }] });
+      hole = { ...holes[0], id: 2000 + i };
+      await emit({ t: 'burrow', b: [hole] });
+    }
     if (i % 120 === 0) await emit({ t: 'gblast', id: 9500 + i, by: 77, k: 0, p: [x + 3, y + 0.1, z - 7] });
     await Bun.sleep(60);
   }
@@ -162,9 +178,13 @@ try {
     console.log(`${name.padEnd(10)} ${hour} h: at most ${row.most} pipelines in a view (looking to ${row.yaw}°), limit ${LIMIT}`);
   }
   if (!o.only.length || o.only.includes('assault')) for (const hour of [12, 23]) await assault(hour);
+  // in each kind of build a wrong number can also cost time in each frame, so the counts of such a run say nothing
+  const broken = page.faults.filter((text) => /SCRIPT ERROR/.test(text));
+  if (broken.length) console.log(`${broken.length} script errors, the first: ${broken[0].slice(0, 300)}`);
+  else if (!+(await gd('Performance.get_monitor(4)')).value) console.log('No word about script errors: a release build is silent about most of them. `tools/build.sh --debug` tells them.');
   if (o.list) writeFileSync(o.list, JSON.stringify(rows.map(({ name, hour, what, list }) => ({ name, hour, what, list })), null, 1));
   if (rows.some((r) => r.most > r.limit)) console.log('Too many. docs/modules.md, "Rules of the shaders", says how to have fewer; --list writes them down.');
-  process.exitCode = rows.length && rows.every((r) => r.most <= r.limit) && !grows.length ? 0 : 1;
+  process.exitCode = rows.length && rows.every((r) => r.most <= r.limit) && !grows.length && !broken.length ? 0 : 1;
 } finally {
   page.close();
   server.stop(true);
