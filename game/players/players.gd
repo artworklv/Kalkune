@@ -373,7 +373,7 @@ func _on_event(ev: Dictionary) -> void:
 					_net.player_name = d.name
 				else:
 					_add(d)
-			for car: Dictionary in ev.get("cars", []):
+			for car: Dictionary in ev.get("cars", []) + ev.get("bases", []):
 				for s: int in car.seats.size():
 					if list.has(int(car.seats[s])):
 						list[int(car.seats[s])].seat = {"c": int(car.c), "s": s}
