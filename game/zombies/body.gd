@@ -141,6 +141,14 @@ func pose(clip: String, t: float, fade := 0.0) -> void:
 		shot.time = clampf(t, 0.0, shot.length)
 
 
+## The clip `clip` stands at its second `t` in this frame: somebody else counts the time.
+func pose(clip: String, t: float, fade := 0.0) -> void:
+	if shot == null or shot.clip != clip:
+		play(clip, 0.0, fade, true)
+	if shot:
+		shot.time = clampf(t, 0.0, shot.length)
+
+
 func stop(fade := 0.18) -> void:
 	if shot == null:
 		return
@@ -240,21 +248,21 @@ func _capsule(p: Dictionary, m: PackedFloat32Array, to: Transform3D) -> PackedVe
 	return PackedVector3Array([to * a, to * b])
 
 
-func gone(part: String) -> bool:
-	return lost != 0 and lost >> maxi(ZombieRig.CUTS.find(part), 0) & 1 == 1 and part in ZombieRig.CUTS
+func gone(part: String, bits := lost) -> bool:
+	return bits != 0 and bits >> maxi(ZombieRig.CUTS.find(part), 0) & 1 == 1 and part in ZombieRig.CUTS
 
 
-## The nearest part on the ray: {part, position, dist} or {}.
-func raycast(from: Vector3, way: Vector3, far: float) -> Dictionary:
-	var middle := position + Vector3(0, float(look.h) / 2.0, 0)
+## The nearest part on the ray: {part, position, dist} or {}. `was` = {to, mix, lost}: another pose than that of now.
+func raycast(from: Vector3, way: Vector3, far: float, was := {}) -> Dictionary:
+	var middle: Vector3 = (was.to.origin if was else position) + Vector3(0, float(look.h) / 2.0, 0)
 	var near := from + way * clampf((middle - from).dot(way), 0.0, far)
 	if not alive or near.distance_squared_to(middle) > float(look.h) ** 2:
 		return {}
 	var best := {}
-	var m := mix()
-	var to := transform()
+	var m: PackedFloat32Array = was.mix if was else mix()
+	var to: Transform3D = was.to if was else transform()
 	for p in parts:
-		if gone(p.part):
+		if gone(p.part, was.get("lost", lost)):
 			continue
 		var ends := _capsule(p, m, to)
 		var t := Actor.ray_capsule(from, way, ends[0], ends[1], p.r)

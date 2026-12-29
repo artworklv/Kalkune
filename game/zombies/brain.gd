@@ -51,6 +51,7 @@ var fed_at := Vector3.ZERO                           ## where the own player die
 var fed_for := 0.0                                   ## … for so many s
 var clock := 0.0
 var night := false
+var dodges: ZombieDodges
 
 var _world: World
 var _space: PhysicsDirectSpaceState3D
@@ -228,6 +229,8 @@ func think(z: Zombie, h: float) -> void:
 	else:
 		z.sees = false
 	var flat := absf(dy) < (1.8 if _hunt.folk else 1.1)
+	if z.dodge and dodges.step(z, h, self):
+		return
 	match z.mode:
 		Mode.HIDDEN:
 			if z.deep:                # asleep in a nest: the server knows what wakes it
@@ -348,6 +351,9 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 	face = _apart(z, face)
 	if _effects.water_over(z.position) > 0.5:
 		speed *= 0.55
+	if z.slow_for > 0.0:
+		z.slow_for -= h
+		speed *= 0.85
 	_turn(z, atan2(-face.x, -face.z), h, 7.0 if run else 4.0)
 	# they walk where they look: a body does not slide sideways
 	var ahead := Vector3(-sin(z.yaw), 0, -cos(z.yaw))
@@ -441,6 +447,14 @@ func _capsule_of(z: Zombie) -> CapsuleShape3D:
 		c.height = maxf(top - (0.2 if low else 0.4), 2.0 * c.radius + 0.02)
 		_capsules[key] = c
 	return _capsules[key]
+
+
+## No wall, pane, vehicle or fence is where the body of `z` would stand.
+func free_at(z: Zombie, at: Vector3) -> bool:
+	var shape := _capsule_of(z)
+	_touch.shape = shape
+	_touch.transform.origin = at + Vector3(0, 0.4 + shape.height / 2.0, 0)
+	return _space.intersect_shape(_touch, 1).is_empty()
 
 
 func _move(z: Zombie, h: float) -> void:
@@ -762,6 +776,7 @@ func set_mode(z: Zombie, to: int) -> void:
 func stagger(z: Zombie, s: float) -> void:
 	z.attack = {}
 	z.hop = {}
+	z.dodge = null
 	z.time = s
 	z.velocity *= 0.3
 	set_mode(z, Mode.STAGGER)
@@ -771,6 +786,7 @@ func stagger(z: Zombie, s: float) -> void:
 func fell(z: Zombie, push: Vector3) -> void:
 	z.attack = {}
 	z.hop = {}
+	z.dodge = null
 	z.velocity = Vector3(push.x, 0, push.z).limit_length(THROWN)
 	z.felled = FELLED_S
 	z.fall_yaw = atan2(push.x, push.z) if Vector2(push.x, push.z).length() > 0.1 else z.yaw

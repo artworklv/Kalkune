@@ -65,8 +65,8 @@ func _door_surface(door: int) -> String:
 
 
 ## The nearest living player or zombie: {id, part, position, dist, zombie (bool)} or {}.
-## `holder` = the player whose laser or lamp it is: his own body does not stop it.
-func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1) -> Dictionary:
+## `holder` = the player whose laser or lamp it is: his own body does not stop it. `poses` = the answer of `seen` when the bullet left.
+func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1, poses: Array[Dictionary] = []) -> Dictionary:
 	var best := {}
 	if holder >= 0:
 		var own := living(from, to, skip_vehicle)
@@ -83,7 +83,7 @@ func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1) -> Dic
 		var module := world.module(title)
 		if module == null or not module.has_method("hit"):
 			continue
-		var hit: Dictionary = module.hit(from, to, skip_vehicle) if title == &"players" else module.hit(from, to)
+		var hit: Dictionary = module.hit(from, to, skip_vehicle) if title == &"players" else module.hit(from, to, poses) if poses else module.hit(from, to)
 		if hit.is_empty():
 			continue
 		hit.dist = from.distance_to(hit.position)
@@ -91,6 +91,12 @@ func living(from: Vector3, to: Vector3, skip_vehicle := -1, holder := -1) -> Dic
 		if best.is_empty() or hit.dist < best.dist:
 			best = hit
 	return best
+
+
+## The bodies of the zombies near the line of a shot as they are now (ZombieDodges.seen).
+func seen(from: Vector3, way: Vector3) -> Array[Dictionary]:
+	var zombies := world.module(&"zombies")
+	return zombies.dodges.seen(from, way) if zombies and zombies.get("dodges") else ([] as Array[Dictionary])
 
 
 ## The parts of the cars on the way, the nearest first: {dist, car, kind ("pane", "body", "wheel"), pane, part, position,

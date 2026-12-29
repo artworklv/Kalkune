@@ -71,12 +71,14 @@ var course := Vector3.ZERO           ## of a charge
 var hit_one := false
 var rammed := false
 var walk: String
+var slow_for := 0.0                  ## s: it gives room to one that dodges
 var pace := 1.0
 var woke := false
 var ghost := 0.0                     ## s: this page showed its death already and waits for the server
 var felled := 0.0                    ## s until it gets up after a vehicle knocked it down
 var fall_yaw := 0.0                  ## it falls on its back, away from the vehicle
 var fresh := true
+var dodge: ZombieDodges.Dodge        ## it dodges the fire of a player, or waits for the start
 
 # the sounds
 var voice_in := 0.0
