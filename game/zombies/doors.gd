@@ -27,6 +27,7 @@ const GOES := 1.7                 ## m/s to its place at the leaf
 const WALK := 1.3                 ## m/s: what a second at a door is worth on the way
 const TOUCH := 3.0                ## m: the blow is felt
 const SHOWS := 45.0               ## m: farther away nobody sees the pieces
+const ARM := 1.25                 ## m from the leaf: he can hold it (the server: 1.35)
 const TAP := 0.25                 ## s: a shorter press opens the door
 const LATE := 0.35                ## s after a blow: the news of it did not come, it did not land
 const WOOD := 0xb08a5a
@@ -303,9 +304,7 @@ func work_at(z: Zombie, h: float, town: bool, index: int) -> bool:
 	if b == null or b.need == 0:
 		return false
 	var off := z.position - b.middle
-	var through := absf(off.dot(b.out()))
-	var beside := maxf(0.0, absf(off.dot(b.along)) - b.width / 2.0)
-	var d := Vector2(through, beside).length()
+	var d := _away(b, z.position)
 	if d > REACH or absf(off.y) > 1.3:
 		return false
 	if z.id in b.crew:
@@ -321,6 +320,12 @@ func work_at(z: Zombie, h: float, town: bool, index: int) -> bool:
 	if b.crew.is_empty() or d > WAITS + 0.45 * (z.id % 3):
 		return b.crew.is_empty() and d < 1.0 and _stand(z, h, b)
 	return _stand(z, h, b)
+
+
+## m on the ground from `at` to the shut leaf.
+func _away(b: Breach, at: Vector3) -> float:
+	var off := at - b.middle
+	return Vector2(off.dot(b.out()), maxf(0.0, absf(off.dot(b.along)) - b.width / 2.0)).length()
 
 
 ## It waits before the door and pushes nobody through it.
@@ -653,7 +658,7 @@ func _to_hold(from: Vector3, to: Vector3) -> Breach:
 		return null
 	var key: int = hit.door if hit.door >= 0 else _key(true, hit.collider.get_meta("town_door").key) if hit.collider.has_meta("town_door") else 1 << 30
 	var b: Breach = all.get(key)
-	if b == null or b.crew.is_empty() or b.broken or (from - b.middle).dot(b.out()) > 0.0:
+	if b == null or b.crew.is_empty() or b.broken or (from - b.middle).dot(b.out()) > 0.0 or _away(b, from) > ARM:
 		return null
 	return b
 
@@ -686,6 +691,9 @@ func _step_key(delta: float) -> void:
 	if down and _holding == null and _pressed >= TAP and _press.held < HOLDS and not _press.crew.is_empty():
 		_holding = _press
 		_tell_brace(true)
+	elif down and _holding and _pressed > TAP + 1.0 and _holding.brace != _me():      # the server did not take him
+		_holding = null
+		_press = null
 	elif not down:
 		if _pressed < TAP and not _press.broken:
 			_open_by_hand(_press)

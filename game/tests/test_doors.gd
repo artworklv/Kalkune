@@ -134,6 +134,7 @@ func test_who_holds_the_door() -> bool:
 	var use: Dictionary = _zombies.usable(eye, eye + b.out() * 1.5)
 	t.check(use.has("use") and use.text == I18n.text("door.hold"), "the use key holds the leaf: %s" % use)
 	t.check(_zombies.usable(eye + b.out() * 1.6, eye).is_empty(), "not from the side of the dead")
+	t.check(_zombies.usable(eye - b.out() * 0.7, eye + b.out() * 1.5).is_empty(), "not from farther than an arm")
 	_world.player.keys[&"use"] = true
 	use.use.call()
 	await _suite._run(0.4)
