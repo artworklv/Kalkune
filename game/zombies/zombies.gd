@@ -1537,7 +1537,7 @@ func _wander(z: Zombie, delta: float, eye: Vector3) -> void:
 func _rest(z: Zombie) -> String:
 	if z.crawls():
 		return "CrawlIdle"
-	if _at_food(z):
+	if _at_food(z) and z.body.has("Hide"):              # the fat one and the bosses have no clip for it
 		return "Eat" if _feeds(z) else "Hide"          # the other one squats and watches
 	return "Idle2" if z.act == Act.SLEEP else "Idle1" if z.look & 1 or z.act == Act.LISTEN else "Idle2"
 
