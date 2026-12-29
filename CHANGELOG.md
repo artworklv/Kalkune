@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- The 14.5 mm gun of the BTR has weight: the hull gives way, the view jumps a little, dust goes up round the hull, and the sound comes back from the houses. The option for the shaking of the camera sets how much the view moves. [Issue #256](https://github.com/edgarMeinart/Kalkune/issues/256)
 - You hear from which side the horde comes. The ten nearest zombies have voices of their own, and all others are one layer of sound for each side. [Issue #256](https://github.com/edgarMeinart/Kalkune/issues/256)
 - The menu names the authors of the models and the sounds on a page "Credits". All its pages have one look, and so has the page before the engine, with its errors in three languages. The first visit marks the language of your browser. [Details](changelog/2026-12-29-menu-rest.md)
 - One place at the front can need you now: a squad has one box of rounds left, the dead block the road of a convoy, or a large group comes near. A small card, a mark on the maps and one line on the radio tell of it. You may ignore it. A road block stands on the road now. It comes when the server has it. [Issue #163](https://github.com/edgarMeinart/Kalkune/issues/163)

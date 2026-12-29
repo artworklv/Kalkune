@@ -391,6 +391,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 ## Small details
 - `HordeSound` (`game/zombies/horde_sound.gd`, #256): the ten nearest zombies call, all others are in one loop for each of four sides, with borders of 20°. The sides stand still in the world, so a turn
   of the head moves no sound. Four loops and 5 calls in a second are not more voices than the one loop and 7 calls before.
+- `GunWeight` (`game/vehicles/gun_weight.gd`): `VehicleGuns` calls it for each round of the heavy gun and once in a frame. Only the nodes of the hull tilt, so the turret, the sight and the shots stay where they are.
 
 ## Local events
 
