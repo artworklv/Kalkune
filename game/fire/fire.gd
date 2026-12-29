@@ -19,6 +19,9 @@ const NEAR := 45.0                 ## m: full flames; farther away fewer and lar
 const FAR := 160.0
 const DETAILED := 32               ## the nearest fires have full flames
 const LIGHTS := 4
+const BRAKE := 4.0                 ## 1/s: the air takes the speed of the burning lumps
+const FX_GROUND := 17              ## Burn.GROUND and Burn.TALL of fx
+const FX_TALL := 18
 const LIGHT_APART := 5.0
 const LIGHT_FAR := 70.0
 const LOOPS := 3
@@ -42,7 +45,10 @@ class Blaze:
 	var smoke := 0.0
 	var size := 1.0                ## of a flame
 	var normal := Vector3.ZERO     ## it burns on a wall
+	var hangs := false             ## it burns in the air: a branch, a trunk
 	var far := 0.0                 ## m to the eye
+	var was := Vector3.ZERO        ## `at` at its last flame, and when: its speed
+	var was_t := 0.0
 	var body: Object               ## Zombie, RemotePlayer, Vehicle, null = it does not move
 
 class Stream:
@@ -58,6 +64,7 @@ class Stream:
 	var look_in := 0.0
 	var due := 0.0
 	var splash := 0.0
+	var smoke := 0.0
 
 var wood: FireWood                 ## the trees, the wooden walls, the fences
 var patches: Dictionary[int, Blaze] = {}
@@ -351,7 +358,7 @@ func _process(delta: float) -> void:
 	for i in all.size():
 		_flames(fx, all[i], i < DETAILED)
 	for s: Stream in streams.values():
-		_flow(fx, s, eye, minf(delta, 0.05))
+		_flow(fx, s, eye, minf(delta, 0.1))
 	_lights_in -= delta
 	if _lights_in <= 0.0:
 		_lights_in = 0.12
@@ -415,27 +422,42 @@ func _flames(fx: Node, b: Blaze, full: bool) -> void:
 	if fx == null or fx.marks == null or _now < b.next:
 		return
 	full = full and b.far < NEAR
-	var dying := clampf((b.until - _now) / 1.2, 0.25, 1.0)
-	b.next = _now + (0.09 if full else 0.4) * (1.0 if b.tall == 0.0 else 0.65)
+	var dying := clampf((b.until - _now) / 1.6, 0.3, 1.0)
 	var spot := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * b.wide
-	var up := randf() * b.tall * 0.85
-	var own: bool = b.body == _world.player
-	if own:                    # not before the eye: at the legs
-		up *= 0.45
-	var at := b.at + Vector3(spot.x, up + 0.08, spot.y)
 	if b.normal != Vector3.ZERO:          # the flames climb along the boards
-		at = b.at + b.normal.cross(Vector3.UP) * spot.x * 1.1 + Vector3(0, spot.y, 0) + b.normal * 0.12
-	var size := b.size * (0.45 if b.tall else 0.63) * randf_range(0.8, 1.25) * dying * (1.0 if full else 1.7)
-	fx.flame(at, Vector3(spot.x * -0.6, randf_range(0.9, 1.7), spot.y * -0.6), randf_range(1.0, 1.75) * (1.0 if full else 1.5), size, size * (2.4 if b.tall == 0.0 else 1.9), 1.0)
-	if randf() < 0.3:
-		fx.glow(at, 0.5, 1.2 * dying)
-	if full and randf() < 0.18:
-		fx.embers(at, 1)
-	if _now >= b.smoke:
-		b.smoke = _now + (0.9 if full else 2.0) * randf_range(0.8, 1.3)
-		fx.fire_smoke(b.at + Vector3(0, 1.1 + b.tall * 0.7, 0), 0.4 if b.tall else 0.5, 0.26 * dying)
+		b.next = _now + (0.2 if full else 0.6)
+		var at := b.at + b.normal.cross(Vector3.UP) * spot.x * 1.2 + b.normal * 0.14 + Vector3(0, spot.y * 0.6 - 0.55, 0)
+		fx.flame(at, Vector3(0, randf_range(0.3, 0.8), 0), randf_range(0.8, 1.3) * (1.0 if full else 1.5), randf_range(1.5, 2.6) * b.size * dying, FX_TALL)
+	elif b.hangs:
+		b.next = _now + (0.22 if full else 0.6)
+		var out := (_eye() - b.at).normalized() * b.wide * randf_range(0.5, 1.7)      # out of the leaves: they hide what burns inside
+		fx.flame(b.at + out + Vector3(spot.x, randf_range(-0.9, 0.1), spot.y), Vector3(0, randf_range(0.4, 1.0), 0), randf_range(0.8, 1.3) * (1.0 if full else 1.5), randf_range(1.6, 2.4) * maxf(b.size, 0.7) * dying, FX_TALL)
+	elif b.tall > 0.0:                    # the fuel sticks to the body: the flames stay behind when it moves
+		b.next = _now + (0.1 if full else 0.35)
+		var own: bool = b.body == _world.player
+		var up := b.tall * (randf() * 0.3 if own else 0.2 + 0.6 * sqrt(randf()))      # his own: not before the eye; else most on the chest and the arms
+		var moves := (b.at - b.was) / maxf(_now - b.was_t, 0.02) if _now - b.was_t < 0.6 else Vector3.ZERO
+		b.was = b.at
+		b.was_t = _now
+		var front := Vector3.ZERO if own or randf() < 0.3 else (_eye() - b.at).slide(Vector3.UP).normalized() * (b.wide + 0.1)      # he is in the fire, not before it
+		var wide := (randf_range(0.6, 1.0) if own else randf_range(0.7, 1.35)) * maxf(1.0, b.wide * 1.2) * dying
+		fx.flame(b.at + front + Vector3(spot.x, up - 0.25, spot.y), moves.limit_length(5.0) * 0.45 + Vector3(0, randf_range(0.2, 0.7), 0), randf_range(0.45, 0.8) * (1.0 if full else 1.6), wide * (1.0 if full else 1.3), FX_TALL if randf() < 0.7 else FX_GROUND)
+	else:
+		b.next = _now + (0.2 if full else 0.7) * randf_range(0.8, 1.2)
+		spot *= 1.35
+		if full and randf() < 0.6:        # the fuel itself glows on the ground
+			fx.roll(b.at + Vector3(spot.y, 0.06, spot.x), Vector3(0, 0.15, 0), randf_range(0.5, 0.9), 0.45, 0.6, 0.0, 0.0, 1.0, 0.0)
+		fx.flame(b.at + Vector3(spot.x, -0.14, spot.y), Vector3.ZERO, randf_range(0.9, 1.5) * (1.0 if full else 1.7), randf_range(0.8, 1.9) * b.size * dying * (1.0 if full else 1.25), FX_GROUND if randf() < 0.85 else FX_TALL)
+	if randf() < (0.35 if full else 0.15):
+		fx.glow(b.at + Vector3(0, 0.4 + b.tall * 0.4, 0), 0.6, 2.2 * dying)
+	if full and randf() < 0.3:
+		fx.embers(b.at + Vector3(spot.x, 0.4 + b.tall * 0.6, spot.y), 1)
+	if _now >= b.smoke:                   # black, and it comes off right over the flames
+		b.smoke = _now + (0.55 if full else 1.6) * randf_range(0.8, 1.3)
+		fx.roll(b.at + Vector3(spot.x, 0.7 + b.tall * 0.8, spot.y), Vector3(0.35, randf_range(1.0, 1.7), 0.15), randf_range(1.6, 2.6), 0.7, randf_range(1.9, 2.8), 0.3, -0.3, 0.7, randf_range(0.5, 0.6), 0.9 * dying)
 
 
+## The liquid is a thin white line; round it the fire rolls, brakes in the air and goes black.
 func _flow(fx: Node, s: Stream, eye: Vector3, dt: float) -> void:
 	if fx == null or fx.marks == null:
 		return
@@ -446,25 +468,49 @@ func _flow(fx: Node, s: Stream, eye: Vector3, dt: float) -> void:
 	if far > FAR:
 		return
 	if t < VALVE:              # the pilot flares
-		fx.nozzle_jet(s.muzzle, s.way, 0.15 + 0.4 * t / VALVE)
+		fx.fuel(s.muzzle, s.muzzle + s.way * (0.15 + 0.4 * t / VALVE), 0.6)
 		return
+	var near := far < NEAR
 	var stop := minf(s.stop, s.reach)
-	fx.nozzle_jet(s.muzzle, s.way, minf(stop, 4.2))
-	s.due += dt * (110.0 if far < NEAR else 30.0)
+	var there := minf(stop, (t - VALVE) * SPEED)
+	var parts := 4 if near else 2
+	for i in parts:
+		var k := 1.0 - float(i) / parts
+		var wave := 0.03 * there * (1.0 - k)
+		fx.fuel(path(s.muzzle, s.way, there * i / parts), path(s.muzzle, s.way, there * (i + 1) / parts) + Vector3(randfn(0, wave), randfn(0, wave), randfn(0, wave)), k)
+	# a lump gets to the end in the time of the fuel, then it hangs there and burns out
+	var time := maxf(stop / SPEED, 0.12)
+	var part := 1.0 - exp(-BRAKE * time)
+	var sag := path(s.muzzle, s.way, stop) - (s.muzzle + s.way * stop)      # gravity and wind at the end
+	var fall := -sag.y / (time / BRAKE - part / (BRAKE * BRAKE))
+	s.due += dt * (120.0 if near else 34.0)
 	while s.due >= 1.0:
 		s.due -= 1.0
-		var side := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).limit_length(1.6) * s.radius * 0.42 / FULL * SPEED
-		fx.stream(s.muzzle, s.way * SPEED * randf_range(0.94, 1.03) + side, stop / SPEED * randf_range(0.92, 1.05), 0.4 + 1.5 * s.radius * stop / FULL, FALL * 2.0 * (SPEED / FULL) ** 2)
+		var reach := stop * randf_range(0.6, 1.0)
+		var side := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).limit_length(1.7) * s.radius * 0.35
+		var v := (s.way * reach + Vector3(sag.x, 0, sag.z) + side) * BRAKE / part
+		# born on the way that it flew in this frame: else a slow frame makes balls with gaps
+		var ahead := randf() * dt
+		fx.roll(s.muzzle + s.way * 0.25 + v * (1.0 - exp(-BRAKE * ahead)) / BRAKE, v * exp(-BRAKE * ahead), time * randf_range(1.3, 2.0) + 0.12, 0.35 + 3.0 * ahead, (0.9 + 3.0 * s.radius * stop / FULL) * randf_range(0.65, 1.25), BRAKE, fall, 1.0, minf(0.3, ahead * 0.8) + randf() * 0.16, 1.0, 0.03)
+	# the smoke rolls off the outer half at once
+	s.smoke += dt * (16.0 if near else 6.0)
+	while s.smoke >= 1.0:
+		s.smoke -= 1.0
+		var at := path(s.muzzle, s.way, there * randf_range(0.45, 1.0)) + Vector3(randfn(0, 0.2), 0.35, randfn(0, 0.2))
+		fx.roll(at, s.way * randf_range(0.5, 2.5) + Vector3(0.4, randf_range(1.6, 2.8), 0.2), randf_range(1.6, 2.8), 0.9, randf_range(2.4, 3.8), 0.6, -0.4, 0.8, randf_range(0.42, 0.56), 1.0)
+	if near and randf() < dt * 14.0:
+		fx.drops(path(s.muzzle, s.way, there * randf_range(0.3, 0.95)), s.way * randf_range(4.0, 11.0), 1)
 	if s.normal == Vector3.ZERO or t - VALVE < stop / SPEED:
 		return
-	s.splash += dt * (22.0 if far < NEAR else 8.0)
+	# it splashes over the face and burns there
+	s.splash += dt * (22.0 if near else 8.0)
 	var end := path(s.muzzle, s.way, stop)
 	while s.splash >= 1.0:
 		s.splash -= 1.0
-		var out := (s.normal * randf_range(0.6, 1.8) + (Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).slide(s.normal)) * 1.7)
-		fx.flame(end + s.normal * 0.12, out, randf_range(0.7, 1.3), 0.35, 1.2, 1.2)
-		if randf() < 0.35:
-			fx.embers(end + s.normal * 0.1, 2)
+		var out := s.normal * randf_range(0.4, 1.6) + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).slide(s.normal) * 2.6
+		fx.roll(end + s.normal * 0.15, out, randf_range(0.5, 1.0), 0.4, randf_range(1.1, 2.0), 2.2, -1.5, 1.0, 0.1)
+		if near and randf() < 0.35:
+			fx.drops(end + s.normal * 0.15, out * 1.5 + s.normal * 1.5, 2)
 
 
 ## The stream of another player: his muzzle and his look say where to.

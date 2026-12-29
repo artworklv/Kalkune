@@ -22,6 +22,7 @@ void vertex() {
 	mat3 m = mat3(MODEL_MATRIX);
 	vec3 foot = MODEL_MATRIX[3].xyz, eye = CAMERA_POSITION_WORLD, local = m * VERTEX, pos = foot + bent(local, fall);
 	fade = far_part(tree_far(foot + bent(m[1] / max(m[1].y, 1e-3) * 0.5 * h, fall), eye, -INV_VIEW_MATRIX[2].xyz, tree_room(m, kind_r[kind], h)));
+	burnt = clamp(1.7 * burnt - 0.7 * local.y / h, 0.0, 1.0);
 	float turn = turn_at(local.y, fall);
 	pos.xz += sway(local.y, h, hash, fall);
 	n_game = turned(normalize(transpose(inverse(m)) * NORMAL), turn, fall);
