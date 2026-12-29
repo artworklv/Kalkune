@@ -67,11 +67,8 @@ func begin(mesh: Mesh) -> void:
 		_sack = node
 	if active and phase != "return":
 		return
-	if not active and _hands.arms:
-		var bones := _hands.skeleton()
-		_clean.clear()
-		for i in bones.get_bone_count():
-			_clean.append(bones.get_bone_pose(i))
+	if not active:
+		_hands.keep_bones()
 	_weight = 0.0
 	_go("draw")
 

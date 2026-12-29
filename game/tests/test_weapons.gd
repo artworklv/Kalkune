@@ -726,6 +726,168 @@ func test_a_driver_has_no_gun_in_the_view() -> bool:
 	return true
 
 
+## All bones of the own arms and the gun in the axes of the camera, at one moment of the idle motion, without the bob and the kick.
+func _held_now() -> Dictionary:
+	var hands := _guns.hands
+	hands.restore_bones(false)
+	hands._clip = ""
+	hands._raise = 0.0
+	hands._idle_t = 0.4
+	hands._sway = Vector2.ZERO
+	hands._kick = Vector3.ZERO
+	hands._place(0.0)
+	var out := {"gun": hands.transform * hands.gun.transform}
+	var bones := hands.skeleton()
+	for i in bones.get_bone_count():
+		out[bones.get_bone_name(i)] = hands.transform * hands.bone_at(bones.get_bone_name(i))
+	return out
+
+
+## The largest way of a point 10 cm beside each bone (and the gun): places and turns count.
+static func _apart(a: Dictionary, b: Dictionary) -> Array:
+	var worst := [0.0, ""]
+	for title: String in a:
+		for v: Vector3 in [Vector3(0.1, 0, 0), Vector3(0, 0.1, 0), Vector3(0, 0, 0.1)]:
+			var d: float = (a[title] * v).distance_to(b[title] * v)
+			if d > worst[0]:
+				worst = [d, title]
+	return worst
+
+
+func _frames(seconds: float) -> void:
+	for i in ceili(seconds * 60.0):
+		_guns._process(1.0 / 60.0)
+
+
+## An owner saw his SVD turned before his face after he placed a turret (2026-12-29): the grip was measured on arms that worked.
+func test_the_hold_comes_back_after_the_work_of_the_hands() -> bool:
+	await _start()
+	await _stand()
+	var bodies := Bodies.new()
+	await bodies.load_all(t as SceneTree)
+	var hands := _guns.hands
+	hands.set_arms(Arms.new(bodies, 0), bodies.looks[0].body)
+	_guns.set_process(false)
+	var ak: int = Arsenal.guns.find_custom(func(g: Dictionary) -> bool: return g.id == "ak74m")
+	var svd: int = Arsenal.guns.find_custom(func(g: Dictionary) -> bool: return g.id == "svd")
+	var old := _guns.kit
+	var guns: Array = range(Arsenal.guns.size()).filter(func(w: int) -> bool: return Arsenal.is_held(w))
+	_guns.carried.assign(guns)
+	for w: int in guns:
+		_guns.ammo[w] = maxi(_guns.ammo[w], 5)
+	var other := func(w: int) -> int: return ak if w != ak else svd
+	var usual := {}
+	for w: int in guns:              # each gun once from each other side, as a player changes them
+		_guns.select(other.call(w))
+		_frames(1.0)
+		_guns.select(w)
+		_frames(1.5)
+		usual[w] = _held_now()
+	var cars := Cars.new()
+	_world.add_child(cars)
+	_world.modules[&"vehicles"] = cars
+	var ends := {
+		"placed": func(_w: int, view: WorkView) -> void:
+			_frames(0.6)
+			view.cancel()
+			view.begin(null)           # `turret` comes: the hands build
+			view.works = true
+			_frames(4.0)
+			view.cancel(),
+		"cancelled at once": func(_w: int, view: WorkView) -> void:
+			_frames(0.05)
+			view.cancel(),
+		"cancelled and begun in one frame": func(_w: int, view: WorkView) -> void:
+			_frames(0.6)
+			view.cancel(true)
+			view.begin(null)
+			_guns.lend(view)
+			_frames(0.6)
+			view.cancel(),
+		"another gun during it": func(w: int, view: WorkView) -> void:
+			_guns.select(other.call(w))
+			_frames(0.6)
+			_guns.select(w)
+			_frames(0.6)
+			view.cancel(),
+		"another gun on the way back": func(w: int, view: WorkView) -> void:
+			_guns.select(other.call(w))
+			_frames(0.6)
+			view.cancel()
+			_frames(0.15)
+			_guns.select(w),
+		"a reload before it": func(_w: int, view: WorkView) -> void:
+			hands.reload(true, 3.0)
+			_frames(1.0)
+			view.cancel(),
+		"other modules": func(w: int, view: WorkView) -> void:
+			_frames(0.6)
+			hands.hold(w, Arsenal.default_mods(other.call(w)))
+			_frames(0.1)
+			_guns._show_hands()
+			view.cancel(),
+		"a page over the game": func(w: int, view: WorkView) -> void:
+			_frames(0.6)
+			hands.hold(-1, [])
+			_frames(0.2)
+			_guns._show_hands()
+			view.cancel(),
+		"a ride": func(_w: int, view: WorkView) -> void:
+			_frames(0.6)
+			cars.state = {"c": 0, "s": 0, "view": "fp"}
+			_frames(0.05)
+			t.check(not view.active and not hands.visible, "a driver has no working hands")
+			_frames(0.5)
+			cars.state = {},
+		"a death": func(w: int, view: WorkView) -> void:
+			_frames(0.6)
+			_guns.die()
+			t.check(not view.active and not hands.visible, "a dead man has no working hands")
+			_frames(0.5)
+			_guns.alive = true
+			_guns.hp = 100
+			for i: int in guns:
+				_guns.ammo[i] = 5
+			_guns.select(w),
+	}
+	for title: String in ends:
+		var worst := [0.0, "", -1]
+		for w: int in guns:
+			_guns.select(w)
+			_frames(1.5)
+			var view := WorkView.new(hands, _guns.throw_view._data)
+			view.begin(null)
+			_guns.lend(view)
+			ends[title].call(w, view)
+			_frames(1.6)
+			t.check(not view.active and not hands.throwing and _guns.lent == null and hands.gun.visible, "%s, %s: the hands are free" % [title, Arsenal.guns[w].id])
+			var d := _apart(usual[w], _held_now())
+			if d[0] > worst[0]:
+				worst = [d[0], d[1], w]
+		t.check(worst[0] < 0.001, "%s: the usual hold; the worst is %s of %s, %.1f mm" % [title, worst[1], Arsenal.guns[worst[2]].id, 1000.0 * worst[0]])
+	# the way back: the gun comes up from below the view
+	_guns.select(svd)
+	_frames(1.5)
+	var back := WorkView.new(hands, _guns.throw_view._data)
+	back.begin(null)
+	_guns.lend(back)
+	_frames(0.6)
+	t.check(not hands.gun.visible, "the gun is under the view while he works")
+	back.cancel()
+	var heights: Array[float] = []
+	for i in 6:
+		_frames(0.066)
+		heights.append((hands.transform * hands.gun.transform).origin.y)
+	t.check(range(1, 6).all(func(i: int) -> bool: return heights[i] > heights[i - 1] - 0.001) and heights[5] - heights[0] > 0.1, "it is raised: %s" % [heights])
+	_world.modules.erase(&"vehicles")
+	cars.queue_free()
+	_guns.revive()
+	_guns.set_kit(old)
+	hands.set_arms(null, "m")
+	_guns.set_process(true)
+	return true
+
+
 ## The last one: the run counts what is left in the memory.
 func test_nothing_stays_after_the_game() -> bool:
 	var tree: SceneTree = t
