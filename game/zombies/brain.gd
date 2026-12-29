@@ -22,6 +22,9 @@ const LOST := 3.0                ## s without a sight
 const SEEK := 1.1                ## m/s
 const SPIT_T := 1.05
 const CAR_BLOW_S := 4.0          ## s between two blows of one zombie at a person in a car: he has time to see what comes
+const HEAVE_FROM := 14.0         ## m to the player in a vehicle: from here a Brute goes to its side
+const HEAVE_WALK_S := 9.0
+const HEAVE_AGAIN_S := 2.5       ## s until he asks again; the server has the long pauses
 const ASK_S := 0.8               ## s between two questions for a place on a vehicle
 const FELLED_S := 1.4            ## s on the ground after a vehicle
 const FALL_TURN := 8.0          ## rad/s: a zombie that is hit from the side turns in its fall
@@ -58,6 +61,7 @@ var clock := 0.0
 var night := false
 var pulled := func(_id: int) -> Dictionary: return {}      ## a pull out of a car has this zombie: {at, yaw}, `walk` = it goes there itself (CarPulls)
 var armoured := false                                ## the own player sits in a BTR: only a boss hurts him there
+var wagon: Vehicle                                   ## the own player sits in it, null = in none
 var ring: CarRing                                    ## round the car of the own player, null = he is in no slow car
 var spares := false                                  ## the dead keep off the own player: one of them has him, or he just got free
 var dodges: ZombieDodges
@@ -319,6 +323,9 @@ func think(z: Zombie, h: float) -> void:
 
 	if armoured and hunt == prey and not z.boss():      # no blow and no leap at one behind the plates
 		_walk(z, h, at, d, dy, 0.0)
+		return
+
+	if z.k == ZombieKinds.BRUTE and hunt == prey and _heave(z, h, d):
 		return
 
 	# ---- what now
@@ -863,6 +870,47 @@ func _leap(z: Zombie, at: Vector3, d: float) -> void:
 
 
 # ---------------------------------------------------------------- the bosses
+
+## For the checks in a browser: [m to the own player, kind of plan] of each Brute.
+func brutes() -> Array:
+	return all.values().filter(func(z: Zombie) -> bool: return z.k == ZombieKinds.BRUTE).map(func(z: Zombie) -> Array: return [snappedf(z.position.distance_to(prey.feet), 0.1), z.plan, z.mode, z.own])
+
+
+## A Brute at the vehicle of the own player: he goes to its side and asks the server for his blow.
+func _heave(z: Zombie, h: float, d: float) -> bool:
+	if wagon == null or d > HEAVE_FROM or wagon.st != 0 or wagon.velocity.length() > 3.5 or wagon.basis.y.y < 0.6 or z.lost & ZombieKinds.ARMS or clock < z.asked:
+		z.plan = {}
+		return false
+	if z.plan.is_empty():
+		var l := wagon.transform.affine_inverse() * z.position
+		z.plan = BruteHeaves.choose(wagon, -1 if l.x < 0.0 else 1)
+		z.plan.until = clock + HEAVE_WALK_S
+	var start: Transform3D = BruteHeaves.start_of(wagon, z.plan)
+	var ways_round := ring if ring else CarRing.of(wagon, 0)
+	var l := ways_round.pose.affine_inverse() * start.origin
+	var goal := ways_round.step(z.position, Vector2(l.x, l.z))
+	var off := Vector2(start.origin.x - z.position.x, start.origin.z - z.position.z).length()
+	if clock > z.plan.until:                 # he does not come there
+		z.asked = clock + 4.0
+		return false
+	if off > 0.35:
+		var way := Vector3(goal.x - z.position.x, 0, goal.z - z.position.z)
+		_turn(z, atan2(-way.x, -way.z), h, 5.0)
+		z.velocity = z.velocity.lerp(way.normalized() * z.kind.speed, 1.0 - exp(-8.0 * h))
+		set_mode(z, Mode.WALK)
+		_move(z, h)
+		return true
+	z.velocity = Vector3.ZERO
+	var yaw: float = start.basis.get_euler().y
+	_turn(z, yaw, h, 6.0)
+	_fall(z, h)
+	set_mode(z, Mode.IDLE)
+	if absf(wrapf(yaw - z.yaw, -PI, PI)) < 0.25:
+		says.emit({"t": "heave", "z": z.id, "c": wagon.c, "do": z.plan.do, "side": z.plan.side, "f": z.plan.f})
+		z.plan = {}
+		z.asked = clock + HEAVE_AGAIN_S
+	return true
+
 
 func _boss(z: Zombie, at: Vector3, d: float) -> bool:
 	if z.special > 0.0:

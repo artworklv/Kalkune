@@ -753,9 +753,9 @@ func test_the_damage_from_the_server() -> bool:
 	_net.event.emit({"t": "cdmg", "c": 0, "hp": 200, "flat": 5, "glass": 0b110001})
 	t.check(car.hp == 200 and car.body.flat == 5, "flat tyres count in the physics")
 	_net.event.emit({"t": "cover", "c": 0, "left": 9.0})
-	t.check(absf(car.hud().boom - 9.0) < 0.1, "overturned: the countdown runs")
+	t.check(car.hud().over and car.hud().boom == null, "overturned: it does not explode")
 	_net.event.emit({"t": "cover", "c": 0, "left": -1})
-	t.check(car.hud().boom == null, "it stands again")
+	t.check(not car.hud().over, "it stands again")
 	_net.event.emit({"t": "cfire", "c": 0, "left": 10})
 	t.check(car.st == 1 and car.hud().boom > 9.0, "it burns")
 	_net.event.emit({"t": "cboom", "c": 0, "p": [0, 0.8, 0], "by": 9})
@@ -1163,6 +1163,42 @@ class Trees extends Water:
 	func vehicle(id: int, _kind: int, _own: bool, _mass: float, _pose: Transform3D, velocity: Vector3, _delta: float) -> Vector3:
 		steps += int(id == 0)
 		return velocity * (1.0 - 6.0 / velocity.length()) if id == 0 and steps == 12 else velocity
+
+
+func test_a_blow_throws_the_car_and_hands_put_it_right() -> bool:
+	await _join()
+	var car: Vehicle = _v.list[0]
+	await _pass(0.5)
+	_net.sent.clear()
+	var from := car.position
+	var side := car.basis.x
+	_net.event.emit({"t": "shove", "c": 0, "v": [side.x * 6.0, 4.0, side.z * 6.0], "w": [-2.8 * car.basis.z.x, 0.0, -2.8 * car.basis.z.z]})
+	var high := 0.0
+	for i in 30:
+		await _pass(0.1)
+		high = maxf(high, car.position.y - from.y)
+	t.check(high > 0.5, "it goes up: %.1f" % high)
+	var flew := Vector2(car.position.x - from.x, car.position.z - from.z).length()
+	t.check(flew > 2.5 and flew < 7.0, "it flies some meters: %.1f, up %.2f" % [flew, car.basis.y.y])
+	t.check(_net.got("crash").is_empty(), "and its landing is no crash")
+	car.body.put(Transform3D(Basis(Vector3.BACK, PI), car.position + Vector3(0, 1.6, 0)))
+	await _pass(1.5)
+	t.check(car.basis.y.y < 0.0 and _v.work.what(0) == VehicleWork.Act.RIGHT, "it lies on its roof")
+	_world.player.place(car.position + Vector3(2.2, 0.2, 0), PI / 2.0)
+	await _pass(0.3)
+	t.check(_v.work.begin(0), "the key begins the work")
+	await _pass(0.6)
+	t.equal(_net.got("vhold").map(func(e: Dictionary) -> Array: return [e.do, e.on]), [[0, true]], "after a moment the server hears of it")
+	t.equal(_v.work.release(), -1, "a long press opens no wheel")
+	_net.event.emit({"t": "upright", "c": 0})
+	await _pass(2.5)
+	t.check(car.basis.y.y > 0.95 and car.position.y < 1.0, "it stands on its wheels: %s, %s" % [car.basis.y, car.position])
+	var btr: Vehicle = _v.list[2]
+	_net.event.emit({"t": "gun", "c": 2, "broken": true})
+	t.check(btr.gun_broken and _v.work.what(2) == VehicleWork.Act.GUN, "the gun is broken")
+	_net.event.emit({"t": "gun", "c": 2, "broken": false})
+	t.equal(_v.work.what(2), -1, "and mended")
+	return true
 
 
 func test_a_car_that_the_dead_beat_to_pieces_does_not_drive() -> bool:
