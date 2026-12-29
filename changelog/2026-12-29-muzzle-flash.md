@@ -46,7 +46,7 @@ Real photos on the left, the game on the right: a Makarov, a Glock 17 beside the
 
 ![Photos beside the game](img/2026-12-29-muzzle-flash/beside-photos.webp)
 
-The photos are from Wikimedia Commons: SteveStrumm and Jonathanmallard (CC BY-SA 3.0), Clinton & Charles Robertson (CC BY 2.0), Vitaly V. Kuzmin (CC BY-SA 4.0), Cpl. Elijah Abernathy (public domain). They are cut. After these pictures the jets became a little straighter and hotter.
+The photos are from Wikimedia Commons: SteveStrumm and Jonathanmallard (CC BY-SA 3.0), Clinton & Charles Robertson (CC BY 2.0), Vitaly V. Kuzmin (CC BY-SA 4.0), Cpl. Elijah Abernathy (public domain). They are cut. The jets of the released version are a little straighter and hotter.
 
 The SVD by day, before and now:
 
