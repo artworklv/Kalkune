@@ -95,7 +95,7 @@ vec4 texel_at(vec2 uv) {
 		vec2 size = vec2(textureSize(albedo_map, 0));
 		return textureGrad(albedo_map, (floor(uv * size) + 0.5) / size, dFdx(uv), dFdy(uv));
 	}
-	return texels ? NEAR_TEXELS(albedo_map, uv) : texture(albedo_map, uv);
+	return texels ? NEAR_TEXELS(albedo_map, uv) : SMOOTH_TEXELS(albedo_map, uv);
 }
 
 varying vec3 lit_face;      // the normal without the relief, for light()
@@ -121,10 +121,10 @@ void fragment() {
 		alpha = texel.a * (1.0 + max(0.0, log2(max(max(wide.x, wide.y), 1e-6))) * 0.22);
 	}
 #endif
-	vec4 orm = texels ? NEAR_TEXELS(orm_map, UV) : texture(orm_map, UV);
+	vec4 orm = texels ? NEAR_TEXELS(orm_map, UV) : SMOOTH_TEXELS(orm_map, UV);
 	float roughness = orm.g * rough, metallic = orm.b * metal;
 	if (relief_on) {
-		grain = (texels ? NEAR_TEXELS(normal_map, UV) : texture(normal_map, UV)).rgb;
+		grain = (texels ? NEAR_TEXELS(normal_map, UV) : SMOOTH_TEXELS(normal_map, UV)).rgb;
 		if (packed_rough) roughness = clamp(roughness * 2.0 * grain.b, 0.03, 1.0);
 	}
 	bool colored = true;

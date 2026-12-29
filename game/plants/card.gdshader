@@ -82,7 +82,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 c = texture(leaves, UV);
+	vec4 c = SMOOTH_TEXELS(leaves, UV);
 	vec2 texels = fwidth(UV * vec2(textureSize(leaves, 0)));
 	// more alpha for each mip level: a far crown keeps its cover
 	if (c.a * (1.0 + 0.25 * clamp(log2(max(max(texels.x, texels.y), 1e-6)), 0.0, 5.0)) < 0.5 || dither(FRAGCOORD.xy) < max(fade, veil(seen))) discard;

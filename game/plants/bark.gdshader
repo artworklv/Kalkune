@@ -40,8 +40,8 @@ void vertex() {
 
 void fragment() {
 	if (dither(FRAGCOORD.xy) < max(fade, plant_view.w > 0.0 ? veil(seen.xyz) : seen.w * veil(seen.xyz))) discard;
-	vec3 n = normalize(n_game), t = normalize(t_game - n * dot(t_game, n)), m = texture(bark_n, UV).xyz * 2.0 - 1.0;
+	vec3 n = normalize(n_game), t = normalize(t_game - n * dot(t_game, n)), m = SMOOTH_TEXELS(bark_n, UV).xyz * 2.0 - 1.0;
 	n = normalize(cross(t, n) * m.x + t * m.y + n * sqrt(max(0.0, 1.0 - dot(m.xy, m.xy))));
 	leaf_sun = vec3(max(dot(n, env_sun), 0.0));
-	LEAF_OUTPUT(env_linear(texture(bark, UV).rgb) * tone, soft)
+	LEAF_OUTPUT(env_linear(SMOOTH_TEXELS(bark, UV).rgb) * tone, soft)
 }

@@ -58,7 +58,8 @@ const SUN_HIGH := Color("f1dfc2")
 const MOON := Color("9db4d8")
 
 const GRAPHICS := {"ao": true, "shadows": true, "bump": true, "bloom": false, "rays": false, "dof": true, "lod": true, "grass": true, "trees3d": true,
-	"aa": false, "fxaa": false, "ssr": false, "scale": 100.0, "dynres": true}
+	"aa": false, "fxaa": false, "ssr": false, "scale": 100.0, "dynres": true, "retro": false, "retroLines": 270.0, "retroTexels": true, "retroDither": true}
+const RETRO_TEXELS := 64.0                ## the texels of a picture on a side in the retro look (world/texels.gdshaderinc)
 
 var hour := START_HOUR                    ## of the day, as shown
 var abs := START_HOUR                     ## game hours since the first midnight, as shown
@@ -540,6 +541,7 @@ func set_aim(a: float, scoped := false, radius := 0.0) -> void:
 		var scope: Node = weapons.get("scope") if weapons and scoped else null
 		plants.set_sight(deg_to_rad(scope.camera.fov) / 2.0 if scope else 0.0)
 	_final.set_shader_parameter("sharp", Vector2(radius + 0.02, radius + 0.12) if scoped else Vector2(0.1, 0.4))
+	_final.set_shader_parameter("clear", radius if scoped and a > 0.5 else 0.0)
 
 
 func _build_sky() -> void:
@@ -780,6 +782,10 @@ func set_graphics(options: Dictionary) -> void:
 	view.msaa_3d = Viewport.MSAA_4X if graphics.aa else Viewport.MSAA_DISABLED
 	view.mesh_lod_threshold = 1.0 if graphics.lod else 0.0
 	_final.set_shader_parameter("fxaa", graphics.fxaa)
+	# the retro look is only paint: it changes no distance, no LOD and no fog
+	_final.set_shader_parameter("retro_lines", float(graphics.retroLines) if graphics.retro else 0.0)
+	_final.set_shader_parameter("retro_dither", graphics.retroDither)
+	RenderingServer.global_shader_parameter_set("retro_texels", RETRO_TEXELS if graphics.retro and graphics.retroTexels else 0.0)
 	if not graphics.dynres:
 		_size.scale = _scale_max()
 	if _world.site:
