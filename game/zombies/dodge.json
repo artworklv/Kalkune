@@ -1,0 +1,20 @@
+{
+ "kinds": [
+  {"k": 0, "aim_s": 0.8, "again_s": 12, "times": 1, "misses": 2, "near": 5, "sides": false},
+  {"k": 1, "aim_s": 0.4, "again_s": 9, "times": 2, "misses": 1, "near": 7, "sides": true},
+  {"k": 5, "aim_s": 0.4, "again_s": 7, "times": 2, "misses": 1, "near": 7, "sides": true, "lunge": [9, 16]}
+ ],
+ "far": {"from": 22, "to": 35, "aim_s": 0.75},
+ "face_deg": 70,
+ "miss": {"r": 0.45, "low": 0.65, "high": 1.9},
+ "beside": {"from": 0.45, "to": 1.2, "within_s": 1.0},
+ "hurt": {"below": 0.65, "never": 0.35, "aim": 2, "again": 2},
+ "crowd": {"apart": 8, "gap_r": 15, "gap_s": 0.65, "active": [[1, 1], [4, 2], [10, 4]], "alone_times": 1, "weak_hp": 40},
+ "offer_s": 0.3,
+ "lead_s": 0.15,
+ "lock_s": 0.25,
+ "aim_keep_s": 0.25,
+ "aim_deg": 4,
+ "aim_m": 0.6,
+ "slack": 0.2
+}
