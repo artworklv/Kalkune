@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Counts the render pipelines of a frame at the places with the most of them (web/src/pipelines.js says why there is a limit): the war with all
 // its things in one view and walls, and a slow turn round the place. It counts what the page draws, so any computer can do it.
-//   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>] [--with none | walls,squad: the people come and go as those of a fight]
+//   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>] [--with none | walls,squad,turrets: what stands round the player]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,8 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url))), STEP = 15, FRAMES
 const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') }, list: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, with: { type: 'string', default: 'walls' } } });
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), of = (id) => sectors.find((s) => s.id === id);
 // the places with the most things in the view (28 of December): the strongpoint, or a breach
+const TURRETS = { rules: { fill_s: 3, repair_s: 6, turn_s: 1, take_s: 2, height: 1.3, spare: 2, same: 2 }, kinds: [[40, 500, 14, 160, 240], [150, 400, 45, 160, 140], [20, 350, 90, 90, 60]].map(([box, health, range, arc, turn]) => ({ box, health, range, arc, turn, every: 1, least: 0.8 })) };
+const COST = { repair: 0.5, wreck: 0.4, kinds: [1200, 2400, 3200].map((price) => ({ price, round: 1 })) };
 const PLACES = [['home', of('home').breach[0].p, 12], ['home', of('home').sp.p, 23], ['manor', of('manor').sp.p, 12], ['jubilejas', of('jubilejas').sp.p, 23], ['tower', of('tower').breach[0].p, 12]];
 const server = serve(o.web, { tiles: o.tiles }), url = `http://127.0.0.1:${server.port}/?debug&pipelines&join=Count&look=0&server=ws://127.0.0.1:9${o.tiles ? `&tiles=http://127.0.0.1:${server.port}/town` : ''}`;
 const page = await open(url, { profile: o.profile });
@@ -29,6 +31,10 @@ async function defend(name, [x, y, z]) {
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; people.push({ id: 60000 + i, name: 'Ilze', look: [0, 6, 2, 7][i], w: [11, 1, 8, 9][i], p: [x + 2.6 * Math.sin(a), y, z + 2.6 * Math.cos(a)], yaw: a, hp: 160, max: 160, st: 'shoot', sec: name, role: [0, 1, 1, 2][i], pose: [[2, 0, 1, 3][i], i], battles: 4, saves: 0 }); }
   await ask({ run: `module("works").demo(${JSON.stringify(o.with.includes('walls') ? walls : [])})` });
   if (o.with.includes('squad')) await emit({ t: 'folk', list: people });
+  if (o.with.includes('turrets')) {      // a whole one of each kind, a wreck, one that is built
+    const states = ['scan', 'scan', 'scan', 'wreck', 'building'], rows = states.map((st, i) => { const a = i * Math.PI * 0.4 + 0.2; return { id: 59000 + i, k: i % 3, own: 'Anna', me: true, name: 'A', p: [x + 3.2 * Math.sin(a), y, z + 3.2 * Math.cos(a)], yaw: a, aim: a, hp: st === 'wreck' ? 0 : 200, n: 40, box: 0, heat: 0, mode: 'zombies', st, kills: 0 }; });
+    await ask({ run: `module("turrets").take(${JSON.stringify({ t: 'welcome', turrets: rows, turretkinds: TURRETS, prices: { turrets: COST } })})` });
+  }
 }
 try {
   await page.until(() => page.eval('!!window.kalkune?.debug'), 600000);

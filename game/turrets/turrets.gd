@@ -469,7 +469,7 @@ func _halo(delta: float, t: Turret, eye: Vector3) -> void:
 	var dark: float = environment.night if environment else 0.0
 	var at := t.body.mark("lamp").origin
 	var far := at.distance_to(eye)
-	if far > FAR_LAMP:
+	if dark < 0.1 or far > FAR_LAMP:      # by day the lamp alone: the particles would be one more pipeline
 		return
 	_effects.particles({"p": at + at.direction_to(eye) * 0.04, "tile": GLOW, "color": 0x3cff5a if t.st == &"scan" else 0xff7a1a, "alpha": 0.35 + 0.9 * dark, "size": 0.12 + 0.10 * dark + far * 0.004, "size_jitter": 0.0, "life": [HALO * 1.6, HALO * 1.6], "drag": 0.0, "additive": true})
 
