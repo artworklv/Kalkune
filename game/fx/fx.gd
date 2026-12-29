@@ -339,6 +339,9 @@ func glance(at: Vector3, normal: Vector3, way: Vector3, surface: String) -> void
 func blood(at: Vector3, way: Vector3, size := 0.35) -> void:
 	if marks == null:
 		return
+	if Options.opts.lessGore:      # a hit shows as dust
+		particles({"n": 6, "p": at, "spread": 0.6, "tile": SMOKE, "color": 0x6a645a, "alpha": 0.6, "size": [0.05, 0.25], "life": 0.3, "drag": 4.0})
+		return
 	var under := floor_under(at)
 	particles({"n": 6, "p": at, "spread": 0.6, "tile": SMOKE, "color": 0x7a0a0a, "alpha": 0.7, "size": [0.05, 0.25], "life": 0.3, "drag": 4.0})
 	particles({"n": 18, "p": at, "dir": way, "cone": deg_to_rad(25), "speed": [2.0, 5.0], "tile": DROP, "color": 0x5a0a0a, "size": 0.012, "life": 1.6, "gravity": 1.0, "drag": 0.3, "stretch": 0.02, "floor": under, "stain": true, "hold": true})
