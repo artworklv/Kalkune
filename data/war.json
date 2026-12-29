@@ -42,7 +42,7 @@
   "front_base": 20, "front": 2, "front_most": 60, "front_s": 60, "start": 50, "start_min": 60, "start_idle_s": 120, "active_s": 300, "active_r": 250, "guards": [40, 3600, 5]},
  "live": {"wait_s": 5, "soon_s": 30, "beside": 8, "zombies_per_point": 1.6, "rounds_per_zombie": 20},
  "guards": {"base": 4, "level": 2, "alone": 0.7, "player": 0.3, "wait_s": 5, "clear": 12, "back_s": 600},
- "horde": {"alive": 128, "waves": 2.7, "guards": 1.5, "plain": 0.74, "walker": 0.65, "pay": 19, "lives": 2, "limit": 1.7, "gap": [[1, 1.0], [3, 0.85], [4, 0.7]], "left": 3, "calm_s": 8, "all": 128, "near": 35, "far": 230, "gone": 260,
+ "horde": {"alive": 160, "waves": 3.4, "guards": 1.5, "plain": 0.5, "walker": 0.47, "pay": 15, "lives": 2, "limit": 1.7, "gap": [[1, 1.0], [3, 0.85], [4, 0.7]], "left": 3, "calm_s": 8, "all": 160, "near": 35, "far": 230, "gone": 260,
   "per_ha": [[35, 24], [90, 11.5], [180, 5.2], [null, 1.6]], "level": [1, 1.25, 1.5, 1.8, 2.2], "group": [[4, 6], [3, 4], [2, 3], [1, 2]],
   "acts": [[0.45, 0.35], [0.6, 0.15]], "sees": [[26, 13, 6], [14, 7, 3]], "lights": [[8, 16], [32, 55]],
   "hears": {"walk": 3, "run": 8, "quiet": 16, "shot": 65, "horn": 85, "blast": 120, "engine": [8, 24, 50]}, "hunters": [[1, 4], [4, 10], [20, 24]]},
