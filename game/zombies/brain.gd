@@ -54,6 +54,7 @@ var fed_for := 0.0                                   ## … for so many s
 var clock := 0.0
 var night := false
 var pulled := func(_id: int) -> Dictionary: return {}      ## a pull out of a car has this zombie: {at, yaw}, `walk` = it goes there itself (CarPulls)
+var armoured := false                                ## the own player sits in a BTR: only a boss hurts him there
 var ring: CarRing                                    ## round the car of the own player, null = he is in no slow car
 var spares := false                                  ## the dead keep off the own player: one of them has him, or he just got free
 var dodges: ZombieDodges
@@ -126,7 +127,8 @@ func sight(z: Zombie, at: Vector3) -> bool:
 	var from := z.position + Vector3(0, 0.4 if z.crawls() else z.height() * 0.85, 0)
 	var to := at + Vector3(0, _hunt.eye, 0)
 	var length := from.distance_to(to)
-	return reach(from, from.direction_to(to), length) >= length - 0.35 and not _door_between(z.position, at)
+	var solid := 0.75 if _hunt.thing else 0.35      # the ray ends at the body of a turret
+	return reach(from, from.direction_to(to), length) >= length - solid and not _door_between(z.position, at)
 
 
 ## The resident `z` sees the own player: he is in front of it, near enough for the light and his stance, and nothing is between them.
@@ -312,6 +314,10 @@ func think(z: Zombie, h: float) -> void:
 			_keep_off(z, h, at, d)      # no place at the car is free
 			return
 
+	if armoured and hunt == prey and not z.boss():      # no blow and no leap at one behind the plates
+		_walk(z, h, at, d, dy, 0.0)
+		return
+
 	# ---- what now
 	var length: float = z.kind.reach * (0.85 if z.crawls() and not z.kind.has("low") else 1.0)
 	if z.sees and flat and d < length * 0.88 and z.cooldown <= 0.0:
@@ -374,7 +380,7 @@ func _surround(z: Zombie, h: float, d: float, flat: bool) -> void:
 	z.velocity = Vector3.ZERO
 	_fall(z, h)
 	_turn(z, ring.yaw_at(spot), h, 6.0)
-	if z.sees and flat and d < z.kind.reach * 0.88 and z.cooldown <= 0.0:
+	if z.sees and flat and d < z.kind.reach * 0.88 and z.cooldown <= 0.0 and not armoured:
 		attack(z)
 		return
 	set_mode(z, Mode.BASH)

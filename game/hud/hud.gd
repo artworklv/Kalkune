@@ -29,6 +29,7 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 var world: World
 var siege := SiegeHud.new()
 var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
+var aims := TurretAims.new()   ## a turret aims at the own player: module `turrets` fills it
 var turrets := TurretHud.new() ## the own turrets that need something: module `turrets` fills it
 var start := GuideStart.new()  ## the pictures of the first visit: `FirstSteps` opens them
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
@@ -140,6 +141,8 @@ func _init() -> void:
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
 	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
 	_view.add_child(sector.marks)
+	aims.look = _look_yaw
+	_view.add_child(aims)
 	_dock(turrets, Vector2(1, 0.5), Vector2(-50, -20), Vector2(1, 0.5))
 	_dock(start, Vector2(0.5, 0.5), Vector2(0, 30), Vector2(0.5, 0.5))
 	_view.add_child(_guide)
@@ -1063,19 +1066,20 @@ func _show_hint() -> void:
 		Glyphs.fill(_hint, ([{"key": now[0]}] if now[0] else []) + now[1], 40, 58)
 
 
-## At a window: Space jumps out, V rests the gun on the sill and takes it off.
+## At a window or a sandbag wall: Space jumps out or climbs over, V rests the gun there and takes it off.
 func _show_window() -> void:
 	var list := []
 	var player := world.player
 	var weapons := world.module(&"weapons")
 	if player and not player.window.is_empty() and not (weapons and weapons.aiming):
 		var gun: String = weapons.sill_gun() if weapons else ""
+		var wall: bool = player.window.has("work")
 		if player.window.get("jump", false):
-			list.append([&"jump", "window", "", I18n.text("hud.vault")])
+			list.append([&"jump", "wall" if wall else "window", "", I18n.text("hud.over" if wall else "hud.vault")])
 		if player.mounted:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:
-			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.sillRest")])
+			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.wallRest" if wall else "hud.sillRest")])
 	if not (_hint.visible and _at_person) and _tip.get_child_count() == 0:      # one hint about people in the middle, and advice goes first
 		list.append_array(_offers)
 	_offers.clear()

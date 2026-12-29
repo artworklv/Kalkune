@@ -55,6 +55,7 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
 - `works.gd` has the list `pieces: Dictionary[int, Piece]`, a `StaticBody3D` for each piece (layer 1, metas `surface` = "sandbag" and `work` = its number) and the levels of
   detail. For the others: `piece_at(at) -> int` (0 = none), `near(at, radius) -> Array[Piece]`, `top_at(at) -> float` (NAN = no wall), the signals `changed(id)` and `gone(id)`,
   `on` (the server has walls), `walls` (`data/prices.json` of the server), `demo(rows)` for walls without a server.
+- `rest_at(feet, forward)` = the wall before a player with the keys of `glass.window_at` and `work`. `core/ledge.gd` asks both modules and takes the nearer one.
 - `shot(id, at, way, sand, list)` = a round at a piece: where it comes out, or {}. `drive(…)` = a vehicle at the walls, as `TownThings.drive`. Both only show what the server decides (`land.b`, `bcar`).
 - `collapse.gd` shows the sacks that fall (at most 40 in the air) and the sand of new tears. A sack in the air ends exactly at its place of `layout.gd`, and until then the picture of the wall leaves
   it out (`Piece.lies`). What fell first stays where it is: a later stage only adds sacks. A piece that comes with `welcome` shows no fall.
@@ -85,12 +86,16 @@ All numbers come from `welcome.turretkinds` and `welcome.prices.turrets`. Withou
 - `turret_body.gd` moves the parts. The way of a head without a target comes from `net.server_time()`, so all pages show the same. A head has a limited speed and acceleration. The states are
   `building`, `scan`, `hot`, `empty`, `off` and `wreck`. The lamp tells them apart by its rhythm, not by its colour alone.
 - `turret_models.gd` loads `turrets.glb` when the first turret comes. From 25 m a turret is 2 draw calls, near 5: foot, head, cradle, gun and lamp. The loose parts show only while it is built, open or a wreck.
-- **Pipelines.** All parts have the shader and the vertex form of the guns: a turret needs no new pipeline. The smoke of a wreck needs the particles, as each fight does.
+- **Pipelines.** All parts have the shader and the vertex form of the guns: a turret needs no new pipeline. `turret_smoke.gd` draws the smoke of a wreck with `mark.gdshader`, the shader of the bullet
+  marks, which each frame draws. That shader has no alpha for one instance, so the 16 tiles of `smoke.webp` (`tools/turret_smoke.py`) are 16 moments of a puff.
+- `turret_warn.gd` is for the modes `players` and `both` (#143). `step` looks if a turret sees the own player and sends `turseen`. `warn` takes `turwarn`. `show` makes the tones and the dashes, and fills
+  `hud.aims` (`hud/turret_aims.gd`). `peace(at)` gives `home`, `dealer`, `truce` or nothing, and `words(at)` has the text for the menu and the outline.
+- `_own_blow` shows the blow of a zombie of this page at the contact. The `turhit` of the server for the same blow then does nothing.
 - `turret_plan.gd` is the outline with the arc on the ground, and it checks the place. `WorksBuilder` has the key, the wheel and the turn for walls and turrets: `place(plan, kind, of)`.
 - `turret_page.gd` is the menu at the turret, `turret_hud.gd` the list of the own turrets beside the map. `turret_fire.gd` makes the flash, the tracer, the cases and the sounds.
 - The numbers 59000 to 59255 are turrets where a message has the number of a player. `kill.w` 220 to 222 are their guns.
 - `blender/build_turrets.py` of `kalkune-16` makes the models. `tools/turrets.mjs` takes pictures by day, at night, in rain and in fog, and with `--frames` the time of a frame.
-  `tools/turrets_play.mjs` plays all of it with real keys on a private server.
+  `--brute` films a Brute that breaks a turret. `tools/turrets_play.mjs` plays all of it with real keys on a private server, and with `--strangers` on two pages.
 
 ## The squads of the strongpoints
 
