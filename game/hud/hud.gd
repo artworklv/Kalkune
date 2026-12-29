@@ -12,6 +12,7 @@ const FEED_MAX := 5
 const HURT_S := 1.4            ## s: the arc toward the shooter
 const KEYS_S := 6.0            ## s: the keys of the seat after getting in
 const TITLE_S := 4.5
+const CARD_S := 12.0
 const RESPAWN := 5.0
 const HIT_S := 0.12            ## s: the X
 const MARK_S := 2.0            ## s: the mark of a gun in an outer view after its use
@@ -51,6 +52,8 @@ var _hint := HBoxContainer.new()
 var _acts := HBoxContainer.new()
 var _dead := HBoxContainer.new()
 var _boom := HBoxContainer.new()
+var _pulled := HBoxContainer.new()        ## the dead at the own car, and the key that throws one off
+var _pull_ring: Ring
 var _breath := Ring.make(220)
 var _air := Ring.make(108, "lungs")
 var _cross := Control.new()          ## the dot in the middle; `_show_marks` alone shows it, the X and the ring
@@ -77,6 +80,7 @@ var _water := ColorRect.new()
 var _flash := ColorRect.new()
 var _grade := ColorRect.new()
 var _title := Lines.new()
+var _card := Lines.new()          ## the result of an assault, under its title
 var _perf: Label
 var _alone: Label              ## no other players: this version is not finished, or no server answers
 var _hit := 0.0
@@ -119,6 +123,7 @@ func _init() -> void:
 	_dock(_note, Vector2(0.5, 0.68), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_tip, Vector2(0.5, 0.75), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_boom, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
+	_dock(_pulled, Vector2(0.5, 0.24), Vector2.ZERO, Vector2(0.5, 0), 16)
 	_dock(_dead, Vector2(0.5, 0.36), Vector2.ZERO, Vector2(0.5, 0), 26)
 	_breath.stroke = 3.0
 	_dock(_breath, Vector2(0.5, 0.5), Vector2.ZERO, Vector2(0.5, 0.5))
@@ -129,6 +134,10 @@ func _init() -> void:
 	_title.gap = 10
 	_title.centre = true
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))
+	_card.gap = 6
+	_card.centre = true
+	_card.modulate.a = 0.0
+	_dock(_card, Vector2(0.5, 0.52), Vector2.ZERO, Vector2(0.5, 0))
 	_perf = Glyphs.label("", 22, 600, Glyphs.CREAM, true)
 	_dock(_perf, Vector2(0.5, 1), Vector2(0, -8), Vector2(0.5, 1))
 	_alone = Glyphs.label("net.alone", 26, 600, Glyphs.CREAM, true)
@@ -136,9 +145,9 @@ func _init() -> void:
 	_dock(_alone, Vector2(0.5, 1), Vector2(0, -36), Vector2(0.5, 1))
 	_build_car()
 	_build_btr()
-	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _dead, _breath, _air, _car, _btr, _struck, _mark, _sight, _reticle, _perf, _alone]:
+	for n: Control in [_body, _gun, _nades, _hint, _acts, _boom, _pulled, _dead, _breath, _air, _car, _btr, _struck, _mark, _sight, _reticle, _perf, _alone]:
 		n.visible = false
-	for n: Control in [_purse, _slots, _title]:
+	for n: Control in [_purse, _slots, _title, _card]:
 		n.modulate.a = 0.0
 
 
@@ -606,6 +615,23 @@ func _show_boom(boom: float, parts: Array) -> void:
 		Glyphs.fill(_boom, [ring] + parts, 40, 58)
 
 
+## The dead at the own car (CarPulls): {warn (0..1 of the time until one opens a door), own (it is the door of the own player)},
+## {key} = he lies and the use key throws it off, {} = nothing. Also in the picture from behind the car and from the drone.
+func pulled(h: Dictionary) -> void:
+	var kind := "" if h.is_empty() else "key" if h.has("key") else "own" if h.own else "other"
+	if _fresh(&"pulled", kind):
+		_pulled.visible = kind != ""
+		_pull_ring = null
+		match kind:
+			"key":
+				Glyphs.fill(_pulled, [{"key": &"use"}, {"text": I18n.text("pull.free")}], 48, 64)
+			"own", "other":
+				_pull_ring = Ring.make(116, "skull", "bad")
+				Glyphs.fill(_pulled, [_pull_ring, {"icon": "exit", "cls": "bad"}, {"text": I18n.text("pull.own" if kind == "own" else "pull.other"), "cls": "bad"}], 40, 58)
+	if _pull_ring:
+		_pull_ring.part = h.warn
+
+
 ## The gun of a passenger stands left of the car.
 func _drives() -> void:
 	var by := -560.0 if _car.visible or _btr.visible else -50.0
@@ -791,6 +817,19 @@ func title(text: String, mood := "", sub := "") -> void:
 	_timers[&"title"] = TITLE_S
 
 
+## The result of an assault for CARD_S s: a line for each text.
+func card(lines: Array[String]) -> void:
+	_clear(_card)
+	for text in lines:
+		var n := Glyphs.label(text, 34, 600, Glyphs.CREAM, true)
+		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.set_meta("line", 40)
+		_card.add_child(n)
+	say(". ".join(lines))
+	_timers[&"card"] = CARD_S
+
+
 ## The picture of the cause of a death: the gun, the car, its fire, the water.
 static func cause(w: int) -> Dictionary:
 	if w >= ZOMBIES[0] and w <= ZOMBIES[1] and ResourceLoader.exists("res://zombies/kinds.gd"):
@@ -839,6 +878,7 @@ func _process(delta: float) -> void:
 	if _purse.modulate.a > 0.0 and _purse.modulate.a < 1.0:      # it slides down while it comes
 		_docks[_purse][1].y = 300.0 - 8.0 * (1.0 - _purse.modulate.a)
 		_place(_purse)
+	_card.modulate.a = move_toward(_card.modulate.a, 1.0 if _timers.has(&"card") else 0.0, delta / 0.5)
 	_title.modulate.a = move_toward(_title.modulate.a, 1.0 if _timers.has(&"title") else 0.0, delta / 0.7)
 	if _title.modulate.a > 0.0:
 		_grown = move_toward(_grown, 1.0 if _timers.has(&"title") else 0.0, delta / 1.4)

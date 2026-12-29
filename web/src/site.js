@@ -10,8 +10,9 @@ import { CLASSES, surfaceOf } from './surfaces.js';
 import { laySiteRoads } from './territory/siteRoads.js';
 import { thin } from './territory/solid.js';
 import { createHouses, cutKind, floorCode, houseOf } from './destruction/houses.js';
+import { blowsOf, forced } from './doorKinds.js';
 import { groundOf, SITE_RECT } from './destruction/ground.js';
-import { vertexCode } from './destruction/plans.js';
+import { leafCode, vertexCode } from './destruction/plans.js';
 import { siteGrid } from './destruction/siteGrid.js';
 
 const sectionOf = (name) => /__(K0_-?\d+_-?\d+|[KJTNQ]\d|V\d\d|[A-D])(?:_|$)/.exec(name)?.[1] ?? 'col';
@@ -69,8 +70,24 @@ const BODY = [8, 3, 8], GROUND_BODY = [16, 1000, 16], WHOLE_BODY = [32, 1000, 32
 
 const RIM = 0.035, OVER = 0.01;      // m: the rim of a leaf goes so far over the gap round it and over the leaf
 
-/** The leaf of a door (its number + 1) and the pane in it (the same) in one number. All meshes of the site have one form of the vertices (docs/modules.md, "Rules of the shaders"). */
-const leafCode = ([door, , pane]) => door + 4096 * pane;
+/** The leaf is steel: the material with the largest faces says it, not the handle. */
+export function steelLeaf(parts, materials) {
+  let best = 0, steel = false;
+  for (const [{ pos, idx }, , mat] of parts) {
+    let area = 0;
+    for (let t = 0; t < idx.length; t += 3) {
+      const [a, b, c] = [3 * idx[t], 3 * idx[t + 1], 3 * idx[t + 2]], u = [0, 1, 2].map((k) => pos[b + k] - pos[a + k]), v = [0, 1, 2].map((k) => pos[c + k] - pos[a + k]);
+      area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+    }
+    if (area > best) { best = area; steel = surfaceOf(materials[mat].name) === 'metal'; }
+  }
+  return steel;
+}
+
+/** What `breakLeaf` (destruction/leaf.js) needs of a door: its meshes as copies, their materials, the pane of each; its frame. */
+export function leafOf({ parts, box, quat, at, steel, house, kind }, materials) {
+  return { parts: parts.map(([{ pos, nor, uv, idx }, m, mat, pane]) => ({ name: materials[mat].name, pos: pos.slice(), nor: nor.slice(), uv: uv?.slice(), idx: idx.slice(), m, pane })), box, quat, at, steel, house, kind };
+}
 
 /** A frame round the leaf of a door, in its plane, only for the shadows: without it a lamp shone through the gap of 1 cm and drew bright lines on the walls behind a shut door. */
 export function rimOf({ box: [lo, hi], quat, at }, part, code) {
@@ -383,6 +400,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
 
   // the number of a door = its place in this list
   doors.sort((a, b) => a.house - b.house || a.n - b.n);
+  for (const d of doors) { d.steel = steelLeaf(d.parts, materials); d.blows = blowsOf(d.kind, d.steel); }
   const rims = [];
   for (const [i, d] of doors.entries()) {
     const lid = d.kind === 'hatch' || d.kind === 'lift', section = `D${d.house}_${d.section}`, code = vertexCode(houses[d.house].key === 'G' ? 0 : 2);
@@ -420,7 +438,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
   };
   for (const { material, ...road } of laid.solids) solids.set(road, { house: -1, ...road, surface: CLASSES.indexOf(surfaceOf(material)), yard: true });
   const bodies = [...solids.values()].flatMap(({ list, ...b }) => divide(list).map((part) => ({ ...b, faces: Float32Array.from(part) })));
-  keep?.(bodies);
+  keep?.(bodies, doors.map((d) => (d.blows && !forced(d.kind) ? leafOf(d, materials) : null)));
   const ground = siteGrid(bodies.filter((b) => b.house < 0 && b.ground !== null).map((b) => ({ pos: b.faces })), SITE_RECT, 1);
   const collision = bodies.map((b) => ({ ...b, faces: pack.add(b.faces) }));
   const facesOf = (list) => {
