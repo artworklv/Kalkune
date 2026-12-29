@@ -26,6 +26,7 @@ class Flare:
 var all: Dictionary[int, Survivor] = {}
 var squads := Squads.new()
 var warnings: FolkWarnings
+var lines: FolkLines                     ## what the people without a squad have before their guns
 
 var _world: World
 var _net: Node
@@ -46,6 +47,7 @@ func setup(world: World) -> void:
 	add_child(squads)
 	warnings = FolkWarnings.new(self, world)
 	squads.setup(world, self)
+	lines = FolkLines.new(world, self, squads.say)
 	var node := MeshInstance3D.new()
 	node.mesh = _lines
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -228,6 +230,7 @@ func clear() -> void:
 	squads.clear()
 	if warnings:
 		warnings.clear()
+	lines.clear()
 
 
 func _on_event(ev: Dictionary) -> void:
@@ -237,6 +240,7 @@ func _on_event(ev: Dictionary) -> void:
 			clear()
 			for e: Dictionary in ev.get("folk", []):
 				_put(e, true)
+			lines.hello()
 		"folk":
 			for e: Dictionary in ev.list:
 				_put(e)
@@ -288,6 +292,10 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 	if n.actor and n.actor.has_model():
 		n.actor.fire()
 		from = n.actor.muzzle_world()
+	var wall: Dictionary = FolkLines.hit(_world, from, to, squads.watch.own(n))      # what came between him and the zombie since the last report
+	if wall:
+		to = wall.position
+		hit = 0
 	var way := from.direction_to(to)
 	var audio := _world.module(&"audio")
 	if audio:
@@ -379,6 +387,7 @@ func _process(delta: float) -> void:
 	squads.step(delta)
 	if warnings:
 		warnings.step(delta)
+	lines.step()
 	if all.is_empty():
 		return
 	var camera := get_viewport().get_camera_3d()
