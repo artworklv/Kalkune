@@ -37,7 +37,7 @@ const MAKE = {
   site: async (url) => {
     const [k16, kvartal, m, q, roads, town] = await Promise.all([buffer(`${url}/k16.glb`), buffer(`${url}/kvartal.glb`), json(`${url}/k16_meta.json`), json(`${url}/kvartal.json`), buffer(`${url}/site_roads.glb`), buffer(`${url}/town_parts.glb`)]);
     self.postMessage({ here: true });      // the network is free for the files of later
-    return buildSite(k16, kvartal, m, q, roads, (bodies) => { site = [m, q, bodies]; }, town);
+    return buildSite(k16, kvartal, m, q, roads, (bodies, leaves) => { site = [m, q, bodies, leaves]; }, town);
   },
 };
 

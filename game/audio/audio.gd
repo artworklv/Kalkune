@@ -26,7 +26,7 @@ const AIR_MIN := 500.0
 const WALL: Array[float] = [0.45, 700.0]     ## a sound behind a wall: volume, cut-off
 const HIDDEN := 0.6                     ## the volume of a far battle behind a hill or a house
 const INSIDE_RPM := 700.0
-const LATE := "^(z|boss|siege|amb|call)_"      ## the sounds of the siege, the ambushes and the calls: they load when the first one starts
+const LATE := "^(z|boss|siege|amb|call|dig)_"      ## the sounds of the siege, the ambushes and the calls: they load when the first one starts
 const IMPACTS: Dictionary[String, String] = {"flesh": "hit_flesh", "armor": "hit_armor", "wood": "hit_wood", "glass": "hit_glass", "metal": "hit_metal"}
 
 var world: World

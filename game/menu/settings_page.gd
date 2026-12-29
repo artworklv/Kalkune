@@ -59,6 +59,8 @@ func _init() -> void:
 	_slider(_pages.mouse, "set.adsSens", "adsSens", 20, 300, 5)
 	_check(_pages.mouse, "set.invertY", "invertY")
 	_slider(_pages.screen, "set.hud", "hud", 80, 160, 10)
+	_slider(_pages.screen, "set.shake", "shake", 0, 100, 50)
+	_check(_pages.screen, "set.splash", "splash")
 	_check(_pages.screen, "set.minimap", "minimap")
 	_check(_pages.screen, "set.hints", "hints")
 	_check(_pages.screen, "set.perf", "perf")

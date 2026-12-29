@@ -1,5 +1,6 @@
 // The parts and the materials of the tiles (town_parts.glb, detail_parts.glb): the meshes of the fences, posts, signs and things of the yards, the
 // leaves of the doors, and the textures. A part is one mesh for each shader.
+import { breakLeaf } from '../destruction/leaf.js';
 import { createPack } from '../pack.js';
 import { layerOf, numberOf, OPAQUE } from './materials.js';
 import { readTile } from './readTile.js';
@@ -17,6 +18,21 @@ function half(m, k) {
     if (x < GATE / 2 === (k === 0)) out.push(idx[t], idx[t + 1], idx[t + 2]);
   }
   return { ...m, idx: Uint32Array.from(out) };
+}
+
+// The wooden leaves that the dead beat to pieces, and what their torn wood shows. The pieces of a style are the same in all houses.
+const TORN = { inner: 'k16_dt_in_wood', padded: 'k16_dt_in_wood', board: 'k16_dt_ex_boards_v', panel: 'k16_dt_ex_boards_v' }, LEAF = [0.85, 2, 0.04];      // m of a usual one
+
+/** The meshes of each piece of a leaf with the sides 0..1, −0.5..0.5 through it: [[mesh, …], …]. */
+function piecesOf(meshes, raw) {
+  const scaled = (list, by) => list.map((v, i) => v * by[i % 3]), back = LEAF.map((v) => 1 / v);
+  const parts = meshes.map((m) => ({ name: m.material, pos: scaled(Array.from(m.pos), LEAF), nor: Array.from(m.nor), uv: m.uv, idx: m.idx })), out = [];
+  for (const { name, pos, nor, uv, piece, idx } of breakLeaf(parts, { w: LEAF[0], h: LEAF[1], how: 'wood', seed: raw.length, raw })) {
+    const at = scaled(pos, back), by = new Map();
+    for (let t = 0; t < idx.length; t += 3) by.set(piece[idx[t]], [...(by.get(piece[idx[t]]) ?? []), idx[t], idx[t + 1], idx[t + 2]]);
+    for (const [k, own] of by) (out[k] ??= []).push({ material: name, pos: new Float32Array(at), nor: new Float32Array(nor), uv: new Float32Array(uv), idx: Uint32Array.from(own) });
+  }
+  return out;
 }
 
 /** @param {{ town: string, detail: string, bases: Map }} msg */
@@ -54,7 +70,8 @@ export async function buildParts(msg, get) {
       groups.get(key).push(m);
     }
     for (const [name, meshes] of groups) {
-      const kind = partOf(name)?.kind;
+      const kind = partOf(name)?.kind, torn = TORN[name.replace('leaf_', '')];
+      if (name.startsWith('leaf_') && torn) piecesOf(meshes, torn).forEach((list, k) => put(`piece_${name.slice(5)}_${k}`, list));
       if (kind === 'gate') { for (const k of [0, 1]) put(`${name}#${k}`, meshes.map((m) => half(m, k))); } else put(kind === 'wicket' ? `${name}#0` : name, meshes);
     }
   }

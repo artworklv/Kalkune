@@ -82,6 +82,7 @@ class Lamp:
 	var gone := false           ## in a hole
 	var lit := false
 	var level := 0.0
+	var dim := 1.0              ## a dip of the net
 	var w := 0.0                ## the part that a real light has
 	var slot := false
 	var flick := 0.0
@@ -163,6 +164,8 @@ class Flash:
 	func end() -> void:
 		dead = true
 
+signal dipped                              ## lamps went down, or came back (`dip`)
+
 var lamps: Array[Lamp] = []
 var switches: Array[Switch] = []
 var panels: Array[StairPanel] = []
@@ -183,6 +186,7 @@ var _data := PackedFloat32Array()
 var _texture: ImageTexture
 var _rows := 0
 var _dirty := true
+var _dip := {}
 var _outs: Array[Lamp] = []
 var _road: Array = []
 var _anim: Dictionary[Lamp, bool] = {}
@@ -395,13 +399,13 @@ func _cell(column: int, row: int, v: Vector4) -> void:
 
 
 func _write_row(l: Lamp) -> void:
-	var direct := l.color * (float(l.def.power) * l.level * (1.0 - l.w))
-	var back := l.color * (float(l.def.power) * l.level * l.bounce)
+	var direct := l.color * (float(l.def.power) * l.level * l.dim * (1.0 - l.w))
+	var back := l.color * (float(l.def.power) * l.level * l.dim * l.bounce)
 	_cell(1, l.i, Vector4(direct.x, direct.y, direct.z, 0))
-	_cell(8, l.i, Vector4(l.color.x, l.color.y, l.color.z, 0) * float(l.def.power) * l.level)
+	_cell(8, l.i, Vector4(l.color.x, l.color.y, l.color.z, 0) * float(l.def.power) * l.level * l.dim)
 	_cell(2, l.i, Vector4(back.x, back.y, back.z, _data[4 * (l.i * COLUMNS + 2) + 3]))
 	if l.out_index >= 0:
-		var full := l.color * (float(l.def.power) * l.level)
+		var full := l.color * (float(l.def.power) * l.level * l.dim)
 		_cell(3, l.out_index, Vector4(l.pos.x, l.pos.y, l.pos.z, l.def.range if l.level > 0.0 else 0.0))
 		_cell(4, l.out_index, Vector4(full.x, full.y, full.z, l.w))
 
@@ -417,6 +421,30 @@ func _send() -> void:
 			roads = k + 1
 	var yard := range(_outs.size()).any(lit)
 	RenderingServer.global_shader_parameter_set("lamp_count", Vector4(roads, mini(FX_MAX, _flashes.size()), 2 if yard else 1, _outs.size()))
+
+
+## The net of the place is weak: the lamps within `radius` of `at` go down to `level` for `seconds`.
+func dip(at: Vector3, radius: float, level: float, seconds: float) -> void:
+	if seconds <= 0.0:
+		return
+	_dip = {"at": at, "radius": radius, "level": level, "left": seconds}
+	_show_dip()
+
+
+## The part of its light that a lamp at `at` gives now.
+func dim(at: Vector3) -> float:
+	return _dip.level if _dip and Vector2(at.x - _dip.at.x, at.z - _dip.at.z).length() < _dip.radius else 1.0
+
+
+func _show_dip() -> void:
+	for l in lamps:
+		var now := dim(l.pos)
+		if l.dim != now:
+			l.dim = now
+			if l.level > 0.0:
+				_write_row(l)
+				_show_lamp(l)
+	dipped.emit()
 
 
 ## The nearest lit lamps of the roads: at most 8 of {pos: Vector3, color: Color, power, range, level}.
@@ -536,7 +564,7 @@ func _glass_shader(from: Shader) -> Shader:
 func _show_lamp(l: Lamp) -> void:
 	var bare: bool = l.def.get("bulb", false) and (l.broken or l.dead)      # the bulb is gone: only the socket stays
 	for p in l.parts:
-		p.put(l.level, not l.gone and not (bare and p.name in ["glow", "glass"]))
+		p.put(l.level * l.dim, not l.gone and not (bare and p.name in ["glow", "glass"]))
 
 
 func _show_switch(s: Switch) -> void:
@@ -1461,6 +1489,11 @@ func _process(delta: float) -> void:
 			_near.append_array(list.filter(func(o: Object) -> bool: return o.pos.distance_squared_to(eye) < 900.0))
 	_look_for_holes()
 	_animate(delta)
+	if _dip:
+		_dip.left -= delta
+		if _dip.left <= 0.0:
+			_dip = {}
+			_show_dip()
 	for p: StairPanel in _swinging.keys():
 		var target := PANEL_OPEN if p.open else 0.0
 		p.angle = move_toward(p.angle, target, PANEL_SPEED * delta)

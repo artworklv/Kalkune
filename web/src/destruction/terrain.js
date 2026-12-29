@@ -29,6 +29,9 @@ const CHANGED = 0.003;                        // metres
 const IN_WALL = 0.36;
 const IN_MESH = 0.18;                         // the crater mesh has the cells this far in a house (the shader cuts it at the wall face)
 const RIM_MAX = 0.6;                          // highest rim above the ground
+// The hole of a burrow of the dead, `r` = its radius on the server (0.7, a boss 1.4). It is a little wider and deeper than what is
+// seen of it: game/zombies/burrow.gdshader draws the soil in it, and a player walks out of it as out of a crater.
+const pitOf = (r) => ({ A: 0.3 + r, D: 0.4 + 0.27 * r });
 
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 /** A number as a half float. */
@@ -219,6 +222,8 @@ export function createTerrain({ houses, ground, grids = [] }) {
   }
 
   const craters = [];
+  const burrows = new Map();      // id -> { at, r, box, i0, i1, k0, k1 }
+  const whole = () => craters.length + burrows.size === 0;
   // the changed squares: their box in squares
   const dugBox = { i0: Infinity, i1: -Infinity, k0: Infinity, k1: -Infinity };
 
@@ -230,14 +235,14 @@ export function createTerrain({ houses, ground, grids = [] }) {
   }
   const squareOf = (x, z) => store.get(keyOf(Math.floor((x - X0) / SIDE), Math.floor((z - Z0) / SIDE)));
   /** Height of the ground at (x, z). */
-  const surfaceY = (x, z) => (craters.length && squareOf(x, z) ? sample('base', x, z) + sample('dh', x, z) : baseY(x, z));
+  const surfaceY = (x, z) => (!whole() && squareOf(x, z) ? sample('base', x, z) + sample('dh', x, z) : baseY(x, z));
   /** The base ground at (x, z), in a square of the map with the relief of the drawn ground. */
   const groundAt = (x, z) => (squareOf(x, z) ? sample('base', x, z) : baseY(x, z));
   /** The ground at (x, z) changed: the low site faces there are gone. */
-  const dugAt = (x, z) => craters.length > 0 && !!squareOf(x, z)?.dug && sample('gone', x, z) > 0.5;
+  const dugAt = (x, z) => !whole() && !!squareOf(x, z)?.dug && sample('gone', x, z) > 0.5;
   /** Some changed tile touches the xz box. */
   function near(x0, z0, x1, z1) {
-    if (!craters.length) return false;
+    if (whole()) return false;
     const i0 = Math.max(dugBox.i0, Math.floor((x0 - X0) / SIDE)), i1 = Math.min(dugBox.i1, Math.floor((x1 - X0) / SIDE));
     const k0 = Math.max(dugBox.k0, Math.floor((z0 - Z0) / SIDE)), k1 = Math.min(dugBox.k1, Math.floor((z1 - Z0) / SIDE));
     for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) if (store.get(keyOf(i, k))?.dug) return true;
@@ -334,10 +339,8 @@ export function createTerrain({ houses, ground, grids = [] }) {
     const b = bowl(r, y - s0, kind);
     return b && { ...b, kind };
   }
-  // Lowers the map by the bowl of one blast; returns false when there is none.
-  function carve(x, y, z, r) {
-    const b = plan(x, y, z, r);
-    if (!b) return false;
+  // Lowers the map by the bowl `b` (of `plan`) of one blast, only in the squares `only`.
+  function carve(x, z, b, only = null) {
     const { A, D, kind } = b, reach = A * 2.3;
     const i0 = Math.floor((x - reach - X0) / CELL), i1 = Math.ceil((x + reach - X0) / CELL);
     const k0 = Math.floor((z - reach - Z0) / CELL), k1 = Math.ceil((z + reach - Z0) / CELL);
@@ -350,6 +353,7 @@ export function createTerrain({ houses, ground, grids = [] }) {
         const dist = Math.hypot(px - x, pz - z), u = dist / A;
         if (u >= 2.3) continue;
         const s = squareAt(i, k), a = (k & 15) * TILE + (i & 15);
+        if (only && !only.has(s)) continue;
         // the house at this texel: no change inside it, behind its outer walls
         let hd = Infinity, floor = -DEEPEST;
         if (list.length) {
@@ -380,6 +384,20 @@ export function createTerrain({ houses, ground, grids = [] }) {
     }
     return { i0, i1, k0, k1, A, D, kind };
   }
+  // The hole of a burrow: as deep as its bowl, or as what is there and is deeper. No rim: the soil that is drawn over it has one.
+  function sink(x, z, r, only = null) {
+    const { A, D } = pitOf(r), i0 = Math.floor((x - A - X0) / CELL), i1 = Math.ceil((x + A - X0) / CELL), k0 = Math.floor((z - A - Z0) / CELL), k1 = Math.ceil((z + A - Z0) / CELL);
+    for (let tk = (k0 - 2) >> 4; tk <= (k1 + 2) >> 4; tk++) for (let ti = (i0 - 2) >> 4; ti <= (i1 + 2) >> 4; ti++) makeSquare(ti, tk);
+    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+      const px = X0 + (i + 0.5) * CELL, pz = Z0 + (k + 0.5) * CELL, u = Math.hypot(px - x, pz - z) / A, s = squareAt(i, k);
+      if (u >= 1 || (only && !only.has(s)) || blockDepth(px, pz) > -BLOCK_GAP) continue;
+      const a = (k & 15) * TILE + (i & 15);
+      s.dh[a] = Math.min(s.dh[a], -D * (1 - u * u));
+      s.dirt[a] = 1;
+    }
+    return { i0, i1, k0, k1 };
+  }
+  const boxOf = (b) => [X0 + b.i0 * CELL, Z0 + b.k0 * CELL, X0 + b.i1 * CELL, Z0 + b.k1 * CELL];
   // the surface at a point of a square that is there
   const surfaceIn = (x, z) => sample('base', x, z) + sample('dh', x, z);
 
@@ -497,30 +515,54 @@ export function createTerrain({ houses, ground, grids = [] }) {
       }
     }
   }
+  function reset(s) {
+    news.add(s);
+    for (const m of [s.dh, s.dirt, s.gone]) m.fill(0);
+    s.dug = false;
+  }
   return {
     sites, baseY, groundAt, surfaceY, dugAt, goneIn, near, kindAt, knownRound, addBlocks, addGrid, removeGrid, page, mesh, soil, plates, rim, craters, half,
     setTriangles(fn) { triangles = fn; },
     /** Applies one blast: { A (radius of the bowl), D (its depth), kind, box: [x0, z0, x1, z1] } or null when the ground stays. */
     crater(x, y, z, r) {
-      const b = carve(x, y, z, r);
-      if (!b) return null;
+      const p = plan(x, y, z, r);
+      if (!p) return null;
+      const b = carve(x, z, p);
       refreshBox(b);
-      const c = { at: [x, y, z], r, A: b.A, D: b.D, kind: b.kind, box: [X0 + b.i0 * CELL, Z0 + b.k0 * CELL, X0 + b.i1 * CELL, Z0 + b.k1 * CELL] };
+      const c = { ...b, at: [x, y, z], r, box: boxOf(b) };
       craters.push(c);
       return c;
     },
-    /** The ground is whole again. */
+    /** The hole of burrow `id`: its box. */
+    burrow(id, x, y, z, r) {
+      const b = sink(x, z, r);
+      refreshBox(b);
+      burrows.set(id, { ...b, at: [x, y, z], r, box: boxOf(b) });
+      return burrows.get(id).box;
+    },
+    /** Burrow `id` is closed: the ground is as before it, with the craters. Its box, or null. */
+    heal(id) {
+      const h = burrows.get(id);
+      if (!h) return null;
+      burrows.delete(id);
+      const only = new Set();
+      for (let tk = (h.k0 - 1) >> 4; tk <= (h.k1 + 1) >> 4; tk++) for (let ti = (h.i0 - 1) >> 4; ti <= (h.i1 + 1) >> 4; ti++) only.add(store.get(keyOf(ti, tk)));
+      for (const s of only) reset(s);
+      const beside = (o) => o.i0 - 2 <= h.i1 + 18 && o.i1 + 2 >= h.i0 - 18 && o.k0 - 2 <= h.k1 + 18 && o.k1 + 2 >= h.k0 - 18;
+      for (const c of craters) if (beside(c)) refreshBox(carve(c.at[0], c.at[2], c, only));
+      for (const o of burrows.values()) if (beside(o)) refreshBox(sink(o.at[0], o.at[2], o.r, only));
+      return h.box;
+    },
+    burrows,
+    /** The craters are gone; the open burrows stay. */
     clear() {
       craters.length = 0;
       Object.assign(dugBox, { i0: Infinity, i1: -Infinity, k0: Infinity, k1: -Infinity });
       for (const s of store.values()) {
         if (!s.dug && !s.dirt.some(Boolean) && !s.dh.some(Boolean)) continue;
-        news.add(s);
-        s.dh.fill(0);
-        s.dirt.fill(0);
-        s.gone.fill(0);
-        s.dug = false;
+        reset(s);
       }
+      for (const b of burrows.values()) refreshBox(sink(b.at[0], b.at[2], b.r));
     },
     /** The squares that changed since the last call. */
     take() {

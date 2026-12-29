@@ -36,6 +36,29 @@ test.skipIf(!existsSync(`${DIR}zombies_fat.glb`))('zombies_fat.glb: 2 looks with
   [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].forEach((v, i) => expect(Math.abs(f16(half[at + i]) - v)).toBeLessThan(0.002));
 });
 
+test.skipIf(!existsSync(`${DIR}clips_avg.bin`))('clips_<rig>.bin: more clips, those that nobody plays go out, and no rig is higher than the texture of a small graphics card', async () => {
+  const read = async (name) => Bun.file(`${DIR}${name}`).arrayBuffer(), { pieces } = await Bun.file(new URL('../../game/zombies/climb.json', import.meta.url)).json(), seen = new Set();
+  for (const rig of ['thin', 'avg', 'fat', 'fem', 'brute', 'siren', 'glutton']) {
+    const out = await buildRig(await read(`zombies_${rig}.glb`), await read(`clips_${rig}.bin`)), n = new DataView(out).getUint32(0, true), base = (4 + n + 3) & ~3;
+    const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, n))), poses = new Float32Array(out, base + doc.poses[0], doc.poses[1] / 4), rest = new Float32Array(out, base + doc.rest[0], doc.rest[1] / 4);
+    expect(doc.rows).toBeLessThanOrEqual(2048);
+    expect(doc.clips.DigOut).toBeUndefined();
+    const joint = (row, bone) => {
+      const at = 12 * (row * LARGE.length + LARGE.indexOf(bone)), b = doc.bones.indexOf(bone);
+      return [0, 1, 2].map((r) => poses[at + r] * rest[16 * b + 12] + poses[at + 3 + r] * rest[16 * b + 13] + poses[at + 6 + r] * rest[16 * b + 14] + poses[at + 9 + r]);
+    };
+    for (const [name, [, frames, seconds, fps]] of Object.entries(doc.clips)) {
+      expect((frames - 1) / fps).toBeCloseTo(seconds, 1);
+      if (pieces[name]) { seen.add(name); expect(seconds).toBeCloseTo(pieces[name].s, 2); }
+    }
+    // a climb ends in the first pose of Idle1, which comes from the other file
+    for (const [name, [row, frames]] of Object.entries(doc.clips)) if (/^(Haul.|FatHaul|BigHaul|Burst|SirenRise)$/.test(name)) for (const bone of LARGE) {
+      joint(row + frames - 1, bone).forEach((v, c) => expect(Math.abs(v - joint(doc.clips.Idle1[0], bone)[c])).toBeLessThan(0.03));
+    }
+  }
+  expect([...seen].sort()).toEqual(Object.keys(pieces).sort());
+});
+
 test.skipIf(!existsSync(`${DIR}clips_thin.bin`))('clips_<rig>.bin: more clips with their lengths, and no rig is higher than the texture of a small graphics card', async () => {
   const read = async (name) => Bun.file(`${DIR}${name}`).arrayBuffer(), ways = await Bun.file(new URL('../../game/zombies/dodge_clips.json', import.meta.url)).json();
   for (const rig of ['thin', 'avg', 'fat', 'fem', 'brute', 'siren', 'glutton']) {

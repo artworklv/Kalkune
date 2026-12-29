@@ -30,6 +30,13 @@ var lift := 0.0                      ## m of the ground of this page over the he
 var how: int
 var burrow := 0                       ## the hole that it climbs out of, 0 = none
 var up := 0.0                        ## the time of the server when its climb starts, 0 = when this page shows it
+var leads := false                   ## the first hand of a wave
+var stops: Array = []                ## s after `up`: hits that stopped its climb, from the server
+var turned := INF                    ## … and the moment when it lost an arm in the ground
+var climb: ZombieClimb               ## how it comes out of the ground, null = it is out
+var rose := 0.0                      ## s of the climb, of one without `up`
+var soil_in := 0.0                   ## s to the next crumbs that fall off
+var hole: Transform3D                ## the middle of its hole on the ground of this page
 var ready := 0.0                     ## the time of the server when a boss of a counter attack has climbed out and hunts (BossEntrance), 0 = no such one
 var scene := 0                       ## how many of the things of its entrance came
 var mode := ZombieKinds.Mode.WALK
@@ -54,9 +61,11 @@ var look_in := 0.0
 var stuck := {"x": 0.0, "z": 0.0, "t": 0.0}
 var side := 0.0
 var side_time := 0.0
-var blows := 0
-var blow_in := 0.0
-var need := 0
+# at a door (doors.gd): s until it asks again for a place there, its place, the door of it
+var ask_in := 0.0
+var place := Vector3.ZERO
+var place_in := 0.0
+var place_door := -1
 var hop := {}                        ## {a, b, t, dur, up, hit}
 var course := Vector3.ZERO           ## of a charge
 var hit_one := false
@@ -74,7 +83,6 @@ var dodge: ZombieDodges.Dodge        ## it dodges the fire of a player, or waits
 # the sounds
 var voice_in := 0.0
 var walked := 0.0
-var knock_in := 0.0
 
 
 func _init(e: Dictionary) -> void:
@@ -99,6 +107,9 @@ func _init(e: Dictionary) -> void:
 		stroll = ZombieStroll.new(e.walk)
 	burrow = int(e.get("b", 0))
 	up = e.get("up", 0.0)
+	leads = e.get("h1", false)
+	stops = e.get("hold", [])
+	turned = e.get("back", INF)
 	ready = e.get("ready", 0.0)
 	mode = [ZombieKinds.Mode.WALK, ZombieKinds.Mode.RISE, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.HIDDEN][how]
 	if mode == ZombieKinds.Mode.WALK and crawls():

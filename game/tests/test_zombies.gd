@@ -15,6 +15,7 @@ class Net extends Node:
 	var alive := true
 	var seated := false
 	var connected := true
+	var welcome := {}
 	var time := INF
 	var clock := INF             ## of the server
 	var ping := 0.0
@@ -76,6 +77,9 @@ var _zombies: Node
 var _net: Net
 var _hud: Hud
 var _next := 0
+var _host: BreachHost                ## the doors of the server
+
+const BreachHost := preload("res://tests/breach_host.gd")
 
 
 func _start() -> void:
@@ -103,6 +107,7 @@ func _start() -> void:
 	_world.add_child(_zombies)
 	_zombies.setup(_world)
 	_zombies.set_process(false)
+	_host = BreachHost.new(_net, _zombies)
 	await _zombies.horde.load_models()
 	await tree.physics_frame
 	await tree.physics_frame
@@ -118,6 +123,7 @@ func _run(seconds: float, until := Callable()) -> float:
 	var s := 0.0
 	while s < seconds:
 		_zombies._process(FRAME)
+		_host.step()
 		s += FRAME
 		await (t as SceneTree).process_frame
 		if until.is_valid() and until.call():
@@ -127,6 +133,7 @@ func _run(seconds: float, until := Callable()) -> float:
 
 func _reset(at := Vector3(24, -0.96, -9)) -> void:
 	_zombies.clear()
+	_host.reset()
 	_net.sent.clear()
 	_net.frames.clear()
 	_net.parts.clear()
@@ -201,7 +208,7 @@ func test_way_into_the_house() -> bool:
 				_zombies.brain._move(pushed, 0.033)
 			t.check((pushed.position - middle).dot(across) < 0.0, "a push does not bring a body through the closed door %d" % door.index)
 			break
-	t.check(_net.parts.any(func(p: Array) -> bool: return p[0] == "door"), "the door gives way for all players: %s" % [_net.parts])
+	t.check(_host.doors.values().any(func(d: Dictionary) -> bool: return d.broken and _world.site.doors[d.d].gone), "the leaf breaks: %s" % [_host.doors])
 	t.check(absf(z.position.y - _world.player.position.y) < 0.8, "it stands on the floor of the player: %.2f" % z.position.y)
 	return true
 
@@ -423,21 +430,24 @@ func _dig(own: float, up: float) -> Zombie:
 	return _add(0, _world.player.position + Vector3(0, 0, -9), {"how": 1.0, "own": own, "b": 7.0, "up": up})
 
 
-## The clip of a climb follows the clock of the server: on the page that moves the zombie, on the others, and on one that comes late.
+## The climb follows the clock of the server: on the page that moves the zombie, on the others, and on one that comes late.
 func test_a_climb_begins_at_the_time_of_the_server() -> bool:
 	await _start()
 	for own: float in [1.0, 2.0]:
 		_reset()
 		_net.clock = 500.0
-		var z := _dig(own, 498.3)
+		var z := _dig(own, 497.5)
 		_zombies._process(FRAME)
-		t.check(z.mode == Mode.RISE and absf(z.body.shot.time - 1.7) < 0.03, "owner %d: 1.7 s of the clip are over, not %.2f" % [own, z.body.shot.time])
-		_net.clock = 500.6
+		var plan := ZombieClimb.new("walker", z.id, 0, ZombieClimb.Start.LATER)
+		plan.at(2.5)
+		t.check(z.mode == Mode.RISE and z.body.shot.clip == plan.clip and absf(z.body.shot.time - plan.time) < 0.03, "owner %d: %s at %.2f, not %s at %.2f" % [own, plan.clip, plan.time, z.body.shot.clip, z.body.shot.time])
+		_net.clock = 501.0
 		_zombies._process(FRAME)
-		t.check(absf(z.body.shot.time - 2.3) < 0.03, "after a stop of the page it is at 2.3 s, not %.2f" % z.body.shot.time)
+		plan.at(3.5)
+		t.check(z.body.shot.clip == plan.clip and absf(z.body.shot.time - plan.time) < 0.03, "after a stop of the page: %s at %.2f, not %s at %.2f" % [plan.clip, plan.time, z.body.shot.clip, z.body.shot.time])
 	_reset()
 	_net.clock = 500.0
-	var up := _dig(1.0, 496.0)
+	var up := _dig(1.0, 480.0)
 	_zombies._process(FRAME)
 	_zombies._process(FRAME)
 	t.check(up.mode != Mode.RISE and up.body.shot == null, "it stood before this page came: mode %d" % up.mode)
@@ -449,9 +459,233 @@ func test_a_climb_begins_at_the_time_of_the_server() -> bool:
 	_zombies._process(FRAME)
 	_zombies._process(FRAME)
 	_zombies._process(FRAME)
-	t.check(hidden.mode != Mode.RISE, "it climbed long ago and goes at once: %.1f s to wait" % hidden.time)
+	t.check(hidden.mode != Mode.RISE, "it climbed long ago and goes at once")
 	_net.clock = INF
 	_reset()
+	return true
+
+
+## The pieces of each chain: nothing jumps between them, the palms stay on the rim, and the last pose stands beside the hole.
+func test_the_chains_of_all_kinds() -> bool:
+	await _start()
+	_reset()
+	for k in ZombieKinds.KINDS.size():
+		var kind := ZombieKinds.KINDS[k]
+		var rim: float = ZombieClimb.data.big_rim if kind.has("boss") else ZombieClimb.data.rim
+		for look in 6:
+			var body: ZombieBody = _zombies.horde.create(k, look)
+			for number in 16:
+				var plan := ZombieClimb.new(kind.id, number, 0)
+				var last := {}
+				var clip := ""
+				var worst := 0.0
+				var off := 0.0
+				var s := 0.0
+				while plan.at(s):
+					body.pose(plan.clip, plan.time)
+					body.advance(0.0)
+					var ahead := body.transform() * Vector3(0, 0, plan.out)
+					for bone: String in ZombieRig.LARGE:
+						var at := body.joint(bone) + ahead
+						if last.has(bone) and plan.clip != clip:
+							worst = maxf(worst, at.distance_to(last[bone]))
+						last[bone] = at
+					if plan.phase == ZombieClimb.Phase.BREAK and k != ZombieKinds.SIREN:
+						for hand: String in ["hand_l", "hand_r"]:       # the wrist: a palm's length inside the rim
+							off = maxf(off, absf(Vector2(last[hand].x, last[hand].z).length() - rim + 0.09 * body.size))
+					clip = plan.clip
+					s += 0.005
+				t.check(worst < 0.03, "%s %d: a joint jumps by %.3f m between two pieces" % [body.look.id, number, worst])
+				t.check(off < 0.06, "%s %d: a wrist is %.3f m from its place" % [body.look.id, number, off])
+				t.check(last.head.y > (0.25 if kind.has("low") else 1.0) and Vector2(last.pelvis.x, last.pelvis.z).length() > 0.8, "%s %d stands beside the hole: head %.2f" % [body.look.id, number, last.head.y])
+			_zombies.horde.dispose(body)
+	# 8 walkers that start in the same moment: eight chains
+	var seen := {}
+	for id in range(40, 48):
+		seen[ZombieClimb.new("walker", id, 7).steps.map(func(x: ZombieClimb.Step) -> String: return x.clip)] = true
+	t.equal(seen.size(), 8, "no two of 8 walkers have the same chain")
+	return true
+
+
+func test_hits_in_the_hole() -> bool:
+	await _start()
+	_reset()
+	_net.clock = 500.0
+	var z := _dig(1.0, 498.6)
+	_zombies._process(FRAME)
+	t.equal(z.climb.phase, ZombieClimb.Phase.BREAK, "the head comes out")
+	var length := z.climb.length()
+	_net.event.emit({"t": "zhurt", "z": float(z.id), "by": 2.0, "hp": 40.0, "lost": 0.0, "part": 0.0})
+	t.equal([z.mode, snappedf(z.climb.length() - length, 0.01)], [Mode.RISE, 0.25], "a hard hit stops it for 0.25 s and does not push it out")
+	_net.event.emit({"t": "zhurt", "z": float(z.id), "by": 2.0, "hp": 30.0, "lost": float(ZombieKinds.LEG_L), "part": 4.0})
+	t.equal(z.climb.steps[-1].clip, "CrawlOut", "without a leg it crawls out")
+	_net.clock = 512.0
+	_zombies._process(FRAME)
+	_zombies._process(FRAME)
+	t.check(z.climb == null and z.mode == Mode.CRAWL or z.mode == Mode.WALK or z.mode == Mode.IDLE, "and goes on: %d" % z.mode)
+	# an arm in the phase of the hand: back, then the other one
+	_reset()
+	_net.clock = 500.0
+	z = _dig(1.0, 499.4)
+	_zombies._process(FRAME)
+	if z.climb.phase == ZombieClimb.Phase.HAND:
+		length = z.climb.length()
+		_net.event.emit({"t": "zhurt", "z": float(z.id), "by": 2.0, "hp": 65.0, "lost": float(ZombieKinds.ARM_R), "part": 3.0})
+		t.check(z.climb.length() > length + 0.5, "it tries again: %.2f s, before %.2f" % [z.climb.length(), length])
+	# death in the hole: it hangs there, no parts that fall
+	_reset()
+	_net.clock = 500.0
+	z = _dig(1.0, 498.6)
+	_zombies._process(FRAME)
+	var body := z.body
+	_net.event.emit({"t": "zdie", "z": float(z.id), "by": 2.0, "part": 0.0})
+	t.check(body.ragdoll == null and body.shot.clip == "HangDead" and body in _zombies.horde.corpses, "it hangs on the edge")
+	await _run(4.0)
+	await _run(4.0)
+	t.check(not body in _zombies.horde.bodies, "and is gone after some seconds")
+	# the server takes one away that climbs: it sinks back
+	_reset()
+	_net.clock = 500.0
+	z = _dig(1.0, 498.6)
+	_zombies._process(FRAME)
+	body = z.body
+	_net.event.emit({"t": "zgone", "z": [float(z.id)]})
+	t.check(body in _zombies.horde.bodies and not _zombies.all.has(z.id), "it is no zombie of the server any more, its body sinks back")
+	await _run(3.0)
+	t.check(not body in _zombies.horde.bodies, "then it is gone")
+	_net.clock = INF
+	_reset()
+	return true
+
+
+## The numbers of climb.json and the clips of the models are of one build.
+func test_the_climb_file_fits_the_clips() -> bool:
+	await _start()
+	for k in ZombieKinds.KINDS.size():
+		for look in 6:
+			var body: ZombieBody = _zombies.horde.create(k, look)
+			for place: Array in ZombieClimb.data.chains[ZombieKinds.KINDS[k].id]:
+				for clip: String in place:
+					t.check(clip.is_empty() or body.has(clip) and absf(body.rig.clips[clip][2] - float(ZombieClimb.data.pieces[clip].s)) < 0.01, "%s: the clip %s" % [body.look.id, clip])
+			_zombies.horde.dispose(body)
+	return true
+
+
+## build_clips.py leaves out the clips that a skeleton never plays: no kind may miss one.
+func test_no_kind_misses_a_clip() -> bool:
+	await _start()
+	for k in ZombieKinds.KINDS.size():
+		var kind := ZombieKinds.KINDS[k]
+		var need: Array = ["Idle1", "Idle2", "Stagger", "LieBack", "GetUpBack", "Crawl", "CrawlIdle", "CrawlAttack", "FallCrawl"] + kind.attacks + kind.walk
+		if not kind.has("boss"):
+			need += ["Bite", "Leap", "LeapLand"]
+		if not kind.has("boss") and k != ZombieKinds.FAT:
+			need += ["Hide", "Eat"]
+		for add: Array in [["scream", "Scream"], ["spit", "Spit"], ["charge", "Charge"], ["charge", "Roar"]]:
+			if kind.has(add[0]):
+				need.append(add[1])
+		if k in [ZombieKinds.SCREAMER, ZombieKinds.SIREN]:
+			need.append("Weep")
+		if k == ZombieKinds.SIREN:
+			need.append("SirenRun")
+		need += ["DoorRam", "DoorEnter"] if k in [ZombieKinds.BRUTE, ZombieKinds.GLUTTON] else ["DoorTest", "DoorHitR", "DoorHitL", "DoorReachR", "DoorReachL", "DoorEnter"]
+		if not kind.has("boss"):
+			need += ["DoorPressR", "DoorPressL", "DoorLow"]
+		for look in 6:
+			var body: ZombieBody = _zombies.horde.create(k, look)
+			for clip: String in need:
+				t.check(body.has(clip), "%s: the clip %s" % [body.look.id, clip])
+			_zombies.horde.dispose(body)
+	return true
+
+
+## A server of protocol 19 tells the stops, the lost arm and the first hand; the page does not guess.
+func test_the_server_tells_the_climb() -> bool:
+	await _start()
+	_reset()
+	_net.event.emit({"t": "welcome", "id": 1.0, "v": 19.0})
+	_net.clock = 500.0
+	var z := _add(0, _world.player.position + Vector3(0, 0, -9), {"how": 1.0, "up": 498.6, "hold": [0.8, 1.1], "h1": true})
+	_zombies._process(FRAME)
+	var plan := ZombieClimb.new("walker", z.id, 0)
+	t.check(absf(z.climb.length() - plan.length() - 0.5) < 0.01, "two stops of 0.25 s")
+	var length := z.climb.length()
+	_net.event.emit({"t": "zhurt", "z": float(z.id), "by": 2.0, "hp": 40.0, "lost": 0.0, "part": 0.0})
+	t.equal(z.climb.length(), length, "a hard hit without `hold` stops nothing")
+	_net.event.emit({"t": "zhurt", "z": float(z.id), "by": 2.0, "hp": 39.0, "lost": 0.0, "part": 0.0, "hold": 1.4})
+	t.check(absf(z.climb.length() - length - 0.25) < 0.01, "`hold` stops it")
+	_net.event.emit({"t": "zgone", "z": [float(z.id)], "sink": true})
+	t.equal(_zombies.all.size(), 0, "it goes back")
+	_net.event.emit({"t": "welcome", "id": 1.0, "scars": [[7.0, 24.0, -0.96, -9.0, 1.0, 0.7]], "burrows": []})
+	t.equal(_zombies.burrows.all.keys(), [7], "the old holes come with the join")
+	_net.event.emit({"t": "burrow", "b": [{"id": 8.0, "p": [24.2, -0.96, -9.0], "r": 0.7, "g": 1.0, "st": "sign", "at": 503.0}]})
+	t.equal(_zombies.burrows.all.keys(), [8], "a new one takes the place of an old one")
+	_net.clock = INF
+	_reset()
+	return true
+
+
+## 200 hits on zombies that climb: none hangs in the air, none is under the ground, all go on.
+func test_200_hits_in_the_climb() -> bool:
+	await _start()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 120
+	var hits := 0
+	for round_ in 25:
+		_reset()
+		_net.clock = 500.0
+		var z := _dig(1.0, 500.0)
+		var kind := [0, 1, 2, 3, 4][round_ % 5] as int
+		if kind:
+			z = _add(kind, z.position + Vector3(3, 0, 0), {"how": 1.0, "up": 500.0, "lost": 24.0 if kind == 3 else 0.0})
+		var hp := 1000.0
+		for i in 8:
+			_net.clock += rng.randf_range(0.1, 1.2)
+			_zombies._process(FRAME)
+			hp -= 5.0 if rng.randf() < 0.5 else 60.0
+			_net.event.emit({"t": "zhurt", "z": float(z.id), "by": 2.0, "hp": hp, "lost": float(z.lost | ([0, 0, 0, 2, 4, 8][rng.randi() % 6] if kind != 2 else 0)), "part": float(rng.randi() % 6)})
+			hits += 1
+		var ground := z.hole.origin.y
+		_net.clock += 14.0
+		await _run(1.0)
+		t.check(z.climb == null and z.mode != Mode.RISE and absf(z.position.y - ground) < 0.5, "round %d, kind %d: mode %d, %.2f m over its hole" % [round_, kind, z.mode, z.position.y - ground])
+		var head := z.body.joint("head").y - z.position.y
+		t.check(head > 0.1 and head < 2.2, "its head is at %.2f m" % head)
+	t.equal(hits, 200, "hits")
+	# while it is in the ground the soil stops a bullet
+	_reset()
+	_net.clock = 500.0
+	var low := _dig(1.0, 499.7)
+	_zombies._process(FRAME)
+	var chest := low.body.joint("spine_02")
+	await (t as SceneTree).physics_frame
+	var eye := low.draw + Vector3(0, 1.6, 6)
+	var soil := _world.ray(eye, chest, Site.LAYER_WORLD)
+	t.check(chest.y < low.draw.y - 0.2 and soil and _zombies.hit(eye, soil.position).is_empty(), "a shot at the chest hits the ground first")
+	_net.clock = INF
+	_reset()
+	return true
+
+
+func test_the_card_of_an_assault() -> bool:
+	var ev := {"t": "assault_end", "sec": "home", "won": true, "why": "", "waves": 3.0, "time": 242.0, "left": 0.0, "boss": 7.0, "players": [{"id": 1.0, "kills": 4.0, "closed": 1.0}, {"id": 2.0, "kills": 19.0, "closed": 0.0}], "pay": 400.0}
+	var names := func(id: int) -> String: return ["", "Anna", "Juris"][id]
+	var lines := AssaultResult.lines(ev, names)
+	t.equal(lines.size(), 5, "waves and time, two players, the boss, the pay: %s" % [lines])
+	t.check("4:02" in lines[0] and "Juris" in lines[1] and "19" in lines[1] and "Anna" in lines[2] and "400" in lines[4], "%s" % [lines])
+	t.equal(AssaultResult.lines(ev.merged({"why": "feint"}, true), names), [] as Array[String], "a feint has no card")
+	var lost := ev.merged({"won": false, "left": 23.0, "pay": 0.0}, true)
+	t.check("23" in AssaultResult.lines(lost, names)[0], "how many are left")
+	t.equal([AssaultResult.is_witness(lost, 5, true, false, true), AssaultResult.is_witness(lost, 1, true, false, true), AssaultResult.is_witness(ev, 5, true, false, true)], [true, false, false], "who left in time is a witness")
+	return true
+
+
+func test_the_music_follows_the_player() -> bool:
+	t.equal(ZombieVoices.levels("prep", 90.0, 0), Vector2.ZERO, "the warning begins silent")
+	t.check(absf(ZombieVoices.levels("prep", 30.0, 0).x - 0.6) < 0.001, "60 s later: 60 %")
+	t.equal(ZombieVoices.levels("wave", 8.0, 20), Vector2.ZERO, "silence before the first hand")
+	t.equal([ZombieVoices.levels("wave", INF, 0).y, ZombieVoices.levels("wave", INF, 6).y, ZombieVoices.levels("wave", INF, 30).y], [0.0, 0.5, 1.0], "the fight by the dead round the player")
+	t.check(absf(ZombieVoices.levels("rest", INF, 5).x - 0.3) < 0.001 and ZombieVoices.levels("idle", INF, 5) == Vector2.ZERO, "rest and end")
 	return true
 
 
@@ -510,7 +744,15 @@ func test_a_boss_climbs_out() -> bool:
 	t.check(not _hud.sector.bosses[0].shut and z.mode == Mode.RISE, "red, and it still climbs")
 	_zombies.shot(target, Vector3.FORWARD)
 	t.equal(_zombies._last_hits.size(), 1, "now it can be hurt")
-	t.check(Vector2(z.position.x - at.x, z.position.z - at.z).length() < 0.01, "it is at its hole")
+	t.check(Vector2(z.position.x - at.x, z.position.z - at.z).length() <= z.climb.reach(), "it is at its hole")
+	t.check(absf(z.climb.length() - 3.4) < 0.001 and z.climb.begins == 0.0, "its climb has the time that the server gives it: %.2f s" % z.climb.length())
+	for k: int in [ZombieKinds.BRUTE, ZombieKinds.GLUTTON]:
+		var climb := ZombieClimb.new(ZombieKinds.KINDS[k].id, 1, 1, ZombieClimb.Start.FIRST)
+		climb.fit(BossEntrance.CLIMB)
+		climb.at(BossEntrance.CHEST - 0.05)
+		var before := climb.phase
+		climb.at(BossEntrance.CHEST + 0.05)
+		t.equal([before, climb.phase], [ZombieClimb.Phase.BREAK, ZombieClimb.Phase.HAUL], "it can be hurt when its chest is free")
 	t.equal(z.scene, BossEntrance.SHOWS[9].filter(func(s: Dictionary) -> bool: return s.at <= 2.2).size(), "each part of its entrance came once")
 	_net.clock = 503.5
 	await _run(4.0, func() -> bool: return z.mode != Mode.RISE)
@@ -533,14 +775,35 @@ func test_a_late_page_sees_the_climb_of_a_boss() -> bool:
 		_net.clock = 800.0 + since
 		var z := _add(7, _world.player.position + near, {"how": 1.0, "hp": 850.0, "max": 850.0, "up": 800.0, "ready": 803.4, "own": 2.0})
 		await _run(0.034)
-		t.check(z.body.shot != null and z.body.shot.clip == "DigOut" and absf(z.body.shot.time - since) <= FRAME * 2.0, "%.1f s: the clip is at %s" % [since, z.body.shot.time if z.body.shot else null])
+		z.climb.at(_net.clock - 800.0)
+		t.check(z.body.shot != null and z.body.shot.clip == z.climb.clip and absf(z.body.shot.time - z.climb.time) <= FRAME * 3.0, "%.1f s: %s is at %s" % [since, z.climb.clip, z.body.shot.time if z.body.shot else null])
 	# far away it has its own pose in its first frame, not that of the body that had the row before
 	_reset()
 	_net.clock = 801.7
 	var camera := _world.get_viewport().get_camera_3d()
 	var z := _add(7, camera.global_transform * Vector3(0, -1, -40), {"how": 1.0, "hp": 850.0, "max": 850.0, "up": 800.0, "ready": 803.4, "own": 2.0})
 	_zombies._process(FRAME)
-	t.check(z.body.visible and z.body.posed and absf(z.body.shot.time - 1.7) <= FRAME, "40 m away: %s, %s" % [z.body.visible, z.body.shot.time])
+	z.climb.at(1.7)
+	t.check(z.body.visible and z.body.posed and z.body.shot.clip == z.climb.clip and absf(z.body.shot.time - z.climb.time) <= FRAME, "40 m away: %s, %s" % [z.body.visible, z.body.shot.time])
+	_reset()
+	return true
+
+
+## Who came out of the ground gets up from the ground after a vehicle, and does not climb again.
+func test_a_vehicle_after_a_climb() -> bool:
+	await _start()
+	_reset()
+	_net.clock = 500.0
+	var z := _add(0, _world.player.position + Vector3(0, 0, -14), {"how": 1.0, "up": 500.0, "hp": 200.0, "max": 200.0})
+	await _run(0.1)
+	_zombies.run_over(z.id, Vector3(0, 1, -3), z.draw, 20.0, false)
+	t.check(z.climb != null and z.mode == Mode.RISE, "a vehicle does not push it out of its hole")
+	_net.clock = 510.0
+	await _run(0.2)
+	t.check(z.climb == null and z.mode != Mode.RISE, "it is out")
+	_zombies.run_over(z.id, Vector3(0, 1, -3), z.draw, 20.0, false)
+	await _run(ZombieBrain.FELLED_S + 0.3)
+	t.check(z.mode == Mode.RISE and z.climb == null and z.body.shot.clip == "GetUpBack", "it gets up")
 	_reset()
 	return true
 

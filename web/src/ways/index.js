@@ -7,6 +7,7 @@ import { createSolids } from './solids.js';
 const BODY_R = 0.27;             // m: the capsule of a body that passes a doorway
 const ASK_MS = 6;                // ms of an answer for the search; the rest runs between the questions
 const DOOR_CELL = 2;
+const DOOR_COST = 5;            // m: a shut door until the game says what it stands
 const MOST = 12;                 // places of a way: about 6 m
 
 const bytes = (text) => { const b = atob(text), out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return new Float32Array(out.buffer); };
@@ -61,10 +62,11 @@ export function createWays() {
     },
     door: doorBetween,
     shut,
+    cost: (d) => d.cost,
   });
 
   function addDoor([id, m, o, lo, hi]) {
-    const d = { id, m: [m.slice(0, 3), m.slice(3, 6), m.slice(6, 9)], o, lo, hi, angle: 0, target: 0, gone: false, y0: Infinity, y1: -Infinity, thin: hi[0] - lo[0] < hi[2] - lo[2] ? 0 : 2 };
+    const d = { id, m: [m.slice(0, 3), m.slice(3, 6), m.slice(6, 9)], o, lo, hi, angle: 0, target: 0, gone: false, cost: DOOR_COST, y0: Infinity, y1: -Infinity, thin: hi[0] - lo[0] < hi[2] - lo[2] ? 0 : 2 };
     d.mid = (lo[d.thin] + hi[d.thin]) / 2;
     d.cells = [];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -96,7 +98,7 @@ export function createWays() {
   }
 
   const OPS = {
-    /** `add` [[id, base64 of the triangles]], `drop` [id], `doors` [[id, basis, origin, box from, box to]], `turn` [[id, angle, target, gone]], `away` [id of a door]. */
+    /** `add` [[id, base64 of the triangles]], `drop` [id], `doors` [[id, basis, origin, box from, box to]], `turn` [[id, angle, target, gone, m that it is worth while it is shut]], `away` [id of a door]. */
     world({ add = [], drop = [], doors: leaves = [], turn = [], away = [] }) {
       const changed = [];
       for (const id of drop) changed.push(solids.drop(id));
@@ -104,7 +106,13 @@ export function createWays() {
       for (const b of changed) if (b) nav.forget(...b);
       leaves.forEach(addDoor);
       away.forEach(dropDoor);
-      for (const [id, angle, target, gone] of turn) { const d = doors.get(id); if (d) Object.assign(d, { angle, target, gone }); }
+      for (const [id, angle, target, gone, cost = DOOR_COST] of turn) {
+        const d = doors.get(id);
+        if (!d) continue;
+        // another way can be the shorter one now
+        if (shut(d) !== shut({ target, angle, gone })) nav.renew();
+        Object.assign(d, { angle, target, gone, cost });
+      }
       return new Float32Array(0);
     },
     /** `p` = the player, `z` = [id, x, y, z, …]. For each zombie: id, n, then n × (x, y, z, door or −1, m that are left). */
