@@ -61,6 +61,7 @@ var clock := 0.0
 var night := false
 var pulled := func(_id: int) -> Dictionary: return {}      ## a pull out of a car has this zombie: {at, yaw}, `walk` = it goes there itself (CarPulls)
 var armoured := false                                ## the own player sits in a BTR: only a boss hurts him there
+var wish := -1                                       ## for the checks in a browser: a Brute does only this (BruteHeaves.Do)
 var wagon: Vehicle                                   ## the own player sits in it, null = in none
 var ring: CarRing                                    ## round the car of the own player, null = he is in no slow car
 var spares := false                                  ## the dead keep off the own player: one of them has him, or he just got free
@@ -884,6 +885,9 @@ func _heave(z: Zombie, h: float, d: float) -> bool:
 	if z.plan.is_empty():
 		var l := wagon.transform.affine_inverse() * z.position
 		z.plan = BruteHeaves.choose(wagon, -1 if l.x < 0.0 else 1)
+		if wish >= 0 and z.plan.do != wish:
+			z.plan = {}
+			return false
 		z.plan.until = clock + HEAVE_WALK_S
 	var start: Transform3D = BruteHeaves.start_of(wagon, z.plan)
 	var ways_round := ring if ring else CarRing.of(wagon, 0)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // The seats of the vehicles with two pages on a private server and real keys: LOOK at the pictures in build/seats.
 //   seats.mjs --server <dir of the server repository> --binary <k16-server> --profile <dir of agent_queue.py> --ports      the firing ports of the BTR (#184)
-//   … --brute     a Brute throws a car, turns the BTR over and breaks its gun; hands put it right (#233), --what car or btr
+//   … --brute     a Brute throws a car, turns the BTR over and breaks its gun; hands put it right (#233), --what car or btr, --do swing, lift or gun
 //   … --mounts    the dead on a car and on the BTR on two pages: up, before the sight, off by a drive (#224)
 //   … --hull      the dead round the BTR, from each seat (#220)
 //   … --pull      the dead pull the driver out of his car, twice: a friend helps, then he throws it off (#186); both pages compare the two bodies
@@ -14,7 +14,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/seats') },
-  ports: { type: 'boolean' }, pull: { type: 'boolean' }, hull: { type: 'boolean' }, mounts: { type: 'boolean' }, brute: { type: 'boolean' }, what: { type: 'string' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
+  ports: { type: 'boolean' }, pull: { type: 'boolean' }, hull: { type: 'boolean' }, mounts: { type: 'boolean' }, brute: { type: 'boolean' }, do: { type: 'string' }, what: { type: 'string' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
 const pages = [];
 const PORT = 5207, WS = 'ws://127.0.0.1:8807/ws';
 mkdirSync(o.out, { recursive: true });
@@ -258,6 +258,7 @@ async function brute() {
     else if ((await p.ask('module("vehicles").seat_state().get("s", -1)')) === '-1' && (await p.ask('module("vehicles").seats.thrown.is_empty()')) === 'true') { const c = vec(await a.ask(`${v}.position`)); await p.stand([c[0] + 2.4, c[1] + 0.3, c[2]], c); await p.ask(`module("vehicles").seats.sit(${n}, ${s})`); } };
   for (let i = 0; i < 4; i++) { await sit(a, seats[0]); await sit(b, seats[1]); await Bun.sleep(900); }
   if (!btr) await b.press('KeyV');
+  if (o.do) for (const p of [a, b]) await p.ask(`${z}.brain.set("wish", ${['swing', 'lift', 'gun'].indexOf(o.do)})`);
   await a.ask(`${z}.siege(true)`);
   const seen = { hit: 0, off: 0 };
   const heave = async (p) => vec(await p.ask(`${z}.heaves.probe()`));       // [zombie, vehicle, do, step], −1 = none
@@ -281,6 +282,7 @@ async function brute() {
     console.log(`     ${way.join(' | ')}`);
     const to = vec(await a.ask(`${v}.position`)), up = Number(await a.ask(`${v}.basis.y.y`)), same = vec(await b.ask(`${v}.position`)), d = Math.hypot(to[0] - from[0], to[2] - from[2]);
     console.log(`     ${name}: ${d.toFixed(1)} m, up ${up.toFixed(2)}, ${await a.ask(`${v}.hp`)} hp, gun broken ${await a.ask(`${v}.gun_broken`)}, Anna ${await a.ask('module("weapons").hp')}, Boris ${await b.ask('module("weapons").hp')}, pages ${Math.hypot(...to.map((x, i) => x - same[i])).toFixed(2)} m apart`);
+    await b.count(name);
     await Promise.all([a.shot(`${name}-after-own`), b.shot(`${name}-after-other`)]);
     const hit = up < 0.5 || (await a.ask(`${v}.gun_broken`)) === 'true' || (!btr && Number(await a.ask(`${v}.hp`)) <= 30);
     if (!hit) { seen.off++; continue; }
