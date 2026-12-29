@@ -50,7 +50,8 @@ const FENCE_TOP := Vector2(0.42, 0.62)      ## the part of the time when he is o
 const FENCE_OUT := 2.0       ## m/s behind it from a stand; from a run his own speed
 const FENCE_FALL := 0.5      ## m under his start: deeper he falls
 const FENCE_NEAR := 0.95     ## m: from farther away he first runs on
-const FENCE_TILT := Vector3(-0.08, 0.07, 0.1)      ## rad: the view down, its roll to the hand; m: the body swings away from the hand
+const FENCE_DIP := 0.18      ## m: the head stays low over the fence
+const FENCE_TILT := Vector3(-0.1, 0.07, 0.1)      ## rad: the view down, its roll to the hand; m: the body swings away from the hand
 # the gun on a window sill: he stands at the sill and turns only so far as the gun turns there
 const MOUNT_EYE := 0.4       ## m: the eye over the sill
 const MOUNT_YAW := 0.87
@@ -356,7 +357,7 @@ func _move_eye(delta: float) -> void:
 		to.y = 0.0
 	_lean = _lean.lerp(to.limit_length(LEAN_MOST), 1.0 - exp(-12.0 * delta))
 	_move_tilt(delta)
-	camera.position = _lean + Vector3(cos(yaw), 0, -sin(yaw)) * (PEEK_SIDE * peek + _tilt.z) + Vector3(0, _eye - PEEK_DROP * absf(peek), 0)
+	camera.position = _lean + Vector3(cos(yaw), 0, -sin(yaw)) * (PEEK_SIDE * peek + _tilt.z) + Vector3(0, _eye - FENCE_DIP * _tilt.z / FENCE_TILT.z - PEEK_DROP * absf(peek), 0)
 
 
 ## The view moves with each frame, not with the steps of the physics.
@@ -547,7 +548,7 @@ func _move_fence(delta: float) -> void:
 		var long := _flat(from, over)
 		position = from.lerp(over, _glide(k, _vault.in, most, long / (top * time)))
 		var late := clampf(1.0 - FENCE_NEAR / maxf(long, 0.01), 0.0, 0.5)
-		position.y = lerpf(from.y, over.y, 1.0 - (1.0 - clampf((k - late) / (0.85 - late), 0.0, 1.0)) ** 2)
+		position.y = lerpf(from.y, over.y, smoothstep(late, 0.92, k))
 	else:
 		var k := (u - top) / (1.0 - top)
 		position = over.lerp(land, _glide(k, most, _vault.speed, _flat(over, land) / ((1.0 - top) * time)))

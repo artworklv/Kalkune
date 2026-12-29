@@ -2,11 +2,12 @@ class_name VaultView
 extends ThrowView
 ## The own hands at a vault over a low fence: the gun goes aside in the right hand, the left hand lies on the top of the fence until the body is over it.
 
-const ASIDE := 0.55               ## how far the gun goes down and aside (1 = under the view)
+const ASIDE := 0.36               ## how far the gun goes down and aside (1 = under the view)
 const PLANT := Vector2(0.1, 0.27)      ## parts of the time: the hand leaves the gun, it lies on the top …
-const LEAVE := Vector2(0.58, 0.92)     ## … it lets go, it is on the gun
+const LEAVE := Vector2(0.52, 0.88)     ## … it lets go, it is on the gun
 const GUN_UP := Vector2(0.62, 1.0)
-const PALM := 0.045               ## m from the top to the wrist
+const PALM := 0.01                ## m from the top to the wrist
+const SEEN := Vector2(-0.4, -0.66)     ## the hand stays before the eye and in the picture: the most z (m), the least y as a part of the depth
 
 var _top := Vector3.ZERO          ## the place of the hand (world)
 var _out := Vector3.FORWARD
@@ -42,6 +43,8 @@ func update(dt: float) -> void:
 	_on_gun("l", _gun.l)
 	var here := _hands.get_global_transform_interpolated().affine_inverse()
 	_plant.at = here * (_top + Vector3(0, PALM, 0) - _out * 0.05)
+	_plant.at.z = minf(_plant.at.z, SEEN.x)
+	_plant.at.y = maxf(_plant.at.y, _plant.at.z * -SEEN.y)
 	_plant.f = here.basis * (_out + Vector3(0, -0.1, 0))
 	_plant.p = here.basis * Vector3.DOWN
 	_plant.e = here.basis * (Vector3(_out.z, 0, -_out.x) * 0.8 + Vector3(0, -0.5, 0))

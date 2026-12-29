@@ -334,7 +334,7 @@ func test_the_left_hand_lies_on_a_fence() -> bool:
 	await _wait(1.0)
 	t.check(_guns.hands.arms != null, "he has arms")
 	var eye: Vector3 = _guns.view.origin
-	var top := eye + Vector3(-0.25, -0.4, -0.35)
+	var top := eye + Vector3(-0.2, -0.22, -0.45)
 	_guns.vault(top, Vector3.FORWARD, 0.6)
 	t.check(_guns.lent != null, "the hands are at the fence")
 	var best := INF
@@ -346,7 +346,7 @@ func test_the_left_hand_lies_on_a_fence() -> bool:
 			best = minf(best, (_guns.hands.get_global_transform_interpolated() * _guns.hands.bone_at("hand_l")).origin.distance_to(top))
 			low = maxf(low, _guns.vault_view._gun_k)
 	t.check(best < 0.12, "the left hand is %.2f m from its place" % best)
-	t.check(low > 0.4, "the gun goes aside")
+	t.check(low > 0.3, "the gun goes aside")
 	t.check(_guns.lent == null and not _guns.hands.throwing and _guns.hands.gun.visible, "the gun is back")
 	_guns.hands.set_arms(null, "m")
 	_world.modules.erase(&"players")
