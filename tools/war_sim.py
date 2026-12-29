@@ -164,13 +164,14 @@ class Rules:
         self.wear = data["turret_rules"]["wear"]
         self.wear_alone = data["turret_rules"]["wear_alone"]
 
-    def live_load(self, strength):
-        """The zombies of a live assault from a sector of this strength, against those of the reference."""
+    def live_load(self, strength, players):
+        """The zombies of a live assault from a sector of this strength, against those of the reference for the same players."""
         r, low = self.data["assault"], self.data["front"]["source_min"]
         size = min(1, max(0, (strength - low) / (100 - low)))
-        waves = r["waves_big"] if size >= r["big"] else r["waves"]
-        new, old = (sum(8 + 5 * (math.floor(base * size + 0.5) + k) for k in range(1, waves + 1)) for base in (r["base"], PLAYERS["ref"]["base"]))
-        return new / old
+        waves = range(1, (r["waves_big"] if size >= r["big"] else r["waves"]) + 1)
+        most = next(n for least, n in reversed(r["base"]) if players >= least)
+        base, ref = (math.floor(n * size + 0.5) for n in (most, PLAYERS["ref"]["base"]))
+        return sum(8 + 5 * (base + k) for k in waves) / sum(8 + 5 * (ref + k) for k in waves)
 
     def with_hold(self, win, level):
         """The chance to win an attempt with the zombies of stage 4 in the data."""
@@ -203,7 +204,7 @@ class Rng:
 
 class Row:
     __slots__ = ("st", "S", "people", "wall", "turrets", "calm", "level", "wins",
-                 "ammo", "A", "source", "steps", "counts", "armed", "kept", "fell", "safe", "load")
+                 "ammo", "A", "source", "steps", "counts", "armed", "kept", "fell", "safe", "power")
 
     def __init__(self):
         self.st = "held"       # free, threatened, assault, held, contested
@@ -218,7 +219,7 @@ class Row:
         self.A = 0.0
         self.source = -1       # the sector that sent the attackers, -1 = outside of the fence
         self.steps = 0
-        self.load = 1.0        # a live fight has so many times the attackers of the numbers (`Rules.live_load`)
+        self.power = 0.0       # the strength of the source when its attack started (`Rules.live_load`)
         self.counts = False    # this fight can count for the next level
         self.armed = False     # the players armed it before they left
         self.kept = 0          # seconds that it was free, without a fight and with a road to Home
@@ -613,9 +614,9 @@ class War:
         if order is None:
             return
         i, source = order
-        r, row = self.rules, self.rows[i]
+        row = self.rows[i]
         send = self.plan_of("send") or front["send"]
-        row.load = r.live_load(front["gate_strength"] if source is None else self.rows[source].S)
+        row.power = front["gate_strength"] if source is None else self.rows[source].S
         if source is None:
             row.A = front["gate_strength"] * (send if active or self.plan_of("send") else front["gate_send_empty"])
         else:
@@ -688,7 +689,7 @@ class War:
         r = self.rules
         help_points = table_at(PLAYERS["takes"], players) * SKILLS[self.skill]["takes"] if players else 0.0
         before = living(r, row.people)
-        load = row.load if players else 1.0    # only a live fight has the zombies of `assault.base`
+        load = r.live_load(row.power, players) if players else 1.0    # only a live fight has the zombies of `assault.base`
         row.A *= load
         end = fight_step(r, row, help_points, self.rounds, self.squad["empty"] if self.squad else 1.0)
         row.A /= load

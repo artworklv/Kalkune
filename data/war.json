@@ -21,7 +21,7 @@
  "held": {"growth_h": 30, "growth_active_h": 150, "limit": 50, "limit_level": 8, "limit_free": 40},
  "free": {"growth_h": 60, "limit": 60, "growth_empty_h": 15, "limit_empty": 50, "people_first": 2, "person": 15, "people": 4, "wall": 40, "wall_kept": 0.35, "after_fight": 20},
  "fight": {"law": 0.045, "attackers_random": [0.75, 1.25], "attackers_end": 5, "defence_end": 3, "limit_s": 720, "left": [25, 60]},
- "assault": {"places": [[48], [28, 20], [20, 16, 12]], "base": 6, "waves": 3, "waves_big": 4, "big": 0.67, "rest_s": 25, "resume_s": 5, "first_hand_s": 8, "dig": 0.75, "feint": [6, 10], "feint_s": 60, "probe": [4, 8], "alone_s": 30, "silent_s": 15, "held_r": 30, "overrun_r": 15, "overrun_n": 4, "overrun_s": 20, "weak_hp": 40, "weak_pack_s": 8, "weak_wave_s": 24, "horde_r": 600},
+ "assault": {"places": [[48], [28, 20], [20, 16, 12]], "base": [[1, 6], [3, 9], [4, 13], [8, 17]], "waves": 3, "waves_big": 4, "big": 0.67, "rest_s": 25, "resume_s": 5, "first_hand_s": 8, "dig": 0.75, "feint": [6, 10], "feint_s": 60, "probe": [4, 8], "alone_s": 30, "silent_s": 15, "held_r": 30, "overrun_r": 15, "overrun_n": 4, "overrun_s": 20, "weak_hp": 40, "weak_pack_s": 8, "weak_wave_s": 24, "horde_r": 600},
  "burrows": {"zombies": 8, "most": 16, "open": [[20, 3], [30, 4], [45, 5], [null, 6]], "clear": 12, "car": 3, "sign_s": [1.5, 3], "next_s": [3, 5], "gap_s": 1.5, "shock": 0.25, "wait_s": 4, "blast_r": 1.5, "blast_late_s": 6, "blast_calm_s": 20, "hurt_s": 20, "hurt_wait_s": 4, "hurt_slow": 2, "build_clear": 6},
  "capture": {"area": 250, "near": 25, "wake": 45, "holes": [[1, 2], [3, 3]], "guards": [4, 2], "hole": [5, 1], "hold": [12, 3], "crowd": [0.7, 0.3], "alone": 0.5, "strength": 0.6, "hand_s": 12, "hand_r": 2.5, "flare_s": 5, "flare_r": 9, "build_s": 20, "wave_wait_s": 20, "lives": [3, 2], "again_s": 300, "away_s": 90, "shut_s": 600, "member_s": 60, "back_s": 120},
  "bosses": {
@@ -49,6 +49,7 @@
  "empty": {"grace_min": 60, "gap_min": 75, "assaults": 1, "safe_ring": 1, "visit_s": 1800, "quiet_s": 300, "weak_spot": 25},
  "last_stand": {"countdown_s": 300, "defence": 60},
  "peace": {"hold_s": 600},
+ "events": {"quiet_s": 300, "first_s": 900, "gap_s": 900, "hold_s": 20, "pay": 250, "warn_r": 600},
  "final": {"strength": 60, "level": 5, "peace_s": 7200},
  "turrets": {
   "broom": {"takes": 1.83, "rounds": 8, "box": 40, "health": 500, "price": 1200, "box_price": 50},
