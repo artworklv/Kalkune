@@ -15,6 +15,7 @@ varying flat vec3 up;
 varying flat vec3 ahead;
 varying flat float size;
 varying flat int form;
+varying flat float reach;          // the length of what burns in this shot, a part of `size`: the square is not larger
 varying flat vec4 shot;            // a number of this shot, the part of its life, the strength of the core, of the second flame
 
 float roll(float k) { return fract(sin(shot.x * 91.7 + k * 12.9898) * 43758.5453); }
@@ -28,7 +29,8 @@ void vertex() {
 	mouth = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).xyz;
 	form = int(COLOR.x + 0.5);
 	shot = vec4(COLOR.y, COLOR.z, COLOR.w, INSTANCE_CUSTOM.y);
-	at = mouth + ahead * size * 0.45 + vec3(VERTEX.xy * 2.3 * size, 0.0);
+	reach = form == TORCH || shot.w > 0.0 ? 1.0 : form == BRAKE ? 0.9 : 0.7;
+	at = mouth + ahead * size * 0.45 * reach + vec3(VERTEX.xy * 2.3 * size * reach, 0.0);
 	VERTEX = at;
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	POSITION = shot.y >= 1.0 ? vec4(0.0, 0.0, -2.0, 1.0) : INSTANCE_CUSTOM.x > 0.5 ? first_person(at, PROJECTION_MATRIX) : PROJECTION_MATRIX * vec4(at, 1.0);
@@ -59,44 +61,50 @@ float jet(vec3 ray, vec3 from, vec3 way, float len, float wide) {
 
 void fragment() {
 	vec2 p = (at - mouth).xy / size;
-	vec2 drift = p * 5.0 - (form == TORCH ? ahead.xy * shot.x * 14.0 : ahead.xy * shot.y * 3.0 - shot.x * vec2(37.0, 91.0));      // a torch: shot.x = its seconds
-	vec2 bend = vec2(clumps(drift), clumps(drift + 19.3)) - 0.5;
-	vec3 ray = normalize(at + vec3(bend * size * 0.26 * min(1.0, length(p) * 2.0), 0.0));
-	float first = shot.z * (1.0 - smoothstep(0.1, 0.9, shot.y)), second = shot.w * (1.0 - smoothstep(0.35, 1.0, shot.y));
-	float hot = 0.0, ball = 0.0;
-	hot += 2.0 * jet(ray, mouth, ahead, 0.1 * size, 0.045 * size);
-	if (form == PLAIN) {
-		hot += 1.1 * jet(ray, mouth, ahead, (0.2 + 0.2 * roll(1.0)) * size, 0.05 * size);
-		ball += 0.8 * jet(ray, mouth + ahead * 0.22 * size, ahead, 0.75 * size, 0.27 * size);
-	} else if (form == SLOTS) {
-		hot += 1.0 * jet(ray, mouth, ahead, (0.4 + 0.25 * roll(1.0)) * size, 0.055 * size);
-		for (int i = 0; i < 5; i++) {
-			float a = (float(i) + 0.4 * roll(float(i) + 2.0)) * 1.2566 + shot.x * 6.28;
-			vec3 way = normalize(ahead * 0.9 + right * cos(a) + up * sin(a));
-			hot += (0.3 + roll(float(i) + 9.0)) * jet(ray, mouth, way, (0.12 + 0.22 * roll(float(i) + 20.0)) * size, 0.036 * size);
+	// most of the square is empty: only the weak glow, without the noise and the jets
+	float axis = clamp(dot(p, ahead.xy) / max(dot(ahead.xy, ahead.xy), 0.0001), 0.0, reach);
+	vec2 beside = p - ahead.xy * axis;
+	bool empty = dot(beside, beside) > (reach < 1.0 ? 0.2 : 0.42);
+	float first = shot.z * (1.0 - smoothstep(0.1, 0.9, shot.y)), second = shot.w * (1.0 - smoothstep(0.35, 1.0, shot.y)), heat = 0.0;
+	if (!empty) {
+		vec2 drift = p * 5.0 - (form == TORCH ? ahead.xy * shot.x * 14.0 : ahead.xy * shot.y * 3.0 - shot.x * vec2(37.0, 91.0));      // a torch: shot.x = its seconds
+		vec2 bend = vec2(clumps(drift), clumps(drift + 19.3)) - 0.5;
+		vec3 ray = normalize(at + vec3(bend * size * 0.26 * min(1.0, length(p) * 2.0), 0.0));
+		float hot = 0.0, ball = 0.0;
+		hot += 2.0 * jet(ray, mouth, ahead, 0.1 * size, 0.045 * size);
+		if (form == PLAIN) {
+			hot += 1.1 * jet(ray, mouth, ahead, (0.2 + 0.2 * roll(1.0)) * size, 0.05 * size);
+			ball += 0.8 * jet(ray, mouth + ahead * 0.22 * size, ahead, 0.75 * size, 0.27 * size);
+		} else if (form == SLOTS) {
+			hot += 1.0 * jet(ray, mouth, ahead, (0.4 + 0.25 * roll(1.0)) * size, 0.055 * size);
+			for (int i = 0; i < 5; i++) {
+				float a = (float(i) + 0.4 * roll(float(i) + 2.0)) * 1.2566 + shot.x * 6.28;
+				vec3 way = normalize(ahead * 0.9 + right * cos(a) + up * sin(a));
+				hot += (0.3 + roll(float(i) + 9.0)) * jet(ray, mouth, way, (0.12 + 0.22 * roll(float(i) + 20.0)) * size, 0.036 * size);
+			}
+			ball += 0.8 * jet(ray, mouth + ahead * 0.2 * size, ahead, 0.75 * size, 0.18 * size);
+		} else if (form == BRAKE) {
+			hot += 1.2 * jet(ray, mouth, ahead, (0.45 + 0.4 * roll(1.0)) * size, 0.036 * size);
+			for (int i = 0; i < 2; i++) {
+				vec3 way = normalize(ahead * 0.42 + right * (float(i) * 2.0 - 1.0) + up * (roll(float(i) + 4.0) - 0.5) * 0.3);
+				hot += (0.5 + 0.6 * roll(float(i) + 9.0)) * jet(ray, mouth, way, (0.2 + 0.22 * roll(float(i) + 20.0)) * size, 0.06 * size);
+			}
+			hot += 0.5 * jet(ray, mouth, normalize(up + ahead * 0.3), 0.14 * size, 0.035 * size);
+			ball += 0.8 * jet(ray, mouth + ahead * 0.2 * size, ahead, 0.75 * size, 0.17 * size);
+		} else if (form == PORTS) {
+			hot += 0.8 * jet(ray, mouth, ahead, (0.3 + 0.2 * roll(1.0)) * size, 0.045 * size);
+			for (int i = 0; i < 2; i++)
+				hot += (0.6 + 0.6 * roll(float(i) + 9.0)) * jet(ray, mouth, normalize(ahead * 0.35 + up + right * (float(i) - 0.5) * 1.3), (0.22 + 0.2 * roll(float(i) + 20.0)) * size, 0.055 * size);
+			ball += 0.7 * jet(ray, mouth + ahead * 0.2 * size, ahead, 0.7 * size, 0.16 * size);
+		} else if (form == TORCH) {
+			hot += 1.5 * jet(ray, mouth, ahead, 0.62 * size, 0.12 * size) + 1.2 * jet(ray, mouth, ahead, 0.3 * size, 0.08 * size);
+		} else {
+			hot += 1.2 * jet(ray, mouth, ahead, (0.4 + 0.2 * roll(1.0)) * size, 0.09 * size);
+			ball += 1.2 * jet(ray, mouth + ahead * 0.05 * size, ahead, 0.95 * size, 0.25 * size);
 		}
-		ball += 0.8 * jet(ray, mouth + ahead * 0.2 * size, ahead, 0.75 * size, 0.18 * size);
-	} else if (form == BRAKE) {
-		hot += 1.2 * jet(ray, mouth, ahead, (0.45 + 0.4 * roll(1.0)) * size, 0.036 * size);
-		for (int i = 0; i < 2; i++) {
-			vec3 way = normalize(ahead * 0.42 + right * (float(i) * 2.0 - 1.0) + up * (roll(float(i) + 4.0) - 0.5) * 0.3);
-			hot += (0.5 + 0.6 * roll(float(i) + 9.0)) * jet(ray, mouth, way, (0.2 + 0.22 * roll(float(i) + 20.0)) * size, 0.06 * size);
-		}
-		hot += 0.5 * jet(ray, mouth, normalize(up + ahead * 0.3), 0.14 * size, 0.035 * size);
-		ball += 0.8 * jet(ray, mouth + ahead * 0.2 * size, ahead, 0.75 * size, 0.17 * size);
-	} else if (form == PORTS) {
-		hot += 0.8 * jet(ray, mouth, ahead, (0.3 + 0.2 * roll(1.0)) * size, 0.045 * size);
-		for (int i = 0; i < 2; i++)
-			hot += (0.6 + 0.6 * roll(float(i) + 9.0)) * jet(ray, mouth, normalize(ahead * 0.35 + up + right * (float(i) - 0.5) * 1.3), (0.22 + 0.2 * roll(float(i) + 20.0)) * size, 0.055 * size);
-		ball += 0.7 * jet(ray, mouth + ahead * 0.2 * size, ahead, 0.7 * size, 0.16 * size);
-	} else if (form == TORCH) {
-		hot += 1.5 * jet(ray, mouth, ahead, 0.62 * size, 0.12 * size) + 1.2 * jet(ray, mouth, ahead, 0.3 * size, 0.08 * size);
-	} else {
-		hot += 1.2 * jet(ray, mouth, ahead, (0.4 + 0.2 * roll(1.0)) * size, 0.09 * size);
-		ball += 1.2 * jet(ray, mouth + ahead * 0.05 * size, ahead, 0.95 * size, 0.25 * size);
+		float flame = clumps(drift * 1.5 + 41.0);
+		heat = hot * first * (0.55 + 0.9 * flame) + min(1.1, ball * second * smoothstep(0.12, 0.85, flame) * 1.7);
 	}
-	float flame = clumps(drift * 1.5 + 41.0);
-	float heat = hot * first * (0.55 + 0.9 * flame) + min(1.1, ball * second * smoothstep(0.12, 0.85, flame) * 1.7);
 	// deep orange where the gas is thin, yellow, white in the core. The last pass takes much of the colour away, so it is purer here than on a photo.
 	vec3 light = vec3(1.0, 0.16, 0.0) * heat * 0.5 + vec3(1.0, 0.45, 0.0) * heat * heat * 0.7 + vec3(1.0, 0.8, 0.45) * 0.9 * pow(max(heat - 0.75, 0.0), 2.0);
 	light += vec3(1.0, 0.25, 0.0) * 0.012 * (first + second) * exp(-14.0 * dot(p - ahead.xy * 0.2, p - ahead.xy * 0.2));
