@@ -330,6 +330,72 @@ class Dead extends Node:
 	var back := ComeBack.new()
 
 
+class Any extends Node:
+	var on := true
+	var stock: Array = []
+	var all: Dictionary = {}
+	var list: Array = []
+	var page := {"visible": false}
+	var pulls := Pulls.new()
+	var seats: VehicleSeats
+
+
+class Pulls extends RefCounted:
+	var shown := {}
+
+	func _shown() -> Dictionary:
+		return shown
+
+
+## The moments that need a fight, a zombie at the own car or land of the dead.
+func test_the_moments_of_the_other_cards() -> bool:
+	await _start()
+	var w := _steps.watch
+	t.check(not w.wants("flare", 30.0), "by day no flare")
+	_weapons.dark = true
+	t.equal([w.wants("flare", 30.0), w.wants("flare", 5.0), w.wants("flare", 90.0)], [true, false, false], "at night with a zombie, not beside him and not far away")
+	_weapons.nades.flares = 0
+	t.check(not w.wants("flare", 30.0), "he has none")
+	_weapons.nades.flares = 5
+	var vehicles := Any.new()
+	_world.modules[&"vehicles"] = vehicles
+	t.check(not w.wants("throw", 0.0), "nobody pulls him")
+	vehicles.pulls.shown = {"warn": 0.5}
+	t.check(not w.wants("throw", 0.0), "a warning is not yet the moment")
+	vehicles.pulls.shown = {"key": true}
+	_zombie(1, 1.0)
+	_pass(0.4)
+	t.equal([_steps.line, _hud._guide.id], ["throw", "throw"], "the key counts: the card comes at once")
+	t.check(_hud._guide.scale.x > 1.0, "and it is large: %s" % _hud._guide.scale.x)
+	vehicles.pulls.shown = {}
+	_pass(0.4)
+	t.equal(_steps.line, "", "he is free")
+	_world.modules.erase(&"vehicles")
+	vehicles.free()
+	_zombies.all.clear()
+	var sectors := Sectors.new()
+	var ours := Sectors.Sector.new()
+	ours.id = "ours"
+	ours.seed = Vector2(500, 0)
+	var dead := Sectors.Sector.new()
+	dead.id = "dead"
+	dead.st = "held"
+	dead.live = true
+	dead.near = ["ours"] as Array[String]
+	dead.sp = Vector3(100, 900, 0)
+	sectors.rows = {"ours": ours, "dead": dead}
+	_world.modules[&"sectors"] = sectors
+	t.check(w.wants("sector", INF), "100 m to a strongpoint of the dead")
+	dead.sp.x = 200.0
+	t.check(not w.wants("sector", INF), "200 m")
+	dead.sp.x = 100.0
+	dead.near.clear()
+	t.check(not w.wants("sector", INF), "nobody can take it now")
+	_world.modules.erase(&"sectors")
+	sectors.free()
+	return true
+
+
 func test_the_switch_and_the_keys_of_the_player() -> bool:
 	await _start()
 	_weapons.dark = true
