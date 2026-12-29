@@ -25,7 +25,7 @@ const page = await open(url, { profile: o.profile, before: KEEP });
 const ask = async (c = {}) => JSON.parse(await page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`));
 const rows = [];
 const emit = (ev) => {
-  const text = JSON.stringify(ev, (key, v) => { if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`event ${ev.t}: ${key} is ${v}`); return v; });
+  const text = JSON.stringify(ev, (key, v) => { if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`event ${ev.t}: ${key} is ${v}`); return v; }).replace(/"z":(\d+)(?=[,}])/g, '"z":$1.0');      // the net gives floats, and the zombies take only such a number
   return ask({ run: `module("net").event.emit(${text})` });
 };
 /** A wall of each kind on each side of the player, a site and the four people of a squad with their store. */
@@ -115,15 +115,22 @@ async function assault(hour) {
   await Bun.sleep(1200);
   await watch({ name, hour, what: 'the fire of the guns', limit: LIMIT }, 5, fight);
   // the katana: its trail, and the parts of those that it cut
-  await emit({ t: 'purse', money: 100, own: 0xffff, gren: [1, 1, 1], flares: 1 });
-  await gd('module("weapons").select(15)');
-  await Bun.sleep(1500);
-  await watch({ name, hour, what: 'the katana', limit: LIMIT }, 6, async (i) => {
-    if (i % 4 === 0) await gd('module("weapons").blade.press(true)');
-    if (i % 4 === 2) await gd('module("weapons").blade.press(false)');
-    if (i % 6 === 3 && i < 24) await emit({ t: 'zdie', z: 50007 + (i - 3) / 6, by: 99, w: 15, part: 0, p: [0, 0, 0], gib: false, b: { o: [x, y + 1.6, z], d: [0, -0.1, -1], a: 0.5 * i } });
-    if (i % 12 === 5) await climb();
-  });
+  const strokes = async (what, first) => {
+    await emit({ t: 'purse', money: 100, own: 0xffff, gren: [1, 1, 1], flares: 1 });
+    await gd('module("weapons").select(15)');
+    await emit({ t: 'zspawn', z: [0, 1, 2, 3].map((i) => dead(first + i, [x - 3 + 2 * i, y, z - 3.5], { k: i % 2 })) });
+    await Bun.sleep(1500);
+    await watch({ name, hour, what, limit: LIMIT }, 6, async (i) => {
+      if (i % 4 === 0) await gd('module("weapons").blade.press(true)');
+      if (i % 4 === 2) await gd('module("weapons").blade.press(false)');
+      if (i % 3 === 1 && i < 12) await emit({ t: 'zdie', z: 50000 + first + (i - 1) / 3, by: 99, w: 15, part: 0, p: [0, 0, 0], gib: false, b: { o: [x, y + 1.6, z], d: [0, -0.1, -1], a: 0.5 * i } });
+      if (i % 12 === 5) await climb();
+    });
+    const [gun, lie, cut] = JSON.parse((await gd('[module("weapons").current, module("zombies").horde.corpses.size(), 16 - module("zombies").horde._cut_rows.size()]')).value);
+    console.log(`           gun ${gun} in the hand, ${lie} bodies lie there, ${cut} of them are cut`);
+    if (gun !== 15 || cut < 4) { console.error('The katana cut nobody: this count says nothing about it.'); process.exitCode = 1; }
+  };
+  await strokes('the katana', 4000 + 10 * hour);
   await gd('module("weapons").select(4)');
   await Bun.sleep(1500);
   await emit({ t: 'blast', id: 8000 + hour, p: rowsOf[0].p, hole: 0, crater: 2, deep: rowsOf[0].id });
@@ -143,6 +150,8 @@ async function assault(hour) {
     console.log(`           it burns: ${(await gd('[module("fire").patches.size(), module("fire").zombies_.size(), module("fire").streams.size(), module("fire").wood.trees.size(), module("fire").wood.squares.size()]')).value} (patches, bodies, streams, trees, walls)`);
     if (o.shot) await page.shot(`${o.shot}-fire-${hour}.png`);
     await gd('module("fire").valve(false, false)');
+    await strokes('the katana while all of it burns', 4500 + 10 * hour);
+    if (o.shot) await page.shot(`${o.shot}-katana-${hour}.png`);
     await gd('module("fire").clear()');
   }
   if (hour < 20 && +o.memory) await live({ x, y, z, holes: rowsOf, dead, fight, climb });
