@@ -20,9 +20,10 @@ const YARD_H := 48
 const FX_MAX := 6
 const HALO_MAX := 512
 const HALO_FAR := 80.0
+const STREET_HALO_FAR := 300.0             ## the lamps on posts: it fades in from there to 200 m
 const HALO_R := {"street": 2.6, "bulkhead": 1.0, "bulb_wall": 0.6, "bulb_ceiling": 0.6, "chandelier": 0.9, "abazhur": 0.8, "plafond": 0.8, "fluor_wood": 0.9, "fluor_flat": 0.9}
 const CLUSTER := 24.0                     ## m: the fixtures of a square are one draw
-const BODY_FAR := 40.0                    ## farther away only the shining glass is drawn
+const BODY_FAR := 40.0                    ## farther away only the shining glass is drawn, but a street lamp keeps its post at each distance
 const PANEL_OPEN := -1.74532925
 const PANEL_SPEED := 4.0
 const KEY_TILT := 0.12217305
@@ -521,7 +522,7 @@ func _build_fixtures() -> void:
 				if not materials.has(mat_key):
 					materials[mat_key] = _fixture_material(mesh.surface_get_material(0), part, float(_doc.kinds[kind].glow) if _doc.kinds.has(kind) else 1.0)
 				instance.material_override = materials[mat_key]
-				if part != "glow":
+				if part != "glow" and kind != "street":
 					instance.visibility_range_end = _body_far
 				add_child(instance)
 		await get_tree().process_frame
@@ -1576,6 +1577,11 @@ func _build_halos() -> void:
 	add_child(node)
 
 
+## A halo comes up with the way to it, not at once.
+static func _halo_part(away: float, far: float) -> float:
+	return 1.0 - smoothstep(far * 2.0 / 3.0, far, away)
+
+
 func _place_halos(eye: Vector3) -> void:
 	_halos.visible_instance_count = 0
 	if _env == null:
@@ -1585,12 +1591,16 @@ func _place_halos(eye: Vector3) -> void:
 		return
 	var list: Array = []
 	for l in lamps:
-		if l.lit and l.level > 0.0 and l.pos.distance_squared_to(eye) < HALO_FAR * HALO_FAR:
-			list.append([l.pos, HALO_R.get(l.kind, 0.8), l.color * (l.level * float(l.def.glow))])
+		if not l.lit or l.level <= 0.0:
+			continue
+		var seen := _halo_part(l.pos.distance_to(eye), STREET_HALO_FAR if l.kind == "street" else HALO_FAR)
+		if seen > 0.0:
+			list.append([l.pos, HALO_R.get(l.kind, 0.8), l.color * (seen * l.level * float(l.def.glow))])
 	for d: Dictionary in _road:
-		if d.level > 0.0 and d.pos.distance_squared_to(eye) < HALO_FAR * HALO_FAR:
+		var seen := _halo_part(d.pos.distance_to(eye), STREET_HALO_FAR)
+		if d.level > 0.0 and seen > 0.0:
 			var c := (d.color as Color).srgb_to_linear()
-			list.append([d.pos, HALO_R.street, Vector3(c.r, c.g, c.b) * (4.0 * d.level)])
+			list.append([d.pos, HALO_R.street, Vector3(c.r, c.g, c.b) * (4.0 * d.level * seen)])
 	for i in mini(HALO_MAX, list.size()):
 		var r: float = list[i][1] * (0.7 + 0.6 * k)
 		var c: Vector3 = list[i][2] * (0.03 * k)
