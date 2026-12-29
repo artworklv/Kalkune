@@ -189,6 +189,12 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - The web build and `tools/models.mjs native` use the small textures of `tools/textures.mjs` (table `CAPS`); `models/` keeps the full ones. A shader for a model of that table
   reads its textures with `NEAR_TEXELS(map, UV)` (`world/texels.gdshaderinc`): the texels show near the eye (requirement 80).
 - A long loop of the loading calls `await Pace.rest(get_tree())` (`game/core/pace.gd`) after each thing that it made: the page gets a frame each 0.12 s. Never inside the `setup` of a module: `_process`, `_draw` and signals would find it half made.
+- **A run without a page** (the app, the editor, the tests) gets from `game/core/` what the page gives a browser:
+  - The loading bar: `main.gd` tells `menu.progress` the steps of the start (`APP_FILES`, `APP_SITE`, the parts of `Site.STAGES`), because nothing is downloaded. `menu.progressed` has each value.
+  - `Files.stop(file)` shows the text `load.failed` and a button that ends the app (`core/app_sign.gd`). A page says `load.failedReload`: do not use that key without a page.
+  - `Helper` (`core/helper.gd`) runs a worker as a process of Bun. A process that ends is started again once. A process that keeps nothing (`plain`: the tiles) gets the questions that waited. Another one
+    gets empty answers for them, and its owner hears `again` and tells it all once more (`WayFinder._tell_again`, `Destruction._tell_again`). After the second end each answer is empty and the player reads `app.lost.<title>` (`Files.warn`).
+  - The list of the first page and of the pause has the line `menu.quit` (`StartPage.new(page)`).
 - `?plainshaders` in the address = the page without `shaders.js` and `glState.js`, to look for the cause of a fault in a browser.
 - What walls hide is not drawn: `game/core/occlusion.gd` gives the page a box for each house, section, tile, person and vehicle, and
   `web/src/occlusion.js` asks the graphics card between the depth and the colours of a frame. A hidden thing has only the visual layer
@@ -371,7 +377,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **The language of a first visit** is the first one of the browser that the game has (`I18n.first_of`). The player still says yes to it.
 - **The sound behind the first page** is `web/src/menuSound.js`, with a sound graph of its own. It begins after a click or a key and ends when the game starts.
 - **The line below the title** (`StartPage.tell_front`) comes from `/healthz` of the server: who plays, and how many sectors are free. The page asks once at the start and after
-  a game. It waits for 3 s at most, and nothing waits for it. An older server, no answer or a page that plays alone has no line.
+  a game. It waits for 3 s at most, and nothing waits for it. An older server, no answer or a page that plays alone has no line. Without a page the engine asks (`HTTPRequest`), with the same rule:
+  a build that may not join the players (`net.is_alone()`) asks nobody.
 - `tools/menu.mjs` takes pictures of all these pages in three languages and two sizes.
 
 ## The commander of the horde

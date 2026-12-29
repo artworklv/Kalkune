@@ -3,6 +3,7 @@ extends Node
 ## calls `open` before the world loads and waits for `chosen`; `setup` runs last and starts the game.
 
 signal chosen                       ## the player took Play or Spectate (or the page has ?debug): the world loads
+signal progressed(part: float, key: String)      ## the load went on: the part that main.gd told, before the bar smooths it
 signal options_changed
 signal graphics_changed
 signal language_changed
@@ -52,6 +53,7 @@ var _frames_from := 0
 var _part := 0.0
 var _by_key := true
 var _heard: JavaScriptObject        ## takes the numbers of the server
+var _asker: HTTPRequest             ## … without a page
 
 
 func _init() -> void:
@@ -144,11 +146,29 @@ func open(at: World) -> void:
 
 ## Who plays and how the war is, for the line below the title. Nothing waits for the answer, and without one there is no line.
 func _ask_numbers() -> void:
-	var url: String = _net().health_url() if _net() and OS.has_feature("web") and not debug else ""
-	if url:
-		if _heard == null:
-			_heard = JavaScriptBridge.create_callback(func(args: Array) -> void: _start.tell_front.call_deferred(str(args[0])))
-		JavaScriptBridge.get_interface("kalkune").health(url, _heard)
+	var url: String = _net().health_url() if _net() and not debug else ""
+	if url == "":
+		return
+	if not OS.has_feature("web"):
+		_ask_app(url)
+		return
+	if _heard == null:
+		_heard = JavaScriptBridge.create_callback(func(args: Array) -> void: _start.tell_front.call_deferred(str(args[0])))
+	JavaScriptBridge.get_interface("kalkune").health(url, _heard)
+
+
+## Without a page the engine asks: one GET without a login, 3 s for the answer, as `health` of web/src/loader.js.
+func _ask_app(url: String) -> void:
+	if _asker == null:
+		_asker = HTTPRequest.new()
+		_asker.timeout = 3.0
+		add_child(_asker)
+		_asker.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+			var text := body.get_string_from_utf8()
+			if result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300 and text:
+				_start.tell_front(text))
+	_asker.cancel_request()
+	_asker.request(url, ["Cache-Control: no-store"])
 
 
 func _load_pictures() -> void:
@@ -200,6 +220,7 @@ func setup(at: World) -> void:
 
 ## The progress of the load, 0..1, with its text.
 func progress(part: float, key := "", params: Dictionary = {}) -> void:
+	progressed.emit(part, key)
 	_part = maxf(_part, part)
 	_start.progress(_part)
 	if key:
@@ -211,7 +232,7 @@ func failed(why: String) -> void:
 	_loading = false
 	_choice = {}
 	_refresh()                      # Play and Spectate are there again
-	_start.say("load.failedReload", {"why": why})
+	_start.say("load.failedReload" if OS.has_feature("web") else "load.failed", {"why": why})      # an app has no page to load again
 
 
 # ---------------------------------------------------------------- texts and keys for the other modules
@@ -512,6 +533,8 @@ func _on_pressed(what: String) -> void:
 			resume()
 		"sign_out":
 			_sign_out()
+		"quit":
+			get_tree().quit()
 		_:
 			if what.begins_with("page:"):
 				show_page(what.get_slice(":", 1), what.get_slice(":", 2) if what.count(":") > 1 else "")
