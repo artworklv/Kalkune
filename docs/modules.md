@@ -131,7 +131,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
   - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
   - A shader with `unshaded` has no depth of its own: its colours write the depth.
-  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 5 worst places over a turn of 360 degrees, with SwiftShader or a
+  - Words over a thing of the world are text of the HUD (`game/folk/squad_tags.gd`), not a `Label3D`.
+  - Interiors, ground and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`).
+  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 6 places with the most things over a turn of 360 degrees, with 8 walls and a squad round the player, with SwiftShader or a
     graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh. `?pipelines` in the address has the same counter.
 - Give each sampler a texture, also a 1 x 1 one. The engine has one white texture for all samplers without one. The filter belongs to the texture, so two
   samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
