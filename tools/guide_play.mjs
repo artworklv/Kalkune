@@ -1,0 +1,175 @@
+#!/usr/bin/env bun
+// The guide for a new player (#225) with real keys against a private server of kalkune-16-server: the pictures of the first visit, cards that
+// come at their moment and go by doing the thing, the key that switches them off, a reload. It takes pictures: LOOK at them.
+//   guide_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--lang lv] [--size 1280x720] [--out build/guide]
+//   guide_play.mjs … --look        only pictures: each card and the page "Guide" in 3 languages and 5 sizes
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { open, serve } from './page.mjs';
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const { values: o } = parseArgs({ options: { binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/guide') },
+  lang: { type: 'string', default: 'en' }, size: { type: 'string', default: '1600x900' }, look: { type: 'boolean' } } });
+const PORT = 5198, GAME = 8798, WS = `ws://127.0.0.1:${GAME}/ws`, SIZE = o.size.split('x').map(Number);
+mkdirSync(o.out, { recursive: true });
+const data = mkdtempSync(join(tmpdir(), 'k16-guide-')), log = openSync(join(o.out, 'server.log'), 'w'), from = Date.now();
+let srv, page, bad = 0, n = 0, learned = 0;
+const say = (...a) => console.log(((Date.now() - from) / 1000).toFixed(0).padStart(4), ...a);
+const fail = (words) => { bad++; say('FAULT', words); };
+const ask = (code) => page.eval(`k16(${JSON.stringify(code)})`);
+const json = async (code) => JSON.parse(await ask(code));
+const snap = (name) => page.shot(join(o.out, `${String(++n).padStart(2, '0')}-${name}.png`));
+const press = async (code, ms = 80) => { await page.key(code, true); await Bun.sleep(ms); await page.key(code, false); await Bun.sleep(80); };
+const STEPS = 'module("people").first_steps';
+const line = () => ask(`${STEPS}.line`);
+const known = (id) => page.eval(`JSON.parse(localStorage.getItem('k16.hints') || '{}')[${JSON.stringify(id)}] === true`);
+async function stand(x, z, yaw = 0) {
+  const y = Number(await ask(`module("territory").ground(${x}, ${z})`));
+  await ask(`player.place(Vector3(${x}, ${y + 0.05}, ${z}), ${yaw})`);
+  await ask('player.set("pitch", -0.35)');
+  await Bun.sleep(600);
+}
+async function enter(name) {
+  await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);
+  await ask(`module("net").play("${name}", 2, {})`);
+  await page.until(async () => (await ask('module("net").mode')) === 'play' && Number(await ask('module("net").my_id')) > 0, 90000);
+  await ask('module("weapons").set("always_active", true)');      // no pointer lock without a window
+  await ask('module("menu").resume()').catch(() => {});
+}
+/** Waits for card `id`, takes a picture, does the thing, and looks that the card goes and is stored. */
+async function card(id, act, ms = 60000) {
+  const began = Date.now();
+  try { await page.until(async () => (await line()) === id, ms); } catch { fail(`no card ${id}: ${await line()}, quiet ${await ask(`${STEPS}._quiet`)}, ${await ask(`${STEPS}.watch.wants("${id}", ${STEPS}._far())`)}`); return; }
+  await Bun.sleep(700);
+  say(`card ${id} after ${((Date.now() - began) / 1000).toFixed(1)} s:`, await ask('module("hud")._guide.get_global_rect()'));
+  await snap(id);
+  await act();
+  try { await page.until(async () => (await line()) !== id, 8000); } catch { fail(`${id} does not go`); return; }
+  await Bun.sleep(200);
+  if (await known(id)) { learned++; say(`  ${id} is learned`); } else fail(`${id} went, but it is not learned`);
+}
+
+async function up() {
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: `127.0.0.1:${GAME}`, K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_FRONT: '1', K16_DATA_DIR: data };
+  srv = spawn(o.binary, [], { env, stdio: ['ignore', log, log] });
+  await Bun.sleep(1200);
+  return `http://127.0.0.1:${PORT}/?debug&server=${WS}`;
+}
+
+async function play() {
+  const url = await up();
+  page = await open(url, { profile: o.profile, size: SIZE, before: `if (!sessionStorage.k16new) { sessionStorage.k16new = 1; localStorage.clear(); localStorage.setItem('k16.lang', '${o.lang}'); }` });
+  await enter('Newcomer');
+  await page.until(async () => (await ask('module("hud").start.open')) === 'true', 12000).catch(() => fail('no pictures of the first visit'));
+  await Bun.sleep(600);
+  await snap('first-visit');
+  await Bun.sleep(800);
+  await page.key('KeyW', true); await Bun.sleep(1500); await page.key('KeyW', false);
+  if ((await ask('module("hud").start.open')) !== 'false') fail('a key does not close them');
+  say('the pictures went with W, and he walked', await ask(`${STEPS}.watch.moved`), 'm');
+  await snap('goal');
+  await ask('module("net").send({"t": "env", "hour": 23.5})');
+  await card('lamp', () => press('KeyN'));
+  // free land south of the houses, far from the first zombies
+  let free = false;
+  for (const [x, z] of [[260, 330], [180, 60], [150, -60], [-60, 60], [120, 90], [-40, -60], [60, 60], [200, -120], [-90, 20]]) {
+    for (const yaw of [0, Math.PI / 2, Math.PI]) {
+      await stand(x, z, yaw);
+      free = (await ask(`${STEPS}.watch.wants("build", 1000.0)`)) === 'true';
+      if (free) break;
+    }
+    if (free) { say('free land at', x, z); break; }
+  }
+  if (!free) fail('no free land');
+  await card('build', async () => {
+    await press('KeyY'); await Bun.sleep(600); await snap('build-wheel');
+    await press('Digit1'); await Bun.sleep(900); await snap('build-place');
+    await page.click(); await Bun.sleep(900);
+    await page.key('KeyW', true); await Bun.sleep(500); await page.key('KeyW', false); await Bun.sleep(400);
+    await page.key('KeyF', true); await Bun.sleep(3500); await snap('build-fill'); await page.key('KeyF', false);
+    await press('KeyY');
+  });
+  // the people of the strongpoint at Home
+  await stand(14, -20, Math.PI);
+  await card('squad', () => press('KeyU'));
+  // a car
+  const car = (await json('module("vehicles").map_marks()')).find((v) => v.kind === 'car');
+  if (car) {
+    const { x, z } = car;
+    await stand(x + 1.9, z, Math.PI / 2);
+    await card('car', async () => { await press('KeyF'); await Bun.sleep(500); await press('Digit1'); await Bun.sleep(1500); });
+    await press('KeyF'); await Bun.sleep(900);
+  } else fail('no car');
+  await card('kit', async () => { await press('KeyI'); await Bun.sleep(900); await press('KeyI'); }, 170000);
+  await card('map', async () => { await press('KeyM'); await Bun.sleep(900); await press('KeyM'); }, 170000);
+  say(`learned by doing: ${learned}`);
+  if (learned < 6) fail('fewer than 6 cards');
+  // the switch
+  await ask(`${STEPS}.known.erase("lamp")`);
+  await ask('module("weapons").set("_torch", false)');
+  await page.until(async () => (await line()) !== '', 60000).catch(() => fail('no card for the switch'));
+  say('a card:', await line());
+  await press('KeyK');
+  await Bun.sleep(500);
+  await snap('off');
+  if ((await line()) !== '' || (await ask('module("menu").open_page')) !== '') fail('the key does not switch the cards off');
+  page.log.length = 0;
+  await page.send('Page.reload');
+  await Bun.sleep(1500);
+  await enter('Newcomer');
+  const off = await page.eval("JSON.parse(localStorage.getItem('k16.opts')).hints");
+  for (let i = 0; i < 30; i++) { if ((await line()) !== '' || (await ask('module("hud").start.open')) === 'true') { fail(`after a reload: ${await line()}`); break; } await Bun.sleep(1000); }
+  say('after a reload the option is', off, 'and no card came in 30 s');
+  if (off !== false) fail('the option is not stored');
+}
+
+async function look() {
+  const url = await up();
+  page = await open(url, { profile: o.profile, size: [1280, 720], before: "localStorage.clear(); localStorage.setItem('k16.lang', 'en'); localStorage.setItem('k16.opts', '{\"hints\": false}')" });
+  await enter('Painter');
+  await Bun.sleep(3000);
+  await ask('module("menu")._guide._load()').catch(() => {});
+  await Bun.sleep(2000);
+  await ask('module("menu")._guide.render()').catch(() => {});
+  const ids = await json('module("menu")._guide._buttons.keys()');
+  const set = async (l, size) => { await page.resize(size); await ask(`module("menu")._start._choose_language("${l}")`); await Bun.sleep(700); };
+  for (const [l, size] of [['en', [1280, 720]], ['lv', [1920, 1080]], ['ru', [3440, 1440]], ['ru', [1024, 768]], ['lv', [2560, 1080]]]) {
+    await set(l, size);
+    const name = `${l}-${size[0]}`;
+    for (const id of l === 'ru' && size[0] === 1024 ? ids : ['build', 'throw']) {
+      if (id === 'shoot') continue;
+      await ask(`module("hud").guide("${id}")`);
+      await Bun.sleep(600);
+      await snap(`card-${name}-${id}`);
+    }
+    await ask('module("hud").guide("")');
+    await ask('module("hud").start.begin()');
+    await Bun.sleep(600);
+    await snap(`first-${name}`);
+    await ask('module("hud").start.close()');
+    await ask('module("menu").pause("guide")');
+    await Bun.sleep(700);
+    await snap(`page-${name}`);
+    await ask('module("menu").show_page("menu")');
+    await Bun.sleep(400);
+    await snap(`menu-${name}`);
+    await ask('module("menu").resume()');
+    await Bun.sleep(300);
+  }
+}
+
+const server = serve(o.root, { port: PORT });
+try {
+  await (o.look ? look() : play());
+} catch (e) { fail(e.stack); if (page) await snap('fault').catch(() => {}); } finally {
+  if (page) { say('faults of the page:', page.faults.length); await page.quit(); }
+  if (srv) { const gone = new Promise((ok) => srv.on('exit', ok)); srv.kill('SIGTERM'); await Promise.race([gone, Bun.sleep(5000)]); }
+  server.stop(true);
+  rmSync(data, { recursive: true, force: true });
+}
+say(bad ? `${bad} faults` : 'good');
+process.exit(bad || page?.faults.length ? 1 : 0);

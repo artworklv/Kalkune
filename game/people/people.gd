@@ -215,6 +215,7 @@ func _on_language() -> void:
 # ---------------------------------------------------------------- the dealers
 
 func open_shop(s: Shops.Shop) -> void:
+	first_steps.did("buy")            # the page takes the game away: `step` does not see it
 	_read_kit()
 	shop_page.title = shops.title(s)
 	shop_page.open(s)
