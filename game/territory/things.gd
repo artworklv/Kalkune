@@ -764,6 +764,10 @@ func drive(at: Transform3D, velocity: Vector3, kind: VehicleKind, size: Vector4,
 	if speed < (PRESS_MIN if pushes else CAR_MIN) or side.length() < 0.3:      # it lies on its side
 		return velocity
 	side = side.normalized()
+	# a hull that leans (in a ditch, on a slope) reaches further with its upper edge, and its low end is lower
+	var nods := absf(at.basis.z.y)
+	var tilts := absf(at.basis.x.y)
+	size = Vector4(size.x + size.w * tilts, size.y + size.w * nods, size.z - size.y * nods - size.x * tilts, size.w + size.y * nods + size.x * tilts)
 	var along := Vector2(-side.y, side.x)
 	var car := Vector2(at.origin.x + velocity.x * delta * 1.5, at.origin.z + velocity.z * delta * 1.5)
 	var wide := Vector2(size.x, size.y).length() + 0.1
