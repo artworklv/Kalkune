@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Api } from '../api.mjs';
-import { Bot } from '../bot.mjs';
+import { Bot, walkAt } from '../bot.mjs';
 import { make } from '../tools.mjs';
 import { ROOT, WORLD, height, place, route } from '../world.mjs';
 import { fake } from './fake.mjs';
@@ -125,6 +125,10 @@ test('places and ways: a name, a bearing, a way that is longer than the straight
   expect(r.way.length).toBeGreaterThan(10);
   expect(Math.abs(height(14, -23) - -1.6)).toBeLessThan(0.3);
   expect((await call('map_find', { query: 'atlantis' })).error).toBe(true);
+});
+
+test('a dead of the land is where the server and the page have it', async () => {
+  for (const { walk, t, at } of await Bun.file(join(ROOT, 'game/tests/data/walk.json')).json()) walkAt(walk, t).forEach((v, i) => expect(v).toBeCloseTo(at[i], 6));
 });
 
 test('documents, data and the prompt need no server', async () => {

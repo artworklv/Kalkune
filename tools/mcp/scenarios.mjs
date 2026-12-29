@@ -34,7 +34,7 @@ function guard(c, skill) {
 
 export const SCENARIOS = {
   capture: {
-    about: 'A bot takes a held sector back: guards, holes, flare, counter attack. pass = the sector is free at the end. Needs 5 to 12 minutes.', s: 720,
+    about: 'A bot takes a held sector back: guards, holes, flare, counter attack. pass = the sector is free at the end. Needs 5 to 15 minutes.', s: 900,
     async play(c) {
       const b = c.bot, s = sectorOf(c.sector ?? 'sidings'), sp = s.sp.p, stage = () => b.stages.get(s.id), stages = {};
       await c.do('sector', { sector: s.id, state: 'held' });
@@ -63,13 +63,13 @@ export const SCENARIOS = {
   },
 
   assault: {
-    about: 'The horde attacks a free sector, and a bot defends its strongpoint. pass = the fight came to its natural end with an answer of the server (won or lost is a fact, not the verdict). 3 to 12 minutes.', s: 780,
+    about: 'The horde attacks a free sector, and a bot defends its strongpoint. pass = the fight came to its natural end with an answer of the server (won or lost is a fact, not the verdict). 3 to 14 minutes.', s: 900,
     async play(c) {
       const b = c.bot, s = sectorOf(c.sector ?? 'manor');
       await c.do('sector', { sector: s.id, state: 'free' });
       await put(c, near(s.sp.p, 1.5, 0));
       b.ended = null;
-      await c.do('assault', { sector: s.id, size: c.size ?? 0.3, prep: 10 });
+      await c.do('assault', { sector: s.id, size: c.size ?? 0, prep: 10 });
       const began = await wait(b, () => b.fights.get(s.id), 20);
       if (!began) return { verdict: 'fail', why: 'no assault began in 20 s', sector: s.id };
       const t0 = secs(), stop = guard(c, c.skill);
@@ -103,38 +103,46 @@ export const SCENARIOS = {
       const max = boss.max ?? boss.hp, t0 = secs(), first = b.n;
       const shot = await act(c, 'shoot', { target: String(boss.id), weapon: c.weapon ?? KPVT, skill: c.skill, range: 200, seconds: c.seconds });
       const s = secs() - t0, dead = !b.zombies.has(boss.id), left = b.zombies.get(boss.id)?.hp ?? 0, whole = car.st === 0 && b.seat;
-      const heaves = b.log.filter((e) => e.n > first && e.kind === 'heave' && e.st === 'hits').length;
+      const said = b.log.filter((e) => e.n > first), heaves = said.filter((e) => e.kind === 'heave' && e.st === 'hits').length, broken = said.find((e) => e.kind === 'gun' && e.broken);
       return { verdict: dead && whole ? 'pass' : 'fail', why: dead ? (whole ? undefined : 'the boss died, but the BTR is lost') : whole ? `the boss lives with ${left} hp` : 'the BTR is lost',
         boss: kind, boss_hp: max, boss_left: left, s: Math.round(s), gun: (c.weapon ?? KPVT) === KPVT ? 'KPVT 14.5 mm' : 'PKT 7.62 mm', rounds: shot.shots, hits: shot.hits, damage_per_s: Math.round((max - left) / Math.max(s, 1)), damage_per_hit: shot.hits ? Math.round((max - left) / shot.hits * 10) / 10 : 0,
-        btr_hp: [hp, car.hp], blows: heaves, gun_broken: !!car.gun, note: `skill ${c.skill}; the boss comes from 45 m in a straight line, and no house is in the way` };
+        btr_hp: [hp, car.hp], blows: heaves, gun_broken_after_s: broken && Math.round(broken.s - b.log.find((e) => e.kind === 'boss')?.s), note: `skill ${c.skill}; the BTR stands still, nobody mends its gun, and the boss walks 45 m to it in a straight line` };
     },
   },
 
   convoy: {
     about: 'A car with supplies drives to a squad; a bot goes with it. pass = it arrives (done). fail = lost, or it stands still. 3 to 10 minutes.', s: 600,
     async play(c) {
-      const b = c.bot, first = b.n;
-      const to = sectorOf(c.sector ?? 'manor');
+      const b = c.bot, to = sectorOf(c.sector ?? 'manor');
       await c.do('sector', { sector: to.id, state: 'free' });
       await put(c, near(to.sp.p, 3, 3));
-      // the event comes only when its cause lasts
       await wait(b, () => [...b.folk.values()].some((f) => f.sec === to.id), 10);
       await c.do('event', { event: 'supply', sector: to.id });
-      const e = await wait(b, () => [...b.locals.values()].find((x) => x.k === 'supply' && !x.why), 90);
-      if (!e) return { verdict: 'fail', why: 'no car with supplies started in 90 s: its cause needs a squad that waits, a free sector with a quiet road, and a player within 300 m of it' };
-      const stop = guard(c, c.skill), t0 = secs(), car = () => b.cars.get(e.c), begin = car() && [...car().p], stands = [];
-      let last = begin, still = 0;
-      const over = await wait(b, () => {
-        const now = b.locals.get(e.id), v = car();
-        if (v?.p) {
-          if (flat(b.p, v.p) > 12) b.p = near(v.p, 5, 5);
-          if (last && flat(last, v.p) < 0.05) still += 0.2; else { if (still > 10) stands.push(Math.round(still)); still = 0; }
-          last = [...v.p];
+      // a new player gets no message of a local event in his first 5 minutes, so the state comes from the admin API
+      const state = async () => (await c.look('events')).convoy, t0 = secs();
+      let v = null, last = null, jams = [], over = null;
+      while (!v && secs() - t0 < 90 && !c.stopped()) { await pause(1); v = await state(); }
+      if (!v) return { verdict: 'fail', why: 'no car with supplies started in 90 s: its cause needs a squad that waits, a free sector with a quiet road, and a player within 300 m of it', to: to.id };
+      const first = v, began = secs(), stop = guard(c, c.skill);
+      let hp;
+      while (secs() - began < c.seconds && !b.closed && !c.stopped()) {
+        v = await state();
+        if (!v) break;
+        const car = b.cars.get(v.vehicle), d = last ? [v.at[0] - last.at[0], v.at[2] - last.at[2]] : [0, 0], l = Math.hypot(...d);
+        hp = car?.hp ?? hp;
+        // behind the car: it stops before a player
+        if (b.alive && l > 0.5) b.p = [v.at[0] - 12 * d[0] / l, v.at[1], v.at[2] - 12 * d[1] / l];
+        if (v.jam_since && !last?.jam_since) {
+          const other = [...b.cars.values()].filter((x) => x.c !== v.vehicle).map((x) => [flat(x.p, v.at), x]).sort((x, y) => x[0] - y[0])[0];
+          jams.push({ at: metres(v.at), after_m: v.metres, nearest_vehicle: other && other[0] < 12 ? { id: other[1].c, kind: other[1].kind === BTR ? 'BTR' : 'car', m: Math.round(other[0] * 10) / 10 } : undefined, zombies_20m: [...b.zombies.values()].filter((z) => flat(z.p, v.at) < 20).length });
         }
-        return now?.why || c.stopped() ? now : null;
-      }, c.seconds);
+        last = v;
+        over = v.over ?? over;
+        await pause(1);
+      }
       await stop();
-      return { verdict: over?.why === 'done' ? 'pass' : 'fail', why: over?.why === 'done' ? undefined : over?.why ?? `on its way after ${Math.round(secs() - t0)} s`, to: e.sec, road: e.road, s: Math.round(secs() - t0), metres: begin && last ? Math.round(flat(begin, last)) : undefined, car_hp: car()?.hp, stands_s: stands, kills: b.stats.kills, events: b.log.filter((x) => x.n > first && x.kind === 'local event').map((x) => x.cause ?? x.why) };
+      const said = (await c.log('is over')).at(-1), end = /is over: (\w+)/.exec(said ?? '')?.[1];
+      return { verdict: end === 'done' ? 'pass' : 'fail', why: end === 'done' ? undefined : end ? `it ended with "${end}"${jams.length ? ': it had no free way (see jams)' : ''}` : `on its way after ${Math.round(secs() - began)} s`, from: first.from, to: first.to, s: Math.round(secs() - began), metres: last?.metres, of: first.of, car_hp: hp, jams: jams.slice(0, 5), kills: b.stats.kills };
     },
   },
 
@@ -177,16 +185,16 @@ export const SCENARIOS = {
       await stop();
       if (!man) return { verdict: 'not_judged', why: 'no survivor without a squad came in 270 s' };
       await put(c, near(man.p, 6, 6));
-      const first = b.n, from = [...man.p], shots = b.folkShots ?? 0;
-      b.corner = (f) => { const p = f.id === man.id ? near(from, 2, 0) : f.p; return [p[0], p[1], p[2], 1]; };
+      const first = b.n, from = [...man.p], fires = () => b.folkShots.get(man.id) ?? 0, shots = fires();
+      b.corner = (f) => (f.id === man.id ? [...near(from, 2, 0), 1] : null);
       const foe = near(from, 0, 22);
       try {
         await c.do('spawn', { kind: 'walker', n: 3, p: [foe[0], height(foe[0], foe[2]), foe[2]] });
-        await wait(b, () => (b.folkShots ?? 0) > shots + 3 && b.log.some((e) => e.n > first && e.kind === 'corner' && e.pose === 'leans out'), c.seconds);
+        await wait(b, () => fires() > shots + 3 && b.log.some((e) => e.n > first && e.kind === 'corner' && e.pose === 'leans out'), c.seconds);
       } finally { b.corner = null; }
       const poses = b.log.filter((e) => e.n > first && e.kind === 'corner' && e.f === man.id);
-      const leaned = poses.some((e) => e.pose === 'leans out'), fired = (b.folkShots ?? 0) - shots;
-      return { verdict: leaned && fired ? 'not_judged' : 'fail', why: leaned && fired ? 'the server part is right; if his body, gun and the bullet are free of the wall needs a page' : `the server part is wrong: leaned out ${leaned}, rounds ${fired}`, person: { id: man.id, name: man.name }, moved_m: Math.round(flat(from, b.folk.get(man.id)?.p ?? from) * 10) / 10, poses: poses.map((e) => e.pose), rounds: fired };
+      const leaned = poses.some((e) => e.pose === 'leans out'), fired = fires() - shots;
+      return { verdict: leaned && fired ? 'not_judged' : 'fail', why: leaned && fired ? 'the server part is right; if his body, gun and the bullet are free of the wall needs a page' : `the server part is wrong: leaned out ${leaned}, rounds ${fired}`, person: { id: man.id, name: man.name }, moved_m: Math.round(flat(from, b.folk.get(man.id)?.p ?? from) * 10) / 10, poses: poses.slice(0, 12).map((e) => e.pose), rounds: fired };
     },
   },
 

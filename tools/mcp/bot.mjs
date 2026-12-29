@@ -21,6 +21,18 @@ const GRENADES = { f1: 0, rgd5: 1, smoke: 2, flare: 3 }, PIECES = { straight: 0,
 
 const now = () => performance.now() / 1000;
 const pause = (s) => new Promise((r) => setTimeout(r, s * 1000));
+/** Where a dead of the land walks at the time `t` of the server: `Walk::at` of src/game/roam.rs, tools/walk.mjs of the server. */
+export function walkAt([ax, ay, az, bx, by, bz, seed, start], t) {
+  const r = (n) => {
+    let x = (seed + Math.imul(n, 0x85EBCA6B)) >>> 0;
+    x = Math.imul(x ^ (x >>> 15), 0x2C1B3C6D) >>> 0;
+    x = Math.imul(x ^ (x >>> 12), 0x297A2D39) >>> 0;
+    return ((x ^ (x >>> 15)) >>> 0) / 4294967296;
+  };
+  const dx = bx - ax, dz = bz - az, way = Math.hypot(dx, dz), go = way / (0.45 + 0.4 * r(0)), there = 3 + 8 * r(1), all = 2 * go + there + 3 + 8 * r(2), s = (((t - start + all * r(3)) % all) + all) % all;
+  const u = s < go ? s / go : s < go + there ? 1 : s < 2 * go + there ? 1 - (s - go - there) / go : 0, side = (r(4) - 0.5) * Math.sin(Math.PI * u) / way;
+  return [ax + u * dx - side * dz, ay + u * (by - ay), az + u * dz + side * dx];
+}
 const yawTo = (a, b) => Math.atan2(a[0] - b[0], a[2] - b[2]);
 /** A point of the frame of a vehicle that stands level, in game axes. */
 const outOf = (car, [x, z]) => [car.p[0] + x * Math.cos(car.yaw) + z * Math.sin(car.yaw), car.p[1], car.p[2] - x * Math.sin(car.yaw) + z * Math.cos(car.yaw)];
@@ -38,7 +50,7 @@ export class Bot {
     this.alive = false;
     this.hp = 0; this.armor = 0; this.ammo = []; this.weapon = 1;
     this.zombies = new Map(); this.players = new Map(); this.cars = new Map(); this.folk = new Map(); this.walls = new Map(); this.turrets = new Map();
-    this.burrows = new Map(); this.heaves = new Map(); this.sectors = new Map(); this.stages = new Map(); this.fights = new Map(); this.locals = new Map(); this.blocks = new Map(); this.dealers = [];
+    this.burrows = new Map(); this.folkShots = new Map(); this.heaves = new Map(); this.sectors = new Map(); this.stages = new Map(); this.fights = new Map(); this.locals = new Map(); this.blocks = new Map(); this.dealers = [];
     this.purse = {}; this.env = {}; this.clock = 0; this.ping = null;
     this.log = []; this.counts = {}; this.n = 0;
     this.stats = { deaths: 0, kills: 0, shots: 0, hits: 0, damage: 0, hurt: 0, unknown: {} };
@@ -164,6 +176,7 @@ export class Bot {
       this.p = [...car.p];
     }
     if (this.alive) this.pose();
+    if (t - (this.strolled ?? 0) > 0.3) { this.strolled = t; for (const z of this.zombies.values()) if (z.walk) z.p = walkAt(z.walk, this.time()); }
     this.leads(t, dt);
     this.watches(t);
     if (this.alive && this.fire) this.shoots(t);
@@ -304,8 +317,9 @@ export class Bot {
     const squad = this.eyes && [...this.folk.values()].filter((f) => f.sec === this.eyes).slice(0, 4);
     if (squad?.length) this.send({ t: 'fsee', s: this.eyes, l: squad.map((f) => [f.id, seen(f)]) });
     const free = [...this.folk.values()].filter((f) => !f.sec && dist(f.p, this.p) < 80).slice(0, 6);
-    // `corner`: these people have no line where they stand, only when they lean out of this place
-    if (free.length) this.send({ t: 'fsee', s: '', l: free.map((f) => [f.id, this.corner ? [] : seen(f)]), ...(this.corner && { c: free.map((f) => [f.id, ...this.corner(f)]) }) });
+    // `corner`: a person has no line where he stands, only when he leans out of this place
+    const offer = (f) => { const p = this.corner?.(f); return p && dist(p, f.p) > 0.6; };
+    if (free.length) this.send({ t: 'fsee', s: '', l: free.map((f) => [f.id, offer(f) ? [] : seen(f)]), ...(this.corner && { c: free.filter(offer).map((f) => [f.id, ...this.corner(f)]) }) });
     if (!this.turrets.size) return;
     this.send({ t: 'turkeep', l: [...this.turrets.keys()].slice(0, 40) });
     for (const g of this.turrets.values()) {
@@ -420,9 +434,9 @@ const ON = {
   purse(e) { const { t, ...rest } = e; this.purse = rest; this.bought = e.why === 'buy' ? now() : this.bought; if (e.gain) this.note('money', { gain: e.gain, why: e.why, money: e.money }); },
   nobuy(e) { this.refused = e.why; this.note('nobuy', { i: e.i, why: e.why }); },
   zspawn(e) { e.z.forEach((z) => this.zombie(z)); const boss = e.z.filter((z) => z.k >= BRUTE); for (const z of boss) this.note('boss', { id: z.id, who: kindOf(z.k), hp: z.hp, p: metres(z.p) }); },
-  zown(e) { for (const [id, own] of e.z) if (this.zombies.has(id)) this.zombies.get(id).own = own; },
+  zown(e) { for (const [id, own] of e.z) { const z = this.zombies.get(id); if (z) { z.own = own; if (own) z.walk = null; } } },
   ztgt(e) { for (const [id, tgt] of e.z) if (this.zombies.has(id)) this.zombies.get(id).tgt = tgt; },
-  zactivity(e) { for (const [id, ...act] of e.z) if (this.zombies.has(id)) this.zombies.get(id).act = act; },
+  zactivity(e) { for (const [id, ...act] of e.z) { const z = this.zombies.get(id); if (z) { z.act = act; z.walk = act[3]; } } },
   zwake(e) { if (this.zombies.has(e.z)) this.zombies.get(e.z).asleep = false; },
   zgone(e) { e.z.forEach((id) => this.zombies.delete(id)); },
   zhurt(e) {
@@ -462,7 +476,7 @@ const ON = {
   folk(e) { e.list.forEach((f) => this.folk.set(f.id, { ...this.folk.get(f.id), ...f })); },
   fmove(e) { for (const [id, ...p] of e.f) if (this.folk.has(id)) this.folk.get(id).p = p.slice(0, 3); },
   fpose(e) { for (const [id, pose, post] of e.l) { const f = this.folk.get(id); if (f) { f.pose = [pose, post]; if (pose >= 6) this.note('corner', { f: id, pose: pose === 6 ? 'beside it' : 'leans out', side: post ? 'right' : 'left' }); } } },
-  fshot(e) { this.folkShots = (this.folkShots ?? 0) + 1; if (e.hit) this.folkHits = (this.folkHits ?? 0) + 1; },
+  fshot(e) { this.folkShots.set(e.f, (this.folkShots.get(e.f) ?? 0) + 1); },
   fgone(e) { this.note('person gone', { f: e.f, why: e.why }); this.folk.delete(e.f); },
   fwatch(e) { if (e.on) this.eyes = e.sec; else if (this.eyes === e.sec) this.eyes = null; },
   bnew(e) { e.b.forEach((w) => this.wall(w)); if (e.b[0][8] === 1) this.built = e.b[0][0]; },

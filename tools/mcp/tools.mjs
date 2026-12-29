@@ -250,7 +250,7 @@ shoot runs beside walk and drive. A new action ends the one before it of the sam
 
   tool('scenario_run', `Plays a named scenario in a test room and gives a verdict (pass, fail, not_judged) with facts. Without a room it makes a local one and closes it at the end. not_judged = it needs the physics or the picture of a page. A run takes minutes: call job for the end.\n${Object.entries(SCENARIOS).map(([k, v]) => `${k}: ${v.about}`).join('\n')}`, {
     name: z.enum(Object.keys(SCENARIOS)), room: z.string().optional(), sector: z.string().optional(), kind: z.enum(['brute', 'siren', 'glutton']).optional().describe('For boss_vs_btr.'), skill: z.enum(Object.keys(SKILLS)).default('good'),
-    size: z.number().min(0).max(1).optional().describe('For assault: 0 small, 1 the largest; 0.3 without it.'), weapon: z.union([z.literal(100), z.literal(101)]).optional().describe('For boss_vs_btr: 100 KPVT, 101 PKT.'), seconds: z.number().min(5).max(1500).optional().describe('The longest time of the fight.'), seed: z.number().int().min(0).optional(), version: z.string().optional().describe('For the own local room: a commit of the server.'), wait_s: waits,
+    size: z.number().min(0).max(1).optional().describe('For assault: 0 the smallest (without it), 1 the largest.'), weapon: z.union([z.literal(100), z.literal(101)]).optional().describe('For boss_vs_btr: 100 KPVT, 101 PKT.'), seconds: z.number().min(5).max(1500).optional().describe('The longest time of the fight.'), seed: z.number().int().min(0).optional(), version: z.string().optional().describe('For the own local room: a commit of the server.'), wait_s: waits,
   }, async (a) => {
     const plan = SCENARIOS[a.name];
     if (a.sector) sectorOf(a.sector);
@@ -266,7 +266,7 @@ shoot runs beside walk and drive. A new action ends the one before it of the sam
       let b;
       try {
         b = await enter(r.key, name, false);
-        const facts = await plan.play({ bot: b, do: (what, f) => order(r, what, f), stopped, ...a, seconds: a.seconds ?? plan.s });
+        const facts = await plan.play({ bot: b, do: (what, f) => order(r, what, f), look: (path) => get(r.key, path), log: async (q) => (await all(r.api, { kind: 'TEST', q })).lines.filter((l) => l.includes(r.id)), stopped, ...a, seconds: a.seconds ?? plan.s });
         return { scenario: a.name, ...facts, ...(stopped() && { stopped: 'an agent stopped it, so the verdict says little' }), run_s: Math.round((Date.now() - t0) / 1000), room: a.room ? r.key : 'closed' };
       } finally {
         b?.leave();
