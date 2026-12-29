@@ -88,7 +88,7 @@ The variant `led` uses the commander by rules (#145 to #147). The class `Led` fo
 
 | Key | Rule |
 | --- | --- |
-| `final_open` | The operation stays open while its gate is free, also with fewer safe places. |
+| `final_open` | The operation opens once. After that only its gate has to be free, and the players take this gate back first. |
 | `final_level` | It takes the time and has the chance of an attempt at a sector of this level. |
 | `gate_rank` | 1 = the second nearest free gate with a road. |
 | `last_gate` | This gate does not come. |

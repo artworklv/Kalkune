@@ -574,7 +574,7 @@ class Final(unittest.TestCase):
         w.squads = [[1, "rest", -1, 0]]
         return w
 
-    def test_it_stays_open_while_its_gate_is_free(self):
+    def test_it_opens_once_and_waits_for_its_gate(self):
         w = self.ready()
         gate = w._final_gate()
         self.assertEqual(gate, sid("lake"))
@@ -582,9 +582,13 @@ class Final(unittest.TestCase):
             row.kept = 0
         w._keep()
         self.assertEqual(w._final_gate(), gate)
-        w.rows[gate].st = "held"
+        w.rows[gate].st = w.rows[sid("strad")].st = "held"
         w.changed()
-        self.assertIsNone(w._final_gate())
+        self.assertIsNone(w._final_gate())                   # another gate is free, but it does not open
+        w._look_for_land(w.squads[0], 9e9, 1)
+        self.assertEqual(w.squads[0][1:3], ["free", gate])   # they take it back first
+        w._free(gate, 30.0, 20.0)
+        self.assertEqual(w._final_gate(), gate)
 
     def test_the_second_gate_and_the_gate_of_the_last_war(self):
         self.assertEqual(self.ready(gate_rank=1)._final_gate(), sid("muitas"))

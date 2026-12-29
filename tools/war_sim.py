@@ -734,9 +734,9 @@ class War:
             row.safe = row.kept >= need and i in self.routes() and row.free and self.rules.sectors[i]["ring"] > 1
 
     def _final_gate(self):
-        """The gate of the final operation: enough safe places and a road from Home to a gate. "final_open": it stays open while its gate is free."""
+        """The gate of the final operation: enough safe places and a road from Home to a gate. "final_open": it opens once, and after that only its gate has to be free."""
         need = self.plan_of("final_safe")
-        if self.open_gate is not None and self.variant.get("final_open") and self.rows[self.open_gate].free:
+        if self.open_gate is not None and self.variant.get("final_open"):
             return self.open_gate if self.rows[self.open_gate].st == "free" else None
         self.open_gate = None
         if not need or sum(self.safe_land(i) for i in range(self.rules.n)) < need:
@@ -893,6 +893,8 @@ class War:
         for i in self.rules.by_distance:
             if self.rows[i].st == "held" and any(self.rows[k].free for k in self.rules.near[i]):
                 value = round(self.chance(squad[0], i), 2)
+                if i == self.open_gate and self.variant.get("final_open"):
+                    value = 9              # the players take the gate of the operation back first
                 if best is None or value > best[0]:
                     best = (value, i)
         if best is None:
