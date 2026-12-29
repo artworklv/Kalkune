@@ -429,7 +429,9 @@ func gun(g: Dictionary) -> void:
 	elif MODES.has(g.get("mode", "")):
 		row.append(StringName(MODES[g.mode]))
 	var most := int(g.max)
-	if c4 or most == 1:
+	if int(g.w) == Glyphs.KATANA:
+		pass                    # nothing to count
+	elif c4 or most == 1:
 		for i in most:
 			row.append({"icon": "c4" if c4 else "bullet1", "cls": "" if i < n else "dim"})
 	else:
