@@ -14,7 +14,7 @@ var hp: float
 var most: float
 var lost := 0
 var own: int                         ## the player whose page moves it
-var target := 0                      ## the survivor that it hunts (module `folk`), 0 = the players
+var target := 0                      ## the survivor (module `folk`) or the turret (59000 to 59255) that it hunts, 0 = the players
 var name := ""                       ## who it was
 var tag: Label3D
 var deep := false                    ## it sleeps, and only the server wakes it

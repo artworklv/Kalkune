@@ -17,6 +17,7 @@ const RESPAWN := 5.0
 const HIT_S := 0.12            ## s: the X
 const MARK_S := 2.0            ## s: the mark of a gun in an outer view after its use
 const DROWNED := 202
+const TURRETS := 220           ## … by a turret, and its kind
 const ZOMBIES: Array[int] = [230, 240]      ## `w` of a death by a zombie
 const MODES: Dictionary[String, String] = {"semi": "semi", "burst": "burst", "auto": "mode"}      ## one shot, three shots, on and on
 ## The pictogram and the text of a door by its kind.
@@ -27,6 +28,7 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 var world: World
 var siege := SiegeHud.new()
 var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
+var turrets := TurretHud.new() ## the own turrets that need something: module `turrets` fills it
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
 var _layer := CanvasLayer.new()
@@ -132,6 +134,7 @@ func _init() -> void:
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
 	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
 	_view.add_child(sector.marks)
+	_dock(turrets, Vector2(1, 0.5), Vector2(-50, -20), Vector2(1, 0.5))
 	_title.gap = 10
 	_title.centre = true
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))
@@ -842,6 +845,8 @@ func card(lines: Array[String]) -> void:
 static func cause(w: int) -> Dictionary:
 	if w >= ZOMBIES[0] and w <= ZOMBIES[1] and ResourceLoader.exists("res://zombies/kinds.gd"):
 		return {"text": I18n.text(load("res://zombies/kinds.gd").killer(w))}
+	if w >= TURRETS and w < TURRETS + 3:
+		return {"icon": ["tur_sg", "tur_mg", "tur_mk"][w - TURRETS]}
 	if w in [210, 211]:
 		return {"icon": "gr%d" % (w - 210)}
 	if w >= 0 and w < Glyphs.GUN_ROWS:

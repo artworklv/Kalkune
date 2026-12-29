@@ -70,8 +70,8 @@
    "size": 101510
   },
   "data.tar.gz": {
-   "sha256": "dd06d8d5b3a1dfa48431616214c0fef5669bd3d7792a305745aa69cca4d5e249",
-   "size": 34425022
+   "sha256": "b1a43d267d378d6ceeff898d382e8c16ed0c2cf7821bc48b40ad2877f6668fce",
+   "size": 34551675
   },
   "detail_parts.glb": {
    "sha256": "911692d88c8c3391477c8f3cb44dc5e8dca1f7b0cba204c9f049366f13cd0728",
@@ -116,6 +116,10 @@
   "trees.glb": {
    "sha256": "1bead7207b3fa43fcf721f2c3f88e1ae5bcf474d41f18d95c0a45b4ce57d01b0",
    "size": 8997140
+  },
+  "turrets.glb": {
+   "sha256": "3a21c261c866a3fb3df9d2c983e0cbb3479566b2b376077d8e3fce7fbaf12ee2",
+   "size": 1436836
   },
   "weapons.glb": {
    "sha256": "06d2c49b586db88fb1a3cb2d1b868ff3cccfe015523f0cace62f6e9e31e83ed8",

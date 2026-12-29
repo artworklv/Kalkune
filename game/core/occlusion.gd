@@ -193,11 +193,19 @@ func _look() -> void:
 	found = {}
 	for body: Node3D in vehicles.list if vehicles else []:
 		found[body.get_instance_id()] = true
-		if not _movers.has(body.get_instance_id()):
-			var nodes: Array[GeometryInstance3D] = []
-			_drawn(body, nodes)
-			_movers[body.get_instance_id()] = [_add(nodes, false, AABB(body.global_position, Vector3.ZERO)), body]
+		_track(body)
+	var turrets := _world.module(&"turrets")
+	for body: Node3D in turrets.bodies() if turrets else []:
+		found[body.get_instance_id()] = true
+		_track(body)
 	_forget(_movers, found)
+
+
+func _track(body: Node3D) -> void:
+	if not _movers.has(body.get_instance_id()):
+		var nodes: Array[GeometryInstance3D] = []
+		_drawn(body, nodes)
+		_movers[body.get_instance_id()] = [_add(nodes, false, AABB(body.global_position, Vector3.ZERO)), body]
 
 
 func _forget(list: Dictionary[int, Array], found: Dictionary[int, bool]) -> void:

@@ -86,7 +86,7 @@ func setup(world: World) -> void:
 	dodges = ZombieDodges.new(world, _effects, all)
 	brain.dodges = dodges
 	brain.survivor = func(id: int) -> ZombieBrain.Prey:
-		var folk := world.module(&"folk")
+		var folk := world.module(&"turrets" if id >= 59000 and id <= 59255 else &"folk")
 		return folk.prey(id) if folk else null
 	brain.pulled = _door_or_scene
 	brain.says.connect(_say)

@@ -32,6 +32,7 @@ class Prey:
 	var id := 0
 	var alive := false
 	var folk := false            ## a survivor: they go straight on to him, without the ways of the worker
+	var thing := false           ## a turret: nobody leaps at it, only a brute charges
 	var feet := Vector3.ZERO
 	var yaw := 0.0
 	var eye := 1.4               ## m over the feet: what they must see
@@ -310,7 +311,7 @@ func think(z: Zombie, h: float) -> void:
 	if z.sees and flat and d < length * 0.88 and z.cooldown <= 0.0:
 		attack(z)
 		return
-	if (_boss(z, at, d) if z.boss() else _special(z, at, d, flat)):
+	if (_boss(z, at, d) if z.boss() else not _hunt.thing and _special(z, at, d, flat)):
 		return
 	_walk(z, h, at, d, dy, length)
 
