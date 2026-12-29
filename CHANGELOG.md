@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- Rest your gun on a wall of sandbags or in its loophole with the key V, and climb over a wall with Space. [Details](changelog/2026-12-29-wall-rest.md)
 - A damaged wall falls apart: sand runs out of torn sacks, the upper rows tumble to the side of the blow and lie there, and a strong blast throws the sacks away. You see from far how good a wall still is. [Details](changelog/2026-12-29-wall-falls.md)
 - A wall of sandbags stops each gun that a person carries, and each hit wears it. A worn wall lets strong rounds through, the gun of the BTR goes through each one, and a fast car breaks it. [Details](changelog/2026-12-29-wall-shots.md)
 - The dead climb over a wall of sandbags, leap over it or tear it down, and a brute runs through it. A closed ring is no safe place any more, but a gap or a worn piece draws them to the place that you choose. [Details](changelog/2026-12-29-dead-at-walls.md)

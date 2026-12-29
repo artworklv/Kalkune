@@ -12,6 +12,9 @@ const LOOK := 0.25                ## s between two looks at the levels
 const STEP := 0.002               ## s of a frame for new pieces, at most
 const SHADOWS := 0.5              ## s between two new shadows of the lamps
 const JOINT := 0.25               ## m between two ends that join
+const REST_REACH := 1.0           ## m from the axis of a player to the middle line of a wall
+const LOWEST_CLIMB := 0.33        ## m: he steps over less
+const CARS := 16
 const OLD := 1                    ## why a piece goes: its heap lay long enough
 const TURN := 0.87                ## rad between two pieces that join, at most: 45 degrees, and the rounding of the server
 
@@ -60,6 +63,7 @@ var _queue: Dictionary[int, bool] = {}          ## pieces that need their sacks 
 var _wait := 0.0
 var _shadow_wait := 0.0
 var _shadows := false
+var _rest := {}                   ## the last answer of `rest_at`
 var _longest := 0                 ## us: the longest step of the last pieces, for the tests
 
 
@@ -620,6 +624,91 @@ func near(at: Vector3, radius: float) -> Array[Piece]:
 func top_at(at: Vector3) -> float:
 	var hit := _world.ray(at + Vector3.UP * 2.0, at + Vector3.DOWN * 2.0, Site.LAYER_WORLD)
 	return hit.position.y if hit and hit.collider.has_meta("work") else NAN
+
+
+## The wall in front of a player on foot, with the keys of `glass.window_at` and `work` = the piece, {} = none. A gun can lie at each place along it.
+func rest_at(feet: Vector3, forward: Vector3) -> Dictionary:
+	if pieces.is_empty():
+		return {}
+	var best := {}
+	for p in near(feet, REST_REACH):
+		if p.rows == 0 or p.sacks < int(kind_of(p).sacks) or p.body == null:
+			continue
+		for l: Array in kind_of(p).legs:
+			var a := p.pose() * Vector3(l[0], 0, l[1])
+			var b := p.pose() * Vector3(l[2], 0, l[3])
+			var along := (b - a).normalized()
+			var s := snappedf(clampf((feet - a).dot(along), 0.02, a.distance_to(b) - 0.02), 0.05)
+			var middle := a + along * s
+			var to := Vector3(middle.x - feet.x, 0, middle.z - feet.z)
+			var out := Vector3(-along.z, 0, along.x)
+			if out.dot(to) < 0.0:
+				out = -out
+			if to.length() > REST_REACH or Vector3(forward.x, 0, forward.z).normalized().dot(out) < 0.6 or best and best.dist < to.length():
+				continue
+			best = {"work": p.id, "rows": p.rows, "centre": middle, "along": along, "out": out, "width": WorksLayout.THICK, "height": 1.0, "dist": to.length(), "lat": 0.0, "rest": false, "jump": false, "land": Vector3.ZERO,
+				"near": WorksLayout.THICK / 2.0 + Player.RADIUS + 0.02, "lean": 0.29, "sill": NAN}
+	if best.is_empty():
+		_rest.key = ""
+		return best
+	# the rays only after a step or a turn to another place
+	var key := "%s|%s|%s|%s" % [best.work, best.rows, best.centre, feet.snapped(Vector3.ONE * 0.01)]
+	if _rest.get("key", "") == key and Time.get_ticks_msec() < _rest.until:
+		return _rest.win
+	_rest = {"key": key, "until": Time.get_ticks_msec() + 300, "win": _measured(best, feet)}
+	return _rest.win
+
+
+## The height of the wall there, whether a gun can lie on it and whether the way over it is free.
+func _measured(win: Dictionary, feet: Vector3) -> Dictionary:
+	var p := pieces[int(win.work)]
+	var top := top_at(Vector3(win.centre.x, p.place.y + 0.6, win.centre.z))
+	if is_nan(top):
+		return {}
+	var kind := kind_of(p)
+	win.sill = top
+	if kind.has("slot") and p.rows == WorksLayout.rows_of(kind):      # the gun lies in the slot; nobody goes over the lintel
+		if absf((win.centre - p.place).dot(win.along)) < 0.5:
+			win.centre = p.place
+			win.sill = p.place.y + WorksLayout.ground_at(p.ground, WorksLayout.half_of(kind), 0.0) + float(kind.slot[1])
+			win.turn = 0.61
+	var up: float = win.sill - feet.y
+	win.up = up
+	var over: Vector3 = win.centre - win.out * (win.near as float)
+	var clear := func(high: float, far: float) -> bool:
+		var from := Vector3(over.x, win.sill + high, over.z)
+		return _world.ray(from, from + win.out * far, Site.LAYER_WORLD).is_empty()
+	win.rest = up >= 0.5 and up <= 1.25 and clear.call(0.25, 1.0)
+	if top - feet.y >= LOWEST_CLIMB and top - feet.y <= 1.25 and not win.has("turn"):
+		for far: float in [0.86, 0.7, 0.55]:
+			var at: Vector3 = win.centre + win.out * far
+			at.y = top + 0.04
+			if _fits(at) and clear.call(0.3, far + float(win.near)) and _world.ray(at, at + Vector3.DOWN * (up + 2.0), Site.LAYER_WORLD):
+				win.jump = true
+				win.land = at
+				break
+		var low := up <= 0.8
+		win.up_s = 0.25 if low else 0.45
+		win.through_s = 0.2 if low else 0.3
+	return win if win.rest or win.jump else {}
+
+
+## The wall under a gun lost a row or is gone.
+func rest_gone(win: Dictionary) -> bool:
+	var p: Piece = pieces.get(int(win.work))
+	return p == null or p.rows != int(win.rows)
+
+
+## A crouched player fits with the feet at `at`.
+func _fits(at: Vector3) -> bool:
+	var shape := CapsuleShape3D.new()
+	shape.radius = Player.RADIUS - 0.005
+	shape.height = Player.CROUCH_H
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform.origin = at + Vector3(0, Player.CROUCH_H / 2.0, 0)
+	q.collision_mask = Site.LAYER_WORLD | CARS
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 ## From `at` to the middle line of the piece, in the plane.
