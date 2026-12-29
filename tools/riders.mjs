@@ -23,7 +23,7 @@ const gd = (code) => page.eval(`k16(${JSON.stringify(code)})`);
 const net = 'module("net")', zombies = 'module("zombies")', cars = 'module("vehicles")';
 const now = async () => +(await gd(`${net}.server_time()`));
 const emit = (ev) => gd(`${net}.event.emit(str_to_var(${JSON.stringify(JSON.stringify(ev))}))`);
-const vec = async (code) => (await gd(code)).match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);
+const vec = async (code) => { const out = await gd(code); return (String(out).match(/-?[\d.]+(?:e-?\d+)?/g) ?? (() => { throw new Error(`${code}: ${out}`); })()).map(Number); };
 let next = 1;
 
 /** The vehicle number `c` of the page and the eye beside the place of the scene. */
@@ -38,7 +38,8 @@ async function look(c, s) {
 
 async function scene(s) {
   await gd(`${zombies}.clear()`);
-  const c = (await vec(`${cars}.list.map(func(v): return v.kind.id)`)).indexOf(s.kind);
+  let c = 0;
+  while ((await vec(`${cars}.list[${c}].kind.id`))[0] !== s.kind) c++;
   await look(c, s);
   await Bun.sleep(900);
   const id = next++, climb = data.climbs[s.name];

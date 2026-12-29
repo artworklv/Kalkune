@@ -13,7 +13,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/seats') },
-  ports: { type: 'boolean' }, pull: { type: 'boolean' }, hull: { type: 'boolean' }, mounts: { type: 'boolean' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
+  ports: { type: 'boolean' }, pull: { type: 'boolean' }, hull: { type: 'boolean' }, mounts: { type: 'boolean' }, what: { type: 'string' }, car: { type: 'string', default: '1' }, only: { type: 'string', default: '1,3,4,5,6,7' } } });
 const pages = [];
 const PORT = 5197, WS = 'ws://127.0.0.1:8797/ws';
 mkdirSync(o.out, { recursive: true });
@@ -167,7 +167,7 @@ async function mounts() {
   while ((await a.ask(`module("vehicles").kind(${btr})`)) !== '1') btr++;
   const state = async (p, n, slots) => { const out = []; for (let s = 0; s < slots; s++) out.push(Number(await p.ask(`module("zombies").riders.on(${n}, ${s})`))); return out; };
   const seat = async (p, n, s) => { for (let i = 0; i < 6 && (await p.ask('module("vehicles").seat_state().get("s", -1)')) !== String(s); i++) { await p.ask(`module("vehicles").seats.sit(${n}, ${s})`); await Bun.sleep(1200); } };
-  for (const [n, slots, other, title] of [[btr, 6, 2, 'btr'], [Number(o.car), 4, 4, 'car']].filter((r) => !o.only.includes('-') || o.only === `-${r[3]}`)) {
+  for (const [n, slots, other, title] of [[btr, 6, 2, 'btr'], [Number(o.car), 4, 4, 'car']].filter((r) => !o.what || o.what === r[3])) {
     const v = `module("vehicles").list[${n}]`, at = vec(await a.ask(`${v}.position`));
     for (const p of [a, b]) await p.stand([at[0] + 3, at[1] + 0.3, at[2] + (p === a ? 0 : 1.5)], at);
     await Bun.sleep(4000);
@@ -181,11 +181,11 @@ async function mounts() {
       const now = await state(a, n, slots), count = now.filter(Boolean).length;
       if (String(now) !== last) { last = String(now); console.log(`     ${title}: places ${last}, vehicle ${await a.ask(`${v}.hp`)} hp, Anna ${await a.ask('module("weapons").hp')}`); }
       if (count > most) { most = count; await Promise.all([a.shot(`mounts-${title}-${count}-own`), b.shot(`mounts-${title}-${count}-other`)]); shots++; }
-      if (title === 'btr' ? now[5] : count >= 3) break;
+      if (title === 'btr' ? now[5] : count >= 2) break;
       await Bun.sleep(300);
     }
     check(most > 1, `${title}: ${most} at once on it`);
-    await Bun.sleep(3500);
+    await Bun.sleep(title === 'btr' ? 3500 : 300);
     const now = await state(a, n, slots);
     for (const id of now.filter(Boolean)) {
       const [p, q] = (await Promise.all([a, b].map((x) => x.ask(`${v}.transform.affine_inverse() * module("zombies").all[${id}].draw`)))).map(vec), d = Math.hypot(...p.map((x, i) => x - q[i]));
@@ -209,8 +209,29 @@ async function mounts() {
     await b.shot(`mounts-${title}-brakes`);
     await Bun.sleep(2300);
     await a.page.key('Space', false);
-    const rest = (await state(a, n, slots)).filter(Boolean).length;
+    await Bun.sleep(1700);                // the last ones can still fall; new ones climb when it stands
+    const rest = (await state(a, n, slots)).filter((id) => id && now.includes(id)).length;
     check(rest === 0, `${title}: gas, wheel and brake threw them off, ${rest} left`);
+    if (title === 'car') {
+      // they beat it until it does not drive: both stay in it, and throw off who pulls them out
+      const until = Date.now() + 170000;
+      let hp = 600, said = 0;
+      while (hp > 30 && Date.now() < until) {
+        for (const [p, k] of [[a, 0], [b, other]]) {
+          if ((await p.ask('module("net").alive')) !== 'true') continue;
+          if ((await p.ask('module("vehicles").pulls.own == null')) !== 'true') await p.press('KeyF');
+          else if ((await p.ask('module("vehicles").seat_state().get("s", -1)')) === '-1') { const c = vec(await a.ask(`${v}.position`)); await p.stand([c[0] + 2.2, c[1] + 0.3, c[2]], c); await p.ask(`module("vehicles").seats.sit(${n}, ${k})`); }
+        }
+        hp = Number(await a.ask(`${v}.hp`));
+        if (Date.now() - said > 5000) { said = Date.now(); console.log(`     car: ${hp} hp, places ${await state(a, n, slots)}, Anna ${await a.ask('module("weapons").hp')}`); }
+        await Bun.sleep(400);
+      }
+      check(hp === 30, `the car is broken: ${hp} hp`);
+      await Promise.all([a.shot('mounts-car-broken-own'), b.shot('mounts-car-broken-other')]);
+      await a.page.key('KeyW', true); await Bun.sleep(2500);
+      check(Number(await a.ask(`${v}.velocity.length()`)) < 0.5, `the gas does nothing: ${await a.ask(`${v}.velocity.length()`)} m/s, seat ${await a.ask('module("vehicles").seat_state().get("s", -1)')}`);
+      await a.page.key('KeyW', false);
+    }
     await a.ask('module("vehicles").seats.leave()');
     await b.ask('module("vehicles").seats.leave()');
     await Bun.sleep(1500);
