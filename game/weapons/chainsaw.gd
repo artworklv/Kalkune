@@ -34,6 +34,7 @@ var _free := 0.0
 var _stuck_until := INF
 var _wet := 0.0
 var _chips := 0.0
+var _puff := 0.0
 var _voice: Voice
 var _voice_of := ""
 var _page: Control
@@ -194,6 +195,7 @@ func _process(delta: float) -> void:
 		_work(dt)
 	elif st in [REVS, CUTS]:
 		_go(IDLE)
+	_smoke(dt)
 	_sing()
 	_page.queue_redraw()
 
@@ -249,6 +251,10 @@ func look() -> Dictionary:
 	var far := REACH
 	var out := {}
 	var hit := combat.trace.reach(o, d, REACH)
+	var leaf := world.ray(o, o + d * REACH, Site.LAYER_DOORS)
+	if leaf and (hit.is_empty() or o.distance_to(leaf.position) < hit.dist):      # a bullet goes through the hole in a leaf, the bar does not
+		hit = {"position": leaf.position, "normal": leaf.normal, "dist": o.distance_to(leaf.position), "door": leaf.door, "thing": -1, "body": leaf.collider,
+			"surface": combat.trace._door_surface(leaf.door) if leaf.door >= 0 else leaf.surface}
 	if hit:
 		far = hit.dist
 		out = _solid(hit)
@@ -326,11 +332,22 @@ func _work(dt: float) -> void:
 
 func _dust(at: Vector3, back: Vector3, color: int, n: int) -> void:
 	combat.fx_call(&"particles", [{"n": n, "p": at, "jitter": 0.03, "dir": (back + Vector3.DOWN * 0.45).normalized(), "cone": 0.38, "speed": [1.5, 4.8], "tile": ZombieEffects.Tile.CHIP, "color": color, "size": 0.009, "life": 1.3, "gravity": 1.0, "drag": 0.9, "spin": 14.0, "hold": true}])
-	combat.fx_call(&"particles", [{"n": 2, "p": at, "v": back * 1.3 + Vector3.DOWN * 0.3, "spread": 0.5, "tile": ZombieEffects.Tile.DUST, "color": color, "alpha": 0.45, "size": [0.05, 0.40], "life": 0.9, "drag": 2.5}])
+	combat.fx_call(&"particles", [{"n": 1, "p": at, "v": back * 1.3 + Vector3.DOWN * 0.3, "spread": 0.5, "tile": ZombieEffects.Tile.DUST, "color": color, "alpha": 0.30, "size": [0.03, 0.20], "life": 0.7, "drag": 2.5}])
 
 
 func _exhaust() -> Vector3:
 	return combat.view * (hands.saw * Vector3(-0.024, -0.151, -0.35))
+
+
+## Blue smoke of the exhaust: a puff at each beat of the idle, a stream while the chain runs.
+func _smoke(dt: float) -> void:
+	_puff -= dt
+	if not runs() or _puff > 0.0 or combat.hands.gun == null or not combat.hands.visible:
+		return
+	var hard := st in [REVS, CUTS]
+	_puff = 0.045 if hard else 0.11
+	var out := combat.view.basis * (hands.saw.basis * Vector3(-0.8, 0.5, -0.4))
+	combat.fx_call(&"particles", [{"n": 1, "p": _exhaust(), "v": out * (1.1 if hard else 0.45) + Vector3.UP * 0.25, "spread": 0.12, "tile": ZombieEffects.Tile.SMOKE, "color": 0x8a8f98, "alpha": 0.30 if hard else 0.22, "size": [0.02, 0.22], "life": 0.8, "drag": 2.2}])
 
 
 ## The engine is one loop at a time; its pitch goes with the work.
@@ -362,6 +379,7 @@ func _silence() -> void:
 func show_hands(dt: float) -> void:
 	var pull := clampf((_now - _pull.from) / _pull.s, 0.0, 1.0) if st == PULL else -1.0
 	var shake: float = [0.0, 0.0, 0.30, 0.55, 1.0, 0.35][st]
+	hands.thrust = lerpf(hands.thrust, clampf(combat.view.origin.distance_to(meets.at) - 0.98, 0.0, 0.30) if cuts() and meets.has("at") else 0.0, 1.0 - exp(-dt * 12.0))
 	hands.show_saw(dt, 1.0 if st in [REVS, CUTS] else 0.0, flat, pull, shake, 1.0 if cuts() else 0.0)
 	var gun := combat.hands.gun
 	if gun == null:

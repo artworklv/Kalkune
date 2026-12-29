@@ -6,17 +6,19 @@ extends ThrowView
 const FRONT := Vector3(-0.013, -0.034, -0.326)      ## the handles in the axes of the model (tools/chainsaw.py)
 const REAR := Vector3(0.006, -0.094, 0.095)
 const CORD := Vector3(-0.092, -0.118, -0.108)
-const PIVOT := Vector3(0.0, -0.10, -0.12)           ## the bar turns round it from upright to flat
-const IDLE_AT := Vector3(0.05, -0.27, -0.20)
-const IDLE_TURN := Vector3(0.20, 0.10, 0.10)        ## pitch, yaw, roll
-const CUT_AT := Vector3(-0.01, -0.29, -0.24)
-const CUT_TURN := Vector3(0.44, 0.035, 0.0)
-const PULL_AT := Vector3(0.06, -0.30, -0.32)
-const PULL_TURN := Vector3(0.10, -0.35, 0.16)
-const LOW := 0.26                                   ## no fist comes higher than the lower third of the view: m down for each m ahead
+const BAR := Vector3(0.05, -0.155, 0.0)             ## the line of the bar: the saw turns round it from an upright to a flat cut
+## Where the right fist is, and pitch, yaw, roll. The saw goes from low right to the middle, so its side, both hands and what it cuts are in the view.
+const IDLE_AT := Vector3(0.36, -0.335, -0.47)
+const IDLE_TURN := Vector3(0.10, 0.62, -0.10)
+const CUT_AT := Vector3(0.40, -0.315, -0.46)
+const CUT_TURN := Vector3(0.285, 0.56, -0.04)
+const PULL_AT := Vector3(0.38, -0.36, -0.50)
+const PULL_TURN := Vector3(0.06, 0.78, -0.16)
+const LOW := 0.17                                   ## no fist comes higher than this: m down for each m ahead
 const FIST_R := 0.045
 
 var saw := Transform3D.IDENTITY      ## the model, in the axes of the camera
+var thrust := 0.0                    ## m that the arms push it ahead, so the bar is in what it cuts
 var hand := Vector3.ZERO             ## the right fist
 var _time := 0.0
 var _up := 0.0
@@ -26,10 +28,10 @@ var _jolt := Vector3.ZERO
 var _jolt_v := Vector3.ZERO
 
 
-static func pose(at: Vector3, turn: Vector3, flat: float) -> Transform3D:
+static func pose(rear: Vector3, turn: Vector3, flat: float) -> Transform3D:
 	var basis := Basis.from_euler(turn, EULER_ORDER_YXZ)
-	var roll := Basis(Vector3.FORWARD, 0.5 * PI * flat)
-	return Transform3D(basis * roll, at + basis * (PIVOT - roll * PIVOT))
+	var roll := Basis(Vector3.BACK, 0.5 * PI * flat)
+	return Transform3D(basis * roll, rear - basis * REAR + basis * (BAR - roll * BAR))
 
 
 ## The front fist stays low, so the player sees what he cuts.
@@ -57,16 +59,17 @@ func show_saw(dt: float, cut: float, flat: float, pull: float, shake: float, pre
 	var turn := IDLE_TURN.lerp(CUT_TURN, _up).lerp(PULL_TURN, smoothstep(0.0, 1.0, _at_cord))
 	turn.x -= 0.055 * press
 	at += Vector3(sin(_time * 0.9) * 0.002, sin(_time * 1.7) * 0.003, 0.0) * (1.0 - _up)
-	at += Vector3(sin(_time * 151.0), cos(_time * 173.0), 0.6 * sin(_time * 131.0)) * 0.003 * shake
-	turn += Vector3(sin(_time * 143.0), 0.4 * sin(_time * 167.0), cos(_time * 127.0)) * 0.006 * shake
-	at += _jolt
+	at += Vector3(sin(_time * 151.0), cos(_time * 173.0), 0.6 * sin(_time * 131.0)) * 0.0038 * shake
+	turn += Vector3(sin(_time * 143.0), 0.4 * sin(_time * 167.0), cos(_time * 127.0)) * 0.009 * shake
+	at += Vector3(-0.05, 0.095, -0.02) * _flat
+	at += _jolt + Vector3(-0.30, 0.10, -1.0) * thrust
 	turn.x += _jolt.y * 2.2
 	saw = low(pose(at, turn, _flat))
 	var k := 0.0
 	var cord := CORD
 	if pull >= 0.0:      # the hand goes to the cord, pulls it far out, and lets it go back
 		k = smoothstep(0.36, 0.62, pull) * (1.0 - smoothstep(0.72, 0.98, pull))
-		cord = CORD + saw.basis.inverse() * Vector3(0.16, 0.17, 0.26) * k
+		cord = CORD + saw.basis.inverse() * Vector3(0.02, 0.20, 0.24) * k
 		_jolt_v += Vector3(0.35, 0.5, 0.5) * dt * float(pull > 0.36 and pull < 0.62) * 10.0
 	_dress(cord, k)
 

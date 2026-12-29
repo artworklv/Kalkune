@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The dealers sell a chainsaw for 1600 Ls. Pull the cord, hold the bar in a body, a wooden door, a fence or a tree, and it goes through. A tree falls towards its notch and hits all under it. The dead hear the engine from 65 m. [Details](changelog/2026-12-30-chainsaw.md)
 - The dealers sell a katana for 900 Ls, and it takes the place of no gun. Hold the left button, draw a line and let go: zombies part exactly where the blade went, also several in a line. It fells trees, and the right button blocks a blow. [Details](changelog/2026-12-30-katana.md)
 
 ## 2026-12-29

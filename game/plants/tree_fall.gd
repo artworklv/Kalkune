@@ -221,19 +221,19 @@ func _wedge() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var pale := Color(1.12, 1.06, 0.96)
 	var dark := Color(0.62, 0.50, 0.38)
-	for i in 8:
-		var a := lerpf(-0.95, 0.95, i / 8.0)
-		var b := lerpf(-0.95, 0.95, (i + 1) / 8.0)
-		var p := Vector3(cos(a), 0.0, sin(a)) * 1.02
-		var q := Vector3(cos(b), 0.0, sin(b)) * 1.02
-		var foot := func(v: Vector3) -> Vector3: return Vector3(0.42, 0.0, v.z * 0.9)
-		for face: Array in [[-0.03, pale], [0.42, dark]]:      # the floor of the notch and its roof
-			var up := Vector3(0, face[0], 0)
-			var n := Vector3(0.5 if face[0] > 0.0 else 0.0, -1.0 if face[0] > 0.0 else 1.0, 0.0).normalized()
-			st.set_color(face[1])
-			st.set_normal(n)
-			for v: Vector3 in [foot.call(p), p + up, q + up, foot.call(p), q + up, foot.call(q)]:
-				st.add_vertex(v)
+	# the mouth lies on the bark: the pale floor below, the dark depth above it
+	var rows: Array[Array] = [[-0.03, pale], [0.05, pale], [0.16, dark], [0.36, dark], [0.42, pale]]
+	for i in 10:
+		var a := lerpf(-0.95, 0.95, i / 10.0)
+		var b := lerpf(-0.95, 0.95, (i + 1) / 10.0)
+		for k in rows.size() - 1:
+			var narrow := func(turn: float, y: float) -> Vector3:      # it ends in a point at both sides
+				var open := cos(turn / 0.95 * PI / 2.0)
+				return Vector3(cos(turn) * 1.03, lerpf(0.02, y, open), sin(turn) * 1.03)
+			for v: Array in [[a, k], [b, k], [b, k + 1], [a, k], [b, k + 1], [a, k + 1]]:
+				st.set_color(rows[v[1]][1])
+				st.set_normal(Vector3(cos(v[0]), 0.3, sin(v[0])).normalized())
+				st.add_vertex(narrow.call(v[0], rows[v[1]][0]))
 	return st.commit()
 
 
@@ -275,14 +275,16 @@ func _splinters() -> ArrayMesh:
 
 ## The faces of a tree that a blade cut: of the stump and of the trunk. Both lie in the plane of the stroke, across the fall.
 func cut_faces(t: Trees.Plant) -> Array[Transform3D]:
-	var r := 1.04 * t.r * (1.0 - 0.8 * t.fall.z / t.h)      # as Trees.hit has the trunk
+	var bark := _trees.bark_at(t, t.fall.z)
+	var aside := Vector3(bark.x, 0.0, bark.z)
+	var r := 1.05 * bark.y
 	var tilt := cuts[t.id] / 64.0 * PI
 	tilt = clampf(tilt if tilt < PI / 2.0 else tilt - PI, -0.8, 0.8)
 	var to := Vector2(t.fall.x, t.fall.y)
 	var way := Vector3(to.x, 0, to.y).normalized() if to.length() > 0.01 else Vector3.RIGHT
 	var over := Basis(Vector3.UP.cross(way).normalized(), to.length())
-	return [Transform3D(Basis(way, tilt).scaled_local(Vector3(r, r, r / cos(tilt))) * Basis(Vector3.UP, atan2(-way.z, way.x)), t.over(t.fall.z)),
-		Transform3D(over * Basis(Vector3.RIGHT, PI).scaled_local(Vector3(r, r, r)), t.point(t.fall.z + 0.7 * t.fall.w))]
+	return [Transform3D(Basis(way, tilt).scaled_local(Vector3(r, r, r / cos(tilt))) * Basis(Vector3.UP, atan2(-way.z, way.x)), t.over(t.fall.z) + aside),
+		Transform3D(over * Basis(Vector3.RIGHT, PI).scaled_local(Vector3(r, r, r)), t.point(t.fall.z + 0.7 * t.fall.w) + over * aside)]
 
 
 func _show_wood() -> void:
@@ -305,8 +307,9 @@ func _show_wood() -> void:
 	for id: int in notches:
 		var t: Trees.Plant = _trees.by_id.get(id)
 		if t and t.shown and not t.down and wedges < _wedges.instance_count:
-			var r := t.r * (1.0 - 0.8 * float(notches[id][1]) / t.h)
-			_wedges.set_instance_transform(wedges, Transform3D(Basis(Vector3.UP, -int(notches[id][0]) / float(DIRS) * TAU).scaled_local(Vector3(r, 0.7 * r, r)), t.over(notches[id][1])))
+			var bark := _trees.bark_at(t, notches[id][1])
+			var r := bark.y
+			_wedges.set_instance_transform(wedges, Transform3D(Basis(Vector3.UP, -int(notches[id][0]) / float(DIRS) * TAU).scaled_local(Vector3(r, 0.9 * r, r)), t.over(notches[id][1]) + Vector3(bark.x, 0.0, bark.z)))
 			wedges += 1
 	_wedges.visible_instance_count = wedges
 	_faces.visible_instance_count = faces

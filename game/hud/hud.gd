@@ -431,6 +431,8 @@ func gun(g: Dictionary) -> void:
 	var most := int(g.max)
 	if int(g.w) == Glyphs.KATANA:
 		pass                    # nothing to count
+	elif int(g.w) in [Glyphs.FLAMER, Glyphs.CHAINSAW]:      # fuel is no round
+		row.append("%d %%" % ceili(100.0 * n / most))
 	elif c4 or most == 1:
 		for i in most:
 			row.append({"icon": "c4" if c4 else "bullet1", "cls": "" if i < n else "dim"})

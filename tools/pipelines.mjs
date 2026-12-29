@@ -131,6 +131,27 @@ async function assault(hour) {
     if (gun !== 15 || cut < 4) { console.error('The katana cut nobody: this count says nothing about it.'); process.exitCode = 1; }
   };
   await strokes('the katana', 4000 + 10 * hour);
+  // the chainsaw: its smoke, the chain, the wedge in a tree; those that it cut lie there already
+  const saws = async (what, first) => {
+    await gd('module("weapons").set("own", -1)');
+    await gd('module("weapons").set_kit({"k": [16, 1, 0], "m": module("weapons").kit.m}, false)');
+    await gd('module("weapons").select(16)');
+    await emit({ t: 'zspawn', z: [0, 1].map((i) => dead(first + i, [x - 1 + 2 * i, y, z - 1.2], { k: i })) });
+    await Bun.sleep(1200);
+    await gd('module("weapons").saw.press(true)');
+    await emit({ t: 'sawst', st: 1, fuel: 100, ok: true, s: 0.9 });
+    await Bun.sleep(1200);
+    await watch({ name, hour, what, limit: LIMIT }, 5, async (i) => {
+      if (i === 6) await emit({ t: 'zdie', z: 50000 + first, by: 99, w: 16, part: 0, p: [0, 0, 0], gib: false, b: { o: [x, y + 1.6, z], d: [0, -0.1, -1], a: 1.4 } });
+      if (i % 12 === 5) await climb();
+    });
+    const state = (await gd('module("weapons").saw.st')).value;
+    console.log(`           the engine is in the state ${state} (3 = full revs, 4 = it cuts)`);
+    if (state < 3) { console.error('The chainsaw did not run: this count says nothing about it.'); process.exitCode = 1; }
+    await gd('module("weapons").saw.press(false)');
+    await gd('module("weapons").saw.stop()');
+  };
+  await saws('the chainsaw', 4100 + 10 * hour);
   await gd('module("weapons").select(4)');
   await Bun.sleep(1500);
   await emit({ t: 'blast', id: 8000 + hour, p: rowsOf[0].p, hole: 0, crater: 2, deep: rowsOf[0].id });
@@ -152,6 +173,8 @@ async function assault(hour) {
     await gd('module("fire").valve(false, false)');
     await strokes('the katana while all of it burns', 4500 + 10 * hour);
     if (o.shot) await page.shot(`${o.shot}-katana-${hour}.png`);
+    await saws('the chainsaw while all of it burns', 4600 + 10 * hour);
+    if (o.shot) await page.shot(`${o.shot}-saw-${hour}.png`);
     await gd('module("fire").clear()');
   }
   if (hour < 20 && +o.memory) await live({ x, y, z, holes: rowsOf, dead, fight, climb });

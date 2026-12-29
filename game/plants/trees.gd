@@ -97,6 +97,7 @@ var _way := Vector3.ZERO
 var _field := 0.0
 var _sight := 0.0
 var _vehicle := Vector2.ZERO              # the height and the distance in the view of the vehicle that the camera looks at, 0 = none
+var _bark: Dictionary[int, PackedVector3Array] = {}      ## kind -> the places of its bark, after the first cut
 var _wait := 0.0
 var _dug := true
 var _bodies: Dictionary[Plant, StaticBody3D] = {}
@@ -344,6 +345,40 @@ func burn(t: Plant, part: float) -> void:
 
 func recheck() -> void:
 	_dug = true
+
+
+## The trunk that is seen, `y` m over the foot of an upright tree: x, z = how far its middle is from the straight line, y = its radius. The meshes are
+## crooked. It reads the mesh, so only for a cut.
+func bark_at(t: Plant, y: float) -> Vector3:
+	var wide: float = kinds[t.kind].trunk
+	if not _bark.has(t.kind):
+		_bark[t.kind] = (_near[t.kind][0].mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var at := y / (t.scale * t.height)
+	var middle := Vector2.ZERO
+	var all := 0.0
+	for round_ in 2:                     # the second time without the boughs
+		var from := middle
+		var sum := Vector2.ZERO
+		all = 0.0
+		for v in _bark[t.kind]:
+			var off := absf(v.y - at)
+			if off < 0.8 and Vector2(v.x, v.z).distance_to(from) < 1.5 * wide:
+				var w := 1.0 / (0.04 + off) ** 2
+				sum += Vector2(v.x, v.z) * w
+				all += w
+		if all > 0.0:
+			middle = sum / all
+	var r := 0.0
+	for v in _bark[t.kind]:
+		var off := absf(v.y - at)
+		var d := Vector2(v.x, v.z).distance_to(middle)
+		if off < 0.8 and d < 1.5 * wide:
+			r += d / (0.04 + off) ** 2
+	if all <= 0.0 or r <= 0.0:
+		return Vector3(0, t.r * (1.0 - 0.8 * y / t.h), 0)
+	var b := t.pose().basis
+	var world := b.x * middle.x + b.z * middle.y
+	return Vector3(world.x, r / all * t.scale * t.width, world.z)
 
 
 func crown(t: Plant) -> Vector2:           ## the radius, the height of its middle

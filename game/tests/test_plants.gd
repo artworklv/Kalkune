@@ -232,3 +232,37 @@ func test_a_blade_leaves_smooth_faces() -> bool:
 	await _frames(0.1)
 	t.equal(falls._faces.visible_instance_count, 0, "a new game: it stands")
 	return true
+
+
+## The mesh of a trunk is crooked: a cut lies on the bark that is seen.
+func test_a_cut_lies_on_the_bark() -> bool:
+	await _start()
+	var tree := _tree(0.12, 0.3)
+	var bark: Vector3 = _p.trees.bark_at(tree, 1.2)
+	t.check(bark.y > 0.5 * tree.r and bark.y < 1.3 * tree.r, "its radius there: %.3f of %.3f m" % [bark.y, tree.r])
+	t.check(Vector2(bark.x, bark.z).length() < 2.0 * tree.r, "its middle is near the line: %.3f m" % Vector2(bark.x, bark.z).length())
+	return true
+
+
+## A chainsaw: the wedge stays until its time is over or the trunk cracks, and the work goes faster from the other side.
+func test_a_notch_and_the_cut_from_the_other_side() -> bool:
+	await _start()
+	var tree := _tree(0.12, 0.3)
+	var falls: Node3D = _p.falls
+	t.equal(falls.saw_part(tree, tree.at + Vector3(1, 0, 0), 0.6), 1.0, "0.6 s for the notch")
+	_p._on_event({"t": "notch", "i": float(tree.id), "d": 0.0, "y": 9.0, "s": 30.0})
+	await _frames(0.2)
+	t.equal(falls._wedges.visible_instance_count, 1, "the wedge shows")
+	var wide: float = 2.0 * tree.r
+	t.check(absf(falls.saw_part(tree, tree.at + Vector3(-1, 0, 0), 1.0) - 1.0 / (0.6 + 5.0 * wide)) < 0.01, "from the other side")
+	t.check(absf(falls.saw_part(tree, tree.at + Vector3(1, 0, 0), 1.0) - 1.0 / (0.9 + 7.5 * wide)) < 0.01, "from the same side it takes longer")
+	_p._on_event({"t": "crack", "i": float(tree.id), "d": 0.0, "y": 9.0, "s": 0.6})
+	await _frames(0.2)
+	t.equal(falls._wedges.visible_instance_count, 0, "it cracks: no wedge")
+	_p._on_event({"t": "trees", "f": [float(tree.id), float(Falls.FELLED), 0.0, 9.0]})
+	await _frames(4.0)
+	var way: Vector3 = tree.point(3.0)
+	var hit: Dictionary = falls.lying(way + Vector3(0, 1.0, 0), Vector3.DOWN, 1.4)
+	t.check(hit and hit.t == tree, "the bar meets the trunk that lies")
+	falls.set_server([])
+	return true

@@ -230,6 +230,10 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **Cuts** (`slice.gd`): `horde.slice(body, plane, at, way) -> pieces` divides a dead body by a plane of the world. A piece is a body of the same mesh
   with up to 4 planes (`Slice.PLANES`), in one of the 16 rows for cuts of `state`. `body.gdshader` drops what is behind a plane and draws the wet face. `[]` = the
   plane does not go through it. Any tool with an edge can use it: `Zombies.blade` for a body that lives, `b` in `zhurt` and `zdie` for what the server says.
+- **The chainsaw** (`weapons/chainsaw.gd`): `look()` says what the bar is in: a body, a player, a door, a fence, a tree (also one that lies), metal, a wall. It goes
+  to the server ten times a second (`saw`), and `sawst` brings the engine back. `Zombies.saw` shows one tenth of a second in a body, `zdie` with `b` divides it.
+  `tree_fall.gd`: `notch`, `crack`, `lying`, `saw_part`. `Trees.bark_at` = where the crooked trunk really is. `tools/chainsaw.py` makes the model,
+  `tools/chainsaw_sounds.py` the sounds in `data/sfx/`: sounds of our own that `build.sh` puts beside those of the model archive.
 - **Holes** (`burrows.gd`): `welcome.burrows`, `welcome.scars` and `burrow` give the holes of an assault and of a held sector. The page puts them on its
   own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. One material
   (`burrow.gdshader`) draws the cracks, the mound, the plates, the soil and the crows of the signs, near the eye with a fine mesh, else with a coarse one. The hole in the ground is a matter

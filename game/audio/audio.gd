@@ -102,7 +102,8 @@ func _load(title: String) -> void:
 		_page.load(title, takes, _came)
 		return
 	var here := range(takes).filter(func(i: int) -> bool:
-		return FileAccess.file_exists(Helper.root().path_join("build/raw/sfx/%s%s.ogg") % [title, "_%d" % (i + 1) if takes > 1 else ""]))
+		var file := "%s%s.ogg" % [title, "_%d" % (i + 1) if takes > 1 else ""]
+		return ["build/raw/sfx", "data/sfx"].any(func(d: String) -> bool: return FileAccess.file_exists(Helper.root().path_join(d).path_join(file))))
 	_on_sound(title, here.size(), "" if here.size() == takes else "%s: no file" % title)
 
 

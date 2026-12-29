@@ -311,20 +311,28 @@ func test_reduced_gore() -> bool:
 	return true
 
 
-## The player sees what he cuts: the front fist is in the lower third of the view in each state, and the bar ends near the dot while it cuts.
-func test_the_hands_stay_low() -> bool:
+## The player sees a saw and not its edge: both fists are in the view and low, the side of the bar shows, and its end is near the dot while it cuts.
+func test_the_hold_of_the_saw() -> bool:
 	await _start()
 	var view := _saw.hands
-	var high := -INF
-	for row: Array in [[0.0, 0.0, -1.0], [1.0, 0.0, -1.0], [1.0, 1.0, -1.0], [0.0, 0.0, 0.5]]:
-		for i in 60:
-			view.show_saw(1.0 / 60.0, row[0], row[1], row[2] if row[2] < 0.0 else i / 60.0, 1.0, row[0])
-			var p := view.saw * ChainsawView.FRONT
-			high = maxf(high, (p.y + 0.04) / -p.z)
+	var down := tan(deg_to_rad(36.0))
+	for row: Array in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]:
+		for i in 90:
+			view.show_saw(1.0 / 60.0, row[0], row[1], -1.0, 0.0, row[0])
+		var title := "cut %d, flat %d" % row
+		for fist: Vector3 in [ChainsawView.FRONT, ChainsawView.REAR]:
+			var p := view.saw * fist
+			var at := Vector2(p.x, p.y) / -p.z
+			t.check(at.y < -0.14 and at.y > -down and absf(at.x) < down * 16.0 / 9.0, "%s: the fist is low in the view: %s" % [title, at])
+		var foot := view.saw * Vector3(0.05, -0.155, -0.30)
+		var tip := view.saw * Vector3(0.05, -0.155, -0.86)
+		var way := (tip - foot).normalized()
+		var off := rad_to_deg(way.angle_to(foot.direction_to(foot * 2.0)))
+		t.check(off > 25.0 and off < 65.0, "%s: the bar goes across the view: %d degrees" % [title, off])
+		var side := (view.saw.basis.x).dot(tip.normalized())
+		t.check(absf(side) > 0.2, "%s: its flat side shows: %.2f" % [title, side])
 		if row[0] > 0.0:
-			var tip := view.saw * Vector3(0.05, -0.155, -0.86)
-			t.check(Vector2(tip.x, tip.y).length() / -tip.z < 0.16, "the end of the bar is near the dot: %s" % tip)
-	t.check(high < -tan(deg_to_rad(36.0)) / 3.0, "the front fist: %.3f" % high)
+			t.check(Vector2(tip.x, tip.y).length() / -tip.z < 0.17, "%s: the end of the bar is near the dot: %s" % [title, tip])
 	return true
 
 
