@@ -31,7 +31,7 @@ Date: 2026-12-29. Issue #260.
 ## Checks
 
 - `game/tests/test_fire.gd`: the material and the vertices are those of the PKP. A tank is 8 s, and a wall stops the stream. The flames of 128 fires fit into the picture.
-- The same file: a tree burns, goes black and comes back; a wooden wall burns, brick and a hole do not.
+- The same file: a tree burns, goes black and comes back. A wooden wall burns, brick and a hole do not.
 - `game/tests/test_zombies.gd`: a walker, a runner and a leap in the fire.
 
 ## Known limits
