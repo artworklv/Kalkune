@@ -17,11 +17,22 @@ var opens := false               ## one of them opens a door now
 var places: Dictionary[int, Vector2] = {}      ## zombie -> its spot
 
 
-## The ring round the car `v` for one who sits in seat `s`.
+## The ring round the vehicle `v` for one who sits in seat `s`.
 static func of(v: Vehicle, s: int) -> CarRing:
 	var r := CarRing.new()
 	r.pose = v.transform
 	r.half = v.kind.half
+	if v.kind.armour:                   # no door opens: they only stand round it
+		var box := ZombieHulls.box(v.kind)
+		r.pose = v.transform.translated_local(Vector3(0, 0, box.get_center().z))
+		r.half = box.size / 2.0
+		for z: float in [-0.25, 0.25, -0.75, 0.75]:
+			for x: int in [-1, 1]:
+				r.spots.append(Vector2(x * (r.half.x + OFF), z * r.half.z))
+		for x: float in [-0.45, 0.45]:
+			for z: int in [-1, 1]:
+				r.spots.append(Vector2(x * r.half.x, z * (r.half.z + OFF)))
+		return r
 	var side: int = DOORS[s][0]
 	var x := r.half.x + OFF
 	var own: float = DOORS[s][1]
