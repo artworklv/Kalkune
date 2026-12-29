@@ -20,6 +20,7 @@ uniform float normal_scale = 1.0;
 uniform bool texels = false;          // they show near the eye: all but the things of gear.glb
 uniform vec4 finish = vec4(0.0);      // linear colour, and how much it covers
 uniform bool gold = false;
+uniform float studio = 0.0;           // the gun on the page of the loadout: lamps of its own, and no light of the world. 0 = in the world
 
 varying vec3 game_at;
 varying vec3 game_normal;
@@ -31,6 +32,21 @@ void vertex() {
 	own_eye = CAMERA_POSITION_WORLD;
 	POSITION = first_person((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX);
 #endif
+}
+
+// Three lamps in the axes of the view: from above on the left, a weak one from the right, one from behind for the outline; a pale wall that metal mirrors.
+vec3 studio_light(vec3 n, vec3 v, vec3 base, float r, float m) {
+	const vec3 STUDIO_WAY[3] = { vec3(-0.45, 0.72, 0.53), vec3(0.8, 0.05, 0.6), vec3(0.25, 0.75, -0.61) };
+	const vec3 STUDIO_POWER[3] = { vec3(1.5, 1.45, 1.35), vec3(0.35, 0.4, 0.48), vec3(1.2, 1.25, 1.4) };
+	vec3 f0 = mix(vec3(0.04), base, m), matt = base * (1.0 - m), sum = vec3(0.0);
+	float gloss = max(r * r, 0.05), sharp = 2.0 / (gloss * gloss) - 1.0;
+	for (int i = 0; i < 3; i++) {
+		float face = max(dot(n, STUDIO_WAY[i]), 0.0), half_way = max(dot(n, normalize(STUDIO_WAY[i] + v)), 0.0);
+		sum += STUDIO_POWER[i] * face * (matt + f0 * min(pow(half_way, sharp) * (sharp + 2.0) / 8.0, 12.0));
+	}
+	vec3 back = reflect(-v, n);
+	float wall = mix(0.06, 0.42, smoothstep(-0.3, 0.8, back.y)), rim = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+	return sum + matt * (0.24 + 0.14 * n.y) + (f0 + (1.0 - r) * rim * 0.3) * wall;
 }
 
 void fragment() {
@@ -53,6 +69,13 @@ void fragment() {
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
 	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * NORMAL, to_game * VIEW, color, roughness, metallic, sky);
 	lamp += env_linear((texels ? NEAR_TEXELS(glow_map, UV) : texture(glow_map, UV)).rgb) * glow;
+	if (studio > 0.0) {
+		lamp = studio * studio_light(NORMAL, VIEW, color, roughness, metallic);
+		color = vec3(0.0);
+		metallic = 0.0;
+		roughness = 1.0;
+		sky = 0.0;
+	}
 	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 }
 
