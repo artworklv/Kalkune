@@ -301,7 +301,7 @@ func test_the_server_changes_a_wall() -> bool:
 	t.equal([sacks, _works.pieces[2].rows], [12, 3], "half of a site")
 	_works.take({"t": "bgone", "l": [[1, 0], [2, 0]]})
 	await _settle()
-	t.equal([_works.pieces.size(), _works.cells.size(), _works.get_child_count()], [0, 0, 1], "nothing but the builder stays")
+	t.equal([_works.pieces.size(), _works.cells.size(), _works.get_child_count()], [0, 0, 2], "nothing but the builder and the falling sacks stays")
 	await _close()
 	return true
 
@@ -351,6 +351,82 @@ func test_a_car_breaks_through() -> bool:
 		var left: float = row[1] / 3.6 if not row[4] else sqrt((row[1] / 3.6) ** 2 - 2000.0 * float(WorksLayout.WALLS.kinds[row[0]].energy) * row[3] / (WorksLayout.WALLS.kinds[row[0]].sacks * 10.0) / row[2])
 		t.equal([all.size(), _works.pieces[1].rows == 0], [int(row[4]), row[4]], "%s" % [row])
 		t.check(absf(-v.z - left) < 0.01, "it goes on with %.1f km/h, not %.1f" % [-v.z * 3.6, left * 3.6])
+	_close()
+	return true
+
+
+## A wall that loses health loses sacks and never gets one, and what lies on the ground stays where it fell.
+func test_a_wall_only_gets_lower() -> bool:
+	for k in 4:
+		var kind: Dictionary = WorksLayout.WALLS.kinds[k]
+		var before := []
+		var lay := []
+		for hp in range(int(kind.sacks) * 10, -1, -5):
+			var stage := WorksLayout.stage_of(hp / (kind.sacks * 10.0), WorksLayout.WALLS)
+			var list := WorksLayout.sacks(7, k, kind, stage, WorksLayout.standing(kind, stage, WorksLayout.WALLS), _free_ends(), _flat(kind), 1.0, -1, WorksLayout.torn_of(hp, kind.sacks, WorksLayout.WALLS))
+			var stand := list.filter(func(x: WorksLayout.Sack) -> bool: return x.row >= 0)
+			var fell := list.filter(func(x: WorksLayout.Sack) -> bool: return x.row < 0).map(func(x: WorksLayout.Sack) -> Transform3D: return x.pose)
+			if before and (stand.size() > before.size() or fell.slice(0, lay.size()) != lay):
+				t.check(false, "kind %d at %d health: %d sacks after %d, on the ground %d after %d" % [k, hp, stand.size(), before.size(), fell.size(), lay.size()])
+			before = stand
+			lay = fell
+		t.equal([before.size(), lay.size() >= 8], [0, true], "kind %d ends as a heap of %d" % [k, lay.size()])
+	return true
+
+
+## The sacks in the air come down exactly where the wall draws them then. Until this moment nobody sees them twice, and a late page sees them lie.
+func test_sacks_fall_to_their_places() -> bool:
+	await _open(0.2)
+	_works.take({"t": "welcome", "prices": {"walls": WorksLayout.WALLS}, "works": [_row(1, 0, 0, 0)]})
+	await _settle()
+	var count := func(p: Object) -> int: return p.near.values().reduce(func(n: int, b: PackedFloat32Array) -> int: return n + b.size() / 16, 0)
+	var p: Object = _works.pieces[1]
+	var falls: WorksCollapse = _works.collapse
+	for row: Array in [[110.0, 5], [50.0, 7], [0.0, 11]]:
+		_works.take({"t": "bhp", "l": [[1, row[0], 24, 16]]})
+		await _settle()
+		var standing := WorksLayout.places(0, WorksLayout.WALLS.kinds[0], p.rows, p.ends).size()
+		var lay: int = {110.0: 0, 50.0: 5, 0.0: 7}[row[0]]
+		t.equal([count.call(p), falls.flights.is_empty()], [standing + lay, false], "at %d health the new ones are in the air" % row[0])
+		var ends: Array[Vector3] = []
+		for f: WorksCollapse.Flight in falls.flights:
+			if f.piece == 1:
+				t.check(WorksCollapse.pose_of(f).origin.distance_to(f.from.origin) < 0.4, "it starts at its place in the wall")
+				ends.append(f.to.origin)
+		for i in 240:
+			falls._process(1.0 / 60.0)
+			if p.lies:
+				break
+		_works._draw()
+		t.equal([p.lies, count.call(p)], [true, standing + row[1]], "then they lie: %d" % row[1])
+		var there: Array = _works._sacks_of(p).filter(func(x: WorksLayout.Sack) -> bool: return x.row < 0).map(func(x: WorksLayout.Sack) -> Vector3: return x.pose.origin)
+		t.check(ends.all(func(at: Vector3) -> bool: return there.any(func(b: Vector3) -> bool: return b.distance_to(at) < 0.001)), "at the place where they fell")
+		for at: Vector3 in there:
+			var ground := _world.ray(at + Vector3.UP, at + Vector3.DOWN * 2.0, Site.LAYER_WORLD, [p.body.get_rid()] as Array[RID])
+			t.check(absf(at.y - ground.position.y) < 0.09, "on the slope: %.2f m from the ground" % (at.y - ground.position.y))
+	for i in 600:
+		falls._process(1.0 / 60.0)
+	t.equal([falls.flights.size(), falls.tears.size()], [0, 0], "nothing is left in the air")
+	_works.take({"t": "welcome", "prices": {"walls": WorksLayout.WALLS}, "works": [[1, 0, 0, 0, 0, 0.0, 50.0, 24, 1, 16]]})
+	await _settle()
+	t.equal([falls.flights.size(), _works.pieces[1].lies], [0, true], "who comes late sees them lie")
+	# 6 pieces that burst at once: not more in the air than there is room for
+	_works.take({"t": "welcome", "prices": {"walls": WorksLayout.WALLS}, "works": range(6).map(func(i: int) -> Array: return _row(i + 1, 0, i * 2.0, 0))})
+	await _settle()
+	_works.take({"t": "bhp", "l": range(6).map(func(i: int) -> Array: return [i + 1, 0, 24, 16])})
+	var most := 0
+	var longest := 0
+	for i in 60:
+		var from := Time.get_ticks_usec()
+		_works._process(1.0 / 60.0)
+		falls._process(1.0 / 60.0)
+		longest = maxi(longest, Time.get_ticks_usec() - from)
+		most = maxi(most, falls.flights.size())
+		await _steps(1)
+	print("works: 6 pieces burst, %d sacks in the air, the longest step %d us" % [most, longest])
+	t.check(most > 20 and most <= WorksCollapse.MOST and longest < 12000, "%d in the air, %d us" % [most, longest])
+	_works.take({"t": "bgone", "l": [[1, 1]]})
+	t.check(falls.flights.size() > 0, "an old heap sinks")
 	_close()
 	return true
 
