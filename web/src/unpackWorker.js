@@ -1,5 +1,6 @@
 // Downloads a model and makes it readable for Godot, away from the thread of the game.
 import { createGet } from './again.js';
+import { createKept } from './kept.js';
 import { buildBody } from './body.js';
 import { flattenGlb } from './flattenGlb.js';
 import { buildCurtains } from './curtains.js';
@@ -11,7 +12,7 @@ import { unpackGlb } from './unpackGlb.js';
 import { buildRig } from './zombieRig.js';
 import { weatherNoise } from './weatherNoise.js';
 
-const again = createGet();
+const again = createGet({ kept: createKept({ base: self.location.href, fetch: (...a) => fetch(...a) }), seen: (file) => self.postMessage({ seen: file }) });
 let tries;      // of the file that a message asks for
 /** The bytes of a file; the page hears how much of a large one is here. */
 const buffer = (url) => again(url, { tries, told: (got, total) => { if (total > 1e6) self.postMessage({ url, got, total }); } });

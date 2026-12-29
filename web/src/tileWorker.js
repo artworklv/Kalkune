@@ -1,8 +1,9 @@
 // The territory away from the thread of the game: territory/store.js builds what loader.js asks for.
 import { createGet } from './again.js';
+import { createKept } from './kept.js';
 import { createStore } from './territory/store.js';
 
-const get = createGet(), dropped = new Set();
+const get = createGet({ kept: createKept({ base: self.location.href, fetch: (...a) => fetch(...a) }), seen: (file) => self.postMessage({ seen: file }) }), dropped = new Set();
 let store = null;
 
 self.onmessage = async ({ data: { id, name, models, host, drop } }) => {
