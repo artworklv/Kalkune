@@ -356,6 +356,45 @@ func test_a_flare_burns_in_the_hand_and_on_the_ground() -> bool:
 	return true
 
 
+func test_the_torch_of_the_work_goes_back() -> bool:
+	await _start()
+	var sky := Node.new()
+	sky.set_script(load("res://tests/night_sky.gd"))
+	var had: Node = _guns.world.modules.get(&"environment")
+	_guns.world.modules[&"environment"] = sky
+	_guns._torch = false
+	_guns.work_light(true)
+	t.check(not _guns.torch_on(), "by day no lamp")
+	sky.night = 1.0
+	_guns.work_light(true)
+	t.check(_guns.torch_on(), "at night the lamp goes on")
+	_guns.work_light(false)
+	t.check(not _guns.torch_on(), "and off after the work")
+	_guns._torch = true
+	_guns.work_light(true)
+	_guns.work_light(false)
+	t.check(_guns.torch_on(), "his own lamp stays on")
+	_guns._torch = false
+	_guns.work_light(true)
+	_guns.toggle_device()
+	t.check(not _guns.torch_on(), "his key switches it off")
+	_guns.toggle_device()
+	_guns.work_light(false)
+	t.check(_guns._torch or _guns._device, "and a light that he switched on again is his")
+	_guns._torch = false
+	_guns._device = false
+	_guns.work_light(true)
+	_guns.light_torch()
+	_guns.work_light(false)
+	t.check(_guns.torch_on(), "a wave came: it stays on")
+	_guns._torch = false
+	_guns.world.modules.erase(&"environment")
+	if had:
+		_guns.world.modules[&"environment"] = had
+	sky.free()
+	return true
+
+
 func test_the_gun_of_the_loadout_has_its_own_light() -> bool:
 	await _start()
 	_guns.inventory.toggle()

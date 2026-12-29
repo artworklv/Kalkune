@@ -2,7 +2,7 @@ extends Node3D
 ## The page: loads the site, then starts the modules in their order (docs/modules.md).
 
 const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", &"fx", &"territory", &"plants", &"destruction", &"glass",
-	&"players", &"weapons", &"vehicles", &"garages", &"works", &"zombies", &"folk", &"people", &"ambush", &"sectors", &"battles", &"hud", &"map", &"menu"]
+	&"players", &"weapons", &"vehicles", &"garages", &"works", &"turrets", &"zombies", &"folk", &"people", &"ambush", &"sectors", &"battles", &"hud", &"map", &"menu"]
 
 ## The files of the start in the order in which the modules take them (Files.prepare).
 const EARLY: Array[String] = ["raw models/fx/decals.png", "raw models/fx/decals_n.png", "raw models/fx/particles.png", "raw models/fx/volumes.png", "raw models/fx/pits.webp", "raw models/fx/pits_n.webp",
@@ -179,7 +179,7 @@ func _aim() -> void:
 	elif _other.get("wait", false):
 		hud.hint(&"", [&"wait"], I18n.text("hud.loading"))
 	elif _other.has("parts"):
-		hud.hint(&"" if _other.get("dead", false) else &"use", _other.parts, _other.get("text", ""))
+		hud.hint(&"" if _other.get("dead", false) else &"use", _other.parts, _other.get("text", ""), _other.module.name in [&"people", &"folk"])
 	elif _other.has("kind"):
 		hud.hint_door(_other.kind, _other.get("open", false))
 

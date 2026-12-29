@@ -34,6 +34,9 @@ class Shop:
 	var open := true             ## he sells; the server says it
 	var waits := 0.0             ## s that the tent waits to come or to go
 
+static var turrets: Array = []       ## [{id, price, k, max}] of this server; `turrets.gd` sets it
+static var turrets_own := 0          ## in the stock and in the world
+
 var list: Array[Shop] = []
 
 var _world: World
@@ -285,7 +288,23 @@ static func item(id: String) -> Dictionary:
 	for g: Dictionary in Guns.data.gear:
 		if g.id == id:
 			return {"id": id, "name": g.name, "price": int(g.price), "w": -1, "max": int(g.max)}
+	for t: Dictionary in turrets:
+		if t.id == id:
+			return {"id": id, "name": Turret.kind_name(t.k), "price": t.price, "w": -1, "max": t.max}
 	return {}
+
+
+## The turrets of this server, `own` = how many the player has; [] = it sells none.
+static func set_turrets(rows: Array, own: int) -> void:
+	turrets = rows
+	turrets_own = own
+
+
+static func turret_goods() -> Array[String]:
+	var out: Array[String] = []
+	for t: Dictionary in turrets:
+		out.append(t.id)
+	return out
 
 
 ## The guns of a class (pistol, rifle, heavy) that have a price.
@@ -308,6 +327,8 @@ static func gear(purse := {}) -> Array[String]:
 
 ## How many grenades or flares of the kind `id` are in the purse, -1 = it is not counted.
 static func count(id: String, purse: Dictionary) -> int:
+	if turrets.any(func(t: Dictionary) -> bool: return t.id == id):
+		return turrets_own
 	var n := NADES.find(id)
 	return int(purse.gren[n]) if n >= 0 else int(purse.get("flares", 0)) if id == "flare" else -1
 

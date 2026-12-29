@@ -549,6 +549,63 @@ func test_each_order_comes_from_the_view() -> bool:
 	return true
 
 
+func test_the_guards_look_to_the_front() -> bool:
+	await _start()
+	var walls := Walls.new()
+	walls.models = await Sacks.open(t as SceneTree)
+	_base._world.modules[&"works"] = walls
+	var point := Squads.points[SEC]
+	var list := range(60000, 60004).map(func(id: int) -> Dictionary:
+		var at := point.at(id % 4 * 1.5 - 2.0, -7.0)
+		return _person(id, {"p": [at.x, 0, at.z], "yaw": point.yaw + PI}))      # the last target was behind them
+	_base._world.player.position = point.at(0, 3)
+	_base._tell(_welcome(list))
+	var squads: Squads = _folk.squads
+	var people := squads.of(SEC)
+	_base._zombies.all.clear()
+	_base._run(0.6)
+	for n in people:
+		n._fight_at = Survivor.FIGHT
+	_base._run(1.0)
+	t.check(people.all(func(n: Survivor) -> bool: return absf(wrapf(n._yaw - point.yaw, -PI, PI)) < 0.05), "all look to the front")
+	t.equal(people.map(func(n: Survivor) -> bool: return n._st.calm), [false, true, true, true], "one has his gun ready")
+	# a player tells the riflemen to watch another side
+	_base._tell({"t": "forder", "s": SEC, "by": 1, "k": "watch"})
+	_base._tell({"t": "fmove", "f": [[60001, people[1].goal.x, 0.0, people[1].goal.z, point.yaw + 1.2]]})
+	_base._run(1.0)
+	t.check(absf(wrapf(people[1]._yaw - point.yaw - 1.2, -PI, PI)) < 0.05, "he looks where the player told him to")
+	t.check(absf(wrapf(people[0]._yaw - point.yaw, -PI, PI)) < 0.05, "the gunner stays at the front")
+	squads.orders.clear()
+	# a raid is announced, from behind
+	var from := point.at(0, 60)
+	_base._tell({"t": "raid", "id": 4, "p": [from.x, from.y, from.z], "left": 20.0})
+	_base._run(1.0)
+	for n in people:
+		var way := from - n.position
+		t.check(absf(wrapf(n._yaw - atan2(-way.x, -way.z), -PI, PI)) < 0.05 and not n._st.calm, "%s turns to the raid with his gun" % n.name)
+	_base._net.closed.emit("net.offline")
+	_base._world.modules.erase(&"works")
+	walls.free()
+	_base._world.player.position = Vector3(0, 0, 30)
+	return true
+
+
+func test_no_words_lie_over_other_words() -> bool:
+	await _start()
+	var camera: Camera3D = _base._world.player.camera
+	_base._tell(_welcome([_person(60000, {"p": [0, 0, 0]}), _person(60001, {"p": [0.2, 0, 0]}), _person(60002, {"p": [3, 0, -8]})]))
+	camera.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 6))
+	_base._run(0.3)
+	var squads: Squads = _folk.squads
+	for n in squads.of(SEC):
+		squads.tag(n, camera.global_position)
+	squads.part_tags(camera)
+	t.equal([60000, 60001, 60002].map(func(id: int) -> bool: return squads._tags[id].visible), [true, false, true], "the name behind another name gives way")
+	t.check(squads._tags[60002].modulate.a < squads._tags[60000].modulate.a and squads._tags[60002].modulate.a > 0.0, "beyond 12 m a name fades")
+	_base._net.closed.emit("net.offline")
+	return true
+
+
 ## The record of a person (#159): the card, the badge, the news of a new rank.
 func test_the_record_of_a_person() -> bool:
 	await _start()

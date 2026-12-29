@@ -98,6 +98,7 @@ var _legs := 0.0
 var _deployed := false
 var _device := false
 var _torch := false
+var _torch_lent := false                    ## … it went on by itself for the work at a wall
 var _fuse := 0
 var _nade := 0
 var _flare_at := INF                  ## when the own flare was struck; INF = none in the hand
@@ -485,6 +486,7 @@ func _leave(_reason := "") -> void:
 
 func _clear_world() -> void:
 	_torch = false
+	_torch_lent = false
 	shots.clear()
 	rockets.clear()
 	charges.clear()
@@ -1119,6 +1121,9 @@ func next_mode() -> void:
 func toggle_device() -> void:
 	if not alive or page_open:
 		return
+	if _torch_lent:                    # he wants no light at this work
+		work_light(false)
+		return
 	if not Arsenal.is_held(current) or Arsenal.mod(kit.m[current], Arsenal.SIDE).id == "none":
 		_device = false
 		_torch = not _torch
@@ -1132,10 +1137,25 @@ func torch_on() -> bool:
 	return _torch and alive
 
 
+func _is_dark() -> bool:
+	var environment := world.module(&"environment")
+	return environment != null and 1.0 - float(environment.night) < 0.35
+
+
+## The work at a wall: in the dark the lamp on the chest goes on by itself, and off after it. A lamp that the player switched stays as it is.
+## The light of the gun does not count: the gun is down.
+func work_light(on: bool) -> void:
+	if on == _torch_lent or on and (_torch or not alive or not _is_dark()):
+		return
+	_torch_lent = on
+	_torch = on
+	sound(&"play", ["light_click"])
+
+
 ## The lamp on the chest goes on in the dark if no light is on: a wave of the siege begins.
 func light_torch() -> void:
-	var environment := world.module(&"environment")
-	if alive and not _torch and not _device and environment and 1.0 - float(environment.night) < 0.35:
+	_torch_lent = false                # it stays on after the work
+	if alive and not _torch and not _device and _is_dark():
 		_torch = true
 		sound(&"play", ["light_click"])
 
@@ -1231,7 +1251,7 @@ func _move_bag(dt: float) -> void:
 	_detonator = maxf(0.0, _detonator - dt)
 	_kick = maxf(0.0, _kick - 0.4 * dt)
 	var s := seat()
-	var free: bool = alive and not page_open and not throw_view.active and (s.is_empty() or s.view == "fp" and not _crew(s))
+	var free: bool = alive and not page_open and not throw_view.active and not hands.throwing and (s.is_empty() or s.view == "fp" and not _crew(s))
 	_charge.visible = free and current == Arsenal.C4
 	_remote.visible = free and (current == Arsenal.C4 or _detonator > 0.0)
 	var dip := 0.0        # a new charge comes out of the bag

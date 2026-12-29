@@ -45,6 +45,10 @@ var gone_in := 0.0                 ## s that his dead body still lies
 var voice_in := randf_range(4.0, 10.0)
 var prey := ZombieBrain.Prey.new()
 var crack := Vector3.INF           ## the ground opens there: he points his gun at it
+var guard := false                 ## in a calm time his gun stays ready
+var alarmed := false               ## the squad has a sign of the dead …
+var sign := Vector3.INF            ## … there; INF = no place
+var ordered := false               ## a player told him which side to watch
 var held := 0.0                    ## s that something in his way holds his body, though the server goes on
 var high := 1                      ## the sack that he puts down goes to this height: 0..2 of CoverClips.PUTS
 
@@ -301,9 +305,20 @@ func _walk(delta: float, world: World) -> void:
 		var to := crack - (actor.butt() if actor else position + Vector3(0, AIM, 0))
 		turn = atan2(-to.x, -to.z)
 		pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	elif sec and state in ["stand", "shoot"] and pose in [Pose.STANDS, Pose.RESTS]:
+		turn = _looks_to()
 	_yaw = wrapf(_turned(0, wrapf(_yaw - turn, -PI, PI), delta) + turn, -PI, PI)
 	_st.yaw = _yaw
 	_st.pitch = _turned(1, _st.pitch - pitch, delta) + pitch
+
+
+## Where a person at his post looks: the server leaves him as he was after his last round, with his back to the wall if it was so.
+func _looks_to() -> float:
+	if state == "shoot" or ordered:
+		return goal_yaw
+	if sign != Vector3.INF:
+		return atan2(position.x - sign.x, position.z - sign.z)
+	return _front()
 
 
 ## What is left of the way `off` to the target after `delta`: it begins and ends slowly, and never goes past it.
@@ -323,14 +338,14 @@ func _front() -> float:
 func _act(delta: float, world: World, view: Actor.View) -> void:
 	_pose_at += delta
 	_quick -= delta
-	_fight_at = 0.0 if state == "shoot" or pose == Pose.HIDDEN or crack != Vector3.INF else _fight_at + delta
+	_fight_at = 0.0 if state == "shoot" or pose == Pose.HIDDEN or alarmed or crack != Vector3.INF else _fight_at + delta
 	var moves := _st.velocity.length() > 0.5
 	var up := state != "down"
 	var at_wall := not moves and up and pose in [Pose.STANDS, Pose.HIDDEN, Pose.RESTS]
 	_st.cover = 0.0
 	_st.quick = _quick > 0.0
 	_st.low = up and moves and _clips and _fight_at < FIGHT
-	_st.calm = up and _fight_at >= FIGHT
+	_st.calm = up and _fight_at >= FIGHT and not guard
 	_st.wall = _front() if at_wall else NAN
 	_st.mounted = false
 	_st.task = _task(moves) if up and _clips else &""

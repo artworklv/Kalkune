@@ -2,6 +2,7 @@ extends Node
 ## The HUD: pictograms in place of text, no panels. Each part keeps what it shows and is built again only when that
 ## changes. The sizes are px of a stage of 1920 × 1080 times the option `HUD size` (`menu.hud_scale`).
 
+const SIGHT := Vector2(150, 70)      ## the middle that names leave free
 const LOW_HP := 30             ## the figure and its number are red
 const TICKS_MAX := 45          ## a larger magazine: tens and the rest
 const SLOTS_S := 1.2           ## s: the carried guns after a change
@@ -17,6 +18,7 @@ const RESPAWN := 5.0
 const HIT_S := 0.12            ## s: the X
 const MARK_S := 2.0            ## s: the mark of a gun in an outer view after its use
 const DROWNED := 202
+const TURRETS := 220           ## … by a turret, and its kind
 const ZOMBIES: Array[int] = [230, 240]      ## `w` of a death by a zombie
 const MODES: Dictionary[String, String] = {"semi": "semi", "burst": "burst", "auto": "mode"}      ## one shot, three shots, on and on
 ## The pictogram and the text of a door by its kind.
@@ -27,6 +29,7 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 var world: World
 var siege := SiegeHud.new()
 var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
+var turrets := TurretHud.new() ## the own turrets that need something: module `turrets` fills it
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
 var _layer := CanvasLayer.new()
@@ -49,6 +52,7 @@ var _feed := VBoxContainer.new()
 var _note := HBoxContainer.new()
 var _tip := HBoxContainer.new()
 var _hint := HBoxContainer.new()
+var _at_person := false             ## the hint is about a person
 var _acts := HBoxContainer.new()
 var _dead := HBoxContainer.new()
 var back := BackCards.new()              ## the yard or the front, after a death
@@ -134,6 +138,7 @@ func _init() -> void:
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
 	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
 	_view.add_child(sector.marks)
+	_dock(turrets, Vector2(1, 0.5), Vector2(-50, -20), Vector2(1, 0.5))
 	_title.gap = 10
 	_title.centre = true
 	_dock(_title, Vector2(0.5, 0.34), Vector2.ZERO, Vector2(0.5, 0))
@@ -161,6 +166,19 @@ func _dock(n: Control, at: Vector2, by: Vector2, own: Vector2, gap := -1) -> voi
 	(_front if n == _feed or n == _note else _view).add_child(n)
 	_docks[n] = [at, by, own]
 	n.minimum_size_changed.connect(_place.bind(n))
+
+
+func view_size() -> Vector2:
+	return _view.get_viewport_rect().size
+
+
+## The words in the middle of the view and the place of the sight: no name lies there.
+func middle() -> Array[Rect2]:
+	var out: Array[Rect2] = [Rect2(_view.get_global_rect().get_center() - SIGHT / 2.0, SIGHT)]
+	for n: Control in [_hint, _acts, _tip, _note, _title, _card]:
+		if n.is_visible_in_tree() and n.modulate.a > 0.05 and n.get_child_count() > 0:
+			out.append(n.get_global_rect())
+	return out
 
 
 ## The parts of the screen that a mark of a goal must not cover: what shows now in the corners and at the edges, and the minimap.
@@ -489,9 +507,11 @@ func feed(parts: Array) -> void:
 		old.queue_free()
 
 
-## What the use key does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words.
-func hint(action: StringName, parts: Array = [], text := "") -> void:
+## What the use key does here, for this frame. `action` = the action of the key, "" = no key; `text` = the same in words; `people` = it
+## is about a person.
+func hint(action: StringName, parts: Array = [], text := "", people := false) -> void:
 	_want = [action, parts, text]
+	_at_person = people
 
 
 ## One more thing that a key does here, for this frame, with a few words beside its pictogram.
@@ -858,6 +878,8 @@ func card(lines: Array[String]) -> void:
 static func cause(w: int) -> Dictionary:
 	if w >= ZOMBIES[0] and w <= ZOMBIES[1] and ResourceLoader.exists("res://zombies/kinds.gd"):
 		return {"text": I18n.text(load("res://zombies/kinds.gd").killer(w))}
+	if w >= TURRETS and w < TURRETS + 3:
+		return {"icon": ["tur_sg", "tur_mg", "tur_mk"][w - TURRETS]}
 	if w in [210, 211]:
 		return {"icon": "gr%d" % (w - 210)}
 	if w >= 0 and w < Glyphs.GUN_ROWS:
@@ -1017,7 +1039,8 @@ func _show_window() -> void:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:
 			list.append([&"sill", gun, "", I18n.text("hud.sillBipod" if gun == "bipod" else "hud.sillRest")])
-	list.append_array(_offers)
+	if not (_hint.visible and _at_person) and _tip.get_child_count() == 0:      # one hint about people in the middle, and advice goes first
+		list.append_array(_offers)
 	_offers.clear()
 	acts(list)
 

@@ -730,5 +730,13 @@ func test_a_player_plans_builds_and_takes_apart() -> bool:
 	net.alive = false
 	builder._process(0.01)
 	t.equal(builder.mode, WorksBuilder.OFF, "a dead player builds nothing")
+	# without the build mode nobody hears that a torn wall is too far
+	net.alive = true
+	_works.demo([[8, 0, -60, 0, -1.4, 0.0, 181, 24, 0, 0]])
+	await _settle()
+	from = player.camera.global_position
+	var far := Vector3(-60, 0.4, -1.4)
+	builder.mode = WorksBuilder.OFF
+	t.equal(_works.usable(from, far), {}, "too far: no hint for who does not build")
 	await _close()
 	return true
