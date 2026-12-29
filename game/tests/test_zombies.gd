@@ -811,6 +811,26 @@ func test_no_kind_misses_a_clip() -> bool:
 	return true
 
 
+## A group that feeds can have a fat one or a boss in it: they stand there.
+func test_each_kind_can_stand_at_the_food() -> bool:
+	await _start()
+	_reset()
+	for k in ZombieKinds.KINDS.size():
+		var z := _add(k, Vector3(20 + 3 * k, 0, 20))
+		z.body = _zombies.horde.create(k, 0)
+		z.act = ZombieKinds.Act.FEED
+		z.goal = z.draw
+		var id := z.id
+		for turn in 2:
+			z.id = turn
+			t.check(z.body.has(_zombies._rest(z)), "kind %d has the clip %s" % [k, _zombies._rest(z)])
+		z.id = id
+		_zombies.horde.dispose(z.body)
+		z.body = null
+	_reset()
+	return true
+
+
 ## A server with walls tells the stops, the lost arm and the first hand; the page does not guess.
 func test_the_server_tells_the_climb() -> bool:
 	await _start()
