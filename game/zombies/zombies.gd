@@ -31,6 +31,7 @@ var ways := WayFinder.new()
 var brain: ZombieBrain
 var acid: ZombieAcid
 var burrows: ZombieBurrows
+var dodges: ZombieDodges
 
 var _world: World
 var _net: Node
@@ -63,6 +64,8 @@ func setup(world: World) -> void:
 	ways.setup(world)
 	brain = ZombieBrain.new(world, ways, _effects)
 	brain.all = all
+	dodges = ZombieDodges.new(world, _effects, all)
+	brain.dodges = dodges
 	brain.survivor = func(id: int) -> ZombieBrain.Prey:
 		var folk := world.module(&"folk")
 		return folk.prey(id) if folk else null
@@ -147,9 +150,10 @@ func lured() -> bool:
 	return all.values().any(func(z: Zombie) -> bool: return z.k == ZombieKinds.SCREAMER and z.mode == Mode.HIDDEN)
 
 
-## The nearest zombie on the way of a bullet: {id, part, position, dist} or {}.
-func hit(from: Vector3, to: Vector3) -> Dictionary:
-	var best := {}
+## The nearest zombie on the way of a bullet: {id, part, position, dist} or {}. `seen` = the poses that the shooter saw
+## (ZombieDodges.seen).
+func hit(from: Vector3, to: Vector3, seen: Array[Dictionary] = []) -> Dictionary:
+	var best := dodges.kept(seen, from, to) if seen else {}
 	var way := from.direction_to(to)
 	var far := from.distance_to(to)
 	for id in all:
@@ -169,7 +173,7 @@ func shot(target: Dictionary, way: Vector3, gun := "") -> Array:
 		return [z.id, ZombieKinds.wire(target.part)]
 	var w := Guns.number(gun)
 	var k := minf(1.8, float(Guns.list[w].get("flinch", 1.0)) if w >= 0 else 1.0)
-	horde.wound(z.body, target.position, target.part, 0.045 if target.part == "head" else 0.055)
+	horde.wound(z.body, target.get("mark", target.position), target.part, 0.045 if target.part == "head" else 0.055)
 	z.body.flinch(target.part, way, k)
 	if target.part == "head":
 		_effects.sound("z_gore", target.position, 0.7)
@@ -265,6 +269,7 @@ func clear() -> void:
 		_drop(all[id])
 	horde.clear()
 	acid.clear()
+	dodges.clear()
 	burrows.clear()
 	assaults.clear()
 	_voices.clear()
@@ -285,6 +290,8 @@ func add(e: Dictionary) -> void:
 		return
 	var z := Zombie.new(e)
 	all[z.id] = z
+	if e.get("dg"):
+		dodges.start(z, e.dg)
 	if z.how == ZombieKinds.How.DIG:
 		z.time = CLIMB - _climbed(z) if z.up else 2.4
 
@@ -485,8 +492,9 @@ func _animate(z: Zombie, delta: float) -> void:
 
 
 func _drawn(z: Zombie, delta: float, speed: float) -> void:
+	var dodged := dodges.show(z)
 	horde.move(z.body, delta, z.draw, z.yaw)
-	_voices.step(z, delta, speed)
+	_voices.step(z, delta, 0.0 if dodged else speed)
 
 
 func _go(z: Zombie, title: String, speed: float) -> void:
@@ -774,6 +782,15 @@ func _on_event(ev: Dictionary) -> void:
 				hud.note([{"icon": "skull", "cls": "ban"}, I18n.text("siege.no.%s" % ev.why)])
 		"raid":
 			_on_raid(ev)
+		"zoffer":
+			if z:
+				dodges.offered(z, ev, brain)
+		"zdodge":
+			if z:
+				dodges.start(z, ev)
+		"zstop":
+			if z:
+				dodges.stop(z, ev)
 		"zspawn":
 			for e: Dictionary in ev.z:
 				add(e)
@@ -849,6 +866,7 @@ func _give(id: int, own: int) -> void:
 		z.mode = Mode.HIDDEN if z.mode != Mode.DEAD else Mode.DEAD
 		z.woke = true
 	z.own = own
+	z.dodge = null
 	# the new page goes on from the place that it shows
 	if _mine(z):
 		z.position = z.draw
@@ -957,6 +975,7 @@ func _process(delta: float) -> void:
 		if horde.shows():          # the picture of the last body goes with it
 			horde.finish()
 		return
+	dodges.look(delta)
 	_see_player()
 	_tell_torch()
 	var prey := brain.prey

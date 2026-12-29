@@ -690,9 +690,8 @@ func _add_lamps(key: String, tile: TownTile, pack: Pack) -> void:
 		if words.size() != 4 or words[0] != "lamp" or not LAMP_COLOR.has(words[3]):
 			continue
 		var rows := pack.floats(e.rows)
-		var w := 16 if e.colored else 12
 		for i in int(e.n):
-			var o := i * w
+			var o := i * 16
 			var at := Vector3(rows[o + 3], rows[o + 7], rows[o + 11])
 			var side := Vector3(rows[o + 2], 0, rows[o + 10]).normalized()
 			for k: float in ([1.0, -1.0] if words[2] == "2" else [1.0]):
