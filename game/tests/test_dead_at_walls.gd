@@ -193,6 +193,36 @@ func test_the_other_page() -> bool:
 	return true
 
 
+## Three beat at the piece before it and stand on the last places of its way: it takes a place at the next piece, and does not turn round
+## behind them.
+func test_who_comes_late_takes_the_next_piece() -> bool:
+	await _start()
+	_works.demo(range(5).map(func(i: int) -> Array: return [i + 1, 0, AT.x + 2.0 * (i - 2), AT.y, AT.z + 4.0, 0.0, 240, 24, 1, 0]))
+	for i in 40:
+		_works._process(0.02)
+		await (t as SceneTree).process_frame
+	_base._reset(AT)
+	for i in 3:
+		var z := _base._add(2, AT + Vector3(0.65 * (i - 1), 0, 4.68)) as Zombie
+		z.landed = true
+		z.over = ZombieWalls.Over.new()
+		z.over.id = 3
+		z.over.does = ZombieWalls.Do.TEAR
+		z.over.spot = z.position
+		z.over.way = Vector3(0, 0, -1)
+	var brain := _zombies.brain as ZombieBrain
+	for kind: int in [2, 3]:
+		var late := _base._add(kind, AT + Vector3(0.1, 0, 5.4)) as Zombie
+		late.landed = true
+		late.way = PackedFloat32Array([AT.x + 0.25, 0, AT.z + 4.75, -1, 0, AT.x + 0.25, 0, AT.z + 4.43, -1, 0, AT.x + 0.25, 0, AT.z + 3.57, -8, 0, AT.x + 0.25, 0, AT.z + 3.25, -1, 0])
+		brain._hunt = brain.prey
+		brain.begin()
+		brain._walk(late, FRAME, AT, 5.4, 0.0, 1.5)
+		t.check(late.over != null and late.over.id != 3, "kind %d goes to another piece: %s" % [kind, late.over.id if late.over else "none"])
+	_base._reset(AT)
+	return true
+
+
 ## At most 3 beat at one piece, and nobody stands still.
 func test_a_crowd_at_a_wall() -> bool:
 	await _start()
@@ -225,7 +255,7 @@ func test_a_crowd_at_a_wall() -> bool:
 			most[0] = maxi(most[0], beats[id])
 		return false)
 	t.check(most[0] > 0 and most[0] <= 3, "%d beat at one piece" % most[0])
-	t.check(most[1] < 4.0, "the longest stands still for %.1f s: %s" % [most[1], most[2]])
+	t.check(most[1] < 3.5, "the longest stands still for %.1f s: %s" % [most[1], most[2]])
 	t.check(all.filter(func(z: Zombie) -> bool: return z.k in [0, 6] and z.position.z < AT.z + 3.5).size() >= 4, "those who climb are over it")
 	return true
 
