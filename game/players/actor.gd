@@ -26,6 +26,8 @@ class State:
 	var ankles: Array[Vector3] = []     ## on the floor of the car
 	var rel_yaw := 0.0                  ## the look against the car
 	var seat_dead := false
+	var pull := {}                      ## a zombie pulls him out of a car: {clip, t, at, yaw} (CarPulls)
+	var headless := false               ## the own eye is in this body
 	var port := {}                      ## his gun is in a port of a BTR: {at (the ball), way, up}
 	var window := 0.0                   ## out of the window: the yaw of its side against the car, 0 = he sits inside
 	var ride := {}                      ## on the way into the seat: {k: 0 = beside the door .. 1 = sits, at, right}
@@ -512,10 +514,37 @@ func update(delta: float, st: State, view: View) -> void:
 	var middle := st.position + (Vector3.ZERO if st.seat else Vector3(0, 0.9, 0))
 	var far := middle.distance_to(view.eye)
 	visible = shadow_only or (far < FAR and (far < SHADOW_NEAR or view.sees(middle, 1.3)))
-	if st.seat:
+	if st.pull:
+		_update_pulled(delta, st, far)
+	elif st.seat:
 		_update_seated(delta, st, far)
 	else:
 		_update_walking(delta, st, far)
+
+
+## Dragged out of a car, on the ground under a zombie, up again: the whole body from the clip at its time.
+func _update_pulled(delta: float, st: State, far: float) -> void:
+	_seated = false
+	_riding = false
+	_set_sill(delta, NAN)
+	_step_held(delta, false)
+	_end_throw()
+	_reset_walk()
+	if _gun_node:
+		_gun_node.visible = false
+	position = st.pull.at
+	quaternion = Quaternion(Vector3.UP, st.pull.yaw)
+	yaw = st.pull.yaw
+	pitch = 0.0
+	_offset = 0.0
+	_twist = 0.0
+	skeleton.position = Vector3.ZERO
+	skeleton.rotation = Vector3(0, PI, 0)
+	_set_base(st.pull.clip, 0.0, true)
+	_base.time = clampf(st.pull.t, 0.0, _base.length)
+	_animate(delta, minf(far, NEAR), true)
+	if st.headless:
+		skeleton.set_bone_pose_scale(bones.head, Vector3.ONE * 0.01)
 
 
 func _reset_walk() -> void:

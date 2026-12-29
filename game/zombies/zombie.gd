@@ -42,6 +42,7 @@ var scene := 0                       ## how many of the things of its entrance c
 var mode := ZombieKinds.Mode.WALK
 var shown := -1                      ## the mode whose clips run
 var body: ZombieBody
+var held := ""                       ## the clip of a pull out of a car that runs (CarPulls), "" = none
 var track := Track.new()
 var way := PackedFloat32Array()      ## the next places to the player, 5 numbers each: x, y, z, door or −1, m that are left
 var way_at := 0

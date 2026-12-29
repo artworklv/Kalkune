@@ -128,6 +128,13 @@ func state(world: World, delta: float) -> Actor.State:
 	st.peek = peek
 	st.swims = swims
 	var vehicles := world.module(&"vehicles")
+	if vehicles and vehicles.has_method("pull_pose"):
+		st.pull = vehicles.pull_pose(id)
+		if st.pull:
+			ride = null
+			position = st.pull.at
+			st.position = position
+			return st
 	if vehicles and _ride_state(vehicles, st, delta):
 		return st
 	if vehicles and seat:

@@ -51,6 +51,9 @@ var fed_at := Vector3.ZERO                           ## where the own player die
 var fed_for := 0.0                                   ## … for so many s
 var clock := 0.0
 var night := false
+var pulled := func(_id: int) -> Dictionary: return {}      ## a pull out of a car has this zombie: {at, yaw}, `walk` = it goes there itself (CarPulls)
+var ring: CarRing                                    ## round the car of the own player, null = he is in no slow car
+var spares := false                                  ## the dead keep off the own player: one of them has him, or he just got free
 var dodges: ZombieDodges
 
 var _world: World
@@ -205,6 +208,8 @@ func think(z: Zombie, h: float) -> void:
 		z.time -= h
 		_seek(z, h)
 		return
+	if _is_pulled(z, h):
+		return
 	var hunt := victim(z)
 	var hunted := hunt != null
 	_hunt = hunt if hunted else prey
@@ -282,6 +287,12 @@ func think(z: Zombie, h: float) -> void:
 	if not hunted:
 		_idle(z, h)
 		return
+	if spares and hunt == prey and not z.boss():
+		_keep_off(z, h, at, d)
+		return
+	if ring and hunt == prey and ring.places.has(z.id):
+		_surround(z, h, d, flat)
+		return
 
 	# ---- what now
 	var length: float = z.kind.reach * (0.85 if z.crawls() and not z.kind.has("low") else 1.0)
@@ -291,6 +302,67 @@ func think(z: Zombie, h: float) -> void:
 	if (_boss(z, at, d) if z.boss() else _special(z, at, d, flat)):
 		return
 	_walk(z, h, at, d, dy, length)
+
+
+## A pull has it: it goes to the door, or the scene moves it.
+func _is_pulled(z: Zombie, h: float) -> bool:
+	var to: Dictionary = pulled.call(z.id)
+	if to.is_empty() or z.mode in [Mode.HIDDEN, Mode.DEAD, Mode.RISE, Mode.AIR, Mode.STAGGER]:
+		return false
+	z.attack = {}
+	z.dodge = null
+	z.velocity = Vector3.ZERO
+	z.cooldown = maxf(z.cooldown, 0.8)
+	if to.get("walk", false):
+		z.position = z.position.lerp(Vector3(to.at.x, z.position.y, to.at.z), 1.0 - exp(-6.0 * h))
+		_turn(z, to.yaw, h, 6.0)
+		_fall(z, h)
+	else:
+		z.position = to.at
+		z.yaw = to.yaw
+	set_mode(z, Mode.IDLE)
+	return true
+
+
+## They stand round him and see how one of them has him; when he gets up they are out of reach.
+func _keep_off(z: Zombie, h: float, at: Vector3, d: float) -> void:
+	z.cooldown = maxf(z.cooldown, 0.6)
+	if d > 3.5:
+		_walk(z, h, at, d, 0.0, z.kind.reach)
+		return
+	_turn(z, _yaw_to(z.position, at), h, 4.0)
+	var back := (z.position - at) * Vector3(1, 0, 1)
+	z.velocity = _apart(z, back.normalized()) * 1.0 if d < 2.2 else Vector3.ZERO
+	set_mode(z, Mode.WALK if d < 2.2 else Mode.IDLE)
+	_move(z, h)
+
+
+## To its place at the car, then blows: at him if he is in reach, else at the hull.
+func _surround(z: Zombie, h: float, d: float, flat: bool) -> void:
+	var spot := ring.places[z.id]
+	var goal := ring.step(z.position, spot)
+	var end := ring.pose * Vector3(spot.x, 0, spot.y)
+	if Vector2(end.x - z.position.x, end.z - z.position.z).length() > 0.3:
+		var way := Vector3(goal.x - z.position.x, 0, goal.z - z.position.z)
+		var speed: float = z.kind.speed * z.pace
+		_turn(z, atan2(-way.x, -way.z), h, 7.0)
+		z.velocity = z.velocity.lerp(way.normalized() * minf(speed, way.length() * 4.0 if goal.distance_to(end) < 0.5 else speed), 1.0 - exp(-8.0 * h))
+		set_mode(z, Mode.RUN if z.kind.has("run") else Mode.WALK)
+		_move(z, h)
+		return
+	z.velocity = Vector3.ZERO
+	_fall(z, h)
+	_turn(z, ring.yaw_at(spot), h, 6.0)
+	if z.sees and flat and d < z.kind.reach * 0.88:
+		if z.cooldown <= 0.0:
+			attack(z)
+		else:
+			set_mode(z, Mode.IDLE)
+		return
+	set_mode(z, Mode.BASH)
+	z.blow_in -= h
+	if z.blow_in <= 0.0:
+		z.blow_in = BASH_S * randf_range(0.8, 1.6)
 
 
 func _idle(z: Zombie, h: float) -> void:
