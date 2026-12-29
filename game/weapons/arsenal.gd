@@ -272,6 +272,10 @@ static func _percent(f: float) -> String:
 
 
 static func _read(key: String) -> Variant:
+	if Prefs.apart:
+		var kept := Prefs.text(key)       # what the test chose, else the kit of the player
+		if kept:
+			return JSON.parse_string(kept)
 	if OS.has_feature("web"):
 		var text: Variant = JavaScriptBridge.eval("(() => { try { return localStorage.getItem('%s') } catch { return null } })()" % key)
 		return JSON.parse_string(text) if text is String and text != "" else null
@@ -281,6 +285,9 @@ static func _read(key: String) -> Variant:
 
 static func _write(key: String, value: Variant) -> void:
 	var text := JSON.stringify(value)
+	if Prefs.apart:
+		Prefs.put(key, text)
+		return
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("try { localStorage.setItem('%s', %s) } catch {}" % [key, JSON.stringify(text)])
 		return

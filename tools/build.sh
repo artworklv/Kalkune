@@ -9,6 +9,7 @@ rm -rf build/web && mkdir -p build/web
 (cd web && bun install --frozen-lockfile && bun run build)
 godot --headless --path game --import
 godot --headless --path game --export-$how Web ../build/web/index.html
+perl -pi -e "s/__VERSION__/$(git rev-parse --short HEAD)/" build/web/loader.js      # for the reports of the page (web/src/faults.js)
 test -s build/web/index.pck
 tools/engine.mjs build/web/index.js
 mkdir build/web/models
