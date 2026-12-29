@@ -42,7 +42,8 @@ fields for all: `position` (the feet), `velocity`, `yaw`, `pitch`, `crouched`, `
 him, {} = none), `flies` (spectator), `active` (the keys work), `punch` (the view after a hit).
 
 `?debug` in the address gives `kalkune.debug(command)` (`game/net/debug.gd`; on a server of this computer `{"run": code}` runs a GDScript expression on the `world`), `?join=<name>&look=<n>` enters without the menu and
-`?server=<ws url>` or the environment variable `KALKUNE_SERVER` selects a server.
+`?server=<ws url>` or the environment variable `KALKUNE_SERVER` selects a server. `?room=<id>` opens a test room (`net.tests`, `net.room`): `Prefs.apart` keeps all choices in the memory of the page.
+Use `push_error` and `push_warning` for faults: `game/net/report.gd` and `web/src/faults.js` send them to the server (`clog`).
 
 Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 debris, 64 zombies, 128 things of the streets,
 256 trunks round the player, 512 trunks that stop a vehicle and logs that lie, 1024 the shore where nobody goes on, 2048 the bodies

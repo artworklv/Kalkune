@@ -43,6 +43,9 @@ func _ready() -> void:
 			_download()
 		_read_scripts()
 		await menu.chosen
+	var net := world.module(&"net")
+	if net:
+		net.report.chosen = Time.get_ticks_msec()
 	var pack := Pack.open(await _site_file())
 	while pack == null:
 		if menu == null:

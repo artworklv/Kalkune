@@ -47,6 +47,9 @@ var device := false              ## its laser or light is on
 var kit := {}                    ## {k, m}, sent with `join`
 var seated := false              ## `vehicles`: the own player sits in a car
 var lean := false                ## … and leans out of the window
+var room := ""                   ## `?room=`: a test room of the server, its own world
+var tests := false               ## the address names a room: this page never plays with the players, and its profile and choices stay as they are
+var report := Report.new()
 var playout := Playout.new()
 var time := INF                  ## the server time to show in this frame (100 ms behind the newest snapshot)
 
@@ -82,7 +85,26 @@ func _init() -> void:
 	if OS.has_feature("web"):
 		_page = JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))", true))
 		published = JavaScriptBridge.eval("location.hostname", true) == PUBLISHED
+	_enter_room(_page)
+	add_child(report)
 	_url = _page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
+
+
+func _enter_room(page: Dictionary) -> void:
+	tests = page.has("room")
+	room = str(page.get("room", "")).left(64)
+	Prefs.apart = tests
+	if not tests:
+		return
+	profile = Profile.new()          # no profile: he is a guest
+	var layer := CanvasLayer.new()
+	layer.name = "TestSign"
+	layer.layer = 100                # over the menu too
+	var words := Glyphs.label("TEST  %s" % room.left(12), 34, 600, Glyphs.RED, true)
+	layer.add_child(words)
+	words.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	words.position.x = 50.0
+	add_child(layer)
 
 
 func setup(world: World) -> void:
@@ -156,8 +178,11 @@ func forget() -> void:
 
 func _start(to: String, title: String, body: int, access: Dictionary) -> void:
 	_drop()
+	if tests and room.is_empty():
+		_end("net.noRoom")
+		return
 	_tries = 1
-	_access = access
+	_access = {} if tests else access
 	player_name = title
 	look = body
 	mode = to
@@ -205,6 +230,7 @@ func _connect() -> void:
 
 ## Forgets the link without a report.
 func _drop() -> void:
+	report.open(false)
 	_link.close()
 	_wants_link = false
 	_was_open = false
@@ -240,13 +266,13 @@ func _get_ping() -> float:
 ## The link is gone: a spectator tries again and again, a player once when he had just come, else he goes back to the menu. A player
 ## whom no server answered at all plays alone.
 func _lost() -> void:
+	push_warning("net: the link ended: %s, %s" % [_link.why if _link.why else "no answer", "after %d s in the game" % _played if my_id else "before the game"])
 	if mode == "spec":
 		_drop()
 		closed.emit("net.offline")
 		_retry = RETRY
 	elif _tries > 0 and _played < EARLY:
 		_tries -= 1
-		push_warning("net: the link broke after %.1f s in the game: one more try" % _played)
 		_drop()
 		if profile.on:
 			_access = profile.access("")
@@ -254,7 +280,7 @@ func _lost() -> void:
 		_retry = AGAIN
 		if _met:
 			joining_again.emit()
-	elif not _met:
+	elif not _met and not tests:
 		push_warning("net: no server at %s: he plays alone" % _url)
 		_drop()
 		_stay_alone()
@@ -316,6 +342,7 @@ func _process(delta: float) -> void:
 		_played += minf(delta, EVEN)
 		if _played > EARLY:
 			_access = {}             # for the new try only: the code word does not stay in the memory
+	report.step(delta, _world if my_id else null)
 	if _wants_link and _is_even():
 		_wants_link = false
 		_link.open(_url)
@@ -376,6 +403,8 @@ func _join() -> void:
 	if kit.has("k"):
 		ev.k = kit.k
 		ev.m = kit.m
+	if tests:
+		ev.room = room
 	ev.merge(_access)
 	send(ev)
 
@@ -398,6 +427,9 @@ func _text(ev: Variant) -> void:
 		"full":
 			_end("net.fullSpec" if mode == "spec" else "net.full")
 			return
+		"noroom":
+			_end("net.noRoom")
+			return
 		"stale":
 			push_warning("net: the server has protocol %s, this page %d" % [ev.v, PROTO])
 			_end("net.stale")
@@ -419,8 +451,12 @@ func _text(ev: Variant) -> void:
 			if not ev.has("tables"):
 				_end("net.updating")
 				return
+			if tests and str(ev.get("room", "")) != room:      # a server without rooms put him among the players
+				_end("net.noRoom")
+				return
 			my_id = int(ev.id)
 			welcome = ev
+			report.open(ev.get("clog", false) == true)
 			playout.reset()
 			event.emit(ev)
 			welcomed.emit()

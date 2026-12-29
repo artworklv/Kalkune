@@ -17,7 +17,7 @@ var problem := ""              ## why the server refused: pass, expired, taken, 
 var look_changed := false      ## the player chose a look on the start page: it wins against the one of the profile
 
 var _token := ""
-var _offline := {}             ## the store outside of a browser (editor, tests)
+var _offline := {}             ## the store outside of a browser (editor, tests) and in a test room
 
 
 func _init() -> void:
@@ -88,14 +88,14 @@ func clear(forgotten := false) -> void:
 
 
 func _read(key: String) -> Variant:
-	if not OS.has_feature("web"):
+	if Prefs.apart or not OS.has_feature("web"):
 		return _offline.get(key)
 	var text: Variant = JavaScriptBridge.eval("(()=>{try{return localStorage.getItem(%s)}catch{return null}})()" % JSON.stringify(key), true)
 	return JSON.parse_string(text) if text is String and not text.is_empty() else null
 
 
 func _write(key: String, value: Variant) -> void:
-	if not OS.has_feature("web"):
+	if Prefs.apart or not OS.has_feature("web"):
 		_offline[key] = value
 		return
 	var k := JSON.stringify(key)

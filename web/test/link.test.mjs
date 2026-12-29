@@ -137,3 +137,18 @@ test('a page that is gone for 3 minutes loses the link', () => {
   s.run(185);
   expect(w.readyState).toBe(3);
 });
+
+test('the page knows why the link ended, until the next one', () => {
+  const s = stage();
+  s.page.open('ws://x');
+  const w = s.accept();
+  s.read();
+  w.readyState = 3;
+  w.onclose({ code: 1008, reason: 'too slow' });
+  s.read();
+  expect([s.page.state(), s.page.why()]).toEqual([3, '1008 too slow']);
+  s.page.open('ws://x');
+  s.accept();
+  s.read();
+  expect(s.page.why()).toBe('');
+});
