@@ -664,6 +664,18 @@ func test_the_record_of_a_person() -> bool:
 	return true
 
 
+## A head at the eye needs large letters: they come from a few sizes, because each new size keeps an atlas of many MB for ever.
+func test_a_name_at_the_eye_takes_no_new_letters() -> bool:
+	var sizes := {}
+	for i in 3000:
+		var wanted := 6.0 + 0.2 * i
+		var size := SquadTags.size_for(wanted)
+		sizes[size] = true
+		t.check(size >= wanted or size == SquadTags.SIZES[-1], "letters for %.1f px are not blurred without need: %d" % [wanted, size])
+	t.check(sizes.size() <= 5, "%d sizes from 6 to 606 px" % sizes.size())
+	return true
+
+
 func test_end() -> bool:
 	if _base:
 		_folk.clear()
