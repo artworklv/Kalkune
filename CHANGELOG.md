@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- You can put a turret on land that the dead hold. It fires at those who sleep there too, and they come when they hear it. [Details](changelog/2026-12-29-turrets-held.md)
 - A turret can fire at strangers. It warns them for 1.5 s with tones, a line, an arrow and words, and it leaves your friends alone. No turret fires at players near house 16, near a dealer or in a fight against the dead. A blow of a zombie moves the turret at the right moment. [Details](changelog/2026-12-29-turrets-strangers.md)
 - At night your lamp goes on by itself while you build a wall, the hints at a squad are fewer and readable on a white door, and the guards of a squad look to the front. [Details](changelog/2026-12-29-squad-look.md)
 - For the developer: the list of the things that walls hide has one box for each house again. The number of the house was read together with the digits of its section. [Details](changelog/2026-12-29-whole-houses.md)
