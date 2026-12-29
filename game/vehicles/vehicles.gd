@@ -15,6 +15,7 @@ const SEND := 1.0 / 30.0
 const NEAR_CAR := 6.0                    ## m: a player this near can touch it
 const NEAR_BTR := 6.2
 const RUN_MIN := 4.2                     ## m/s
+const BLOW := 0.2                          ## of its health in one hit: a Brute hit the BTR
 const RUN_GAP := 1.0                     ## s between two runs over one player
 const WHEEL_NEAR := 0.55                 ## m: a body on the ground so near to a wheel goes under it
 const CROWD := 5                         ## hits in CROWD_S s stop a car that is slower than CROWD_STOPS m/s, for CHOKE_S s
@@ -461,6 +462,19 @@ func past_trees(p: Vector3, v: Vector3) -> Vector3:
 		if need > 0.0:
 			p += Vector3(right.x, 0, right.y) * (-need if off < 0.0 else need)
 	return p
+
+
+## A Brute hit a BTR: the people in it must see at once what it costs.
+func _struck(v: Vehicle, part: float) -> void:
+	v.effects.sparks(v.position + Vector3(0, 1.2, 0), 30)
+	var hud: Node = world.module(&"hud")
+	if v != seats.v or hud == null or not hud.has_method("btr_struck"):
+		return
+	hud.btr_struck()
+	hud.note([{"icon": "btr", "cls": "bad"}, "−%d %%" % roundi(100.0 * part)], I18n.text("btr.blow", {"n": roundi(100.0 * part)}))
+	var destruction: Node = world.module(&"destruction")
+	if destruction:
+		destruction.quake(v.position, 1.0)
 
 
 ## The pose of vehicle `c` in the hands of a Brute in this frame, or null; how fast it turns, rad/s.
@@ -925,7 +939,11 @@ func _on_event(ev: Dictionary) -> void:
 		"cauth":
 			set_auth(int(ev.c), int(ev.id))
 		"cdmg":
-			list[int(ev.c)].set_damage(ev)
+			var v := list[int(ev.c)]
+			var had := v.hp
+			v.set_damage(ev)
+			if v.kind.armour and had - v.hp >= BLOW * v.kind.hp:
+				_struck(v, (had - v.hp) / v.kind.hp)
 		"flood":
 			var v := list[int(ev.c)]
 			if not v.is_mine():

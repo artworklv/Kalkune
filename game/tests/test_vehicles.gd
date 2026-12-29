@@ -1165,6 +1165,17 @@ class Trees extends Water:
 		return velocity * (1.0 - 6.0 / velocity.length()) if id == 0 and steps == 12 else velocity
 
 
+class StruckHud extends Node:
+	var notes: Array[String] = []
+	var struck := 0
+
+	func btr_struck() -> void:
+		struck += 1
+
+	func note(parts: Array, _words := "") -> void:
+		notes.append(parts[1])
+
+
 func test_a_blow_throws_the_car_and_hands_put_it_right() -> bool:
 	await _join()
 	var car: Vehicle = _v.list[0]
@@ -1197,6 +1208,16 @@ func test_a_blow_throws_the_car_and_hands_put_it_right() -> bool:
 	_net.event.emit({"t": "gun", "c": 2, "broken": true})
 	t.check(btr.gun_broken and _v.work.what(2) == VehicleWork.Act.GUN, "the gun is broken")
 	_net.event.emit({"t": "gun", "c": 2, "broken": false})
+	var hud := StruckHud.new()
+	_world.modules[&"hud"] = hud
+	for step: Array in [[1440.0, 0], [840.0, 1], [240.0, 2]]:
+		_v.seats.v = btr
+		_net.event.emit({"t": "cdmg", "c": 2, "hp": step[0], "flat": 0, "glass": 0, "by": 0})
+		t.equal(hud.notes.size(), step[1], "%d hp: only a blow has a sign" % step[0])
+	_v.seats.v = null
+	t.check(hud.notes.back() == "−40 %" and hud.struck == 2, "it says what it cost: %s" % [hud.notes])
+	_world.modules.erase(&"hud")
+	hud.free()
 	t.equal(_v.work.what(2), -1, "and mended")
 	return true
 
