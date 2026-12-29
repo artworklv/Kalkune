@@ -10,10 +10,6 @@ const NEAR := 1.6                  ## m: the same reach as the use key has
 const AT := 1.5                    ## m: a crate of the server so near to a strongpoint belongs to it
 const OPEN_S := 0.45               ## s for the lid
 const SIDE := Vector3(0.96, 0.46, 0.58)
-const WOOD := 0.0                  ## tones of the cloth: 12 % darker or lighter for each 1
-const DARK := -5.5
-const INSIDE := -7.0
-const WHITE := 13.0
 const AREA := AABB(Vector3(-1, -0.2, -1), Vector3(2, 2, 2))
 
 class Box:
@@ -147,16 +143,7 @@ func _look(eye: Vector3) -> void:
 
 
 func _make(b: Box, sacks: Sacks) -> void:
-	var points := PackedVector3Array()
-	SquadStore._plank(points, Transform3D.IDENTITY, Vector3.ZERO, Vector3.ONE)
-	b.node = MultiMeshInstance3D.new()
-	b.node.multimesh = MultiMesh.new()
-	b.node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	b.node.multimesh.use_custom_data = true
-	b.node.multimesh.mesh = sacks.alike(points)
-	b.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	b.node.custom_aabb = AREA
-	b.node.transform = b.place
+	b.node = Boards.node(sacks, b.place, AREA)
 	add_child(b.node)
 
 
@@ -165,12 +152,7 @@ func _draw(b: Box) -> void:
 	if key == b.drawn:
 		return
 	b.drawn = key
-	var parts := boards(b.lid, not b.shut)
-	var all := PackedFloat32Array()
-	for p in parts:
-		all.append_array(WorksHeap.instance(p[0], Color(p[1], 0.0, 0.0, 0.0)))
-	b.node.multimesh.instance_count = parts.size()
-	b.node.multimesh.buffer = all
+	Boards.fill(b.node, boards(b.lid, not b.shut))
 
 
 ## The boards of a crate: [Transform3D of a box with the side 1, tone]. Its front is −z, the lid turns round its back edge.
@@ -180,22 +162,22 @@ static func boards(lid: float, cross: bool) -> Array[Array]:
 	for i in 3:
 		var y := 0.03 + high * (i + 0.5)
 		for k: float in [-1.0, 1.0]:
-			_add(out, Transform3D(), Vector3(0, y, k * SIDE.z / 2.0), Vector3(SIDE.x, high - 0.012, 0.024), WOOD + 0.7 * (i % 2) - 0.3)
-			_add(out, Transform3D(), Vector3(k * SIDE.x / 2.0, y, 0), Vector3(0.024, high - 0.012, SIDE.z), WOOD - 0.6 * (i % 2))
-	_add(out, Transform3D(), Vector3(0, 0.045, 0), Vector3(SIDE.x - 0.02, 0.03, SIDE.z - 0.02), INSIDE)
+			Boards.add(out, Transform3D(), Vector3(0, y, k * SIDE.z / 2.0), Vector3(SIDE.x, high - 0.012, 0.024), Boards.WOOD + 0.7 * (i % 2) - 0.3)
+			Boards.add(out, Transform3D(), Vector3(k * SIDE.x / 2.0, y, 0), Vector3(0.024, high - 0.012, SIDE.z), Boards.WOOD - 0.6 * (i % 2))
+	Boards.add(out, Transform3D(), Vector3(0, 0.045, 0), Vector3(SIDE.x - 0.02, 0.03, SIDE.z - 0.02), Boards.INSIDE)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
-			_add(out, Transform3D(), Vector3(x * 0.40, 0.03 + SIDE.y / 2.0, z * (SIDE.z / 2.0 + 0.022)), Vector3(0.075, SIDE.y, 0.024), DARK)
-		_add(out, Transform3D(), Vector3(x * (SIDE.x / 2.0 + 0.03), 0.33, 0), Vector3(0.04, 0.035, 0.26), DARK)      # a handle
-		_add(out, Transform3D(), Vector3(x * 0.3, 0.015, 0), Vector3(0.09, 0.03, SIDE.z), DARK)                   # a foot
+			Boards.add(out, Transform3D(), Vector3(x * 0.40, 0.03 + SIDE.y / 2.0, z * (SIDE.z / 2.0 + 0.022)), Vector3(0.075, SIDE.y, 0.024), Boards.DARK)
+		Boards.add(out, Transform3D(), Vector3(x * (SIDE.x / 2.0 + 0.03), 0.33, 0), Vector3(0.04, 0.035, 0.26), Boards.DARK)      # a handle
+		Boards.add(out, Transform3D(), Vector3(x * 0.3, 0.015, 0), Vector3(0.09, 0.03, SIDE.z), Boards.DARK)                   # a foot
 	if cross:
 		_cross(out, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0, 0.26, -SIDE.z / 2.0 - 0.014)))
 	var hinge := Transform3D(Basis(Vector3.RIGHT, 1.95 * smoothstep(0.0, 1.0, lid)), Vector3(0, SIDE.y + 0.045, SIDE.z / 2.0))
 	for i in 4:
-		_add(out, hinge, Vector3(0, 0, -SIDE.z * (i + 0.5) / 4.0), Vector3(SIDE.x + 0.03, 0.026, SIDE.z / 4.0 - 0.01), WOOD + 0.5 * (i % 2))
+		Boards.add(out, hinge, Vector3(0, 0, -SIDE.z * (i + 0.5) / 4.0), Vector3(SIDE.x + 0.03, 0.026, SIDE.z / 4.0 - 0.01), Boards.WOOD + 0.5 * (i % 2))
 	for x: float in [-0.36, 0.36]:
-		_add(out, hinge, Vector3(x, -0.022, -SIDE.z / 2.0), Vector3(0.07, 0.02, SIDE.z - 0.08), DARK)
-		_add(out, hinge, Vector3(x, 0.005, -SIDE.z - 0.012), Vector3(0.05, 0.09, 0.012), INSIDE)                    # a lock
+		Boards.add(out, hinge, Vector3(x, -0.022, -SIDE.z / 2.0), Vector3(0.07, 0.02, SIDE.z - 0.08), Boards.DARK)
+		Boards.add(out, hinge, Vector3(x, 0.005, -SIDE.z - 0.012), Vector3(0.05, 0.09, 0.012), Boards.INSIDE)                    # a lock
 	if cross:
 		_cross(out, hinge * Transform3D(Basis(), Vector3(0, 0.014, -SIDE.z / 2.0)))
 	return out
@@ -203,13 +185,9 @@ static func boards(lid: float, cross: bool) -> Array[Array]:
 
 ## A white cross on a dark board; +y of `on` is out of the wood.
 static func _cross(out: Array[Array], on: Transform3D) -> void:
-	_add(out, on, Vector3(0, 0.004, 0), Vector3(0.36, 0.012, 0.36), DARK)
-	_add(out, on, Vector3(0, 0.011, 0), Vector3(0.28, 0.012, 0.09), WHITE)
-	_add(out, on, Vector3(0, 0.012, 0), Vector3(0.09, 0.012, 0.28), WHITE)
-
-
-static func _add(out: Array[Array], on: Transform3D, at: Vector3, size: Vector3, tone: float) -> void:
-	out.append([on * Transform3D(Basis.from_scale(size), at), tone])
+	Boards.add(out, on, Vector3(0, 0.004, 0), Vector3(0.36, 0.012, 0.36), Boards.DARK)
+	Boards.add(out, on, Vector3(0, 0.011, 0), Vector3(0.28, 0.012, 0.09), Boards.WHITE)
+	Boards.add(out, on, Vector3(0, 0.012, 0), Vector3(0.09, 0.012, 0.28), Boards.WHITE)
 
 
 ## [sector, "full", "empty" or "shut", s until it is full, it is drawn] of the crates that show, for the tests.

@@ -99,6 +99,8 @@ async function blast(s) {
   await gd(`module("environment").set_env({"hour":${s.hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
   const y = await floor(...s.at), id = next++, p = [s.at[0], y, s.at[1]], row = { id, p, r: 0.7, g: s.ground, st: 'open', at: (await now()) - 30 }, files = [];
   await look(s.at, y + { 5: 2.2, 15: 5, 40: 7 }[s.far], s);
+  // (the light of a lamp in the hand: else the night shows only the fire)
+  await gd(`module("weapons")._torch || ${s.hour > 20} == false || [module("weapons").light_torch(), true][1]`);
   await emit({ t: 'burrow', b: [row] });
   await Bun.sleep(1800);
   const shoot = async () => { const file = join(o.out, `_${files.length}.png`); await page.shot(file); files.push(file); };

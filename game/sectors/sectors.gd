@@ -53,6 +53,8 @@ class Sector:
 	var safe_at := UNKNOWN           ## ms: safe land from then on; NEVER = not now, UNKNOWN = the server does not say
 	var stage := {}                  ## players take it back: the last `stage` of the server, {} = nobody does
 	var stage_at := 0                ## ms: it came
+	var worked := ""                  ## what ended stage 2: pump, rescue; "" = the holes
+	var gate_near := INF             ## m from the gate to the nearest survivor of its task
 	var stage_until := 0             ## the end of the time to build; 0 = the flare did not rise yet
 	var wait_until := 0              ## no flare before that
 	var stage_most := 0              ## the most zombies of this stage; 0 = not known
@@ -84,6 +86,7 @@ var lost_at := -1                   ## ms: the link broke, the clocks stand; −
 var clock: Callable = Time.get_ticks_msec
 var watch := SectorWatch.new()
 var work := SectorWork.new()
+var tasks: SectorTask              ## null = without a world
 var marks: Array[Array] = []        ## more marks in the view (`commander`): [kind, place]
 
 var _news := true                  ## of the server since the last look of `watch`
@@ -99,6 +102,8 @@ func setup(world: World) -> void:
 	_net = world.module(&"net")
 	if _net == null:
 		return
+	tasks = SectorTask.new(world)
+	add_child(tasks)
 	_net.event.connect(take)
 	if _net.has_signal("closed"):
 		_net.closed.connect(func(_reason: String) -> void: lose())
@@ -117,6 +122,8 @@ func take(ev: Dictionary) -> void:
 			lost_at = -1
 			watch = SectorWatch.new()
 			work = SectorWork.new()
+			if tasks:
+				tasks.clear()
 			if ev.get("sectors") is Dictionary:
 				_take_list(ev.sectors)
 			if ev.get("war") is Dictionary:
@@ -277,9 +284,21 @@ func _take_row(row: Array) -> Sector:
 
 ## `late` = the page did not see the start of this stage: nobody knows how many zombies it had.
 func _take_stage(s: Sector, stage: Variant, late := false) -> void:
+	var before := s.stage
 	var was := int(s.stage.get("n", 0))
 	s.stage = stage if stage is Dictionary and int(stage.n) > 0 else {}
 	var n := int(s.stage.get("n", 0))
+	if n == 3 and was != 3:
+		s.worked = SectorTask.won(before, s.gate_near)
+	elif n < 3:
+		s.worked = ""
+	if was != n:
+		s.gate_near = INF
+	var task := SectorTask.of(s)
+	if not late and task.get("failed", false) and not SectorTask.of_stage(before).get("failed", false):
+		watch.said.append({"title": "task.dead", "sub": "war.shut", "mood": "bad", "id": s.id, "near": true})
+	if tasks:
+		tasks.take(s, s.worked)
 	s.stage_at = now()
 	s.stage_until = _end(s.stage.get("left"))
 	s.wait_until = _end(s.stage.get("wait"))
@@ -373,6 +392,30 @@ static func span(s: float) -> String:
 	return minutes(s) if s < 3600.0 else I18n.text("war.hours", {"h": int(s) / 3600, "m": int(s) % 3600 / 60})
 
 
+## The survivors of this page by their number.
+func folk() -> Dictionary:
+	var module := _world.module(&"folk") if _world else null
+	return module.all if module else {}
+
+
+## Survivor `id` waits for a player who leads him.
+func leads(id: int) -> bool:
+	for s: Sector in rows.values():
+		if int(s.stage.get("n", 0)) == 2 and SectorTask.of(s).get("folk", []).any(func(f: Variant) -> bool: return int(f) == id):
+			return true
+	return false
+
+
+## The places of the tasks for the maps.
+func map_marks() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var feet := _world.player.position if _world else Vector3.ZERO
+	for s: Sector in rows.values():
+		for p: Array in SectorTask.state(s, feet, folk()).get("points", []) if s.stage else []:
+			out.append({"kind": "goal", "x": p[1].x, "z": p[1].z, "name": I18n.text("task.at.%s" % p[0])})
+	return out
+
+
 ## The survivors who stand at the strongpoint; far from it the number of the server; −1 = none is known there.
 func _guards(s: Sector) -> int:
 	var folk := _world.module(&"folk")
@@ -412,10 +455,11 @@ func usable(_from: Vector3, _to: Vector3) -> Dictionary:
 		var said := I18n.text("war.ready")
 		return {"rank": UseKey.REST, "dist": 0.0, "parts": [&"check", said], "text": said, "use": _say_ready.bind(rows[job.id])}
 	var flare: bool = job.hole == SectorWork.FLARE
-	var text := I18n.text("war.raise" if flare else "war.dig")
+	var pump: bool = job.hole >= SectorTask.SWITCH
+	var text := I18n.text("war.raise" if flare else "task.switch" if pump else "war.dig")
 	if work.held == job:
 		text += " %d%%" % roundi(100.0 * SectorWork.part(self, job))
-	return {"rank": UseKey.REST if flare else UseKey.HOLE, "dist": 0.0, "parts": [&"flare" if flare else &"holeShut", text], "text": text, "use": func() -> void: work.press(self, feet)}
+	return {"rank": UseKey.REST if flare else UseKey.HOLE, "dist": 0.0, "parts": [&"flare" if flare else &"panel" if pump else &"holeShut", text], "text": text, "use": func() -> void: work.press(self, feet)}
 
 
 func _work(delta: float) -> void:
@@ -428,7 +472,7 @@ func _work(delta: float) -> void:
 		_net.send(ev)
 		if ev.t == "dig" and now() >= _dug_at:
 			_dug_at = now() + 1400
-			_sound("z_dig", player.position, 0.5)
+			_sound("light_click" if ev.hole >= SectorTask.SWITCH else "z_dig", player.position, 0.5)
 
 
 func _say_ready(s: Sector) -> void:
@@ -444,6 +488,8 @@ func _process(delta: float) -> void:
 	if _world == null:
 		return
 	_work(delta)
+	if tasks:
+		tasks.step(delta, _world.player.camera.global_position, rows)
 	var hud := _world.module(&"hud")
 	if hud == null or hud.get("sector") == null:
 		return

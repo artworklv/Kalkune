@@ -99,6 +99,8 @@ var dodge: ZombieDodges.Dodge        ## it dodges the fire of a player, or waits
 # the sounds
 var voice_in := 0.0
 var walked := 0.0
+var asked := -INF                    ## when it asked for a place on a vehicle
+var up_for := 0.0                    ## s that it is on a vehicle
 var beat_in := 0.0                   ## s until its next blow on a vehicle is heard
 
 

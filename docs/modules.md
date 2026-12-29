@@ -210,7 +210,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   **The rim** is a circle of 0.55 m (boss 1.10 m) round the middle of the hole at the height of the ground: the palms lie on it, and the soil has its edge
   there. `climb.json` comes from `blender/build_climb.py make` of `kalkune-16` and the clips from `blender/build_clips.py`:
   change them together. `clips_<rig>.bin` holds all clips that came after `zombies_<rig>.glb`: a new group is one module of `build_clips.py`, not a new
-  file. A rig has 2048 rows in its texture; the script counts them.
+  file. A rig has 3072 rows in its texture; the script counts them.
 - **Blasts in a hole** (`zombies/burrows.gd`): `mouth(at)` = the open hole that a thing over `at` falls into, `aimed(from, way)` = the hole that a charge can
   fly into, `cave_in(id)` = C4 closed it. `burrow.d` = the grenades that hit it, `burrow.x` = a blast closed it and its earth stays until `healed`.
   `fx.column` has the earth that shoots up, `destruction.debris.fountain` the stones, `audio.deep_blast` the sound.
@@ -221,6 +221,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
 - **The dead at walls** (`zombies/at_walls.gd`, `wall_clips.json`): `brain.walls` decides who climbs, leaps or tears, and moves the root along the clip. `way_finder.gd` sends the walls as
   lines `[id, m that it is worth, y, top, ends …]` and not as triangles, and a point of a way has −2 − id where it goes over one. `wall_clips.json` comes from `blender/build_walls.py` of `kalkune-16`.
+- **The dead on vehicles** (`zombies/on_cars.gd`, `car_clips.json`): the server decides who is on which place (event `mount`), and `riders.pose(z)` gives the place, the clip and its second in
+  this frame from the clock of the server and the drawn vehicle. `car_ring.gd` says who asks for a place. The clips, the places, the ways of the root and the seconds of the blows come from
+  `blender/build_cars.py make` of `kalkune-16`, and `tools/mounts.py` of the server reads the same file: change all three together. `tools/riders.mjs` takes pictures of each climb, blow and fall without a server.
 - **What a free sector gives (#112)**: `sectors.gifts` = the server has it (`welcome.dealers`). `people.shops` has the dealers of the sectors after those of the yard (`Shop.sec`, `open`), `people.supplies`
   (`sectors/supplies.gd`) the crates of the strongpoints; `people.shop_places()` = the dealers for the map. `players.back` (`ComeBack`) = the choice of the place after a death, `hud.back` its cards.
 - **`people`**: `usable(from, to)` gives the use key for a mission, a crate, a survivor or a dealer before the doors. The server says who takes part in
@@ -328,6 +331,16 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   somebody else goes first (`QuestPage.speaks()`). All pages take the same seed, so they get the same line. The option `hordeVoice` stops the sound or all of it.
 - Texts: `menu/lang/commander.json`, the lines in `menu/lang/commander_lines.json`. `menu/lang/commanders.json` is a copy: `tools/commanders.mjs <server>` makes it.
 - `tools/commander.mjs` plays a feint, a cut road, a lost link and a boss on a private server.
+
+## Another task in a sector, and a group on its way
+
+- **The task (#158)**: `stage.task` of a sector = `{k, p, on, gate, folk, failed}`, only in stages 1 and 2. `SectorTask.state` (`game/sectors/sector_task.gd`) makes the points and the step
+  of it for the line, the marks and the maps. A task that the page does not know shows only the holes. The holes stay beside each task, because shutting them wins the stage too.
+- A switch is a hole for the server: hole 8 is the first one and hole 9 the second one. `SectorWork` sends `dig` with this number, and the row `work` has the seconds that are left.
+- The server does not say what won stage 2. `SectorTask.won` finds it: both switches are on or in work, or a living survivor was at the gate at the last look. Else the holes won it.
+- The cabinets and the gate are boxes in the material of the walls (`Boards` in `game/works/boards.gd`, as the crates of `supplies.gd`): no new pipeline.
+- **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
+  Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
 
 ## Battles far away
 

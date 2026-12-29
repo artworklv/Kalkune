@@ -7,8 +7,8 @@ import { multiply } from './readFlat.js';
 import { unpackGlb } from './unpackGlb.js';
 
 export const FPS = 30;
-/** The size of a texture that each WebGL 2 has. */
-export const MOST_ROWS = 2048;
+/** Rows of the texture of a rig, as in build_clips.py of kalkune-16. WebGL 2 promises 2048, and each card that runs the game has 4096. */
+export const MOST_ROWS = 3072;
 /** The bones of the hit capsules and of the ragdoll: the first ones of the table `poses`. */
 export const LARGE = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', 'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r',
   'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
