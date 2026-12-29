@@ -10,10 +10,12 @@ const COLUMNS := 4
 const STEP := Vector2(262, 176)
 
 var chosen := "walk"
+var steps: FirstSteps               ## of the game that runs, null = the first page
 
 var _grid := Control.new()
 var _large := VBoxContainer.new()
 var _switch: Pill
+var _again: WordButton              ## the first evening: skip it, or repeat it
 var _buttons: Dictionary[String, Button] = {}
 
 
@@ -28,18 +30,34 @@ func _init() -> void:
 	_large.add_theme_constant_override("separation", 20)
 	Stage.put(self, _large, 1220, 236, LARGE.x)
 	_switch = Pill.make("set.hints", Options.opts.hints)
-	var foot := HBoxContainer.new()      # its text decides how wide the switch is: a container keeps its left edge
+	var foot := VBoxContainer.new()      # its text decides how wide the switch is: a container keeps its left edge
+	foot.add_theme_constant_override("separation", 14)
+	_again = WordButton.make("evening.repeat", 34).as_line()
+	foot.add_child(_again)
 	foot.add_child(_switch)
-	Stage.put(self, foot, 1220, 980)
+	_again.pressed.connect(func() -> void:
+		if steps.evening.on:
+			steps.skip_evening()
+		else:
+			steps.repeat_evening()
+		_mark())
+	Stage.put(self, foot, 1220, 920)
 	_switch.toggled.connect(func(on: bool) -> void:
 		if Options.opts.hints != on:
 			Options.opts.hints = on
 			changed.emit())
 
 
+func _mark() -> void:
+	_switch.button_pressed = Options.opts.hints
+	_again.visible = steps != null and steps.can_repeat()
+	if _again.visible:
+		_again.text = "evening.skip" if steps.evening.on else "evening.repeat"
+
+
 ## Draws all again: other keys, another language, the pictures came.
 func render() -> void:
-	_switch.button_pressed = Options.opts.hints
+	_mark()
 	if not Guide.ready():
 		_load()
 	var known := Prefs.table(FirstSteps.STORE)

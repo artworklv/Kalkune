@@ -414,6 +414,8 @@ func show_page(id: String, tab := "") -> void:
 		"envpage":
 			_sync_env()
 		"guide":
+			var people := world.module(&"people") if world else null
+			_guide.steps = people.first_steps if people and _running else null
 			_guide.render()
 		"wars":
 			_wars.open()

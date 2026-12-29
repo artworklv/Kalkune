@@ -31,7 +31,6 @@ var siege := SiegeHud.new()
 var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
 var aims := TurretAims.new()   ## a turret aims at the own player: module `turrets` fills it
 var turrets := TurretHud.new() ## the own turrets that need something: module `turrets` fills it
-var start := GuideStart.new()  ## the pictures of the first visit: `FirstSteps` opens them
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
 var _layer := CanvasLayer.new()
@@ -144,7 +143,6 @@ func _init() -> void:
 	aims.look = _look_yaw
 	_view.add_child(aims)
 	_dock(turrets, Vector2(1, 0.5), Vector2(-50, -20), Vector2(1, 0.5))
-	_dock(start, Vector2(0.5, 0.5), Vector2(0, 30), Vector2(0.5, 0.5))
 	_view.add_child(_guide)
 	_title.gap = 10
 	_title.centre = true
@@ -188,7 +186,7 @@ func view_size() -> Vector2:
 ## The words in the middle of the view and the place of the sight: no name lies there.
 func middle() -> Array[Rect2]:
 	var out: Array[Rect2] = [Rect2(_view.get_global_rect().get_center() - SIGHT / 2.0, SIGHT)]
-	for n: Control in [_hint, _acts, _tip, _note, _title, _card, start]:
+	for n: Control in [_hint, _acts, _tip, _note, _title, _card]:
 		if n.is_visible_in_tree() and n.modulate.a > 0.05 and n.get_child_count() > 0:
 			out.append(n.get_global_rect())
 	return out
@@ -509,15 +507,21 @@ func guide(id: String, learned := false) -> bool:
 	if id == "":
 		_guide.show_card("", learned)
 		return true
-	if Guide.picture(id) == null or _timers.has(&"title") or _timers.has(&"card") and not Guide.CARDS[id].get("life", false):
+	var of_step := Guide.STEPS.has(id)      # its words count, the picture can come later
+	if Guide.picture(id) == null and not of_step or _timers.has(&"title") or _timers.has(&"card") and not of_step and not Guide.row(id).get("life", false):
 		return false
 	_guide.show_card(id)
 	_step_guide(0.0)
 	if not _guide.fits:
 		_guide.show_card("")
 		return false
-	say("%s. %s" % [Guide.title(id), Guide.words(id)])
+	say(Guide.title(id) if of_step else "%s. %s" % [Guide.title(id), Guide.words(id)])
 	return true
+
+
+## What stands on the card of a step now: its number, the line below it; `bright` = he does not go on, the key calls him.
+func guide_note(number: int, words: String, bright: bool) -> void:
+	_guide.show_note(number, words, bright)
 
 
 func _step_guide(delta: float) -> void:
@@ -528,7 +532,15 @@ func _step_guide(delta: float) -> void:
 	var people := world.module(&"people")
 	var page: Object = people.get("page") if people else null
 	var away: bool = map != null and map.open or weapons != null and weapons.get("page_open") == true
-	_guide.step(delta, _view.size, page.areas(false) if page else areas(false), _zoom, not away)
+	# the first evening goes on over the world map: the same card lies there
+	var on_map: bool = map != null and map.get("world_shown") == true and Guide.STEPS.has(_guide.id)
+	var home: Node = map.guide_layer() if on_map else _view
+	if _guide.get_parent() != home:
+		_guide.reparent(home, false)
+		_guide.visible = false
+	_guide.on_map = on_map
+	var parts: Array[Rect2] = map.areas() if on_map else page.areas(false) if page else areas(false)
+	_guide.step(delta, _view.size, parts, _zoom, on_map or not away)
 
 
 ## The page has an element for screen readers: the canvas says nothing to them.
@@ -1024,7 +1036,6 @@ func _process(delta: float) -> void:
 	_show_back()
 	_show_marks()
 	_step_guide(delta)
-	start.step(delta, _view.visible)
 	_show_hint()
 	_show_window()
 	_show_perf()

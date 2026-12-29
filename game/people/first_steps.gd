@@ -1,9 +1,9 @@
 class_name FirstSteps
 extends Node
-## All that teaches the player, one thing at a time: the pictures of the first visit, the title with the goal, three short lines in a fight and
-## the cards of the guide (`Guide`, #225). The server does not tell who is new, so the browser keeps what this player saw and what he did
-## himself: a thing that he did never comes again, a card comes at most two times. Who comes with the kills or the purse of an earlier visit,
-## and has nothing stored, is not new: he gets only the cards of things that he never did here. It looks 4 times in a second.
+## All that teaches the player, one thing at a time: the first evening of who never played (`Evening`, #262), then three short lines in a fight
+## and the cards of the guide (`Guide`, #225). The browser keeps what this player saw and what he did himself: a thing that he did never comes
+## again, a card comes at most two times. The server tells who is new (`welcome.beginner`); with an old one the kills and the purse of the first
+## moment tell it. Who is not new gets only the cards of things that he never did here. It looks 4 times in a second.
 
 const STORE := "k16.hints"       ## {id: true}
 const LOOK := 0.25               ## s between two looks
@@ -27,7 +27,7 @@ const TIMES := 2                 ## a card comes so often …
 const AGAIN := 180.0             ## … so many s apart
 const FRESH := 8.0               ## s of a fight without a card, but for those that save the life
 const GOES: Array[String] = ["port", "c4", "squad"]      ## only while they are useful
-const LATE := 6.0                ## s: later the pictures of the first visit do not come any more
+const CHECK := 0.7               ## s of the hook between two steps of the first evening
 const SEEN := "seen"             ## in `known`: {card: how often}
 const DEALER := 60.0             ## s: his mark
 const AT_DEALER := 8.0           ## m
@@ -38,12 +38,14 @@ const LINES: Dictionary[String, Variant] = {"shoot": &"click", "reload": {"key":
 var known: Dictionary = Prefs.table(STORE)      ## `old` = he is not new
 var line := ""                   ## the line or the card that shows
 var watch: GuideWatch
+var evening: Evening
 
 var _world: World
 var _quests: Quests
 var _shops: Shops
 var _judged := false             ## his first purse came: it tells if he is new
-var _title := 0.0                ## s until the title with the goal counts as read, 0 = it does not show
+var _beginner: Variant = null    ## … or the server told it, null = an old one
+var _name := ""                  ## of the player: each one has his own first evening
 var _since := 0.0                ## the last look
 var _left := 0.0                 ## of the line
 var _counted := false            ## … he saw this card
@@ -69,6 +71,7 @@ func setup(world: World, quests: Quests, shops: Shops) -> void:
 	_quests = quests
 	_shops = shops
 	watch = GuideWatch.new(world)
+	evening = Evening.new(world, quests, shops)
 	quests.came.connect(_on_came)
 	quests.ended.connect(_on_ended)
 	quests.gone.connect(_on_gone)
@@ -123,12 +126,12 @@ func _count(id: String) -> void:
 func _hide(learned := false) -> void:
 	var was := line
 	line = ""
-	_pause = PAUSE
+	_pause = 0.0 if evening.on else PAUSE
 	var hud := _world.module(&"hud")
 	if hud == null:
 		return
-	if Guide.CARDS.has(was) and not LINES.has(was):
-		_quiet = 0.0 if learned and Guide.CARDS[was].get("life", false) else CARD_GAP
+	if not LINES.has(was):
+		_quiet = 0.0 if learned and Guide.row(was).get("life", false) else CARD_GAP
 		hud.guide("", learned)
 	else:
 		hud.tip([])
@@ -139,8 +142,14 @@ func take(ev: Dictionary) -> void:
 	var done := watch.of_event(ev, own.my_id if own else 0)
 	if done:
 		did(done)
+	if own:
+		var ended := evening.take(ev, own.my_id)
+		if ended:
+			_succeed(ended)
 	match ev.t:
 		"welcome":
+			_beginner = ev.get("beginner")
+			_judged = false
 			for r: Dictionary in ev.get("raids", []):
 				_on_raid(r)
 		"raid":
@@ -157,12 +166,86 @@ func take(ev: Dictionary) -> void:
 			var bought := false
 			for w in Guns.list.size():
 				bought = bought or Guns.list[w].has("price") and int(ev.own) >> w & 1
-			if not _judged and known.is_empty() and (bought or watch.money != START or _kills() >= KILLS):
-				did("old")
-				_quests.first = 0
-			_judged = true
+			if not _judged:
+				_judge(_beginner if _beginner is bool else not bought and watch.money == START and _kills() < KILLS)
 			if bought:
 				did("buy")
+
+
+## His first purse of this link: is there a first evening for this name?
+func _judge(fresh: bool) -> void:
+	_judged = true
+	if line:
+		_hide()
+	if known.is_empty() and not fresh:
+		did("old")
+		_quests.first = 0
+	var net := _world.module(&"net")
+	_name = str(net.get("player_name")) if net and net.get("player_name") else ""
+	var all: Dictionary = known.get(Evening.RECORD, {})
+	if all.has(_name):
+		evening.open(all[_name])
+	elif fresh and not known.has("old") and not known.has("goal"):      # `goal` = he had the lesson before this one
+		_begin_evening()
+	else:
+		evening.on = false
+
+
+func _begin_evening() -> void:
+	var all: Dictionary = known.get_or_add(Evening.RECORD, {})
+	all[_name] = {}
+	evening.open(all[_name])
+	_quiet = 0.0
+	_pause = 0.0
+	_since = LOOK                  # the first words come with the first look
+
+
+## From the page Guide. The first evening goes away for this name, or begins again: nothing of the server changes.
+func skip_evening() -> void:
+	evening.close("skip")
+	_keep()
+	if line:
+		_hide()
+
+
+func repeat_evening() -> void:
+	if not Options.opts.hints:
+		Options.opts.hints = true
+		Options.store_opts()
+	if line:
+		_hide()
+	_begin_evening()
+	_keep()
+
+
+## A player of the game has a first evening, a spectator and a page without a server have none.
+func can_repeat() -> bool:
+	return _judged
+
+
+func _keep() -> void:
+	Prefs.put(STORE, JSON.stringify(known))
+
+
+## Step `id` of the first evening is done: a hook, a click, and the next one without a pause. The last one gives him the goal of the war.
+func _succeed(id: String) -> void:
+	var last := id == Evening.STEPS[-1]
+	if last:
+		evening.close("done")
+	_keep()
+	if not Options.opts.hints:
+		return
+	if line and not Guide.CARDS.has(line):
+		_hide(true)
+	_pause = CHECK
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.play("light_click", null, 0.35)
+	var hud := _world.module(&"hud")
+	if last:
+		_quiet = CARD_GAP
+		if hud:
+			hud.title(I18n.text("hint.goal"), "", I18n.text("hint.goalSub"))
 
 
 ## Of his profile, 0 = a guest.
@@ -188,7 +271,7 @@ func _on_raid(ev: Dictionary) -> void:
 func rest() -> void:
 	if line:
 		_hide()
-	_title = 0.0
+	evening.rest()
 	_still = 0.0
 	_empty = 0.0
 	_useful.clear()
@@ -208,8 +291,6 @@ func clear() -> void:
 func step(delta: float) -> void:
 	_clock += delta
 	_quiet -= delta
-	if _starts(delta):
-		return
 	_left -= delta
 	_pause -= delta
 	_dealer -= delta
@@ -220,10 +301,6 @@ func step(delta: float) -> void:
 		_count(line)
 	if line and _left <= 0.0:
 		_hide()
-	if _title > 0.0:
-		_title -= delta
-		if _title <= 0.0:
-			_store("goal")
 	_since += delta
 	if _since >= LOOK:
 		_look(_since)
@@ -240,14 +317,10 @@ func _look(dt: float) -> void:
 		return
 	Guide.load_pictures()
 	var is_new := not known.has("old")
-	if is_new and not known.has("first") and not known.has("goal") and _title <= 0.0 and not _fights() and _begins():
-		return
-	if is_new and not known.has("goal") and _title <= 0.0 and not _fights():
-		_title = READ
-		var hud := _world.module(&"hud")
-		if hud:
-			hud.title(I18n.text("hint.goal"), "", I18n.text("hint.goalSub"))
 	var far := _far()
+	if evening.on:
+		_teach(dt, far)
+		return
 	if line and not LINES.has(line) and _breaks(line, far):
 		_hide()
 		_pause = 0.0
@@ -275,6 +348,33 @@ func _look(dt: float) -> void:
 		_show(card)
 
 
+## One look at the first evening. A door that the dead break and a zombie that pulls him out of a car come before it.
+func _teach(dt: float, far: float) -> void:
+	var ended := evening.look(dt, far, watch.moved)
+	if ended:
+		_succeed(ended)
+	if Guide.CARDS.has(line) and _breaks(line, far):
+		_hide()
+	var card := _card(dt, far)
+	if card and card != line:
+		if line:
+			_hide()
+		_show(card)
+	if Guide.CARDS.has(line) or _pause > 0.0 or not evening.on:
+		return
+	var hud := _world.module(&"hud")
+	if hud == null:
+		return
+	if evening.step != line:
+		if line:
+			_hide()
+		if evening.step and hud.guide(evening.step):
+			line = evening.step
+			_left = INF
+	if line:
+		hud.guide_note(evening.number, evening.note(), evening.stuck >= Evening.STILL)
+
+
 ## A map, the inventory or the menu of a turret lies over the game: nobody reads a card there.
 func _is_away() -> bool:
 	var map := _world.module(&"map")
@@ -283,35 +383,7 @@ func _is_away() -> bool:
 	return map != null and map.open or weapons != null and weapons.get("page_open") == true or turrets != null and turrets.page.visible
 
 
-# ---------------------------------------------------------------- the first visit
-
-## The pictures of the first visit begin: true = nothing else may show in this moment.
-func _begins() -> bool:
-	var hud := _world.module(&"hud")
-	if hud == null or hud.get("start") == null or _clock > LATE:
-		_store("first")                # the pictures did not come in time
-		return false
-	if Guide.ready():
-		hud.start.begin()
-	return true
-
-
-## They show: all else waits.
-func _starts(delta: float) -> bool:
-	var hud := _world.module(&"hud")
-	var start: GuideStart = hud.get("start") if hud else null
-	if start == null or not start.open:
-		return false
-	if _far() < NEAR or not Options.opts.hints:
-		start.close()
-	_since += delta
-	if _since >= LOOK:
-		_nearest = _find()
-		_since = 0.0
-	_store("first")
-	_quiet = BEGIN
-	return true
-
+# ---------------------------------------------------------------- the keys
 
 ## All keys do their work too: the event goes on to the game.
 func _input(event: InputEvent) -> void:
@@ -320,8 +392,6 @@ func _input(event: InputEvent) -> void:
 	var hud := _world.module(&"hud") if _world else null
 	if hud == null or not _judged or not _world.player.active:
 		return
-	if hud.get("start") and hud.start.open:
-		hud.start.pressed()
 	if line and not LINES.has(line) and event.is_action_pressed(&"hints_off"):
 		turn_off()
 		get_viewport().set_input_as_handled()
@@ -362,6 +432,8 @@ func _card(dt: float, far: float) -> String:
 		if known.has(id) or c.get("basic", false) and known.has("old") or seen(id) >= TIMES or _clock < _next.get(id, 0.0) and id != line:
 			continue
 		var life: bool = c.get("life", false)
+		if evening.on and not life:
+			continue
 		var fits: bool = life or (far >= NEAR and not wave if c.get("calm", false) else _fight == 0.0 or _fight > FRESH)
 		# the ground and the crowd are read only when a card can come
 		if not fits or not life and (line or _quiet > c.wait + LOOK) or not watch.wants(id, far):
@@ -390,12 +462,6 @@ func _show(id: String) -> void:
 ## m to the nearest zombie, INF = there is none.
 func _far() -> float:
 	return _nearest.draw.distance_to(_world.player.position) if _nearest else INF
-
-
-## A zombie is near, or a siege or a raid has the title and the countdown of the screen.
-func _fights() -> bool:
-	var zombies := _world.module(&"zombies")
-	return _far() < NEAR or not _raids.is_empty() or zombies != null and zombies.fight().st in ["prep", "wave", "rest"]
 
 
 ## What he does, and what he does not do.
@@ -466,7 +532,11 @@ func _goal() -> float:
 ## The marks in the view for the lines, as `QuestPage.show_marks` takes them.
 func marks() -> Array[Array]:
 	var out: Array[Array] = []
-	if not Options.opts.hints or known.has("old"):
+	if not Options.opts.hints:
+		return out
+	if evening.on:
+		return evening.marks()
+	if known.has("old"):
 		return out
 	if _target and (line == "shoot" or _still >= STILL and not known.has("shoot")):
 		out.append([_target.draw + Vector3(0, _target.height() + 0.1, 0), PeopleUi.RED, true])

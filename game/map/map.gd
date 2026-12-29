@@ -428,6 +428,22 @@ func address_of(id: int, seen := "") -> String:
 	return places.address_of(id, seen)
 
 
+## Where the card of the first evening lies while the world map is open, and what it must leave free there.
+func guide_layer() -> CanvasLayer:
+	return _layer
+
+
+func areas() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for n: Control in [_place[1], _tabs, _online[1], _clock[1], _legend, _campaign, _commander, _journal, _silent, _heat_bar, _keys, _bar]:
+		if n.is_visible_in_tree() and n.size.x > 0.0:
+			out.append(n.get_global_rect())
+	if world_map.goal:
+		var side := Vector2.ONE * 2.0 * WorldMap.RING * world_map.scale.x
+		out.append(Rect2(world_map.position + world_map.goal_px() * world_map.scale.x - side / 2.0, side))
+	return out
+
+
 ## A point under a roof: the site, the garages, the quarter, a detailed house.
 func indoors(at: Vector3) -> bool:
 	return places.indoors(at) or (places.territory != null and places.territory.has_method("room_at") and not (places.territory.room_at(at) as Dictionary).is_empty())
