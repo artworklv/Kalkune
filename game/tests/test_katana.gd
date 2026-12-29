@@ -203,7 +203,7 @@ func test_strength_and_times() -> bool:
 
 func test_it_has_its_own_place() -> bool:
 	await _start()
-	t.equal([_guns.carried.size(), _guns.carried[5], _guns.kit.k.has(15)], [6, Arsenal.KATANA, false], "the sixth place; both guns stay")
+	t.equal([Arsenal.places(_guns.kit, _guns.own)[5], _guns.kit.k.has(15)], [Arsenal.KATANA, false], "the sixth place; both guns stay")
 	t.equal(Arsenal.guns[Arsenal.KATANA].price, 900, "900 Ls")
 	t.check(Arsenal.guns[Arsenal.KATANA].id in Shops.goods("blade"), "a dealer sells it")
 	var fit := _guns.models.fitted(Arsenal.KATANA, Arsenal.default_mods(Arsenal.KATANA), true)
@@ -216,7 +216,7 @@ func test_it_has_its_own_place() -> bool:
 	_guns.inventory.close()
 	_guns.current = _guns.kit.k[0]
 	_guns._on_event({"t": "purse", "money": 100, "own": Arsenal.free_guns(), "gren": [1, 1, 1], "flares": 1})
-	t.equal(_guns.carried.size(), 5, "who has none has five places")
+	t.equal(_guns.carried, [1, 2, Arsenal.C4] as Array[int], "who bought nothing has two guns and C4")
 	return true
 
 

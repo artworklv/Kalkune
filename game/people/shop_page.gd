@@ -3,8 +3,8 @@ extends CanvasLayer
 ## The counter of an arms dealer (shopView.js): his guns, grenades and vests with their prices, the purse of the player, what a gun
 ## does against the one in the hand. The game goes on behind it; the server sells.
 
-const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"], ["blade", "kit.blades"]]
-const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest", "tur_sg": "tur_sg", "tur_mg": "tur_mg", "tur_mk": "tur_mk"}
+const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"], ["launcher", "shop.launchers"], ["blade", "kit.blades"]]
+const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "charge": "c4", "claymore": "claymore", "travel": "travel", "strike": "strike", "vest": "vest", "tur_sg": "tur_sg", "tur_mg": "tur_mg", "tur_mk": "tur_mk"}
 const WHY := {"money": "shop.money", "full": "shop.full", "far": "shop.far"}
 const BACK := Color(10 / 255.0, 18 / 255.0, 13 / 255.0, 0.9)
 const GREEN := Color(43 / 255.0, 62 / 255.0, 48 / 255.0, 0.62)
@@ -234,7 +234,7 @@ func rival(w: int) -> int:
 	if kit.is_empty():
 		return 1
 	if Guns.list[w].cls == "pistol":
-		return int(kit[2])
+		return int(kit[2]) if int(kit[2]) < Guns.list.size() else int(kit[0])
 	var g: Dictionary = Guns.list[in_hand] if in_hand < Guns.list.size() else {}
 	return in_hand if g.has("v0") and g.cls != "pistol" and g.has("ads") else int(kit[0])
 
@@ -273,7 +273,7 @@ func _draw_card() -> void:
 	pic.add_child(PeopleUi.gun(it.w, 140, ink) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 144))
 	_card.add_child(pic)
 	_card.add_child(PeopleUi.label(I18n.named(it.name), 42, 800, ink))
-	var blade: bool = it.w >= 0 and Guns.list[it.w].cls == "blade"
+	var blade: bool = it.w >= 0 and Guns.list[it.w].cls in ["blade", "launcher"]      # nothing to compare it with
 	if it.w >= 0 and not blade:
 		var other := rival(it.w)
 		var old := bars(other)

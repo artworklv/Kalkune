@@ -309,7 +309,7 @@ func test_the_link() -> bool:
 	_net.play("Anna", 5, {"pass": "code"})
 	t.check(await _until(func() -> bool: return _server.joins == 1), "the page joins")
 	var join := _server.texts[0]
-	t.equal([join.name, join.look, join.spec, join.v, join.pass, join.lang, join.k, join.n], ["Anna", 5.0, false, 18.0, "code", "en", [1.0, 2.0, 0.0], [2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]], "its message")
+	t.equal([join.name, join.look, join.spec, join.v, join.pass, join.lang, join.k, join.n], ["Anna", 5.0, false, float(load("res://net/net.gd").PROTO), "code", "en", [1.0, 2.0, 0.0], [2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]], "its message")
 	_server.tell(WELCOME)
 	await _until(func() -> bool: return _net.my_id == 5)
 	t.check(absf(_world.site.doors[1].angle + 0.7) < 0.001, "a door that somebody opened stands open")

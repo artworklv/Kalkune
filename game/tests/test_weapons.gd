@@ -182,6 +182,12 @@ func _wait(seconds: float) -> void:
 
 ## Gun `w` in the hand with a full magazine.
 func _take(w: int) -> void:
+	_guns.own |= 1 << w
+	_guns.local.purse.own |= 1 << w
+	if Arsenal.is_pistol(w):
+		_guns.kit.k[2] = w
+		_guns.local.kit.k = _guns.kit.k.duplicate()
+	_guns.carried = Arsenal.carried(_guns.kit, _guns.own)
 	_guns.ammo[w] = _guns.gun_stats(w).mag
 	_guns.local.ammo[w] = _guns.ammo[w]
 	_guns.select(w)
@@ -361,7 +367,9 @@ func test_a_flare_burns_in_the_hand_and_on_the_ground() -> bool:
 	while not _guns.models.has("gr_rdg2"):
 		await _wait(0.1)
 	_guns.select(1)
-	t.equal(_guns.flares, 5, "five at the start")
+	t.equal(_guns.flares, 0, "none at the start")
+	_guns.local.purse.flares = 5
+	_guns.local._tell_purse()
 	_guns.flare_key(true)
 	_guns.flare_key(false)
 	await _wait(0.8)
@@ -602,7 +610,7 @@ func test_bullets_wear_a_fence_and_a_tree_without_a_server() -> bool:
 	var rules := LocalRules.new(_world)
 	rules.begin(true)
 	rules.send({"t": "buy", "i": "rgd5"})
-	t.equal([rules.purse.money, rules.purse.gren], [1000 - int(Shops.item("rgd5").price), [1, 2, 1]], "a visitor pays for a grenade")
+	t.equal([rules.purse.money, rules.purse.gren], [1000 - int(Shops.item("rgd5").price), [2, 3, 0]], "a visitor pays for a grenade")
 	rules.spawn(Arsenal.default_kit())
 	var seen: Array[Dictionary] = []
 	rules.event.connect(func(ev: Dictionary) -> void: if ev.t in ["tfell", "trees"]: seen.append(ev))

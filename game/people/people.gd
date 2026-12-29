@@ -261,7 +261,7 @@ func _buy(id: String) -> void:
 func take_gun(w: int) -> void:
 	var weapons := _world.module(&"weapons")
 	if weapons:
-		if Guns.list[w].cls != "blade":          # it has a place of its own
+		if not Guns.list[w].cls in ["blade", "launcher"]:          # it has a place of its own
 			var kit: Dictionary = weapons.kit.duplicate(true)
 			kit.k[2 if Guns.list[w].cls == "pistol" else 1 if int(kit.k[1]) == _net.weapon else 0] = w
 			weapons.set_kit(kit)
@@ -275,7 +275,7 @@ func take_gun(w: int) -> void:
 func _on_purse(ev: Dictionary) -> void:
 	var fresh := Shops.bought(int(purse.own), int(ev.own))
 	var money := int(ev.money) - int(purse.money)
-	purse = {"money": int(ev.money), "own": int(ev.own), "gren": ev.gren, "flares": int(ev.get("flares", -1))}
+	purse = {"money": int(ev.money), "own": int(ev.own), "gren": ev.gren, "flares": int(ev.get("flares", -1)), "bag": ev.get("bag", {})}
 	if ev.get("why", "") == "event" and money > 0:
 		_note([&"money", "+" + Shops.price(money), I18n.text("local.paid")])
 	if not shop_open():

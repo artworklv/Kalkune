@@ -15,7 +15,7 @@ signal snapshot(data: PackedByteArray)
 signal cars(data: PackedByteArray)
 signal zombies(data: PackedByteArray)
 
-const PROTO := 18                ## another number of the server: it answers `stale`, and the player reloads the page
+const PROTO := 19                ## another number of the server: it answers `stale`, and the player reloads the page
 const PRODUCTION := "wss://k16.70-34-221-126.sslip.io/ws"
 const PARTS := ["doors", "panes", "lamps", "switches", "panels", "meters", "curtains"]      ## the order of the server
 const SEND := 1.0 / 30.0         ## s: the tick of the server
