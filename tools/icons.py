@@ -3,7 +3,7 @@
 
   uv run --no-project --with pillow --with numpy --with scipy python tools/icons.py <directory of the sheets>
 
-The sheets (`gen_*.png`), the renders of our own models (`own_*.png`) and the prompts lie on the branch `issue-assets/icon-art`, in `sheets/`.
+The sheets (`gen_*.png`), the renders of our own models (`own_*.png`, and `gun_*.png` of tools/guns.mjs) and the prompts lie on the branch `issue-assets/icon-art`, in `sheets/`.
 game/hud/art/icons.webp  all frames in real pixels, one palette of 48 colours for the icons
 game/hud/art/icons.json  name -> {at: [x, y] of the first frame, size, frames, fps, once, rest, ...}; the frames stand side by side
 """
@@ -37,7 +37,7 @@ MOVES = {
 INK = "skull bones flag warning check shop btr car radio tur_mg roadblock march bullet1 flare post nest stronger exit eye feint people hole gate panel".split()
 # the vest in the second row of gen_B, px of the sheet
 VESTS = {"stand": [(180, 98), (254, 98), (254, 200), (180, 200)], "crouch": [(584, 162), (628, 168), (664, 182), (660, 214), (632, 220), (626, 254), (590, 254)], "prone": [(1030, 210), (1108, 204), (1134, 222), (1110, 224), (1084, 246), (1084, 274), (1032, 276)]}
-CLEAN = ("plate.", "ink.")      # (the game gives their colour: they stay out of the palette)
+CLEAN = ("plate.", "ink.", "gun.")      # (the game gives their colour: they stay out of the palette)
 
 frames: dict[str, list[np.ndarray]] = {}
 info: dict[str, dict] = {}
@@ -111,6 +111,9 @@ for key, (cols, rows) in MOVES.items():
             name, fps, once, rest = row
             many = cols * (2 if r + 1 < len(rows) and rows[r + 1] is None else 1)
             add(name, parts[r * cols:r * cols + many], fps=fps, once=bool(once), rest=rest)
+for path in sorted(SRC.glob("gun_*.png")):      # tools/guns.mjs: real px and the palette already
+    name = path.stem.replace("_", ".")
+    frames[name], info[name] = [sheet(path.stem)], {}
 for name in ("gr0", "gr1", "c4"):
     add(name, [sheet(f"own_{name}")])
     pic = frames[name][0]      # the outline that the others have
@@ -211,6 +214,7 @@ for _ in range(30):
     means = np.array([np.average(at[who == k], axis=0, weights=weight[who == k]) if (who == k).any() else means[k] for k in range(COLOURS)])
 who = ((at[:, None] - means[None]) ** 2).sum(-1).argmin(1)
 colours = np.array([np.average(rgb[who == k], axis=0, weights=weight[who == k]) if (who == k).any() else (0, 0, 0) for k in range(COLOURS)]).round()
+(OUT / "palette.json").write_text(json.dumps(["#%02x%02x%02x" % tuple(c) for c in colours.astype(int)]) + "\n")
 for n in own:
     for p in frames[n]:
         on = p[..., 3] > 0

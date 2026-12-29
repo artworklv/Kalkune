@@ -325,7 +325,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `{gun, cls}`, `{key: action}`, `{text, cls}` or a Control. `cls` has the words `ban`, `bad`, `dim`, `off`.
 - **Icons** (`hud/art/`, made by `tools/icons.py`): `Glyphs.icon(name, side, cls)` is a Control that moves by itself, `Glyphs.stamp` draws a still one, `Glyphs.mask` is its white
   outline. An icon has its own colours: a tint changes only its alpha, and `bad` gives a red edge. For less than 26 px on a coloured plate take `ink.<name>`, 24 px in white. A new icon needs a
-  sheet on the branch `issue-assets/icon-art`, a row in `tools/icons.py` and a run of it. All icons share 48 colours.
+  sheet on the branch `issue-assets/icon-art`, a row in `tools/icons.py` and a run of it. All icons share 48 colours (`palette.json`).
+  The guns are the models of the game in these pixels: `GunIcons.of(w, mods)` draws one with its modules and its finish, `tools/guns.mjs` takes the plain ones for the atlas (`gun.<w>`). Run it after a change of a gun.
 - **HUD states**: `body`, `gun`, `nades`, `slots`, `purse`, `acts`, `car`, `crew`, `sight`, `breath`, `air`, `dead`, `title`,
   `tip` (one line of advice until the next call), `siege.show_state`, `siege.show_bosses`, `siege.show_raid`. The comment above each function in `game/hud/hud.gd` gives
   its fields. The HUD draws only when a value changes, so a module may call it each frame.

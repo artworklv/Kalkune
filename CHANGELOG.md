@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-30
+
+- The guns are pixel pictures in colour too: on the HUD, in the wheel, the inventory and the shop. In the inventory they show your modules and finish. The pale line round the icons is gone. [Details](changelog/2026-12-30-pixel-guns.md)
+
 ## 2026-12-29
 
 - All icons are pixel pictures in the style of the main menu: the HUD, the maps, Controls, Settings, the weather, the shop and the turrets. 40 of them move. "Less motion" stops them. [Details](changelog/2026-12-29-pixel-icons.md)
