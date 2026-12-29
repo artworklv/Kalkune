@@ -338,14 +338,11 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 	var v := list[hits[-1].car]
 	var picture := "btr" if v.kind.armour else "car"
 	var out := {"dist": hits[-1].dist, "use": func() -> void: pass}
-	var h := v.hud()
 	var hands := work.hint(v.c)
 	if hands:
 		out.merge(hands)
 		return out
-	if v.st == 0 and h.boom != null:
-		out.parts = [{"icon": "car", "cls": "over"}, {"icon": "boom", "cls": "bad"}, str(ceili(h.boom))]
-	elif v.st == 0:
+	if v.st == 0:
 		out.parts = [{"icon": picture}]
 		out.text = I18n.text("btr.enter" if v.kind.armour else "car.enter")
 	elif v.st == 1:

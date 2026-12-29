@@ -36,6 +36,7 @@ const KINDS: Dictionary[String, Array] = {
 	"turret": ["tur_mg", Color("1a2119"), Color("c9d08a"), "map.turret"],
 	"turret_other": ["tur_mg", Color("d8d8d0"), Color("5a5f5a"), "map.turret.other"],
 	"fog": ["skull", Color("e6ecec"), Color("4a5357"), "map.fog"],
+	"cut": ["roadblock", Color("1a2119"), Color("f1ecdd"), "map.cut"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
 
@@ -805,7 +806,7 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 	for b in all:
 		if b.has("arc") and Vector2(b.x, b.z).distance_to(own) * s < side:
 			fan(on, middle + (Vector2(b.x, b.z) - own) * s, b, s)
-	for kind: String in ["car", "btr", "shop", "turret_other", "turret", "fog", "goal", "sos"]:
+	for kind: String in ["car", "btr", "shop", "turret_other", "turret", "fog", "cut", "goal", "sos"]:
 		var near: Array[Array] = []
 		for b in all:
 			if b.kind == kind:

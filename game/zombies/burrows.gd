@@ -32,6 +32,11 @@ const LOST := 5.0                  ## s after its time a sign that did not break
 const CALM := 900.0                ## s: an old hole has no dust
 const BOSS := 1.0                  ## m: a larger hole is that of a boss; in an assault it has a sign first
 const TELL := 60.0                 ## m
+const HURT := 0.62                 ## how wide a hole is after a grenade: its edge fell in
+const LEFT := 0.5                  ## what is left of the loose soil where a blast closed a hole; it stays as long as the server keeps the hole
+const DOWN := 1.2                  ## m under the ground: there lies what fell in …
+const CHARGE := 0.9                ## … and there a charge
+const REACH := 5.0                 ## m from the eye: so far a charge flies into a hole
 const THINGS := Site.LAYER_WORLD | 16 | 128      ## the ground and the houses, vehicles, things of the streets
 
 class Burrow:
@@ -56,6 +61,8 @@ class Burrow:
 	var cut := false               ## `destruction` makes its hole …
 	var opened := false            ## … and the ground is open
 	var hit := -1.0                ## s since a blast in it, −1 = none
+	var harm := 0                  ## grenades that hit it
+	var blown := 0                 ## a blast closed it: 1 = grenades, 2 = C4
 	var quiet := false             ## a boss of a counter attack made it: BossEntrance has the sounds and the earth
 
 var all: Dictionary[int, Burrow] = {}
@@ -208,7 +215,7 @@ func take(list: Array, first := false) -> void:
 	for e: Dictionary in list:
 		var b: Burrow = all.get(int(e.id))
 		if b == null:
-			if e.st == "closed" or all.size() >= MOST:
+			if e.st == "closed" and not e.get("x", 0) or all.size() >= MOST:
 				continue
 			if e.st == "healed":
 				continue
@@ -221,7 +228,16 @@ func take(list: Array, first := false) -> void:
 			b.place = Transform3D(Basis.IDENTITY, b.at)
 			b.quiet = e.st == "open" and b.radius > BOSS
 			all[b.id] = b
+			if e.st == "closed":           # it fell in before this page came
+				b.st = "closed"
+				b.broke = true
+				b.swell = LEFT
 		b.opens = e.at
+		b.blown = maxi(b.blown, int(e.get("x", 0)))
+		var harm := int(e.get("d", 0))
+		if harm > b.harm and e.st == "open" and not first:
+			_hurt(b)
+		b.harm = harm
 		if b.st == e.st:
 			continue
 		b.st = e.st
@@ -230,7 +246,7 @@ func take(list: Array, first := false) -> void:
 			b.broke = true
 			b.checked = true
 			b.swell = 1.0
-			b.open = 1.0
+			b.open = HURT if b.harm else 1.0
 			if first:
 				b.since = 60.0
 			elif not b.quiet:
@@ -240,12 +256,13 @@ func take(list: Array, first := false) -> void:
 			_burst(b, 0.7)
 		elif b.st == "healed":             # no effect: nobody is there
 			b.st = "closed"
+			b.blown = 0
 			b.age = LIES
 
 
 ## The holes of the fights that are over: [[id, x, y, z, kind, radius], …]. They show at once, without an effect.
 func take_scars(list: Array) -> void:
-	take(list.map(func(s: Array) -> Dictionary: return {"id": s[0], "p": [s[1], s[2], s[3]], "g": s[4], "r": s[5], "st": "open", "at": 0.0}), true)
+	take(list.map(func(s: Array) -> Dictionary: return {"id": s[0], "p": [s[1], s[2], s[3]], "g": s[4], "r": s[5], "st": "closed" if s.size() > 6 else "open", "x": s[6] if s.size() > 6 else 0, "at": 0.0}), true)
 
 
 ## A new hole in the place of an old one: the server says nothing more of the old one.
@@ -265,7 +282,7 @@ func clear() -> void:
 
 
 func stats() -> Array:
-	return all.values().map(func(b: Burrow) -> Array: return [b.id, b.st, ZombieBrain.rounded(b.place.origin), snappedf(b.open, 0.01), b.checked, b.refused])
+	return all.values().map(func(b: Burrow) -> Array: return [b.id, b.st, ZombieBrain.rounded(b.place.origin), snappedf(b.open, 0.01), b.checked, b.refused, b.harm, b.blown])
 
 
 ## The answer of the server comes in the same moment as the blast: a hole that stays open after it is the last one.
@@ -274,6 +291,69 @@ func blast(at: Vector3) -> void:
 		var b := all[id]
 		if b.st == "open" and b.at.distance_to(at) <= BLAST:
 			b.hit = 0.0
+
+
+## The open hole whose mouth is over `at`, or null: what comes there rolls down.
+func mouth(at: Vector3) -> Burrow:
+	for id in all:
+		var b := all[id]
+		if b.st != "open" or not b.stands or b.since < b.crust:
+			continue
+		var to := at - b.place.origin
+		# the ground falls to the middle of the hole, so what is under its edge comes there from farther away
+		var wide := b.radius * RIM_OF * (b.open if to.y > -0.05 else 1.3)
+		if to.y < 0.15 and to.y > -DOWN - 0.5 and Vector2(to.x, to.z).length() < wide:
+			return b
+	return null
+
+
+## The hole that the eye `from` looks into along `way`, in reach and with nothing before it, or null.
+func aimed(from: Vector3, way: Vector3) -> Burrow:
+	if way.y > -0.05:
+		return null
+	for id in all:
+		var b := all[id]
+		if b.st != "open" or not b.stands:
+			continue
+		var t := (b.place.origin.y - from.y) / way.y
+		var at := from + way * t
+		if t > 0.0 and t < REACH and Vector2(at.x - b.place.origin.x, at.z - b.place.origin.z).length() < b.radius * RIM_OF and _world.ray(from, at - way * 0.1).is_empty():
+			return b
+	return null
+
+
+## The place of a charge in the hole `b` as the server has it.
+func charge_place(b: Burrow) -> Vector3:
+	return b.at - Vector3(0, CHARGE, 0)
+
+
+## C4 exploded in the hole `id`: it is gone at once, the crater of the blast comes. Returns {at, kind} for the picture, {} = this page does not know it.
+func cave_in(id: int) -> Dictionary:
+	var b: Burrow = all.get(id)
+	if b == null:
+		return {}
+	b.st = "closed"
+	b.blown = 2
+	b.hit = -1.0
+	b.age = 0.0
+	b.open = 0.0
+	b.swell = LEFT
+	_heal(b)
+	return {"at": b.place.origin, "kind": b.kind}
+
+
+## A grenade in it: the edge falls in, it smokes, and the next one comes later.
+func _hurt(b: Burrow) -> void:
+	b.hit = -1.0
+	var far := b.at.distance_to(_effects.ears())
+	if far > SEEN:
+		return
+	_effects.sound("dig_soil_fall", b.place.origin, 1.0, 0.15)
+	_crumbs(b, 16, 3.0)
+	if far < TELL:
+		var hud := _world.module(&"hud")
+		if hud:
+			hud.note([&"hole", I18n.text("war.holeHurt")])
 
 
 ## The driver makes the program at its first picture, for each form of a mesh: both stand far before the camera for 2 frames.
@@ -438,6 +518,10 @@ func step(delta: float, now: float) -> void:
 					_effects.quake(b.place.origin, 0.05)
 					_crumbs(b, 3, 1.2)
 			"open":
+				if b.harm:
+					b.open = move_toward(b.open, HURT, delta)
+					if d < NEAR and randf() < delta * 7.0:      # it smokes until it closes
+						_effects.particles({"n": 1, "p": b.place.origin, "jitter": b.radius * 0.3, "dir": Vector3.UP, "cone": 0.25, "speed": [0.5, 1.1], "tile": ZombieEffects.Tile.SMOKE, "color": 0x2c2824, "alpha": 0.5, "size": [0.3, 1.7], "life": [2.4, 4.0], "drag": 0.3})
 				b.dust_in -= delta
 				if b.dust_in <= 0.0 and d < NEAR and b.since < CALM:
 					b.dust_in = randf_range(0.5, 0.9)
@@ -453,6 +537,8 @@ func step(delta: float, now: float) -> void:
 					_heal(b)
 				if not b.broke:             # the sign moved to another place
 					b.swell = move_toward(b.swell, 0.0, delta * 2.0)
+				elif b.blown:
+					b.swell = move_toward(b.swell, LEFT, delta / SINKS)
 				elif b.age > LIES:
 					b.swell = move_toward(b.swell, 0.0, delta / SINKS)
 				if b.swell <= 0.0:
@@ -497,9 +583,14 @@ func _draw() -> void:
 	var counts := [0, 0]
 	var bare: Array[Vector3] = []
 	var eye := _effects.ears()
+	var ground := _world.module(&"destruction")
+	if ground and not ground.has_method("dug"):
+		ground = null
 	for id in all:
 		var b := all[id]
 		if b.swell <= 0.0 or not b.stands:
+			continue
+		if b.blown == 2 and b.st == "closed" and ground and ground.dug(b.place.origin.x, b.place.origin.z):      # the crater is there
 			continue
 		var rim := b.radius * RIM_OF
 		var coarse := int(b.at.distance_to(eye) > FINE)

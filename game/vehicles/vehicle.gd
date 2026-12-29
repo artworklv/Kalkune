@@ -1223,13 +1223,12 @@ func _read_bytes(b: PackedByteArray, dt: float) -> void:
 			susp[i] = b[30 + i] / 100.0
 
 
-## For the HUD: km/h, the gear, the engine in %, … `boom` = s to the explosion (it burns or lies overturned) or null.
+## For the HUD: km/h, the gear, the engine in %, … `boom` = s to the explosion of a burning one, or null.
 func hud() -> Dictionary:
-	var until := burn_until if st == 1 else over
 	return {
 		"kmh": absf(velocity.dot(basis.z)) * 3.6, "gear": "N" if not engine_on and rpm == 0.0 else kind.engine.names[gear],
 		"engine": maxf(0.0, roundf(hp / kind.hp * 100.0)), "braking": braking, "handbrake": handbrake, "flat": flat, "st": st, "stalled": stalled or broken(),
-		"flood": flood, "over": over > 0.0, "boom": maxf(0.0, until - vehicles.clock()) if until > 0.0 and st != 2 else null,
+		"flood": flood, "over": over > 0.0, "boom": maxf(0.0, burn_until - vehicles.clock()) if st == 1 else null,
 	}
 
 

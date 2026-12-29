@@ -501,6 +501,35 @@ func blast(at: Vector3, kind: StringName, surface := "", normal := Vector3.ZERO,
 		_jet(at + normal * 0.05, normal, jet)
 
 
+## A blast deep in the ground: fire that shows only down in the hole, then earth, mud and stones straight up through its mouth as through a
+## pipe, a rain of clods, and dust that stays. `k` 1 = C4, a column of about 15 m; a grenade 0.3.
+func column(at: Vector3, ground: int, k := 1.0) -> void:
+	if marks == null:
+		return
+	var root := sqrt(k)
+	var hot := at - SKY * 0.45
+	_cloud(_fire, hot, SKY * 1.5, 0.12, 0.45 * root, 1.0 * root, Soil.linear(0xfff0d0, 20.0), Soil.linear(0xff9a40, 4.0), 1.0)
+	flash(at + SKY * 0.2, "frag", 0.8 * root)      # out of the hole it lights the column from below
+	particles({"n": int(60 * root), "p": hot, "dir": SKY, "cone": 0.09, "speed": [5.0 * root, 22.0 * root], "tile": SPARK, "color": 0xffb060, "alpha": 2.5, "size": 0.035, "life": [0.35, 1.0], "gravity": 1.0, "drag": 0.8, "stretch": 0.04, "additive": true})
+	var dust: Array = Soil.GROUND[clampi(ground, 0, 7)].dust
+	var earth := Soil.linear(0x3a2b1e)
+	var pale := Soil.linear(dust[1], 0.8).lerp(Soil.linear(0x6b5945), 0.5)
+	# the pipe: long jets of mud, the fastest ones lead, so the column grows; between them finer earth without an edge
+	for row: Array in [[80, 0.05, [9.0, 27.0], 0x1b120b, [0.22, 0.75], 0.09, 0.95], [90, 0.075, [4.0, 25.0], 0x2c2016, [0.4, 1.5], 0.05, 0.6], [50, 0.11, [2.0, 14.0], 0x4a3a2a, [0.5, 2.0], 0.03, 0.45]]:
+		particles({"n": int(row[0] * root), "p": at, "jitter": 0.25 * root, "dir": SKY, "cone": row[1], "speed": [row[2][0] * root, row[2][1] * root], "tiles": [DUST_BOOK, SMOKE_BOOK, DUST], "color": row[3], "size": [row[4][0] * root, row[4][1] * root],
+			"stretch": row[5], "alpha": row[6], "life": [1.5, 3.0], "gravity": 0.55, "drag": 0.9, "size_jitter": 0.5})
+	# clods, stones and drops of mud: narrow, up for more than a second, then they rain down
+	particles({"n": int(150 * root), "p": at, "jitter": 0.3 * root, "dir": SKY, "cone": 0.07, "speed": [7.0 * root, 24.0 * root], "tile": SHARD, "color": 0x19110a, "size": 0.2 * root, "size_jitter": 0.85, "life": [2.8, 4.4], "gravity": 1.0, "drag": 0.3, "spin": 9.0, "hold": true, "floor": at.y})
+	particles({"n": int(170 * root), "p": at, "jitter": 0.3 * root, "dir": SKY, "cone": 0.12, "speed": [4.0 * root, 21.0 * root], "tile": CHIP, "color": 0x2c2016, "size": 0.075, "size_jitter": 0.8, "life": [2.4, 3.8], "gravity": 1.0, "drag": 0.35, "stretch": 0.05, "hold": true, "floor": at.y})
+	# what stays: a thin pillar that leans in the wind, and dust that creeps over the ground
+	for i in int(26 * root):
+		var up := randf()
+		_cloud(_smoke, at + SKY * (0.4 + 8.0 * up) * k + _any() * 0.5 * root, Vector3(WIND.x, 0.25, WIND.y) + _any() * 0.25 + SKY * 2.5 * up * root, randf_range(6.0, 12.0), 1.3 * root, randf_range(2.6, 4.4) * root, earth, pale, 0.3, 0.8, 0.0, 2, 0.35)
+	for i in int(16 * root):
+		var a := (i + randf()) / (16.0 * root) * TAU
+		_cloud(_smoke, at + Vector3(cos(a), 0.15, sin(a)) * 0.6 * root, Vector3(cos(a), 0.12, sin(a)) * randf_range(1.5, 4.0) * root, randf_range(3.0, 6.0), 0.5 * root, randf_range(1.6, 2.6) * root, earth, pale, 0.5, 2.0, 0.0, 2)
+
+
 func _debris(at: Vector3, normal: Vector3, surface: String) -> void:
 	particles({"n": 30, "p": at + normal * 0.05, "dir": normal, "cone": 1.2, "speed": [3.0, 9.0], "tiles": [CHIP, SHARD], "color": CHIPS.get(surface, CHIPS.plaster), "size": 0.03, "life": 1.4, "gravity": 1.0, "drag": 0.3, "spin": 12.0, "hold": true, "size_jitter": 0.6})
 

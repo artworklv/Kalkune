@@ -6,6 +6,7 @@ extends RefCounted
 enum Act { RIGHT, GUN, ENGINE }
 
 const TAP_S := 0.3
+const REACH := 2.8                  ## m from the feet to the hull, however it lies (the server: 3.4)
 const HELPS := 0.7                  ## the part of each more player, as the server
 const TEXTS := ["work.right", "work.gun", "work.engine"]
 const ICONS := ["car", "kpvt", "gauge"]
@@ -35,7 +36,7 @@ func what(c: int) -> int:
 
 ## The use key goes down at vehicle `c`. False = there is nothing to do.
 func begin(c: int) -> bool:
-	if what(c) < 0 or _vehicles.offline:
+	if what(c) < 0 or _vehicles.offline or _far(c) > REACH:
 		return false
 	_c = c
 	_act = what(c) as Act
@@ -49,6 +50,14 @@ func release() -> int:
 	var c := _c
 	_stop()
 	return c if c >= 0 and _t < TAP_S and _act != Act.RIGHT else -1
+
+
+## m from the feet to the box of vehicle `c`.
+func _far(c: int) -> float:
+	var v: Vehicle = _vehicles.list[c]
+	var p: Vector3 = v.transform.affine_inverse() * (_vehicles.world.player as Player).position
+	var h := v.kind.half
+	return p.distance_to(p.clamp(Vector3(-h.x, 0, v.kind.box_z - h.z), Vector3(h.x, 2.4 if v.kind.armour else 1.5, v.kind.box_z + h.z)))
 
 
 func working() -> bool:
@@ -95,18 +104,18 @@ func update(dt: float) -> void:
 		return
 	_t += dt
 	var player: Player = _vehicles.world.player
-	if not player.active or player.seat or what(_c) != _act or _vehicles.near(player.position, 3.0) != _c:
+	if not player.active or player.seat or what(_c) != _act or _far(_c) > REACH + 0.3:
 		_stop()
 	elif _t >= TAP_S and not _sent:
 		_sent = true
 		_tell(true)
 
 
-## The hint of vehicle `c`: {parts, text}, or {}.
+## The hint of vehicle `c`: {parts}, or {}.
 func hint(c: int) -> Dictionary:
 	var act := what(c)
 	if act < 0:
 		return {}
 	var k := part(c)
 	var icon: String = "btr" if act == Act.RIGHT and _vehicles.list[c].kind.armour else ICONS[act]
-	return {"parts": [{"icon": icon, "cls": "bad"}] + ([] if k < 0.0 else ["%d %%" % roundi(100.0 * k)]), "text": I18n.text(TEXTS[act])}
+	return {"parts": [{"icon": icon, "cls": "bad"}, {"text": I18n.text(TEXTS[act])}] if k < 0.0 else [{"icon": icon, "cls": "bad"}, "%d %%" % roundi(100.0 * k)]}

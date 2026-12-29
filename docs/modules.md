@@ -90,6 +90,7 @@ All numbers come from `welcome.turretkinds` and `welcome.prices.turrets`. Withou
   marks, which each frame draws. That shader has no alpha for one instance, so the 16 tiles of `smoke.webp` (`tools/turret_smoke.py`) are 16 moments of a puff.
 - `turret_warn.gd` is for the modes `players` and `both` (#143). `step` looks if a turret sees the own player and sends `turseen`. `warn` takes `turwarn`. `show` makes the tones and the dashes, and fills
   `hud.aims` (`hud/turret_aims.gd`). `peace(at)` gives `home`, `dealer`, `truce` or nothing, and `words(at)` has the text for the menu and the outline.
+- On held land (#222) a turret has residents that `idles()` as targets, when `rules.target.calm` is there. `held(at)` says if the land is held or contested. `rules.hole_r` replaces the refusal `held`.
 - `_own_blow` shows the blow of a zombie of this page at the contact. The `turhit` of the server for the same blow then does nothing.
 - `turret_plan.gd` is the outline with the arc on the ground, and it checks the place. `WorksBuilder` has the key, the wheel and the turn for walls and turrets: `place(plan, kind, of)`.
 - `turret_page.gd` is the menu at the turret, `turret_hud.gd` the list of the own turrets beside the map. `turret_fire.gd` makes the flash, the tracer, the cases and the sounds.
@@ -210,6 +211,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   there. `climb.json` comes from `blender/build_climb.py make` of `kalkune-16` and the clips from `blender/build_clips.py`:
   change them together. `clips_<rig>.bin` holds all clips that came after `zombies_<rig>.glb`: a new group is one module of `build_clips.py`, not a new
   file. A rig has 3072 rows in its texture; the script counts them.
+- **Blasts in a hole** (`zombies/burrows.gd`): `mouth(at)` = the open hole that a thing over `at` falls into, `aimed(from, way)` = the hole that a charge can
+  fly into, `cave_in(id)` = C4 closed it. `burrow.d` = the grenades that hit it, `burrow.x` = a blast closed it and its earth stays until `healed`.
+  `fx.column` has the earth that shoots up, `destruction.debris.fountain` the stones, `audio.deep_blast` the sound.
 - **The signs** (`assault/signs.gd`): all of them come from the time of the first hand and the breach place. `assault/voices.gd`: which climbs sound.
   `tools/climbs.mjs` shows climbs in the web build without a server, and measures a frame.
 - **Ways** (`way_finder.gd`): the worker `waysWorker.js` searches. It gets each `CollisionShape3D` of layer 1 round the player by itself,
@@ -321,6 +325,18 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - `FrontView` draws the areas, the line, the arrows and the signs of the world map, and the line of the minimap. Its layers `signs` and
   `titles` are drawn again only after a change: a new thing in them must be part of what they compare.
 - Texts: `game/menu/lang/war.json`. Made events for a test: `game/tests/front_ground.gd`.
+
+## The commander of the horde
+
+- `commander` (`game/commander/commander.gd`) hears `horde`, `roadblock`, `raid`, `war` and `welcome`, after `sectors`, and looks at the rows of `sectors`. Its first
+  comment gives their form. `who` = "" means that the server has no commander, or one that this page does not know: then nothing of him shows.
+- It writes `nest` and `sign` of a `Sector` and emits `sectors.changed`. The maps, the card of a sector and the HUD read only these two.
+  `sectors.marks` = its marks in the view. `map_marks()` gives the cut roads, `legend()` what the legend of the map explains.
+- A feint has its name only when the server says so (`siege.kind` or `assault_end.why` = `feint`). `siege.chief` = the warning tells of a boss.
+- `CommanderRadio` selects a line on the page: at least 5 min between two lines, none during an assault, none after 20 s of waiting, none in a hidden tab. A line of
+  somebody else goes first (`QuestPage.speaks()`). All pages take the same seed, so they get the same line. The option `hordeVoice` stops the sound or all of it.
+- Texts: `menu/lang/commander.json`, the lines in `menu/lang/commander_lines.json`. `menu/lang/commanders.json` is a copy: `tools/commanders.mjs <server>` makes it.
+- `tools/commander.mjs` plays a feint, a cut road, a lost link and a boss on a private server.
 
 ## Battles far away
 

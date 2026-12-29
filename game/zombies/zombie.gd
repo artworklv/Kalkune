@@ -52,6 +52,11 @@ var rage := false
 # the simulation (brain.gd)
 var time := 0.0                      ## s of the present mode
 var rest := 0.0                      ## s since its body got its clip and its sounds
+var cheap := false                    ## far from the eye: a cheap step is enough (ZombieBrain._stride)
+var stride := 0                       ## counts its cheap steps: the rays take turns
+var step := 1.0 / 30.0                ## s between two thoughts
+var pose_each := 0.045               ## s between two poses, if it is not near
+var glides := false                   ## between two thoughts it needs nothing else
 var thought := true                  ## since its last pose went out
 var wait := 0.0                      ## s that no step used yet
 var fall := 0.0
