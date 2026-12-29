@@ -678,6 +678,7 @@ func shoved(v: Vector3, w: Vector3) -> void:
 		body.wake()
 		body.calm_until = body.time + CALM_S
 		body.off_until = body.time + 0.45
+		body.flies_until = body.time + 1.0
 		body.linear_velocity += v
 		body.angular_velocity += w
 

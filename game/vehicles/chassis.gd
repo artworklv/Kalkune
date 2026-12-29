@@ -105,6 +105,7 @@ var settling := true                      ## it was put at its place: it waits f
 var shove := {}                           ## the push of a car that rammed it, for the page that gets it
 var crash_at := -INF
 var off_until := -INF                    ## a blow threw it: until then the wheels have no hold
+var flies_until := -INF                  ## … and until then who is in its way does not stop it
 var calm_until := -INF                    ## a Brute threw it, or hands put it up: until then a hit is no crash
 var time := 0.0
 var has_prev := false
