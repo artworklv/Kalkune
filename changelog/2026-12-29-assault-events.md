@@ -1,6 +1,6 @@
 # The made assault of the tool has the times of a server
 
-Date: 2026-12-29. Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-29. Pull request: [247](https://github.com/edgarMeinart/Kalkune/pull/247). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
