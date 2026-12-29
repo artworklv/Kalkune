@@ -270,7 +270,7 @@ func _draw_card() -> void:
 	var pic := PeopleUi.row()
 	pic.custom_minimum_size.y = 160
 	pic.alignment = BoxContainer.ALIGNMENT_CENTER
-	pic.add_child(PeopleUi.gun(it.w, 140, ink) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 144))
+	pic.add_child(PeopleUi.gun(it.w, 140) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 144))
 	_card.add_child(pic)
 	_card.add_child(PeopleUi.label(I18n.named(it.name), 42, 800, ink))
 	var blade: bool = it.w >= 0 and Guns.list[it.w].cls in ["blade", "launcher"]      # nothing to compare it with

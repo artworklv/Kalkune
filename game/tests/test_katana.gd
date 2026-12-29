@@ -268,3 +268,40 @@ func test_reduced_gore() -> bool:
 	Options.opts.lessGore = false
 	_base._reset(FEET)
 	return true
+
+
+class Fences:
+	extends Node
+	func thing_of(_hit: Dictionary) -> int:
+		return 77
+	func thing_strength(id: int) -> float:
+		return 120.0 if id == 77 else 0.0
+
+
+## A fence takes the edge: the server hears which one, and how strong it is.
+func test_a_fence_takes_the_edge() -> bool:
+	await _start()
+	var world := _base._world
+	var was: Variant = world.modules.get(&"territory")
+	var fences := Fences.new()
+	world.modules[&"territory"] = fences
+	var board := StaticBody3D.new()
+	board.collision_layer = TownTile.LAYER_THINGS
+	board.set_meta("surface", "wood")
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(4, 3, 0.05)
+	board.add_child(shape)
+	board.position = FEET + Vector3(0, 1.5, -1.2)
+	world.add_child(board)
+	await (t as SceneTree).physics_frame
+	await (t as SceneTree).physics_frame
+	_wait(3.0)
+	t.equal(_stroke(0.5, Vector2(1, 0)).cut.get("th"), [[77, 120.0]], "the cut tells the fence and its strength")
+	board.free()
+	fences.free()
+	if was:
+		world.modules[&"territory"] = was
+	else:
+		world.modules.erase(&"territory")
+	return true
