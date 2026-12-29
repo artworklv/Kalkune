@@ -1,0 +1,78 @@
+# The app for a Mac with an Apple chip, as an artifact of the run. Only when the owner asks for it (2026-12-29): no push and no pull
+# request starts it.   gh workflow run mac-app.yml [--ref <branch>]
+name: Mac app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT: 4.7.2-stable
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/cache@v4
+        id: godot
+        with:
+          path: |
+            ~/godot
+            ~/Library/Application Support/Godot/export_templates
+          key: godot-mac-${{ env.GODOT }}
+      - if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          gh release download "$GODOT" -R godotengine/godot -p "Godot_v${GODOT}_macos.universal.zip" -p "Godot_v${GODOT}_export_templates.tpz" -p SHA512-SUMS.txt
+          grep -E " Godot_v${GODOT}_(macos.universal.zip|export_templates.tpz)$" SHA512-SUMS.txt | shasum -a 512 -c -
+          unzip -q "Godot_v${GODOT}_macos.universal.zip"
+          T=~/Library/Application\ Support/Godot/export_templates/${GODOT/-/.}
+          mkdir -p "$T" && unzip -ojq "Godot_v${GODOT}_export_templates.tpz" templates/macos.zip templates/version.txt -d "$T"
+          rm -- *.zip *.tpz
+      - run: |
+          printf '#!/bin/sh\nexec "$HOME/godot/Godot.app/Contents/MacOS/Godot" "$@"\n' > ~/godot/godot
+          chmod +x ~/godot/godot
+          echo ~/godot >> "$GITHUB_PATH"
+      - run: cd web && bun install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: models-${{ hashFiles('models.lock.json') }}
+      - run: tools/models.mjs pull && tools/models.mjs native
+      - run: tools/app.sh
+      # the app itself enters the game. A release build does not tell the faults of the scripts: the tests of pages.yml do
+      - name: The app starts
+        run: |
+          build/app/Kalkune.app/Contents/MacOS/Kalkune --headless -- join=Test > build/app/start.log 2>&1 & pid=$!
+          for _ in $(seq 180); do grep -q '^site: ready' build/app/start.log && break; kill -0 $pid || break; sleep 1; done
+          sleep 10; kill $pid || true
+          cat build/app/start.log
+          grep -q '^site: ready' build/app/start.log
+          ! grep -E '^ *(SCRIPT ERROR|ERROR):' build/app/start.log
+      # with a window: whether the runner's graphics card can draw it says little of a real Mac, so this only leaves a picture
+      - name: A picture of the app
+        continue-on-error: true
+        run: |
+          build/app/Kalkune.app/Contents/MacOS/Kalkune -- join=Test > build/app/window.log 2>&1 & pid=$!
+          for _ in $(seq 240); do grep -q '^site: ready' build/app/window.log && break; kill -0 $pid || break; sleep 1; done
+          sleep 20; screencapture -x build/app/window.png; kill $pid || true
+          cat build/app/window.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kalkune-mac
+          path: build/app/Kalkune.zip
+          compression-level: 0
+          retention-days: 30
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check
+          path: |
+            build/app/*.log
+            build/app/window.png

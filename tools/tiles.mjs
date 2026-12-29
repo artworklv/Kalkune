@@ -2,9 +2,12 @@
 // The territory for the editor and the tests: what the worker of the page answers (web/src/territory/store.js), as files.
 //   tiles.mjs <name>...      build/tile/<name>: parts, far, city, site, tile/16_7, chunk/3745_0
 //   tiles.mjs                the small set of the tests (SET)
+//   tiles.mjs --serve [<cache> <models>]      a process for game/core/helper.gd: { name } -> { path } or { fault }. The app gives the
+//                            directory for what it downloads and its models, which have the small textures (tools/app.sh)
 // The tiles come from the host of web/tiles.json (only GET) and stay in build/town. TILES=<directory> takes them from there;
 // a tiles.json in that directory is the index of its files (a build that is not released yet).
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import INDEX from '../web/tiles.json';
@@ -15,11 +18,14 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 // the edge of the site, a dense street with open houses, the mill, the sands, the lake, the river bank with the city, the far corner
 export const SET = ['parts', 'far', 'city', 'site', 'tile/16_7', 'tile/15_7', 'tile/20_5', 'tile/21_7', 'tile/24_9', 'tile/9_1', 'tile/0_5', 'chunk/4891_0'];
 
+const SERVE = import.meta.main && process.argv[2] === '--serve', [CACHE, MODELS] = SERVE ? process.argv.slice(3) : [];
+const TOWN = join(CACHE ?? join(ROOT, 'build'), 'town');
+
 // the models with the small textures of the web build
 let made = false;
 function small(path) {
   const name = basename(path);
-  if (!CAPS[name]) return path;
+  if (MODELS || !CAPS[name]) return path;
   if (!made) smallModels();
   made = true;
   return join(ROOT, 'build/models', name);
@@ -29,9 +35,9 @@ const TILES = process.env.TILES, OWN = TILES && join(TILES, 'tiles.json');
 if (OWN && existsSync(OWN)) INDEX.files = JSON.parse(readFileSync(OWN, 'utf8')).files;      // store.js reads the same object
 
 export const store = createStore({
-  models: join(ROOT, 'models'), host: TILES ?? INDEX.host,
+  models: MODELS ?? join(ROOT, 'models'), host: TILES ?? INDEX.host,
   async get(url) {
-    const from = url.startsWith('https:') ? join(ROOT, 'build/town', url.slice(INDEX.host.length)) : small(url);
+    const from = url.startsWith('https:') ? join(TOWN, url.slice(INDEX.host.length)) : small(url);
     if (!existsSync(from)) {
       if (from === url) throw new Error(`no ${url}`);
       const res = await fetch(url);
@@ -54,7 +60,33 @@ export async function write(names, dir = join(ROOT, 'build/tile')) {
   }
 }
 
-if (import.meta.main) {
+async function serve() {
+  let have = Buffer.alloc(0), n = 0;
+  for await (const chunk of Bun.stdin.stream()) {
+    have = Buffer.concat([have, chunk]);
+    while (have.length >= 4 && have.length >= 4 + have.readUInt32LE(0)) {
+      const size = have.readUInt32LE(0), { name } = JSON.parse(have.subarray(4, 4 + size).toString());
+      have = have.subarray(4 + size);
+      let answer;
+      try {
+        const bytes = new Uint8Array(await store.build(name));
+        // the name of a pack does not tell its version, that of a download does: only the checkout keeps packs
+        const path = CACHE ? join(tmpdir(), `kalkune-tile-${process.pid}-${++n}`) : join(ROOT, 'build/tile', name);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, bytes);
+        answer = CACHE ? { path, once: true } : { path };
+      } catch (e) {
+        answer = { fault: String(e?.message ?? e) };
+      }
+      const out = Buffer.from(JSON.stringify(answer)), head = Buffer.alloc(4);
+      head.writeUInt32LE(out.length);
+      process.stdout.write(Buffer.concat([head, out]));
+    }
+  }
+}
+
+if (SERVE) await serve();
+else if (import.meta.main) {
   const names = process.argv.slice(2);
   await write(names.length ? names : SET);
 }

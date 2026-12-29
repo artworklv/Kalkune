@@ -54,6 +54,7 @@ The rules of the owner for the old game (2026-12-22) apply.
 ```sh
 tools/check.sh          # unit tests of the worker, compile check and tests of the game
 tools/build.sh          # the web build in build/web
+tools/app.sh            # the app for a Mac, only on a Mac; on GitHub `mac-app.yml`, only when the owner asks for it
 ```
 
 ### Several agents on one machine

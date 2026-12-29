@@ -46,7 +46,7 @@ func fetch(path: String, how := RAW) -> PackedByteArray:
 
 func _load(path: String, how := RAW) -> PackedByteArray:
 	if not OS.has_feature("web"):
-		var local := ProjectSettings.globalize_path("res://").path_join("../build/%s" % how).path_join(path.trim_prefix("models/"))
+		var local := Helper.root().path_join("build/%s" % how).path_join(path.trim_prefix("models/"))
 		if not FileAccess.file_exists(local):
 			push_error("files: no %s (tools/models.mjs pull)" % local)
 		return FileAccess.get_file_as_bytes(local)

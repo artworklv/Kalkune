@@ -27,7 +27,8 @@ const world = {
   n,
   // metres; a house = a circle [x, z, r, ground], houses that a model of its own replaced are not there
   houses: read('data/town_houses.json').filter((h) => h[2] > 0).map(([x, z, r, y]) => [Math.round(x), Math.round(z), Math.round(r), Math.round(y * 10) / 10]),
-  roads: read('data/roads.json').roads,
+  // [from, to, points]: the room beside the way is only for the car with supplies
+  roads: read('data/roads.json').roads.map((r) => r.slice(0, 3)),
   foot: read('tests/data/foot.json').ways,
   ground,
   places: [
