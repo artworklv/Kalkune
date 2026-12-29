@@ -30,7 +30,18 @@ A squad needs 4 render pipelines and the walls need 2. So the count at Jubilejas
 | Tower, breach 1, noon | 92 | 88 |
 | Darza, strongpoint, night | not counted | 78 |
 
-There is no measurement of the frame time on the Mac yet.
+The outer walls have a `discard` in their shader now, so a frame could be slower. We measured this on a MacBook (M1 Pro, Chrome, 2880 × 1800, no limit of the frames): 4 pages of each build in turn, 240 frames for each view, without walls and squad. The time is the mean of the 4 pages.
+
+| View, full of houses | Before | After |
+| --- | --- | --- |
+| Manor, away from the strongpoint, noon | 17.2 ms | 16.9 ms |
+| Jubilejas, away from the strongpoint, noon | 17.2 ms | 17.3 ms |
+| Jubilejas, to the strongpoint, noon | 13.7 ms | 13.8 ms |
+| Jubilejas, street, noon | 17.3 ms | 16.6 ms |
+| Jubilejas, street, night | 17.1 ms | 17.0 ms |
+| A detailed house near by, noon | 15.2 ms | 15.0 ms |
+
+The pages of one build differ by up to 1.3 ms, so we see no difference.
 
 ## Known limits
 
