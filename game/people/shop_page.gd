@@ -18,6 +18,7 @@ signal takes(w: int)
 signal closes
 
 var shop: Shops.Shop                 ## the open one, or null
+var title := ""                     ## the name of its dealer
 var picked := ""
 var world: World
 var purse := {}                      ## {money, own, gren}
@@ -206,9 +207,9 @@ func draw() -> void:
 		return
 	PeopleUi.empty(_head)
 	_head.add_child(PeopleUi.icon("shop", 54, PeopleUi.BRASS))
-	var title := PeopleUi.label(I18n.named(shop.name), 52, 800)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_head.add_child(title)
+	var sign := PeopleUi.label(title, 52, 800)
+	sign.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_head.add_child(sign)
 	_head.add_child(PeopleUi.label(Shops.price(int(purse.money)), 46, 800, PeopleUi.BRASS))
 	var at := _scroll.scroll_vertical
 	PeopleUi.empty(_goods)

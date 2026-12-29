@@ -2,7 +2,8 @@
 // The turrets in the web build (#138 to #142). Without --play: pictures of the three kinds, their levels and states by day, night, in rain and in fog,
 // on the meadow west of house 20: LOOK at them. It also counts what the bodies add to a frame.
 //   turrets.mjs --profile <dir of agent_queue.py> [--out build/turrets] [--root <web build>] [--only day,night] [--frames]
-//   turrets.mjs --play …      tools/turrets_play.mjs has the run with keys against a private server
+//   turrets.mjs --brute …     a Brute breaks a turret, 12 pictures round the deadly blow
+//   tools/turrets_play.mjs has the run with keys against a private server
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ import { open, serve } from './page.mjs';
 import { refused } from './picture.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string', default: join(ROOT, 'build/turrets') }, root: { type: 'string', default: join(ROOT, 'build/web') }, only: { type: 'string', default: '' }, frames: { type: 'boolean' }, rounds: { type: 'string', default: '7' } } });
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string', default: join(ROOT, 'build/turrets') }, root: { type: 'string', default: join(ROOT, 'build/web') }, only: { type: 'string', default: '' }, frames: { type: 'boolean' }, brute: { type: 'boolean' }, rounds: { type: 'string', default: '7' } } });
 const RULES = { owned: 3, world: 2, sector: 4, apart: 3, spare: 2, put_r: 4, hand_r: 2.5, build_s: 4, free_r: 0.7, safe_r: 25, zombie_r: 6, fill_s: 3, repair_s: 6, turn_s: 1, take_s: 2, height: 1.3 };
 const KINDS = [
   { id: 'broom', for_sale: true, health: 500, box: 40, range: 14, least: 0, arc: 140, turn: 160, burst: 1, burst_s: 0, pellets: 8, first: false },
@@ -114,6 +115,58 @@ async function pictures() {
   bad += card.over.length;
 }
 
+/** A Brute breaks a turret, six times slower: the arm, the mount and the fall must meet. The page moves the Brute, this tool answers as the server does. */
+async function brute() {
+  const LAG = 0.12, SLOW = 0.16;      // s of the game: the way to the server and back; the speed of the time
+  await calm();
+  for (const [name, side, front] of [['side', 4.3, -0.6], ['behind', 1.7, -4.4]]) {
+    await sky(SKIES.day);
+    await ask('module("net").set("my_id", 0)');
+    await hello([await row(59000, 1, X, Z)]);
+    await eye(X + side, Z + front, [X, Z + 0.4], 1.0);
+    await page.until(async () => JSON.parse(await ask('module("turrets").stats()')).loaded, 60000);
+    await Bun.sleep(4000);
+    const y = await ground(X, Z + 5);
+    await ask(`module("zombies").add(${JSON.stringify({ id: 9, k: 7, v: 3, p: [X, y, Z + 5], yaw: 0, hp: 800, max: 800, lost: 0, how: 0, own: 0, tgt: 59000 })})`);
+    await page.until(async () => /[a-z]/.test(await ask('module("zombies").all[9].body')), 60000).catch(() => {});
+    await ask('Engine.set("time_scale", 1.0)');
+    let blows = 0, hurt = await ask('module("turrets").all[59000].hurt_at'), due = 0, files = [], notes = [], shots = 0;
+    const from = Date.now(), look = () => ask('[module("turrets")._clock, module("turrets").all[59000].hurt_at, module("zombies").all[9].attack.get("t", -1.0), module("zombies").all[9].attack.get("hit", -1.0), module("zombies").all[9].position.distance_to(module("turrets").all[59000].place), module("turrets").all[59000].body._rock, module("turrets").all[59000].body._broken, float(str(module("zombies").all[9].attack.get("clip", "")) in ["Slam", "AttackR"])]').then((t) => JSON.parse(t.replaceAll('inf', 'null').replaceAll('-null', 'null')));
+    let end = Infinity;
+    while (Date.now() - from < 90000 && shots < 140) {
+      const [clock, at, t, contact, far, rock, broken, arm] = await look(), strikes = arm > 0;
+      await ask(`Engine.set("time_scale", ${strikes || blows >= 2 ? SLOW : 1})`);
+      if (strikes && t < contact) hurt = '';
+      else if (strikes && !hurt && rock > 0.5) {
+        hurt = 'yes'; blows++; due = clock + LAG;
+        console.log(`${name}: blow ${blows} at ${t.toFixed(2)} s of its clip (contact ${contact.toFixed(2)}), the Brute is ${far.toFixed(2)} m away`);
+      }
+      if (due && clock >= due) {
+        due = 0;
+        await take({ t: 'turhit', g: 59000, z: 9 });
+        const hp = blows >= 2 ? 0 : 190;
+        await take({ t: 'turs', l: [[59000, hp, hp ? 90 : 0, 0, 0, 0, hp ? 'scan' : 'wreck']] });
+        if (!hp) { end = clock + 1.3; await ask('module("zombies").all[9].set("target", 0)'); }
+      }
+      if (strikes || clock < end && blows >= 2) {
+        const f = join(o.out, `_brute-${String(shots++).padStart(2, '0')}.png`);
+        await page.shot(f);
+        files.push(f); notes.push([blows, t, contact, rock, broken]);
+      }
+      if (clock > end) break;
+    }
+    await ask('Engine.set("time_scale", 1.0)');
+    // the pictures round the deadly blow: 12 of them
+    const first = notes.findIndex(([n]) => n >= 2), near = [-4, -2, -1, 0, 1, 2, 3, 5, 7, 9, 12, 15].map((i) => files[first + i]).filter(Boolean);
+    await Bun.$`magick montage ${near} -crop 900x700+350+120 +repage -resize 600x -tile 4x -geometry +3+3 -quality 84 ${join(o.out, `brute-${name}.webp`)}`;
+    console.log(name, 'pictures', files.length, 'around the blow', JSON.stringify(notes.slice(Math.max(0, first - 5), first + 7).map((n) => n.map((v) => +Number(v).toFixed(2)))));
+    if (blows < 2) { bad++; console.log('the Brute struck', blows, 'times'); }
+    await Bun.$`rm -f ${files}`;
+    await ask('module("net").event.emit({"t":"zgone","z":[9]})');
+    await hello([]);
+  }
+}
+
 /** The time of a frame with 0 and 4 turrets that fire, near the eye. */
 async function frames() {
   const four = [];
@@ -146,7 +199,7 @@ async function frames() {
 try {
   await page.send('Page.navigate', { url: `http://127.0.0.1:${server.port}/?debug&server=ws://127.0.0.1:9` });
   await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);
-  await (o.frames ? frames() : pictures());
+  await (o.frames ? frames() : o.brute ? brute() : pictures());
   for (const [, text] of refused(page).slice(0, 5)) { bad++; console.log('REFUSED', text.slice(0, 300)); }
   for (const [, text] of page.log.filter(([, t]) => /^(SCRIPT )?ERROR|shader:/i.test(t)).slice(0, 8)) { bad++; console.log(text.slice(0, 400)); }
 } finally { page.close(); server.stop(true); }

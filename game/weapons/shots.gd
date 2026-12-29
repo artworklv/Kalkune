@@ -29,7 +29,8 @@ class Bullet:
 	var heard := false
 	var stopped := false
 	var poses: Array[Dictionary] = []      ## the zombies near its line when it left: a dodge takes no hit back
-	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": []}
+	var broken := {"g": [], "l": [], "m": [], "th": [], "tr": [], "cp": [], "cg": [], "b": []}
+	var sand := 0.0            ## cm: so deep it still goes into sand
 	var town := {"g": [], "l": []}
 
 var combat: Combat
@@ -61,6 +62,7 @@ func add(own: bool, s: int, id: int, w: int, from: Vector3, way: Vector3, muzzle
 	b.skip = skip
 	b.e = e
 	b.k = e.k
+	b.sand = e.sand
 	b.start = from
 	b.p = from
 	b.from = muzzle
@@ -193,6 +195,9 @@ func advance(b: Bullet, dt: float) -> Dictionary:
 	if stops:
 		b.p = from + way * near
 		b.flown += near
+		if target.is_empty() and hit.work >= 0 and _through_sand(b, way, hit):
+			b.from = from
+			return {}
 		# a player never deflects a bullet
 		if target.is_empty() and glance(b, way, hit):
 			b.from = from
@@ -232,6 +237,21 @@ func _through_car(b: Bullet, part: Dictionary, from: Vector3, way: Vector3) -> D
 		return {}
 	b.p = part.position
 	return {"hit": {}, "target": {}, "car": {"c": part.car, "part": part.part}, "from": from, "way": way}
+
+
+## The sacks of a wall: a round that goes deep enough into sand flies on behind them, slower.
+func _through_sand(b: Bullet, way: Vector3, hit: Dictionary) -> bool:
+	var works := world_module(&"works")
+	var out: Dictionary = works.shot(hit.work, hit.position, way, b.sand, b.broken.b)
+	if out.is_empty():
+		return false
+	combat.fx_call(&"impact", [hit.position, hit.normal, "sandbag", b.w, way])
+	combat.fx_call(&"sand_out", [out.at, way])
+	combat.sound(&"impact", ["sandbag", hit.position])
+	b.sand = out.sand
+	b.p = out.at + way * 0.02
+	b.v *= WorksLayout.KEEPS
+	return true
 
 
 ## It glances off the surface `hit` and flies on, and the server gets `rico`; false = it stops there.

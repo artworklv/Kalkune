@@ -30,6 +30,7 @@ class Server:
 	var mode := "play"
 	var alive := true
 	var seated := false
+	var signed := false
 	var my_id := 3
 	var time := 100.0
 	var sent: Array[Dictionary] = []
@@ -43,8 +44,28 @@ class Server:
 	func of(title: String) -> Array[Dictionary]:
 		return sent.filter(func(e: Dictionary) -> bool: return e.t == title)
 
+class Fake:
+	extends Node
+	var shops := {"list": []}
+	var st := "free"
+	const FIGHTS: Array[String] = ["assault", "contested", "threatened"]
+
+	func shop_open() -> bool:
+		return false
+
+	func sector_at(_at: Vector3) -> String:
+		return "manor"
+
+	func row(_title: String) -> Variant:
+		return self
+
+class Head:
+	extends RefCounted
+	signal says(event: Dictionary)
+
 class Dead:
 	extends Node
+	var brain := Head.new()
 	var all: Dictionary[int, Zombie] = {}
 
 	func put(id: int, k: int, at: Vector3) -> Zombie:
@@ -756,5 +777,292 @@ func test_its_own_body_does_not_hide_it_from_the_hand() -> bool:
 		var hit := _world.touch(from, to)
 		var found: Array[Dictionary] = [_turrets.usable(from, to)]
 		t.check(not UseKey.choose(found, from.distance_to(hit.position) if hit else Player.REACH, false).is_empty(), "from %s the key is for the turret" % from)
+	await _close()
+	return true
+
+
+# ---------------------------------------------------------------- strangers (#143)
+
+const PEOPLE := {"warn_s": 1.5, "memory_s": 3, "said_s": 0.8, "part": 0.34, "blast": 0.8, "peace_s": 10, "truce_s": 60, "home_r": 90, "dealer_r": 40, "kills": 2, "kills_s": 600, "tell_r": 100, "friends": 16, "body": [0.7, 1.7]}
+
+func _hello_people(rows: Array) -> void:
+	_net.event.emit({"t": "welcome", "id": 3, "turrets": rows, "turretkinds": {"rules": RULES.merged({"people": PEOPLE}), "kinds": KINDS}, "prices": {"walls": WorksLayout.WALLS, "turrets": COST}})
+
+
+func _seconds(s: float) -> void:
+	for i in roundi(s * 60.0):
+		_turrets.warns.step(1.0 / 60.0, _net)
+
+
+func _seen() -> Array:
+	return _net.of("turseen").map(func(e: Dictionary) -> Array: return [int(e.g), e.on])
+
+
+## A turret 12 m behind him that looks at him.
+static func _hostile(more := {}) -> Dictionary:
+	return _row(59000, 1, -60, 14.0, {"me": false, "mode": "both"}.merged(more, true))
+
+
+func test_the_page_of_a_stranger_says_that_a_turret_sees_him() -> bool:
+	await _open()
+	_hello_people([_hostile()])
+	await _steps(2)
+	_seconds(9.5)
+	t.equal(_seen(), [], "10 s of peace after he comes to life")
+	_seconds(1.0)
+	t.equal(_seen()[0], [59000, true], "then the turret sees him")
+	_net.sent.clear()
+	_seconds(2.0)
+	t.check(_seen().size() in [3, 4, 5] and _seen().all(func(e: Array) -> bool: return e[1]), "the word comes each 0.5 s while it lasts: %s" % [_seen()])
+	t.check(_turrets.warns.rays <= 4, "at most 4 rays in a look")
+	var wall := _solid(Vector3(6, 6, 0.4), Vector3(-60, 3, 8))
+	await _steps(2)
+	_net.sent.clear()
+	_seconds(3.0)
+	t.equal(_seen(), [[59000, false]], "behind a wall: one word, that it is over")
+	wall.free()
+	await _steps(2)
+	_seconds(0.3)
+	_net.sent.clear()
+	_net.seated = true
+	_seconds(1.0)
+	t.equal(_seen(), [[59000, false]], "in a vehicle he is no target")
+	_net.seated = false
+	for more: Dictionary in [{"me": true}, {"mode": "zombies"}, {"mode": "off", "st": "off"}, {"n": 0, "st": "empty"}, {"st": "wreck", "hp": 0}, {"yaw": PI}, {"st": "building"}]:
+		_net.event.emit({"t": "turret", "list": [_hostile(more)]})
+		_seconds(0.3)
+		_net.sent.clear()
+		_seconds(1.0)
+		t.equal(_seen(), [], "not with %s" % more)
+	_net.event.emit({"t": "turret", "list": [_hostile({"mode": "players"})]})
+	_seconds(0.5)
+	t.check(not _seen().is_empty(), "the mode `players` too")
+	await _close()
+	return true
+
+
+func test_a_server_without_strangers_gets_no_word_of_them() -> bool:
+	await _open()
+	_hello([_hostile()])
+	await _steps(2)
+	_seconds(12.0)
+	t.equal(_seen(), [], "no `turseen`")
+	_net.event.emit({"t": "turret", "list": [_row(59001, 1, -60, 0.6)]})
+	_net.signed = true
+	_turrets.page.open(59001)
+	t.check(_find("mode_players") == null and _find("friends") == null and _find("mode_off") != null, "the menu has the two old modes")
+	await _close()
+	return true
+
+
+func test_the_zones_and_the_truce() -> bool:
+	await _open()
+	var people: Fake = _module(&"people", Fake.new())
+	var sectors: Fake = _module(&"sectors", Fake.new())
+	_hello_people([_hostile()])
+	await _steps(2)
+	var warns := _turrets.warns
+	t.equal([warns.zone_of(Vector3(-57.9, 0, 4.9)), warns.zone_of(Vector3(-58.1, 0, 4.9))], [&"home", &""], "90 m round house 16")
+	people.shops.list = [{"at": Transform3D(Basis.IDENTITY, Vector3(-60, 0, 40))}]
+	t.equal([warns.zone_of(Vector3(-60, 0, 0.1)), warns.zone_of(Vector3(-60, 0, -0.1))], [&"dealer", &""], "40 m round a dealer")
+	_seconds(11.0)
+	t.equal(_seen(), [], "the turret is near a dealer: no word")
+	people.shops.list = []
+	_seconds(0.5)
+	t.check(not _seen().is_empty(), "without the dealer it sees him")
+	sectors.st = "assault"
+	_seconds(0.3)
+	_net.sent.clear()
+	_seconds(1.0)
+	t.equal([_seen(), warns.peace(Vector3(-60, 0, 14))], [[], &"truce"], "in a fight all are friends")
+	sectors.st = "free"
+	_seconds(58.0)
+	t.equal(warns.peace(Vector3(-60, 0, 14)), &"truce", "and 60 s after it")
+	_seconds(3.0)
+	t.equal(warns.peace(Vector3(-60, 0, 14)), &"", "then no more")
+	# the outline says it, and the place is good all the same
+	_turrets.plan.pose.origin = Vector3(-50, 0, 0)
+	t.equal(_turrets.plan.note(), I18n.text("turret.peace.home", {"m": 90}), "the words at the outline")
+	_turrets.plan.pose.origin = Vector3(-70, 0, 0)
+	t.equal(_turrets.plan.note(), "", "none where it can fire")
+	await _close()
+	return true
+
+
+func test_the_warning_is_words_form_and_sound() -> bool:
+	await _open()
+	var aims := TurretAims.new()
+	aims.size = Vector2(1280, 720)
+	_room.add_child(aims)
+	var holder := Node.new()
+	holder.set_script(load("res://tests/hud_with_turrets.gd"))
+	holder.aims = aims
+	_module(&"hud", holder)
+	_hello_people([_hostile()])
+	_net.event.emit({"t": "turwarn", "g": 59000, "id": 3, "left": 1.5})
+	t.equal(_turrets.warns._beeps.size(), TurretWarn.TONES.size(), "the tones")
+	var gaps := range(1, TurretWarn.TONES.size()).map(func(i: int) -> float: return TurretWarn.TONES[i] - TurretWarn.TONES[i - 1])
+	t.check(range(1, gaps.size()).all(func(i: int) -> bool: return gaps[i] < gaps[i - 1]) and TurretWarn.TONES[-1] < 1.5, "they get faster and end before the first burst")
+	_run(0.02)
+	t.check(aims.visible and aims.words[0] == "%s · %s" % [I18n.text("turret.of", {"name": "Anna"}), I18n.text("turret.in", {"s": I18n.number(1.5, 1)})], "who and when, in words: %s" % [aims.words])
+	t.check(absf(aims._rows[0].yaw - PI) < 0.01 or absf(aims._rows[0].yaw + PI) < 0.01, "the arrow goes to the turret behind him")
+	t.check(holder.said.has(I18n.text("turret.warn", {"who": I18n.text("turret.of", {"name": "Anna"})})), "for a screen reader too")
+	for i in 100:
+		_turrets.warns.step(1.0 / 60.0, _net)
+		_turrets._process(1.0 / 60.0)
+	t.check(aims.words[0].ends_with(I18n.text("turret.fires")), "after 1.5 s the word changes")
+	t.equal(_turrets.warns._beeps, [], "all tones went out")
+	var body: TurretBody = _turrets.all[59000].body
+	t.check(absf(wrapf(body.turn, -PI, PI)) < 0.05, "the head looks at him: %.3f" % body.turn)
+	t.equal(body.lit, 1.0, "the lamp is steady")
+	_net.event.emit({"t": "turwarn", "g": 59000, "id": 3, "left": -1})
+	_run(0.05)
+	t.check(not aims.visible and _turrets.all[59000].aims.is_empty(), "out of sight: all of it goes")
+	_net.event.emit({"t": "turwarn", "g": 59000, "id": 3, "left": 0.4})
+	t.check(_turrets.warns._beeps.size() < TurretWarn.TONES.size() and not _turrets.warns._beeps.is_empty(), "it knows him: only the last tones")
+	_net.event.emit({"t": "turwarn", "g": 59000, "id": 9, "left": 1.5})
+	_net.event.emit({"t": "turwarn", "g": 59000, "id": 3, "left": -1})
+	_run(0.05)
+	t.check(not aims.visible, "a warning for another player has no arrow here")
+	await _close()
+	return true
+
+
+func test_the_dashes_run_to_him() -> bool:
+	var one := TurretWarn.dashes(20.0, 0.0)
+	var two := TurretWarn.dashes(20.0, 0.05)
+	t.check(one.size() > 8 and one.size() < 14, "%d dashes on 20 m" % one.size())
+	t.check(Array(two).any(func(d: Vector2) -> bool: return absf(d.x - one[1].x - 0.05 * TurretWarn.RUN) < 0.001), "they go away from the turret")
+	for d in one + two:
+		t.check(d.x >= 0.3 and d.y <= 20.0 and d.y > d.x, "on the line: %s" % d)
+	return true
+
+
+func test_a_burst_at_the_own_player() -> bool:
+	await _open()
+	_hello_people([_hostile()])
+	_run(0.1)
+	_net.event.emit({"t": "turwarn", "g": 59000, "id": 3, "left": 0.0})
+	_net.event.emit({"t": "turshot", "g": 59000, "id": 3, "h": [1, 0, 0, 1, 0, 0]})
+	_run(0.7)
+	t.equal([_turrets.fire.fired, _turrets.all[59000].n, _turrets.all[59000].target], [6, 144, 0], "6 rounds, no zombie")
+	await _close()
+	return true
+
+
+func test_the_modes_and_the_friends() -> bool:
+	var was := I18n.language
+	await _open()
+	var people: Fake = _module(&"people", Fake.new())
+	_hello_people([_row(59000, 0, -60, 0.6)])
+	var page := _turrets.page
+	page.open(59000)
+	t.check(_find("mode_players").disabled and _find("mode_both").disabled and not _find("mode_off").disabled and _find("friends") == null, "a guest cannot fire at players")
+	t.equal((page.find_child("peace", true, false) as Label).text, I18n.text("turret.peace.guest"), "and reads why")
+	_net.signed = true
+	page.draw()
+	page._process(0.0)
+	t.check(not _find("mode_players").disabled and page.find_child("peace", true, false) == null, "with a profile he can")
+	var off := _find("mode_off")
+	t.equal([off.get_node(off.focus_neighbor_bottom), _find("friends").get_node(_find("friends").focus_neighbor_top)], [_find("name"), _find("mode_zombies")], "the arrows leave no row out")
+	_find("mode_both").pressed.emit()
+	t.equal(_net.sent[-1], {"t": "turset", "g": 59000, "mode": "both"}, "the event")
+	_net.event.emit({"t": "noturret", "why": "safe", "g": 59000})
+	t.equal(page._note.text, I18n.text("turret.why.mode.safe"), "the reason of the server, for a mode")
+	_net.event.emit({"t": "turret", "list": [_row(59000, 0, -60, 0.6, {"mode": "both"})]})
+	page._process(0.0)
+	t.equal((page.find_child("peace", true, false) as Label).text, I18n.text("turret.armed"), "what the mode does")
+	people.shops.list = [{"at": Transform3D(Basis.IDENTITY, Vector3(-60, 0, 20))}]
+	page.draw()
+	page._process(0.0)
+	t.check(_find("mode_players").disabled, "near a dealer he cannot")
+	t.equal((page.find_child("peace", true, false) as Label).text, I18n.text("turret.peace.dealer", {"m": 40}), "and reads why")
+	# the friends
+	_net.event.emit({"t": "friends", "l": ["Oskars"]})
+	_find("friends").pressed.emit()
+	t.check(_find("out_Oskars") != null, "the list")
+	page._name.text = " Ilze "
+	_find("add").pressed.emit()
+	t.equal(_net.sent[-1], {"t": "friend", "name": "Ilze", "on": true}, "one more")
+	_net.event.emit({"t": "noturret", "why": "name"})
+	t.equal([page._note.text, page.visible], [I18n.text("turret.why.friend.name"), true], "nobody has this name")
+	page._name.text = "Jan"
+	_net.event.emit({"t": "friends", "l": ["Oskars", "Ilze"]})
+	page._process(0.0)
+	t.equal([_find("out_Ilze") != null, page._name.text], [true, "Jan"], "the new list keeps the letters that he writes")
+	_find("out_Oskars").pressed.emit()
+	t.equal(_net.sent[-1], {"t": "friend", "name": "Oskars", "on": false}, "and one out")
+	_net.event.emit({"t": "friends", "l": range(16).map(func(i: int) -> String: return "Aleksandrs %05d" % i)})
+	for language: String in ["en", "lv", "ru"]:
+		I18n.language = language
+		for circle: bool in [true, false]:
+			page._circle = circle
+			page._fill()
+			await _steps(1)
+			page.fit()
+			var box: Vector2 = page._root.size
+			t.check(box.x <= TurretPage.WIDE + 1.0 and box.y <= TurretPage.HIGH, "%s, friends %s: the menu is %s px" % [language, circle, box])
+		for key: String in ["home", "dealer", "truce", "guest"]:
+			t.check(I18n.has("turret.peace." + key), "words for `%s`" % key)
+	I18n.language = was
+	await _close()
+	return true
+
+
+func test_a_turret_that_fires_at_strangers_is_on_the_map() -> bool:
+	await _open()
+	_hello_people([_hostile(), _row(59001, 1, -50, 0, {"me": false})])
+	t.equal(_turrets.map_marks().map(func(m: Dictionary) -> Array: return [m.sign, m.note]), [["armed", I18n.text("turret.map.armed")], ["", ""]], "a sign and words")
+	await _close()
+	return true
+
+
+# ---------------------------------------------------------------- blows, the smoke of a wreck
+
+func test_the_blow_of_an_own_zombie_shows_at_once() -> bool:
+	await _open()
+	_hello([_row(59000, 1, -60, 0)])
+	var z := _dead.put(7, ZombieKinds.BRUTE, Vector3(-60, 0, 2.2))
+	_run(0.05)
+	var body: TurretBody = _turrets.all[59000].body
+	_turrets._physics_process(0.0)
+	_dead.brain.says.emit({"t": "zhit", "z": 7, "id": 59000, "a": 4})
+	t.check(body._rock == 1.0 and body._push.distance_to(Vector3.FORWARD) < 0.01, "it rocks away from him: %s" % body._push)
+	_run(0.1)
+	var tilt := body.basis.y
+	t.check(tilt.z < -0.05, "the mount leans away from the Brute: %s" % tilt)
+	var left := body._rock
+	_net.event.emit({"t": "turhit", "g": 59000, "z": 7})
+	t.equal(body._rock, left, "the word of the server is the same blow")
+	_run(1.3)
+	_net.event.emit({"t": "turhit", "g": 59000, "z": 7})
+	t.equal(body._rock, 1.0, "the next one counts")
+	_net.event.emit({"t": "turs", "l": [[59000, 0, 0, 0, 0, 0, "wreck"]]})
+	_run(1.0)
+	t.check(body.basis.y.z < -0.2, "it falls the same way: %s" % body.basis.y)
+	# from the other side
+	_net.event.emit({"t": "turret", "list": [_row(59001, 1, -60, 9)]})
+	z.draw = Vector3(-60, 0, 6.8)
+	_run(0.05)
+	_net.event.emit({"t": "turhit", "g": 59001, "z": 7})
+	_net.event.emit({"t": "turs", "l": [[59001, 0, 0, 0, 0, 0, "wreck"]]})
+	_run(1.0)
+	t.check(_turrets.all[59001].body.basis.y.z > 0.1, "and here to the other side: %s" % _turrets.all[59001].body.basis.y)
+	await _close()
+	return true
+
+
+func test_the_smoke_of_a_wreck_has_the_pipeline_of_the_marks() -> bool:
+	await _open()
+	_hello([_row(59000, 1, -60, 0, {"st": "wreck", "hp": 0, "n": 0})])
+	_run(3.0)
+	var smoke := _turrets.smoke
+	t.check(smoke.visible and smoke.puffs.size() > 4 and smoke.puffs.size() <= TurretSmoke.MOST, "%d puffs" % smoke.puffs.size())
+	var material: ShaderMaterial = smoke.multimesh.mesh.surface_get_material(0)
+	t.equal(material.shader, preload("res://fx/mark.gdshader"), "the shader of the marks")
+	t.check(smoke.multimesh.mesh is QuadMesh and smoke.multimesh.use_custom_data and not smoke.multimesh.use_colors, "and their vertex form")
+	_net.event.emit({"t": "turgone", "g": 59000, "why": "lost"})
+	_run(0.1)
+	t.check(not smoke.visible, "it goes with the turret")
 	await _close()
 	return true

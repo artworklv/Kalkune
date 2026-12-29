@@ -28,6 +28,7 @@ class Stats:
 	var move: float
 	var keep: float          ## part of the speed that stays behind a panel of a car
 	var v0: float
+	var sand: float          ## cm: so deep a round goes into sand
 	var k: float
 	var zero: float
 	var quiet: bool
@@ -163,6 +164,7 @@ static func effective(w: int, m: Array) -> Stats:
 		if row.has("scope"):
 			e.scope = row
 			e.fov = 55.0
+	e.sand = g.get("sand_ap", g.get("sand", 0.0)) if e.pierce else g.get("sand", 0.0)
 	e.dmg = roundi(f.dmg)
 	e.range = f.range
 	e.reload = f.reload
