@@ -56,6 +56,53 @@ The option `routes` adds the supply routes of #157. All variants use the same se
 | `f_base` | Replaces `front.f.base`. A larger value gives more attacks in the evening. |
 | `send` | Replaces `front.send` and `front.gate_send_empty`: the part of its strength that a held place sends. |
 
+## The rounds of the squads (#131)
+
+The proposal also has the rule of the server for the rounds of a squad. `SQUAD` in the tool has its numbers.
+
+- A squad has 1500 rounds and uses 20 for each zombie that it kills. The rounds of the turrets are separate.
+- Without rounds, its sector loses 1.5 times as much in each step of a fight.
+- A free sector gets 20 rounds back in each step without a fight.
+
+The old variants and the tables of #92 do not have this rule.
+
+## Checks of later rules
+
+These keys of a variant are off in the studies, except where a line names them.
+
+| Key | Rule |
+| --- | --- |
+| `weak_first` | A visit after 2 h without players makes the place that fell last weak: strength 25 or less. This comes at most once in 8 h (#113). |
+| `stock` | The spare boxes that the players pay for each evening. `NIGHT` has 0, because the server cannot sell them yet (#157). |
+| `longer` | An attempt and a defence with players take so many minutes more (#185). |
+| `boss` | `[less chance, more minutes]` for each boss that an attempt has more than before (#192). `BOSSES` has the chances of the issue. Two bosses count as 1.44 and three as 1.8, as their health. |
+
+`longer` and `boss` are assumptions about players. They are no measurement.
+
+## The data of the live fights (#114)
+
+`capture.hold` and `assault.base` of `data/war.json` change the chances of the players. The numbers in `PLAYERS["ref"]` are the data that the
+chances of `win` and `takes` stand for.
+
+- x times the zombies of stage 4 give x² times the odds to lose an attempt (`hold_power`). This is an assumption: no war with people measured it.
+- A live assault has the attackers of the numbers times its zombies against those of the reference. This holds only while players are there.
+
+## The commander of the horde
+
+The variant `led` uses the commander by rules (#145 to #147). The class `Led` follows the code of the server, and `data/commanders.json` is a byte-equal copy of its file. `who` selects one of the four for the whole war.
+`ACCEPTED` has all accepted rules together, with the assumptions for #185 and #192. Use it as the base for a comparison.
+
+`CAMPAIGN` adds the commander and the final operation of the server (#162) to `ACCEPTED`:
+
+| Key | Rule |
+| --- | --- |
+| `final_open` | The operation opens once. After that only its gate has to be free, and the players take this gate back first. |
+| `final_level` | It takes the time and has the chance of an attempt at a sector of this level. |
+| `gate_rank` | 1 = the second nearest free gate with a road. |
+| `last_gate` | This gate does not come. |
+
+The class does not know the memory of turrets and cars. A cut road costs force and has no other effect.
+
 ## State
 
 One step is 20 s. The class `War` has the full state. `save()` writes it as text and `restore()` reads it.
