@@ -67,6 +67,8 @@ PLAYERS = {
     "arm_min": 5,                     # one squad arms one sector before it leaves
     "leave_min": 5,                   # an attempt with less time left goes on, also when a place falls
     "final_min": 25,                  # the final operation with its way
+    "ref": {"hold": [16, 4], "base": 3},   # the data of the live fights that "win" and "takes" stand for
+    "hold_power": 2,                  # assumption (#114): x times the zombies of stage 4 = x^2 times the odds to lose an attempt
     "last_stand": 0.6,                # chance to win the great siege
     "stock": 8,                       # boxes that the players pay for the stock at the sidings each evening (#157)
 }
@@ -140,6 +142,10 @@ class Rules:
         self.n = len(self.sectors)
         self.index = {s["id"]: i for i, s in enumerate(self.sectors)}
         self.near = [[self.index[k] for k, _ in s["near"]] for s in self.sectors]
+        hold, ref = data["capture"]["hold"], PLAYERS["ref"]["hold"]
+        # the odds to lose an attempt, against those of the reference
+        self.hold_odds = [((hold[0] + hold[1] * k) / (ref[0] + ref[1] * k)) ** PLAYERS["hold_power"] for k in range(6)]
+
         self.roads = [[self.index[k] for k, road in s["near"] if road] for s in self.sectors]
         self.home = self.index["home"]
         self.ring1 = [i for i, s in enumerate(self.sectors) if s["ring"] == 1]
@@ -157,6 +163,19 @@ class Rules:
         self.guns = {k: (v["takes"], v["rounds"], v["box"], v["takes"] / v["rounds"]) for k, v in data["turrets"].items()}
         self.wear = data["turret_rules"]["wear"]
         self.wear_alone = data["turret_rules"]["wear_alone"]
+
+    def live_load(self, strength):
+        """The zombies of a live assault from a sector of this strength, against those of the reference."""
+        r, low = self.data["assault"], self.data["front"]["source_min"]
+        size = min(1, max(0, (strength - low) / (100 - low)))
+        waves = r["waves_big"] if size >= r["big"] else r["waves"]
+        new, old = (sum(8 + 5 * (math.floor(base * size + 0.5) + k) for k in range(1, waves + 1)) for base in (r["base"], PLAYERS["ref"]["base"]))
+        return new / old
+
+    def with_hold(self, win, level):
+        """The chance to win an attempt with the zombies of stage 4 in the data."""
+        win = min(0.97, max(0.0, win))
+        return win / (win + (1 - win) * self.hold_odds[level])
 
 
 def load_rules():
@@ -184,7 +203,7 @@ class Rng:
 
 class Row:
     __slots__ = ("st", "S", "people", "wall", "turrets", "calm", "level", "wins",
-                 "ammo", "A", "source", "steps", "counts", "armed", "kept", "fell", "safe")
+                 "ammo", "A", "source", "steps", "counts", "armed", "kept", "fell", "safe", "load")
 
     def __init__(self):
         self.st = "held"       # free, threatened, assault, held, contested
@@ -199,6 +218,7 @@ class Row:
         self.A = 0.0
         self.source = -1       # the sector that sent the attackers, -1 = outside of the fence
         self.steps = 0
+        self.load = 1.0        # a live fight has so many times the attackers of the numbers (`Rules.live_load`)
         self.counts = False    # this fight can count for the next level
         self.armed = False     # the players armed it before they left
         self.kept = 0          # seconds that it was free, without a fight and with a road to Home
@@ -593,8 +613,9 @@ class War:
         if order is None:
             return
         i, source = order
-        row = self.rows[i]
+        r, row = self.rules, self.rows[i]
         send = self.plan_of("send") or front["send"]
+        row.load = r.live_load(front["gate_strength"] if source is None else self.rows[source].S)
         if source is None:
             row.A = front["gate_strength"] * (send if active or self.plan_of("send") else front["gate_send_empty"])
         else:
@@ -667,7 +688,10 @@ class War:
         r = self.rules
         help_points = table_at(PLAYERS["takes"], players) * SKILLS[self.skill]["takes"] if players else 0.0
         before = living(r, row.people)
+        load = row.load if players else 1.0    # only a live fight has the zombies of `assault.base`
+        row.A *= load
         end = fight_step(r, row, help_points, self.rounds, self.squad["empty"] if self.squad else 1.0)
+        row.A /= load
         self.dead += before - living(r, row.people)
         if end is None:
             return
@@ -757,7 +781,7 @@ class War:
             if "boss" in self.variant:
                 win -= self.variant["boss"][0] * boss_load(level, best)
                 minutes += self.variant["boss"][1] * boss_load(level, best)
-        return win * skill["win"], minutes * 60 * skill["time"]
+        return self.rules.with_hold(win * skill["win"], level or 5), minutes * 60 * skill["time"]
 
     def _final(self):
         gate, end = self.final
@@ -884,7 +908,7 @@ class War:
                - PLAYERS["win_strength"] * max(0.0, strength - 50) / 100)
         if "boss" in self.variant:               # [less chance, more minutes] for one boss: an assumption
             win -= self.variant["boss"][0] * boss_load(level, p)
-        return min(0.97, win * SKILLS[self.skill]["win"])
+        return self.rules.with_hold(win * SKILLS[self.skill]["win"], level)
 
     def _look_for_land(self, squad, arm_from, time_factor):
         if sum(s[1] == "free" for s in self.squads) >= self.variant.get("attempts", len(self.squads)):

@@ -1,7 +1,9 @@
 """Tests of tools/war_sim.py: python3 -m unittest discover -s tools -p 'test_*.py'"""
+import json
 import unittest
 
-from war_sim import (ACCEPTED, CAMPAIGN, HOUR, NIGHT, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, make_war, night_state, run_campaign, run_empty, set_free,
+import war_sim
+from war_sim import (ACCEPTED, CAMPAIGN, HOUR, NIGHT, PLAYERS, PROPOSAL, STEP, Rng, Row, Rules, VARIANTS, War, fight_step, full_guns, load_rules, lose, make_war, night_state, run_campaign, run_empty, set_free,
                      start_state, turret_step)
 
 RULES = load_rules()
@@ -595,9 +597,30 @@ class Final(unittest.TestCase):
         self.assertEqual(self.ready(last_gate="lake")._final_gate(), sid("muitas"))
 
     def test_it_is_an_attempt_at_level_5(self):
-        win, seconds = self.ready(boss=[0, 0])._final_plan()
-        self.assertAlmostEqual(win, 0.81 - 0.15)
+        war = self.ready(boss=[0, 0])
+        win, seconds = war._final_plan()
+        self.assertAlmostEqual(win, war.rules.with_hold(0.81 - 0.15, 5))
         self.assertAlmostEqual(seconds, (24 + 9 + 5) * 60)
+
+
+class Live(unittest.TestCase):
+    """The data of the live fights change the chances of the players (#114)."""
+
+    def rules(self, hold, base):
+        data = json.loads(war_sim.DATA.read_text())
+        data["capture"]["hold"], data["assault"]["base"] = hold, base
+        return Rules(data, json.loads(war_sim.SECTORS.read_text())["sectors"])
+
+    def test_the_reference_changes_nothing(self):
+        r = self.rules(**PLAYERS["ref"])
+        self.assertEqual([round(r.with_hold(0.7, k), 9) for k in range(1, 6)], [0.7] * 5)
+        self.assertEqual({r.live_load(s) for s in (40, 60, 80, 100)}, {1.0})
+
+    def test_fewer_zombies_and_larger_assaults(self):
+        r = self.rules([12, 3], 6)
+        self.assertAlmostEqual(r.with_hold(0.68, 2), 0.68 / (0.68 + 0.32 * 0.75 ** 2))
+        self.assertEqual(r.live_load(40), 1.0)               # the smallest assault stays
+        self.assertAlmostEqual(r.live_load(100), 202 / 142)
 
 
 class Empty(unittest.TestCase):

@@ -79,6 +79,14 @@ These keys of a variant are off in the studies, except where a line names them.
 
 `longer` and `boss` are assumptions about players. They are no measurement.
 
+## The data of the live fights (#114)
+
+`capture.hold` and `assault.base` of `data/war.json` change the chances of the players. The numbers in `PLAYERS["ref"]` are the data that the
+chances of `win` and `takes` stand for.
+
+- x times the zombies of stage 4 give x² times the odds to lose an attempt (`hold_power`). This is an assumption: no war with people measured it.
+- A live assault has the attackers of the numbers times its zombies against those of the reference. This holds only while players are there.
+
 ## The commander of the horde
 
 The variant `led` uses the commander by rules (#145 to #147). The class `Led` follows the code of the server, and `data/commanders.json` is a byte-equal copy of its file. `who` selects one of the four for the whole war.

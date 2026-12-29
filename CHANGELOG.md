@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- The counter attack at the end of an attempt to free a sector has 25 % less zombies. An assault on a place with players is larger, up to 42 % for one player; the smallest assaults stay as they are. This is the balance of the war from the simulation. [Details](changelog/2026-12-29-war-balance.md)
 - For the developers: the simulation of the war has the final operation of the server. Nothing changes in the game. [Details](changelog/2026-12-29-war-campaign.md)
 - For the developers: the simulation of the war knows the commander of the horde. Nothing changes in the game. [Details](changelog/2026-12-29-war-commander.md)
 - For the developers: the simulation of the war checks the rules of the night, larger hordes and bosses. Nothing changes in the game. [Details](changelog/2026-12-29-war-checks.md)
