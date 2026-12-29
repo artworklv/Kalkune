@@ -132,6 +132,7 @@ func _run(seconds: float, until := Callable()) -> float:
 
 
 func _reset(at := Vector3(24, -0.96, -9)) -> void:
+	(_world.player.get_node("Camera") as Camera3D).make_current()      # not that of another suite
 	_zombies.clear()
 	_host.reset()
 	_net.sent.clear()
