@@ -369,7 +369,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - `Sector.last` = `open`, `runs` or `shut` at the gate of the final operation. The gate stays a free sector, and its `stage` has `last`. So `SectorWatch` and `SectorHud` ask for
   `stage.last` before the state of the sector. The stages come in the order 3 (flare), 4 (counter attack), 2 (the source).
 - `CampaignCard` on the world map: the safe sectors, the gate, or the rest of the peace. In the peace the card of the commander is away.
-- The victory has flares, sound, voices and a warm layer over the view. It does not change the clock: the server owns it.
+- The victory has flares, sound, voices and a red light at the top of the view. It does not change the clock: the server owns it.
 - `Wars` keeps the last ten records in the browser, because the first page has no server. `WarsPage` is the page of the menu. It opens by itself after a victory, but only when
   no zombie is near the player. The names of the sectors in `menu/lang/campaign.json` are a copy of `data/sectors.json`, and a test compares them.
 - The pictures are one late file, `data/ui/wars.webp`. `Wars.PARTS` has the place of each one.

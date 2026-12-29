@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- A war has an end that you can play. The map tells how far it is. At 23 safe sectors the last gate opens: raise the flare, hold out, shut the source. After the victory the record of the war opens, and the menu keeps it. The map also has the journal of the commander, and two clues show his command post. [Details](changelog/2026-12-29-campaign.md)
 - An assault of the dead is about 2 ms faster by day in Chrome on a Mac: Chrome made about 100 render pipelines again in each frame of the fight, now it makes none. At night it is as fast as before. All other places have more room too. The picture stays the same. [Details](changelog/2026-12-29-assault-pipelines.md)
 - Fix: the page does not run out of memory any more when a player stands close to a person of a squad. Each distance made new letters for the name, up to 120 MB in 12 steps.
 - The Brute throws a car with its people, turns a car or the BTR over and breaks the gun of the BTR. He roars more than one second before it: drive away, or hit him hard. An overturned vehicle does not explode any more: hold the use key to put it back on its wheels, to mend the gun or to mend the engine of a broken car. It needs a server with `heave`. [Details](changelog/2026-12-29-brute.md)
