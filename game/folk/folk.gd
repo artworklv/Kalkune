@@ -122,7 +122,8 @@ func use_at(feet: Vector3) -> Dictionary:
 		if quests and quests.needs_bag(best.quest):
 			return {}
 		return {"rank": UseKey.WOUNDED, "key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
-	if best.quest and best.state != "follow" and quests and quests.leads(best.quest):
+	var sectors := _world.module(&"sectors") as Sectors
+	if best.quest and best.state != "follow" and (quests and quests.leads(best.quest) or sectors and sectors.leads(best.id)):
 		return {"key": "f%dl" % best.id, "text": "call.lead", "with": who, "hold": 0.0, "event": {"t": "lead", "f": best.id}}
 	if best.sec:
 		return {}                      # `squads.usable`, for those who look at him

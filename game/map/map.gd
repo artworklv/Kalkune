@@ -286,7 +286,7 @@ func _fill_panels() -> void:
 	if world_map.layer == 1:
 		if world_map.front.shown():
 			for mark in _horde_marks:
-				if mark == "cut":
+				if mark in ["cut", "march"]:
 					continue
 				var sign := Control.new()
 				sign.draw.connect(func() -> void: FrontSigns.mark(sign, mark, Vector2(16, 16), 14.0))
@@ -303,7 +303,7 @@ func _fill_panels() -> void:
 			line.draw.connect(func() -> void: FrontView.draw_sample(line))
 			_legend_row(line, "war.line")
 		for kind in WorldMap.KINDS:
-			if kind == "shop" and world_map.shops.is_empty() or kind == "cut" and not "cut" in _horde_marks:
+			if kind == "shop" and world_map.shops.is_empty() or kind == "cut" and not "cut" in _horde_marks or kind == "march" and not "march" in _horde_marks:
 				continue
 			var sign := Control.new()
 			sign.draw.connect(func() -> void: WorldMap.blip(sign, kind, Vector2(16, 16), 15.0))
@@ -492,6 +492,9 @@ func _update() -> void:
 	var horde_marks: Array[String] = []
 	if commander:
 		horde_marks = commander.legend()
+	var battles := world.module(&"battles")
+	if battles and battles.march.n:
+		horde_marks.append("march")
 	if horde_marks != _horde_marks:
 		_horde_marks = horde_marks
 		_fill_panels()

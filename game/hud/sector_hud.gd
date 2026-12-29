@@ -208,6 +208,8 @@ static func _parts(s: Dictionary) -> Array:
 		"held":
 			if s.get("nest", false):
 				return [&"nest", I18n.text("war.nest")]
+			if s.get("task"):      # the task shows before the fight begins
+				return [&"panel" if s.task == "pump" else &"people", I18n.text("task.%s" % s.task)]
 			return [I18n.text("war.%s" % (s.barred if s.barred else "find"))] + _sign_of(s)
 		"assault":
 			var out := [I18n.text("war.defence"), {"defence": s.defence}]
@@ -222,6 +224,8 @@ static func _parts(s: Dictionary) -> Array:
 		"stage":
 			var more: Array = [I18n.text("war.more")] if s.get("full", false) else []      # a zombie waits for a free place
 			if s.n == 2:
+				if s.has("task"):
+					return _task(s.task) + [I18n.text("task.short")] + s.holes.map(func(open: int) -> StringName: return &"hole" if open else &"holeShut") + more
 				var out := [I18n.text("war.shut")]
 				for open: int in s.holes:
 					out.append(&"hole" if open else &"holeShut")
@@ -236,6 +240,18 @@ static func _parts(s: Dictionary) -> Array:
 				return [I18n.text("war.brace")] + ([&"check", I18n.text("war.waits")] if s.ready else [])
 			return [I18n.text("siege.lives", {"n": s.lives})] + more
 	return []
+
+
+## The task of stage 2 with its pictures: the switches with a tick when they are on, or the survivor and the gate.
+static func _task(t: Dictionary) -> Array:
+	var out: Array = []
+	if t.k == "pump":
+		for on: bool in t.on:
+			out.append(&"check" if on else &"panel")
+		out.append(I18n.text("task.pump"))
+	else:
+		out = [&"gate", I18n.text("task.go")] if t.step == "go" else [&"people", I18n.text("task.rescue")]
+	return out + ([t.metres] if t.metres else [])
 
 
 ## What the horde did here last.
