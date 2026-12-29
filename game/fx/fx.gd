@@ -40,7 +40,7 @@ func setup(game: World) -> void:
 		if images[file] == null:
 			return
 	_mix = FxParticles.new(2200, FxParticles.Look.MIX, images["particles.png"], images["volumes.png"])
-	_add = FxParticles.new(1600, FxParticles.Look.ADD, images["particles.png"], images["volumes.png"])
+	_add = FxParticles.new(2000, FxParticles.Look.ADD, images["particles.png"], images["volumes.png"])
 	_smoke = FxParticles.new(3200, FxParticles.Look.SMOKE, images["particles.png"], images["volumes.png"])
 	_fire = FxParticles.new(700, FxParticles.Look.FIRE, images["particles.png"], images["volumes.png"])
 	marks = FxMarks.new(world, images["decals.png"], images["decals_n.png"], images["pits.webp"], images["pits_n.webp"])
@@ -435,36 +435,46 @@ func trail(from: Vector3, to: Vector3, stage := 1, head := true) -> void:
 	particles({"p": to - way * 0.5, "tile": GLOW, "color": 0xffb060 if burns else 0xff7040, "alpha": 3.0, "size": 0.3 if burns else 0.12, "life": 0.05, "additive": true})
 
 
-## One tongue of a flame that rises, `from` to `to` m wide; `heat` 1 = burning fuel. The shining set shows the fire book without its soot: a
-## flame of the set of the blasts ends as a black ball. The book is hot in its first half only, so the tongue is seen for about half of `life`.
+## One tongue of a flame that rises, `from` to `to` m wide; `heat` 1 = burning fuel. The tongue is the picture of a muzzle flame that stands on its
+## foot, and some of them have the clumps of the fire book. The picture on the screen makes a pure orange pale and pink: the colours have more
+## yellow than fire has.
 func flame(at: Vector3, v: Vector3, life: float, from: float, to: float, heat: float) -> void:
-	if marks:
-		_add.add(at, v, life, from, to, FxParticles.pack(Color(1.7, 1.45, 1.1) * heat), 0.0, FIRE_BOOK, Vector3(1.0, -0.163, 0.42), Color(randf_range(-0.35, 0.35), 0.0, FxParticles.FOREVER, 1.0))
+	if marks == null:
+		return
+	var red := randf()
+	_add.add(at, v, life * 0.55, from * 2.0, to * 1.5, FxParticles.pack(Color(2.0, 3.0 - 1.1 * red, 0.12) * heat), 0.0, JET_TILE, Vector3(1.0, -0.163, 0.3), Color(0.0, 0.0, FxParticles.FOREVER, 0.9))
+	if red < 0.45:
+		_add.add(at, v * 0.8, life, from * 0.9, to, FxParticles.pack(Color(1.3, 2.8, 0.2) * heat), 0.0, FIRE_BOOK, Vector3(1.0, -0.163, 0.5), Color(randf_range(-0.35, 0.35), 0.0, FxParticles.FOREVER, 0.45))
 
 
 ## The glow in the middle of a fire, `wide` m.
 func glow(at: Vector3, life: float, wide: float) -> void:
 	if marks:
-		_cloud(_fire, at, SKY * 0.5, life, wide * 0.7, wide, Color(1.3, 0.33, 0.04), Color(1.0, 0.2, 0.02), 0.5)
+		_add.add(at, SKY * 0.5, life, wide * 0.9, wide * 1.3, FxParticles.pack(Color(0.9, 0.5, 0.02)), 0.0, GLOW, Vector3(0.0, 0.0, 0.0), Color(0.0, 0.0, FxParticles.FOREVER, 0.4))
 
 
 ## Fuel of a flamethrower on its way: it falls with `fall` m/s2; `life` = s to its end, `to` = its width there.
 func stream(at: Vector3, v: Vector3, life: float, to: float, fall: float) -> void:
 	if marks == null:
 		return
-	_add.add(at, v, life * 2.1, 0.13, to, FxParticles.pack(Color(2.8, 2.0, 1.2)), 0.0, FIRE_BOOK, Vector3(0.0, fall / 9.81, 0.11), Color(0.0, 0.0, FxParticles.FOREVER, 1.0))
-	_cloud(_fire, at, v, life * 1.05, 0.16, to * 0.85, Color(1.5, 0.4, 0.05), Color(1.2, 0.25, 0.02), 0.42, 0.0, -fall)
+	var free := Color(0.0, 0.0, FxParticles.FOREVER, 1.0)
+	var kind := randf()
+	if kind < 0.35:              # not each: who looks along the stream sees all tongues point outwards as a flower
+		_add.add(at, v, life * randf_range(0.9, 1.5), 0.35, to * randf_range(0.9, 1.9), FxParticles.pack(Color(2.4, 3.2, 0.2)), 0.0, JET_TILE, Vector3(0.0, fall / 9.81, 0.06), free)
+	_add.add(at, v, life * 1.3, 0.12, to * randf_range(0.9, 1.5), FxParticles.pack(Color(1.2, 0.72, 0.03)), 0.0, GLOW, Vector3(0.0, fall / 9.81, 0.0), free)
+	if kind > 0.4:
+		_add.add(at, v, life * 2.1, 0.13, to * randf_range(0.8, 1.3), FxParticles.pack(Color(1.4, 3.0, 0.2)), 0.0, FIRE_BOOK, Vector3(0.0, fall / 9.81, 0.08), free)
+
+
+## The solid jet right before the nozzle, for one frame.
+func nozzle_jet(at: Vector3, way: Vector3, length: float) -> void:
+	for k: Array in [[0.10, 0xffe8b0, 2.6, 1.0], [0.24, 0xffa030, 1.6, 0.9]]:
+		particles({"p": at + way * length * k[3] * 0.5, "tile": SPARK, "color": k[1], "alpha": k[2], "size": k[0], "axis": way, "axis_len": maxf(1.01, length * k[3] / k[0]), "life": 0.045, "additive": true, "hold": true, "size_jitter": 0.15})
 
 
 ## The small blue flame that lights the fuel.
 func pilot(at: Vector3) -> void:
 	particles({"p": at, "v": Vector3(0, 0.25, 0), "tile": GLOW, "color": 0x4a86ff, "alpha": 2.2, "size": [0.03, 0.012], "life": 0.09, "additive": true, "size_jitter": 0.3})
-
-
-## The solid jet right before the nozzle, for one frame.
-func nozzle_jet(at: Vector3, way: Vector3, length: float) -> void:
-	for k: Array in [[0.10, 0xffe0a8, 2.6, 1.0], [0.24, 0xff7a20, 1.6, 0.9]]:
-		particles({"p": at + way * length * k[3] * 0.5, "tile": SPARK, "color": k[1], "alpha": k[2], "size": k[0], "axis": way, "axis_len": maxf(1.01, length * k[3] / k[0]), "life": 0.045, "additive": true, "hold": true, "size_jitter": 0.15})
 
 
 ## Drops of burning fuel and sparks over a fire.

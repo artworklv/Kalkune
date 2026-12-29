@@ -18,7 +18,7 @@ varying vec4 seen;                        // the place in the view; 1 = a bough:
 
 void vertex() {
 	vec4 fall = COLOR;
-	float hash = INSTANCE_CUSTOM.x, s = INSTANCE_CUSTOM.y, h = kind_h[kind] * s * INSTANCE_CUSTOM.z;
+	float hash = fract(INSTANCE_CUSTOM.x), burnt = floor(INSTANCE_CUSTOM.x) / 8.0, s = INSTANCE_CUSTOM.y, h = kind_h[kind] * s * INSTANCE_CUSTOM.z;
 	mat3 m = mat3(MODEL_MATRIX);
 	vec3 foot = MODEL_MATRIX[3].xyz, eye = CAMERA_POSITION_WORLD, local = m * VERTEX, pos = foot + bent(local, fall);
 	fade = far_part(tree_far(foot + bent(m[1] / max(m[1].y, 1e-3) * 0.5 * h, fall), eye, -INV_VIEW_MATRIX[2].xyz, tree_room(m, kind_r[kind], h)));
@@ -27,7 +27,7 @@ void vertex() {
 	n_game = turned(normalize(transpose(inverse(m)) * NORMAL), turn, fall);
 	t_game = turned(m * CUSTOM1.xyz, turn, fall);
 	UV = vec2((float(kind) * 256.0 + 8.0 + CUSTOM0.x * 240.0) / 4096.0, -CUSTOM0.y);
-	tone = mix(vec3(1.0), tint, CUSTOM0.z) * (1.0 - 0.3 * env_state.z);
+	tone = mix(vec3(1.0), tint, CUSTOM0.z) * (1.0 - 0.3 * env_state.z) * (1.0 - 0.88 * burnt);
 	soft = CUSTOM0.w * (leaf_sky(n_game.y) + lamps_on(pos + 0.1 * n_game));
 	back = 0.0;
 	vec4 v = VIEW_MATRIX * vec4(pos, 1.0);
