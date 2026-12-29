@@ -56,12 +56,12 @@ func _init(kind: String, id: int, v: int, start := Start.ALONE) -> void:
 		skip = steps[0].length - float(data.late)
 
 
-## The whole climb in `s` seconds, without a delay: the server gives a boss of a counter attack its own time.
+## The whole climb in `s` seconds, without a delay: the server gives a boss of a counter attack its own time (BossEntrance). Its chest is
+## free, and it can be hurt, when BigHaul begins.
 func fit(s: float) -> void:
 	begins = 0.0
-	if steps[0].phase == Phase.HAND:
-		skip = steps[0].length - float(data.late)
-	rate = (steps[-1].from + steps[-1].length - skip) / s
+	skip = 0.0
+	rate = (steps[-1].from + steps[-1].length) / s
 
 
 func _add(title: String) -> void:

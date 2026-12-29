@@ -746,6 +746,13 @@ func test_a_boss_climbs_out() -> bool:
 	t.equal(_zombies._last_hits.size(), 1, "now it can be hurt")
 	t.check(Vector2(z.position.x - at.x, z.position.z - at.z).length() <= z.climb.reach(), "it is at its hole")
 	t.check(absf(z.climb.length() - 3.4) < 0.001 and z.climb.begins == 0.0, "its climb has the time that the server gives it: %.2f s" % z.climb.length())
+	for k: int in [ZombieKinds.BRUTE, ZombieKinds.GLUTTON]:
+		var climb := ZombieClimb.new(ZombieKinds.KINDS[k].id, 1, 1, ZombieClimb.Start.FIRST)
+		climb.fit(BossEntrance.CLIMB)
+		climb.at(BossEntrance.CHEST - 0.05)
+		var before := climb.phase
+		climb.at(BossEntrance.CHEST + 0.05)
+		t.equal([before, climb.phase], [ZombieClimb.Phase.BREAK, ZombieClimb.Phase.HAUL], "it can be hurt when its chest is free")
 	t.equal(z.scene, BossEntrance.SHOWS[9].filter(func(s: Dictionary) -> bool: return s.at <= 2.2).size(), "each part of its entrance came once")
 	_net.clock = 503.5
 	await _run(4.0, func() -> bool: return z.mode != Mode.RISE)
