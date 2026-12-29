@@ -150,11 +150,21 @@ func _part(from: Array) -> Part:
 				surfaces[m] = arrays
 	var maker := ImporterMesh.new()
 	for m in surfaces:
+		_paint(surfaces[m])
 		maker.add_surface(Mesh.PRIMITIVE_TRIANGLES, surfaces[m])
 		out.materials.append(m)
 	maker.generate_lods(25.0, 60.0, [])
 	out.mesh = maker.get_mesh()
 	return out
+
+
+## The car has no colours in its vertices, the BTR has: white ones give both the same form, so one pipeline (docs/modules.md, "Rules of the shaders").
+static func _paint(arrays: Array) -> void:
+	if arrays[Mesh.ARRAY_COLOR] == null:
+		var white := PackedColorArray()
+		white.resize(arrays[Mesh.ARRAY_VERTEX].size())
+		white.fill(Color.WHITE)
+		arrays[Mesh.ARRAY_COLOR] = white
 
 
 static func _join(to: Array, more: Array) -> void:
@@ -199,6 +209,7 @@ func _build_glass(by_name: Dictionary[String, Dictionary]) -> void:
 			all[Mesh.ARRAY_TEX_UV2] = had
 	var part := Part.new()
 	part.mesh = ArrayMesh.new()
+	_paint(all)
 	part.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
 	part.mesh.custom_aabb = part.mesh.get_aabb().grow(1.2)      # an open door
 	part.materials = [2]
