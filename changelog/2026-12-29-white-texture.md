@@ -1,6 +1,6 @@
 # A shared white texture: 2 to 4 ms less in a frame on a Mac
 
-Date: 2026-12-29. Pull request: [PRNUM](https://github.com/edgarMeinart/Kalkune/pull/PRNUM). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-29. Pull request: [202](https://github.com/edgarMeinart/Kalkune/pull/202). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
@@ -20,11 +20,11 @@ Mac with an M1 Pro, Chrome with Metal, 2160 x 1350 pixels, no limit of 60 Hz, dy
 
 | Place | At the start | Before | After |
 | --- | --- | --- | --- |
-| Manor, strongpoint | 35.2 | 28.7 | 25.3 |
-| Jubilejas, strongpoint | 32.0 | 24.0 | 22.0 |
-| Tower, strongpoint | 28.4 | 20.5 | 18.5 |
-| Tower, breach 1 | 28.5 | 20.5 | 18.9 |
-| House 16, breach 1 | 31.7 | 28.8 | 26.3 |
+| Manor, strongpoint | 35.2 | 28.7 | 25.0 |
+| Jubilejas, strongpoint | 31.8 | 24.1 | 22.0 |
+| Tower, strongpoint | 28.4 | 20.5 | 18.3 |
+| Tower, breach 1 | 28.6 | 20.6 | 18.8 |
+| House 16, breach 1 | 31.7 | 28.7 | 26.0 |
 
 A test on one page, where only these calls change, gives the same: 3.6 ms less at the manor and 3.9 ms at house 16.
 
