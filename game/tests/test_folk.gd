@@ -31,6 +31,9 @@ class Zombies extends Node:
 	func fight() -> Dictionary:
 		return {"st": "idle"}
 
+	func hit(_from: Vector3, _to: Vector3) -> Dictionary:
+		return get_meta("hit", {})
+
 class Audio extends Node:
 	var played: Array[String] = []
 	var shots: Array[int] = []
@@ -52,9 +55,17 @@ class Audio extends Node:
 
 class Hud extends Node:
 	var notes: Array = []
+	var lines: Array = []
+	var offers: Array = []
 
 	func note(parts: Array, _words := "") -> void:
 		notes.append(parts)
+
+	func feed(parts: Array) -> void:
+		lines.append(parts)
+
+	func offer(action: StringName, _pic: String, _cls: String, text: String) -> void:
+		offers.append([action, text])
 
 ## A car that stands at 20 m and looks to −z.
 class Vehicles extends Node:
@@ -80,6 +91,7 @@ class Vehicles extends Node:
 		return [Vector3(20.2, 0.25, -0.6), Vector3(20.4, 0.25, -0.6)]
 
 var t: Object
+var room: Node                   ## the parent of the world, null = the root
 var _world: World
 var _net: Net
 var _audio: Audio
@@ -94,7 +106,7 @@ func _start() -> void:
 		return
 	var tree: SceneTree = t
 	_world = World.new()
-	tree.root.add_child(_world)
+	(room if room else tree.root).add_child(_world)
 	_world.site = Site.new()
 	_world.add_child(_world.site)
 	var player := Player.new()
@@ -206,6 +218,7 @@ func test_the_barrel_of_a_survivor_is_on_the_way_of_his_round() -> bool:
 		if _folk.all[60001].actor.has_model() and _folk.all[60002].actor.has_model():
 			break
 		await (t as SceneTree).process_frame
+	_world.player.position = Vector3(0, 12, 0)      # no streak shows near a player
 	var places: Array[Vector3] = []
 	for far: float in [5.0, 10.0, 25.0]:
 		for up: float in [-0.35, 0.0, 0.3]:

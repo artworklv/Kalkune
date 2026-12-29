@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-29
 
 - The game is faster in Chrome on a Mac where many houses of the site are in the view: a frame at the manor needs 19 ms, before 25 ms. The small meshes of a house are one mesh for each material. [Details](changelog/2026-12-29-draw-calls.md)
+- People with names defend the strongpoints behind walls of sacks: a gunner, two riflemen and a medic. They take cover, shoot, repair their wall and lift the wounded. The key U gives them orders, and a player repairs a wall with the use key. They come when the server has them. [Details](changelog/2026-12-29-squads.md)
 - Who comes back after 2 h or more learns which sectors have no road to Home and where the dead are weak now. The card of the map says what opens a road. [Details](changelog/2026-12-29-away-report.md)
 - A fight at house 16 needs fewer render pipelines, so fewer moments of it are slow in Chrome on a Mac. The picture stays the same. [Details](changelog/2026-12-29-fight-pipelines.md)
 - The smoke of a hand flare is one soft column without edges, the marks of goals stay beside the HUD, and you see the gun on the page of the loadout at night. [Details](changelog/2026-12-29-night-look.md)
@@ -27,6 +28,8 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-28
 
 - The mouse turns the view at once after the inventory or a dealer closes. Before, it worked again only after Esc, the menu and Continue. Esc closes the inventory too. [Details](changelog/2026-12-28-mouse-back.md)
+- Build walls of sandbags: Y opens the wheel, a click puts the outline down, and the held use key fills it with sacks. [Details](changelog/2026-12-28-build-walls.md)
+- Walls of sandbags stand in the game when the server has them: they stop people and bullets, follow the ground and join to long walls. [Details](changelog/2026-12-28-walls.md)
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)
 - Milestone 1, the war for Kalkūni: the map shows the front, and the dead attack the free sectors in waves out of holes in the ground. You hold a sector, or you take one back from them. You see and hear a fight from up to 2 km away. The page needs a server with protocol 18. [Details](changelog/2026-12-28-milestone-1.md)
 - The world is not drawn under the open world map any more: a frame needs 3.8 ms on our Linux computer, before 5.8 ms, and 4.6 ms in a large window, before 8.6 ms. A pause over the map does not flicker. [Details](changelog/2026-12-28-map-rests.md)

@@ -64,6 +64,7 @@
   "combo.corner": "fire round a corner",
   "combo.flare": "light a flare, then hold and let go to throw it",
   "combo.layers": "map layers",
+  "combo.build": "build a wall",
   "combo.seat": "choose a seat",
   "combo.window": "fire from the window",
   "combo.reverse": "reverse",
@@ -76,6 +77,7 @@
   "keys.nade": "Hold: ready a grenade; release: throw it",
   "keys.nadeNext": "Next grenade",
   "keys.flare": "Light a red flare, throw it",
+  "keys.build": "Build a wall of sandbags",
   "keys.btr": "BTR",
   "keys.btrGas": "Throttle; on water, the water jet",
   "keys.btrCam": "View: inside, behind, drone",
@@ -91,7 +93,9 @@
   "combo.port": "fire through the port",
   "combo.turret": "fire from the turret",
   "combo.zoom": "zoom the sight",
-  "combo.guns": "KPVT / PKT"
+  "combo.guns": "KPVT / PKT",
+  "keys.squad": "Give the squad an order for what you look at",
+  "combo.squad": "order the squad"
  },
  "lv": {
   "keys.foot": "Kājām",
@@ -158,6 +162,7 @@
   "combo.corner": "šaut aiz stūra",
   "combo.flare": "iedegt lāpu, tad turēt un atlaist, lai mestu",
   "combo.layers": "kartes slāņi",
+  "combo.build": "būvēt sienu",
   "combo.seat": "izvēlēties vietu",
   "combo.window": "šaut pa logu",
   "combo.reverse": "atpakaļgaita",
@@ -170,6 +175,7 @@
   "keys.nade": "Turēt: sagatavot granātu; atlaist: mest",
   "keys.nadeNext": "Nākamā granāta",
   "keys.flare": "Iedegt sarkano lāpu, mest",
+  "keys.build": "Būvēt smilšu maisu sienu",
   "keys.btr": "BTR",
   "keys.btrGas": "Gāze; ūdenī — ūdensmetējs",
   "keys.btrCam": "Skats: no iekšpuses, no aizmugures, drons",
@@ -185,7 +191,9 @@
   "combo.port": "šaut caur šaujamlūku",
   "combo.turret": "šaut no torņa",
   "combo.zoom": "tuvināt tēmekli",
-  "combo.guns": "KPVT / PKT"
+  "combo.guns": "KPVT / PKT",
+  "keys.squad": "Dot vienībai pavēli par to, uz ko skaties",
+  "combo.squad": "pavēlēt vienībai"
  },
  "ru": {
   "keys.foot": "Пешком",
@@ -252,6 +260,7 @@
   "combo.corner": "стрелять из-за угла",
   "combo.flare": "зажечь фальшфейер, затем удержать и отпустить — бросок",
   "combo.layers": "слои карты",
+  "combo.build": "построить стену",
   "combo.seat": "выбрать место",
   "combo.window": "стрелять из окна",
   "combo.reverse": "задний ход",
@@ -264,6 +273,7 @@
   "keys.nade": "Держать: приготовить гранату; отпустить: бросить",
   "keys.nadeNext": "Следующая граната",
   "keys.flare": "Зажечь фальшфейер, бросить",
+  "keys.build": "Строить стену из мешков",
   "keys.btr": "БТР",
   "keys.btrGas": "Газ, на воде — водомёт",
   "keys.btrCam": "Вид: изнутри, сзади, дрон",
@@ -279,6 +289,8 @@
   "combo.port": "стрелять через бойницу",
   "combo.turret": "стрелять из башни",
   "combo.zoom": "прицел ближе",
-  "combo.guns": "КПВТ — ПКТ"
+  "combo.guns": "КПВТ — ПКТ",
+  "keys.squad": "Дать отряду приказ о том, на что смотришь",
+  "combo.squad": "приказать отряду"
  }
 }

@@ -85,10 +85,14 @@ func _draw() -> void:
 		var at := c + Vector2.from_angle(middle) * ((R_IN + R_OUT) / 2.0 + (6.0 if on else 0.0))
 		_icon(at - Vector2(0, 12), i, (0.72 if _names.size() > 5 else 1.0), 1.0 if on else 0.8)
 		_write(_who[i], at + Vector2(0, 34), 20, Color.WHITE, 130.0)
-		_write(str(i + 1), at - Vector2(0, ICON.y / 2.0 + 22), 16, Color(1, 1, 1, 0.55))
+		_write(_key(i), at - Vector2(0, ICON.y / 2.0 + 22), 16, Color(1, 1, 1, 0.55))
 	draw_circle(c, R_IN - 8.0, Color(0.047, 0.086, 0.059, 0.84), true, -1.0, true)
 	_write(_names[hover], c - Vector2(0, 10), 27, Color.WHITE, 2.0 * (R_IN - 16.0))
 	_write(_who[hover], c + Vector2(0, 16), 19, GOLD, 2.0 * (R_IN - 20.0))
+
+
+func _key(i: int) -> String:
+	return str(i + 1)
 
 
 # the vehicle from above with this seat in red, its front to the right

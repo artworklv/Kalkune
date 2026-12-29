@@ -74,12 +74,12 @@ func _thicken(door: Site.Door) -> void:
 ## The box at a point of the game below its ceiling, or null.
 func box_at(p: Vector3) -> Box:
 	for b in boxes:
-		if _holds(b, p):
+		if holds(b, p):
 			return b
 	return null
 
 
-func _holds(b: Box, p: Vector3) -> bool:
+func holds(b: Box, p: Vector3) -> bool:
 	var d := Vector2(p.x, p.z) - b.corner
 	var u := d.dot(b.along) / b.along.length_squared()
 	var w := d.dot(b.into) / b.into.length_squared()
@@ -110,7 +110,7 @@ func place_of(at: Vector3) -> Box:
 
 ## Box `b` is shut and the eye is not in it.
 func covers(b: Box, eye: Vector3) -> bool:
-	return b != null and not b.holed and openness(b) == 0.0 and not _holds(b, eye)
+	return b != null and not b.holed and openness(b) == 0.0 and not holds(b, eye)
 
 
 ## The car at `at` stands in a closed box, and the eye is not in this box.

@@ -49,6 +49,31 @@ func piece(kind: int, stage: int) -> ArrayMesh:
 	return _meshes[StringName("far_%s_%d" % [KINDS[kind], stage])]
 
 
+## Triangles in the material and the vertex form of the sacks, for all else at a wall: a Mac keeps few render pipelines, and another
+## vertex form is another pipeline in each pass. `points` = 3 corners for each triangle; all have the colour of one thread of the cloth.
+func alike(points: PackedVector3Array) -> ArrayMesh:
+	var arrays := sack(0, 0).surface_get_arrays(0)
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	for i in range(0, points.size(), 3):
+		var side := points[i] - points[i + 1]
+		var normal := (points[i + 2] - points[i]).cross(points[i + 1] - points[i]).normalized()
+		side = side.normalized()
+		for k in 3:
+			normals.append(normal)
+			tangents.append_array([side.x, side.y, side.z, 1.0])
+	var uv := PackedVector2Array()
+	uv.resize(points.size())
+	uv.fill(Vector2(0.5, 0.5))
+	var made := {Mesh.ARRAY_VERTEX: points, Mesh.ARRAY_NORMAL: normals, Mesh.ARRAY_TANGENT: tangents, Mesh.ARRAY_TEX_UV: uv, Mesh.ARRAY_INDEX: PackedInt32Array(range(points.size()))}
+	for i in arrays.size():
+		arrays[i] = made[i] if arrays[i] != null and made.has(i) else null
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.surface_set_material(0, near_material)
+	return out
+
+
 static func _dress(from: StandardMaterial3D) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.resource_name = from.resource_name
