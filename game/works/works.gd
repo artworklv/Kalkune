@@ -12,6 +12,7 @@ const LOOK := 0.25                ## s between two looks at the levels
 const STEP := 0.002               ## s of a frame for new pieces, at most
 const SHADOWS := 0.5              ## s between two new shadows of the lamps
 const JOINT := 0.25               ## m between two ends that join
+const OLD := 1                    ## why a piece goes: its heap lay long enough
 const TURN := 0.87                ## rad between two pieces that join, at most: 45 degrees, and the rounding of the server
 
 class Piece:
@@ -25,6 +26,7 @@ class Piece:
 	var paid := -1.0              ## the part of the price that its owner paid, −1 = not looked at yet
 	var dir: int                  ## of the last blow, 0..63 from +x to +z
 	var stage := 0
+	var torn := 0                 ## sacks that it lost since it was whole
 	var rows := 0                 ## that stand
 	var level := -1               ## 0, 1, 2 = the far mesh, -1 = not drawn
 	var cell: Vector2i
@@ -36,6 +38,10 @@ class Piece:
 	var shade: PackedVector3Array       ## the triangles that cast its shadow, in the axes of the cell
 	var ground: PackedFloat32Array      ## its heights, [] = not measured yet
 	var body: StaticBody3D
+	var side := 0                 ## the side of its heap in its own frame: that of the blow that broke it first, 0 = it has none
+	var shown := []               ## [stage, rows, torn sacks] of its picture, [] = it has none yet
+	var lies := true              ## its fallen sacks are on the ground, not in the air
+	var burst := false            ## the last blow took most of it
 
 	func pose() -> Transform3D:
 		return Transform3D(Basis(Vector3.UP, yaw), place)
@@ -45,6 +51,7 @@ var walls: Dictionary = WorksLayout.WALLS       ## of data/prices.json
 var on := false                   ## the server has walls
 var cells: Dictionary[Vector2i, WorksHeap] = {}
 var _of_cell: Dictionary[Vector2i, Array] = {}
+var collapse: WorksCollapse        ## the sacks that fall
 var builder: WorksBuilder         ## the wheel, the outline and the hands of the own player
 var _world: World
 var _sacks: Sacks
@@ -68,6 +75,10 @@ func setup(world: World) -> void:
 		territory.tile_loaded.connect(_on_tile)
 	builder = WorksBuilder.new(world, self)
 	add_child(builder)
+	collapse = WorksCollapse.new()
+	collapse.setup(world)
+	collapse.done = _lies
+	add_child(collapse)
 
 
 func warm_up() -> void:
@@ -97,7 +108,7 @@ func take(ev: Dictionary) -> void:
 					_wear(p, row[1], int(row[2]), int(row[3]))
 		"bgone":
 			for row: Array in ev.l:
-				_remove(int(row[0]))
+				_remove(int(row[0]), int(row[1]) if row.size() > 1 else 0)
 	if builder:
 		builder.take(ev)
 
@@ -184,6 +195,8 @@ func demo(rows: Array) -> void:
 func clear() -> void:
 	for id: int in pieces.keys():
 		_remove(id)
+	if collapse:
+		collapse.clear()
 
 
 func _put(row: Array) -> void:
@@ -223,11 +236,21 @@ func _wear(p: Piece, health: float, sacks: int, dir: int, new := false) -> void:
 	var stage := WorksLayout.stage_of(health / full, walls) if sacks else 0
 	if sacks > p.sacks and not new and builder and builder.work_id != p.id:      # somebody else builds
 		_sound("land", p.place)
+	var torn := WorksLayout.torn_of(health, sacks, walls)
 	var same := not new and stage == p.stage and sacks == p.sacks
+	if not new and p.health - health > WorksCollapse.BURST * full:
+		p.burst = true
+	var more := torn > p.torn
 	p.health = health
 	p.sacks = sacks
 	p.dir = dir
+	p.torn = torn
 	if same:
+		if p.made and p.shown and p.shown[2] != torn:
+			_fill(p)
+			_draw_later(p)
+			if more:
+				_runs(p)
 		return
 	p.stage = stage
 	p.rows = WorksLayout.standing(kind_of(p), stage, walls)
@@ -238,10 +261,13 @@ func _wear(p: Piece, health: float, sacks: int, dir: int, new := false) -> void:
 		_queue[other.id] = true
 
 
-func _remove(id: int) -> void:
+func _remove(id: int, why := 0) -> void:
 	var p: Piece = pieces.get(id)
 	if p == null:
 		return
+	collapse.forget(id)
+	if why == OLD and p.made and p.level in [0, 1]:
+		collapse.sink(_sacks_of(p))
 	pieces.erase(id)
 	_queue.erase(id)
 	_of_cell[p.cell].erase(p)
@@ -314,6 +340,7 @@ func heights(kind: Dictionary, pose: Transform3D) -> PackedFloat32Array:
 
 
 func _make(p: Piece) -> void:
+	var old := _sacks_of(p, p.shown[0], p.shown[1], p.shown[2]) if p.shown and p.shown[0] < p.stage and p.level in [0, 1] else ([] as Array[WorksLayout.Sack])
 	_join(p)
 	var kind := kind_of(p)
 	var pose := p.pose()
@@ -324,14 +351,18 @@ func _make(p: Piece) -> void:
 	home.origin -= _origin(p.cell)
 	var way := p.dir * TAU / 64.0
 	var blow := pose.basis.inverse() * Vector3(cos(way), 0, sin(way))
-	p.near.clear()
-	var stand := p.rows
-	if p.sacks < int(kind.sacks):      # the picture of a site has its last row too
-		stand = WorksLayout.standing(kind, p.stage, walls)
-	for sack in WorksLayout.sacks(p.id, p.kind, kind, p.stage, stand, p.ends, ground, float(p.sacks) / float(kind.sacks), blow):
-		if not p.near.has(sack.shape):
-			p.near[sack.shape] = PackedFloat32Array()
-		p.near[sack.shape].append_array(WorksHeap.instance(home * sack.pose, sack.four))
+	if p.stage < WorksLayout.HALF:
+		p.side = 0
+	elif p.side == 0:
+		p.side = 1 if blow.z >= 0.0 else -1
+	var falls: bool = p.shown and p.shown[0] < p.stage and p.level in [0, 1] and p.sacks == int(kind.sacks)
+	if falls:
+		_falls(p, old, pose.basis * Vector3(0, 0, p.side if p.side else 1))
+	else:
+		collapse.forget(p.id)
+		p.lies = true
+	p.burst = false
+	_fill(p)
 	var middle := WorksLayout.ground_at(ground, WorksLayout.half_of(kind), 0.0)
 	p.mark = WorksHeap.instance(home * Transform3D(_lean(p, ground), Vector3(0, middle, 0)), Color(0, 0, 0, 0)) if p.sacks < int(kind.sacks) else PackedFloat32Array()
 	p.far = PackedFloat32Array() if p.sacks < int(kind.sacks) else WorksHeap.instance(home * Transform3D(_lean(p, ground), Vector3(0, middle, 0)), Color(0, 0.5, 0, 0.2 * p.stage))
@@ -340,6 +371,79 @@ func _make(p: Piece) -> void:
 	_draw_later(p)
 	_shadows = true
 	changed.emit(p.id)
+
+
+## The sacks of a piece in the world, as they lie in this or in another state.
+func _sacks_of(p: Piece, stage := p.stage, stand := -1, torn := -1) -> Array[WorksLayout.Sack]:
+	var kind := kind_of(p)
+	if stand < 0:      # the picture of a site has its last row too
+		stand = WorksLayout.standing(kind, stage, walls) if p.sacks < int(kind.sacks) else p.rows
+	var out := WorksLayout.sacks(p.id, p.kind, kind, stage, stand, p.ends, p.ground, float(p.sacks) / float(kind.sacks), p.side, p.torn if torn < 0 else torn)
+	var pose := p.pose()
+	var itself: Array[RID] = []
+	if p.body:
+		itself.append(p.body.get_rid())
+	for sack in out:
+		sack.pose = pose * sack.pose
+		if sack.row < 0:      # the ground beside the wall is not as high as under it
+			var hit := _world.ray(sack.pose.origin + Vector3.UP * 0.7, sack.pose.origin + Vector3.DOWN * 1.5, Site.LAYER_WORLD, itself)
+			if hit and not hit.collider.has_meta("work"):
+				sack.pose.origin.y = hit.position.y + (sack.pose.origin.y - WorksLayout.ground_at(p.ground, WorksLayout.half_of(kind), sack.s) - p.place.y)
+	return out
+
+
+## The instances of the sacks for the picture. What is in the air is not among them.
+func _fill(p: Piece) -> void:
+	p.near.clear()
+	var origin := _origin(p.cell)
+	for sack in _sacks_of(p):
+		if sack.row < 0 and not p.lies and sack.born > p.shown[0]:
+			continue
+		if not p.near.has(sack.shape):
+			p.near[sack.shape] = PackedFloat32Array()
+		sack.pose.origin -= origin
+		p.near[sack.shape].append_array(WorksHeap.instance(sack.pose, sack.four))
+	if p.lies or p.shown.is_empty():
+		p.shown = [p.stage, p.rows, p.torn]
+	else:
+		p.shown[2] = p.torn
+
+
+## Another stage: what the picture `old` has more than the new one flies to the ground.
+func _falls(p: Piece, old: Array[WorksLayout.Sack], out: Vector3) -> void:
+	var stay := {}
+	var lies := []
+	for sack in _sacks_of(p):
+		if sack.row >= 0:
+			stay[[sack.row, roundi(sack.s * 100.0)]] = true
+		elif sack.born > p.shown[0]:
+			lies.append(sack)
+	var gone := old.filter(func(sack: WorksLayout.Sack) -> bool: return sack.row >= 0 and not stay.has([sack.row, roundi(sack.s * 100.0)]))
+	collapse.forget(p.id)
+	p.lies = not collapse.fall(p.id, gone, lies, out, p.burst)
+	var fx := _world.module(&"fx")
+	if fx and fx.get("marks"):
+		fx.marks.wipe(func(at: Vector3) -> bool: return absf(at.y - p.place.y) < 2.0 and apart_from(p, at) < 0.35)
+	_runs(p)
+
+
+func _lies(id: int) -> void:
+	var p: Piece = pieces.get(id)
+	if p:
+		p.lies = true
+		_fill(p)
+		_draw_later(p)
+
+
+## Sand runs out of a sack of the top row, on the side of the last blow.
+func _runs(p: Piece) -> void:
+	if p.level != 0 and p.level != 1 or p.rows == 0:
+		return
+	var way := p.dir * TAU / 64.0
+	var out := p.pose().basis.z * (1.0 if (p.pose().basis.inverse() * Vector3(cos(way), 0, sin(way))).z >= 0.0 else -1.0)
+	var half := WorksLayout.half_of(kind_of(p))
+	var s := lerpf(-half, half, fposmod(sin(p.id * 12.9 + p.torn * 78.2) * 437.5, 1.0)) * 0.8
+	collapse.tear(p.pose() * (WorksLayout.on_line(kind_of(p), s).origin + Vector3(0, p.rows * WorksLayout.ROW - 0.06, 0)) + out * 0.17, out)
 
 
 ## The far mesh of a straight piece follows the slope.
