@@ -120,6 +120,15 @@ func eject(spec: Dictionary, at: Vector3, power: float, reach: float, n: Vector3
 			throw(q[0], from, w, lerpf(q[2], q[3], part))
 
 
+## Earth and stones that a blast deep in the ground shoots straight up: `k` 1 = about 14 m high.
+func fountain(at: Vector3, k: float) -> void:
+	for row: Array in [["soil", 34, 0.05, 0.2], ["gravel", 16, 0.03, 0.09]]:
+		for i in int(row[1] * k):
+			var w := _any_way()
+			w.y = 0.0
+			throw(row[0], at + w * 0.35 * randf() + Vector3(0, 0.1, 0), w * randf_range(0.2, 1.3) + Vector3.UP * randf_range(7.0, 17.0) * sqrt(k), lerpf(row[2], row[3], pow(randf(), 2)))
+
+
 ## The pieces of a wall in a new hole.
 func burst(at: Vector3, power: float, hole: float, share: float, surface: String, house: int) -> void:
 	for i in roundi(26.0 * power):
