@@ -332,6 +332,78 @@ func test_128_fires_do_not_fill_the_page() -> bool:
 	return true
 
 
+class Ears extends Node:
+	var played: Array[String] = []
+	var loops: Array[Loop] = []
+
+	class Loop:
+		var title := ""
+		var stopped := false
+
+		func move(_to: Vector3) -> void: pass
+		func rate(_value: float) -> void: pass
+		func gain(_value: float) -> void: pass
+		func stop() -> void: stopped = true
+
+	func play(title: String, _at: Variant = null, _level := 1.0, _delay := 0.0, _to: Variant = null, _rate := 1.0) -> void:
+		played.append(title)
+
+	func loop(title: String, _at: Vector3) -> Loop:
+		var l := Loop.new()
+		l.title = title
+		loops.append(l)
+		return l
+
+	func now() -> Array:
+		return loops.filter(func(l: Loop) -> bool: return not l.stopped).map(func(l: Loop) -> String: return l.title)
+
+
+func test_a_stream_has_its_own_voice_and_the_fires_go_on() -> bool:
+	await _start()
+	_fire.clear()
+	await _wait(0.3)
+	var ears := Ears.new()
+	_world.modules[&"audio"] = ears
+	var feet := _world.player.global_position
+	_fire.take({"t": "burn", "p": [[1, feet.x + 9.0, feet.y, feet.z, 30.0]]})
+	await _wait(0.3)
+	t.equal(ears.now(), ["car_fire_loop"], "a fire crackles")
+	var first: Ears.Loop = ears.loops[0]
+	_fire.valve(true, false)
+	_fire.aim(feet + Vector3(0, 1.5, 0), Vector3.FORWARD, 0.0)
+	await _wait(0.6)
+	t.check("smoke_start" in ears.played and "rocket_launch" in ears.played, "the valve hisses, then the fuel catches: %s" % [ears.played])
+	t.check("rocket_fly_loop" in ears.now() and "smoke_loop" in ears.now(), "the stream roars: %s" % [ears.now()])
+	t.check(not first.stopped and ears.now().count("car_fire_loop") == 1, "the other fire did not start again")
+	_fire.valve(false, false)
+	await _wait(0.3)
+	t.equal(ears.now(), ["car_fire_loop"], "the valve is closed: only the fire is heard")
+	_fire.clear()
+	await _wait(0.4)
+	t.equal(ears.now(), [], "no fire, no voice")
+	_world.modules.erase(&"audio")
+	ears.free()
+	return true
+
+
+func test_a_fat_one_that_burns_bursts_into_flames() -> bool:
+	await _start()
+	var flames: FxParticles = _world.module(&"fx")._flame
+	var starts := {}
+	for kind: int in [ZombieKinds.FAT, 0]:
+		_fire.clear()
+		var z := _zombie(700 + kind, _world.player.global_position + Vector3(0, 0, -8))
+		z.k = kind
+		_fire.take({"t": "burn", "z": [[z.id, 4.0, -1.0]]})
+		flames.clear()
+		_fire.take({"t": "zdie", "z": float(z.id), "by": 1.0, "w": float(W), "p": [z.draw.x, z.draw.y, z.draw.z], "gib": false})
+		starts[kind] = flames._used
+		_dead.all.erase(z.id)
+	t.check(starts[ZombieKinds.FAT] >= 16 and starts[0] == 0, "flames of the burst: %s" % starts)
+	_fire.clear()
+	return true
+
+
 func test_nothing_stays_after_the_game() -> bool:
 	_guns = null
 	_fire = null
