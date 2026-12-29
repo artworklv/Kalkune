@@ -29,6 +29,10 @@ const float FLASH_CAP = 0.6;              // the flame is 0.4 m from the hands: 
 const float FLASH_CAP = 24.0;             // a surface at a flash does not burn out
 #endif
 
+#ifndef REAL_LAMPS
+#define REAL_LAMPS 1.0                    // 0 = the lights with a shadow leave this surface out, as NO_REAL_LAMPS, for a shader that has a uniform for it
+#endif
+
 #ifdef OWN_HANDS
 varying vec3 own_eye;                     // the eye of the player: his body is a column below it
 
@@ -130,7 +134,7 @@ vec3 lamp_surface(vec3 at, vec3 face, vec3 n, vec3 v, vec3 color, float rough, f
 #elif defined(NO_REAL_LAMPS)
 				c = out_light.rgb;      // the lights with a shadow leave this surface out (Site.LAYER_FAR)
 #else
-				c = out_light.rgb * (1.0 - out_light.a);
+				c = out_light.rgb * (1.0 - out_light.a * REAL_LAMPS);
 #endif
 				air = true;
 			}
