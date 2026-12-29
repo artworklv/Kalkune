@@ -636,7 +636,7 @@ func test_a_player_plans_builds_and_takes_apart() -> bool:
 	builder._unhandled_input(_press(&"previous_weapon"))
 	builder._move_outline(0.1)
 	t.check(absf(wrapf(builder.pose.basis.get_euler().y - yaw, -PI, PI) - PI / 12.0) < 0.001, "the wheel of the mouse turns it by 15 degrees")
-	_works.walls = WorksLayout.WALLS.merged({"sack": {"health": 10, "price": 0}}, true)
+	_works.walls = WorksLayout.WALLS.merged({"sack": {"health": 10, "price": 0, "repair": 2.5}}, true)
 	builder._unhandled_input(_press(&"fire"))
 	builder._unhandled_input(_press(&"fire"))
 	t.equal(net.sent.size(), 1, "one plan for two clicks")
@@ -679,6 +679,24 @@ func test_a_player_plans_builds_and_takes_apart() -> bool:
 	await _settle()
 	builder.mode = WorksBuilder.OFF
 	t.equal(_works.usable(from, from - player.camera.global_basis.z * Player.REACH), {}, "a whole wall has no work")
+	# the dead broke it: each player can repair it, until it is a heap
+	_works.pieces[5].own = 0
+	_works.take({"t": "bhp", "l": [[5, 181, 24, 0]]})
+	found = _works.usable(from, from - player.camera.global_basis.z * Player.REACH)
+	t.equal(found.parts, [&"wall", "75 %", Shops.price(15)], "how much of it stands, and the price of the rest")
+	player.keys[&"use"] = true
+	found.use.call()
+	builder._work(0.1)
+	t.equal(net.sent[-1], {"t": "bwork", "b": 5, "on": true}, "he repairs it")
+	_works.take({"t": "bhp", "l": [[5, 240, 24, 0]]})
+	builder._work(0.1)
+	t.equal(builder.work_id, 0, "it is whole")
+	player.keys[&"use"] = false
+	_works.take({"t": "bhp", "l": [[5, 0, 24, 0]]})
+	t.equal(_works.usable(from, from - player.camera.global_basis.z * Player.REACH), {}, "a heap has no work")
+	_works.pieces[5].own = 1
+	_works.take({"t": "bhp", "l": [[5, 240, 24, 0]]})
+	await _settle()
 	builder.mode = WorksBuilder.PLACE
 	found = _works.usable(from, from - player.camera.global_basis.z * Player.REACH)
 	player.keys[&"use"] = true

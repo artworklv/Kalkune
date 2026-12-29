@@ -219,7 +219,7 @@ async function play() {
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: '127.0.0.1:8796', K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_ASSAULT: `${at}:${o.size}` };
   const srv = spawn(o.binary ?? join(o.server, 'target/release/k16-server'), [], { env, cwd: o.server, stdio: ['ignore', log, log] });
   let server, bot;
-  const puts = [], gains = [], heard = { poses: {}, folk: {}, orders: [], says: 0 }, notes = [];
+  const puts = [], gains = [], heard = { poses: {}, folk: {}, walls: {}, orders: [], says: 0 }, notes = [];
   try {
     await Bun.sleep(1200);
     server = await start(`join=Anna&server=${WS}`);
@@ -232,6 +232,9 @@ async function play() {
     bot.onmessage = ({ data }) => {
       if (typeof data !== 'string') return;
       const e = JSON.parse(data);
+      for (const w of e.works ?? (e.t === 'bnew' ? e.b : [])) heard.walls[w[0]] = { k: w[1], p: w.slice(2, 5), hp: w[6], sacks: w[7] };
+      if (e.t === 'bhp') for (const [b, hp, n] of e.l) if (heard.walls[b]) Object.assign(heard.walls[b], { hp, sacks: n });
+      if (e.t === 'bgone') for (const [b] of e.l) delete heard.walls[b];
       if (e.t === 'welcome') for (const f of e.folk) heard.folk[f.id] = f;
       if (e.t === 'folk') for (const f of e.list) { heard.folk[f.id] = f; if (f.pose) heard.poses[f.id] = f.pose; }
       if (e.t === 'fpose') for (const [f, p, k] of e.l) { heard.poses[f] = [p, k]; if (p === 4) puts.push(Date.now()); }
@@ -239,7 +242,7 @@ async function play() {
       if (e.t === 'fgone') { delete heard.folk[e.f]; delete heard.poses[e.f]; }
       if (e.t === 'forder') { heard.orders.push(e); notes.push(`order ${e.k} by ${e.by}`); }
       if (e.t === 'fshot') heard.shots = (heard.shots ?? 0) + 1;
-      if (e.t === 'say' && e.k) heard.says++;
+      if (e.t === 'bark') heard.says++;
       if (e.t === 'assault_end') notes.push(`end: ${JSON.stringify(e)}`);
       if (e.t === 'purse') notes.push(`purse of Bruno ${e.why ?? ''}`);
     };
@@ -264,7 +267,37 @@ async function play() {
     await look(1.15 * (strong[at].side), 0.3, 0.1);
     console.log('at the crate:', await ask('module("hud").hint_text'), 'money', await ask('module("weapons").money'), 'rounds', await ask('module("folk").squads.rounds'));
     await snap('crate');
-    await press('KeyF');
+    await press('KeyE');
+    await Bun.sleep(400);
+    console.log('after the use key: money', await ask('module("weapons").money'), 'rounds', await ask('module("folk").squads.rounds'));
+    // a wall of his own: Y, the third piece, a click, the use key
+    const mine = () => ask('module("works").pieces.size()').then(Number);
+    const before = await mine();
+    for (const [x, z] of [[4, 5], [-4, 5], [0, 9], [7, 2], [-7, 2]]) {
+      await eye(spot(at, x, z), spot(at, x * 1.3, z + 3));
+      await ask('player.set("pitch", -0.55)');
+      await press('KeyY');
+      await Bun.sleep(300);
+      if (x === 4) await snap('wheel');
+      await press('Digit3');
+      await Bun.sleep(700);
+      const why = await ask('module("works").builder.why');
+      await snap('outline');
+      if (why) { console.log('no wall at', x, z, 'because', why); await press('KeyY'); continue; }
+      await page.click();
+      await Bun.sleep(800);
+      const site = await mine(), from = Date.now();
+      await page.key('KeyE', true);
+      await Bun.sleep(1500);
+      await snap('building');
+      await Bun.sleep(3500);
+      await page.key('KeyE', false);
+      console.log(`a wall at ${x}, ${z}: pieces ${before} -> ${site}, the use key for ${Date.now() - from} ms, stats`, await ask('module("works").stats()'), 'money', await ask('module("weapons").money'));
+      await press('KeyY');
+      await snap('built');
+      if (site > before) break;
+    }
+    await eye(spot(at, 0.4, 0.9), spot(at, 0, -8));
     // the orders, each with its hint before the key
     const order = async (name, ...where) => {
       await look(...where);
@@ -299,6 +332,7 @@ async function play() {
         const a = await json('[player.position.x, player.position.y, player.position.z]'), p = near[3], h = 1.0;
         await ask(`player.set("yaw", ${Math.atan2(-(p[0] - a[0]), -(p[2] - a[2]))})`); await ask(`player.set("pitch", ${Math.atan2(p[1] + h - a[1] - 1.6, Math.hypot(p[0] - a[0], p[2] - a[2]))})`);
         await Bun.sleep(130);
+        for (let k = 0; k < 4; k++) { await page.click(); await Bun.sleep(110); }
         if (/"shoot"/.test(await hint())) { ordered = Date.now(); const h0 = await hint(); await press('KeyU'); if (shots < 3) { await Bun.sleep(150); await snap('order-shoot'); shots++; console.log('order shoot: hint', h0); } }
       }
       for (const [want, name] of [['1', 'hidden'], ['2', 'gun-rests'], ['3', 'carries'], ['5', 'lifts']]) if (poses.includes(want) && !seen.has(want) && i > 1) { seen.add(want); await look(0, 0.9, -8); await snap(name); }
@@ -313,6 +347,20 @@ async function play() {
     await Bun.sleep(2500);
     await snap('end');
     console.log('at the end', JSON.stringify(await squad()));
+    // the player repairs what the dead broke
+    const torn = Object.entries(heard.walls).filter(([, w]) => w.hp > 0 && w.hp < w.sacks * 10).sort(([, a], [, b]) => a.hp / a.sacks - b.hp / b.sacks)[0];
+    if (torn && (await ask('module("weapons").alive')) === 'true') {
+      const [, w] = torn, had = w.hp, c = spot(at, 0, 4), far = Math.hypot(c[0] - w.p[0], c[2] - w.p[2]);
+      await eye([w.p[0] + 1.1 * (c[0] - w.p[0]) / far, w.p[1], w.p[2] + 1.1 * (c[2] - w.p[2]) / far], [w.p[0], w.p[1] + 0.3, w.p[2]]);
+      await Bun.sleep(500);
+      console.log('at the torn wall:', await ask('module("hud").hint_text'), had, 'of', w.sacks * 10);
+      await page.key('KeyE', true);
+      await Bun.sleep(1200);
+      await snap('repair');
+      await Bun.sleep(2000);
+      await page.key('KeyE', false);
+      console.log(`repaired by the use key: ${had} -> ${w.hp} in 3.2 s`);
+    } else console.log('no torn wall to repair, or the player is dead');
     // the link breaks
     srv.kill();
     await Bun.sleep(5000);

@@ -412,7 +412,12 @@ func _note(words: String) -> void:
 
 # ---------------------------------------------------------------- the work
 
-## The site or the own piece on the view: {} or what main.gd shows and calls.
+## Broken sacks: all players can put new ones there, until the piece is a heap.
+func _torn(p: Object) -> bool:
+	return p.health > 0.0 and p.health < p.sacks * float(_works.walls.sack.health)
+
+
+## The site, the torn piece or the own piece on the view: {} or what main.gd shows and calls.
 func usable(from: Vector3, to: Vector3) -> Dictionary:
 	_over = 0
 	if mode == WHEEL or _works.pieces.is_empty() or work_id:
@@ -424,13 +429,14 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 		if absf(p.place.y - feet.y) > 1.9 or p.health <= 0.0 and p.sacks > 0:
 			continue
 		var site: bool = p.sacks < int(_works.kind_of(p).sacks)
-		if not site and (mode != PLACE or p.own != 1 or _works.apart_from(p, feet) > HAND):
+		var free: bool = not site and mode == PLACE and p.own == 1
+		if not site and not free and (mode == PLACE or not _torn(p)) or free and _works.apart_from(p, feet) > HAND:
 			continue
 		var d := _distance(p, from, way)
 		if d < least:
 			least = d
 			_over = p.id
-			_over_free = not site
+			_over_free = free
 	if _over == 0:
 		return {}
 	var wall := _world.ray(from, from + way * least, Site.LAYER_WORLD | Site.LAYER_DOORS)
@@ -440,7 +446,7 @@ func usable(from: Vector3, to: Vector3) -> Dictionary:
 	var parts := _parts(_works.pieces[_over], _over_free)
 	if _works.apart_from(_works.pieces[_over], feet) > HAND:      # he sees that it waits for him
 		return {"dist": minf(least, from.distance_to(to)), "dead": true, "rank": UseKey.REST, "parts": parts + [{"text": says(&"far"), "cls": "bad"}], "text": says(&"far")}
-	return {"dist": minf(least, from.distance_to(to)), "parts": parts, "text": I18n.text("works.apart" if _over_free else "works.work"), "use": begin_work.bind(_over, _over_free)}
+	return {"dist": minf(least, from.distance_to(to)), "parts": parts, "text": _says_work(_works.pieces[_over], _over_free), "use": begin_work.bind(_over, _over_free)}
 
 
 ## m along the view to the box of a piece, INF = beside it.
@@ -456,10 +462,21 @@ func _distance(p: Object, from: Vector3, way: Vector3) -> float:
 	return a.distance_to(hit) if hit != null else 0.0 if box.has_point(a) else INF
 
 
+func _says_work(p: Object, free: bool) -> String:
+	return I18n.text("works.apart" if free else "works.work" if p.sacks < int(_works.kind_of(p).sacks) else "works.repair")
+
+
 func _parts(p: Object, free: bool) -> Array:
 	var shape: Dictionary = _works.kind_of(p)
-	if not free:
+	if not free and p.sacks < int(shape.sacks):
 		return [&"wall", "%d/%d" % [p.sacks, shape.sacks]]
+	if not free:
+		var sack: Dictionary = _works.walls.sack
+		var part: float = p.health / (p.sacks * float(sack.health))
+		var out: Array = [&"wall", "%d %%" % int(100.0 * part)]
+		if p.own != 2:                     # a squad gives its own sacks
+			out.append(Shops.price(ceili((1.0 - part) * p.sacks * float(sack.repair))))
+		return out
 	var all := float(shape.sacks) * float(_works.walls.sack.price)
 	var back := int(0.5 * all * p.health / (float(shape.sacks) * float(_works.walls.sack.health)))
 	return [{"icon": "wall", "cls": "ban"}, "+" + Shops.price(back)]
@@ -498,7 +515,7 @@ func _drop_work() -> void:
 
 func _work(delta: float) -> void:
 	var p: Object = _works.pieces.get(work_id)
-	if p == null or not apart and p.sacks >= int(_works.kind_of(p).sacks):
+	if p == null or not apart and p.sacks >= int(_works.kind_of(p).sacks) and not _torn(p):
 		_drop_work()
 		return
 	var held: bool = Input.is_action_pressed("use") or _world.player.keys.get(&"use", false)
@@ -515,7 +532,7 @@ func _work(delta: float) -> void:
 		var parts := _parts(p, apart)
 		if apart:
 			parts.append("%d s" % ceili(maxf(0.0, APART - _work_t)))
-		hud.hint(&"use", parts, I18n.text("works.apart" if apart else "works.work"))
+		hud.hint(&"use", parts, _says_work(p, apart))
 
 
 # ---------------------------------------------------------------- the frame
