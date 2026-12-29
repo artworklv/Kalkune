@@ -48,7 +48,7 @@ func _init() -> void:
 	for t: Array in TABS:
 		var page: Control = Control.new() if t[0] == "gfx" else VBoxContainer.new()
 		page.mouse_filter = MOUSE_FILTER_IGNORE
-		page.add_theme_constant_override("separation", {"lang": 40, "profile": 34}.get(t[0], 50))
+		page.add_theme_constant_override("separation", {"lang": 40, "profile": 34, "screen": 42}.get(t[0], 50))
 		Stage.put(self, page, 80, 246 if t[0] in ["gfx"] else 270)
 		_pages[t[0]] = page
 	_build_graphics(_pages.gfx)
@@ -59,6 +59,7 @@ func _init() -> void:
 	_slider(_pages.screen, "set.hud", "hud", 80, 160, 10)
 	_slider(_pages.screen, "set.shake", "shake", 0, 100, 50)
 	_check(_pages.screen, "set.splash", "splash")
+	_check(_pages.screen, "set.lessGore", "lessGore")
 	_check(_pages.screen, "set.minimap", "minimap")
 	_check(_pages.screen, "set.hints", "hints")
 	_check(_pages.screen, "set.perf", "perf")
