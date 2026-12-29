@@ -18,7 +18,7 @@ The report needs a server with the event `report`, from 2026-12-29 on. With an o
 
 ## Checks
 
-- `tools/check.sh`: 17,100 checks passed, and one of the tyre marks failed while other jobs ran. The tests of the vehicles alone passed, 335 of 335.
+- `tools/check.sh`: 17,123 checks passed. One about the number of frames in a second failed while other jobs ran, and its suite passed alone.
 - The longest report, with four lines of the server, fits in a window of 1280 × 720 in each of the three languages.
 - The web build joined a private server, and the player came back after 80 h, in three languages. The page had no fault.
 
