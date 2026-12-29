@@ -21,6 +21,7 @@ const key = (i, k, y) => ((i + 8192) * 16384 + (k + 8192)) * 512 + Math.round(y 
  *   door(a, b) -> the door leaf between them, or null
  *   shut(door) -> true while it stops a body
  *   cost(door) -> m that a shut one is worth: the time until they broke it
+ *   wall(a, b) -> the sandbag wall between them, or null: a step over it is a link too, up to 3 cells long, and `shut` and `cost` take it as a door
  */
 export function createNav(probe) {
   const places = new Map();        // key -> place, or null = nobody can stand there
@@ -50,13 +51,29 @@ export function createNav(probe) {
       // a diagonal only past two open sides: nobody cuts a corner
       if (di && dk && !(free.get(`${di},0`) && free.get(`0,${dk}`))) continue;
       const q = place(p.i + di, p.k + dk, p.y);
-      if (!q || Math.abs(q.y - p.y) > 0.6 || !probe.open(q, p)) continue;
+      if (!q || Math.abs(q.y - p.y) > 0.6 || !probe.open(q, p) || probe.wall(q, p)) {
+        if (!di !== !dk) over(p, di, dk, out);
+        continue;
+      }
       const door = probe.door(q, p);
       if (!door) free.set(`${di},${dk}`, true);
       if (door && di && dk) continue;
       out.push([q, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z), door]);
     }
     return (p.links = out);
+  }
+
+  // The first place behind a sandbag wall in this direction
+  function over(p, di, dk, out) {
+    for (let n = 1; n <= 3; n++) {
+      const q = place(p.i + n * di, p.k + n * dk, p.y);
+      if (!q || Math.abs(q.y - p.y) > 0.6) continue;
+      const wall = probe.wall(q, p);
+      if (!wall && n > 1) return;
+      if (!wall) continue;
+      if (probe.open(q, p) && !probe.door(q, p)) out.push([q, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z), wall]);
+      return;
+    }
   }
 
   function push(heap, d, p) {
@@ -164,7 +181,7 @@ export function createNav(probe) {
         if (d >= bestD) continue;
         // not a place behind a wall or behind a closed door: the way through the door goes over the place before it
         const from = { x, y, z }, door = probe.door(from, p);
-        if ((door && probe.shut(door)) || (Math.hypot(p.x - x, p.z - z) >= 0.3 && !probe.open(from, p))) continue;
+        if ((door && probe.shut(door)) || (Math.hypot(p.x - x, p.z - z) >= 0.3 && !probe.open(from, p)) || probe.wall(from, p)) continue;
         best = p; slot = s; bestD = d;
       }
       if (!best) return out;

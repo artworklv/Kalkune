@@ -275,13 +275,9 @@ func test_the_server_changes_a_wall() -> bool:
 		for i in 300:
 			ways.step(0.016, _world.player.position, [])
 			await _steps(1)
-			if ways.complete() and ways._solids.all(func(s: WayFinder.Solid) -> bool: return s.shape == s.node.shape and s.known):
+			if ways.complete() and (ways._walls[1][3] if ways._walls.has(1) else 0.0) == high:
 				break
-		var top := 0.0
-		for s in ways._solids:
-			if s.node.get_parent().has_meta("work"):
-				top = maxf(top, s.box.end.y)
-		return ways.complete() and absf(top - high) < 0.02
+		return (ways._walls[1][3] if ways._walls.has(1) else 0.0) == high and not ways._solids.any(func(s: WayFinder.Solid) -> bool: return s.node.get_parent().has_meta("work"))
 	t.check(await knows.call(1.1), "the way finder knows the wall")
 	var heights := []
 	for hp: float in [180.0, 170.0, 100.0, 40.0]:
@@ -290,7 +286,7 @@ func test_the_server_changes_a_wall() -> bool:
 		heights.append(snappedf(maxf(0.0, _works.top_at(Vector3.ZERO)), 0.01))
 	t.equal(heights, [1.1, 1.1, 0.74, 0.38], "the height goes with the stage")
 	t.equal(told.filter(func(e: Array) -> bool: return e[0] == "changed").size(), 4, "news only for another stage: %s" % [told])
-	t.check(await knows.call(0.38), "the way finder has the new box")
+	t.check(await knows.call(0.0), "a stump is in nobody's way")
 	_works.take({"t": "bhp", "l": [[1, 0, 24, 16]]})
 	await _settle()
 	t.check(is_nan(_works.top_at(Vector3.ZERO)) and _works.pieces[1].stage == WorksLayout.HEAP, "a heap stops nobody")

@@ -117,3 +117,57 @@ test.skipIf(!existsSync(`${DIR}k16.glb`))('a player on the fifth floor is no saf
   while (ways.work(1000));
   for (const from of [[24, -0.96, -14], [50, -0.96, -12]]) expect(walk(ways, flat, from)).toMatchObject({ end: [expect.closeTo(33.6, 0), expect.closeTo(11.2, 0), expect.closeTo(6.9, 0)] });
 }, 60000);
+
+/** A meadow with sandbag walls: `rows` as the game sends them. The way of a zombie at (x, 0, z) to the player at 0. */
+function meadow(rows) {
+  const ways = createWays(), quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
+  ways.ask({ op: 'world', add: [[1, base64(new Float32Array(quad([-20, 0, -20], [20, 0, -20], [20, 0, 20], [-20, 0, 20])))]], walls: rows });
+  const at = (x, z) => {
+    ways.ask({ op: 'ways', p: [0, 0, 0], z: [] });
+    while (ways.work(1000));
+    const w = walk(ways, [0, 0, 0], [x, 0, z]), first = new Float32Array(ways.ask({ op: 'ways', p: [0, 0, 0], z: [7, x, 0, z] }));
+    return { ...w, first };
+  };
+  return { ways, at };
+}
+/** Walks to the player and lists the walls on the way. */
+function crossed(ways, x, z) {
+  const out = [];
+  for (let n = 0, y = 0; n < 60; n++) {
+    const a = new Float32Array(ways.ask({ op: 'ways', p: [0, 0, 0], z: [7, x, y, z] }));
+    if (!a[1]) break;
+    for (let i = 0; i < Math.min(a[1], 4); i++) {
+      if (a[5 + 5 * i] <= -2) out.push(-2 - a[5 + 5 * i]);
+      [x, y, z] = a.subarray(2 + 5 * i, 5 + 5 * i);
+    }
+    if (a[1] < 4) break;
+  }
+  return { walls: [...new Set(out)], end: Math.hypot(x, z) };
+}
+const ring = (cost) => Array.from({ length: 8 }, (_, i) => {
+  const a = i * Math.PI / 4, m = [Math.sin(a) * 2.414, Math.cos(a) * 2.414], e = [Math.cos(a), -Math.sin(a)];
+  return [i + 1, cost[i], 0, 1.1, m[0] - e[0], m[1] - e[1], m[0] + e[0], m[1] + e[1]];
+});
+
+test('the way goes round a wall of 4 m, and over one that is long', () => {
+  const short = meadow([[1, 6, 0, 1.1, -2, 3, 0, 3], [2, 6, 0, 1.1, 0, 3, 2, 3]]);
+  short.at(0, 6);
+  expect(crossed(short.ways, 1.2, 6)).toEqual({ walls: [], end: expect.closeTo(0, 0) });
+  const long = meadow([[1, 6, 0, 1.1, -12, 3, 0, 3], [2, 6, 0, 1.1, 0, 3, 12, 3]]);
+  long.at(0, 6);
+  expect(crossed(long.ways, 1.2, 6)).toEqual({ walls: [2], end: expect.closeTo(0, 0) });
+});
+
+test('the way into a closed ring goes through the weak piece near by, and a gap opens it', () => {
+  const { ways, at } = meadow(ring([6, 6, 1.5, 6, 6, 6, 6, 6]));
+  at(0, 8);
+  expect(crossed(ways, 0, 8)).toEqual({ walls: [3], end: expect.closeTo(0, 0) });
+  ways.ask({ op: 'world', walls: ring([6, 1, 6, 6, 6, 6, 6, 6]) });      // another one is worn now, the same places
+  const places = ways.stats().places;
+  at(0, 8);
+  expect(crossed(ways, 0, 8).walls).toEqual([2]);
+  expect(ways.stats().places).toBe(places);
+  ways.ask({ op: 'world', fell: [1] });
+  at(0, 8);
+  expect(crossed(ways, 0, 8)).toEqual({ walls: [], end: expect.closeTo(0, 0) });
+});

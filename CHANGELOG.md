@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- The dead climb over a wall of sandbags, leap over it or tear it down, and a brute runs through it. A closed ring is no safe place any more, but a gap or a worn piece draws them to the place that you choose. [Details](changelog/2026-12-29-dead-at-walls.md)
 - People with names defend the strongpoints behind walls of sacks: a gunner, two riflemen and a medic. They take cover, shoot, repair their wall and lift the wounded. The key U gives them orders, and a player repairs a wall with the use key. They come when the server has them. [Details](changelog/2026-12-29-squads.md)
 - The game is faster in Chrome on a Mac where many houses of the site are in the view: a frame at the manor needs 19 ms, before 25 ms. The small meshes of a house are one mesh for each material. [Details](changelog/2026-12-29-draw-calls.md)
 - Who comes back after 2 h or more learns which sectors have no road to Home and where the dead are weak now. The card of the map says what opens a road. [Details](changelog/2026-12-29-away-report.md)

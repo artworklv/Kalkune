@@ -2,6 +2,7 @@
 // The squads of the strongpoints in the web build (#95). `--server` = the directory of the server repository: its data/works.json has the posts.
 //   squads.mjs --server <dir> --profile <dir of agent_queue.py>             pictures of the poses at the strongpoint of Home: LOOK at them
 //   squads.mjs … --frames [--rounds 7]       the time of a frame with 0, 4 and 8 people, and of 48 zombies without and with 24 people
+//   squads.mjs … --dead                    pictures of the dead at a wall (#130): climb, leap, blows, the charge
 //   squads.mjs … --play [--binary <k16-server>] [--sector manor]     an assault on a private server with real keys: orders, rounds, a second client that hears the same
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/squads') },
-  frames: { type: 'boolean' }, play: { type: 'boolean' }, rounds: { type: 'string', default: '7' }, sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.1' }, only: { type: 'string', default: '' } } });
+  frames: { type: 'boolean' }, play: { type: 'boolean' }, dead: { type: 'boolean' }, rounds: { type: 'string', default: '7' }, sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.1' }, only: { type: 'string', default: '' } } });
 if (!o.server) { console.error('squads.mjs --server <directory of kalkune-16-server> --profile <dir>'); process.exit(1); }
 const works = JSON.parse(readFileSync(join(o.server, 'data/works.json'), 'utf8')).sectors;
 const strong = JSON.parse(readFileSync(join(ROOT, 'game/folk/strongpoints.json'), 'utf8')).sectors;
@@ -172,6 +173,44 @@ async function pictures() {
   }
 }
 
+/** The dead at a line of 7 walls; the damage of the server is played here. */
+async function dead() {
+  const at = 'home', d = works[at].posts[0][3];
+  await ask('module("environment").set_env({"hour":13.0,"rate":0.0,"weather":"clear"}, true, false)');
+  await ask('module("weapons").hands.set("shown", false)');
+  const line = async (hp) => {
+    const rows = [];
+    for (let i = -3; i <= 3; i++) { const p = spot(at, 2 * i, -10), y = Number(await ask(`module("territory").ground(${p[0]}, ${p[2]})`)); rows.push([i + 4, 0, p[0], y, p[2], d, hp, 24, 1, 0]); }
+    await ask(`module("works").demo(${JSON.stringify(rows)})`);
+    return rows;
+  };
+  const wall = await line(240);
+  const eyeAt = (x, up, z) => { const p = spot(at, x, z); return [p[0], wall[3][3] + up, p[2]]; };
+  await eye(spot(at, 0, -6.5), spot(at, 0, -10));
+  await Bun.sleep(9000);
+  const come = async (list) => { await ask('module("net").set("mode", "play")'); await ask('module("net").set("alive", true)'); await ask('module("net").set("my_id", 1)'); await ask('module("zombies").clear()'); for (const [i, [k, x, z, more = {}]] of list.entries()) { const p = spot(at, x, z); p[1] = wall[3][3]; await ask(`module("zombies").add(${JSON.stringify({ id: i + 1, k, v: i * 7 + 3, p, yaw: d + Math.PI, hp: 100, max: 100, lost: 0, how: 0, own: 1, ...more })})`); } };
+  const at1 = async (id) => (await ask(`module("zombies").all[${id}].over != null`)) === 'true' ? Number(await ask(`module("zombies").all[${id}].over.t`)) : -1;
+  const state = async () => (await json('module("zombies").stats()')).near;
+  const until = async (id, t, most = 9000) => { const from = Date.now(); while (Date.now() - from < most) { if ((await at1(id)) >= t) return; await Bun.sleep(16); } console.log('zombie', id, 'never came to', t, JSON.stringify(await state())); };
+  // the feet of the player stay behind the wall, the eye is beside it
+  const watch = async (from, to) => { await fly(from, to); };
+  for (const [name, k, times] of [['climb', 0, [0.25, 0.7, 1.05, 1.5, 2.0]], ['leap', 1, [0.15, 0.4, 0.6, 0.85]], ['tear', 2, [0.05, 0.5, 0.75]], ['belly', 3, [0.2, 0.6]]]) {
+    if (o.only && !o.only.split(',').includes(name)) continue;
+    await line(240);
+    await watch(eyeAt(2.9, 1.5, -8.9), eyeAt(0, 0.8, -10));
+    await come([[k, 0.1, -13]]);
+    for (const [i, t] of times.entries()) { await until(1, t); await shot(`dead-${name}-${i + 1}`); }
+    console.log(name, JSON.stringify(await state()));
+  }
+  if (!o.only || o.only.includes('pack')) {
+    await line(240);
+    await watch(eyeAt(0.4, 1.65, -6.2), eyeAt(0, 0.9, -10));
+    await come([[0, -2.2, -13], [6, -1, -13.4], [2, 0.6, -13], [1, 2, -16], [0, 1.6, -13.2], [4, -3.4, -14], [3, 3.2, -12]]);
+    for (let i = 0; i < 8; i++) { await Bun.sleep(700); await shot(`dead-pack-${i + 1}`); }
+    console.log('pack', JSON.stringify(await state()));
+  }
+}
+
 /** 24 people at 6 walls, 48 zombies before them. */
 async function frames() {
   const at = 'home', q = works[at].posts[0];
@@ -233,7 +272,7 @@ async function play() {
       if (typeof data !== 'string') return;
       const e = JSON.parse(data);
       for (const w of e.works ?? (e.t === 'bnew' ? e.b : [])) heard.walls[w[0]] = { k: w[1], p: w.slice(2, 5), hp: w[6], sacks: w[7] };
-      if (e.t === 'bhp') for (const [b, hp, n] of e.l) if (heard.walls[b]) Object.assign(heard.walls[b], { hp, sacks: n });
+      if (e.t === 'bhp') for (const [b, hp, n] of e.l) if (heard.walls[b]) { if (hp < heard.walls[b].hp) { heard.blows = (heard.blows ?? 0) + 1; heard.harm = (heard.harm ?? 0) + heard.walls[b].hp - hp; } Object.assign(heard.walls[b], { hp, sacks: n }); }
       if (e.t === 'bgone') for (const [b] of e.l) delete heard.walls[b];
       if (e.t === 'welcome') for (const f of e.folk) heard.folk[f.id] = f;
       if (e.t === 'folk') for (const f of e.list) { heard.folk[f.id] = f; if (f.pose) heard.poses[f.id] = f.pose; }
@@ -324,11 +363,12 @@ async function play() {
     await look(0, 1.2, -16);
     // the fight
     let same = 0, all = 0, shots = 0, ordered = 0;
-    const began = Date.now(), seen = new Set();
+    const began = Date.now(), seen = new Set(), over = new Set(), beats = new Set();
     for (let i = 0; Date.now() - began < 200000; i++) {
       await Bun.sleep(900);
       const list = await squad(), z = JSON.parse(await ask('module("zombies").stats()'));
       for (const [id, , , pose, post] of list) { all++; const p = heard.poses[id]; if (p && p[0] === pose && p[1] === post) same++; }
+      for (const q of z.near) { if (q[2] === 8) over.add(q[0]); if (q[2] === 4) beats.add(q[0]); }
       const near = z.near.filter((q) => q[2] !== 5 && q[2] !== 6)[0];
       const poses = list.map((p) => p[3]).join('');
       if (near && Date.now() - ordered > 6500) {
@@ -345,6 +385,8 @@ async function play() {
     }
     clearInterval(beat);
     console.log(`the page and the other client agree on pose and post: ${same} of ${all}`);
+    const hps = Object.entries(heard.walls).map(([b, w]) => [b, w.hp]).filter(([, hp]) => hp > 0);
+    console.log(`the dead at the walls: ${over.size} in the air, ${beats.size} beat; the server took ${heard.harm ?? 0} health in ${heard.blows ?? 0} news, pieces that stand: ${hps.length}`);
     console.log([...new Set(notes)].join('\n'));
     if (gains.length) console.log(`a sack: the health of the wall rises ${Math.min(...gains)} to ${Math.max(...gains)} ms after the pose, the hands put it down after 1100 ms`);
     await Bun.sleep(2500);
@@ -374,7 +416,7 @@ async function play() {
 let server;
 try {
   if (o.play) await play();
-  else { server = await start('server=ws://127.0.0.1:9'); await (o.frames ? frames() : pictures()); }
+  else { server = await start('server=ws://127.0.0.1:9'); await (o.frames ? frames() : o.dead ? dead() : pictures()); }
   for (const [, text] of page.log.filter(([, t]) => /^(SCRIPT )?ERROR|shader:/i.test(t)).slice(0, 8)) { bad++; console.log(text.slice(0, 400)); }
   writeFileSync(join(o.out, 'log.txt'), page.log.map(([k, t]) => `${k} ${t}`).join('\n'));
 } finally { page?.close(); server?.stop(true); }

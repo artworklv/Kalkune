@@ -605,11 +605,12 @@ func _animate(z: Zombie, delta: float) -> void:
 		Mode.DEAD:
 			body.loop("LieBack", 1.0, 0.0 if z.how == ZombieKinds.How.DEAD else 0.2)
 		Mode.BASH:
-			if not doors.pose(z):
+			if not doors.pose(z) and not brain.walls.pose(z, delta, _mine(z)):
 				body.stop(0.15)
 				_beat_car(z, delta)
 		Mode.AIR:
-			body.loop("Leap", 1.0, 0.08)
+			if not brain.walls.pose(z, delta, _mine(z)):
+				body.loop("Leap", 1.0, 0.08)
 		Mode.CHARGE:
 			_go(z, "Charge", speed)
 		Mode.EAT:
@@ -731,7 +732,10 @@ func _go(z: Zombie, title: String, speed: float) -> void:
 func _enter(z: Zombie) -> void:
 	var was := z.shown
 	z.shown = z.mode
-	if was == Mode.BASH:
+	z.wall_t = -1.0
+	z.blow = 0
+	z.seen = null
+	if was == Mode.BASH or was == Mode.AIR and z.body.shot and z.body.shot.clip in ZombieWalls.CLIPS:
 		z.body.stop(0.15)
 	match z.mode:
 		Mode.CHARGE:
@@ -778,6 +782,8 @@ func _on_hurt(z: Zombie, ev: Dictionary) -> void:
 		_effects.sound(z.kind.get("hurt", "z_hurt"), z.draw + Vector3(0, z.height() * 0.8, 0))
 	if int(ev.get("w", 0)) == RUN_DOWN and not cut:
 		_fell(z, _last_hits.get(z.id, {}).get("push", Vector3.ZERO))
+	elif _mine(z) and brain.walls.hurt(z, cut, loss):
+		pass
 	elif _mine(z) and not climbs and not z.boss() and z.mode != Mode.AIR and (cut or loss > 0.42 * z.most):
 		brain.stagger(z, brain.clip_info(z, "FallCrawl").dur if cut & ZombieKinds.LEGS else 0.75)
 
@@ -1157,6 +1163,7 @@ func _give(id: int, own: int) -> void:
 		z.position = z.draw
 		z.attack = {}
 		z.hop = {}
+		z.over = null
 		z.stuck.t = 0.0
 		z.way.clear()
 		if z.mode == Mode.AIR or z.mode == Mode.CHARGE:
