@@ -5,6 +5,7 @@ const Ground := preload("res://tests/front_ground.gd")
 const Base := preload("res://tests/test_people.gd")
 
 class Works extends Node:
+	var on := false
 	var models: Sacks
 	var asked := 0
 
