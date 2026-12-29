@@ -30,12 +30,12 @@
    "size": 6108772
   },
   "chars_f.glb": {
-   "sha256": "72b35ba396f353ab91ad7467241a656c6e930ff83709d93c628e8e7f362b812e",
-   "size": 15632668
+   "sha256": "15e5e7e9310e94e45d7e78800e52e4c64c92d4d32184bfe0dc565c82d5416c8d",
+   "size": 15635188
   },
   "chars_m.glb": {
-   "sha256": "af7d1f78a434fbb83047177c85a27af8b537380dfa4bf39ae735caf484b6bd80",
-   "size": 19135136
+   "sha256": "7d7fd54b8acc232164662ab4087a94d9713b4f64ba353d02c1a91a305c43a78e",
+   "size": 21534168
   },
   "city.glb": {
    "sha256": "562b71300faeeadb97a64f55a35b514f8521a06f01be56773b933fa5611cfbe9",
@@ -70,8 +70,8 @@
    "size": 230789
   },
   "data.tar.gz": {
-   "sha256": "7a77492492a0eafdebaf8a21ec07ecfec6ed4505d56db205203e3129e8e135a3",
-   "size": 34623058
+   "sha256": "e762ed00c9fab44f2fc725057c563f16fd6d83a85a7519f75a1bf22294b310c9",
+   "size": 34622097
   },
   "detail_parts.glb": {
    "sha256": "20062c7012d556c45dc9677ea10e6c27e4e0cfa52c4b96141064e76f22efd41c",

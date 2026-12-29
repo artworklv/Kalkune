@@ -1,6 +1,6 @@
 class_name Bodies
 extends RefCounted
-## The two body files (chars_m.glb, chars_f.glb with their clips) and the 12 looks. web/src/body.js prepares them: a mesh
+## The two body files (chars_m.glb, chars_f.glb with their clips) and the looks: 0 .. 12 of the menu, behind them those that only people of the server have. web/src/body.js prepares them: a mesh
 ## of each look without the skin under the clothes, levels of detail, and the clips as key arrays.
 
 const LOWER := ["Root", "pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r"]
@@ -30,10 +30,8 @@ class Body:
 	var solid: Dictionary[String, Array] = {}          ## mesh -> [faces, uv of each corner] at rest
 	var pelvis: Dictionary[String, Transform3D] = {}   ## clip -> the pelvis of its first frame
 
-## A look with the meshes of another one: it has a portrait of its own, but no body yet (#153). The server knows its number (`MAX_LOOK`).
-const SAME: Dictionary[int, int] = {12: 3}
-
-var looks: Array                      ## of chars_meta.json: {body, name, meshes}, then those of SAME
+var looks: Array                      ## of chars_meta.json: {body, name, meshes}
+var folk: Array                       ## the number of a person of the server -> his look: nobody of them has the face of a player (#164)
 var more: Dictionary                  ## anims_meta.json
 var speeds: Dictionary = {}
 var load_ms := 0                      ## the time on the thread of the game
@@ -52,8 +50,7 @@ func load_all(tree: SceneTree) -> void:
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	more = await Files.json("models/anims_meta.json")
 	looks = meta.looks
-	for look: int in SAME:
-		looks.append(looks[SAME[look]])
+	folk = meta.folk
 	for body: String in ["m", "f"]:
 		var pack := Pack.open(await Files.fetch("models/chars_%s.glb" % body, Files.BODY))
 		if pack == null:
@@ -84,10 +81,6 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 	_meshes(body, scene, state, pack)
 	body.looks = pack.doc.looks
 	body.arms = pack.doc.arms
-	for look: int in SAME:
-		if body.looks.has(str(SAME[look])):
-			body.looks[str(look)] = body.looks[str(SAME[look])]
-			body.arms[str(look)] = body.arms[str(SAME[look])]
 	for title: String in pack.doc.solid:
 		body.solid[title] = [pack.vec3(pack.doc.solid[title][0]), pack.vec2(pack.doc.solid[title][1])]
 	body.eye = Vector3(meta.eye[key][0], meta.eye[key][1], meta.eye[key][2])

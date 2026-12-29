@@ -169,6 +169,11 @@ func body(look: int) -> Node3D:
 	return out
 
 
+## The body of a person whom the server names with the number `who`: 0 .. 11 of its own list.
+func folk_body(who: int) -> Node3D:
+	return body(int(bodies.folk[who]) if who < bodies.folk.size() else who)
+
+
 ## The arms of the first-person view (Arms), one for each look; put them under the camera.
 func first_person(look: int) -> Node3D:
 	if _arms == null or not is_instance_valid(_arms) or _arms.look != look:

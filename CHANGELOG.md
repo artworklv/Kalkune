@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- The faces of the menu are on the bodies in the game. The seven men have the head, the hair, the glasses and the clothes of their portraits. The man in the quilted jacket is young, and the man in the white T-shirt has a body of his own. The people of the yard and the squads look as before. [Details](changelog/2026-12-29-body-faces.md)
 - The town is new: 4813 detailed buildings and 1575 interiors, before 2509 and 691. Most of Grīva, the centre of Lower Kalkūni and the kindergarten are there now. Each house that one can enter has a way from the road. [Details](changelog/2026-12-29-town.md)
 - The menu names the authors of the models and the sounds on a page "Credits". All its pages have one look, and so has the page before the engine, with its errors in three languages. The first visit marks the language of your browser. [Details](changelog/2026-12-29-menu-rest.md)
 - One place at the front can need you now: a squad has one box of rounds left, the dead block the road of a convoy, or a large group comes near. A small card, a mark on the maps and one line on the radio tell of it. You may ignore it. A road block stands on the road now. It comes when the server has it. [Issue #163](https://github.com/edgarMeinart/Kalkune/issues/163)

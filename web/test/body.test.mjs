@@ -7,13 +7,16 @@ import { gridOf, uncovered } from '../src/covers.js';
 const DIR = new URL('../../models/', import.meta.url).pathname;
 const read = (n) => Bun.file(DIR + n).arrayBuffer();
 
-test.skipIf(!existsSync(`${DIR}chars_m.glb`))('chars_m.glb: 7 looks, 173 clips, coarser levels', async () => {
+test.skipIf(!existsSync(`${DIR}chars_m.glb`))('chars_m.glb: the men, 173 clips, coarser levels', async () => {
   const out = await buildBody(await read('chars_m.glb'), await read('anims_m.glb'), await Bun.file(`${DIR}chars_meta.json`).json(), 'm');
   const size = new DataView(out).getUint32(0, true), base = (4 + size + 3) & ~3;
   const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, size)));
-  expect(Object.keys(doc.looks)).toEqual(['0', '1', '2', '3', '4', '10', '11']);
+  expect(Object.keys(doc.looks)).toEqual(['0', '1', '2', '3', '4', '10', '11', '12', '13', '14', '15', '16', '17', '18']);
   // an old man has a skin and eyes of his own, and the vest of all
-  expect(doc.looks[10].map((n) => n.replace(/__\d+$/, ''))).toEqual(['vest', 'vest_1', 'skin_e10', 'head_e10', 'cloth_e10', 'eyes_e10', 'short_e10']);
+  expect(doc.looks[13].map((n) => n.replace(/__\d+$/, ''))).toEqual(['skin_e10', 'head_e10', 'cloth_e10', 'eyes_e10', 'short_e10', 'vest', 'vest_1']);
+  // the white T-shirt has the arrays of the other one, and hides the same skin
+  expect(doc.looks[12]).toContain('cloth_y12__8');
+  expect(doc.lods['cloth_y12__8']).toEqual(doc.lods['male_casualsuit06__8']);
   // each look has its own skin: what the clothes hide is gone, so it is smaller than the whole body of 26756 triangles
   const glb = base + doc.glb[0], json = new DataView(out).getUint32(glb + 12, true);
   const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(out, glb + 20, json)));
