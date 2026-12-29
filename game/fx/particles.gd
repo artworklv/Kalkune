@@ -6,6 +6,7 @@ extends MultiMeshInstance3D
 enum Look { MIX, ADD, FIRE, SMOKE }
 const FOREVER := 60000.0      ## s: it never lands (the instance data has 16 bits a number)
 const DISC := 31              ## the tile of a soft disc of light in a cloud
+const VEIL := 30              ## the tile of a soft veil of smoke in a cloud
 const HOLD := 32
 const AXIS := 64
 # the fog of the engine does not know the alpha of a premultiplied colour: it filled the whole square of each cloud with white

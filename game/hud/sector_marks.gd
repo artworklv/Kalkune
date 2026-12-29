@@ -18,7 +18,8 @@ func _init() -> void:
 	visible = false
 
 
-func show_points(points: Array, camera: Camera3D) -> void:
+## `parts` = the parts of the HUD, which stay free (`Hud.areas`).
+func show_points(points: Array, camera: Camera3D, parts: Array[Rect2] = []) -> void:
 	_points = points
 	visible = not points.is_empty()
 	if not visible:
@@ -29,7 +30,10 @@ func show_points(points: Array, camera: Camera3D) -> void:
 		var at: Vector3 = p[1] + Vector3.UP * 1.2
 		var far := Vector2(at.x - camera.global_position.x, at.z - camera.global_position.z).length()
 		var px := place(camera.global_transform, camera.fov, at, view)
-		_drawn.append([p[0], px, clampf(inverse_lerp(CLEAR.x, CLEAR.y, px.distance_to(view / 2.0)), 0.0, 1.0), WorldMap.metres(far)])
+		var text := WorldMap.metres(far)
+		var half := maxf(SIDE * 0.78, Glyphs.font(800).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x / 2.0 + 3.0)
+		px = MarkPlace.clear_of(px, Rect2(-half, -SIDE * 0.78, 2.0 * half, SIDE * 0.78 + 44.0), parts, view)
+		_drawn.append([p[0], px, clampf(inverse_lerp(CLEAR.x, CLEAR.y, px.distance_to(view / 2.0)), 0.0, 1.0), text])
 	queue_redraw()
 
 

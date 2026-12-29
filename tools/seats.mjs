@@ -76,7 +76,7 @@ async function ports() {
     await Bun.sleep(1200);
     // the other page stands 5 m before the port, beside the line of fire
     const mid = Number(await a.ask(`${v}.kind.ports[${seat}].middle`)), ball = (await a.ask(`${v}.kind.ports[${seat}].at`)).replace(/[()]/g, '').split(',').map(Number), way = mid - 0.45 * Math.sign(mid || 1);
-    await b.stand(await world(ball[0] - 2.2 * Math.sin(way), 0.1, ball[2] - 2.2 * Math.cos(way)), await world(...ball));
+    await b.stand(await world(ball[0] - 2.2 * Math.sin(way), 0.1, ball[2] - 2.2 * Math.cos(way)), await world(ball[0] + 0.7 * Math.cos(way), ball[1] - 0.35, ball[2] - 0.7 * Math.sin(way)));      // the port is beside his own gun
     await Bun.sleep(1500);
     await a.count(`seat ${seat}, the gun in the port`);
     await a.shot(`port-${seat}-own`);
@@ -87,7 +87,7 @@ async function ports() {
     const had = Number(await a.ask('module("weapons").ammo[module("weapons").current]'));
     await a.mouse('mousePressed');
     await Bun.sleep(180);
-    const flash = b.shot(`port-${seat}-fires`);
+    const flash = (async () => { for (let i = 0; i < 5; i++) await b.shot(`port-${seat}-fires-${i}`); })();      // a flash is short
     await Bun.sleep(700);
     await a.shot(`port-${seat}-own-fires`);
     await flash;
