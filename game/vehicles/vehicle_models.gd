@@ -151,6 +151,10 @@ func _part(from: Array) -> Part:
 	var maker := ImporterMesh.new()
 	for m in surfaces:
 		_paint(surfaces[m])
+		if from[0][0] == _btr and m >= 0 and String(_btr.doc.materials[m].name).contains("glass"):      # the panes of the car have their numbers there
+			var none := PackedVector2Array()
+			none.resize(surfaces[m][Mesh.ARRAY_VERTEX].size())
+			surfaces[m][Mesh.ARRAY_TEX_UV2] = none
 		maker.add_surface(Mesh.PRIMITIVE_TRIANGLES, surfaces[m])
 		out.materials.append(m)
 	maker.generate_lods(25.0, 60.0, [])

@@ -92,15 +92,11 @@ func _dress_pond() -> void:
 				node.material_override = Water.material("pond")
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			"k16_pond_willow":
-				var from: ShaderMaterial = node.material_override
-				var leaves := ShaderMaterial.new()
-				leaves.resource_name = from.resource_name
-				leaves.shader = load("res://plants/willow.gdshader")
-				for p in ["albedo_map", "albedo", "cutoff", "rough"]:
-					leaves.set_shader_parameter(p, from.get_shader_parameter(p))
-				leaves.set_shader_parameter("lamp_places", 0)
-				EnvironmentWeather.dress(leaves, from.resource_name)
-				node.material_override = leaves
+				var leaves: ShaderMaterial = node.material_override
+				leaves.set_shader_parameter("leaves", true)
+				leaves.set_shader_parameter("role", Site.Role.LOOSE)      # no hole cuts it
+				for map in ["texels", "relief_on"]:
+					leaves.set_shader_parameter(map, false)
 		given[node] = node.material_override
 	for list: Array in _world.site._wardrobe.values():      # a house with a hole gets its own materials: not these
 		for entry: Array in list:

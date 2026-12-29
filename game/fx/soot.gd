@@ -15,7 +15,7 @@ const HALF := 2 * FINE             ## half cells of the finest size on a side: s
 class Mark:
 	var at: Vector3
 	var frame: Basis               ## x and y = the sides with their lengths, z = the unit normal
-	var node: MeshInstance3D
+	var node: MultiMeshInstance3D
 	var due := true
 
 var marks: Array[Mark] = []        ## the oldest first
@@ -88,11 +88,9 @@ func _make(m: Mark) -> bool:
 	if mesh == null:
 		return false
 	if m.node == null:
-		m.node = MeshInstance3D.new()
-		m.node.material_override = _material
-		m.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.node = FxMarks.single(mesh, _material)
 		add_child(m.node)
-	m.node.mesh = mesh
+	m.node.multimesh.mesh = mesh
 	return true
 
 
