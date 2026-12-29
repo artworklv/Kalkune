@@ -5,8 +5,20 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-29
 
 - For the developer: the assault of `tools/pipelines.mjs` gives its holes and climbs the times that the server sends, and it ends red at a script error. [Details](changelog/2026-12-29-assault-events.md)
+- The menu names the authors of the models and the sounds on a page "Credits". All its pages have one look, and so has the page before the engine, with its errors in three languages. The first visit marks the language of your browser. [Details](changelog/2026-12-29-menu-rest.md)
+- One place at the front can need you now: a squad has one box of rounds left, the dead block the road of a convoy, or a large group comes near. A small card, a mark on the maps and one line on the radio tell of it. You may ignore it. A road block stands on the road now. It comes when the server has it. [Issue #163](https://github.com/edgarMeinart/Kalkune/issues/163)
+- One place at the front can need you now: a squad has one box of rounds left, the dead block the road of a convoy, or a large group comes near. A small card, a mark on the maps and one line on the radio tell of it. You may ignore it. A road block stands on the road now: its beams stop you and a car, a gap is in the middle, and a BTR throws them aside. It comes when the server has it. [Issue #163](https://github.com/edgarMeinart/Kalkune/issues/163)
 - A retro look of the nineties: large pixels, large texels, a dither and fuller colours. Switch it on in the settings, Graphics; the number of lines is a slider. You see as far as before. It is off by default. [Details](changelog/2026-12-29-retro-look.md)
 - A war has an end that you can play. The map tells how far it is. At 23 safe sectors the last gate opens: raise the flare, hold out, shut the source. After the victory the record of the war opens, and the menu keeps it. The map also has the journal of the commander, and two clues show his command post. [Details](changelog/2026-12-29-campaign.md)
+- A zombie that finds no room at a piece of a wall goes to the next piece. Before, it could turn in circles behind the others for up to 4 seconds.
+- The counter attack at the end of an attempt to free a sector has 25 % less zombies. An assault on a place with players is larger, up to 42 % for one player; the smallest assaults stay as they are. This is the balance of the war from the simulation. [Details](changelog/2026-12-29-war-balance.md)
+- For the developers: the simulation of the war has the final operation of the server. Nothing changes in the game. [Details](changelog/2026-12-29-war-campaign.md)
+- For the developers: the simulation of the war knows the commander of the horde. Nothing changes in the game. [Details](changelog/2026-12-29-war-commander.md)
+- For the developers: the simulation of the war checks the rules of the night, larger hordes and bosses. Nothing changes in the game. [Details](changelog/2026-12-29-war-checks.md)
+
+## 2026-12-28
+
+- For the developers: the simulation of the war counts the rounds of the squads. A squad has 1500 rounds: with 900, small groups of low skill win far fewer campaigns. Nothing changes in the game. [Details](changelog/2026-12-28-war-squads.md)
 - An assault of the dead is about 2 ms faster by day in Chrome on a Mac: Chrome made about 100 render pipelines again in each frame of the fight, now it makes none. At night it is as fast as before. All other places have more room too. The picture stays the same. [Details](changelog/2026-12-29-assault-pipelines.md)
 - Fix: the page does not run out of memory any more when a player stands close to a person of a squad. Each distance made new letters for the name, up to 120 MB in 12 steps.
 - The Brute throws a car with its people, turns a car or the BTR over and breaks the gun of the BTR. He roars more than one second before it: drive away, or hit him hard. An overturned vehicle does not explode any more: hold the use key to put it back on its wheels, to mend the gun or to mend the engine of a broken car. It needs a server with `heave`. [Details](changelog/2026-12-29-brute.md)

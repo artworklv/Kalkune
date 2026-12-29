@@ -338,6 +338,20 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `titles` are drawn again only after a change: a new thing in them must be part of what they compare.
 - Texts: `game/menu/lang/war.json`. Made events for a test: `game/tests/front_ground.gd`.
 
+## The pages of the menu
+
+- One look: the picture of the first page behind a dark sheet (`Stage.sheet`), the title or the tabs in the letters of the first page (`Stage.head`, `Stage.tabs`). A new page
+  begins with these two, and `menu.gd` gets it in `_pages` and in the list of `fit`. A key in the top of a page needs letters that Press Start 2P has: `test_menu.gd` looks.
+- **Credits** (`credits_page.gd`): the engine, the letters and the land are a table in the file. The models and the sounds come from the `LICENSE*.txt` of the model archive:
+  `tools/credits.mjs` writes `models/ui/credits.json` in each build. A new model needs a line `What: "Title" by Author` with its address below it. Other text shows as a paragraph.
+- **Before the engine**: `shell.html` has the picture `front.webp`, its letters `front.woff2` and its words in three languages. `tools/front.py` makes both files and `share.png`
+  (the picture of a shared link). Run it after a change of `menu/art` or of these words. `loader.js` takes the words from `FRONT_WORDS`.
+- **The language of a first visit** is the first one of the browser that the game has (`I18n.first_of`). The player still says yes to it.
+- **The sound behind the first page** is `web/src/menuSound.js`, with a sound graph of its own. It begins after a click or a key and ends when the game starts.
+- **The line below the title** (`StartPage.tell_front`) comes from `/healthz` of the server: who plays, and how many sectors are free. The page asks once at the start and after
+  a game. It waits for 3 s at most, and nothing waits for it. An older server, no answer or a page that plays alone has no line.
+- `tools/menu.mjs` takes pictures of all these pages in three languages and two sizes.
+
 ## The commander of the horde
 
 - `commander` (`game/commander/commander.gd`) hears `horde`, `roadblock`, `raid`, `war` and `welcome`, after `sectors`, and looks at the rows of `sectors`. Its first
@@ -373,6 +387,17 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - The cabinets and the gate are boxes in the material of the walls (`Boards` in `game/works/boards.gd`, as the crates of `supplies.gd`): no new pipeline.
 - **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
   Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
+
+## Local events
+
+- `local` (`game/local/local.gd`, #163) hears `local` = `{id, k, sec, p, cause, pay, n?, road?, waits?, left?, why?, who?}` after `sectors`. `k` = `rounds`, `convoy` or `group`. With `why` it is
+  over. A kind or a sector that the page does not know shows nothing.
+- `QuestPage.show_event` has the card, below the cards of the missions. It shows for 25 s and again within 80 m of the place. It stays away when the missions leave no room.
+- The line on the radio comes once for each event, when nobody else speaks and no page is open. It waits at most 40 s.
+- Marks of the maps: `rounds`, `convoy`, and `march` when `battles` has no group. `covers` takes away the mark of the cut road below the one of the convoy.
+- `RoadBlock` (`game/local/road_block.gd`) stands on each blocked road that the commander or the event names. It is made of `Boards`. A half that stands has the layers of a trunk (`Trees`): it stops players and vehicles, and the zombies and their ways do not know it. A BTR throws a half aside, which each page finds by itself. A gap for a car is in the middle. When the road
+  is open, both halves lie beside it until the player is 140 m away.
+- `purse` with `why` = `event` gives a short line with the money.
 
 ## Battles far away
 

@@ -4,8 +4,28 @@
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>Stranger Kalkūni</title>
+		<meta name="description" content="A war for a corner of Latvia in the browser: take the land back from the dead, sector by sector, together with others.">
+		<meta name="theme-color" content="#0b1210">
+		<meta property="og:type" content="website">
+		<meta property="og:title" content="Stranger Kalkūni">
+		<meta property="og:description" content="A war for a corner of Latvia in the browser: take the land back from the dead, sector by sector, together with others.">
+		<meta property="og:url" content="https://edgarmeinart.github.io/Kalkune/">
+		<meta property="og:image" content="https://edgarmeinart.github.io/Kalkune/share.png">
+		<meta property="og:image:width" content="1200">
+		<meta property="og:image:height" content="630">
+		<meta property="og:image:alt" content="A car, soldiers with a red flare and a machine gun behind sandbags before a burning horizon">
+		<meta property="og:locale" content="en">
+		<meta property="og:locale:alternate" content="lv">
+		<meta property="og:locale:alternate" content="ru">
+		<meta name="twitter:card" content="summary_large_image">
 		<!-- The start page of the export (html/custom_html_shell): the shell of Godot with the look of the game. -->
 		<style>
+@font-face {
+	font-family: 'Kalkune Front';
+	src: url('front.woff2') format('woff2');
+	font-display: block;
+}
+
 html, body, #canvas {
 	margin: 0;
 	padding: 0;
@@ -31,20 +51,29 @@ body {
 	inset: 0;
 	display: flex;
 	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	gap: 3vh;
+	justify-content: flex-start;
+	box-sizing: border-box;
+	padding: 19.6vh 5vw 5vh 12vh;
 	visibility: hidden;
-	color: #ecd9ae;
-	background-color: $GODOT_SPLASH_COLOR;
-	font: 600 1.25rem/1.4 'Trebuchet MS', 'Segoe UI', sans-serif;
-	text-align: center;
+	color: #f6e9c6;
+	background: linear-gradient(90deg, #0b1210d1, #0b121099 30%, #0b121000 55%), url('front.webp') center / max(107vw, 190.3vh) auto $GODOT_SPLASH_COLOR;
+	image-rendering: pixelated;
+	font: 2.2vh/1.7 'Kalkune Front', sans-serif;
 }
 
+/* the title of the first page at its place there (start_page.gd): the picture of the engine comes over it without a jump */
 #status h1 {
-	margin: 0 1rem;
-	font-size: min(8vw, 5.5rem);
-	line-height: 1.1;
+	margin: 0;
+	font-size: min(4.45vh, 5vw);
+	font-weight: 400;
+	line-height: 1.5;
+}
+
+#status h1 b {
+	display: block;
+	font-size: 2em;
+	font-weight: 400;
+	line-height: 1.24;
 }
 
 #status-progress, #status-notice {
@@ -53,10 +82,11 @@ body {
 
 #status-progress {
 	appearance: none;
-	width: min(70vw, 34rem);
-	height: 8px;
+	width: min(80vw, 64.8vh);
+	height: 6px;
+	margin-top: 10.6vh;
 	border: 0;
-	background: #ecd9ae26;
+	background: #e2d5b42e;
 }
 
 #status-progress::-webkit-progress-bar {
@@ -72,9 +102,25 @@ body {
 }
 
 #status-notice {
-	margin: 0 2rem;
+	max-width: min(86vw, 90vh);
+	margin-top: 6vh;
+	padding: 2.4vh 3vh;
+	border: 2px solid #e0b45a59;
+	background: #0b1210d1;
+}
+
+#status-notice button {
+	margin-top: 2.4vh;
+	padding: 1.4vh 3vh;
+	border: 0;
+	color: #0b1210;
+	background: #e0b45a;
+	font: inherit;
+	cursor: pointer;
 }
 		</style>
+		<link rel="preload" href="front.woff2" as="font" type="font/woff2" crossorigin>
+		<link rel="preload" href="front.webp" as="image">
 		<link rel="preload" href="loader.js" as="script">
 		<link rel="preload" href="$GODOT_URL" as="script">
 		$GODOT_HEAD_INCLUDE
@@ -89,7 +135,7 @@ body {
 		</noscript>
 
 		<div id="status">
-			<h1>Stranger Kalkūni</h1>
+			<h1>Stranger <b>Kalkūni</b></h1>
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
 		</div>
@@ -97,6 +143,24 @@ body {
 		<script>
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+
+// The words before the engine. The language: the choice of the player, else the first one of the browser that the game has.
+const FRONT_WORDS = window.FRONT_WORDS = (() => {
+	const ALL = /* texts */{
+		en: { title: ['Stranger', 'Kalkūni'], lost: 'The graphics card restarted. Reload the page.', reload: 'Reload', failed: 'Loading failed: {why}. Reload the page (F5).', needs: 'This browser cannot run the game. It needs:', unknown: 'unknown error', keys: 'You need a keyboard and a mouse' },
+		lv: { title: ['Ļoti dīvainie', 'Kalkūni'], lost: 'Videokarte tika restartēta. Pārlādē lapu.', reload: 'Pārlādēt', failed: 'Ielāde neizdevās: {why}. Pārlādē lapu (F5).', needs: 'Šī pārlūkprogramma nevar palaist spēli. Vajag:', unknown: 'nezināma kļūda', keys: 'Vajadzīga tastatūra un pele' },
+		ru: { title: ['Очень странные', 'Калкуны'], lost: 'Видеокарта перезапустилась. Обновите страницу.', reload: 'Обновить', failed: 'Ошибка загрузки: {why}. Обновите страницу (F5).', needs: 'Этот браузер не может запустить игру. Нужно:', unknown: 'неизвестная ошибка', keys: 'Нужны клавиатура и мышь' },
+	}/* end */;
+	let own = null;
+	try { own = localStorage.getItem('k16.lang'); } catch { /* no storage */ }
+	const lang = [own, ...(navigator.languages ?? [navigator.language])].map((l) => String(l).toLowerCase().split('-')[0]).find((l) => Object.hasOwn(ALL, l)) ?? 'en';
+	const words = ALL[lang], [first, second] = words.title, head = document.querySelector('#status h1');
+	document.documentElement.lang = lang;
+	document.title = words.title.join(' ');
+	head.firstChild.data = `${first} `;
+	head.lastChild.textContent = second;
+	return words;
+})();
 
 (function () {
 	// The host answers 503 now and then. loader.js asks again for all other files, but nobody did it for these two scripts.
@@ -108,7 +172,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			s.onerror = () => {
 				s.remove();
 				if (n === TRIES) {
-					no(new Error(`${src} did not load. Reload the page (F5).`));
+					no(new Error(src.split('/').pop()));
 				} else {
 					setTimeout(() => script(src, n + 1).then(ok, no), 500 * 2 ** (n - 1) * (0.5 + Math.random()));
 				}
@@ -154,24 +218,32 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	function displayFailureNotice(err) {
 		console.error(err);
 		if (err instanceof Error) {
-			setStatusNotice(err.message);
+			setStatusNotice(FRONT_WORDS.failed.replace('{why}', err.message));
 		} else if (typeof err === 'string') {
 			setStatusNotice(err);
 		} else {
-			setStatusNotice('An unknown error occurred.');
+			setStatusNotice(FRONT_WORDS.failed.replace('{why}', FRONT_WORDS.unknown));
 		}
+		const again = document.createElement('button');
+		again.textContent = FRONT_WORDS.reload;
+		again.onclick = () => location.reload();
+		statusNotice.append(again);
 		setStatusMode('notice');
 		initializing = false;
 	}
 
 	setStatusMode('progress');
+	if (matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) {
+		setStatusNotice(FRONT_WORDS.keys);
+		statusNotice.style.display = 'block';
+	}
 	// loader.js is first: the engine uses what it changes
 	script('loader.js').then(() => script('$GODOT_URL')).then(() => {
 		const missing = Engine.getMissingFeatures({
 			threads: GODOT_THREADS_ENABLED,
 		});
 		if (missing.length !== 0) {
-			displayFailureNotice('This browser cannot run the game. It needs:\n' + missing.join('\n'));
+			displayFailureNotice(`${FRONT_WORDS.needs}\n` + missing.join('\n'));
 			return null;
 		}
 		return new Engine(GODOT_CONFIG).startGame({

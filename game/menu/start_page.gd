@@ -36,6 +36,8 @@ var _fields := Panel.new()
 var _face := TextureRect.new()
 var _look_name: Label
 var _bar: ColorRect
+var _front: Label                 ## who plays and how the war is
+var _numbers := {}                ## {players, free, sectors} of the server, {} = it did not tell them
 var _name_box := Control.new()
 var _code_box: Control
 var _alone: Label                 ## in place of the name and the code word
@@ -78,6 +80,9 @@ func _init() -> void:
 	for row: Array in [["menu.title", 48, 150, Stage.TEXT], ["menu.place", 96, 222, Stage.TEXT], ["menu.goal", 24, 380, Glyphs.BRASS]]:
 		var n := Stage.word(_title, row[0], row[1], 0, row[2], 0, 600, row[3])
 		n.add_theme_font_override("font", Glyphs.pixel_font())
+	_front = Glyphs.label("", 28, 600, Glyphs.PAINT)
+	_front.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	Stage.put(_title, _front, 0, 408, 700, 32)
 	Stage.rect(_title, Color(Glyphs.PAINT, 0.18), 0, 446, 700, 6)
 	_bar = Stage.rect(_title, Glyphs.BRASS, 0, 446, 0, 6)
 	_build_card()
@@ -206,6 +211,7 @@ func _build_list() -> void:
 	_add("page:guide", "menu.guide", false, _list)
 	_add("page:wars", "menu.wars", false, _list)
 	_add("page:settings", "menu.settings", false, _list)
+	_add("page:credits", "menu.credits", false, _list)
 	_add("page:envpage", "menu.env", false, _list)
 	_add("siege", "siege.start", false, _list)
 	_add("restore", "menu.restore", false, _list)
@@ -254,7 +260,7 @@ func fit(view: Vector2, paused: bool) -> void:
 	_list.position = Vector2(LEFT, 270 if paused else 556 + top)
 	for id: String in _buttons:
 		var b := _buttons[id]
-		b.set_meta("line", 96 if b.heavy else 64 if paused else 58)
+		b.set_meta("line", 96 if b.heavy else 60 if paused else 52)
 	for n in _paused_only:
 		n.visible = paused
 	if not paused:
@@ -283,6 +289,23 @@ func say(key: String, params: Dictionary = {}, net := false) -> void:
 	n.text = I18n.text(key, params) if key else ""
 	n.visible = key != ""
 	n.set_meta("said", [key, params])
+
+
+## The numbers of the server ("ok players=3 spectators=0 free=10 sectors=29"). An older server does not know the sectors: then no line.
+func tell_front(text: String) -> void:
+	_numbers = {}
+	for word in text.split(" ", false):
+		if word.get_slice("=", 1).is_valid_int():
+			_numbers[word.get_slice("=", 0)] = int(word.get_slice("=", 1))
+	_write_front()
+
+
+func _write_front() -> void:
+	if not _numbers.has_all(["players", "free", "sectors"]) or _numbers.sectors <= 0:
+		_front.text = ""
+		return
+	var who := I18n.plural("front.players", _numbers.players) if _numbers.players > 0 else I18n.text("front.nobody")
+	_front.text = "%s, %s" % [who, I18n.plural("front.free", _numbers.free, {"m": _numbers.sectors})]
 
 
 func progress(part: float) -> void:
@@ -383,6 +406,7 @@ func _notification(what: int) -> void:
 			var said: Array = n.get_meta("said", ["", {}])
 			n.text = I18n.text(said[0], said[1]) if said[0] else ""
 		look = look
+		_write_front()
 		for b: WordButton in _switch.get_children():
 			b.chosen = b.get_meta("language") == I18n.language
 		if _signed.visible:

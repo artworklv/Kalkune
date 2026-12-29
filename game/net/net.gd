@@ -127,6 +127,15 @@ func is_alone() -> bool:
 	return not is_local(_url) and not (published and accepted and complete())
 
 
+## Where the server tells its numbers without a login, "" = this page does not ask.
+func health_url() -> String:
+	return "" if is_alone() else health_of(_url)
+
+
+static func health_of(url: String) -> String:
+	return url.replace("wss://", "https://").replace("ws://", "http://").trim_suffix("/ws") + "/healthz"
+
+
 ## Joins the game. `access`: {"pass"} or {"token"} of the profile, or {} = a guest.
 func play(title: String, body: int, access: Dictionary) -> void:
 	_start("play", title, body, access)

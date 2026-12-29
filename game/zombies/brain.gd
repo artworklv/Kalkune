@@ -446,7 +446,9 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 			if leaf and doors.work(z, h, leaf):
 				return
 			to = Vector3(z.way[i], z.way[i + 1], z.way[i + 2])
-			if (z.way[i + 3] <= -2.0 or z.crawls()) and walls.meets(z, h, to):
+			# those who beat at a wall stand on the last places before it: near it, it looks for a free one at once
+			var wall := _wall_ahead(z, i)
+			if (wall >= 0 or z.crawls()) and walls.meets(z, h, to if wall < 0 else Vector3(z.way[wall], z.way[wall + 1], z.way[wall + 2])):
 				return
 		elif d < 15.0 and _door_between(z.position, z.position + z.position.direction_to(at) * 1.6):      # its way is not here yet
 			var leaf: Object = _ray_body
@@ -552,6 +554,17 @@ func _next_place(z: Zombie) -> int:
 		if leaf and WayFinder.shut(leaf, _world.site):
 			return i
 		z.way_at += 1
+	return -1
+
+
+## The place of its way on a wall that has to be crossed or torn down, from place `i` on and as far as it sees one; −1 = none.
+func _wall_ahead(z: Zombie, i: int) -> int:
+	while i + 3 < z.way.size():
+		if z.way[i + 3] <= -2.0:
+			return i
+		if Vector2(z.way[i] - z.position.x, z.way[i + 2] - z.position.z).length() > ZombieWalls.SEES:
+			return -1
+		i += 5
 	return -1
 
 

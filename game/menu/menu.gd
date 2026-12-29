@@ -25,7 +25,8 @@ var fps := 0
 var _layer := CanvasLayer.new()
 var _root := Control.new()
 var _ground := Control.new()        ## the wall of the pages, or the shade of the pause
-var _wall: Texture2D
+var _front := FrontPicture.new()    ## the picture of the first page behind the other ones, dark
+var _veil := Control.new()
 var _shade := TextureRect.new()
 var _start := StartPage.new()
 var _controls := ControlsPage.new()
@@ -33,6 +34,7 @@ var _settings := SettingsPage.new()
 var _env := EnvPage.new()
 var _guide := GuidePage.new()
 var _wars := WarsPage.new()
+var _credits := CreditsPage.new()
 var _direct := false                ## the page opened over the game: it goes back there and not to the list
 var _pages: Dictionary[String, Control] = {}
 var _opener: Control
@@ -49,6 +51,7 @@ var _frames := 0
 var _frames_from := 0
 var _part := 0.0
 var _by_key := true
+var _heard: JavaScriptObject        ## takes the numbers of the server
 
 
 func _init() -> void:
@@ -70,9 +73,15 @@ func _init() -> void:
 	_shade.texture = shade
 	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ground.draw.connect(_draw_wall)
+	_ground.draw.connect(_draw_ground)
+	_front.still = true
+	for n: Control in [_front, _veil]:
+		n.set_anchors_preset(Control.PRESET_FULL_RECT)
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ground.add_child(n)
+	_veil.draw.connect(_draw_veil)
 	_root.add_child(_shade)
-	_pages = {"menu": _start, "controls": _controls, "settings": _settings, "envpage": _env, "guide": _guide, "wars": _wars}
+	_pages = {"menu": _start, "controls": _controls, "settings": _settings, "envpage": _env, "guide": _guide, "wars": _wars, "credits": _credits}
 	for id in _pages:
 		_root.add_child(_pages[id])
 		_pages[id].visible = false
@@ -122,17 +131,27 @@ func open(at: World) -> void:
 		chosen.emit.call_deferred()
 	else:
 		show_page("menu")
+		if OS.has_feature("web") and JavaScriptBridge.eval("String(matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches)", true) == "true":
+			_start.say("menu.needKeys", {}, true)
 		if not I18n.chosen():
 			_start.ask_language(func() -> void:
 				_start.first().grab_focus())
+	_ask_numbers()
 	await _load_pictures()
+
+
+## Who plays and how the war is, for the line below the title. Nothing waits for the answer, and without one there is no line.
+func _ask_numbers() -> void:
+	var url: String = _net().health_url() if _net() and OS.has_feature("web") and not debug else ""
+	if url:
+		if _heard == null:
+			_heard = JavaScriptBridge.create_callback(func(args: Array) -> void: _start.tell_front.call_deferred(str(args[0])))
+		JavaScriptBridge.get_interface("kalkune").health(url, _heard)
 
 
 func _load_pictures() -> void:
 	await get_tree().process_frame
 	DisplayServer.window_set_title(I18n.text("page.title"))      # the engine wrote the name of the project over it at its start
-	_wall = await _picture("wall")
-	_ground.queue_redraw()
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	var names: Array = meta.looks.map(func(l: Dictionary) -> String: return l.name)
 	_start.dress(names, int(Prefs.text(LOOK_KEY)))
@@ -144,10 +163,6 @@ func _image(name: String) -> Image:
 	var image := Image.new()
 	image.load_webp_from_buffer(await Files.fetch("models/ui/%s.webp" % name))
 	return image
-
-
-func _picture(name: String) -> Texture2D:
-	return ImageTexture.create_from_image(await _image(name))
 
 
 ## All modules are there: the choice of the player starts the game.
@@ -380,6 +395,8 @@ func show_page(id: String, tab := "") -> void:
 	for other in _pages:
 		_pages[other].visible = other == id
 	_shade.visible = _running and id in ["menu", "envpage"]
+	_front.visible = id not in ["menu", "envpage"]
+	_veil.visible = _front.visible
 	_ground.queue_redraw()
 	_show_profile()
 	_refresh()
@@ -400,6 +417,8 @@ func show_page(id: String, tab := "") -> void:
 			_guide.render()
 		"wars":
 			_wars.open()
+		"credits":
+			_credits.open()
 	var target: Control = _start.first() if id == "menu" else _first_in(_pages[id])
 	if id == "menu" and _opener and _opener.is_visible_in_tree():
 		target = _opener
@@ -420,13 +439,14 @@ func fit() -> void:
 	var view := _root.get_viewport_rect().size if is_inside_tree() else Stage.SIZE
 	var contain := minf(view.x / 1920.0, view.y / 1080.0)
 	_start.fit(view, _running)
-	for id: String in ["controls", "settings", "envpage", "guide", "wars"]:
+	for id: String in ["controls", "settings", "envpage", "guide", "wars", "credits"]:
 		_pages[id].scale = Vector2(contain, contain)
 		_pages[id].position = Vector2((view.x - 1920.0 * contain) / 2.0, 0)
 	# one px of the HUD: the canvas has 1080 px in the height already, a small window has larger pictograms
 	var css := contain * _canvas_scale() / maxf(1.0, DisplayServer.screen_get_scale())
 	hud_scale = Options.opts.hud / 100.0 * clampf(css, 0.7, 1.6) / maxf(css, 0.01) * contain
 	_ground.queue_redraw()
+	_veil.queue_redraw()
 	_sharpen()
 
 
@@ -440,22 +460,18 @@ func _canvas_scale() -> float:
 	return get_viewport().get_screen_transform().get_scale().x if is_inside_tree() else 1.0
 
 
-func _draw_wall() -> void:
-	var view := _ground.size
-	if open_page == "menu" or (open_page == "envpage"):
-		if not _running:
-			_ground.draw_rect(Rect2(Vector2.ZERO, view), StartPage.NIGHT)
-		return
-	if open_page == "":
-		return
+func _draw_ground() -> void:
+	if open_page in ["menu", "envpage"] and not _running:
+		_ground.draw_rect(Rect2(Vector2.ZERO, _ground.size), StartPage.NIGHT)
+
+
+## The night over the picture of a page, and the line below its title.
+func _draw_veil() -> void:
+	var view := _veil.size
 	var k := _pages["settings"].scale.x
-	_ground.draw_rect(Rect2(0, 0, view.x, 186 * k), Color("94755a"))
-	_ground.draw_rect(Rect2(0, 186 * k, view.x, 26 * k), Color("0b0805"))
-	_ground.draw_rect(Rect2(0, 212 * k, view.x, view.y), Color("0f1c13"))
-	if _wall:
-		_ground.draw_texture_rect(_wall, Rect2(0, 0, view.x, 1080 * k), false)
-	_ground.draw_rect(Rect2(0, 0, view.x, 186 * k), Color(246 / 255.0, 230 / 255.0, 202 / 255.0, 0.34))
-	_ground.draw_rect(Rect2(0, 212 * k, view.x, view.y), Color(13 / 255.0, 28 / 255.0, 18 / 255.0, 0.74))
+	_veil.draw_rect(Rect2(Vector2.ZERO, view), Color(StartPage.NIGHT, 0.4))
+	_veil.draw_rect(Rect2(0, 0, view.x, 176 * k), Color(StartPage.NIGHT, 0.4))
+	_veil.draw_rect(Rect2(0, 176 * k, view.x, 6 * k), Color(Glyphs.BRASS, 0.5))
 
 
 ## The buttons of the list for this moment.
@@ -533,6 +549,7 @@ func _choose(choice: Dictionary) -> void:
 func _enter() -> void:
 	_waits = false
 	_running = true
+	_sound(0.0)
 	var net := _net()
 	_start.say("")
 	if net:
@@ -548,10 +565,12 @@ func _on_mode(mode: String, problem: String) -> void:
 	if mode != "menu":
 		return
 	_running = false
+	_sound(Options.opts.volume / 100.0)
 	_holders.clear()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	world.player.active = false
 	show_page("menu")
+	_ask_numbers()
 	_start.say(problem, {}, true)
 	_start.say("")
 
@@ -618,9 +637,16 @@ func _store_opts() -> void:
 
 func _apply_opts() -> void:
 	fit()
+	_sound(Options.opts.volume / 100.0)
 	if world and world.module(&"audio"):
 		world.module(&"audio").volume = Options.opts.volume / 100.0
 	options_changed.emit()
+
+
+## The wind and the far shots behind the first page (web/src/menuSound.js); 0 = they end.
+func _sound(volume: float) -> void:
+	if OS.has_feature("web") and not debug:
+		JavaScriptBridge.get_interface("kalkune").front(0.0 if _running else volume)
 
 
 func _store_gfx() -> void:
