@@ -16,7 +16,8 @@ const GUN_ROWS := 14           ## rows of 300 × 124 px of ui/guns.webp, in the 
 const GUN_ASPECT := 300.0 / 124.0
 const C4 := 4                  ## the charge is a brick: its silhouette says nothing, the pictogram does
 const FLAMER := 14
-const SQUARE := {C4: "c4", FLAMER: "flame"}      ## guns with a pictogram
+const KATANA := 15
+const SQUARE := {C4: "c4", FLAMER: "flame", KATANA: "katana"}      ## guns with a pictogram
 
 static var _shapes: Dictionary = (load("res://hud/glyphs.json") as JSON).data
 static var _textures: Dictionary[String, ImageTexture] = {}

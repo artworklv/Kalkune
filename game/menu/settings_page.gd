@@ -61,6 +61,7 @@ func _init() -> void:
 	_check(_pages.screen, "set.splash", "splash")
 	_check(_pages.screen, "set.minimap", "minimap")
 	_check(_pages.screen, "set.hints", "hints")
+	_check(_pages.screen, "set.gore", "gore")
 	_check(_pages.screen, "set.perf", "perf")
 	var front := FrontOptions.new()
 	front.changed.connect(options_changed.emit)

@@ -56,6 +56,8 @@ var _under_now: Dictionary[String, bool] = {}
 var _vehicles: Dictionary[int, Array] = {}      # of the last step: id -> [place, speed, time]
 var _bodies_wait := 0.0
 var _broken: Dictionary[Trees.Plant, bool] = {}
+var cuts: Dictionary[int, int] = {}      ## the number of a tree that a blade felled -> the tilt of the cut, 64 parts of a half turn
+var _faces := MultiMesh.new()        ## the smooth faces of the cuts, at the stump and at the trunk
 var _wood := MultiMesh.new()
 var _wood_due := false
 
@@ -110,6 +112,46 @@ func setup(world: World, trees: Trees) -> void:
 	node.material_override = Lit.from(paint)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
+	_faces.transform_format = MultiMesh.TRANSFORM_3D
+	_faces.mesh = _face()
+	_faces.instance_count = 128
+	_faces.visible_instance_count = 0
+	_faces.custom_aabb = _wood.custom_aabb
+	var clean := MultiMeshInstance3D.new()
+	clean.multimesh = _faces
+	clean.material_override = node.material_override
+	clean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(clean)
+
+
+## A cut face of the radius 1: a little higher at the bark, and it closes the trunk on both sides.
+func _face() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 24:
+		var a := i / 24.0 * TAU
+		var b := (i + 1) / 24.0 * TAU
+		var p := Vector3(cos(a), 0.0, sin(a))
+		var q := Vector3(cos(b), 0.0, sin(b))
+		for v: Vector3 in [Vector3.ZERO, p, q, p, p + Vector3.DOWN * 0.5, q, q, p + Vector3.DOWN * 0.5, q + Vector3.DOWN * 0.5]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## A blade felled these trees: [number, tilt, ...].
+func clean(list: Array) -> void:
+	for k in range(0, list.size(), 2):
+		cuts[int(list[k])] = int(list[k + 1])
+		var t: Trees.Plant = _trees.by_id.get(int(list[k]))
+		if t:
+			if _moving.has(t):               # it parts there, it does not bow
+				_moving[t].to.w = 0.03 + 0.24 * t.r
+				_moving[t].at.w = _moving[t].to.w
+			_play("tree_crack", t.over(1.0), 0.8, 1.3)
+			_particles({"n": 40, "p": t.over(state.get(t.id, Vector3i(0, 0, 10)).z / 10.0), "jitter": t.r, "dir": Vector3.UP, "cone": 1.3, "speed": [0.8, 3.5], "tile": SHARD, "color": 0xc9a878, "size": 0.012, "life": 1.1, "gravity": 1.0, "drag": 0.8,
+				"stretch": 0.2, "hold": true})
+	_wood_due = true
 
 
 ## The pale wood where a trunk broke: a ring of splinters of the radius 1.
@@ -134,13 +176,28 @@ func _splinters() -> ArrayMesh:
 
 func _show_wood() -> void:
 	var n := 0
+	var faces := 0
 	for t: Trees.Plant in _broken.keys().slice(-256):
 		if not t.shown:
+			continue
+		if cuts.has(t.id) and faces < _faces.instance_count - 1:
+			# both faces lie in the plane of the stroke, across the fall
+			var r_ := t.r * 1.03
+			var tilt := cuts[t.id] / 64.0 * PI
+			tilt = clampf(tilt if tilt < PI / 2.0 else tilt - PI, -0.8, 0.8)
+			var to := Vector2(t.fall.x, t.fall.y)
+			var way := Vector3(to.x, 0, to.y).normalized() if to.length() > 0.01 else Vector3.RIGHT
+			var lean := Basis(way, tilt)
+			_faces.set_instance_transform(faces, Transform3D(lean.scaled_local(Vector3(r_, r_, r_ / cos(tilt))) * Basis(Vector3.UP, atan2(-way.z, way.x)), t.over(t.fall.z)))
+			var over := Basis(Vector3.UP.cross(way).normalized(), to.length())
+			_faces.set_instance_transform(faces + 1, Transform3D(over * Basis(Vector3.RIGHT, PI).scaled_local(Vector3(r_, r_, r_)), t.point(t.fall.z + 0.7 * t.fall.w)))
+			faces += 2
 			continue
 		var r := t.r * 0.97
 		_wood.set_instance_transform(n, Transform3D(Basis(Vector3.UP, TAU * t.hash).scaled_local(Vector3(r, minf(0.28, 1.4 * r), r)), t.over(t.fall.z)))
 		n += 1
 	_wood.visible_instance_count = n
+	_faces.visible_instance_count = faces
 
 
 # ---------------------------------------------------------------- where a tree comes to rest
@@ -170,7 +227,7 @@ func _goal(t: Trees.Plant, s: Vector3i, exact := true) -> Vector4:
 		return Vector4(way.x * s.x * STEP, way.y * s.x * STEP, maxf(0.0, s.z / 10.0 - 0.5 * length), length)
 	var y0 := maxf(0.15 + 0.3 * t.hash, s.z / 10.0) if breaks else 0.0
 	var k := _rest(t, s.x, Vector3(way.x, 0, way.y), y0) if exact else 1.45
-	return Vector4(way.x * k, way.y * k, y0, 0.1 + 0.5 * wide if breaks else (0.5 if wide < BUSH else 0.25) * t.h)
+	return Vector4(way.x * k, way.y * k, y0, 0.03 + 0.12 * wide if cuts.has(t.id) else 0.1 + 0.5 * wide if breaks else (0.5 if wide < BUSH else 0.25) * t.h)
 
 
 # ---------------------------------------------------------------- what is seen and heard
@@ -546,13 +603,17 @@ func wall(from: Vector3, to: Vector3) -> float:
 
 # ---------------------------------------------------------------- the server
 ## The list of the server: [number, angle, direction, height, ...]. All other trees stand.
-func set_server(list: Array) -> void:
+func set_server(list: Array, clean_ones: Array = []) -> void:
+	cuts.clear()
+	for k in range(0, clean_ones.size(), 2):
+		cuts[int(clean_ones[k])] = int(clean_ones[k + 1])
 	var next: Dictionary[int, Vector3i] = {}
 	for k in range(0, list.size(), 4):
 		next[int(list[k])] = Vector3i(list[k + 1], list[k + 2], list[k + 3])
 	for id: int in state.keys():
 		if not next.has(id):
 			state.erase(id)
+			cuts.erase(id)
 			if _trees.by_id.has(id):
 				_snap(_trees.by_id[id], 0, true)
 	state.assign(next)
@@ -579,6 +640,7 @@ func put(list: Array) -> void:
 			state[id] = Vector3i(list[k + 1], list[k + 2], list[k + 3])
 		else:
 			state.erase(id)
+			cuts.erase(id)
 		if _trees.by_id.has(id):
 			_snap(_trees.by_id[id], int(list[k + 1]), true)
 

@@ -10,7 +10,7 @@ const OLD := "k16.keys"          ## the keys that a player changed when each slo
 const MOVED: Dictionary[String, String] = {"KeyE": "KeyF", "KeyX": "KeyE", "KeyF": "KeyX"}
 const SLOTS: Array[String] = [
 	"KeyW", "KeyA", "KeyS", "KeyD", "Space", "ShiftLeft", "KeyC", "ControlLeft", "KeyZ", "KeyE", "KeyR", "KeyB", "KeyN", "KeyF", "KeyT",
-	"KeyI", "KeyM", "KeyP", "KeyV", "KeyQ", "KeyX", "KeyL", "KeyH", "KeyG", "KeyY", "KeyU", "KeyK", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5",
+	"KeyI", "KeyM", "KeyP", "KeyV", "KeyQ", "KeyX", "KeyL", "KeyH", "KeyG", "KeyY", "KeyU", "KeyK", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6",
 ]
 ## Slots that a saved table can be without: they came after it.
 const ADDED: Array[String] = ["KeyY", "KeyU", "KeyK"]
@@ -21,7 +21,7 @@ const ACTIONS: Dictionary[StringName, Array] = {
 	&"crouch": ["KeyC", "ControlLeft"], &"prone": ["KeyZ"], &"use": ["KeyE"], &"reload": ["KeyR"], &"fire_mode": ["KeyB"], &"device": ["KeyN"],
 	&"detonate": ["KeyF"], &"fuse": ["KeyT"], &"inventory": ["KeyI"], &"map": ["KeyM"], &"environment": ["KeyP"], &"sill": ["KeyV"],
 	&"peek_left": ["KeyQ"], &"peek_right": ["KeyX"], &"grenade": ["KeyG"], &"next_grenade": ["KeyH"], &"flare": ["KeyL"], &"build": ["KeyY"], &"squad_order": ["KeyU"], &"hints_off": ["KeyK"],
-	&"weapon_1": ["Digit1"], &"weapon_2": ["Digit2"], &"weapon_3": ["Digit3"], &"weapon_4": ["Digit4"], &"weapon_5": ["Digit5"],
+	&"weapon_1": ["Digit1"], &"weapon_2": ["Digit2"], &"weapon_3": ["Digit3"], &"weapon_4": ["Digit4"], &"weapon_5": ["Digit5"], &"weapon_6": ["Digit6"],
 	&"brake": ["Space"], &"handbrake": ["ShiftLeft"], &"camera": ["KeyV"], &"lean": ["KeyQ"], &"lights": ["KeyL"], &"horn": ["KeyH"], &"vehicle_gun": ["KeyX"],
 	&"dive": ["KeyC", "ControlLeft"],
 }

@@ -6,7 +6,7 @@ extends RefCounted
 
 const PLANES := 4                 ## of one piece
 const LEAST := 0.02               ## part of a capsule: less is nothing
-const OWN := 0.12                 ## … with less it is no piece of its own
+const OWN := 0.07                 ## … with less it is no piece of its own
 const STEPS := 6                  ## places along a capsule
 const LINK := 0.5                 ## radii: a joint so far behind the plane still holds
 

@@ -3,7 +3,7 @@ extends CanvasLayer
 ## The counter of an arms dealer (shopView.js): his guns, grenades and vests with their prices, the purse of the player, what a gun
 ## does against the one in the hand. The game goes on behind it; the server sells.
 
-const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"]]
+const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"], ["blade", "kit.blades"]]
 const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest", "tur_sg": "tur_sg", "tur_mg": "tur_mg", "tur_mk": "tur_mk"}
 const WHY := {"money": "shop.money", "full": "shop.full", "far": "shop.far"}
 const BACK := Color(10 / 255.0, 18 / 255.0, 13 / 255.0, 0.9)

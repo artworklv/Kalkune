@@ -447,7 +447,7 @@ static func _holds(body: ZombieBody, limb: int) -> bool:
 ## goes, `at` = where it met the body, `plain` = no flesh is shown. Returns the pieces, [] = it did not divide it.
 func slice(body: ZombieBody, plane: Plane, at: Vector3, way: Vector3, plain := false) -> Array[ZombieBody]:
 	var out: Array[ZombieBody] = []
-	if body.alive and body.cut or body.cut and body.cut.planes.size() >= Slice.PLANES or body.cut == null and body.ragdoll:
+	if body.cut and body.cut.planes.size() >= Slice.PLANES or body.ragdoll and body.cut == null and body.moves.is_empty():
 		return out
 	var from := body.cut if body.cut else body.open_cut()
 	# the part under the blade tells how the plane lay in the pose of the death
@@ -470,6 +470,7 @@ func slice(body: ZombieBody, plane: Plane, at: Vector3, way: Vector3, plain := f
 	pieces.resize(mini(pieces.size(), mini(_cut_rows.size() + int(body.cut != null), _rows.size() + 1)))
 	var speeds := {}
 	if body.ragdoll:
+		body.velocity = Vector3.ZERO
 		for part: String in body.ragdoll.parts:
 			speeds[part] = body.ragdoll.parts[part].linear_velocity
 		body.ragdoll.queue_free()
@@ -527,7 +528,7 @@ func _calm() -> void:
 
 ## The dead and the pieces that a blade can meet near `at`.
 func lying(at: Vector3, reach: float) -> Array[ZombieBody]:
-	return corpses.filter(func(b: ZombieBody) -> bool: return b.cut != null and b.sunk == 0.0 and b.middle().distance_to(at) < reach)
+	return corpses.filter(func(b: ZombieBody) -> bool: return b.sunk == 0.0 and b.middle().distance_to(at) < reach and (b.cut != null or not b.moves.is_empty()))
 
 
 ## The dead whose parts move.

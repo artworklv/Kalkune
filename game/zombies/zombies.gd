@@ -21,6 +21,7 @@ const SEND := 1.0 / 30.0
 const FULL := 0.8                 ## s: all of them, also those that stand: the server gives the zombies of a silent page away
 const MOST_SENT := 50             ## poses of one message: the server takes no more
 const NO_BODY := 240.0            ## m / zoom: farther away a zombie needs no body (ZombieHorde.FAR)
+const KATANA := Arsenal.KATANA
 const FRESH := 0.6                ## s: a hit or a blast this long before a death pushes the body
 const NAMED := 200.0              ## m²: nearer than this the name of a zombie shows
 const HERE := 250.0               ## m from the middle of a siege, as the server counts who takes part
@@ -218,6 +219,131 @@ func shot(target: Dictionary, way: Vector3, gun := "") -> Array:
 		_effects.sound("z_gore", target.position, 0.7)
 	_last_hits[z.id] = {"part": target.part, "way": way, "point": target.position, "w": w, "t": _clock}
 	return [z.id, ZombieKinds.wire(target.part)]
+
+
+## The own blade goes through zombie `id` at `at` (a place on its skin): the slit opens at once, the server says what it cost. `plane`, `way` =
+## the stroke in the world.
+func blade(id: int, part: String, at: Vector3, plane: Plane, way: Vector3) -> void:
+	var z: Zombie = all.get(id)
+	if z == null or z.body == null or BossEntrance.shut(z, _now()):
+		return
+	_gash(z.body, part, at, plane, way)
+	var back := z.body.transform().affine_inverse()
+	_last_hits[id] = {"part": part, "way": way, "point": at, "w": KATANA, "t": _clock, "cut": back * plane, "at": back * at}
+
+
+## A line of small wounds along the edge, and the blood that it throws out.
+func _gash(body: ZombieBody, part: String, at: Vector3, plane: Plane, way: Vector3) -> void:
+	var along := (way - plane.normal * way.dot(plane.normal)).normalized()
+	for i in 4:
+		horde.wound(body, at + along * (0.055 * i - 0.05) * body.size, part, 0.034)
+	body.flinch(part, way, 1.3)
+	_spray(at, along)
+
+
+func _spray(at: Vector3, way: Vector3) -> void:
+	if not Options.opts.gore:
+		return
+	var floor_y := _effects.floor_under(at)
+	_effects.particles({"n": 34, "p": at, "jitter": 0.07, "dir": (way + Vector3.UP * 0.25).normalized(), "cone": 0.42, "speed": [1.5, 6.5], "tile": ZombieEffects.Tile.DROP, "color": 0x5a0808, "size": 0.018, "life": 1.7,
+		"gravity": 1.0, "drag": 0.35, "stretch": 0.03, "floor": floor_y, "stain": true, "hold": true})
+	_effects.particles({"n": 5, "p": at, "jitter": 0.05, "v": way * 1.2, "spread": 0.8, "tile": ZombieEffects.Tile.SMOKE, "color": 0x5a0808, "alpha": 0.5, "size": [0.08, 0.45], "life": 0.45, "drag": 4.0})
+
+
+## The plane of a blade divides the body of a dead zombie. False: it did not go through it.
+func _divide(z: Zombie, body: ZombieBody, b: Dictionary) -> bool:
+	var o := Vector3(b.o[0], b.o[1], b.o[2])
+	var d := Vector3(b.d[0], b.d[1], b.d[2])
+	var plane := Katana.plane_of(o, d, b.a)
+	var way := Katana.way_of(d, b.a)
+	var last: Dictionary = _last_hits.get(z.id, {})
+	var at := Vector3.INF
+	if last.has("cut") and _clock - last.t < FRESH:      # where the own blade went in, also when the body moved on meanwhile
+		plane = body.transform() * (last.cut as Plane)
+		at = body.transform() * (last.at as Vector3)
+	else:
+		var least := INF
+		for p in body.parts:
+			if body.gone(p.part):
+				continue
+			var ends := body.capsule(p)
+			var middle := (ends[0] + ends[1]) / 2.0
+			var off := absf(plane.distance_to(middle)) + (0.0 if p.part in ["chest", "pelvis", "head"] else 0.15)
+			if off < least:
+				least = off
+				at = plane.project(middle)
+				if off > p.r:                     # the others see it some ms later: the same angle, through the body
+					at = middle
+		if not at.is_finite():
+			return false
+		plane = Plane(plane.normal, at)
+		_spray(at, way)
+	var pieces := horde.slice(body, plane, at, way, not Options.opts.gore)
+	if pieces.is_empty():
+		return false
+	_open_wound(pieces, at, plane, way)
+	return true
+
+
+## What flies out of a body that a blade divided.
+func _open_wound(pieces: Array[ZombieBody], at: Vector3, plane: Plane, way: Vector3) -> void:
+	if not Options.opts.gore:
+		return
+	for i in 3:
+		horde.throw("gib_chunk_%d" % (randi() % 4), at + ZombieHorde._any() * 0.08, way * randf_range(1.5, 4.0) + plane.normal * randf_range(-1.0, 1.0) + Vector3(0, randf_range(0.6, 2.2), 0), randf_range(0.35, 0.65))
+	var floor_y := _effects.floor_under(at)
+	_effects.particles({"n": 40, "p": at, "jitter": 0.14, "dir": Vector3.UP, "cone": 1.2, "speed": [0.8, 3.4], "tile": ZombieEffects.Tile.DROP, "color": 0x4a0707, "size": 0.02, "life": 1.8, "gravity": 1.0, "drag": 0.3,
+		"stretch": 0.02, "floor": floor_y, "stain": true, "hold": true})
+	# it runs out of them where they lie
+	for b in pieces.slice(0, 3):
+		get_tree().create_timer(randf_range(0.7, 1.1)).timeout.connect(func() -> void:
+			if b in horde.corpses and b.cut:
+				var under := _effects.floor_under(b.middle() + Vector3(0, 0.3, 0))
+				if under > -INF:
+					_effects.stain(Vector3(b.middle().x, under, b.middle().z), ZombieEffects.Mark.BLOOD_A if randf() < 0.5 else ZombieEffects.Mark.BLOOD_B, randf_range(0.6, 1.1)))
+
+
+## The own blade goes through the dead that lie or still fall: they are cut once more. True = it met one.
+func slice_dead(o: Vector3, d: Vector3, plane: Plane, way: Vector3, rule: Dictionary) -> bool:
+	var met := false
+	for body in horde.lying(o, float(rule.reach) + 1.0):
+		var at := Vector3.INF
+		for i in 9:
+			var turn := lerpf(-rule.half, rule.half, i / 8.0)
+			var ray := (d * cos(turn) + way * sin(turn)).normalized()
+			for p in body.parts:
+				var ends := body.capsule(p)
+				var far := Actor.ray_capsule(o, ray, ends[0], ends[1], p.r)
+				if far >= 0.0 and far <= rule.reach:
+					at = o + ray * far
+			if at.is_finite():
+				break
+		if not at.is_finite():
+			continue
+		met = true
+		_spray(at, way)
+		_effects.sound("z_limb", at, 0.7)
+		var pieces := horde.slice(body, plane, at, way, not Options.opts.gore)
+		if pieces:
+			_open_wound(pieces, at, plane, way)
+	return met
+
+
+## A place at the hand of zombie `id`, for the sparks of a blade.
+func near_hand(id: int) -> Vector3:
+	var z: Zombie = all.get(id)
+	return z.body.joint("hand_r") if z and z.body else Vector3.INF
+
+
+## A good block threw it back.
+func thrown_back(id: int) -> void:
+	var z: Zombie = all.get(id)
+	if z == null:
+		return
+	if z.body:
+		z.body.flinch("chest", Vector3(sin(z.yaw), 0, cos(z.yaw)), 1.8)
+	if _mine(z) and not z.boss():
+		brain.stagger(z, 0.55)
 
 
 ## A blast at `at`: it throws the bodies of those who die of it.
@@ -963,8 +1089,12 @@ func _wound(z: Zombie, ev: Dictionary, own: bool, cut: int, lost: int) -> void:
 		if by:
 			way = Vector3(at.x - by.position.x, 0, at.z - by.position.z).normalized()
 			z.body.flinch(part, way)
-			horde.wound(z.body, at, part)
-			_effects.blood(at, way, Arsenal.blood(by.weapon))
+			if ev.get("b") is Dictionary:
+				var d := Vector3(ev.b.d[0], ev.b.d[1], ev.b.d[2])
+				_gash(z.body, part, at - way * float(capsule.r), Katana.plane_of(Vector3(ev.b.o[0], ev.b.o[1], ev.b.o[2]), d, ev.b.a), Katana.way_of(d, ev.b.a))
+			else:
+				horde.wound(z.body, at, part)
+				_effects.blood(at, way, Arsenal.blood(by.weapon))
 	if cut:
 		horde.set_lost(z.body, lost, true, way)
 		_effects.sound("z_limb", at)
@@ -984,7 +1114,7 @@ func _on_die(z: Zombie, ev: Dictionary) -> void:
 	if _net and int(ev.by) == _net.my_id:
 		kills += 1
 	if body:
-		_collapse(z, body, head, ev.get("gib", false))
+		_collapse(z, body, head, ev.get("gib", false), ev.b if ev.get("b") is Dictionary else {})
 	if z.k != ZombieKinds.FAT:
 		_effects.sound(z.kind.get("die", "z_death_f" if body and body.look.rig == "fem" else "z_death"), at, 0.35 if head else 1.0)
 	if z.boss():
@@ -994,10 +1124,17 @@ func _on_die(z: Zombie, ev: Dictionary) -> void:
 
 
 ## The body of a dead zombie falls, or it bursts.
-func _collapse(z: Zombie, body: ZombieBody, head: bool, gib: bool) -> void:
+func _collapse(z: Zombie, body: ZombieBody, head: bool, gib: bool, cut := {}) -> void:
 	var at := body.joint("spine_03") if z.climb else z.draw + Vector3(0, z.height() * 0.5, 0)
 	body.position = z.draw + z.aside
 	body.yaw = z.yaw
+	if cut and not gib and z.k != ZombieKinds.FAT and not (z.climb and not z.climb.is_out()):
+		body.velocity = z.velocity
+		horde.set_lost(body, z.lost)
+		if _divide(z, body, cut):
+			_effects.sound("z_gore", at)
+			_effects.sound("z_limb", at, 0.8)
+			return
 	horde.set_lost(body, z.lost | (ZombieKinds.HEAD if head and not z.boss() else 0), true)
 	if gib or z.k == ZombieKinds.FAT:
 		var fat := z.k == ZombieKinds.FAT

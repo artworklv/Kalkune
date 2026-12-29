@@ -53,6 +53,7 @@ var visible := false
 var level := 0
 var wounds := PackedFloat32Array()     ## 4 numbers each: place in the rest pose, radius
 var ragdoll: ZombieRagdoll
+var moves: Array[Transform3D] = []     ## of the 11 parts of a dead body since its death
 var frozen := PackedFloat32Array()     ## the move of the 11 parts of a dead body
 var dead := 0.0                        ## s since the death
 var sunk := 0.0
@@ -254,6 +255,8 @@ func capsule(p: Dictionary) -> PackedVector3Array:
 	if cut:
 		var to := transform() * cut.moves[PARTS.find(p.part)]
 		return PackedVector3Array([to * cut.ends[p.part][0], to * cut.ends[p.part][1]])
+	if moves and not alive:                # the ragdoll carried it away
+		return _capsule(p, mix(), transform() * moves[PARTS.find(p.part)])
 	return _capsule(p, mix(), transform())
 
 
@@ -376,10 +379,11 @@ func write_parts(to: PackedFloat32Array) -> void:
 
 
 ## The places of the 11 parts of the ragdoll: `moves` = the move of each part since the death, in the space of the body.
-func pose_parts(moves: Array[Transform3D]) -> void:
-	frozen.resize(12 * moves.size())
-	for n in moves.size():
-		var m := moves[n]
+func pose_parts(now: Array[Transform3D]) -> void:
+	moves = now
+	frozen.resize(12 * now.size())
+	for n in now.size():
+		var m := now[n]
 		for r in 3:
 			var i := 12 * n + 4 * r
 			frozen[i] = m.basis.x[r]
@@ -424,7 +428,7 @@ func open_cut() -> Cut:
 	for j: Array in Ragdoll.JOINTS:
 		out.joints.append([j[0], j[1], _local(j[2], m), j[2]])
 	for i in PARTS.size():
-		out.moves.append(Transform3D.IDENTITY)
+		out.moves.append(moves[i] if moves else Transform3D.IDENTITY)
 	out.whole = out.ends
 	return out
 
