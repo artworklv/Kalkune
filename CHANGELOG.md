@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- For the owner: the game as an app for a Mac with an Apple chip, to compare its speed with the browser. GitHub builds it only on request. Before it starts, it looks for a newer build. It has no sound, no drawn map and no other players yet. [Details](changelog/2026-12-29-mac-app.md)
 - Fixed: a wall, a ditch and a hump stood along the drive of house 16; the ground of the yards lies on its relief now. The street lamps of the yards show their posts from afar. [Details](changelog/2026-12-29-yard-16.md)
 - For the owner: the game as an app for a Mac with an Apple chip, to compare its speed with the browser. GitHub builds it only on request. It has no sound, no drawn map and no other players yet. [Details](changelog/2026-12-29-mac-app.md)
 - After a new release the page loads only the files that changed, not all files again. The event log tells where the time of a load goes. [Details](changelog/2026-12-29-kept-files.md)
