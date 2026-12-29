@@ -138,10 +138,12 @@ export const SCENARIOS = {
         }
         last = v;
         over = v.over ?? over;
+        if (over) break;      // it gave up or arrived: the car only drives out of sight
         await pause(1);
       }
       await stop();
-      const said = (await c.log('is over')).at(-1), end = /is over: (\w+)/.exec(said ?? '')?.[1];
+      await pause(1);
+      const said = (await c.log('is over')).at(-1), end = /is over: (\w+)/.exec(said ?? '')?.[1] ?? (typeof over === 'string' ? over : undefined);
       return { verdict: end === 'done' ? 'pass' : 'fail', why: end === 'done' ? undefined : end ? `it ended with "${end}"${jams.length ? ': it had no free way (see jams)' : ''}` : `on its way after ${Math.round(secs() - began)} s`, from: first.from, to: first.to, s: Math.round(secs() - began), metres: last?.metres, of: first.of, car_hp: hp, jams: jams.slice(0, 5), kills: b.stats.kills };
     },
   },
