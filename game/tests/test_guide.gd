@@ -129,10 +129,9 @@ func _new(known: Dictionary) -> void:
 	_hud._guide.show_card("")
 	_hud._guide.step(1.0, _hud.view_size(), [] as Array[Rect2], 1.0, true)
 	_hud._timers.clear()
-	_hud.start.close()
 	_steps.known = known
 	_steps._judged = true
-	_steps._title = 0.0
+	_steps.evening.on = false
 	_steps._clock = 0.0
 	_steps._quiet = 0.0
 	_steps._pause = 0.0
@@ -243,7 +242,7 @@ func _with_doors(doors: ZombieDoors) -> Node:
 
 
 func _shown() -> int:
-	return int(_hud._guide.visible and _hud._guide.modulate.a > 0.0) + int(_hud._tip.get_child_count() > 0) + int(_hud.start.open)
+	return int(_hud._guide.visible and _hud._guide.modulate.a > 0.0) + int(_hud._tip.get_child_count() > 0)
 
 
 func test_a_fight_is_not_disturbed() -> bool:
@@ -279,7 +278,7 @@ func test_who_knows_the_game_gets_only_what_is_new_for_him() -> bool:
 	_weapons.dark = true
 	_steps.watch.played = 1000.0
 	_pass(60.0)
-	t.check(_steps.seen("lamp") + _steps.seen("map") + _steps.seen("kit") + _steps.seen("walk") == 0 and _hud._title.modulate.a == 0.0 and not _hud.start.open, "no first steps for him")
+	t.check(_steps.seen("lamp") + _steps.seen("map") + _steps.seen("kit") + _steps.seen("walk") == 0 and _hud._title.modulate.a == 0.0, "no first steps for him")
 	_folk.squads.orders.now = {"k": "back"}
 	_pass(3.0)
 	t.equal(_steps.line, "squad", "an order he never gave")
@@ -423,27 +422,6 @@ func test_the_switch_and_the_keys_of_the_player() -> bool:
 	page.free()
 	Binds.reset()
 	Options.store_opts()
-	return true
-
-
-func test_the_first_visit_has_its_pictures_and_any_key_closes_them() -> bool:
-	await _start()
-	_new({})
-	_pass(0.5)
-	t.check(_hud.start.open and _hud.start.visible and _hud._title.modulate.a == 0.0, "the pictures, and no title over them")
-	_key(KEY_W)
-	t.check(_hud.start.open, "a key that he still holds from the menu")
-	_pass(1.0)
-	_key(KEY_W)
-	_pass(0.4)
-	t.check(not _hud.start.open and _hud._timers.has(&"title"), "a key: the game goes on with the goal")
-	_new(Prefs.table(FirstSteps.STORE))
-	_pass(1.0)
-	t.check(not _hud.start.open, "they come one time")
-	_new({})
-	_zombie(1, 20.0)
-	_pass(2.0)
-	t.check(not _hud.start.open, "not in a fight")
 	return true
 
 

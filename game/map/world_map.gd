@@ -18,6 +18,8 @@ const OPEN := 1.15
 const CLICK := 6.0                                         ## px: a shorter drag is a click; the cursor is at an icon
 const NEAR := 20.0
 const ASIDE := 29.0                                        ## px from the sign of a sector to an icon beside it
+const RING := 34.0                                         ## px: the ring round the goal of the first evening
+const FIT := 0.34                                          ## … which lies so far from the player at most, in heights of the window
 const ARRIVED := 9.0                                       ## m: the way point is reached
 const CROWD_MIN := 3                                       ## a crowd: this many players within CROWD_R m of one of them
 const CROWD_R := 60.0
@@ -63,6 +65,7 @@ var layer := 1:
 		layer = 2 if value == 2 else 1
 		layer_changed.emit()
 var way := {}                       ## {x, z, name}: the way point; {} = none
+var goal := {}                      ## {kind, x, z}: a ring lies round this icon on layer 1; {} = none
 var houses: Array[House] = []
 var shops: Array = []
 var failed := false
@@ -575,6 +578,28 @@ func release() -> void:
 		way = {"x": p.x, "z": p.y, "name": ""}
 
 
+## The player stays in the middle, and the goal comes into the view.
+func show_goal(to: Dictionary) -> void:
+	if goal.get("x") == to.get("x") and goal.get("z") == to.get("z") and goal.size() == to.size():
+		return
+	goal = to
+	if goal.is_empty():
+		return
+	layer = 1
+	_follow = true
+	_fly = false
+	_hold.clear()
+	_speed = Vector2.ZERO
+	var far := Vector2(goal.x - me.x, goal.z - me.z).length()
+	_want = clampf(FIT * size.y / maxf(far, 1.0), _least(), OPEN)
+	scale_now = _want
+
+
+## The place of the ring.
+func goal_px() -> Vector2:
+	return _place(goal)
+
+
 ## Back to the player.
 func center() -> void:
 	_fly = true
@@ -698,6 +723,11 @@ func _draw_ahead() -> void:
 			on.draw_circle(own + step * i, 1.8, Glyphs.BRASS)
 		pin(on, at, 11.0)
 		text(on, _way_text(), at + _way_side(), 20, Color("ffe2a0"), true, 0, 0, 4)
+	if goal and layer == 1:
+		var at := goal_px()
+		var r := RING - 6.0 + (0.0 if Options.opts.still else 3.0 * sin(Time.get_ticks_msec() * 0.005))
+		on.draw_arc(at, r, 0, TAU, 48, Color(DARK, 0.85), 8.0, true)
+		on.draw_arc(at, r, 0, TAU, 48, Glyphs.BRASS, 4.0, true)
 	arrow(on, own, me.y, 13.0)
 	if hover:
 		var at := _place(hover)

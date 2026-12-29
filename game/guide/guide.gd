@@ -34,9 +34,22 @@ const CARDS: Dictionary[String, Dictionary] = {
 }
 ## Who has the first right to the screen.
 const ORDER: Array[String] = ["throw", "door", "port", "c4", "squad", "sector", "grenade", "back", "buy", "turret", "build", "lamp", "flare", "btr", "car", "map", "walk", "kit"]
-const START: Array[String] = ["walk", "shoot", "car", "build", "map"]      ## the page of the first visit
+## The steps of the first evening (`Evening.STEPS`), 4 x 2 pictures in this order. Their words are `evening.<id>`.
+const EVENING := "evening.webp"
+const EVENING_COLUMNS := 4
+const STEPS: Dictionary[String, Dictionary] = {
+	"position": {"keys": [&"forward", &"left", &"back", &"right"]},
+	"crouch": {"keys": [&"crouch"]},
+	"sights": {"keys": ["clickR"]},
+	"defend": {"keys": ["click"]},
+	"load": {"keys": [&"reload"]},
+	"unfold": {"keys": [&"map"]},
+	"pin": {"keys": ["click"]},
+	"depart": {"keys": [&"map", &"forward", &"left", &"back", &"right"]},
+}
 
 static var _sheet: Image
+static var _steps: Image
 static var _pictures: Dictionary[String, Texture2D] = {}
 static var _asked := false
 static var _not_before := 0
@@ -47,14 +60,22 @@ static func load_pictures() -> void:
 	if _asked or Time.get_ticks_msec() < _not_before:
 		return
 	_asked = true
-	var bytes: PackedByteArray = await Files.fetch("models/ui/" + FILE) if OS.has_feature("web") else FileAccess.get_file_as_bytes(ProjectSettings.globalize_path("res://").path_join("../data/ui/" + FILE))
-	var image := Image.new()
-	if bytes.is_empty() or image.load_webp_from_buffer(bytes) != OK:
+	if _steps == null:                # a new player needs these first
+		_steps = await _load(EVENING)
+	if _sheet == null:
+		_sheet = await _load(FILE)
+	if _sheet == null or _steps == null:
 		_asked = false
 		_not_before = Time.get_ticks_msec() + AGAIN
-		return
+
+
+static func _load(file: String) -> Image:
+	var bytes: PackedByteArray = await Files.fetch("models/ui/" + file) if OS.has_feature("web") else FileAccess.get_file_as_bytes(ProjectSettings.globalize_path("res://").path_join("../data/ui/" + file))
+	var image := Image.new()
+	if bytes.is_empty() or image.load_webp_from_buffer(bytes) != OK:
+		return null
 	image.convert(Image.FORMAT_RGB8)
-	_sheet = image
+	return image
 
 
 static func ready() -> bool:
@@ -63,17 +84,24 @@ static func ready() -> bool:
 
 ## The picture of a card, null = not loaded yet.
 static func picture(id: String) -> Texture2D:
-	if not _pictures.has(id) and _sheet:
-		var n := CARDS.keys().find(id)
-		var cell := _sheet.get_region(Rect2i(Vector2i(n % COLUMNS, n / COLUMNS) * CELL, CELL))
+	var of_step := STEPS.has(id)
+	var sheet := _steps if of_step else _sheet
+	if not _pictures.has(id) and sheet:
+		var n := (STEPS if of_step else CARDS).keys().find(id)
+		var columns := EVENING_COLUMNS if of_step else COLUMNS
+		var cell := sheet.get_region(Rect2i(Vector2i(n % columns, n / columns) * CELL, CELL))
 		cell.resize(CELL.x * SHARP, CELL.y * SHARP, Image.INTERPOLATE_NEAREST)
 		cell.generate_mipmaps()
 		_pictures[id] = ImageTexture.create_from_image(cell)
 	return _pictures.get(id)
 
 
+static func row(id: String) -> Dictionary:
+	return STEPS[id] if STEPS.has(id) else CARDS[id]
+
+
 static func title(id: String) -> String:
-	return I18n.text("guide." + id)
+	return I18n.text(("evening." if STEPS.has(id) else "guide.") + id)
 
 
 ## The text with the keys that the player has now: `{use}` = the key of the action `use`.
@@ -87,7 +115,7 @@ static func words(id: String) -> String:
 ## The keys of a card as controls, `px` = the size of their letters.
 static func keycaps(id: String, px: int, shadow := false) -> Array[Control]:
 	var out: Array[Control] = []
-	for key: Variant in CARDS[id].keys:
+	for key: Variant in row(id).keys:
 		if key is StringName:
 			out.append(Glyphs.keycap(Binds.action_label(key), px, Glyphs.BRASS, shadow))
 		else:
