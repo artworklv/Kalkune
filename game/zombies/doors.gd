@@ -622,7 +622,7 @@ func _chips(b: Breach, n: int, power: float, from := Vector3.INF) -> void:
 
 func _dust(b: Breach, at: Vector3, n: int, wide: float) -> void:
 	if _near(b, 25.0):
-		_effects.particles({"n": n, "p": at, "jitter": wide * 0.5, "dir": Vector3.DOWN if wide < 1.0 else Vector3.UP, "cone": 1.2, "speed": [0.1, 0.5], "tile": ZombieEffects.Tile.DUST, "color": DUST, "alpha": 0.4,
+		_effects.particles({"n": n, "p": at, "jitter": wide * 0.5, "dir": Vector3.DOWN if wide < 1.0 else Vector3.UP, "cone": 1.2, "speed": [0.1, 0.5], "tile": ZombieEffects.Tile.SMOKE, "color": DUST, "alpha": 0.3,
 			"size": [0.06, 0.22] if wide < 1.0 else [0.2, 0.9], "life": 1.1, "drag": 2.4, "gravity": 0.12 if wide < 1.0 else 0.0})
 
 
