@@ -18,11 +18,7 @@ func begin(top: Vector3, out: Vector3, time: float) -> void:
 	_top = top
 	_out = out
 	_time = time
-	if _hands.arms:
-		var bones := _hands.skeleton()
-		_clean.clear()
-		for i in bones.get_bone_count():
-			_clean.append(bones.get_bone_pose(i))
+	_hands.keep_bones()
 	_go("draw")
 
 
