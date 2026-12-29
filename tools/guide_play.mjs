@@ -29,10 +29,23 @@ const STEPS = 'module("people").first_steps';
 const line = () => ask(`${STEPS}.line`);
 const known = (id) => page.eval(`JSON.parse(localStorage.getItem('k16.hints') || '{}')[${JSON.stringify(id)}] === true`);
 async function stand(x, z, yaw = 0) {
-  const y = Number(await ask(`module("territory").ground(${x}, ${z})`));
+  const ground = async () => Number(await ask(`module("territory").ground(${x}, ${z})`));
+  if (!Number.isFinite(await ground())) {      // the land there loads round the player
+    await ask(`player.place(Vector3(${x}, 30.0, ${z}), ${yaw})`);
+    await page.until(async () => Number.isFinite(await ground()), 40000);
+  }
+  const y = await ground();
   await ask(`player.place(Vector3(${x}, ${y + 0.05}, ${z}), ${yaw})`);
   await ask('player.set("pitch", -0.35)');
   await Bun.sleep(600);
+}
+/** Goes to a place where a wall and a turret can stand. */
+async function free() {
+  for (const [x, z] of [[260, 330], [180, 60], [150, -60], [-60, 60], [120, 90], [-40, -60], [60, 60], [200, -120], [-90, 20]]) for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    await stand(x, z, yaw);
+    if ((await ask(`${STEPS}.watch._free_land()`)) === 'true') { say('free land at', x, z); return; }
+  }
+  fail('no free land');
 }
 async function enter(name) {
   await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);
@@ -44,7 +57,7 @@ async function enter(name) {
 /** Waits for card `id`, takes a picture, does the thing, and looks that the card goes and is stored. */
 async function card(id, act, ms = 60000) {
   const began = Date.now();
-  try { await page.until(async () => (await line()) === id, ms); } catch { fail(`no card ${id}: ${await line()}, quiet ${await ask(`${STEPS}._quiet`)}, ${await ask(`${STEPS}.watch.wants("${id}", ${STEPS}._far())`)}`); return; }
+  try { await page.until(async () => (await line()) === id, ms); } catch { fail(`no card ${id}: ${await line()}, quiet ${await ask(`${STEPS}._quiet`)}, wanted ${await ask(`${STEPS}.watch.wants("${id}", ${STEPS}._far())`)}, zombie at ${await ask(`${STEPS}._far()`)} m, health ${await ask('module("weapons").hp')}`); return; }
   await Bun.sleep(700);
   say(`card ${id} after ${((Date.now() - began) / 1000).toFixed(1)} s:`, await ask('module("hud")._guide.get_global_rect()'));
   await snap(id);
@@ -76,16 +89,7 @@ async function play() {
   await ask('module("net").send({"t": "env", "hour": 23.5})');
   await card('lamp', () => press('KeyN'));
   // free land south of the houses, far from the first zombies
-  let free = false;
-  for (const [x, z] of [[260, 330], [180, 60], [150, -60], [-60, 60], [120, 90], [-40, -60], [60, 60], [200, -120], [-90, 20]]) {
-    for (const yaw of [0, Math.PI / 2, Math.PI]) {
-      await stand(x, z, yaw);
-      free = (await ask(`${STEPS}.watch.wants("build", 1000.0)`)) === 'true';
-      if (free) break;
-    }
-    if (free) { say('free land at', x, z); break; }
-  }
-  if (!free) fail('no free land');
+  await free();
   await card('build', async () => {
     await press('KeyY'); await Bun.sleep(600); await snap('build-wheel');
     await press('Digit1'); await Bun.sleep(900); await snap('build-place');
@@ -133,10 +137,15 @@ async function more() {
   const url = await up(), had = { first: true, goal: true, walk: true, shoot: true, head: true, reload: true, lamp: true, map: true, kit: true, car: true, build: true, squad: true };
   page = await open(url, { profile: o.profile, size: SIZE, before: `localStorage.clear(); localStorage.setItem('k16.lang', '${o.lang}'); localStorage.setItem('k16.hints', ${JSON.stringify(JSON.stringify(had))});` });
   await enter('Builder');
-  await stand(260, 330, 0);
+  await free();
+  say('turrets', await ask('module("turrets").on'), 'stock', await ask('module("turrets").stock'), 'the place:', await ask('module("people").first_steps.watch._free_land()'), 'money', await ask('module("weapons").money'));
   await card('turret', async () => { await press('KeyY'); await Bun.sleep(600); await press('Digit6'); await Bun.sleep(900); await page.click(); await Bun.sleep(1500); });
   await press('Digit5');
-  await card('c4', async () => { await page.click(); await Bun.sleep(1200); await stand(220, 330, 0); await press('KeyX'); });
+  await card('c4', async () => {
+    await ask('player.set("pitch", -1.2)'); await Bun.sleep(400); await page.click(); await Bun.sleep(1500);
+    say('charges', await ask('module("weapons").charges.radio()'));
+    await press('KeyS', 1500); await press('KeyX'); say('after X', await ask('module("weapons").charges.radio()'), await ask('player.active'));
+  });
   await press('Digit1');
   const shop = JSON.parse(await Bun.file(join(ROOT, 'game/people/shops.json')).text())[1];
   await stand(shop.x - 2.6 * Math.sin(shop.yaw), shop.z - 2.6 * Math.cos(shop.yaw), shop.yaw + Math.PI);
@@ -153,10 +162,11 @@ async function more() {
   let land;
   for (const s of sectors) if ((await ask(`module("sectors").row("${s.id}").st`)) === 'held' && (await ask(`module("sectors").barred(module("sectors").row("${s.id}"))`)) === '') { land = s; break; }
   if (land) {
-    await stand(land.sp.p[0] + 100, land.sp.p[2], Math.PI / 2);
-    await page.until(async () => (await line()) === 'sector', 60000).then(async () => { say(`card sector at ${land.id}`); await Bun.sleep(700); await snap('sector'); }).catch(() => fail('no card sector'));
+    await stand(land.sp.p[0] + 40, land.sp.p[2], Math.PI / 2);
+    await page.until(async () => (await line()) === 'sector', 60000).then(async () => { say(`card sector at ${land.id}`); await Bun.sleep(700); await snap('sector'); }).catch(async () => fail(`no card sector at ${land.id}: here ${await ask('module("sectors").sector_at(player.position)')}, live ${await ask(`module("sectors").row("${land.id}").live`)}, ${await line()}`));
   } else say('no held sector that players can take');
-  // the great siege by night
+  // the great siege by night; nothing else may come between
+  for (const id of ['turret', 'c4', 'sector', 'back', 'btr']) await ask(`${STEPS}.did("${id}")`).catch(() => {});
   await stand(260, 330, 0);
   await ask('module("net").send({"t": "env", "hour": 23.5})');
   await ask('module("net").send({"t": "siege", "on": true})');
