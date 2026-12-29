@@ -4,6 +4,7 @@
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
 #include "res://vehicles/dent.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -48,11 +49,11 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(albedo_map, UV);
+	vec4 texel = SMOOTH_TEXELS(albedo_map, UV);
 	vec3 color = v_linear(texel.rgb) * albedo;
 	if (vertex_color) color *= COLOR.rgb;
 	if (painted) color = mix(color, coat * min(color.r / 0.36, 1.6), smoothstep(0.4, 0.6, (color.r - color.b) / max(color.r, 1e-3)));
-	vec4 orm = texture(orm_map, UV);
+	vec4 orm = SMOOTH_TEXELS(orm_map, UV);
 	float roughness = orm.g * rough, metallic = orm.b * metal;
 	color *= mix(1.0, burnt_look.x, burnt);
 	roughness = mix(roughness, burnt_look.y, burnt);
@@ -61,7 +62,7 @@ void fragment() {
 #ifdef WEATHER_INC
 	vec3 bump = vec3(0.0);
 	env_surface(at_game, face, vec4(1.0), false, color, roughness, metallic, bump);
-	vec2 relief = texture(normal_map, UV).rg;
+	vec2 relief = SMOOTH_TEXELS(normal_map, UV).rg;
 	if (has_normal) NORMAL = env_relief(NORMAL, VERTEX, UV, relief, 1.0);
 	if (bump != vec3(0.0)) NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * bump);
 	float sky;

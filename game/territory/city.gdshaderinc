@@ -1,6 +1,7 @@
 // The city on the other bank (city.gd): houses, ground, crowns, lights, and the water that mirrors it. The picture of what
 // is farther than the camera of the game sees has half the light (HALF), so that a lamp fits into 8 bits.
 #include "res://world/weather.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 
 uniform vec3 town_time = vec3(14.5, 0.0, 0.0);
 uniform float haze = 9000.0;         // m to 1/e
@@ -100,7 +101,7 @@ void vertex() {
 }
 void fragment() {
 	if (at.y < water) discard;      // the bed of the river
-	vec3 c = env_linear(texture(map, UV).rgb) * (0.8 + 0.4 * city_noise(at.xz * 0.6)) * 0.6;
+	vec3 c = env_linear(SMOOTH_TEXELS(map, UV).rgb) * (0.8 + 0.4 * city_noise(at.xz * 0.6)) * 0.6;
 	OUT(city_lit(c, normalize(up), SUN, SUN_COLOR, SKY_LIGHT), vec3(1.0, 0.7, 0.4) * 0.004 * town_time.z)
 }
 #endif

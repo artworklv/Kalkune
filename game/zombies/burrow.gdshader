@@ -140,11 +140,11 @@ vec3 cover(int kind, vec2 p, float grit, float clod) {
 
 void fragment() {
 	if (loose) {
-		vec4 texel = texels ? NEAR_TEXELS(albedo_map, UV) : texture(albedo_map, UV), orm = texels ? NEAR_TEXELS(orm_map, UV) : texture(orm_map, UV);
+		vec4 texel = texels ? NEAR_TEXELS(albedo_map, UV) : SMOOTH_TEXELS(albedo_map, UV), orm = texels ? NEAR_TEXELS(orm_map, UV) : SMOOTH_TEXELS(orm_map, UV);
 		vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb), bump = vec3(0.0), grain = vec3(0.5);
 		float roughness = orm.g * rough, metallic = orm.b * metal;
 		if (relief_on) {
-			grain = (texels ? NEAR_TEXELS(normal_map, UV) : texture(normal_map, UV)).rgb;
+			grain = (texels ? NEAR_TEXELS(normal_map, UV) : SMOOTH_TEXELS(normal_map, UV)).rgb;
 			if (packed_rough) roughness = clamp(roughness * 2.0 * grain.b, 0.03, 1.0);
 		}
 		vec3 side = normalize(game_normal);

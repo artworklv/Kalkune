@@ -2,6 +2,7 @@
 // that leans or lies, the wind, and a light() for leaves. Cheap in the fragment: 1 or 2 textures.
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 #include "res://plants/veil.gdshaderinc"
 
 varying vec3 soft;                        // the light of the sky and the lamps, linear
