@@ -1,6 +1,6 @@
 # The town is checked and released in this repository
 
-Date: 2026-12-28. Pull request: PR_LINK
+Date: 2026-12-28. Pull request: [#250](https://github.com/edgarMeinart/Kalkune/pull/250)
 
 ## What changes
 
