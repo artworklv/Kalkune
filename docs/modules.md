@@ -232,6 +232,12 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **The dead on vehicles** (`zombies/on_cars.gd`, `car_clips.json`): the server decides who is on which place (event `mount`), and `riders.pose(z)` gives the place, the clip and its second in
   this frame from the clock of the server and the drawn vehicle. `car_ring.gd` says who asks for a place. The clips, the places, the ways of the root and the seconds of the blows come from
   `blender/build_cars.py make` of `kalkune-16`, and `tools/mounts.py` of the server reads the same file: change all three together. `tools/riders.mjs` takes pictures of each climb, blow and fall without a server.
+- **The Brute at vehicles** (`zombies/heaves.gd`, `brute_clips.json`): the event `heave` starts a scene on the clock of the server. `heaves.pose(z)` = the place and the clip of the Brute, `heaves.roll_of(c)` = the
+  pose of the vehicle in his hands, or null; `Vehicle._in_hands` draws it and gives the physics its turn at the end. The hands stay on the sill because the clip and the vehicle use the same `roll`: both come from
+  `blender/build_heave.py make` of `kalkune-16`, and the server has its table from the same file. `Vehicle._bend_guns` bends the barrels from `gun_broken` and `turret_yaw`. `tools/heaves.mjs` takes pictures of each scene without a server.
+- **The Brute at vehicles** (`zombies/heaves.gd`, `brute_clips.json`): the server decides on the blow (event `heave`). `brain._heave` brings him to `BruteHeaves.start_of`, `heaves.pose(z)` gives his place and clip, and
+  `heaves.roll_of(c)` the pose of the vehicle in his hands on all pages. After that the physics of the page with the authority goes on (`Vehicle.shoved`, `_in_hands`). `tools/heaves.py` of the server reads the same json.
+  `vehicles/work.gd` is the held use key: back on its wheels, the gun, the engine. The clock of the work is that of the server.
 - **What a free sector gives (#112)**: `sectors.gifts` = the server has it (`welcome.dealers`). `people.shops` has the dealers of the sectors after those of the yard (`Shop.sec`, `open`), `people.supplies`
   (`sectors/supplies.gd`) the crates of the strongpoints; `people.shop_places()` = the dealers for the map. `players.back` (`ComeBack`) = the choice of the place after a death, `hud.back` its cards.
 - **`people`**: `usable(from, to)` gives the use key for a mission, a crate, a survivor or a dealer before the doors. The server says who takes part in

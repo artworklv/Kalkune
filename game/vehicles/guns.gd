@@ -275,6 +275,11 @@ func update(dt: float) -> void:
 			if hud:
 				hud.note([{"icon": "cam"}, {"icon": "fire", "cls": "ban"}], I18n.text("car.droneFire"))
 		return
+	if _down and v.gun_broken:
+		_down = false
+		var hud: Node = vehicles.world.module(&"hud")
+		if hud:
+			hud.note([{"icon": "kpvt", "cls": "bad ban"}], I18n.text("btr.gunBroken"))
 	if _down or seats.aim_held:
 		since_use = 0.0
 	if _down and v.arms_end[gun] == 0.0 and Time.get_ticks_usec() / 1e6 - _last[gun] >= GUNS[gun].cd:      # the clock of the computer, as weapons.gd
