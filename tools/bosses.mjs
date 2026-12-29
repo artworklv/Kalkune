@@ -4,10 +4,10 @@
 //   bosses.mjs --profile <dir of agent_queue.py> --tiles <dir> [the same options] [--late] [--hour 13]
 //   bosses.mjs --look --profile <dir>      no server: pictures of each entrance from 3, 12 (the nearest place of a player) and 25 m, by day and by the torch, with the bars
 // The first command needs no browser: a private server, and a bot that shuts the holes. It ends when one hole is left; its server goes on.
-// The second one can run at the same time, or must follow in 5 min. The bot leaves, or `--mates` bots stay. The page raises the flare with F and holds the strongpoint:
+// The second one can run at the same time, or must follow in 9 min. The bot leaves, or `--mates` bots stay. The page raises the flare with F and holds the strongpoint:
 // it shoots with the mouse, reloads with R and steps back with S. --late: a second page joins in the climb of the first boss.
 import { spawn } from 'node:child_process';
-import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -23,8 +23,10 @@ const t0 = performance.now(), log = (text) => console.log(`${((performance.now()
 let bad = 0;
 const check = (ok, what) => { log(`${ok ? 'ok   ' : 'WRONG'} ${what}`); if (!ok) bad++; };
 
+const pages = [];      // all of them close at the end, also one that still loads
 async function player(name, size) {
   const page = await open(`http://127.0.0.1:${PORT}/?debug&join=${name}&server=${WS}${o.tiles ? `&tiles=http://127.0.0.1:${PORT}/town` : ''}`, { profile: join(o.profile, name), size });
+  pages.push(page);
   const ask = (code) => page.eval(`k16(${JSON.stringify(code)})`);
   const p = {
     page, ask,
@@ -91,10 +93,11 @@ const rows = async (p) => {
 
 const mates = Number(o.mates), pids = join(o.out, 'pids.json');
 if (o.prepare) {
+  rmSync(join(o.out, 'go'), { force: true });
   const file = openSync(join(o.out, 'server.log'), 'w'), dir = resolve(o.server), botLog = join(o.out, 'bots.log');
   const srv = spawn(join(dir, 'target/debug/k16-server'), [], { env: { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: `127.0.0.1:${o.port}`, K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_BOSSES: o.bosses }, cwd: dir, stdio: ['ignore', file, file], detached: true });
   await Bun.sleep(1200);
-  const bots = spawn('bun', ['tools/zombie_bot.mjs', WS, String(Math.max(1, mates)), '1', `--origin=http://127.0.0.1:${PORT}`, `--free=${o.sector}`, '--no-flare'], { cwd: dir, stdio: ['ignore', openSync(botLog, 'w'), 'ignore'], detached: true });
+  const bots = spawn('bun', ['tools/zombie_bot.mjs', WS, String(Math.max(1, mates)), '1', `--origin=http://127.0.0.1:${PORT}`, `--free=${o.sector}`, '--no-flare', `--hold=${resolve(o.out, 'go')}`], { cwd: dir, stdio: ['ignore', openSync(botLog, 'w'), 'ignore'], detached: true });
   writeFileSync(pids, JSON.stringify([srv.pid, bots.pid]));
   while (!/a hole is shut/.test(readFileSync(botLog, 'utf8'))) { if (bots.exitCode !== null || performance.now() - t0 > 400000) throw new Error(`the bot does not get on: ${readFileSync(botLog, 'utf8')}`); await Bun.sleep(500); }
   log('one hole is left');
@@ -103,7 +106,8 @@ if (o.prepare) {
 if (o.look) { await look(); process.exit(process.exitCode ?? 0); }
 const [srv, bot] = JSON.parse(readFileSync(pids, 'utf8')), stop = (pid) => { try { process.kill(pid); } catch {} };
 const web = serve(o.root, { port: PORT, tiles: o.tiles });
-let a = null, b = null;
+let a = null;
+writeFileSync(join(o.out, 'go'), '');
 try {
   a = await player('Anna', [1280, 720]);
   const sp = place.sp.p, near = place.breach[0].p, d = Math.hypot(near[0] - sp[0], near[2] - sp[2]);
@@ -128,7 +132,7 @@ try {
   log(`the counter attack: ${s.zombies} zombies, ${s.lives} lives`);
 
   const seen = new Map();
-  let fires = false, shots = 0, late = o.late, over = null, deaths = 0, was = true, narrow = false, lit = 0;
+  let fires = false, shots = 0, late = o.late, over = null, deaths = 0, was = true, most = 1, lit = 0;
   const hold = async (on) => { if (on !== fires) { fires = on; await a.mouse(on ? 'mousePressed' : 'mouseReleased'); } };
   for (const end = Date.now() + 400000; Date.now() < end && !over;) {
     const st = await a.state();
@@ -139,16 +143,24 @@ try {
     if (!st.alive) { await hold(false); await Bun.sleep(300); continue; }
     if (Math.hypot(st.at[0] - post[0], st.at[2] - post[2]) > 90) await a.ask(`player.place(Vector3(${post[0]}, ${floor + 0.05}, ${post[2]}), 0.0)`);
     if (Date.now() > lit) { lit = Date.now() + 5000; await a.ask(`module("environment").set_env({"hour":${o.hour}.0,"rate":0.0,"weather":"clear"}, true, false)`); }
-    const list = st.stats.zombies.near, boss = list.find((z) => z[1] >= 7 && !seen.has(z[0]) && z[2] === 7) ?? null;
+    const list = st.stats.zombies.near;
+    let boss = null;
+    for (const id of s.boss ?? []) {
+      if (seen.has(id)) continue;
+      const z = `module("zombies").all`;
+      if ((await a.ask(`${z}.has(${id})`)) !== 'true') continue;
+      const row = JSON.parse(await a.ask(`[${z}[${id}].k, ${z}[${id}].mode, ${z}[${id}].draw.x, ${z}[${id}].draw.y, ${z}[${id}].draw.z]`));
+      boss = [id, row[0], row[1], row.slice(2)];
+    }
     if (boss) {
       seen.set(boss[0], boss[1]);
       await hold(false);
       const at = boss[3], ready = Number(await a.ask(`module("zombies").all[${boss[0]}].ready`));
-      log(`boss ${boss[1]} rises ${Math.hypot(at[0] - st.at[0], at[2] - st.at[2]).toFixed(0)} m away`);
+      log(`boss ${boss[1]} ${boss[2] === 7 ? 'rises' : 'is there'} ${Math.hypot(at[0] - st.at[0], at[2] - st.at[2]).toFixed(0)} m away`);
       await a.turn(st.at, at, 0.9);
       const files = [];
       let join2 = null;
-      if (late) { late = false; join2 = player('Boris', [960, 540]).then((p) => { b = p; }); }
+      if (late) { late = false; join2 = player('Boris', [960, 540]).then((p) => { log('the late page plays'); return p; }).catch((e) => check(false, `the late page: ${e}`)); }
       for (const m of MOMENTS) {
         for (;;) { const now = Number(await a.ask('module("net").server_time()')); if (now >= ready - CLIMB + m) break; await Bun.sleep(8); }
         const bar = (await rows(a)).find((r) => Number(r[0]) === boss[0]), now = Number(await a.ask('module("net").server_time()')) - ready + CLIMB;
@@ -160,7 +172,6 @@ try {
       await Bun.$`magick montage ${files} -resize 640x -tile 3x -geometry +2+2 -quality 84 ${join(o.out, `boss-${boss[1]}.webp`)}`;
       await Bun.$`cp ${files[3]} ${join(o.out, `boss-${boss[1]}-grey.png`)}`;
       await Bun.$`cp ${files[6]} ${join(o.out, `boss-${boss[1]}-red.png`)}`;
-      join2?.catch((e) => check(false, `the late page: ${e}`));
       continue;
     }
     const aim = list.filter((z) => z[2] !== 7 || z[1] < 7)[0];
@@ -170,7 +181,7 @@ try {
     const ammo = Number(await a.ask('module("weapons").ammo[module("weapons").current]'));
     if (ammo === 0) { await hold(false); await a.press('KeyR'); shots += MAG; } else await hold(far < 45);
     await a.page.key('KeyS', far < 7);
-    if (seen.size === o.bosses.split(',').length && !narrow && mates) { narrow = true; await a.page.shot(join(o.out, 'all.png')); log(`the bars: ${JSON.stringify(await rows(a))}`); }
+    if ((s.boss?.length ?? 0) > most) { most = s.boss.length; await a.page.shot(join(o.out, `bars-${most}.png`)); log(`the bars: ${JSON.stringify(await rows(a))}`); }
     await Bun.sleep(30);
   }
   await hold(false);
@@ -184,8 +195,7 @@ try {
   check(['won', 'free'].includes(over) || !stageOf(st), `the sector is free: ${over}`);
   console.log(readFileSync(join(o.out, 'server.log'), 'utf8').split('\n').filter((l) => /boss|over|pan/.test(l)).join('\n'));
 } finally {
-  a?.page.close();
-  b?.page.close();
+  for (const p of pages) p.close();
   stop(bot);
   stop(srv);
   web.stop(true);

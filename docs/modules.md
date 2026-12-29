@@ -125,7 +125,7 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
 - **`zombies`**, for the weapons: `hit(from, to) -> {id, part, position, dist}`, `shot(target, way, gun) -> [id, part]` (the wound at once; the answer
   is `land.z` for the server), `blast(at, radius, own)` (throws the bodies of those who die of it). For the vehicles: `car_bodies() -> [{id, feet, velocity,
   crouched}]`; a car that hits one sends `zrun`. For the HUD: `state` (the great siege or a horde), `assaults` (the live assaults by their
-  sector), `fight()` (that of them in which this player is), `bosses(fight) -> [{name, hp, max}]`, `kills`, `heads`,
+  sector), `fight()` (that of them in which this player is), `bosses(fight) -> [{id, name, hp, max, shut}]` (`shut`: nothing hurts it yet), `kills`, `heads`,
   signal `siege_changed(state)`; the module calls `hud.siege.show_state`, `show_bosses`, `show_raid`, `hud.title`, `hud.hit`. For the menu: `siege_can()
   -> "start" | "stop" | ""`, `siege(on)`. `set_shadows(on)`, `stats()`. `ZombieKinds.killer(w)` = the text key of
   what killed a player.
