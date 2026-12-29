@@ -601,7 +601,7 @@ func _animate(z: Zombie, delta: float) -> void:
 		Mode.BASH:
 			if not doors.pose(z):
 				body.stop(0.15)
-				body.loop("CrawlIdle" if low else "Idle1")
+				_beat_car(z, delta)
 		Mode.AIR:
 			body.loop("Leap", 1.0, 0.08)
 		Mode.CHARGE:
@@ -621,6 +621,15 @@ func _animate(z: Zombie, delta: float) -> void:
 			else:
 				_go(z, z.walk, speed)
 	_drawn(z, delta, speed)
+
+
+## No door: it stands at a vehicle and beats on it.
+func _beat_car(z: Zombie, delta: float) -> void:
+	z.body.loop("CarPress" if z.body.has("CarPress") else "CrawlIdle" if z.crawls() else "Idle1")
+	z.beat_in -= delta
+	if z.beat_in <= 0.0:
+		z.beat_in = randf_range(1.0, 1.7)
+		_effects.sound("z_door", z.draw + Vector3(0, 1.1, 0), 0.5, 0.0, randf_range(1.0, 1.2))
 
 
 ## What plays when the file of the clips does not have those of a pull.

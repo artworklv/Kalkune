@@ -84,6 +84,7 @@ var dodge: ZombieDodges.Dodge        ## it dodges the fire of a player, or waits
 # the sounds
 var voice_in := 0.0
 var walked := 0.0
+var beat_in := 0.0                   ## s until its next blow on a vehicle is heard
 
 
 func _init(e: Dictionary) -> void:

@@ -4,7 +4,6 @@ extends RefCounted
 ## straight on) -> a move with collision. An attack has a wind-up that the player can see and step out of: the hit counts only
 ## if he is still in reach at the moment of the contact.
 
-const BASH_S := 0.75             ## s between two blows on a vehicle
 const Mode := ZombieKinds.Mode
 const Attack := ZombieKinds.Attack
 const GRAVITY := 9.81
@@ -361,9 +360,6 @@ func _surround(z: Zombie, h: float, d: float, flat: bool) -> void:
 			set_mode(z, Mode.IDLE)
 		return
 	set_mode(z, Mode.BASH)
-	z.blow_in -= h
-	if z.blow_in <= 0.0:
-		z.blow_in = BASH_S * randf_range(0.8, 1.6)
 
 
 func _idle(z: Zombie, h: float) -> void:
