@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-30
+
+- The app for the Mac keeps the sign-in of the player after its end, in a file that only this user of the computer can read. "Sign out" deletes the file. [Details](changelog/2026-12-30-app-profile.md)
+
 ## 2026-12-29
 
 - All icons are pixel pictures in the style of the main menu: the HUD, the maps, Controls, Settings, the weather, the shop and the turrets. 40 of them move. "Less motion" stops them. [Details](changelog/2026-12-29-pixel-icons.md)
