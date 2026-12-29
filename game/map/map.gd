@@ -116,6 +116,11 @@ func _build_mini() -> void:
 	_hud.add_child(_marker)
 
 
+## Where the minimap lies on the screen; an empty one = it does not show.
+func minimap_rect() -> Rect2:
+	return _mini_view.get_global_rect() if _mini_view.is_visible_in_tree() else Rect2()
+
+
 func _head_parts(box: HBoxContainer, color: Color) -> void:
 	var text := RichTextLabel.new()
 	text.bbcode_enabled = true

@@ -16,7 +16,7 @@ const JET := 4.6
 const JET_DRAG := 6.0
 const MAX_ZAPS := 12
 const SKY := Vector3.UP
-const WIND := Vector2(0.45, 0.2)         ## m/s: the smoke of a hand flare drifts
+const WIND := Vector2(0.42, 0.18)         ## m/s: the smoke of a hand flare drifts
 
 var world: World
 var marks: FxMarks
@@ -373,13 +373,17 @@ func torch(at: Vector3, way: Vector3, seconds: float, strength: float, near: boo
 		flashes.torch(Transform3D(Basis.looking_at(way, Vector3.RIGHT if absf(way.y) > 0.99 else SKY), at), randf_range(0.27, 0.32), seconds, strength, near)
 
 
-## One puff of its smoke. The flame lights it, also at night: orange at the flame, then red, then dark.
-func flare_smoke(at: Vector3, way: Vector3, alpha: float) -> void:
+## One veil of its smoke, `seconds` after the flare was lit: together they are one column that leans in the wind and sways slowly. The flame
+## lights it from below, also at night: orange at the flame, then red, then the grey red of the smoke in the light of the day.
+func flare_smoke(at: Vector3, way: Vector3, alpha: float, seconds: float) -> void:
 	if marks == null:
 		return
 	var k := 1.0 / maxf(0.08, ambient().r)
-	_cloud(_smoke, at + way * 0.2, way * randf_range(0.8, 1.5) + _any() * 0.15 + Vector3(WIND.x, 0.5, WIND.y), randf_range(3.0, 4.5), 0.14, randf_range(1.1, 1.9),
-		Color(randf_range(0.38, 0.6), 0.04, 0.003) * k, Color(randf_range(0.025, 0.05), 0.003, 0.002) * k, alpha, 0.7, 0.45, 1, 0.3)
+	var sway := Vector3(sin(seconds * 1.9) + 0.6 * sin(seconds * 4.3), 0.0, cos(seconds * 1.6) + 0.6 * cos(seconds * 3.7)) * 0.14
+	var up := Vector3(WIND.x, randf_range(1.2, 1.6), WIND.y) + sway + way * 0.25 + _any() * 0.12
+	_smoke.add(at + way * 0.18 + _any() * 0.03, up, randf_range(4.6, 5.6), 0.4, randf_range(2.4, 3.8),
+		FxParticles.pack(Color(0.28, 0.045, 0.03) + Color(0.36, 0.022, 0.002) * k), FxParticles.pack(Color(0.22, 0.055, 0.042) + Color(0.016, 0.0008, 0.0005) * k),
+		FxParticles.VEIL, Vector3(0.12, -0.012, 0.0), Color(randf_range(-PI, PI), randf(), 1.0, alpha))
 
 
 ## Drops of burning slag.
