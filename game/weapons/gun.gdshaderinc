@@ -50,8 +50,8 @@ vec3 studio_light(vec3 n, vec3 v, vec3 base, float r, float m) {
 }
 
 void fragment() {
-	vec3 color = env_linear((texels ? NEAR_TEXELS(albedo_map, UV) : texture(albedo_map, UV)).rgb) * env_linear(albedo.rgb);
-	vec4 orm = (texels ? NEAR_TEXELS(orm_map, UV) : texture(orm_map, UV));
+	vec3 color = env_linear((texels ? NEAR_TEXELS(albedo_map, UV) : SMOOTH_TEXELS(albedo_map, UV)).rgb) * env_linear(albedo.rgb);
+	vec4 orm = (texels ? NEAR_TEXELS(orm_map, UV) : SMOOTH_TEXELS(orm_map, UV));
 	float roughness = orm.g * rough, metallic = orm.b * metal;
 #ifdef PAINT
 	// the light and dark places of the map stay: a factor alone shows nothing on a black gun
@@ -64,7 +64,7 @@ void fragment() {
 #ifndef FIRST_PERSON
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
 #endif
-	NORMAL = env_relief(NORMAL, VERTEX, UV, (texels ? NEAR_TEXELS(normal_map, UV) : texture(normal_map, UV)).rg, normal_scale);
+	NORMAL = env_relief(NORMAL, VERTEX, UV, (texels ? NEAR_TEXELS(normal_map, UV) : SMOOTH_TEXELS(normal_map, UV)).rg, normal_scale);
 	float sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
 	vec3 lamp = lamp_surface(game_at, FRONT_FACING ? face : -face, to_game * NORMAL, to_game * VIEW, color, roughness, metallic, sky);

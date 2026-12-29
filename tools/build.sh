@@ -14,6 +14,8 @@ tools/engine.mjs build/web/index.js
 mkdir build/web/models
 tar -C models --exclude=data.tar.gz -cf - . | tar -C build/web/models -xf -
 cp data/ui/guide.webp data/ui/wars.webp build/web/models/ui/
+cp data/ui/front.webp data/ui/front.woff2 data/ui/share.png build/web/
+tools/credits.mjs models build/web/models/ui/credits.json
 tools/textures.mjs build/web/models
 tools/sounds.mjs build/web/models/sfx
 # The texts of the shaders for a short first visit, from this same build and never from another one: the directory is new. The build

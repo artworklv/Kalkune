@@ -18,12 +18,9 @@ var _drag := false
 func _init() -> void:
 	size = Stage.SIZE
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var back := Stage.back()
-	back.name = "Back"
-	for state: String in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
-		back.add_theme_color_override(state, Glyphs.PAINT)
-	Stage.put(self, back, 80, 84, 60, 60)
-	Stage.word(self, "menu.env", 60, 196, 81, 0, 800)
+	Stage.sheet(self, 48, 40, 800, 1010)
+	var title := Stage.head(self, "menu.env").get_child(1) as Label
+	title.add_theme_font_size_override("font_size", 28)      # the sheet is narrow: the world stays in view beside it
 	_hour = Stage.slider(0, 23.75, 0.25)
 	var slide := Stage.slide("env.hour", _hour, 700)
 	_clock = slide.get_meta("output")

@@ -1,7 +1,9 @@
 """Tests of tools/war_sim.py: python3 -m unittest discover -s tools -p 'test_*.py'"""
+import json
 import unittest
 
-from war_sim import (HOUR, PROPOSAL, STEP, Rng, Row, VARIANTS, War, fight_step, full_guns, load_rules, lose, night_state, run_campaign, run_empty, set_free,
+import war_sim
+from war_sim import (ACCEPTED, CAMPAIGN, HOUR, NIGHT, PLAYERS, PROPOSAL, STEP, Rng, Row, Rules, VARIANTS, War, fight_step, full_guns, load_rules, lose, make_war, night_state, run_campaign, run_empty, set_free,
                      start_state, turret_step)
 
 RULES = load_rules()
@@ -88,6 +90,71 @@ class Fight(unittest.TestCase):
         self.assertAlmostEqual(row.people, 45)
 
 
+class Night(unittest.TestCase):
+    def test_the_weak_neighbour_comes_with_the_first_step(self):
+        i, k = sid("sidings"), sid("strad")
+        for lost, away, again, want in ((True, 2, None, 25), (True, 1.9, None, 60), (False, 9, None, 60), (True, 7, 1, 60), (True, 9, 0, 25)):
+            with self.subTest(lost=lost, away=away, again=again):
+                w = war(PROPOSAL | NIGHT)
+                for t, n in ((HOUR, k), (2 * HOUR, i)) if lost else ():
+                    w.t = t
+                    w.rows[n].A = 60.0
+                    w._lose(n, w.rows[n], None)
+                w.t = 20 * HOUR
+                for n in (i, k):
+                    w.rows[n].st, w.rows[n].S = "held", 60.0
+                w.changed()
+                w.seen, w.weak_at = w.t - int(away * HOUR), None if again is None else int((11.9 + again) * HOUR)
+                w._presence(1)
+                self.assertEqual((w.rows[i].S, w.rows[k].S), (want, 60))   # the place that fell last
+
+    def test_a_beaten_attack_on_a_cut_place_still_leaves_20_points(self):
+        w = war(PROPOSAL | NIGHT)
+        i = sid("sidings")
+        for name in ("manor", "tirgonu", "brick"):
+            w.rows[sid(name)].st = "held"
+        w.changed()
+        self.assertNotIn(i, w.routes())
+        w.rows[i].st, w.rows[i].people, w.rows[i].wall = "assault", 5.0, 0.0
+        w._calm(w.rows[i])
+        self.assertEqual(w.rows[i].D, 20)
+
+
+class Bosses(unittest.TestCase):
+    def test_the_load_of_the_table(self):
+        from war_sim import BOSSES, boss_load
+        for rows in BOSSES.values():
+            self.assertEqual([sum(r) for r in rows], [100, 100])
+            self.assertEqual(rows[0][3], 0)                  # one player never meets three
+        self.assertAlmostEqual(boss_load(1, 1), 0.2)
+        self.assertAlmostEqual(boss_load(5, 4), 0.4 + 0.4 * 1.44 + 0.2 * 1.8 - 1)
+
+
+class Squads(unittest.TestCase):
+    def test_table_of_131(self):
+        """The rows of the server: people, walls, attackers, the defence without the rule, with 900 rounds (None = lost)."""
+        for people, wall, a, free, rounds in ((30, 30, 40, 37, 35), (30, 30, 50, 24, 20), (30, 30, 60, 20, None), (60, 40, 80, 44, 26), (60, 40, 100, 20, None)):
+            for ammo, want in ((None, free), (900, rounds)):
+                with self.subTest(people=people, a=a, ammo=ammo):
+                    w = war(PROPOSAL)
+                    row = w.rows[sid("strad")]
+                    row.st, row.A, row.people, row.wall, row.ammo = "assault", float(a), float(people), float(wall), ammo
+                    while row.st == "assault":
+                        w._fight(sid("strad"), row, 0)
+                    self.assertEqual(round(row.D) if row.st == "free" else None, want)
+
+    def test_only_a_quiet_step_brings_rounds(self):
+        w = war(PROPOSAL)
+        w.last, w.away = 0, False                            # nothing attacks
+        quiet, fight = w.rows[sid("strad")], w.rows[sid("sidings")]
+        quiet.ammo, fight.ammo, fight.st, fight.A = 100, 100, "threatened", 50.0
+        w.step()
+        self.assertEqual((quiet.ammo, fight.ammo), (120, 100))
+        quiet.ammo = 1490
+        w.step()
+        self.assertEqual(quiet.ammo, 1500)
+
+
 class Front(unittest.TestCase):
     def test_growth_without_players(self):
         w = war()
@@ -166,8 +233,8 @@ class Seed(unittest.TestCase):
 
     def test_restart_changes_nothing(self):
         """The state goes to text and back at each hour, and in fights and attempts too."""
-        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL):
-            whole, cut = War(RULES, 3, variant), War(RULES, 3, variant)
+        for variant in (*VARIANTS.values(), {"levels": True, "clock": True, "routes": True}, PROPOSAL, PROPOSAL | NIGHT, CAMPAIGN):
+            whole, cut = make_war(RULES, 3, variant), make_war(RULES, 3, variant)
             seen = set()
             for w in (whole, cut):
                 start_state(w)
@@ -182,7 +249,7 @@ class Seed(unittest.TestCase):
                 states = frozenset(r.st for r in cut.rows)
                 if t % HOUR == 0 or states not in seen:
                     seen.add(states)
-                    cut = War.restore(RULES, cut.save())
+                    cut = type(cut).restore(RULES, cut.save())
             self.assertIn("assault", set().union(*seen))
             self.assertIn("contested", set().union(*seen))
             self.assertEqual(whole.save(), cut.save())
@@ -438,6 +505,122 @@ class Proposal(unittest.TestCase):
                 row.st = "held"
         w.changed()
         self.assertIsNone(w._final_gate())
+
+
+class Commander(unittest.TestCase):
+    def led(self, seed=1, **more):
+        w = make_war(RULES, seed, ACCEPTED | {"led": True} | more)
+        set_free(w, RULES.by_distance[:14])
+        w.p = 2
+        return w
+
+    def test_each_of_the_four_can_be_the_first(self):
+        self.assertEqual({self.led(seed).mind["who"] for seed in range(40)}, set(self.led().people))
+
+    def test_a_feint_takes_nothing(self):
+        w = self.led()
+        i, k = sid("strad"), next(k for k in RULES.near[sid("strad")] if w.rows[k].st == "held")
+        w.rows[k].S, before = 40.0, w.rows[i].D
+        w.rows[i].st, w.rows[i].A, w.mind["feints"][i] = "assault", 40.0, [k, 40.0]
+        while w.rows[i].st == "assault":
+            w._fight(i, w.rows[i], 0)
+        self.assertEqual((w.rows[i].st, w.rows[i].D, w.rows[k].S, w.losses), ("free", before, 80.0, []))
+
+    def test_five_freed_places_without_a_loss_end_his_rule(self):
+        w = self.led()
+        first = w.mind["who"]
+        held = [i for i, r in enumerate(w.rows) if r.st == "held"]
+        for n, i in enumerate(held[:5]):
+            self.assertEqual(w.mind["who"], first)
+            w._free(i, 30.0, 20.0)
+        self.assertNotEqual(w.mind["who"], first)
+        self.assertGreaterEqual(w.quiet, w.t + 600)
+
+    def test_the_last_place_counts_only_while_somebody_plays(self):
+        w = self.led()
+        order = ["assault", sid("strad"), sid("birk"), 60.0, False]
+        for active, part in ((True, 0.3), (False, 1)):
+            w.mind["last"] = None
+            before = w._weight(order, active)
+            w.mind["last"] = ["assault", sid("strad")]
+            self.assertAlmostEqual(w._weight(order, active), before * part)
+
+    def test_by_night_he_spares_the_prepared_places(self):
+        w = self.led()
+        strad, birk, ring = sid("strad"), sid("birk"), sid("sidings")
+        orders = [["assault", i, None, 60.0, False] for i in (strad, ring, birk)]
+        for (a, b, c), want in (((100, 60, 50), {ring, birk}), ((100, 65, 45), {birk}), ((100, 90, 80), {ring, birk}), ((100, 100, 80), {birk})):
+            for i, d in zip((strad, ring, birk), (a, b, c)):
+                w.rows[i].st, w.rows[i].people, w.rows[i].wall, w.rows[i].turrets = "free", min(60.0, d), max(0.0, d - 60.0), []
+            self.assertEqual({o[1] for o in w._spare_the_prepared(orders)}, want)
+
+    def test_a_nest_grows_only_while_somebody_plays(self):
+        w = self.led()
+        i = sid("birk")
+        for active, want in ((True, 41.0), (False, 40.0)):
+            w.mind["nests"], w.rows[i].S = [i], 40.0
+            w.day_wait = w.wait = 9e9
+            w.mind["small_at"] = w.t
+            for _ in range(3):
+                w._orders(active)
+            self.assertAlmostEqual(w.rows[i].S, want, places=6)
+
+
+class Final(unittest.TestCase):
+    def ready(self, **more):
+        w = War(RULES, 1, ACCEPTED | {"final_open": True, "final_level": 5} | more)
+        set_free(w, range(RULES.n))
+        for row in w.rows:
+            row.kept = 20 * HOUR
+        w._keep()
+        w.squads = [[1, "rest", -1, 0]]
+        return w
+
+    def test_it_opens_once_and_waits_for_its_gate(self):
+        w = self.ready()
+        gate = w._final_gate()
+        self.assertEqual(gate, sid("lake"))
+        for row in w.rows:
+            row.kept = 0
+        w._keep()
+        self.assertEqual(w._final_gate(), gate)
+        w.rows[gate].st = w.rows[sid("strad")].st = "held"
+        w.changed()
+        self.assertIsNone(w._final_gate())                   # another gate is free, but it does not open
+        w._look_for_land(w.squads[0], 9e9, 1)
+        self.assertEqual(w.squads[0][1:3], ["free", gate])   # they take it back first
+        w._free(gate, 30.0, 20.0)
+        self.assertEqual(w._final_gate(), gate)
+
+    def test_the_second_gate_and_the_gate_of_the_last_war(self):
+        self.assertEqual(self.ready(gate_rank=1)._final_gate(), sid("muitas"))
+        self.assertEqual(self.ready(last_gate="lake")._final_gate(), sid("muitas"))
+
+    def test_it_is_an_attempt_at_level_5(self):
+        war = self.ready(boss=[0, 0])
+        win, seconds = war._final_plan()
+        self.assertAlmostEqual(win, war.rules.with_hold(0.81 - 0.15, 5))
+        self.assertAlmostEqual(seconds, (24 + 9 + 5) * 60)
+
+
+class Live(unittest.TestCase):
+    """The data of the live fights change the chances of the players (#114)."""
+
+    def rules(self, hold, base):
+        data = json.loads(war_sim.DATA.read_text())
+        data["capture"]["hold"], data["assault"]["base"] = hold, base
+        return Rules(data, json.loads(war_sim.SECTORS.read_text())["sectors"])
+
+    def test_the_reference_changes_nothing(self):
+        r = self.rules(**PLAYERS["ref"])
+        self.assertEqual([round(r.with_hold(0.7, k), 9) for k in range(1, 6)], [0.7] * 5)
+        self.assertEqual({r.live_load(s) for s in (40, 60, 80, 100)}, {1.0})
+
+    def test_fewer_zombies_and_larger_assaults(self):
+        r = self.rules([12, 3], 6)
+        self.assertAlmostEqual(r.with_hold(0.68, 2), 0.68 / (0.68 + 0.32 * 0.75 ** 2))
+        self.assertEqual(r.live_load(40), 1.0)               # the smallest assault stays
+        self.assertAlmostEqual(r.live_load(100), 202 / 142)
 
 
 class Empty(unittest.TestCase):
