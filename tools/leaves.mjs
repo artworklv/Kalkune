@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Doors that break in the web build, without a server (#190): each kind of a leaf with each kind of the dead, from both sides. LOOK at the pictures.
-//   leaves.mjs --profile <dir of agent_queue.py> --tiles <dir> [--out <dir>] [--only <a pattern of the name>] [--data <doors.json of the server>]
+// --cost: the frame times before, during and after a break in the same view, by turns.
+//   leaves.mjs --profile <dir of agent_queue.py> --tiles <dir> [--out <dir>] [--only <a pattern of the name>] [--cost] [--data <doors.json of the server>]
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, out: { type: 'string', default: 'build/leaves' }, only: { type: 'string', default: '' }, web: { type: 'string', default: join(ROOT, 'build/web') },
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, out: { type: 'string', default: 'build/leaves' }, only: { type: 'string', default: '' }, cost: { type: 'boolean' }, web: { type: 'string', default: join(ROOT, 'build/web') },
   data: { type: 'string', default: join(ROOT, '../kalkune-16-server/data/doors.json') } } });
 mkdirSync(o.out, { recursive: true });
 const all = JSON.parse(readFileSync(o.data, 'utf8')), KINDS = { walker: 0, fat: 2, crawler: 3, brute: 7, glutton: 9 }, NEED = { brute: [1, 2], glutton: [2, 3] };
@@ -47,6 +48,7 @@ async function scene({ name, town, test, kind, far, crew, from }) {
   await gd('player.camera.set_cull_mask_value(2, false)');
   await Bun.sleep(900);
   const count = async () => { await page.eval('(kalkune.pipelines.start(), 0)'); await page.frames(4); return JSON.parse(await page.eval('JSON.stringify(kalkune.pipelines.stop())')); };
+  if (o.cost) return cost({ name, d, x, y, z, ax, az, side, need, town });
   const list = Array.from({ length: crew }, () => id++), stand = heavy ? 1.1 : kind === 'crawler' ? 0.75 : 0.64;
   await emit({ t: 'zspawn', z: list.map((n, i) => ({ id: n, k: KINDS[kind], v: (n * 37) % 256, p: [x + az * side * (i ? 1.04 : stand) + ax * (i === 1 ? 0.62 : i ? -0.62 : 0), y, z - ax * side * (i ? 1.04 : stand) + az * (i === 1 ? 0.62 : i ? -0.62 : 0)],
     yaw: Math.atan2(az * side, -ax * side), hp: 100, max: 100, lost: kind === 'crawler' ? 24 : 0, how: 0, own: 0 })) });
@@ -73,6 +75,32 @@ async function scene({ name, town, test, kind, far, crew, from }) {
   console.log(name, d, `${need} blows`, JSON.stringify(JSON.parse(await page.eval(`(kalkune.debug('{}'), kalkune.answer)`)).stats.zombies.doors));
   await emit({ t: 'rebuild', h: 0, items: [], by: 1 });
   if (town) await emit({ t: 'treset' });
+}
+/** The same view, 8 times by turns: 3 walkers at a whole leaf, then while it breaks, then at the fallen one. */
+async function cost({ name, d, x, y, z, ax, az, side, need, town }) {
+  const rows = { whole: [], breaks: [], fallen: [], longest: [] }, mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+  for (let turn = 0; turn < 8; turn++) {
+    const crew = [id++, id++, id++];
+    await emit({ t: 'zspawn', z: crew.map((n, i) => ({ id: n, k: 0, v: (i * 37) % 256, p: [x + az * side * 1.04 + ax * (i - 1) * 0.6, y, z - ax * side * 1.04 + az * (i - 1) * 0.6], yaw: Math.atan2(az * side, -ax * side), hp: 100, max: 100, lost: 0, how: 0, own: 0 })) });
+    for (const n of crew) await gd(`${zombies}.all[${n}].set("mode", 4)`);
+    await Bun.sleep(700);
+    rows.whole.push(mean(await page.frames(200)));
+    const at = (await now()) + 0.9, state = (dmg, more) => ({ t: 'breach', d: +d, ...(town && { town: true }), rev: rev++, dmg, need, crew, left: 2, side, ...more });
+    await emit(state(0, { at }));
+    const all = [];
+    for (let n = 1; n <= need; n++) {
+      while ((await now()) < at + 0.75 * (n - 1)) await Bun.sleep(2);
+      await emit(n < need ? state(n, { at: at + 0.75 * n }) : state(n, { crew: [], broken: true }));
+      all.push(...await page.frames(60));
+    }
+    rows.breaks.push(mean(all)); rows.longest.push(Math.max(...all));
+    await Bun.sleep(1200);
+    rows.fallen.push(mean(await page.frames(200)));
+    await gd(`${zombies}.clear()`);
+    await emit(town ? { t: 'treset' } : { t: 'rebuild', h: 0, items: [], by: 1 });
+    await Bun.sleep(500);
+  }
+  for (const [k, l] of Object.entries(rows)) { l.sort((a, b) => a - b); console.log(name, k.padEnd(8), 'median', l[l.length >> 1].toFixed(2), 'ms; all', l.map((v) => v.toFixed(2)).join(' ')); }
 }
 try {
   await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);
