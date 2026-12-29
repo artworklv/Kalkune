@@ -9,6 +9,10 @@ const Act := ZombieKinds.Act
 const STEP := 1.0 / 30.0
 const CLOSE := 25.0               ## m / zoom: nearer than this all of a zombie goes in each frame
 const REST := 0.045               ## s between two looks at the clip and the sounds of a zombie that is farther away
+const MANY := 64                 ## more zombies than this: those far away cost less
+const FULL_ONES := 28            ## … and so many of the nearest go in full, never less than those within TIGHT m
+const TIGHT := 10.0
+const FAR_OFF := 40.0            ## m / zoom: farther away its pose changes 11 times in a second
 const HEAR := 0.1                 ## s between two looks at the horde far away and the music
 const SEND := 1.0 / 30.0
 const FULL := 0.8                 ## s: all of them, also those that stand: the server gives the zombies of a silent page away
@@ -36,6 +40,7 @@ var brain: ZombieBrain
 var doors: ZombieDoors
 var acid: ZombieAcid
 var hulls := ZombieHulls.new()
+var riders: ZombiesOnCars
 var burrows: ZombieBurrows
 var signs: AssaultSigns
 var dodges: ZombieDodges
@@ -45,6 +50,8 @@ var _net: Node
 var _effects: ZombieEffects
 var _voices: ZombieVoices
 var _hear_in := 0.0
+var _close := CLOSE              ## m / zoom: CLOSE, or less in a crowd
+var _close_in := 0.0
 var _hunters: Array[Zombie] = []   ## those that this page moves, some frames old
 var _send_in := 0.0
 var _full_in := 0.0
@@ -90,6 +97,7 @@ func setup(world: World) -> void:
 		var folk := world.module(&"turrets" if id >= 59000 and id <= 59255 else &"folk")
 		return folk.prey(id) if folk else null
 	brain.pulled = _door_or_scene
+	riders = ZombiesOnCars.new(world, _now)
 	brain.says.connect(_say)
 	brain.shows.connect(_show)
 	brain.wakes.connect(func(z: Zombie, was: int) -> void: _effects.sound("z_alert" if was == Mode.DEAD or z.how == ZombieKinds.How.STAND else "z_leap", z.position))
@@ -298,6 +306,7 @@ func clear() -> void:
 	for id: int in all.keys():
 		_drop(all[id])
 	horde.clear()
+	riders.take_all([])
 	acid.clear()
 	dodges.clear()
 	burrows.clear()
@@ -490,6 +499,7 @@ func _drop(z: Zombie) -> void:
 		z.tag.queue_free()
 		z.tag = null
 	all.erase(z.id)
+	riders.list.erase(z.id)              # the server says nothing of the place of a dead one
 	_sent.erase(z.id)
 	_last_hits.erase(z.id)
 	_voices.gone(z.id)
@@ -634,7 +644,18 @@ func _animate(z: Zombie, delta: float) -> void:
 ## A body that is not near can keep its clip for some frames: it only goes on.
 func _waits(z: Zombie, eye: Vector3) -> bool:
 	return z.body != null and z.shown == z.mode and z.dodge == null and z.climb == null and z.held == "" and z.ready == 0.0 \
-		and z.how != ZombieKinds.How.DIG and z.draw.distance_squared_to(eye) > CLOSE * CLOSE * horde.zoom * horde.zoom
+		and z.how != ZombieKinds.How.DIG and z.draw.distance_squared_to(eye) > _close * _close * horde.zoom * horde.zoom
+
+
+## How near a zombie must be to go in full.
+func _crowd_radius(eye: Vector3) -> float:
+	if all.size() <= MANY:
+		return CLOSE
+	var far := PackedFloat32Array()
+	for id in all:
+		far.append(all[id].draw.distance_squared_to(eye))
+	far.sort()
+	return clampf(sqrt(far[FULL_ONES]) / horde.zoom, TIGHT, CLOSE)
 
 
 ## No door: it stands at a vehicle and beats on it.
@@ -713,8 +734,69 @@ func _see_car() -> void:
 		return
 	var ring := CarRing.of(v, seats.s)
 	ring.opens = pulls != null and not pulls.warning(v.c).is_empty()
-	ring.share(all, _mine, brain.ring)
+	ring.share(all, func(z: Zombie) -> bool: return _mine(z) and not riders.has(z.id), brain.ring, func(slot: int) -> bool: return riders.on(v.c, slot) == 0)
 	brain.ring = ring
+
+
+## It climbs on a vehicle, is up, falls: `riders` has the scene. Over: it lies where it landed and gets up.
+func _on_mount(z: Zombie, ev: Dictionary) -> void:
+	riders.take(ev)
+	z.up_for = 0.0
+	if int(ev.st) < 3:
+		z.attack = {}
+		z.dodge = null
+		z.velocity = Vector3.ZERO
+		return
+	var at := VehicleKind.vec(ev.p) if ev.get("p") is Array else z.draw
+	z.position = Vector3(at.x, z.draw.y, at.z)
+	z.draw = z.position
+	z.aside = Vector3.ZERO
+	z.landed = false
+	z.held = ""
+	if z.body:
+		z.body.lean = Basis.IDENTITY
+	z.time = brain.clip_info(z, "GetUpBack").dur
+	brain.set_mode(z, Mode.RISE)
+	z.shown = Mode.DEAD                 # it gets up from its back
+
+
+## The body of one that is on a vehicle, on all pages by the clock of the server.
+func _ride(z: Zombie, delta: float) -> void:
+	var pose := riders.pose(z)
+	if pose.is_empty():
+		return
+	var way: Vector3 = -pose.basis.z
+	z.yaw = atan2(-way.x, -way.z)
+	z.draw = pose.at
+	z.position = z.draw
+	z.velocity = Vector3.ZERO
+	z.aside = Vector3.ZERO
+	z.up_for += delta
+	if _mine(z) and brain.ring and z.up_for > CarRing.GOES_ON and brain.clock - z.asked > ZombieBrain.ASK_S:
+		_climb_on(z)
+	if z.body == null:
+		return
+	z.body.lean = pose.basis * Basis(Vector3.UP, z.yaw).inverse()
+	z.body.velocity = Vector3.ZERO
+	z.held = pose.clip
+	z.shown = z.mode
+	if z.body.has(pose.clip):
+		z.body.pose(pose.clip, pose.t, 0.15)
+	horde.move(z.body, delta, z.draw, z.yaw)
+	_voices.step(z, delta, 0.0)
+	if z.name:
+		_show_name(z, _effects.ears())
+
+
+## From the hood to the roof, from the deck to the sight of the gun.
+func _climb_on(z: Zombie) -> void:
+	var v := brain.ring.car
+	var slot := riders.slot_of(z.id)
+	for row: Dictionary in CarRing.starts(v.kind.id):
+		if row.has("from") and slot in row.from and riders.on(v.c, row.slot) == 0:
+			z.asked = brain.clock
+			_say({"t": "mount", "z": z.id, "c": v.c, "s": row.slot, "f": row.f})
+			return
 
 
 ## Its feet stay before the hulls, also when a vehicle comes to it.
@@ -1060,6 +1142,7 @@ func _on_event(ev: Dictionary) -> void:
 				_on_siege(ev.siege, true)
 			for a: Dictionary in ev.get("assaults", []):
 				_on_siege(a, true)
+			riders.take_all(ev.get("mounts", []))
 			burrows.take_scars(ev.get("scars", []))
 			burrows.take(ev.get("burrows", []), true)
 			for b: Dictionary in ev.get("breaches", []):
@@ -1086,8 +1169,11 @@ func _on_event(ev: Dictionary) -> void:
 				hud.note([{"icon": "skull", "cls": "ban"}, I18n.text("siege.no.%s" % ev.why)])
 		"raid":
 			_on_raid(ev)
+		"mount":
+			if z:
+				_on_mount(z, ev)
 		"zoffer":
-			if z and _door_or_scene(z.id).is_empty():
+			if z and not riders.has(z.id) and _door_or_scene(z.id).is_empty():
 				dodges.offered(z, ev, brain)
 		"zdodge":
 			if z:
@@ -1213,7 +1299,7 @@ func _send_poses() -> void:
 	var n := 0
 	for id in all:
 		var z := all[id]
-		if not _mine(z):
+		if not _mine(z) or riders.has(id):
 			continue
 		# who walks slowly needs no more, and who did not think is where it was
 		if not full and (not z.thought or z.seeks() and _clock - z.sent_at < 0.09):
@@ -1306,8 +1392,26 @@ func _process(delta: float) -> void:
 	var pulls := _pulls()
 	var scenes := pulls != null and not pulls.list.is_empty()
 	brain.scenes = scenes
+	_close_in -= delta
+	if _close_in <= 0.0:
+		_close_in = 0.25
+		_close = _crowd_radius(eye)
+	var ease := 1.0 - exp(-9.0 * delta)
 	for id: int in all.keys():
 		var z := all[id]
+		if riders.has(id):
+			if z.body == null and not built and z.draw.distance_to(eye) < NO_BODY * horde.zoom:
+				built = _body(z) != null
+			_ride(z, delta)
+			continue
+		# one of many between two thoughts: it only glides
+		if z.glides and z.wait + delta < z.step and z.rest + delta < z.pose_each and z.shown == z.mode and z.dodge == null and z.body and not scenes:
+			z.wait += delta
+			z.rest += delta
+			z.draw = z.draw.lerp(z.position, ease)
+			z.body.position = z.draw + z.aside
+			z.body.yaw = z.yaw
+			continue
 		if z.idles():
 			_wander(z, delta, eye)
 		elif _mine(z):
@@ -1326,7 +1430,9 @@ func _process(delta: float) -> void:
 		if z.body == null and not built and z.draw.distance_to(eye) < NO_BODY * horde.zoom:
 			built = _body(z) != null
 		z.rest += delta
-		if z.rest < REST and _waits(z, eye):
+		var waits := _waits(z, eye)
+		z.glides = waits and z.cheap and z.name == "" and _mine(z) and not z.idles()
+		if z.rest < z.pose_each and waits:
 			horde.glide(z.body, z.draw + z.aside, z.yaw)
 		else:
 			_animate(z, z.rest)
@@ -1467,10 +1573,13 @@ func _show_name(z: Zombie, eye: Vector3) -> void:
 
 
 func _simulate(z: Zombie, delta: float, eye: Vector3) -> void:
-	# near ones think 30 times in a second, those from 25 m 15 times, from 40 m 10 times, from 90 m 5 times. The sight of a gun counts.
+	# near ones think 30 times in a second, those from 25 m 10 to 15 times, from 40 m 7 times, from 70 m 5 times. The sight of a gun counts.
 	var far := z.position.distance_squared_to(eye) / (horde.zoom * horde.zoom)
-	var slow := z.mode != Mode.AIR and z.mode != Mode.CHARGE and z.dodge == null and far > CLOSE * CLOSE
-	var step := (6.0 if far > 8100.0 else 3.0 if far > 1600.0 else 2.0) * STEP if slow else STEP
+	var slow := z.mode != Mode.AIR and z.mode != Mode.CHARGE and z.dodge == null and far > _close * _close
+	z.cheap = far > _close * _close
+	var step := (6.0 if far > 4900.0 else 4.0 if far > 1600.0 else 3.0 if all.size() > MANY else 2.0) * STEP if slow else STEP
+	z.step = step
+	z.pose_each = 2.0 * REST if z.cheap and far > FAR_OFF * FAR_OFF and all.size() > MANY else REST
 	z.wait = minf(z.wait + delta, maxf(step, 3.0 * STEP))
 	while z.wait >= step - 1e-6:
 		z.wait -= step

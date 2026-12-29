@@ -1,6 +1,6 @@
 class_name FrontOptions
 extends VBoxContainer
-## The options of the front: its colours with a sample, the far warnings, less motion.
+## The options of the front: its colours with a sample, the far warnings, the voice of the horde, less motion.
 
 signal changed
 
@@ -27,6 +27,7 @@ func _init() -> void:
 			i += 1)
 	add_child(_sample)
 	_choice("war.far", "farWarn", 3)
+	_choice("war.voice", "hordeVoice", 3)
 	var still := Pill.make("war.still", Options.opts.still)
 	still.toggled.connect(func(on: bool) -> void: _pick("still", on))
 	add_child(still)

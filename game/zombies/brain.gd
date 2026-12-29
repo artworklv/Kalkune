@@ -7,6 +7,8 @@ extends RefCounted
 const Mode := ZombieKinds.Mode
 const Attack := ZombieKinds.Attack
 const GRAVITY := 9.81
+const KNEE := 0.55                ## m over the feet: the ray of a long step, over what a body steps on
+const STRIDE_D := 9.0             ## m to its victim: nearer it takes whole steps
 const STEP_UP := 0.95            ## m over the feet: a floor up to here is a step of a stair
 const STUCK_S := 1.4
 const STUCK_M := 0.35
@@ -20,6 +22,7 @@ const LOST := 3.0                ## s without a sight
 const SEEK := 1.1                ## m/s
 const SPIT_T := 1.05
 const CAR_BLOW_S := 4.0          ## s between two blows of one zombie at a person in a car: he has time to see what comes
+const ASK_S := 0.8               ## s between two questions for a place on a vehicle
 const FELLED_S := 1.4            ## s on the ground after a vehicle
 const FALL_TURN := 8.0          ## rad/s: a zombie that is hit from the side turns in its fall
 const THROWN := 4.5              ## m/s: the server takes no quicker way of a walker
@@ -379,6 +382,14 @@ func _surround(z: Zombie, h: float, d: float, flat: bool) -> void:
 		return
 	z.velocity = Vector3.ZERO
 	_fall(z, h)
+	if ring.climbs.has(z.id):          # it looks at the vehicle and asks the server for its place
+		var up := ring.climbs[z.id]
+		_turn(z, ring.car.basis.get_euler().y + up.yaw, h, 6.0)
+		set_mode(z, Mode.IDLE)
+		if clock - z.asked > ASK_S:
+			z.asked = clock
+			says.emit({"t": "mount", "z": z.id, "c": ring.car.c, "s": up.slot, "f": up.f})
+		return
 	_turn(z, ring.yaw_at(spot), h, 6.0)
 	if z.sees and flat and d < z.kind.reach * 0.88 and z.cooldown <= 0.0 and not armoured:
 		attack(z)
@@ -401,6 +412,8 @@ static func _yaw_to(from: Vector3, to: Vector3) -> float:
 
 func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float) -> void:
 	if doors.keeps(z, h) or walls.keeps(z, h):
+		return
+	if z.cheap and _stride(z, h, at, d):
 		return
 	var speed: float = z.kind.speed * z.pace
 	var run: bool = z.kind.has("run")
@@ -458,6 +471,67 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 	set_mode(z, Mode.IDLE if speed < 0.05 else Mode.CRAWL if z.crawls() else Mode.RUN if run else Mode.WALK)
 	_move(z, h)
 	_look_stuck(z, h, speed, at)
+
+
+## Nothing of the world is on the straight line of `step` and `more` m behind it. The ground is nothing.
+func _is_clear(z: Zombie, step: Vector3, more: float) -> bool:
+	var length := Vector2(step.x, step.z).length()
+	if length < 1e-4:
+		return true
+	return reach(z.position + Vector3(0, KNEE, 0), Vector3(step.x, 0, step.z) / length, length + more) >= length + more or _normal.y > 0.7
+
+
+## As much of `step` as is free; at a wall it goes on along the wall.
+func _sweep(z: Zombie, step: Vector3) -> Vector3:
+	var length := step.length()
+	if _is_clear(z, step, z.kind.r):
+		return step
+	var free := maxf(reach(z.position + Vector3(0, KNEE, 0), step / maxf(length, 1e-4), length + z.kind.r) - z.kind.r, 0.0)
+	var wall := Vector3(_normal.x, 0, _normal.z).normalized()
+	var first := step * (free / maxf(length, 1e-4))
+	return first + (step - first).slide(wall) if wall else first
+
+
+## The step of one of many, far from the eye. On its way it needs only a ray down in each third step: the finder knows the walls.
+## Without a way it has one ray in each step, by turns ahead and down. False = something is there, and the whole step looks at it.
+func _stride(z: Zombie, h: float, at: Vector3, d: float) -> bool:
+	if d < STRIDE_D or z.k == ZombieKinds.SIREN or z.boss() or z.side_time > 0.0 or z.slow_for > 0.0 or z.fall < 0.0 or not z.landed:
+		return false
+	var i := _next_place(z)
+	var on_way := i >= 0
+	if on_way:
+		if z.way[i + 3] != -1.0 or i + 8 < z.way.size() and z.way[i + 8] != -1.0:      # a door or a wall
+			return false
+		at = Vector3(z.way[i], z.way[i + 1], z.way[i + 2])
+	var low := z.crawls()
+	var run: bool = not low and (z.kind.has("run") or z.rage)
+	var speed: float = (minf(1.0, z.kind.speed) if low else z.kind.speed) * z.pace
+	if d > 32.0 and not z.kind.has("run"):
+		speed *= 2.0 if low else 2.1
+	var face := Vector3(at.x - z.position.x, 0, at.z - z.position.z).normalized()
+	face = _apart(z, face if on_way else face.rotated(Vector3.UP, 0.22 * sin(clock * 0.31 + z.id * 1.7)))      # a front, not one line
+	_turn(z, atan2(-face.x, -face.z), h, 7.0 if run else 4.0)
+	var ahead := Vector3(-sin(z.yaw), 0, -cos(z.yaw))
+	var far := speed * h * 2.0 + 1.0
+	z.stride += 1
+	if on_way and z.stride % 3:
+		pass
+	elif not on_way and z.stride & 1:
+		if reach(z.position + Vector3(0, 0.9, 0), ahead, far) < far or _effects.water_over(z.position) > 0.3:
+			return false
+	else:
+		var f := floor_at(z.position, STEP_UP, 1.5)
+		if is_nan(f):
+			return false
+		z.position.y += clampf(f - z.position.y, -10.0 * h, 10.0 * h)
+	z.velocity = z.velocity.lerp(ahead * speed * maxf(0.15, ahead.dot(face)), 1.0 - exp(-(5.0 if run else 8.0) * h))
+	var step := Vector3(z.velocity.x, 0, z.velocity.z) * h
+	if not _is_clear(z, step, z.kind.r):
+		return false
+	z.position += step
+	set_mode(z, Mode.CRAWL if low else Mode.RUN if run else Mode.WALK)
+	_look_stuck(z, h, speed, at)
+	return true
 
 
 ## The present place of the way: the first number of it in `z.way`, −1 = no way.
@@ -558,7 +632,11 @@ func free_at(z: Zombie, at: Vector3) -> bool:
 
 
 func _move(z: Zombie, h: float) -> void:
-	var p := z.position + Vector3(z.velocity.x, 0, z.velocity.z) * h
+	var step := Vector3(z.velocity.x, 0, z.velocity.z) * h
+	var long := h > 0.05                   # such a step is longer than a wall is thick: the test of the body alone would push it out behind
+	if long:
+		step = _sweep(z, step)
+	var p := z.position + step
 	var shape := _capsule_of(z)
 	_touch.shape = shape
 	for n in 2:
@@ -578,7 +656,7 @@ func _move(z: Zombie, h: float) -> void:
 			break
 		p += push.limit_length(0.4)
 	# the way stops them at a closed door, but the crowd behind can push one through it
-	if not _door_between(z.position, p):
+	if (not long or _is_clear(z, p - z.position, 0.0)) and not _door_between(z.position, p):
 		z.position = p
 	_fall(z, h)
 

@@ -15,6 +15,7 @@ const DOOR_SWING := 1.22
 const DOOR_LIFE := 10.0                      ## s: a door that flew off leaves the physics
 const SEAT_PANE: Array[int] = [2, 3, 4, -1, 5]
 const SEAT_MOVE := 0.12                      ## s: a player who left a seat and has another one of the same BTR by then only moved
+const BROKEN := 30.0                         ## hp: with so little a car does not drive (`BROKEN` of mounts.rs: fists leave so much)
 const LIMP := 0.4                            ## of its hp: with less the engine smokes, also that of a wreck
 const SKIN_FAR := 60.0                       ## m: nearer than this a mark on a BTR lies on its plates
 # the parts of the body for a bullet: the engine bay and the fuel tank
@@ -419,6 +420,7 @@ func set_damage(ev: Dictionary) -> void:
 func _tell_body() -> void:
 	body.flat = flat
 	body.wreck = st == 2
+	body.broken = broken()
 	body.open = lost != 0 or glass != 0 or panes.any(func(p: Pane) -> bool: return p.drop > 0.5)
 
 
@@ -689,6 +691,11 @@ func is_shut_in(garages: Node, eye: Vector3) -> bool:
 
 
 ## The engine smokes: it burns, it is a wreck, or little of it is left.
+## So beaten that its engine does not run.
+func broken() -> bool:
+	return not kind.armour and hp <= BROKEN
+
+
 func smokes() -> bool:
 	return st != 0 or hp < LIMP * kind.hp or over > 0.0
 
@@ -1131,7 +1138,7 @@ func hud() -> Dictionary:
 	var until := burn_until if st == 1 else over
 	return {
 		"kmh": absf(velocity.dot(basis.z)) * 3.6, "gear": "N" if not engine_on and rpm == 0.0 else kind.engine.names[gear],
-		"engine": maxf(0.0, roundf(hp / kind.hp * 100.0)), "braking": braking, "handbrake": handbrake, "flat": flat, "st": st, "stalled": stalled,
+		"engine": maxf(0.0, roundf(hp / kind.hp * 100.0)), "braking": braking, "handbrake": handbrake, "flat": flat, "st": st, "stalled": stalled or broken(),
 		"flood": flood, "over": over > 0.0, "boom": maxf(0.0, until - vehicles.clock()) if until > 0.0 and st != 2 else null,
 	}
 

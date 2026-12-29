@@ -456,6 +456,9 @@ func reserve(used: Array[Rect2]) -> void:
 			continue
 		var side := Vector2(r, r) * 1.2
 		used.append(Rect2(_at[id] - side, side * 2.0))
+		var s := _sectors.rows[id]
+		if s.nest or s.sign:
+			used.append(Rect2(_at[id] - Vector2(r + 10.0, r + 10.0), Vector2(2.0 * r + 20.0, r + 10.0)))
 		var note := _looks[id].note
 		if note.text:
 			var w := note.wide + 6.0
@@ -539,6 +542,7 @@ func _draw_signs() -> void:
 			note.at = _at[id] + (Vector2(0, r + 12.0) if note.text.length() > 1 else Vector2(r + 7.0, 1.0))
 			notes.append(note)
 		FrontSigns.sign(signs, _sectors.rows[id].st, _at[id], r, _sectors.rows[id].defence, hot == _sectors.rows[id], _looks[id].safe)
+		FrontSigns.marks(signs, _sectors.rows[id], _at[id], r)
 	_map.captions(signs, notes, Color("fff7d8"), 5, Color(FrontSigns.DARK, 0.95))
 
 
@@ -598,8 +602,14 @@ func draw_mini_signs(on: CanvasItem, own: Vector2, middle: Vector2, s: float, ed
 		return
 	var list := _sectors.urgent(own)
 	list.reverse()      # the nearest one lies on top
+	for id in _sectors.rows:      # the marks of the commander show inside only
+		var x := _sectors.rows[id]
+		if (x.nest or x.sign) and not x in list and (x.at() - own).length() * s < edge:
+			list.push_front(x)
 	for x in list:
-		FrontSigns.sign(on, x.st, middle + ((x.at() - own) * s).limit_length(edge), 10.0 * unit, x.defence)
+		var at := middle + ((x.at() - own) * s).limit_length(edge)
+		FrontSigns.sign(on, x.st, at, 10.0 * unit, x.defence)
+		FrontSigns.marks(on, x, at, 10.0 * unit)
 
 
 ## The front line in the legend.

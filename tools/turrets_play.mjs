@@ -3,6 +3,7 @@
 // a second page, a reload of the page, a new start of the server, pick up. It writes what each side says and takes pictures: LOOK at them.
 //   turrets_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--second <another dir>] [--sector manor] [--size 0.3 (0 to 1, with :boss)] [--boss brute] [--lang lv] [--small] [--out build/turrets-play]
 //   turrets_play.mjs … --second <dir> --strangers      two pages: Anna's turret fires at Bruno, then he is her friend (#143)
+//   turrets_play.mjs … --held --sector sidings      a turret on held land: the residents near it are its targets (#222)
 //   turrets_play.mjs … --old        a server without turrets: no event of the turrets goes out, and no fault shows
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { binary: { type: 'string' }, profile: { type: 'string' }, second: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/turrets-play') },
-  sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, boss: { type: 'string' }, lang: { type: 'string', default: 'en' }, small: { type: 'boolean' }, old: { type: 'boolean' }, strangers: { type: 'boolean' } } });
+  sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, boss: { type: 'string' }, lang: { type: 'string', default: 'en' }, small: { type: 'boolean' }, old: { type: 'boolean' }, strangers: { type: 'boolean' }, held: { type: 'boolean' } } });
 const PORT = 5197, GAME = 8797, WS = `ws://127.0.0.1:${GAME}/ws`, WORD = 'berzs-4711', SIZE = o.small ? [1280, 720] : [1600, 900];
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), sector = sectors.find((s) => s.id === o.sector);
 const shops = JSON.parse(readFileSync(join(ROOT, 'game/people/shops.json'), 'utf8'));
@@ -350,25 +351,99 @@ async function rich() {
   ask = await enter(page, 'Anna', { pass: WORD });
 }
 
+/** Buys item `id` at the second dealer. */
+async function buy(id) {
+  const shop = shops[1];
+  await stand(shop.x - 2.6 * Math.sin(shop.yaw), shop.z - 2.6 * Math.cos(shop.yaw), [shop.x, shop.z], 1.1);
+  await page.until(async () => (await ask('module("hud").hint_text')).length > 3, 30000).catch(() => {});
+  await press('KeyF');
+  await Bun.sleep(1500);
+  await ask('module("people").shop_page._scroll.set("scroll_vertical", 5000)');
+  await Bun.sleep(400);
+  await click('module("people").shop_page._root', `item_${id}`);
+  await click('module("people").shop_page._root', 'buy');
+  await press('Escape');
+  await Bun.sleep(600);
+}
+
+async function held() {
+  const server = serve(o.root, { port: PORT });
+  try {
+    await rich();
+    await buy('tur_mg');
+    const { p: sp } = sector.sp;
+    say(o.sector, 'is', await ask(`module("sectors").row("${o.sector}").st`), '| stock', JSON.stringify((await stats()).stock));
+    let row;
+    // beside those who sleep or walk there: 17 m from one of them, and the arc looks at it
+    const near = async () => (await json('module("zombies").stats()')).residents.map((q) => q[2]).filter((q) => Math.hypot(q[0] - sp[0], q[2] - sp[2]) < 170);
+    await stand(sp[0] + 60, sp[2]);
+    await page.until(async () => (await near()).length > 3, 40000);
+    const quiet = await near(), spots = quiet.slice(0, 8).flatMap((q) => [0.5, 2.6, 4.7].map((w) => [q, w]));
+    say('residents near the strongpoint:', quiet.length);
+    for (const [q, a] of spots) {
+      const far = 17 + 2, x = q[0] + far * Math.sin(a), z = q[2] + far * Math.cos(a);
+      if (quiet.some((e) => Math.hypot(e[0] - x, e[2] - z) < 9)) continue;
+      await ask(`player.place(Vector3(${x}, ${q[1] + 30}, ${z}), 0.0)`);
+      await page.until(async () => (await ask(`module("territory").ready_at(${x}, ${z})`)) === 'true', 40000);
+      await stand(x, z, [q[0], q[2]], 0);
+      await ask('player.set("pitch", -0.55)');
+      await press('KeyY');
+      await Bun.sleep(400);
+      await press('Digit6');
+      await Bun.sleep(1200);
+      const why = await ask('module("works").builder.why');
+      say(`${Math.hypot(x - sp[0], z - sp[2]).toFixed(0)} m from the strongpoint:`, why || 'good', '|', await ask('module("works").builder._says.text'));
+      if (why) { await press('KeyY'); continue; }
+      await snap('held-outline');
+      await page.click();
+      await page.until(async () => (await list())[0]?.st === 'scan', 9000).catch(() => {});
+      row = (await list())[0];
+      if (row?.st === 'scan') break;
+      say('it does not stand:', JSON.stringify(row ?? null), await ask('module("works").builder.why'));
+      if ((await ask('module("works").builder.mode')) !== '0') await press('KeyY');
+      if ((await ask('module("weapons").alive')) !== 'true') await page.until(async () => (await ask('module("weapons").alive')) === 'true', 20000);
+      row = null;
+    }
+    if (!row) return fail('no turret stands on held land');
+    say('it stands', JSON.stringify(row));
+    // what the eyes of the turret think of those who are near
+    const T = `module("turrets").all[${row.id}]`, E = 'module("turrets").eyes';
+    const close = (await json('module("zombies").stats()')).residents.map((q) => [q[0], q[1], Math.hypot(q[2][0] - row.p[0], q[2][2] - row.p[2])]).sort((a, b) => a[2] - b[2]).slice(0, 6);
+    for (const [id, act, d] of close) { const Z = `module("zombies").all[${id}]`; say(`  resident ${id}, act ${act}, ${d.toFixed(0)} m: value`, await ask(`${E}.value_of(${T}, ${Z}, module("turrets").all)`), 'seen', await ask(`${E}.sees(${T}, ${Z})`), 'mode, deep, own', await ask(`[${Z}.mode, ${Z}.deep, ${Z}.own, ${Z}.idles()]`)); }
+    say('  held', await ask(`module("turrets").held(${T}.place)`), 'range', await ask(`${E}.range_of(${T}, ${T}.place)`), 'calm', await ask(`${E}.rules.target.get("calm")`));
+    let calm = 0;
+    for (let i = 0; i < Number(o.fight === '170' ? 90 : o.fight); i++) {
+      await Bun.sleep(1000);
+      const t = (await list()).find((q) => q.id === row.id);
+      if (!t) break;
+      if (t.target && (await ask(`module("zombies").all.has(${t.target}) and module("zombies").all[${t.target}].idles()`)) === 'true') { if (!calm++) await snap('held-calm-target'); }
+      if (i % 10 === 0) say(`${i} s`, JSON.stringify([t.st, t.n, t.hp, t.kills, t.target]), 'player', await ask('module("weapons").hp'), 'zombies', await ask('module("zombies").all.size()'));
+      if (i === 25) await snap('held-fight');
+      row = t;
+    }
+    say('looks with a resident as its target who hunted nobody:', calm, '| kills', row.kills);
+    if (!row.kills) fail('it killed nobody');
+    await snap('held-end');
+    // the owner takes it back from there
+    await stand(row.p[0] + Math.sin(row.yaw) * 1.5, row.p[2] + Math.cos(row.yaw) * 1.5, [row.p[0], row.p[2]], 0.95);
+    if ((await list())[0] && (await list())[0].st !== 'wreck') {
+      await Bun.sleep(5500);
+      await press('KeyF', 90);
+      await Bun.sleep(400);
+      await click('module("turrets").page._root', 'take');
+      await Bun.sleep(3200);
+      say('picked up: in the world', (await list()).length, 'stock', JSON.stringify((await stats()).stock));
+    } else say('at the end:', JSON.stringify(await list()));
+  } finally { page?.close(); server.stop(true); }
+}
+
 /** Two pages with real keys: the turret of Anna fires at Bruno (#143). */
 async function strangers() {
   const X = -88, Z = -32, server = serve(o.root, { port: PORT });
   try {
     await rich();
     const shop = shops[1];
-    const buy = async () => {
-      await stand(shop.x - 2.6 * Math.sin(shop.yaw), shop.z - 2.6 * Math.cos(shop.yaw), [shop.x, shop.z], 1.1);
-      await page.until(async () => (await ask('module("hud").hint_text')).length > 3, 30000).catch(() => {});
-      await press('KeyF');
-      await Bun.sleep(1500);
-      await ask('module("people").shop_page._scroll.set("scroll_vertical", 5000)');
-      await Bun.sleep(400);
-      await click('module("people").shop_page._root', 'item_tur_mg');
-      await click('module("people").shop_page._root', 'buy');
-      await press('Escape');
-      await Bun.sleep(600);
-    };
-    await buy();
+    await buy('tur_mg');
     say('stock', JSON.stringify((await stats()).stock));
     // the outline near the dealer says what a turret cannot do there
     await stand(shop.x - 31 * Math.sin(shop.yaw), shop.z - 31 * Math.cos(shop.yaw), [shop.x - 34 * Math.sin(shop.yaw), shop.z - 34 * Math.cos(shop.yaw)], 0);
@@ -499,7 +574,7 @@ async function old() {
   } finally { page?.close(); server.stop(true); }
 }
 try {
-  await (o.old ? old() : o.strangers ? strangers() : run());
+  await (o.old ? old() : o.strangers ? strangers() : o.held ? held() : run());
 } finally {
   srv?.kill();
   page?.close();
