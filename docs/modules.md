@@ -373,6 +373,17 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
   Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
 
+## Local events
+
+- `local` (`game/local/local.gd`, #163) hears `local` = `{id, k, sec, p, cause, pay, n?, road?, waits?, left?, why?, who?}` after `sectors`. `k` = `rounds`, `convoy` or `group`. With `why` it is
+  over. A kind or a sector that the page does not know shows nothing.
+- `QuestPage.show_event` has the card, below the cards of the missions. It shows for 25 s and again within 80 m of the place. It stays away when the missions leave no room.
+- The line on the radio comes once for each event, when nobody else speaks and no page is open. It waits at most 40 s.
+- Marks of the maps: `rounds`, `convoy`, and `march` when `battles` has no group. `covers` takes away the mark of the cut road below the one of the convoy.
+- `RoadBlock` (`game/local/road_block.gd`) stands on each blocked road that the commander or the event names. It is made of `Boards` and has no body. A gap for a car is in the middle. When the road
+  is open, both halves lie beside it until the player is 140 m away.
+- `purse` with `why` = `event` gives a short line with the money.
+
 ## Battles far away
 
 - `battles` (`game/battles/battles.gd`) hears `welcome.war.battles`, `battle` and `battleoff`. `FarBattle` makes the list of events of a step from its numbers and
