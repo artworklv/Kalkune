@@ -1094,6 +1094,8 @@ func test_the_residents_of_held_land_are_targets() -> bool:
 	var calm := _dead.put(7, 0, Vector3(-60, 0, -12))
 	calm.deep = true
 	calm.own = 0
+	calm.mode = ZombieKinds.Mode.HIDDEN      # so `_on_activity` leaves it
+	calm.act = ZombieKinds.Act.SLEEP
 	t.equal(_turrets.eyes.look(turret, _turrets.all), null, "on free land a sleeper is no target")
 	for st: String in ["held", "contested"]:
 		sectors.st = st
@@ -1103,7 +1105,14 @@ func test_the_residents_of_held_land_are_targets() -> bool:
 	_dead.all.erase(8)
 	calm.mode = ZombieKinds.Mode.RISE
 	t.equal(_turrets.eyes.look(turret, _turrets.all), null, "not while it comes out of the ground")
-	calm.mode = ZombieKinds.Mode.WALK
+	calm.mode = ZombieKinds.Mode.DEAD
+	t.equal(_turrets.eyes.look(turret, _turrets.all), calm, "one that lies there as a dead body does, and sleeps")
+	t.check(TurretEyes.chest(calm).y < 0.4, "the barrel goes down to it")
+	calm.mode = ZombieKinds.Mode.HIDDEN
+	calm.act = ZombieKinds.Act.NONE
+	t.equal(_turrets.eyes.look(turret, _turrets.all), null, "one that hides and is no resident stays hidden")
+	calm.act = ZombieKinds.Act.WANDER
+	t.equal(_turrets.eyes.look(turret, _turrets.all), calm, "one that walks about is a target")
 	_hello_held(false)
 	t.equal(_turrets.eyes.look(_turrets.all[59000], _turrets.all), null, "an older server counts it as a fault: no word")
 	await _close()

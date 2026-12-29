@@ -374,18 +374,25 @@ async function held() {
     const { p: sp } = sector.sp;
     say(o.sector, 'is', await ask(`module("sectors").row("${o.sector}").st`), '| stock', JSON.stringify((await stats()).stock));
     let row;
-    for (const [far, a] of [[45, 0.5], [45, 2], [45, 3.6], [45, 5.2], [60, 1.2], [60, 2.8], [60, 4.4], [30, 0]]) {
-      const x = sp[0] + far * Math.sin(a), z = sp[2] + far * Math.cos(a);
-      await ask(`player.place(Vector3(${x}, ${sp[1] + 30}, ${z}), 0.0)`);
+    // beside those who sleep or walk there: 17 m from one of them, and the arc looks at it
+    const near = async () => (await json('module("zombies").stats()')).residents.map((q) => q[2]).filter((q) => Math.hypot(q[0] - sp[0], q[2] - sp[2]) < 170);
+    await stand(sp[0] + 60, sp[2]);
+    await page.until(async () => (await near()).length > 3, 40000);
+    const quiet = await near(), spots = quiet.slice(0, 8).flatMap((q) => [0.5, 2.6, 4.7].map((w) => [q, w]));
+    say('residents near the strongpoint:', quiet.length);
+    for (const [q, a] of spots) {
+      const far = 17 + 2, x = q[0] + far * Math.sin(a), z = q[2] + far * Math.cos(a);
+      if (quiet.some((e) => Math.hypot(e[0] - x, e[2] - z) < 9)) continue;
+      await ask(`player.place(Vector3(${x}, ${q[1] + 30}, ${z}), 0.0)`);
       await page.until(async () => (await ask(`module("territory").ready_at(${x}, ${z})`)) === 'true', 40000);
-      await stand(x, z, [sp[0], sp[2]], 0);
+      await stand(x, z, [q[0], q[2]], 0);
       await ask('player.set("pitch", -0.55)');
       await press('KeyY');
       await Bun.sleep(400);
       await press('Digit6');
       await Bun.sleep(1200);
       const why = await ask('module("works").builder.why');
-      say(`${far} m from the strongpoint:`, why || 'good', '|', await ask('module("works").builder._says.text'));
+      say(`${Math.hypot(x - sp[0], z - sp[2]).toFixed(0)} m from the strongpoint:`, why || 'good', '|', await ask('module("works").builder._says.text'));
       if (why) { await press('KeyY'); continue; }
       await snap('held-outline');
       await page.click();
@@ -399,8 +406,13 @@ async function held() {
     }
     if (!row) return fail('no turret stands on held land');
     say('it stands', JSON.stringify(row));
+    // what the eyes of the turret think of those who are near
+    const T = `module("turrets").all[${row.id}]`, E = 'module("turrets").eyes';
+    const close = (await json('module("zombies").stats()')).residents.map((q) => [q[0], q[1], Math.hypot(q[2][0] - row.p[0], q[2][2] - row.p[2])]).sort((a, b) => a[2] - b[2]).slice(0, 6);
+    for (const [id, act, d] of close) { const Z = `module("zombies").all[${id}]`; say(`  resident ${id}, act ${act}, ${d.toFixed(0)} m: value`, await ask(`${E}.value_of(${T}, ${Z}, module("turrets").all)`), 'seen', await ask(`${E}.sees(${T}, ${Z})`), 'mode, deep, own', await ask(`[${Z}.mode, ${Z}.deep, ${Z}.own, ${Z}.idles()]`)); }
+    say('  held', await ask(`module("turrets").held(${T}.place)`), 'range', await ask(`${E}.range_of(${T}, ${T}.place)`), 'calm', await ask(`${E}.rules.target.get("calm")`));
     let calm = 0;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < Number(o.fight === '170' ? 90 : o.fight); i++) {
       await Bun.sleep(1000);
       const t = (await list()).find((q) => q.id === row.id);
       if (!t) break;
@@ -412,6 +424,16 @@ async function held() {
     say('looks with a resident as its target who hunted nobody:', calm, '| kills', row.kills);
     if (!row.kills) fail('it killed nobody');
     await snap('held-end');
+    // the owner takes it back from there
+    await stand(row.p[0] + Math.sin(row.yaw) * 1.5, row.p[2] + Math.cos(row.yaw) * 1.5, [row.p[0], row.p[2]], 0.95);
+    if ((await list())[0] && (await list())[0].st !== 'wreck') {
+      await Bun.sleep(5500);
+      await press('KeyF', 90);
+      await Bun.sleep(400);
+      await click('module("turrets").page._root', 'take');
+      await Bun.sleep(3200);
+      say('picked up: in the world', (await list()).length, 'stock', JSON.stringify((await stats()).stock));
+    } else say('at the end:', JSON.stringify(await list()));
   } finally { page?.close(); server.stop(true); }
 }
 

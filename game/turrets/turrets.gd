@@ -437,7 +437,7 @@ func _process(delta: float) -> void:
 	for id in all:
 		var t := all[id]
 		var z: Zombie = zombies.all.get(t.target) if zombies and t.target else null
-		var aim: Vector3 = z.draw + Survivor.chest(z) if z else Vector3.INF
+		var aim: Vector3 = z.draw + TurretEyes.chest(z) if z else Vector3.INF
 		if z == null and t.aims:
 			var there: Variant = warns.person(t.aims.keys()[0])
 			if there != null:
