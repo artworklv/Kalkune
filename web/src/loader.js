@@ -10,12 +10,14 @@ import { createAudio } from './audio.js';
 import { createEarly, steady } from './crew.js';
 import { browser, createFaults, listen } from './faults.js';
 import { pageLink } from './link.js';
+import { createKept, stored } from './kept.js';
 import { createMenuSound } from './menuSound.js';
 import { install as count } from './pipelines.js';
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
 import { pack, recall } from './shaderStore.js';
 import { createSounds } from './sounds.js';
+import { createStages } from './stages.js';
 
 const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 : 2;
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
@@ -28,7 +30,9 @@ const VERSION = '__VERSION__';      // tools/build.sh writes the commit
 const faults = createFaults({ send: (text) => { const { link } = window.kalkune; if (link.state() !== 1) return false; link.text(text); return true; } });
 listen(window, faults.note);
 
-const asks = createGet({ fetch: window.fetch.bind(window) });
+const once = window.fetch.bind(window);      // asks one time only
+const stages = createStages(), kept = createKept({ base: document.baseURI, fetch: once, first: true });
+const asks = createGet({ fetch: once, kept, seen: stages.seen });
 const get = (...how) => asks(...how).catch((e) => { faults.note('error', `file: ${e.message}`); throw e; }), soundOf = createSounds({ dir: new URL('models/sfx', document.baseURI).href, get });
 const make = (file) => steady(new URL(file, document.baseURI), (url) => new Worker(url, { type: 'module' }), { lost: (url) => missing(url.pathname.split('/').pop()) });
 function missing(file) {
@@ -37,15 +41,16 @@ function missing(file) {
 }
 let started = false;      // the game runs: a file that comes late is no fault, the workers ask until it is here
 
-const once = window.fetch.bind(window);      // asks one time only
 // the engine loads itself with these
-window.fetch = patient(window.fetch.bind(window));
+window.fetch = stored(patient(once), kept, stages.seen);
 
 function worker(file = 'unpackWorker.js') {
   const w = make(file);
-  w.onmessage = ({ data: { id, bytes, error, url, got, total, here } }) => {
-    if (here) { early.go(); return; }
+  w.onmessage = ({ data: { id, bytes, error, url, got, total, here, seen } }) => {
+    if (seen) { stages.seen(seen); return; }
+    if (here) { stages.mark('here'); early.go(); return; }
     if (url) { sizes.set(url, [Math.min(got, total), total]); return; }
+    if (w === home) stages.mark('site');
     const done = waiting.get(id);
     if (!waiting.delete(id)) return;
     done(bytes ?? null, error ?? '');
@@ -148,7 +153,7 @@ window.kalkune = {
   // of game/net/report.gd
   faults: {
     note(kind, text, n) {
-      const more = kind === 'load' ? ` page=${(performance.now() / 1000).toFixed(1)} s version=${VERSION} on ${browser(navigator.userAgent)}`
+      const more = kind === 'load' ? ` ${stages.text(programs?.made())} page=${(performance.now() / 1000).toFixed(1)} s version=${VERSION} on ${browser(navigator.userAgent)}`
         : kind === 'perf' && performance.memory ? ` heap=${performance.memory.usedJSHeapSize >> 20}MB` : '';
       faults.note(kind, text + more, n);
     },
@@ -170,7 +175,7 @@ window.kalkune = {
     if (!early.take(`${how} ${url}`, done)) ask(url, how, done);
   },
   /** JSON of ['how url' or 'tile name', …]: the files of the start, in the order in which the game needs them. */
-  begin(list) { early.begin(JSON.parse(list)); },
+  begin(list) { stages.mark('engine'); early.begin(JSON.parse(list)); },
   /** The words of a note, a title or a person for a screen reader: the canvas has none. */
   say(text) {
     let box = document.getElementById('said');
@@ -183,7 +188,11 @@ window.kalkune = {
     box.textContent = text;
   },
   /** The first picture is there. */
-  started() { started = true; programs?.play(); },
+  started() {
+    started = true;
+    programs?.play();
+    setTimeout(kept.clean, 20000);      // the files of older releases
+  },
   /** A file that the game cannot start without did not come. */
   stop,
   task(file, message, done) {

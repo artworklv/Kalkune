@@ -444,6 +444,15 @@ func test_a_player_whom_no_server_answers_plays_alone() -> bool:
 	return true
 
 
+func test_the_load_line_tells_each_stage() -> bool:
+	var at := {&"file": 3000, &"site": 6100, &"modules": 16000, &"shaders": 57000, &"calm": 57400}
+	var took := {&"net": 0, &"players": 2040, &"plants": 1700, &"territory": 1400, &"map": 400}
+	t.equal(Report.load_of(1000, 58000, at, took),
+		"play=57.0 s file=2.0 site=3.1 modules=9.9(players 2.0 plants 1.7 territory 1.4) shaders=41.0 calm=0.4 join=0.6", "the seconds after Play")
+	t.equal(Report.load_of(1000, 3000, {}, {}), "play=2.0 s join=2.0", "a stage that did not come has no number")
+	return true
+
+
 func test_the_page_reports_what_the_engine_tells() -> bool:
 	var report: Report = _net.report
 	var told := []

@@ -101,7 +101,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
   }
   const texts = new WeakMap(), states = new WeakMap(), joined = new Map(), queue = [], running = new Set(), wanted = new Set();
   const counts = { made: 0, works: 0, asked: 0, ready: 0, late: 0, early: 0 };
-  const used = [], kept = [], missed = new Set();
+  const used = [], kept = [], missed = new Set(), made = { n: 0, from: 0, to: 0 };      // `made`: the programs of the loading, ms
   // `spent`: ms of this frame that the first draw calls took, `due`: programs that it left for the next one, `unmeasured`: first draw calls since the last question
   let playing = false, spent = 0, due = 0, unmeasured = 0, over = true;
   // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn,
@@ -157,6 +157,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
 
   function start(c, w) {
     w.step = RUNNING;
+    made.from ||= performance.now();
     w.parts = [[c.VERTEX_SHADER, w.vertex], [c.FRAGMENT_SHADER, w.fragment]].map(([kind, text]) => {
       const part = gl.createShader.call(c, kind);
       gl.shaderSource.call(c, part, text);
@@ -200,6 +201,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     w.step = READY;
     wanted.delete(w);
     counts.ready++;
+    if (!playing) { made.n++; made.to = performance.now(); }
     if (!current || states.get(current)?.work !== w) bind(c, before);
   }
 
@@ -616,6 +618,8 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     card,
     /** The frames that did not go to the screen, because something in them was black. */
     keeps: () => keeps,
+    /** The programs that the driver made until the first picture: how many, the first and the last ms. */
+    made: () => made,
     /** The loading is over. */
     play() { playing = true; },
     /** True = the graphics process ends no program now, and gets none for 0.2 s. */

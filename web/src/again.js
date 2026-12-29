@@ -12,19 +12,19 @@ export function wish(header, now = Date.now()) {
   return ms > 0 ? Math.min(ms, 120000) : 0;
 }
 
-export function createGet({ fetch = (...a) => globalThis.fetch(...a), sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms); }), random = Math.random, most = MOST, stall = STALL } = {}) {
+export function createGet({ fetch = (...a) => globalThis.fetch(...a), sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms); }), random = Math.random, most = MOST, stall = STALL, kept = null, seen = () => {} } = {}) {
   let running = 0;
   const queue = [];
   const enter = () => (running < most ? (running++, null) : new Promise((ok) => { queue.push(ok); }));
   const leave = () => { const next = queue.shift(); if (next) next(); else running--; };
 
-  async function once(url, told) {
-    const stop = new AbortController();
+  async function once(url, told, cache) {
+    const stop = new AbortController(), from = Date.now();
     let timer;
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(new Error(`nothing for ${stall / 1000} s`)), stall); };
     try {
       alive();
-      const res = await fetch(url, { signal: stop.signal });
+      const res = await fetch(url, { signal: stop.signal, ...(cache && { cache }) });
       if (!res.ok) throw Object.assign(new Error(`${res.status}`), { final: !busy(res.status), wait: wish(res.headers.get('retry-after')) });
       const total = +res.headers.get('content-length'), parts = [];
       let got = 0;
@@ -36,6 +36,7 @@ export function createGet({ fetch = (...a) => globalThis.fetch(...a), sleep = (m
         got += value.length;
         told?.(got, total);
       }
+      seen({ url, bytes: total || got, from, to: Date.now(), kept: false });
       if (parts.length === 1 && parts[0].byteLength === parts[0].buffer.byteLength) return parts[0].buffer;
       const out = new Uint8Array(got);
       got = 0;
@@ -46,13 +47,30 @@ export function createGet({ fetch = (...a) => globalThis.fetch(...a), sleep = (m
     }
   }
 
+  /** The bytes that the page has from an earlier visit (kept.js), or null. */
+  async function own(url, told) {
+    const from = Date.now(), has = await kept.find(url), bytes = await has?.arrayBuffer().catch(() => null);
+    if (!bytes || bytes.byteLength !== +has.headers.get('content-length')) return null;
+    told?.(bytes.byteLength, bytes.byteLength);
+    seen({ url, bytes: bytes.byteLength, from, to: Date.now(), kept: true });
+    return bytes;
+  }
+
   /** The bytes of `url`. `tries` = how often it asks at most; `told(got, total)` hears how much is here (`total` = 0 or the packed size). */
   return async function get(url, { tries = 7, told = null } = {}) {
+    const has = kept && await own(url, told);
+    if (has) return has;
+    let cache = kept && await kept.knows(url) ? 'no-cache' : '';      // the browser may have the file of the release before
     for (let n = 1; ; n++) {
       let wait;
       await enter();      // a file that waits for its next try holds no place
       try {
-        return await once(url, told);
+        const bytes = await once(url, told, cache);
+        // not the bytes of this release: a broken file, or a release goes out just now. Once more, and then it is good as it is
+        if (cache !== 'no-cache' || await kept.keep(url, bytes) !== 'other') return bytes;
+        cache = 'reload';
+        n--;
+        continue;
       } catch (e) {
         if (e?.final || n >= tries) throw new Error(`${url}: ${e?.message ?? e}`);
         wait = Math.max(e?.wait ?? 0, Math.min(LONGEST, FIRST * 2 ** (n - 1)) * (0.5 + random()));
