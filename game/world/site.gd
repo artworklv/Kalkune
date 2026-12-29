@@ -116,7 +116,7 @@ func build(pack: Pack) -> void:
 			own.append(materials[key])
 		var node := MeshInstance3D.new()
 		node.name = "%s_%s_%d" % [b.section, b.kind, i]
-		node.set_meta(&"part", "%d|%s" % [int(b.house), b.section])      # core/occlusion.gd
+		node.set_meta(&"part", "%d|%s" % [int(b.house), "" if b.get("whole", false) else b.section])      # core/occlusion.gd
 		node.mesh = _mesh(pack, b)
 		node.material_override = own[0]
 		if own.size() > 1:
