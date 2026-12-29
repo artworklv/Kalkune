@@ -56,6 +56,12 @@ var cheap := false                    ## far from the eye: a cheap step is enoug
 var stride := 0                       ## counts its cheap steps: the rays take turns
 var step := 1.0 / 30.0                ## s between two thoughts
 var pose_each := 0.045               ## s between two poses, if it is not near
+var gait := ""                       ## the clip of its walk that `gait_clip` and `gait_speed` belong to
+var gait_low := false
+var gait_body: ZombieBody
+var gait_clip := ""
+var gait_speed := 0.0                 ## m/s of the clip
+var ringed := false                   ## in the ring behind the nearest ones: 15 thoughts and 30 poses in a second
 var glides := false                   ## between two thoughts it needs nothing else
 var thought := true                  ## since its last pose went out
 var wait := 0.0                      ## s that no step used yet

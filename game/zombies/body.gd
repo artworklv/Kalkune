@@ -44,6 +44,9 @@ var sunk := 0.0
 var sinks := 0.12                      ## m/s, after its time
 var lies := Vector3.INF                ## where the dead one lies: a vehicle feels it there
 var skip := 0.0                        ## s that wait: a far body moves in steps
+var _plain := false                    ## what `write` wrote the last time: one clip and nothing else
+var _told := -1                        ## … and with these parts lost
+var tall := 0.0                        ## m, `look.h`
 var posed := false                     ## its row of the texture has a pose of its own, not that of the body before it
 var swing := Vector3.ZERO              ## the chest after a hit: axis × angle in the world
 var base: Act
@@ -305,6 +308,17 @@ func flinch(part: String, way: Vector3, k := 1.0) -> void:
 ## Writes the first 4 texels of the state of this body.
 func write(to: PackedFloat32Array) -> void:
 	var i := 4 * ZombieRig.STATE * row
+	var plain := _acts.size() == 1 and _hit_t == INF and swing == Vector3.ZERO and frozen.is_empty()
+	if plain and _plain and _told == lost:      # most of a crowd: one clip that goes on, all else is as it was
+		var a := _acts[0]
+		var f := a.time * a.fps
+		var r := mini(int(f), a.rows - 1)
+		to[i] = a.row + r
+		to[i + 1] = a.row + mini(r + 1, a.rows - 1)
+		to[i + 2] = f - r
+		return
+	_plain = plain
+	_told = lost
 	var m := mix()
 	var turned := Vector3.ZERO if swing == Vector3.ZERO else (lean.inverse() * swing).rotated(Vector3.UP, -(yaw + PI))
 	for k in 7:

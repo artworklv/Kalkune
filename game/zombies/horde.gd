@@ -206,10 +206,12 @@ func _seen(middle: Vector3, radius: float) -> bool:
 func move(body: ZombieBody, delta: float, at: Vector3, yaw: float) -> void:
 	body.position = at
 	body.yaw = yaw
-	var middle := at + Vector3(0, float(body.look.h) / 2.0, 0)
+	if body.tall == 0.0:
+		body.tall = float(body.look.h)
+	var middle := at + Vector3(0, body.tall / 2.0, 0)
 	var d := middle.distance_to(_eye)
 	var near := d / zoom
-	body.visible = near < FAR and (d < 14.0 or _seen(middle, float(body.look.h) * 0.85))
+	body.visible = near < FAR and (d < 14.0 or _seen(middle, body.tall * 0.85))
 	body.skip += delta
 	if body.visible:
 		_set_level(body, near)
