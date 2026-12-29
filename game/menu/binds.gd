@@ -10,15 +10,17 @@ const OLD := "k16.keys"          ## the keys that a player changed when each slo
 const MOVED: Dictionary[String, String] = {"KeyE": "KeyF", "KeyX": "KeyE", "KeyF": "KeyX"}
 const SLOTS: Array[String] = [
 	"KeyW", "KeyA", "KeyS", "KeyD", "Space", "ShiftLeft", "KeyC", "ControlLeft", "KeyZ", "KeyE", "KeyR", "KeyB", "KeyN", "KeyF", "KeyT",
-	"KeyI", "KeyM", "KeyP", "KeyV", "KeyQ", "KeyX", "KeyL", "KeyH", "KeyG", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5",
+	"KeyI", "KeyM", "KeyP", "KeyV", "KeyQ", "KeyX", "KeyL", "KeyH", "KeyG", "KeyY", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5",
 ]
+## Slots that a saved table can be without: they came after it.
+const ADDED: Array[String] = ["KeyY"]
 ## The browser and the pause take these.
 const FIXED: Array[String] = ["Escape", "F5", "F11", "F12", "MetaLeft", "MetaRight"]
 const ACTIONS: Dictionary[StringName, Array] = {
 	&"forward": ["KeyW"], &"back": ["KeyS"], &"left": ["KeyA"], &"right": ["KeyD"], &"jump": ["Space"], &"sprint": ["ShiftLeft"],
 	&"crouch": ["KeyC", "ControlLeft"], &"prone": ["KeyZ"], &"use": ["KeyE"], &"reload": ["KeyR"], &"fire_mode": ["KeyB"], &"device": ["KeyN"],
 	&"detonate": ["KeyF"], &"fuse": ["KeyT"], &"inventory": ["KeyI"], &"map": ["KeyM"], &"environment": ["KeyP"], &"sill": ["KeyV"],
-	&"peek_left": ["KeyQ"], &"peek_right": ["KeyX"], &"grenade": ["KeyG"], &"next_grenade": ["KeyH"], &"flare": ["KeyL"],
+	&"peek_left": ["KeyQ"], &"peek_right": ["KeyX"], &"grenade": ["KeyG"], &"next_grenade": ["KeyH"], &"flare": ["KeyL"], &"build": ["KeyY"],
 	&"weapon_1": ["Digit1"], &"weapon_2": ["Digit2"], &"weapon_3": ["Digit3"], &"weapon_4": ["Digit4"], &"weapon_5": ["Digit5"],
 	&"brake": ["Space"], &"handbrake": ["ShiftLeft"], &"camera": ["KeyV"], &"lean": ["KeyQ"], &"lights": ["KeyL"], &"horn": ["KeyH"], &"vehicle_gun": ["KeyX"],
 	&"dive": ["KeyC", "ControlLeft"],
@@ -130,12 +132,24 @@ static func _read() -> void:
 	for slot: String in saved:
 		if slot in SLOTS and saved[slot] is String and can_bind(saved[slot]):
 			_key_of[slot] = saved[slot]
+	# a new slot does not take a key from the player: it gets a free one
+	for slot in ADDED:
+		if not saved.has(slot) and SLOTS.any(func(other: String) -> bool: return other != slot and _key_of[other] == _key_of[slot]):
+			_key_of[slot] = _free_key()
 	# two slots on one key cannot come from `bind`: a value like this is broken
 	var seen: Dictionary[String, bool] = {}
 	for slot in SLOTS:
 		seen[_key_of[slot]] = true
 	if seen.size() < SLOTS.size():
 		_defaults()
+
+
+static func _free_key() -> String:
+	for i in 26:
+		var code := "Key" + char(65 + i)
+		if not _key_of.values().has(code):
+			return code
+	return "Backquote"
 
 
 static func _save() -> void:

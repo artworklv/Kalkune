@@ -23,6 +23,8 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-28
 
 - The mouse turns the view at once after the inventory or a dealer closes. Before, it worked again only after Esc, the menu and Continue. Esc closes the inventory too. [Details](changelog/2026-12-28-mouse-back.md)
+- Build walls of sandbags: Y opens the wheel, a click puts the outline down, and the held use key fills it with sacks. [Details](changelog/2026-12-28-build-walls.md)
+- Walls of sandbags stand in the game when the server has them: they stop people and bullets, follow the ground and join to long walls. [Details](changelog/2026-12-28-walls.md)
 - The burlap sacks for the coming sandbag walls are ready: four shapes, each piece of a wall in five stages of damage, near and far. No wall stands in the game yet. [Details](changelog/2026-12-28-sack-models.md)
 - Milestone 1, the war for Kalkūni: the map shows the front, and the dead attack the free sectors in waves out of holes in the ground. You hold a sector, or you take one back from them. You see and hear a fight from up to 2 km away. The page needs a server with protocol 18. [Details](changelog/2026-12-28-milestone-1.md)
 - The world is not drawn under the open world map any more: a frame needs 3.8 ms on our Linux computer, before 5.8 ms, and 4.6 ms in a large window, before 8.6 ms. A pause over the map does not flicker. [Details](changelog/2026-12-28-map-rests.md)
