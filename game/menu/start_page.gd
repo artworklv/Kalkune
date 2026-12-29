@@ -12,8 +12,7 @@ signal language_chosen
 const LEFT := 130.0
 const EDGE := 80.0                ## from the card and the languages to the right edge
 const CARD := Vector2(560, 880)
-const LOOKS := 13                 ## art/look_<n>.webp, in the order of chars_meta.json, then Bodies.SAME
-const OWN_NAMES: Dictionary[int, String] = {10: "menu.look10", 12: "menu.look12"}      ## portraits that differ from the body in the game (#153)
+const LOOKS := 13                 ## art/look_<n>.webp, the first ones of chars_meta.json
 const NAME_X := 60.0
 const NIGHT := Color("0b1210")
 const REFUSED := 0.4              ## s
@@ -26,7 +25,7 @@ var look := 0:
 	set(value):
 		look = posmod(value, LOOKS)
 		_face.texture = load("res://menu/art/look_%d.webp" % look)
-		_look_name.text = I18n.text(OWN_NAMES[look]) if OWN_NAMES.has(look) else I18n.named(looks[look]) if look < looks.size() else ""
+		_look_name.text = I18n.named(looks[look]) if look < looks.size() else ""
 
 var _scene := Control.new()
 var _back := FrontPicture.new()

@@ -145,7 +145,7 @@ func _height(a: Actor) -> float:
 
 func test_each_look_has_its_clothes_and_stands() -> bool:
 	await _start()
-	t.equal(_players.looks.size(), StartPage.LOOKS, "the looks")
+	t.check(_players.looks.size() >= StartPage.LOOKS, "the looks")
 	for look: int in _players.looks.size():
 		var a: Actor = await _actor(look)
 		_run(a, Actor.State.new(), 0.5)
@@ -154,6 +154,12 @@ func test_each_look_has_its_clothes_and_stands() -> bool:
 		var worn: Array = _players.looks[look].meshes
 		t.check(worn.all(func(m: String) -> bool: return a.meshes.keys().any(func(k: String) -> bool: return k.begins_with(m))), "look %d wears %s" % [look, worn])
 		t.check(not a.meshes.keys().any(func(k: String) -> bool: return k.begins_with("fp_")), "look %d has no first-person arms" % look)
+		a.free()
+	# the people of the server have other faces than the players
+	for who in 12:
+		var a: Actor = _players.folk_body(who)
+		var female: bool = _players.looks[who].body == "f"
+		t.check((a.body.key == "f") == female and (female or who == 11 or a.look >= StartPage.LOOKS), "the person %d has the look %d" % [who, a.look])
 		a.free()
 	return true
 

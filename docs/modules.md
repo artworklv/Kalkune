@@ -255,7 +255,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   not know has its text and its mark, but no use key. The page ignores `npcs`, `talk` and `reveal` of a server that still has people of the yard;
   who stands in the yard is a survivor of `folk`. `map_marks()`, `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server,
   `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab, a menu or the map. The event `report` comes after it: `Away.lines(ev, sectors)` gives its lines about a long absence, sectors without a road and the weak neighbour.
-  The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
+  The rules of the shop are static functions of `Shops`. It uses `players.folk_body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
 - **The first steps** (`game/people/first_steps.gd`): the only place that decides what teaches the player, one thing at a time: the pictures of the
   first visit, the title with the goal, three lines in a fight and the cards of the guide. The server does not tell who is new: the browser keeps in
@@ -290,7 +290,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **The bank** is in `env_fog_at` (`world/bank.gdshaderinc`, `environment.set_bank(at, radius, color, density)`), so each surface with
   `ENV_OUTPUT` has it, and the sky, the city and the particles too. A shader with its own fog code needs `env_bank_at(at, eye)`.
 - **`folk`** (`folk.js`): `all: Dictionary[int, Survivor]`, `prey(id)`, `name_of(id)`, `use_at(feet)` (for `people`), `wounded() -> Array[Survivor]`, `left()` of each one = the s to his death. A survivor has the body of
-  `players.body(look)`; numbers from 60000 are survivors, also in the seats of cars. `people.quests.leads(id)` and `needs_bag(id)` tell it what
+  `players.folk_body(look)`: the number of the server gets a look of its own (`folk` of `chars_meta.json`), so nobody of them has the face of a player. Numbers from 60000 are survivors, also in the seats of cars. `people.quests.leads(id)` and `needs_bag(id)` tell it what
   the use key does.
 
 ## The menu, the HUD and the sounds for the other modules

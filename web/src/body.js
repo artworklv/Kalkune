@@ -2,7 +2,8 @@
 // GLTFDocument, and the clips as ready key arrays. GLTFDocument copies the whole file for each accessor, and the clips
 // have 4800 of them: without them it needs a quarter of the time, and nothing of the clips stops the page.
 //
-// The mask `_FEATURE_ID_0` of a vertex has a bit for each look that hides it (the skin under the clothes). Each look
+// The mask `_FEATURE_ID_0` of a vertex has a bit for each look that hides it (the skin under the clothes): its number, or `mask`
+// of chars_meta.json for a look with the suit of another one. Each look
 // gets its own mesh without these triangles, when it hides some, and only the vertices that are left.
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { gridOf, uncovered } from './covers.js';
@@ -107,7 +108,7 @@ export async function buildBody(data, more, meta, body) {
   };
 
   // ---- the meshes of each look
-  const nodes = doc.nodes.map((n) => ({ ...n })), meshes = [], lods = {}, looks = {}, arms = {}, solid = {}, made = new Map();
+  const nodes = doc.nodes.map((n) => ({ ...n })), meshes = [], lods = {}, looks = {}, arms = {}, solid = {}, made = new Map(), shapes = new Map();
   const skinned = doc.nodes.map((n, i) => [n, i]).filter(([n]) => n.mesh !== undefined && n.skin !== undefined);
   const root = doc.nodes.findIndex((n) => n.children?.some((c) => doc.nodes[c].name === 'body'));
   const holder = nodes[root];
@@ -133,6 +134,18 @@ export async function buildBody(data, more, meta, body) {
     if (made.has(name)) return name;
     made.set(name, true);
     if (!left.length) return null;
+    const put = (primitive) => {
+      meshes.push({ name, primitives: [{ ...primitive, material: p.material }] });
+      holder.children.push(nodes.push({ name, mesh: meshes.length - 1, skin: node.skin }) - 1);
+    };
+    // a suit in another colour has the arrays of the first one
+    const shape = p.attributes.POSITION + name.slice(base.length), first = shapes.get(shape);
+    if (first) {
+      put(first.primitive);
+      lods[name] = lods[first.name];
+      if (solid[first.name]) solid[name] = solid[first.name];
+      return name;
+    }
     const used = new Map(), order = [];
     const index = Uint32Array.from(left, (v) => { if (!used.has(v)) { used.set(v, order.length); order.push(v); } return used.get(v); });
     const pick = (a, n, raw) => { const all = src.read(a, raw), out = new all.constructor(order.length * n); order.forEach((v, i) => { for (let c = 0; c < n; c++) out[n * i + c] = all[n * v + c]; }); return out; };
@@ -143,8 +156,9 @@ export async function buildBody(data, more, meta, body) {
       JOINTS_0: accessor(joints, 5121, 'VEC4'), WEIGHTS_0: accessor(weights, 5126, 'VEC4'),
     };
     if (doc.materials[p.material].normalTexture) attributes.TANGENT = accessor(tangents(pos, nor, uv, index), 5126, 'VEC4');
-    meshes.push({ name, primitives: [{ attributes, indices: accessor(index, 5125, 'SCALAR'), material: p.material }] });
-    holder.children.push(nodes.push({ name, mesh: meshes.length - 1, skin: node.skin }) - 1);
+    const primitive = { attributes, indices: accessor(index, 5125, 'SCALAR') };
+    put(primitive);
+    shapes.set(shape, { name, primitive });
     // the coarser levels: fewer triangles, a fixed edge (a gap between a sleeve and a hand shows)
     const extent = Math.max(...hi.map((h, c) => h - lo[c]));
     lods[name] = [];
@@ -170,15 +184,16 @@ export async function buildBody(data, more, meta, body) {
   };
   meta.looks.forEach((look, i) => {
     if (look.body !== body) return;
-    // the old people have a skin and eyes of their own
+    const bit = 1 << (look.mask ?? i);
+    // an own look has a skin and eyes of its own
     const keep = new Set([...(look.own ? [] : FACE), ...look.meshes, 'vest']);
     const all = (names, hide) => {
-      const list = skinned.filter(([n]) => names.has(n.name)).flatMap(([n]) => doc.meshes[n.mesh].primitives.map((_, k) => part(n, k, hide)));
+      const order = [...names], list = skinned.filter(([n]) => names.has(n.name)).sort(([m], [n]) => order.indexOf(m.name) - order.indexOf(n.name)).flatMap(([n]) => doc.meshes[n.mesh].primitives.map((_, k) => part(n, k, hide)));
       const grids = list.filter((x) => x.cover).map((x) => ({ key: x.key, ...gridOf({ p: x.rp, index: x.index }) }));
       return list.map((x) => add(x, x.layer ? uncovered(x, grids) : { index: x.index, lock: null })).filter(Boolean);
     };
-    looks[i] = all(keep, 1 << i);
-    arms[i] = all(new Set(ARMS), (1 << i) | ARMS_BIT);
+    looks[i] = all(keep, bit);
+    arms[i] = all(new Set(ARMS), bit | ARMS_BIT);
   });
   // the vest that lies on a floor
   const item = nodes.find((n) => n.name === 'vest_item');

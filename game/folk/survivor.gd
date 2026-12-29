@@ -220,7 +220,7 @@ func step(delta: float, world: World, view: Actor.View, parent: Node3D) -> bool:
 		var players := world.module(&"players")
 		if players == null:
 			return false
-		actor = players.body(look)
+		actor = players.folk_body(look)
 		actor.far_sight = SHOW
 		actor.phase = (id % 4 + _luck.randf_range(0.2, 0.8)) / 4.0
 		parent.add_child(actor)
