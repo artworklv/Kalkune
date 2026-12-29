@@ -4,6 +4,7 @@ extends RefCounted
 ## v, way}, n = 0: it is gone, or this player is far away. Beyond 250 m its zombies are figures that walk on the way; nearer the server
 ## makes them real zombies out of the sight of all. The page shows the figures, their dust and their sound, and the sign on the maps.
 
+const TRAIL := 40                  ## points of the way behind the head, 2 m apart
 const LIVE := 252.0                ## m from the head: here the zombies are real …
 const APART := 290.0               ## … and from here on all are figures
 const HEARD := Vector2(90.0, 600.0)      ## m: nearer each zombie has its own voice
@@ -50,6 +51,8 @@ func take(ev: Dictionary) -> bool:
 	if fresh or head.distance_to(_goal) > 40.0:
 		head = _goal
 		_trail.clear()
+		for i in TRAIL:                # nobody saw how it came: a straight line, that stays where it is when the head turns
+			_trail.append(head - _dir * 2.0 * (i + 1))
 		_feet.clear()
 	return fresh
 
@@ -106,7 +109,7 @@ func walk(delta: float) -> void:
 	head = head.lerp(ahead, 1.0 - exp(-1.5 * delta))
 	if _trail.is_empty() or was.distance_to(_trail[0]) > 2.0:
 		_trail.push_front(was)
-		if _trail.size() > 40:
+		if _trail.size() > TRAIL:
 			_trail.pop_back()
 
 
