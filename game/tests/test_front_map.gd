@@ -160,6 +160,23 @@ func test_the_card_and_the_way_point() -> bool:
 	return true
 
 
+func test_a_dealer_stands_beside_the_sign_of_his_sector() -> bool:
+	var s := Ground.open()
+	var map := _open(Vector2(1280, 720), s)
+	var at := s.row("sidings").at()
+	map.shops = [{"x": at.x + 2.0, "z": at.y + 12.0, "title": "Railway sidings"}, {"x": at.x + 400.0, "z": at.y, "title": "far"}]
+	await _look(map, 0.5, at)
+	var icons := map.blips()
+	var sign := map.to_px(at.x, at.y)
+	t.equal(map._place(icons[0]).x - sign.x, WorldMap.ASIDE, "beside the sign, not on it")
+	t.equal(map._place(icons[1]), map.to_px(at.x + 400.0, at.y), "all others at their place")
+	await _look(map, 4.0, at)
+	t.equal(map._place(icons[0]), map.to_px(at.x + 2.0, at.y + 12.0), "from near there is room")
+	map.free()
+	s.free()
+	return true
+
+
 func test_the_card_says_why_a_sector_cannot_be_taken() -> bool:
 	var s := Ground.open()
 	var own := Vector2.ZERO
