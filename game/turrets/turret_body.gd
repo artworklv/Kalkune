@@ -228,6 +228,8 @@ func _turn(delta: float, t: Turret, now: float, target: Vector3) -> void:
 			if side != _side and absf(speed) < 0.2 and absf(wrapf(to - t.yaw, -PI, PI)) > 0.3:
 				_side = side
 				clicked.emit("tur_chirp", 1.0, 1.0)
+	elif t.st == &"empty":      # it waits in its middle, the same on each page
+		to = t.yaw
 	up = clampf(up, deg_to_rad(PITCH.x - 5.0), deg_to_rad(PITCH.y))
 	if t.st == &"building":
 		speed = 0.0

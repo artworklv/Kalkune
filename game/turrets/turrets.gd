@@ -556,7 +556,8 @@ func reaches(t: Turret) -> bool:
 ## What the use key does at the turret on the view: a short press opens the menu, a held one fills and repairs.
 func usable(from: Vector3, to: Vector3) -> Dictionary:
 	_over = 0
-	if not on or all.is_empty() or work or page.visible or not _may():
+	var builder := _builder()
+	if not on or all.is_empty() or work or page.visible or builder and builder.mode != WorksBuilder.OFF or not _may():
 		return {}
 	var way := from.direction_to(to)
 	var least := EYE

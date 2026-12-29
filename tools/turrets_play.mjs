@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // The turrets with real keys and clicks against a private server of kalkune-16-server (#138 to #142): buy, place, turn, a fight, fill, repair, the menu,
 // a second page, a reload of the page, a new start of the server, pick up. It writes what each side says and takes pictures: LOOK at them.
-//   turrets_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--second <another dir>] [--sector manor] [--size 0.3] [--out build/turrets-play]
+//   turrets_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--second <another dir>] [--sector manor] [--size 0.3 (0 to 1, with :boss)] [--boss brute] [--out build/turrets-play]
 //   turrets_play.mjs … --old        a server without turrets: no event of the turrets goes out, and no fault shows
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { binary: { type: 'string' }, profile: { type: 'string' }, second: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/turrets-play') },
-  sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, old: { type: 'boolean' } } });
+  sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, boss: { type: 'string' }, old: { type: 'boolean' } } });
 const PORT = 5197, GAME = 8797, WS = `ws://127.0.0.1:${GAME}/ws`, WORD = 'berzs-4711', SIZE = [1600, 900];
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), sector = sectors.find((s) => s.id === o.sector);
 const shops = JSON.parse(readFileSync(join(ROOT, 'game/people/shops.json'), 'utf8'));
@@ -32,7 +32,11 @@ let ask;
 const json = async (code, p = ask) => JSON.parse(await p(code));
 let n = 0;
 const snap = (name, p = page) => p.shot(join(o.out, `${String(++n).padStart(2, '0')}-${name}.png`));
-const press = async (code, ms = 80) => { await page.key(code, true); await Bun.sleep(ms); await page.key(code, false); await Bun.sleep(60); };
+const VK = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13, Escape: 27 };       // these need the name and the number too
+const press = async (code, ms = 80) => {
+  const key = (down) => (VK[code] ? page.send('Input.dispatchKeyEvent', { type: down ? 'rawKeyDown' : 'keyUp', code, key: code, windowsVirtualKeyCode: VK[code] }) : page.key(code, down));
+  await key(true); await Bun.sleep(ms); await key(false); await Bun.sleep(80);
+};
 const mouse = (type, x = SIZE[0] / 2, y = SIZE[1] / 2, more = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, ...more });
 const me = () => json('[player.position.x, player.position.y, player.position.z]');
 async function look(x, y, z) {
@@ -85,7 +89,7 @@ async function run() {
     say('the profile:', one?.name, 'purse', JSON.stringify(one?.purse));
     one.purse = { ...(one.purse ?? {}), money: 9000 };
     writeFileSync(file, JSON.stringify(all));
-    await up({ K16_ASSAULT: `${o.sector}:${o.size}` });
+    await up({ K16_ASSAULT: `${o.sector}:${o.size}`, ...(o.boss && { K16_BOSSES: o.boss }) });
     page.log.length = 0;
     await page.send('Page.reload');
     await Bun.sleep(1500);
@@ -166,7 +170,8 @@ async function run() {
     if ((await ask('module("turrets").page.visible')) !== 'true') fail('a short press opens no menu');
     // the keyboard alone: the arrows go to the name, Enter, letters, Enter
     const focus = () => ask('get_viewport().gui_get_focus_owner().name').catch(() => '?');
-    const walk = async (to) => { for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowUp', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowUp']) { if ((await focus()) === to) return true; await press(key); } return (await focus()) === to; };
+    const walk = async (to) => { const way = []; for (const key of to === 'name' ? ['', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'] : ['', 'ArrowRight', 'ArrowRight']) { if (key) await press(key); const at = await focus(); if (at === to) return true; way.push(at); } say('  the way:', way.join(' > ')); return false; };
+    await ask('module("weapons").set("always_active", false)');      // the free mouse of the menu: the wheel and the clicks are not for the gun
     say('the keyboard comes to the name:', await walk('name'));
     await press('Enter');
     await Bun.sleep(300);
@@ -177,6 +182,7 @@ async function run() {
     if ((await it()).name !== 'Berta') fail('the name did not come back');
     const before = (await it()).yaw;
     say('the keyboard comes to "turn":', await walk('turn'));
+    await ask('module("weapons").set("always_active", true)');
     await press('Enter');
     await Bun.sleep(900);
     await mouse('mouseWheel', undefined, undefined, { deltaX: 0, deltaY: -120 });
@@ -186,6 +192,33 @@ async function run() {
     await Bun.sleep(1900);
     say('turned by', ((await it()).yaw - before).toFixed(3), 'rad');
     if (Math.abs((await it()).yaw - before) < 0.1) fail('it did not turn');
+
+    if (o.fight === '0') {
+      // a wreck from the file of the server stands again by the held key
+      await down();
+      const file2 = join(data, 'turrets.json'), kept = JSON.parse(readFileSync(file2, 'utf8'));
+      Object.assign(kept.placed.find((t) => t.id === mg), { hp: 0, n: 0, dead: Math.floor(Date.now() / 1000) });
+      writeFileSync(file2, JSON.stringify(kept));
+      await up();
+      page.log.length = 0;
+      await page.send('Page.reload');
+      await Bun.sleep(1500);
+      ask = await enter(page, 'Anna', { pass: WORD });
+      say('a wreck:', JSON.stringify((await it())?.st));
+      await go(mg);
+      say('hint:', await ask('module("hud").hint_text'), '| money', await money());
+      await snap('wreck');
+      await page.key('KeyF', true);
+      await Bun.sleep(3000);
+      await snap('rebuild');
+      await Bun.sleep(3800);
+      await page.key('KeyF', false);
+      await Bun.sleep(1000);
+      await snap('rebuilt');
+      say('after the work:', JSON.stringify(await it()), 'money', await money());
+      if ((await it())?.st === 'wreck') fail('it is a wreck still');
+      return;
+    }
 
     // the fight
     const began = Date.now(), seen = new Set(), from = await list();
