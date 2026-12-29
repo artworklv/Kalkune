@@ -34,6 +34,7 @@ try {
   log(`the rooms behind the door: ${a.toFixed(1)} and ${b.toFixed(1)} m`);
   const stand = async () => { await ask(`player.place(Vector3(${px},${y + 0.05},${pz}),${yaw})`); await ask('player.set("pitch",-0.12)'); };
   await stand();
+  await ask('module("weapons").light_torch()');
   await Bun.sleep(1500);
   await page.shot(join(o.out, 'before.png'));
   await ask('module("net").send({"t":"siege","on":true})');
@@ -41,10 +42,10 @@ try {
   for (const end = Date.now() + 1000 * o.time; Date.now() < end; await Bun.sleep(15)) {
     const list = await doors(), own = list.find((d) => d[0] === +o.door), text = JSON.stringify(list.map((d) => d.slice(0, 8)));
     if (text !== was) { log(text); was = text; if (own) await page.shot(join(o.out, `${String(n++).padStart(2, '0')}-${own[2]}${own[7] ? '-broken' : ''}.png`)); }
-    if (own?.[4].length && o.hold && !held) { held = true; await page.key('KeyE', true); await Bun.sleep(500); await page.shot(join(o.out, 'hold.png')); }
+    if (own?.[4].length && o.hold && !held) { held = true; await page.key('KeyF', true); await Bun.sleep(500); await page.shot(join(o.out, 'hold.png')); }
     if (own?.[7]) { for (const s of [100, 200, 200, 300, 500, 700]) { await Bun.sleep(s); await page.shot(join(o.out, `${String(n++).padStart(2, '0')}-fall.png`)); } break; }
   }
-  if (held) await page.key('KeyE', false);
+  if (held) await page.key('KeyF', false);
   log(`zombies: ${JSON.stringify((await state()).stats.zombies.near)}`);
   await page.shot(join(o.out, 'end.png'));
   for (const [kind, text] of page.log) if (/ERROR|exception/i.test(`${kind} ${text}`)) console.log(kind, text.slice(0, 300));

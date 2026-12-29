@@ -274,7 +274,6 @@ func stats() -> Dictionary:
 		"ready": horde.ready_to_draw, "ways": ways.places, "doors": doors.stats()}
 
 
-
 ## What the use key does at a door that the dead strike.
 func usable(from: Vector3, to: Vector3) -> Dictionary:
 	return doors.usable(from, to) if doors else {}
