@@ -473,6 +473,9 @@ func _reset() -> void:
 	_eased = 0.0
 	_gripping = false
 	throw_view.cancel(true)
+	if lent:
+		lent.cancel(true)
+		lent = null
 
 
 ## The connection is gone.
@@ -635,9 +638,7 @@ func _process(delta: float) -> void:
 	var stance := _stance()
 	move.sway = stance.sway
 	move.legs = _legs_open
-	throw_view.restore()
-	if lent:
-		lent.restore()
+	hands.restore_bones(throw_view.active or lent != null and lent.active)
 	hands.update(dt, move, _eased)
 	# both arms push against a door (zombies/doors.gd): the gun is low
 	var zombies := world.module(&"zombies")
@@ -649,6 +650,8 @@ func _process(delta: float) -> void:
 	scope.update(view, world.player.camera)
 	_move_throw(dt)
 	if lent:
+		if not alive or s.has("c"):        # dead or in a vehicle: no way back for the hands
+			lent.cancel(true)
 		lent.update(dt)
 		if not lent.active:
 			lent = null
