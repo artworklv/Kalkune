@@ -62,18 +62,13 @@ var _round := ROUND              ## frames of a round now
 var _wait := 0.0
 var _asking := false
 var _busy := 0                    ## messages without an answer
-var _pipe := {}
-var _have := PackedByteArray()
-var _sent := 0
-var _answered := 0
+var _helper: Helper              ## without a page
 var _doors: Dictionary[int, Array] = {}      ## the leaves that the worker does not know yet
 var _turned: Array = []           ## … and those that moved
 var _away: Array[int] = []        ## … and those whose tile went away
 var _walls: Dictionary[int, Array] = {}      ## the sandbag walls that the worker knows, as ZombieWalls.row_of
 var _built: Array = []            ## … those that are new or worn
 var _fell: Array[int] = []        ## … and those that are gone
-
-signal _native(id: int, bytes: PackedByteArray)
 
 
 func setup(world: World) -> void:
@@ -82,15 +77,7 @@ func setup(world: World) -> void:
 	get_tree().node_added.connect(_on_added)
 	get_tree().node_removed.connect(_on_removed)
 	if not OS.has_feature("web"):
-		var root := ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
-		_pipe = OS.execute_with_pipe("bun", [root.path_join("web/src/ways/native.js")], false)
-		if _pipe.is_empty():
-			push_error("zombies: no Bun for the native run")
-
-
-func _exit_tree() -> void:
-	if not _pipe.is_empty():
-		OS.kill(_pipe.pid)
+		_helper = Helper.new("web/src/ways/native.js")
 
 
 func _collect(node: Node) -> void:
@@ -386,46 +373,6 @@ func clear() -> void:
 
 func _ask(question: Dictionary) -> PackedByteArray:
 	_busy += 1
-	var bytes := await Files.ask(WORKER, question) if OS.has_feature("web") else await _ask_process(question)
+	var bytes := await _helper.ask(question) if _helper else await Files.ask(WORKER, question)
 	_busy -= 1
 	return bytes
-
-
-func _ask_process(question: Dictionary) -> PackedByteArray:
-	if _pipe.is_empty():
-		return PackedByteArray()
-	_sent += 1
-	var id := _sent
-	var raw := JSON.stringify(question).to_utf8_buffer()
-	if raw.size() > 32768:                 # more than a pipe takes at once
-		var path := OS.get_cache_dir().path_join("kalkune-ways-%d-%d.json" % [OS.get_process_id(), id])
-		var file := FileAccess.open(path, FileAccess.WRITE)
-		file.store_buffer(raw)
-		file.close()
-		raw = JSON.stringify({"file": path}).to_utf8_buffer()
-	var head := PackedByteArray()
-	head.resize(4)
-	head.encode_u32(0, raw.size())
-	_pipe.stdio.store_buffer(head)
-	_pipe.stdio.store_buffer(raw)
-	while true:
-		var got: Array = await _native
-		if got[0] == id:
-			return got[1]
-	return PackedByteArray()
-
-
-func _process(_delta: float) -> void:
-	if _pipe.is_empty():
-		return
-	while true:
-		var part: PackedByteArray = _pipe.stdio.get_buffer(1 << 20)
-		if part.is_empty():
-			break
-		_have.append_array(part)
-	while _have.size() >= 4 and _have.size() >= 4 + _have.decode_u32(0):
-		var size := _have.decode_u32(0)
-		var bytes := _have.slice(4, 4 + size)
-		_have = _have.slice(4 + size)
-		_answered += 1
-		_native.emit(_answered, bytes)

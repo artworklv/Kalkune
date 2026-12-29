@@ -46,7 +46,7 @@ static func load_pictures() -> void:
 	if _asked or Time.get_ticks_msec() < _not_before:
 		return
 	_asked = true
-	var bytes: PackedByteArray = await Files.fetch("models/ui/" + FILE) if OS.has_feature("web") else FileAccess.get_file_as_bytes(ProjectSettings.globalize_path("res://").path_join("../data/ui/" + FILE))
+	var bytes: PackedByteArray = await Files.fetch("models/ui/" + FILE) if OS.has_feature("web") else FileAccess.get_file_as_bytes(Helper.root().path_join("data/ui/" + FILE))
 	var image := Image.new()
 	if bytes.is_empty() or image.load_webp_from_buffer(bytes) != OK:
 		_asked = false

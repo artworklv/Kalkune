@@ -1,7 +1,7 @@
 class_name TownFiles
 extends RefCounted
-## The packs of web/src/territory/store.js by name ("tile/16_7"): from the worker of the page, else from build/tile
-## (tools/tiles.mjs makes what is missing there).
+## The packs of web/src/territory/store.js by name ("tile/16_7"): from the worker of the page, else from build/tile, and what is
+## missing there from a process (tools/tiles.mjs --serve).
 
 ## A pack that stays in the memory of the page: the game copies each run when it needs it.
 class PagePack:
@@ -27,6 +27,7 @@ signal arrived(name: String, pack: Pack, fault: String)
 
 var _early: Dictionary[String, Array] = {}      # asked with `begin`: [pack, fault] when it is there
 var _asked: Dictionary[String, Array] = {}      # name -> [number of the page, callback]
+var _helper: Helper
 
 
 func ask(name: String) -> void:
@@ -36,13 +37,29 @@ func ask(name: String) -> void:
 		_asked[name] = [int(JavaScriptBridge.get_interface("kalkune").tile(name, done)), done]
 		return
 	_asked[name] = []
-	var root := ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
-	var path := root.path_join("build/tile").path_join(name)
-	var log: Array = []
-	if not FileAccess.file_exists(path) and OS.execute("bun", [root.path_join("tools/tiles.mjs"), name], log, true) != 0:
-		_come.call_deferred(name, null, "".join(log))
+	var path := Helper.root().path_join("build/tile").path_join(name)
+	if FileAccess.file_exists(path):
+		_come.call_deferred(name, Pack.open(FileAccess.get_file_as_bytes(path)), "")
+	else:
+		_ask_helper(name)
+
+
+## The process writes the pack to a file: megabytes through its pipe would take many frames.
+func _ask_helper(name: String) -> void:
+	if _helper == null:
+		var args: PackedStringArray = ["--serve"]
+		if OS.has_feature("template"):      # the app is read-only; its models have the small textures already
+			args.append_array([ProjectSettings.globalize_path("user://tiles"), Helper.root().path_join("models")])
+		_helper = Helper.new("tools/tiles.mjs", args)
+	var bytes := await _helper.ask({"name": name})
+	var answer: Dictionary = {"fault": "no process"} if bytes.is_empty() else JSON.parse_string(bytes.get_string_from_utf8())
+	if answer.has("fault"):
+		_come(name, null, answer.fault)
 		return
-	_come.call_deferred(name, Pack.open(FileAccess.get_file_as_bytes(path)), "")
+	var pack := Pack.open(FileAccess.get_file_as_bytes(answer.path))
+	if answer.has("once"):
+		DirAccess.remove_absolute(answer.path)
+	_come(name, pack, "")
 
 
 func drop(name: String) -> void:

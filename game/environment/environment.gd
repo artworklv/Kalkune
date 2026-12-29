@@ -795,7 +795,7 @@ func set_graphics(options: Dictionary) -> void:
 
 ## The largest part of the canvas for the 3D picture; the HUD and the menu keep all pixels.
 func _sharp() -> float:
-	return minf(1.0, SHARPEST / maxf(1.0, DisplayServer.screen_get_scale())) if OS.has_feature("web") else 1.0
+	return minf(1.0, SHARPEST / maxf(1.0, DisplayServer.screen_get_scale()))
 
 
 ## The size of the 3D picture as the player set it or as the frame time made it, 0..1.
