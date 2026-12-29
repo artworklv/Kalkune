@@ -114,17 +114,25 @@ static func _drawn(from: Node, to: Array[GeometryInstance3D]) -> void:
 func _read_site() -> void:
 	var of: Array[Dictionary] = [{}, {}]             # the walls of the sections, the rest: key -> nodes
 	var whole: Dictionary[int, AABB] = {}
+	var joined: Dictionary[int, Array] = {}          # what site.js joined over the sections of a house
 	for from: Node in [_world.site, _world.module(&"lamps")]:
 		for node in from.get_children() if from else []:
 			if not node.has_meta(&"part"):
 				continue
 			var key: String = node.get_meta(&"part")
 			var walls: bool = from == _world.site and node.name.contains("_static_")
+			if key.ends_with("|"):
+				joined.get_or_add(int(key), []).append(node)
+				if walls and int(key) >= 0:
+					whole[int(key)] = whole[int(key)].merge(box_of(node)) if whole.has(int(key)) else box_of(node)
+				continue
 			of[0 if walls else 1].get_or_add(key, []).append(node)
 			if walls and int(key) >= 0:
 				whole[int(key)] = whole[int(key)].merge(box_of(node)) if whole.has(int(key)) else box_of(node)
 	for house in whole:
-		_holders[_add([], false, whole[house])] = whole[house]
+		var nodes: Array[GeometryInstance3D] = []
+		nodes.assign(joined.get(house, []))
+		_holders[_add(nodes, false, whole[house])] = whole[house]
 	for list in of:
 		var made: Dictionary[int, AABB] = {}
 		for key: String in list:
