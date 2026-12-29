@@ -199,7 +199,7 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 	# `k16_share`: the textures of another material in the colour `k16_tint`
 	var source: Dictionary = _sources.get(m.get("k16_share", ""), m)
 	var head := "shader_type spatial;\n"
-	head += "render_mode specular_occlusion_disabled%s;\n" % (", cull_disabled" if m.both or both else "")
+	head += "render_mode specular_occlusion_disabled%s;\n" % (", cull_disabled" if m.both or both or m.alpha == "MASK" else "")
 	if m.alpha != "OPAQUE":
 		head += "#define %s\n" % m.alpha
 	var out := ShaderMaterial.new()
@@ -210,6 +210,8 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 		_shaders[head] = shader
 	out.shader = _shaders[head]
 	out.set_shader_parameter("role", role)
+	if m.alpha == "MASK":
+		out.set_shader_parameter("one_side", not (m.both or both))
 	var color: Array = m.color
 	if m.has("k16_tint"):
 		color = [m.k16_tint[0], m.k16_tint[1], m.k16_tint[2], color[3]]

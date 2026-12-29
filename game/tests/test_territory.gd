@@ -115,6 +115,32 @@ func test_a_surface_of_the_worker_is_that_of_the_engine() -> bool:
 	return true
 
 
+## The city chooses what it draws only when a light goes on or off, the player went on or the camera sees farther: not in each frame of the dusk.
+func test_the_city_chooses_again_only_when_it_must() -> bool:
+	var city := TownCity.new()
+	var camera := Camera3D.new()
+	(t as SceneTree).root.add_child(camera)
+	var lamps := Node3D.new()
+	var trees := Node3D.new()
+	city.meta = {"square": 100}
+	city._water = MeshInstance3D.new()
+	city._parts = [[lamps, [], 1], [trees, [1000, 0], 0]]
+	camera.far = 500.0
+	city._choose(camera, 0.0, 0.0)
+	t.check(not lamps.visible and not trees.visible, "the lamps are off, the trees are too far away")
+	city._choose(camera, 0.1, 0.0)
+	t.check(lamps.visible, "the lamps go on")
+	lamps.visible = false      # what a new choice would change
+	city._choose(camera, 0.3, 0.0)
+	t.check(not lamps.visible, "brighter lamps are no reason to choose again")
+	camera.far = 1200.0
+	city._choose(camera, 0.3, 0.0)
+	t.check(lamps.visible and trees.visible, "a camera that sees farther is one")
+	for node: Node in [city._water, lamps, trees, camera, city]:
+		node.free()
+	return true
+
+
 func test_player_walks_from_the_site_into_a_tile() -> bool:
 	await _start()
 	await _go(-60, -236, 1.0)

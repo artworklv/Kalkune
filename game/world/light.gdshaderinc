@@ -6,7 +6,7 @@
 #ifndef LIGHT_INC
 #define LIGHT_INC
 #ifdef LIGHT_WRAP
-const float WRAP = LIGHT_WRAP;
+#define WRAP float(LIGHT_WRAP)
 #else
 const float WRAP = 0.0;
 #endif

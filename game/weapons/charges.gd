@@ -45,9 +45,9 @@ func add(ev: Dictionary, first := false) -> void:
 	if model:
 		c.node.add_child(model)
 		top = (model as MeshInstance3D).mesh.get_aabb().end.y if model is MeshInstance3D else top
-	var module := _part(BoxMesh.new(), _body, Vector3(0, top + 0.013, 0.02))
-	(module.mesh as BoxMesh).size = Vector3(0.075, 0.026, 0.05)
-	c.node.add_child(module)
+	var box := BoxMesh.new()
+	box.size = Vector3(0.075, 0.026, 0.05)
+	c.node.add_child(_part(Lit.painted(box), _body, Vector3(0, top + 0.013, 0.02)))
 	c.led = StandardMaterial3D.new()
 	c.led.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var bulb := SphereMesh.new()
@@ -76,7 +76,7 @@ func add(ev: Dictionary, first := false) -> void:
 		rod.bottom_radius = 0.0025
 		rod.height = 0.16
 		rod.radial_segments = 6
-		var antenna := _part(rod, _body, Vector3(-0.028 - 0.08 * sin(0.25), top + 0.026 + 0.08 * cos(0.25), 0.035))
+		var antenna := _part(Lit.painted(rod), _body, Vector3(-0.028 - 0.08 * sin(0.25), top + 0.026 + 0.08 * cos(0.25), 0.035))
 		antenna.rotation.z = 0.25
 		c.node.add_child(antenna)
 	var n := Combat.vec(ev.n).normalized()
@@ -96,7 +96,7 @@ func add(ev: Dictionary, first := false) -> void:
 		c.node.visible = not first
 
 
-func _part(mesh: PrimitiveMesh, material: Material, at: Vector3) -> MeshInstance3D:
+func _part(mesh: Mesh, material: Material, at: Vector3) -> MeshInstance3D:
 	var out := MeshInstance3D.new()
 	out.mesh = mesh
 	out.material_override = material

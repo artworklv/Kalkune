@@ -185,9 +185,7 @@ func warm(at: Vector3) -> void:
 	var nodes: Array[Node] = []
 	for place in Shaders.places(world.player.camera):
 		for material: ShaderMaterial in [_pit_material, flat_material()]:
-			var node := MeshInstance3D.new()
-			node.mesh = QuadMesh.new()
-			node.material_override = material
+			var node := single(QuadMesh.new(), material)
 			node.scale = Vector3.ONE * 0.001
 			node.position = place
 			add_child(node)
@@ -208,14 +206,25 @@ func _stamp(p: Vector3, n: Vector3, size: float, material: ShaderMaterial, tile:
 	var mesh := cut(faces, frame, tile)
 	if mesh == null:
 		return
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var node := single(mesh, material)
 	add_child(node)
 	_stamps.append({"node": node, "at": p, "size": size})
 	if _stamps.size() > STAMPS:
 		_stamps.pop_front().node.queue_free()
+
+
+## A mark with its own mesh as a MultiMesh of one: the holes are a MultiMesh, and the other way to draw is a render pipeline more.
+static func single(mesh: Mesh, material: Material) -> MultiMeshInstance3D:
+	var out := MultiMeshInstance3D.new()
+	out.multimesh = MultiMesh.new()
+	out.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	out.multimesh.use_custom_data = true
+	out.multimesh.mesh = mesh
+	out.multimesh.instance_count = 1
+	out.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
+	out.material_override = material
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return out
 
 
 var _flat_material: ShaderMaterial

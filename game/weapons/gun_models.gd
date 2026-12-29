@@ -94,6 +94,10 @@ func _mesh(glb: Glb, title: String, index: int) -> ArrayMesh:
 	for p: Dictionary in glb.doc.meshes[index].primitives:
 		var a := glb.arrays(p)
 		a[Mesh.ARRAY_COLOR] = null      # the map has all colours already
+		if a[Mesh.ARRAY_TEX_UV] == null:      # one form of the vertices for all: another one is a render pipeline more
+			var uv := PackedVector2Array()
+			uv.resize(a[Mesh.ARRAY_VERTEX].size())
+			a[Mesh.ARRAY_TEX_UV] = uv
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], _levels(glb, p))
 	_meshes[key] = mesh
 	return mesh
