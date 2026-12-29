@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Counts the render pipelines of a frame at the places with the most of them (web/src/pipelines.js says why there is a limit): the war with all
 // its things in one view and walls, and a slow turn round the place. It counts what the page draws, so any computer can do it.
-//   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>] [--with none | walls,squad,turrets: what stands round the player]
+//   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>] [--with none | walls,squad,turrets,wreck: what stands round the player]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,8 +31,8 @@ async function defend(name, [x, y, z]) {
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; people.push({ id: 60000 + i, name: 'Ilze', look: [0, 6, 2, 7][i], w: [11, 1, 8, 9][i], p: [x + 2.6 * Math.sin(a), y, z + 2.6 * Math.cos(a)], yaw: a, hp: 160, max: 160, st: 'shoot', sec: name, role: [0, 1, 1, 2][i], pose: [[2, 0, 1, 3][i], i], battles: 4, saves: 0 }); }
   await ask({ run: `module("works").demo(${JSON.stringify(o.with.includes('walls') ? walls : [])})` });
   if (o.with.includes('squad')) await emit({ t: 'folk', list: people });
-  if (o.with.includes('turrets')) {      // a whole one of each kind, a wreck, one that is built
-    const states = ['scan', 'scan', 'scan', 'wreck', 'building'], rows = states.map((st, i) => { const a = i * Math.PI * 0.4 + 0.2; return { id: 59000 + i, k: i % 3, own: 'Anna', me: true, name: 'A', p: [x + 3.2 * Math.sin(a), y, z + 3.2 * Math.cos(a)], yaw: a, aim: a, hp: st === 'wreck' ? 0 : 200, n: 40, box: 0, heat: 0, mode: 'zombies', st, kills: 0 }; });
+  if (o.with.includes('turrets')) {      // whole ones of each kind, one that is built, and with `wreck` a wreck, whose smoke needs the particles
+    const states = o.with.includes('wreck') ? ['scan', 'scan', 'scan', 'wreck', 'building'] : ['scan', 'scan', 'scan', 'scan', 'building'], rows = states.map((st, i) => { const a = i * Math.PI * 0.4 + 0.2; return { id: 59000 + i, k: i % 3, own: 'Anna', me: true, name: 'A', p: [x + 3.2 * Math.sin(a), y, z + 3.2 * Math.cos(a)], yaw: a, aim: a, hp: st === 'wreck' ? 0 : 200, n: 40, box: 0, heat: 0, mode: 'zombies', st, kills: 0 }; });
     await ask({ run: `module("turrets").take(${JSON.stringify({ t: 'welcome', turrets: rows, turretkinds: TURRETS, prices: { turrets: COST } })})` });
   }
 }
