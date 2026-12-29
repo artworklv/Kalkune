@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "k16": {
+      "command": "bun",
+      "args": ["tools/mcp/server.mjs"]
+    }
+  }
+}

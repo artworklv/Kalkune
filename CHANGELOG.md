@@ -5,6 +5,8 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-29
 
 - The dealers sell a flamethrower for 2400 Ls. It burns a strip across a street, and zombies, players and vehicles burn on after they leave the fire. Trees, wooden houses and fences burn, and their smoke hides you. [Details](changelog/2026-12-29-flamethrower.md)
+- For developers: an MCP server gives AI agents the state of the live game, the event log, private test rooms and bots. [Details](changelog/2026-12-29-mcp.md)
+- The dealers sell a flamethrower for 2400 Ls. It burns a strip across a street, and zombies, players and vehicles burn on after they leave the fire. [Details](changelog/2026-12-29-flamethrower.md)
 - For the developer: a page tells the server about its errors, a lost link with its reason, a restart of the graphics card and its speed in each minute. An address with `?room=` opens a test room and leaves the profile and the choices of the player as they are. [Details](changelog/2026-12-29-page-reports.md)
 - First evening: a new player learns in eight steps how to defend the yard, one card at a time. Each step ends when he did the thing, and the last ones lead him over the map to his first goal. The page Guide can skip or repeat it. [Details](changelog/2026-12-29-first-evening.md)
 - Supplies come on the road: a green car with boxes on its roof drives to a squad that waits, and you can go with it, clear its road and repair it. [Details](changelog/2026-12-29-convoy.md)
