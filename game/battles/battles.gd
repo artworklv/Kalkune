@@ -2,7 +2,8 @@ extends Node3D
 ## The battles that a player sees and hears from far away (#155). The server sends each step of a fight in numbers (`battle`), FarBattle
 ## makes a list of events from it, and this module shows them by the clock of the server: flashes, tracers, a glow, smoke, figures, sounds.
 ## The nearest battle has all, two more only light and sound. Within 250 m of the strongpoint the live fight shows itself. Shots and
-## blasts of players far away get the same light, and a zombie that is too far for its body is a card.
+## blasts of players far away get the same light, and a zombie that is too far for its body is a card. A group of the horde on its way
+## (FarMarch) walks as figures too.
 
 const LIVE := 250.0                ## m from the strongpoint, as `AREA` of the server
 const FLAME := 220.0               ## m: nearer a survivor shows the flame of his gun himself
@@ -102,6 +103,7 @@ var sparks := BattleSparks.new()
 var figures := BattleFigures.new()
 var spots: Array[Spot] = []          ## of shots and blasts of players
 var relief: BattleRelief
+var march := FarMarch.new()
 
 var _world: World
 var _net: Node
@@ -152,6 +154,7 @@ func _on_event(ev: Dictionary) -> void:
 	if Time.get_ticks_msec() - _frame_at > 2000:      # a hidden tab: nothing changes the volume of a loop
 		for id in fights:
 			_hush(fights[id])
+		march.hush()
 	match ev.t:
 		"welcome":
 			_clear()
@@ -162,6 +165,10 @@ func _on_event(ev: Dictionary) -> void:
 			_start(ev)
 		"battleoff":
 			_stop(ev)
+		"march":
+			if march.take(ev):
+				_load()
+				_warn()
 		"war":
 			if ev.get("rows"):
 				for id in fights:
@@ -192,8 +199,24 @@ func _clear() -> void:
 	_leavers.clear()
 	_cards.clear()
 	_fallen.clear()
+	march.clear()
 	sparks.sparks.clear()
 	_offset = INF
+
+
+## A group came near: one line says how many, how far, and what a player can do.
+func _warn() -> void:
+	var people := _world.module(&"people")
+	if people == null:
+		return
+	people.page.show_line(I18n.text("radio"), I18n.text("march.line", {"n": march.n}), true)
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.play("call_radio" if audio.has("call_radio") else "light_click")
+
+
+func map_marks() -> Array[Dictionary]:
+	return march.map_marks()
 
 
 func _start(ev: Dictionary) -> void:
@@ -463,7 +486,8 @@ func _process(delta: float) -> void:
 		_hear_calls(time)
 	var zombies := _world.module(&"zombies")
 	_zoom = maxf(1.0, tan(deg_to_rad(37.5)) / tan(deg_to_rad(camera.fov) / 2.0))
-	if fights.is_empty() and spots.is_empty() and _leavers.is_empty() and _fallen.is_empty() and _cards.is_empty() and not _any_far(zombies):
+	march.walk(delta)
+	if march.n == 0 and fights.is_empty() and spots.is_empty() and _leavers.is_empty() and _fallen.is_empty() and _cards.is_empty() and not _any_far(zombies):
 		if sparks.visible or figures.visible:
 			sparks.visible = false
 			figures.visible = false
@@ -480,6 +504,7 @@ func _process(delta: float) -> void:
 		_draw_fallen(time)
 		_draw_leavers(time, delta, zombies)
 		sparks.step(time, delta, _light)
+	march.show(self, _eye, _right, time if is_finite(time) else 0.0, delta)
 	_draw_zombies(delta, zombies)
 	for i in range(spots.size() - 1, -1, -1):
 		_shine(spots[i], delta)

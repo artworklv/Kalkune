@@ -1,12 +1,12 @@
 class_name SectorMarks
 extends Control
-## The marks of a stage over the picture: the open holes near the player and the strongpoint, at the rim when they are out of the view. The
+## The marks of a stage over the picture: the open holes near the player, the places of its task and the strongpoint, at the rim when they are out of the view. The
 ## commander of the horde has marks of his own: a cut road, a nest, a probe.
 ## Near the crosshair a mark fades away.
 
 const SIDE := 24.0
 const CLEAR := Vector2(36.0, 150.0)      ## px from the crosshair: invisible, whole
-const ICONS: Dictionary[String, String] = {"hole": "hole", "flag": "flag", "cut": "roadblock", "nest": "nest", "probe": "eye"}
+const ICONS: Dictionary[String, String] = {"hole": "hole", "flag": "flag", "cut": "roadblock", "nest": "nest", "probe": "eye", "folk": "people", "gate": "gate", "switch": "panel"}
 
 var _points: Array = []            ## [kind, Vector3]
 var _drawn: Array[Array] = []      ## [kind, px, alpha, text]

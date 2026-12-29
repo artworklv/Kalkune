@@ -70,7 +70,7 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 		return {"kind": "stand", "left": ceili(s.left(s.stand_until))}
 	var at := s.row(here)
 	if at and at.st == "held":
-		return {"kind": "held", "id": at.id, "name": at.name, "level": at.level, "barred": s.barred(at), "points": _holes(at, feet).points, "nest": at.nest, "sign": at.sign}
+		return {"kind": "held", "id": at.id, "name": at.name, "level": at.level, "barred": s.barred(at), "points": _holes(at, feet).points + _task(s, at, feet).get("points", []), "task": _task(s, at, feet).get("k", ""), "nest": at.nest, "sign": at.sign}
 	if at and t - _named < ENTER:
 		return {"kind": "enter", "id": at.id, "name": at.name, "st": at.st, "defence": at.defence, "gives": at.gives, "sign": at.sign}
 	return {}
@@ -156,6 +156,11 @@ func _tell_step(x: Sectors.Sector) -> void:
 	if now == was or now == "":
 		return
 	var row: Array = STEPS["4 lost" if was == "4" else now]
+	var task := SectorTask.of(x)
+	if now == "2" and task and not task.get("failed", false):
+		row = ["task.%s" % task.k, "task.or", "bad"]
+	elif now == "3" and x.worked:
+		row = ["task.%s.done" % x.worked, "war.flare", "win"]
 	said.append({"title": row[0], "mood": row[2], "id": x.id}.merged({"sub": row[1]} if row[1] else {}))
 
 
@@ -206,6 +211,16 @@ static func _holes(x: Sectors.Sector, feet: Vector3) -> Dictionary:
 	return {"points": points, "least": least}
 
 
+## The other task of an attempt, for the one who stands at `feet`.
+static func _task(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
+	if x.stage.is_empty():
+		return {}
+	var out := SectorTask.state(x, feet, s.folk())
+	if out.has("near"):
+		x.gate_near = out.near
+	return out
+
+
 func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
 	var n := int(x.stage.get("n", 0))
 	var out := {"kind": "stage", "n": n, "id": x.id, "name": x.name, "level": x.level}
@@ -215,6 +230,10 @@ func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
 		out.holes = x.stage.get("holes", []).map(func(h: Variant) -> int: return int(h))
 		if near.least < INF:
 			out.metres = WorldMap.metres(near.least)
+		var task := _task(s, x, feet)
+		if task:
+			out.points = task.points + out.points
+			out.task = {"k": task.k, "step": task.step, "on": task.get("on", []), "metres": WorldMap.metres(task.least) if task.least < INF else ""}
 	elif n > 2:
 		out.points = [["flag", x.sp]]
 	out.full = bool(x.stage.get("full", false))
