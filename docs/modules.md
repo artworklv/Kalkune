@@ -140,8 +140,19 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
   - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
   - A shader with `unshaded` has no depth of its own: its colours write the depth.
-  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 5 worst places over a turn of 360 degrees, with SwiftShader or a
-    graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh. `?pipelines` in the address has the same counter.
+  - Words over a thing of the world are text of the HUD (`game/folk/squad_tags.gd`), not a `Label3D`.
+  - Interiors, ground and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`).
+  - The dead, the stumps of their limbs and the torn parts are one shader, by `form` (`game/zombies/body.gdshader`). The pieces that a blast throws have the shader of
+    the holes of the dead, by `loose` (`game/zombies/burrow.gdshader`). Flames, smoke and sparks are one shader with a premultiplied colour, by `look` (`game/fx/particles.gd`).
+    The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`.
+  - A mesh that is alone in a shader of MultiMeshes is a MultiMesh of one (`FxMarks.single`). A shape of the engine in a material of `Lit` gets colours (`Lit.painted`).
+  - Hide what draws nothing: a light that is off, a thing that is all behind the far plane (`_choose` in `game/territory/city.gd`).
+  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 6 places with the most things over a turn of 360 degrees, with 8 walls and a squad round the player, with SwiftShader or a
+    graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh.
+    Its place `assault` is a fight at house 16 with the dead, holes, C4 in the hand, fire of the guns, flares and a blast; for the 5 s after the blast the limit is 94.
+  - A change that draws or makes something in a fight also needs `tools/pipelines.mjs --only assault --memory 3`: the player walks among the squad for 3 minutes, the heads at
+    0.3 to 1 m, with blasts and torn parts. The memory must stay flat after the first minute. Never make a resource (a font size, a mesh, a shader) for a distance or another
+    value that changes in each frame: a name in the HUD with a new size of the font for each distance filled 1 GB in a minute, and the page died. `?pipelines` in the address has the same counter.
 - Give each sampler a texture, also a 1 x 1 one. The engine has one white texture for all samplers without one. The filter belongs to the texture, so two
   samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
 - `web/src/passes.js` makes one program of the variants that the engine has for each light pass, for the shadow and for a MultiMesh.
@@ -210,7 +221,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   **The rim** is a circle of 0.55 m (boss 1.10 m) round the middle of the hole at the height of the ground: the palms lie on it, and the soil has its edge
   there. `climb.json` comes from `blender/build_climb.py make` of `kalkune-16` and the clips from `blender/build_clips.py`:
   change them together. `clips_<rig>.bin` holds all clips that came after `zombies_<rig>.glb`: a new group is one module of `build_clips.py`, not a new
-  file. A rig has 2048 rows in its texture; the script counts them.
+  file. A rig has 3072 rows in its texture; the script counts them.
 - **Blasts in a hole** (`zombies/burrows.gd`): `mouth(at)` = the open hole that a thing over `at` falls into, `aimed(from, way)` = the hole that a charge can
   fly into, `cave_in(id)` = C4 closed it. `burrow.d` = the grenades that hit it, `burrow.x` = a blast closed it and its earth stays until `healed`.
   `fx.column` has the earth that shoots up, `destruction.debris.fountain` the stones, `audio.deep_blast` the sound.
@@ -221,6 +232,15 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   door leaf is a body with the meta `door` or `town_door`. Headless Godot starts the same code with Bun.
 - **The dead at walls** (`zombies/at_walls.gd`, `wall_clips.json`): `brain.walls` decides who climbs, leaps or tears, and moves the root along the clip. `way_finder.gd` sends the walls as
   lines `[id, m that it is worth, y, top, ends …]` and not as triangles, and a point of a way has −2 − id where it goes over one. `wall_clips.json` comes from `blender/build_walls.py` of `kalkune-16`.
+- **The dead on vehicles** (`zombies/on_cars.gd`, `car_clips.json`): the server decides who is on which place (event `mount`), and `riders.pose(z)` gives the place, the clip and its second in
+  this frame from the clock of the server and the drawn vehicle. `car_ring.gd` says who asks for a place. The clips, the places, the ways of the root and the seconds of the blows come from
+  `blender/build_cars.py make` of `kalkune-16`, and `tools/mounts.py` of the server reads the same file: change all three together. `tools/riders.mjs` takes pictures of each climb, blow and fall without a server.
+- **The Brute at vehicles** (`zombies/heaves.gd`, `brute_clips.json`): the event `heave` starts a scene on the clock of the server. `heaves.pose(z)` = the place and the clip of the Brute, `heaves.roll_of(c)` = the
+  pose of the vehicle in his hands, or null; `Vehicle._in_hands` draws it and gives the physics its turn at the end. The hands stay on the sill because the clip and the vehicle use the same `roll`: both come from
+  `blender/build_heave.py make` of `kalkune-16`, and the server has its table from the same file. `Vehicle._bend_guns` bends the barrels from `gun_broken` and `turret_yaw`. `tools/heaves.mjs` takes pictures of each scene without a server.
+- **The Brute at vehicles** (`zombies/heaves.gd`, `brute_clips.json`): the server decides on the blow (event `heave`). `brain._heave` brings him to `BruteHeaves.start_of`, `heaves.pose(z)` gives his place and clip, and
+  `heaves.roll_of(c)` the pose of the vehicle in his hands on all pages. After that the physics of the page with the authority goes on (`Vehicle.shoved`, `_in_hands`). `tools/heaves.py` of the server reads the same json.
+  `vehicles/work.gd` is the held use key: back on its wheels, the gun, the engine. The clock of the work is that of the server.
 - **What a free sector gives (#112)**: `sectors.gifts` = the server has it (`welcome.dealers`). `people.shops` has the dealers of the sectors after those of the yard (`Shop.sec`, `open`), `people.supplies`
   (`sectors/supplies.gd`) the crates of the strongpoints; `people.shop_places()` = the dealers for the map. `players.back` (`ComeBack`) = the choice of the place after a death, `hud.back` its cards.
 - **`people`**: `usable(from, to)` gives the use key for a mission, a crate, a survivor or a dealer before the doors. The server says who takes part in
@@ -328,6 +348,30 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   somebody else goes first (`QuestPage.speaks()`). All pages take the same seed, so they get the same line. The option `hordeVoice` stops the sound or all of it.
 - Texts: `menu/lang/commander.json`, the lines in `menu/lang/commander_lines.json`. `menu/lang/commanders.json` is a copy: `tools/commanders.mjs <server>` makes it.
 - `tools/commander.mjs` plays a feint, a cut road, a lost link and a boss on a private server.
+- **The journal (#161)**: `clues`, `post` and `saw` of `horde`. `JournalCard` is his notebook on the world map. `Sector.post` = his command post is in this sector. The page
+  says that he fell only when that sector is ours. For all other ends it says that he commands no more.
+
+## The end of a war
+
+- `campaign` (`game/campaign/campaign.gd`) hears `welcome.campaign` and the event `campaign`. Its first comment gives their form. `st` = "" means a server without it: nothing shows.
+- `Sector.last` = `open`, `runs` or `shut` at the gate of the final operation. The gate stays a free sector, and its `stage` has `last`. So `SectorWatch` and `SectorHud` ask for
+  `stage.last` before the state of the sector. The stages come in the order 3 (flare), 4 (counter attack), 2 (the source).
+- `CampaignCard` on the world map: the safe sectors, the gate, or the rest of the peace. In the peace the card of the commander is away.
+- The victory has flares, sound, voices and a warm layer over the view. It does not change the clock: the server owns it.
+- `Wars` keeps the last ten records in the browser, because the first page has no server. `WarsPage` is the page of the menu. It opens by itself after a victory, but only when
+  no zombie is near the player. The names of the sectors in `menu/lang/campaign.json` are a copy of `data/sectors.json`, and a test compares them.
+- The pictures are one late file, `data/ui/wars.webp`. `Wars.PARTS` has the place of each one.
+- `tools/campaign.mjs` plays the operation, the victory, the peace and the next war on a private server.
+
+## Another task in a sector, and a group on its way
+
+- **The task (#158)**: `stage.task` of a sector = `{k, p, on, gate, folk, failed}`, only in stages 1 and 2. `SectorTask.state` (`game/sectors/sector_task.gd`) makes the points and the step
+  of it for the line, the marks and the maps. A task that the page does not know shows only the holes. The holes stay beside each task, because shutting them wins the stage too.
+- A switch is a hole for the server: hole 8 is the first one and hole 9 the second one. `SectorWork` sends `dig` with this number, and the row `work` has the seconds that are left.
+- The server does not say what won stage 2. `SectorTask.won` finds it: both switches are on or in work, or a living survivor was at the gate at the last look. Else the holes won it.
+- The cabinets and the gate are boxes in the material of the walls (`Boards` in `game/works/boards.gd`, as the crates of `supplies.gd`): no new pipeline.
+- **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
+  Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
 
 ## Battles far away
 

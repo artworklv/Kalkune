@@ -51,6 +51,10 @@ static func content(all: Sectors, s: Sectors.Sector, own: Vector2) -> Array[Arra
 		out.append([I18n.text("squad.mapHurt" if s.hurt else "squad.map", {"n": s.squad, "w": s.hurt}), Glyphs.CREAM if s.squad > 1 else NOTE, -1.0, 0])
 	if s.st == "threatened" and s.fight.get("chief", false):
 		out.append([I18n.text("war.chief"), NOTE, -1.0, 0])
+	if s.last:
+		out.append([I18n.text("camp.at.%s" % s.last), NOTE, -1.0, 0])
+	if s.post:
+		out.append([I18n.text("war.post"), NOTE, -1.0, 0])
 	if s.nest:
 		out.append([I18n.text("war.nest"), NOTE, -1.0, 0])
 	if s.sign:

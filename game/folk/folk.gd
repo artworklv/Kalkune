@@ -122,7 +122,8 @@ func use_at(feet: Vector3) -> Dictionary:
 		if quests and quests.needs_bag(best.quest):
 			return {}
 		return {"rank": UseKey.WOUNDED, "key": "f%d" % best.id, "text": "call.lift", "with": who, "hold": LIFT, "event": {"t": "lift", "f": best.id}, "sound": "call_bandage"}
-	if best.quest and best.state != "follow" and quests and quests.leads(best.quest):
+	var sectors := _world.module(&"sectors") as Sectors
+	if best.quest and best.state != "follow" and (quests and quests.leads(best.quest) or sectors and sectors.leads(best.id)):
 		return {"key": "f%dl" % best.id, "text": "call.lead", "with": who, "hold": 0.0, "event": {"t": "lead", "f": best.id}}
 	if best.sec:
 		return {}                      # `squads.usable`, for those who look at him
@@ -264,7 +265,7 @@ func _on_event(ev: Dictionary) -> void:
 			elif n:
 				_drop(n)
 		"flare":
-			_fire_flare(Vector3(ev.p[0], ev.p[1], ev.p[2]))
+			fire_flare(Vector3(ev.p[0], ev.p[1], ev.p[2]))
 	squads.take(ev)
 
 
@@ -306,7 +307,8 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 
 # ---------------------------------------------------------------- the signal rockets
 
-func _fire_flare(at: Vector3) -> void:
+## The flare of a call for help, of a strongpoint, or one of those after a won war (`campaign`).
+func fire_flare(at: Vector3) -> void:
 	var f := Flare.new()
 	f.from = at
 	f.node = MeshInstance3D.new()

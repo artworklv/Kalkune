@@ -83,6 +83,7 @@ var hand_key := false
 # its damage
 var flat := 0
 var wreck := false
+var broken := false                       ## its engine does not run any more
 var open := false                         ## a pane or a door is gone or down: the water comes in faster
 
 var engine_on := false
@@ -103,6 +104,9 @@ var filling := false
 var settling := true                      ## it was put at its place: it waits for the ground
 var shove := {}                           ## the push of a car that rammed it, for the page that gets it
 var crash_at := -INF
+var off_until := -INF                    ## a blow threw it: until then the wheels have no hold
+var flies_until := -INF                  ## … and until then who is in its way does not stop it
+var calm_until := -INF                    ## a Brute threw it, or hands put it up: until then a hit is no crash
 var time := 0.0
 var has_prev := false
 var rest_t := 0.0
@@ -384,6 +388,11 @@ func forward() -> Vector3:
 func _drive(dt: float) -> void:
 	var k := kind
 	var n := k.wheels.size()
+	if time < off_until:                      # thrown: the tyres do not hold it on the ground
+		for i in n:
+			contact[i] = false
+		has_prev = false
+		return
 	if wreck:                                 # it rolls and stops
 		engine_on = false
 		for i in n:
@@ -405,7 +414,7 @@ func _drive(dt: float) -> void:
 	var ahead := -_turn.z
 	var speed := _v.length()
 	var vf := _v.dot(ahead)
-	engine_on = driven and not stalled
+	engine_on = driven and not stalled and not broken
 	var gas := throttle if driven else 0.0
 	var pedal_back := back if driven else 0.0
 	choke = 0.0 if pedal_back > 0.0 else maxf(0.0, choke - dt)
@@ -724,7 +733,7 @@ func _water(dt: float) -> void:
 # a sudden change of the velocity opens a crash; after HIT_STEPS steps it is complete and goes to the server
 func _look_for_crash(dt: float) -> void:
 	_push_bumpers()
-	if not has_prev:
+	if not has_prev or time < calm_until:
 		_hit = null
 		return
 	if _hit == null:

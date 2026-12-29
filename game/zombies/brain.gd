@@ -7,6 +7,7 @@ extends RefCounted
 const Mode := ZombieKinds.Mode
 const Attack := ZombieKinds.Attack
 const GRAVITY := 9.81
+const KNEE := 0.55                ## m over the feet: the ray of a long step, over what a body steps on
 const STRIDE_D := 9.0             ## m to its victim: nearer it takes whole steps
 const STEP_UP := 0.95            ## m over the feet: a floor up to here is a step of a stair
 const STUCK_S := 1.4
@@ -21,6 +22,10 @@ const LOST := 3.0                ## s without a sight
 const SEEK := 1.1                ## m/s
 const SPIT_T := 1.05
 const CAR_BLOW_S := 4.0          ## s between two blows of one zombie at a person in a car: he has time to see what comes
+const HEAVE_FROM := 14.0         ## m to the player in a vehicle: from here a Brute goes to its side
+const HEAVE_WALK_S := 9.0
+const HEAVE_AGAIN_S := 2.5       ## s until he asks again; the server has the long pauses
+const ASK_S := 0.8               ## s between two questions for a place on a vehicle
 const FELLED_S := 1.4            ## s on the ground after a vehicle
 const FALL_TURN := 8.0          ## rad/s: a zombie that is hit from the side turns in its fall
 const THROWN := 4.5              ## m/s: the server takes no quicker way of a walker
@@ -55,7 +60,9 @@ var fed_for := 0.0                                   ## … for so many s
 var clock := 0.0
 var night := false
 var pulled := func(_id: int) -> Dictionary: return {}      ## a pull out of a car has this zombie: {at, yaw}, `walk` = it goes there itself (CarPulls)
-var armoured := false                                ## the own player sits in a BTR: only a boss hurts him there
+var armoured := false                                ## the own player sits in a BTR: no blow hurts him there
+var wish := -1                                       ## for the checks in a browser: a Brute does only this (BruteHeaves.Do)
+var wagon: Vehicle                                   ## the own player sits in it, null = in none
 var ring: CarRing                                    ## round the car of the own player, null = he is in no slow car
 var spares := false                                  ## the dead keep off the own player: one of them has him, or he just got free
 var dodges: ZombieDodges
@@ -319,6 +326,9 @@ func think(z: Zombie, h: float) -> void:
 		_walk(z, h, at, d, dy, 0.0)
 		return
 
+	if z.k == ZombieKinds.BRUTE and hunt == prey and _heave(z, h, d):
+		return
+
 	# ---- what now
 	var length: float = z.kind.reach * (0.85 if z.crawls() and not z.kind.has("low") else 1.0)
 	if z.sees and flat and d < length * 0.88 and z.cooldown <= 0.0:
@@ -380,6 +390,14 @@ func _surround(z: Zombie, h: float, d: float, flat: bool) -> void:
 		return
 	z.velocity = Vector3.ZERO
 	_fall(z, h)
+	if ring.climbs.has(z.id):          # it looks at the vehicle and asks the server for its place
+		var up := ring.climbs[z.id]
+		_turn(z, ring.car.basis.get_euler().y + up.yaw, h, 6.0)
+		set_mode(z, Mode.IDLE)
+		if clock - z.asked > ASK_S:
+			z.asked = clock
+			says.emit({"t": "mount", "z": z.id, "c": ring.car.c, "s": up.slot, "f": up.f})
+		return
 	_turn(z, ring.yaw_at(spot), h, 6.0)
 	if z.sees and flat and d < z.kind.reach * 0.88 and z.cooldown <= 0.0 and not armoured:
 		attack(z)
@@ -463,6 +481,25 @@ func _walk(z: Zombie, h: float, at: Vector3, d: float, dy: float, length: float)
 	_look_stuck(z, h, speed, at)
 
 
+## Nothing of the world is on the straight line of `step` and `more` m behind it. The ground is nothing.
+func _is_clear(z: Zombie, step: Vector3, more: float) -> bool:
+	var length := Vector2(step.x, step.z).length()
+	if length < 1e-4:
+		return true
+	return reach(z.position + Vector3(0, KNEE, 0), Vector3(step.x, 0, step.z) / length, length + more) >= length + more or _normal.y > 0.7
+
+
+## As much of `step` as is free; at a wall it goes on along the wall.
+func _sweep(z: Zombie, step: Vector3) -> Vector3:
+	var length := step.length()
+	if _is_clear(z, step, z.kind.r):
+		return step
+	var free := maxf(reach(z.position + Vector3(0, KNEE, 0), step / maxf(length, 1e-4), length + z.kind.r) - z.kind.r, 0.0)
+	var wall := Vector3(_normal.x, 0, _normal.z).normalized()
+	var first := step * (free / maxf(length, 1e-4))
+	return first + (step - first).slide(wall) if wall else first
+
+
 ## The step of one of many, far from the eye. On its way it needs only a ray down in each third step: the finder knows the walls.
 ## Without a way it has one ray in each step, by turns ahead and down. False = something is there, and the whole step looks at it.
 func _stride(z: Zombie, h: float, at: Vector3, d: float) -> bool:
@@ -496,7 +533,10 @@ func _stride(z: Zombie, h: float, at: Vector3, d: float) -> bool:
 			return false
 		z.position.y += clampf(f - z.position.y, -10.0 * h, 10.0 * h)
 	z.velocity = z.velocity.lerp(ahead * speed * maxf(0.15, ahead.dot(face)), 1.0 - exp(-(5.0 if run else 8.0) * h))
-	z.position += Vector3(z.velocity.x, 0, z.velocity.z) * h
+	var step := Vector3(z.velocity.x, 0, z.velocity.z) * h
+	if not _is_clear(z, step, z.kind.r):
+		return false
+	z.position += step
 	set_mode(z, Mode.CRAWL if low else Mode.RUN if run else Mode.WALK)
 	_look_stuck(z, h, speed, at)
 	return true
@@ -600,7 +640,11 @@ func free_at(z: Zombie, at: Vector3) -> bool:
 
 
 func _move(z: Zombie, h: float) -> void:
-	var p := z.position + Vector3(z.velocity.x, 0, z.velocity.z) * h
+	var step := Vector3(z.velocity.x, 0, z.velocity.z) * h
+	var long := h > 0.05                   # such a step is longer than a wall is thick: the test of the body alone would push it out behind
+	if long:
+		step = _sweep(z, step)
+	var p := z.position + step
 	var shape := _capsule_of(z)
 	_touch.shape = shape
 	for n in 2:
@@ -620,7 +664,7 @@ func _move(z: Zombie, h: float) -> void:
 			break
 		p += push.limit_length(0.4)
 	# the way stops them at a closed door, but the crowd behind can push one through it
-	if not _door_between(z.position, p):
+	if (not long or _is_clear(z, p - z.position, 0.0)) and not _door_between(z.position, p):
 		z.position = p
 	_fall(z, h)
 
@@ -827,6 +871,50 @@ func _leap(z: Zombie, at: Vector3, d: float) -> void:
 
 
 # ---------------------------------------------------------------- the bosses
+
+## For the checks in a browser: [m to the own player, kind of plan] of each Brute.
+func brutes() -> Array:
+	return all.values().filter(func(z: Zombie) -> bool: return z.k == ZombieKinds.BRUTE).map(func(z: Zombie) -> Array: return [snappedf(z.position.distance_to(prey.feet), 0.1), z.plan, z.mode, z.own])
+
+
+## A Brute at the vehicle of the own player: he goes to its side and asks the server for his blow.
+func _heave(z: Zombie, h: float, d: float) -> bool:
+	if wagon == null or d > HEAVE_FROM or wagon.st != 0 or wagon.velocity.length() > 3.5 or wagon.basis.y.y < 0.6 or z.lost & ZombieKinds.ARMS or clock < z.asked:
+		z.plan = {}
+		return false
+	if z.plan.is_empty():
+		var l := wagon.transform.affine_inverse() * z.position
+		z.plan = BruteHeaves.choose(wagon, -1 if l.x < 0.0 else 1)
+		if wish >= 0 and z.plan.do != wish:
+			z.plan = {}
+			return false
+		z.plan.until = clock + HEAVE_WALK_S
+	var start: Transform3D = BruteHeaves.start_of(wagon, z.plan)
+	var ways_round := ring if ring else CarRing.of(wagon, 0)
+	var l := ways_round.pose.affine_inverse() * start.origin
+	var goal := ways_round.step(z.position, Vector2(l.x, l.z))
+	var off := Vector2(start.origin.x - z.position.x, start.origin.z - z.position.z).length()
+	if clock > z.plan.until:                 # he does not come there
+		z.asked = clock + 4.0
+		return false
+	if off > 0.35:
+		var way := Vector3(goal.x - z.position.x, 0, goal.z - z.position.z)
+		_turn(z, atan2(-way.x, -way.z), h, 5.0)
+		z.velocity = z.velocity.lerp(way.normalized() * z.kind.speed, 1.0 - exp(-8.0 * h))
+		set_mode(z, Mode.WALK)
+		_move(z, h)
+		return true
+	z.velocity = Vector3.ZERO
+	var yaw: float = start.basis.get_euler().y
+	_turn(z, yaw, h, 6.0)
+	_fall(z, h)
+	set_mode(z, Mode.IDLE)
+	if absf(wrapf(yaw - z.yaw, -PI, PI)) < 0.25:
+		says.emit({"t": "heave", "z": z.id, "c": wagon.c, "do": z.plan.do, "side": z.plan.side, "f": z.plan.f})
+		z.plan = {}
+		z.asked = clock + HEAVE_AGAIN_S
+	return true
+
 
 func _boss(z: Zombie, at: Vector3, d: float) -> bool:
 	if z.special > 0.0:

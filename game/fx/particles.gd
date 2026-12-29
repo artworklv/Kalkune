@@ -10,8 +10,9 @@ const VEIL := 30              ## the tile of a soft veil of smoke in a cloud
 const HOLD := 32
 const AXIS := 64
 # the fog of the engine does not know the alpha of a premultiplied colour: it filled the whole square of each cloud with white
-const MODES: Array[String] = ["blend_mix", "blend_add, fog_disabled", "blend_premul_alpha, fog_disabled", "blend_premul_alpha, fog_disabled"]
-const DEFINES: Array[String] = ["", "#define ADD\n", "#define CLOUD\n#define FIRE\n", "#define CLOUD\n"]
+const MODES: Array[String] = ["blend_mix", "blend_premul_alpha, fog_disabled"]
+
+static var _shaders: Array[Shader] = [null, null]      ## of the mist, of the others
 
 var clock := 0.0
 var material := ShaderMaterial.new()
@@ -21,9 +22,13 @@ var _until := 0.0             ## the last particle ends here
 
 
 func _init(capacity: int, look: Look, atlas: Texture2D, volumes: Texture2D) -> void:
-	var shader := Shader.new()
-	shader.code = "shader_type spatial;\nrender_mode unshaded, skip_vertex_transform, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, %s;\n%s#include \"res://fx/particles.gdshaderinc\"\n" % [MODES[look], DEFINES[look]]
-	material.shader = shader
+	var shines := mini(look, 1)
+	if _shaders[shines] == null:
+		_shaders[shines] = Shader.new()
+		_shaders[shines].code = "shader_type spatial;\nrender_mode unshaded, skip_vertex_transform, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, %s;\n%s#include \"res://fx/particles.gdshaderinc\"\n" % [MODES[shines], "" if shines else "#define MIST\n"]
+	material.shader = _shaders[shines]
+	if shines:
+		material.set_shader_parameter("look", look)
 	material.set_shader_parameter("atlas", atlas)
 	material.set_shader_parameter("volumes", volumes)
 	material.render_priority = [3, 4, 6, 5][look]

@@ -1,7 +1,7 @@
 // The rigs of the zombies: the rows of the texture and the table of the large bones say the same as the clip.
 import { expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { buildRig, CUTS, LARGE } from '../src/zombieRig.js';
+import { buildRig, CUTS, LARGE, MOST_ROWS } from '../src/zombieRig.js';
 
 const DIR = new URL('../../models/', import.meta.url).pathname;
 const f16 = (h) => { const e = (h >> 10) & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024)); };
@@ -41,7 +41,7 @@ test.skipIf(!existsSync(`${DIR}clips_avg.bin`))('clips_<rig>.bin: more clips, th
   for (const rig of ['thin', 'avg', 'fat', 'fem', 'brute', 'siren', 'glutton']) {
     const out = await buildRig(await read(`zombies_${rig}.glb`), await read(`clips_${rig}.bin`)), n = new DataView(out).getUint32(0, true), base = (4 + n + 3) & ~3;
     const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, n))), poses = new Float32Array(out, base + doc.poses[0], doc.poses[1] / 4), rest = new Float32Array(out, base + doc.rest[0], doc.rest[1] / 4);
-    expect(doc.rows).toBeLessThanOrEqual(2048);
+    expect(doc.rows).toBeLessThanOrEqual(MOST_ROWS);
     expect(doc.clips.DigOut).toBeUndefined();
     const joint = (row, bone) => {
       const at = 12 * (row * LARGE.length + LARGE.indexOf(bone)), b = doc.bones.indexOf(bone);
@@ -63,7 +63,7 @@ test.skipIf(!existsSync(`${DIR}clips_thin.bin`))('clips_<rig>.bin: more clips wi
   const read = async (name) => Bun.file(`${DIR}${name}`).arrayBuffer(), ways = await Bun.file(new URL('../../game/zombies/dodge_clips.json', import.meta.url)).json();
   for (const rig of ['thin', 'avg', 'fat', 'fem', 'brute', 'siren', 'glutton']) {
     const out = await buildRig(await read(`zombies_${rig}.glb`), await read(`clips_${rig}.bin`)), doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, new DataView(out).getUint32(0, true))));
-    expect(doc.rows).toBeLessThanOrEqual(2048);
+    expect(doc.rows).toBeLessThanOrEqual(MOST_ROWS);
     for (const [frames, seconds, fps] of Object.values(doc.clips).map((c) => c.slice(1))) expect((frames - 1) / fps).toBeCloseTo(seconds, 1);
     const has = Object.keys(ways).filter((n) => doc.clips[n]);
     expect(has.length).toBe({ thin: 5, fem: 5, avg: 2 }[rig] ?? 0);

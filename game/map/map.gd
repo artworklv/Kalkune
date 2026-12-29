@@ -38,7 +38,9 @@ var _panels := Control.new()
 var _tabs := HBoxContainer.new()
 var _legend := PanelContainer.new()
 var _legend_rows := GridContainer.new()
+var _campaign := CampaignCard.new()
 var _commander := CommanderCard.new()
+var _journal := JournalCard.new()
 var _horde_marks: Array[String] = []      ## of the commander of the horde that the legend explains
 var _heat_bar := PanelContainer.new()
 var _keys := HBoxContainer.new()
@@ -208,7 +210,8 @@ func _build_panels() -> void:
 	_legend_rows.add_theme_constant_override("h_separation", 30)
 	_legend.add_child(_legend_rows)
 	_panels.add_child(_legend)
-	_panels.add_child(_commander)
+	for n: Control in [_campaign, _commander, _journal]:
+		_panels.add_child(n)
 	var plain := Stage.flat(Color(16 / 255.0, 28 / 255.0, 20 / 255.0, 0.78))
 	plain.set_content_margin_all(12)
 	_heat_bar.add_theme_stylebox_override("panel", plain)
@@ -286,7 +289,7 @@ func _fill_panels() -> void:
 	if world_map.layer == 1:
 		if world_map.front.shown():
 			for mark in _horde_marks:
-				if mark == "cut":
+				if mark in ["cut", "march"]:
 					continue
 				var sign := Control.new()
 				sign.draw.connect(func() -> void: FrontSigns.mark(sign, mark, Vector2(16, 16), 14.0))
@@ -303,7 +306,7 @@ func _fill_panels() -> void:
 			line.draw.connect(func() -> void: FrontView.draw_sample(line))
 			_legend_row(line, "war.line")
 		for kind in WorldMap.KINDS:
-			if kind == "shop" and world_map.shops.is_empty() or kind == "cut" and not "cut" in _horde_marks:
+			if kind == "shop" and world_map.shops.is_empty() or kind == "cut" and not "cut" in _horde_marks or kind == "march" and not "march" in _horde_marks:
 				continue
 			var sign := Control.new()
 			sign.draw.connect(func() -> void: WorldMap.blip(sign, kind, Vector2(16, 16), 15.0))
@@ -400,7 +403,7 @@ func _fit() -> void:
 	(_panels.get_node("Shade") as Control).size = view
 	# a narrow window: the address goes on in more lines and does not lie over the tabs
 	_place[1].custom_minimum_size.x = clampf((view.x / z - _tabs.get_combined_minimum_size().x) / 2.0 - 74.0, 230.0, 560.0)
-	for row: Array in [[_head, Vector2(0, 0), Vector2(44, 34)], [_tabs, Vector2(0.5, 0), Vector2(0, 34)], [_silent, Vector2(0.5, 0), Vector2(0, 104)], [_commander, Vector2(1, 0), Vector2(-44, 104)], [_legend, Vector2(0, 1), Vector2(44, -96)], [_bar, Vector2(1, 1), Vector2(-44, -96)],
+	for row: Array in [[_head, Vector2(0, 0), Vector2(44, 34)], [_tabs, Vector2(0.5, 0), Vector2(0, 34)], [_silent, Vector2(0.5, 0), Vector2(0, 104)], [_campaign, Vector2(1, 0), Vector2(-44, 104)], [_commander, Vector2(1, 0), Vector2(-44, 104)], [_journal, Vector2(0, 0), Vector2(44, 150)], [_legend, Vector2(0, 1), Vector2(44, -96)], [_bar, Vector2(1, 1), Vector2(-44, -96)],
 			[_heat_bar, Vector2(0.5, 1), Vector2(0, -96)], [_keys, Vector2(0.5, 1), Vector2(0, -26)]]:
 		var n: Control = row[0]
 		n.scale = Vector2(z, z)
@@ -408,6 +411,8 @@ func _fit() -> void:
 		if n == _head:
 			n.size.x = view.x / z - 88.0
 		n.position = view * (row[1] as Vector2) + ((row[2] as Vector2) - n.size * (row[1] as Vector2)) * z
+	if _campaign.visible:      # one below the other
+		_commander.position.y = _campaign.position.y + (_campaign.size.y + 10.0) * z
 
 
 # ---------------------------------------------------------------- what the other modules ask
@@ -492,10 +497,21 @@ func _update() -> void:
 	var horde_marks: Array[String] = []
 	if commander:
 		horde_marks = commander.legend()
+	var battles := world.module(&"battles")
+	if battles and battles.march.n:
+		horde_marks.append("march")
 	if horde_marks != _horde_marks:
 		_horde_marks = horde_marks
 		_fill_panels()
-	if _commander.show_commander(commander if world_map.layer == 1 else null, world.module(&"sectors") as Sectors, world_map.front.silent()):
+	var sectors := world.module(&"sectors") as Sectors
+	var campaign := world.module(&"campaign")
+	var peace: bool = campaign != null and campaign.peace()      # nobody commands then
+	var silent := world_map.front.silent()
+	var there: bool = world_map.layer == 1 and sectors != null
+	var new_size := _campaign.show_campaign(campaign if there else null, sectors.number if sectors else 0, silent)
+	new_size = _commander.show_commander(commander if there and not peace else null, sectors, silent) or new_size
+	new_size = _journal.show_journal(commander if there and not peace else null, sectors, silent) or new_size
+	if new_size:
 		_fit()
 	if _indoors:
 		_draw_sheet(p, me)

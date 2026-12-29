@@ -69,18 +69,32 @@ func setup(home: Node3D) -> void:
 		var heap := Heap.new()
 		heap.mesh = MultiMesh.new()
 		heap.mesh.transform_format = MultiMesh.TRANSFORM_3D
+		heap.mesh.use_custom_data = true      # nothing is in it: the form of the holes of the dead
 		heap.mesh.mesh = d[2]
 		heap.mesh.instance_count = CAP
 		heap.mesh.visible_instance_count = 0
 		heap.owners.resize(CAP)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = heap.mesh
-		node.material_override = site.material(title, -1, Site.Role.LOOSE)
+		node.material_override = _look(site.material(title, -1, Site.Role.LOOSE))
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.custom_aabb = AABB(Vector3(-4000, -200, -4000), Vector3(8000, 400, 8000))
 		add_child(node)
 		_heaps[d[0]] = heap
 		shapes[d[0]] = {"mesh": d[2], "material": node.material_override}
+
+
+## The material `from` of the site in the shader of the holes of the dead.
+static func _look(from: ShaderMaterial) -> ShaderMaterial:
+	var out := ShaderMaterial.new()
+	out.resource_name = from.resource_name
+	out.shader = preload("res://zombies/burrow.gdshader")
+	for p: Dictionary in out.shader.get_shader_uniform_list():
+		var given: Variant = from.get_shader_parameter(p.name)
+		if given != null:
+			out.set_shader_parameter(p.name, given)
+	out.set_shader_parameter("loose", true)
+	return out
 
 
 func throw(kind: StringName, at: Vector3, speed: Vector3, size: float, owner_house := -1) -> void:
@@ -220,6 +234,7 @@ static func _rock(scale_by: Vector3) -> ArrayMesh:
 		for v: Vector3 in [a, c, b]:
 			tool.set_normal(n)
 			tool.set_uv(Vector2(v.x + v.z, v.y) * 0.5)
+			tool.set_uv2(Vector2.ZERO)
 			tool.add_vertex(v)
 	return tool.commit()
 
@@ -228,5 +243,7 @@ static func _box(size: Vector3) -> ArrayMesh:
 	var box := BoxMesh.new()
 	box.size = size
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
+	var a := box.get_mesh_arrays()
+	a[Mesh.ARRAY_TEX_UV2] = a[Mesh.ARRAY_TEX_UV]
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return mesh
