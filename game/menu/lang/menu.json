@@ -110,7 +110,10 @@
   "credits.thanks": "Thanks also to those who gave their sounds to all, CC0",
   "credits.notes": "From the licence files, in English",
   "credits.open": "A click opens the source",
-  "credits.failed": "The list of the authors did not load"
+  "credits.failed": "The list of the authors did not load",
+  "front.players": "{n} player at the front|{n} players at the front",
+  "front.nobody": "Nobody is at the front now",
+  "front.free": "{n} of {m} sectors is free|{n} of {m} sectors are free"
  },
  "lv": {
   "page.title": "Ļoti dīvainie Kalkūni",
@@ -223,7 +226,10 @@
   "credits.thanks": "Paldies arī tiem, kas savas skaņas atdeva visiem, CC0",
   "credits.notes": "No licenču failiem, angliski",
   "credits.open": "Klikšķis atver avotu",
-  "credits.failed": "Autoru saraksts neielādējās"
+  "credits.failed": "Autoru saraksts neielādējās",
+  "front.players": "Frontē {n} spēlētāju|Frontē {n} spēlētājs|Frontē {n} spēlētāji",
+  "front.nobody": "Frontē pašlaik neviena nav",
+  "front.free": "brīvi {n} no {m} sektoriem|brīvs {n} no {m} sektoriem|brīvi {n} no {m} sektoriem"
  },
  "ru": {
   "page.title": "Очень странные Калкуны",
@@ -336,6 +342,9 @@
   "credits.thanks": "Спасибо и тем, кто отдал свои звуки всем, CC0",
   "credits.notes": "Из файлов лицензий, на английском",
   "credits.open": "Щелчок открывает источник",
-  "credits.failed": "Список авторов не загрузился"
+  "credits.failed": "Список авторов не загрузился",
+  "front.players": "На фронте {n} игрок|На фронте {n} игрока|На фронте {n} игроков",
+  "front.nobody": "На фронте сейчас никого",
+  "front.free": "свободен {n} из {m} секторов|свободны {n} из {m} секторов|свободно {n} из {m} секторов"
  }
 }

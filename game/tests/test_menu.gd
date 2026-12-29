@@ -261,3 +261,27 @@ func test_the_tops_of_the_pages_fit() -> bool:
 		page.free()
 	I18n.language = "en"
 	return true
+
+
+func test_the_first_page_tells_who_plays_and_how_the_war_is() -> bool:
+	var net := load("res://net/net.gd")
+	t.equal([net.health_of("wss://k16.example/ws"), net.health_of("ws://127.0.0.1:8813/ws")], ["https://k16.example/healthz", "http://127.0.0.1:8813/healthz"], "the address")
+	var page := StartPage.new()
+	(t as SceneTree).root.add_child(page)
+	for row: Array in [
+		["ok players=3 spectators=0 free=10 sectors=29", "3 players at the front, 10 of 29 sectors are free", "Frontē 3 spēlētāji, brīvi 10 no 29 sektoriem", "На фронте 3 игрока, свободно 10 из 29 секторов"],
+		["ok players=1 spectators=2 free=1 sectors=29", "1 player at the front, 1 of 29 sectors is free", "Frontē 1 spēlētājs, brīvs 1 no 29 sektoriem", "На фронте 1 игрок, свободен 1 из 29 секторов"],
+		["ok players=11 spectators=0 free=21 sectors=29", "11 players at the front, 21 of 29 sectors are free", "Frontē 11 spēlētāju, brīvs 21 no 29 sektoriem", "На фронте 11 игроков, свободен 21 из 29 секторов"],
+		["ok players=0 spectators=0 free=0 sectors=29", "Nobody is at the front now, 0 of 29 sectors are free", "Frontē pašlaik neviena nav, brīvi 0 no 29 sektoriem", "На фронте сейчас никого, свободно 0 из 29 секторов"],
+		["ok players=100 spectators=0 free=28 sectors=29 later=1", "100 players at the front, 28 of 29 sectors are free", "Frontē 100 spēlētāju, brīvi 28 no 29 sektoriem", "На фронте 100 игроков, свободно 28 из 29 секторов"],
+		["ok players=3 spectators=0", "", "", ""], ["<html>busy</html>", "", "", ""],
+	]:
+		page.tell_front(row[0])
+		for i in 3:
+			I18n.language = I18n.LANGS[i][0]      # the line follows the language without a new answer
+			await (t as SceneTree).process_frame
+			t.equal(page._front.text, row[1 + i], "%s: %s" % [I18n.language, row[0]])
+			t.check(page._front.get_combined_minimum_size().x <= 700.0, "%s: one line: %.0f px" % [I18n.language, page._front.get_combined_minimum_size().x])
+	I18n.language = "en"
+	page.free()
+	return true

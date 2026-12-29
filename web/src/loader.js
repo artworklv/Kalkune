@@ -26,6 +26,7 @@ const get = createGet({ fetch: window.fetch.bind(window) }), soundOf = createSou
 const make = (file) => steady(new URL(file, document.baseURI), (url) => new Worker(url, { type: 'module' }), { lost: (url) => stop(words.failed.replace('{why}', url.pathname.split('/').pop())) });
 let started = false;      // the game runs: a file that comes late is no fault, the workers ask until it is here
 
+const once = window.fetch.bind(window);      // asks one time only
 // the engine loads itself with these
 window.fetch = patient(window.fetch.bind(window));
 
@@ -111,6 +112,10 @@ const front = createMenuSound({ read: (file) => soundOf(file, true) });
 window.kalkune = {
   /** The volume of the sound behind the first page, 0 = none (game/menu/menu.gd). */
   front: (volume) => front.set(volume),
+  /** The numbers of the server for the first page: `done(text)` when they come within 3 s, else nothing happens. */
+  health(url, done) {
+    once(url, { signal: AbortSignal.timeout(3000), cache: 'no-store', credentials: 'omit' }).then((r) => (r.ok ? r.text() : '')).then((text) => { if (text) done(text); }, () => {});
+  },
   // of game/audio/audio.gd
   audio: createAudio({ read: soundOf }),
   // of game/net/link.gd: the worker starts now, a page that stands still later cannot start one
