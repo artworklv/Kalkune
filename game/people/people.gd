@@ -16,6 +16,7 @@ var _world: World
 var _net: Node
 var _view := Actor.View.new()
 var _open := false               ## the server sent its `welcome`
+var _paper: Array = []             ## the lines of the war report of this join, until `report` adds its own
 var _hold := 0.0                 ## s that the use key is down for `_hold_for`
 var _hold_for := ""
 var _real := RealClock.new()
@@ -290,6 +291,7 @@ func _on_event(ev: Dictionary) -> void:
 		"welcome":
 			clear()
 			_open = true
+			_paper = []
 			for q: Dictionary in ev.get("quests", []):
 				quests.take(q)
 			for c: Dictionary in ev.get("crates", []):
@@ -308,7 +310,13 @@ func _on_event(ev: Dictionary) -> void:
 				_sound("cloth" if not radio else "call_radio" if audio and audio.has("call_radio") else "light_click")
 		"news":
 			if ev.get("items"):
+				_paper = ev.items
 				page.show_report(str(ev.title), ev.items)
+		"report":
+			var more := Away.lines(ev, _world.module(&"sectors"))
+			if more:
+				page.show_report(I18n.text("away.title"), _paper + more)
+			_paper = []
 		"crate":
 			_put_crate(ev)
 		"crateoff":
