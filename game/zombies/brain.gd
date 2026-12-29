@@ -19,6 +19,7 @@ const NOTICE := 0.35             ## s of an open sight
 const LOST := 3.0                ## s without a sight
 const SEEK := 1.1                ## m/s
 const SPIT_T := 1.05
+const CAR_BLOW_S := 4.0          ## s between two blows of one zombie at a person in a car: he has time to see what comes
 const FELLED_S := 1.4            ## s on the ground after a vehicle
 const FALL_TURN := 8.0          ## rad/s: a zombie that is hit from the side turns in its fall
 const THROWN := 4.5              ## m/s: the server takes no quicker way of a walker
@@ -290,9 +291,15 @@ func think(z: Zombie, h: float) -> void:
 	if spares and hunt == prey and not z.boss():
 		_keep_off(z, h, at, d)
 		return
-	if ring and hunt == prey and ring.places.has(z.id):
-		_surround(z, h, d, flat)
-		return
+	if ring and hunt == prey and not z.boss():
+		if ring.opens:                # one of them opens a door: the others only beat on the car
+			z.cooldown = maxf(z.cooldown, 0.3)
+		if ring.places.has(z.id):
+			_surround(z, h, d, flat)
+			return
+		if not z.crawls() and d < 5.0:
+			_keep_off(z, h, at, d)      # no place at the car is free
+			return
 
 	# ---- what now
 	var length: float = z.kind.reach * (0.85 if z.crawls() and not z.kind.has("low") else 1.0)
@@ -353,11 +360,8 @@ func _surround(z: Zombie, h: float, d: float, flat: bool) -> void:
 	z.velocity = Vector3.ZERO
 	_fall(z, h)
 	_turn(z, ring.yaw_at(spot), h, 6.0)
-	if z.sees and flat and d < z.kind.reach * 0.88:
-		if z.cooldown <= 0.0:
-			attack(z)
-		else:
-			set_mode(z, Mode.IDLE)
+	if z.sees and flat and d < z.kind.reach * 0.88 and z.cooldown <= 0.0:
+		attack(z)
 		return
 	set_mode(z, Mode.BASH)
 
@@ -680,7 +684,7 @@ func attack(z: Zombie, clip := "") -> void:
 	var info := clip_info(z, clip)
 	var rate: float = z.kind.get("rate", 1.0)
 	z.attack = {"clip": clip, "a": ZombieKinds.ATTACKS[clip], "hit": info.hit / rate, "dur": info.dur / rate, "t": 0.0, "done": false}
-	z.cooldown = maxf(z.kind.cd, z.attack.dur)
+	z.cooldown = maxf(CAR_BLOW_S if ring and _hunt == prey and not z.boss() else z.kind.cd, z.attack.dur)
 	shows.emit(z, z.attack.a)
 	says.emit({"t": "zatk", "z": z.id, "a": z.attack.a})
 

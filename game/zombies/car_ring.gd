@@ -13,6 +13,7 @@ const DOORS := [[-1, -0.14], [1, -0.14], [-1, 0.71], [-1, 0.71], [1, 0.71]]     
 var pose := Transform3D.IDENTITY
 var half := Vector3.ZERO
 var spots: Array[Vector2] = []   ## in the frame of the car, the most important one first
+var opens := false               ## one of them opens a door now
 var places: Dictionary[int, Vector2] = {}      ## zombie -> its spot
 
 
