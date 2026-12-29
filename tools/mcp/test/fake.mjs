@@ -72,8 +72,8 @@ export function fake({ hash, port = 0, rooms = true, frame = 200 }) {
           if (e.v !== WORLD.proto) { say({ t: 'stale', v: WORLD.proto }); return ws.close(); }
           if (rooms && e.room && !open.has(e.room)) { say({ t: 'noroom' }); return ws.close(); }
           ws.data.hp = 100;
-          say({ t: 'welcome', id: 7, ...(rooms && e.room && { room: e.room }), spec: e.spec, players: [], env: { hour: 14.5, rate: 0, weather: 0 }, weapons: [0, 1, 2].map(() => ({ dmg: 50, cd: 0.05, mag: 30, reload: 0.1, range: 150 })), cars: [{ c: 0, kind: 1, p: [5, 0, 0], q: [0, 0, 0, 1], home: [5, 0, 0, 0], seats: Array(8).fill(0), auth: 0, hp: 1500, st: 0, arms: [50, 250] }], zombies: [{ id: 5, k: 0, p: [20, 0, 0], yaw: 0, hp: 100, max: 100, lost: 0, how: 0, own: 7 }], folk: [], war: { rows: [['home', 'free', 0, 50]] } });
-          if (!e.spec) { say({ t: 'spawn', id: 7, p: [0, 0, 0], yaw: 0 }); say({ t: 'inv', hp: 100, armor: 0, ammo: [8, 30, 10] }); }
+          say({ t: 'welcome', id: 7, ...(rooms && e.room && { room: e.room }), spec: e.spec, players: [], env: { hour: 14.5, rate: 0, weather: 0 }, weapons: [0.5, 0.1, 0.1].map((reload) => ({ dmg: 50, cd: 0.05, mag: 30, reload, range: 150 })), cars: [{ c: 0, kind: 1, p: [5, 0, 0], q: [0, 0, 0, 1], home: [5, 0, 0, 0], seats: Array(8).fill(0), auth: 0, hp: 1500, st: 0, arms: [50, 250] }], zombies: [{ id: 5, k: 0, p: [20, 0, 0], yaw: 0, hp: 100, max: 100, lost: 0, how: 0, own: 7 }], folk: [], war: { rows: [['home', 'free', 0, 50]] } });
+          if (!e.spec) { say({ t: 'spawn', id: 7, p: [0, 0, 0], yaw: 0 }); say({ t: 'inv', hp: 100, armor: 0, ammo: [0, 30, 10] }); }
           return undefined;
         }
         if (e.t === 'ping') say({ t: 'pong', c: e.c });

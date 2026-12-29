@@ -360,10 +360,15 @@ export class Bot {
     const f = this.fire, g = this.gun();
     if (!g.def || t < (f.ready ?? 0) || t - (f.at ?? 0) < g.def.cd * 1.05) return;
     if (g.rounds < 1) {
-      if (g.car) return;                 // the belt changes by itself
-      if (!f.loads) { this.send({ t: 'reload', w: g.w }); f.loads = t + g.def.reload; }
-      if (t < f.loads) return;
-      f.loads = 0;
+      // `loads` belongs to the bot and not to one action: a short `shoot` must not begin the reload again and again
+      if (g.car) {
+        // an empty belt changes by itself, but the server can have a round left that this count does not have
+        if (!g.car.gun && (g.car.belt?.[g.w - KPVT] ?? 0) <= t && t - (this.loads?.at ?? 0) > 1) { this.loads = { at: t }; this.send({ t: 'reload', w: g.w }); }
+        return;
+      }
+      if (this.loads?.w !== g.w) { this.loads = { w: g.w, at: t + g.def.reload }; this.send({ t: 'reload', w: g.w }); }
+      if (t < this.loads.at) return;
+      this.loads = null;
       this.ammo[g.w] = g.def.mag;
       return;
     }
@@ -421,6 +426,7 @@ const ON = {
   left(e) { this.note('left', { id: e.id, name: this.players.get(e.id)?.name }); this.players.delete(e.id); },
   spawn(e) {
     if (e.id !== this.id) return;
+    this.loads = null;
     this.p = [...e.p]; this.yaw = e.yaw; this.alive = true; this.hp = 100; this.path = null;
     this.note('spawn', { p: metres(e.p) });
   },

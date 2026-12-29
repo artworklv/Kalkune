@@ -97,7 +97,11 @@ test('a local room: an own server with an own token, a bot that walks, shoots an
   expect(readFileSync(join(server.dir, 'war.json'), 'utf8')).toBe('{"v":1,"saved":1}');
   expect(await up()).toBe(true);
   expect((await call('bot_join', { room, name: 'one' })).value.me.alive).toBe(true);
-  expect((await call('bot_do', { do: 'shoot', skill: 'perfect', target: 5, seconds: 5 })).value).toMatchObject({ hits: 2, kills: 1, target_dead: true });
+  // the reload of 0.5 s goes on from one short action to the next
+  const short = { do: 'shoot', weapon: 0, skill: 'perfect', hit: 0, seconds: 0.35 };
+  expect((await call('bot_do', short)).value.shots).toBe(0);
+  expect((await call('bot_do', short)).value.shots).toBeGreaterThan(0);
+  expect((await call('bot_do', { do: 'shoot', skill: 'perfect', target: 5, weapon: 1, seconds: 5 })).value).toMatchObject({ hits: 2, kills: 1, target_dead: true });
   expect((await call('bot_do', { do: 'walk', to: [3, 0, 0], pace: 'run' })).value.arrived).toBe(true);
   expect((await call('bot_do', { do: 'drive', to: [9, 0, 0] })).text).toContain('do=sit');
   expect((await call('bot_do', { do: 'sit', seat: 0 })).value.kind).toBe('BTR');
