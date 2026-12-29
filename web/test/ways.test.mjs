@@ -38,7 +38,7 @@ test.skipIf(!existsSync(`${DIR}k16.glb`))('the ways on the site are those of the
     console.log(`player ${s}: ${ways.stats().places} places in ${Math.round(performance.now() - began)} ms`);
     from.forEach((p, i) => {
       const now = walk(ways, player, p), was = old[s][i];
-      if (was?.left > 53) return;      // the search ends at 55 m
+      if (was?.left > 53 || (!was && now?.left > 45)) return;      // the old search ended at 55 m
       expect({ s, i, found: now !== null }).toEqual({ s, i, found: was !== null });
       if (!was) return;
       found++;
@@ -109,3 +109,11 @@ test('a strong door is worth a longer way, and a broken one is a way at once', (
   expect(through([[2, 0, 0, true, 8]])).toBe(2);                            // broken: the way goes round to it
   expect(through([[2, 0, 0, false, 8], [1, 0, 0, true, 8]])).toBe(1);       // restored, and the other one is gone
 });
+
+test.skipIf(!existsSync(`${DIR}k16.glb`))('a player on the fifth floor is no safer than one on the ground: the way goes to the street on both sides of the house', async () => {
+  const { bodies, doors } = await siteWorld(DIR), ways = createWays(), flat = [33.6, 11.2, 6.9];
+  ways.ask({ op: 'world', add: bodies.map((f, i) => [i, base64(f)]), doors: doors.map((d) => [d.id, matrix(d.quat), d.at, d.box[0], d.box[1]]) });
+  ways.ask({ op: 'ways', p: flat, z: [] });
+  while (ways.work(1000));
+  for (const from of [[24, -0.96, -14], [50, -0.96, -12]]) expect(walk(ways, flat, from)).toMatchObject({ end: [expect.closeTo(33.6, 0), expect.closeTo(11.2, 0), expect.closeTo(6.9, 0)] });
+}, 60000);
