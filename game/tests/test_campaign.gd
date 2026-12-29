@@ -259,6 +259,9 @@ func test_clues_and_the_command_post() -> bool:
 	t.equal(_said(s), ["cmd.leaves"], "without the post nobody knows why")
 	card.show_journal(c, s, false)
 	t.check(not card.visible, "the next one has a new notebook")
+	s.number += 1
+	tell.call({"t": "horde", "who": "forester", "phase": "calm", "why": "new"})
+	t.equal(_said(s), [], "a new war: its own title says that somebody else commands")
 	card.free()
 	c.free()
 	s.free()
