@@ -264,6 +264,12 @@ func test_hits() -> bool:
 	_net.event.emit({"t": "zhurt", "z": float(z.id), "hp": 40.0, "part": 4.0, "by": 1.0, "lost": 8.0, "cut": 8.0})
 	t.check(z.hp == 40.0 and z.body.lost == ZombieKinds.LEG_L and z.crawls(), "a leg is off: it crawls")
 	t.check(_zombies.horde.gibs.size() == 1, "the leg flies")
+	_zombies.horde.finish()
+	var leg: ZombieHorde.Gib = _zombies.horde.gibs[0]
+	var drawn := _zombies.horde.get_node(leg.title) as MultiMeshInstance3D
+	var row: PackedFloat32Array = _zombies.horde._crowds[leg.title].data      # headless a MultiMesh keeps no rows
+	t.check(drawn.visible and Vector3(row[3], row[7], row[11]).is_equal_approx(leg.at.origin) and Vector3(row[0], row[4], row[8]).is_equal_approx(leg.at.basis.x), "it is drawn at its place")
+	t.equal((drawn.multimesh.mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter("form"), ZombieRig.PIECE, "as a torn part, not as a body")
 	var body := z.body
 	_net.event.emit({"t": "zdie", "z": float(z.id), "by": 1.0, "w": 0.0, "part": 1.0, "p": [0, 0, 0], "gib": false})
 	t.check(not _zombies.all.has(z.id) and not body.alive and body.lost & ZombieKinds.HEAD, "a deadly shot in the head takes it off")
@@ -808,6 +814,26 @@ func test_no_kind_misses_a_clip() -> bool:
 			for clip: String in need:
 				t.check(body.has(clip), "%s: the clip %s" % [body.look.id, clip])
 			_zombies.horde.dispose(body)
+	return true
+
+
+## A group that feeds can have a fat one or a boss in it: they stand there.
+func test_each_kind_can_stand_at_the_food() -> bool:
+	await _start()
+	_reset()
+	for k in ZombieKinds.KINDS.size():
+		var z := _add(k, Vector3(20 + 3 * k, 0, 20))
+		z.body = _zombies.horde.create(k, 0)
+		z.act = ZombieKinds.Act.FEED
+		z.goal = z.draw
+		var id := z.id
+		for turn in 2:
+			z.id = turn
+			t.check(z.body.has(_zombies._rest(z)), "kind %d has the clip %s" % [k, _zombies._rest(z)])
+		z.id = id
+		_zombies.horde.dispose(z.body)
+		z.body = null
+	_reset()
 	return true
 
 

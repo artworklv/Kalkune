@@ -133,8 +133,8 @@ func warm_up() -> void:
 		var m := ShaderMaterial.new()
 		m.shader = shader
 		return m
-	await Shaders.grains(self, _world.player.camera, [made.call(preload("res://zombies/gore.gdshader")), made.call(preload("res://people/plain.gdshader"))],
-		[made.call(preload("res://zombies/body.gdshader")), made.call(preload("res://zombies/stump.gdshader")), burrows.material])
+	await Shaders.grains(self, _world.player.camera, [made.call(preload("res://people/plain.gdshader"))],
+		[made.call(preload("res://zombies/body.gdshader")), burrows.material])
 	await burrows.warm_up()
 
 
@@ -1408,7 +1408,7 @@ func _process(delta: float) -> void:
 	doors.step(delta)
 	horde.begin(delta)
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
-		if horde.shows():          # the picture of the last body goes with it
+		if horde.shows() or horde.gibs:          # the picture of the last body goes with it, the torn parts still lie there
 			horde.finish()
 		return
 	dodges.look(delta)
@@ -1537,7 +1537,7 @@ func _wander(z: Zombie, delta: float, eye: Vector3) -> void:
 func _rest(z: Zombie) -> String:
 	if z.crawls():
 		return "CrawlIdle"
-	if _at_food(z):
+	if _at_food(z) and z.body.has("Hide"):              # the fat one and the bosses have no clip for it
 		return "Eat" if _feeds(z) else "Hide"          # the other one squats and watches
 	return "Idle2" if z.act == Act.SLEEP else "Idle1" if z.look & 1 or z.act == Act.LISTEN else "Idle2"
 

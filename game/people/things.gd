@@ -21,11 +21,12 @@ func _init(world: World) -> void:
 
 ## The mesh of a model file with the light of the module `environment`.
 static func lit(mesh: ArrayMesh) -> ArrayMesh:
+	var out := ArrayMesh.new()
 	for s in mesh.get_surface_count():
 		var from := mesh.surface_get_material(s)
-		if from is BaseMaterial3D:
-			mesh.surface_set_material(s, Lit.from(from))
-	return mesh
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, Lit.whiten(mesh.surface_get_arrays(s)))
+		out.surface_set_material(s, Lit.from(from) if from is BaseMaterial3D else from)
+	return out
 
 
 func _material(title: String) -> Material:
