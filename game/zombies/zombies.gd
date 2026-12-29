@@ -493,6 +493,7 @@ func _drop(z: Zombie) -> void:
 		z.tag.queue_free()
 		z.tag = null
 	all.erase(z.id)
+	riders.list.erase(z.id)              # the server says nothing of the place of a dead one
 	_sent.erase(z.id)
 	_last_hits.erase(z.id)
 	_voices.gone(z.id)
