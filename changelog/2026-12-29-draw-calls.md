@@ -1,6 +1,6 @@
 # Fewer meshes in the site: up to 6 ms less in a frame on a Mac
 
-Date: 2026-12-29. Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
+Date: 2026-12-29. Pull request: [214](https://github.com/edgarMeinart/Kalkune/pull/214). Part of issue [48](https://github.com/edgarMeinart/Kalkune/issues/48).
 
 ## What changes
 
