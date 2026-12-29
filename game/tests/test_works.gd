@@ -275,13 +275,9 @@ func test_the_server_changes_a_wall() -> bool:
 		for i in 300:
 			ways.step(0.016, _world.player.position, [])
 			await _steps(1)
-			if ways.complete() and ways._solids.all(func(s: WayFinder.Solid) -> bool: return s.shape == s.node.shape and s.known):
+			if ways.complete() and (ways._walls[1][3] if ways._walls.has(1) else 0.0) == high:
 				break
-		var top := 0.0
-		for s in ways._solids:
-			if s.node.get_parent().has_meta("work"):
-				top = maxf(top, s.box.end.y)
-		return ways.complete() and absf(top - high) < 0.02
+		return (ways._walls[1][3] if ways._walls.has(1) else 0.0) == high and not ways._solids.any(func(s: WayFinder.Solid) -> bool: return s.node.get_parent().has_meta("work"))
 	t.check(await knows.call(1.1), "the way finder knows the wall")
 	var heights := []
 	for hp: float in [180.0, 170.0, 100.0, 40.0]:
@@ -290,7 +286,7 @@ func test_the_server_changes_a_wall() -> bool:
 		heights.append(snappedf(maxf(0.0, _works.top_at(Vector3.ZERO)), 0.01))
 	t.equal(heights, [1.1, 1.1, 0.74, 0.38], "the height goes with the stage")
 	t.equal(told.filter(func(e: Array) -> bool: return e[0] == "changed").size(), 4, "news only for another stage: %s" % [told])
-	t.check(await knows.call(0.38), "the way finder has the new box")
+	t.check(await knows.call(0.0), "a stump is in nobody's way")
 	_works.take({"t": "bhp", "l": [[1, 0, 24, 16]]})
 	await _settle()
 	t.check(is_nan(_works.top_at(Vector3.ZERO)) and _works.pieces[1].stage == WorksLayout.HEAP, "a heap stops nobody")
@@ -307,6 +303,55 @@ func test_the_server_changes_a_wall() -> bool:
 	await _settle()
 	t.equal([_works.pieces.size(), _works.cells.size(), _works.get_child_count()], [0, 0, 1], "nothing but the builder stays")
 	await _close()
+	return true
+
+
+## Sand stops each gun of a person at a whole wall. The machine gun and the rifle go through a worn one, the gun of the BTR through all.
+func test_a_wall_stops_a_round() -> bool:
+	await _open()
+	var trace := ShotTrace.new(_world)
+	var from := Vector3(0.1, 0.6, -4)
+	var comes := func(sand: float) -> Dictionary:
+		var hit := trace.reach(from, Vector3.BACK, 20.0)
+		var list := []
+		var out: Dictionary = _works.shot(hit.work, hit.position, Vector3.BACK, sand, list)
+		t.equal([hit.surface, list], ["sandbag", [1]], "it meets the piece")
+		return out
+	for hp: float in [240.0, 180.0, 170.0, 122.0, 118.0]:
+		_works.demo([[1, 0, 0, 0, 0, 0.0, hp, 24, 1, 0]])
+		await _settle()
+		var through: Array[String] = []
+		for w in Arsenal.guns.size():
+			var sand := Arsenal.effective(w, Arsenal.default_mods(w)).sand
+			if sand > 0.0 and comes.call(sand):
+				through.append(Arsenal.guns[w].id)
+		var ap: bool = not comes.call(28.0).is_empty()
+		t.equal([through, ap], [[] as Array[String] if hp > 120.0 else ["svd", "pkp"] as Array[String], hp <= 180.0], "with %d of 240 health" % hp)
+		var big: Dictionary = comes.call(60.0)
+		t.check(big and absf(big.at.z - WorksLayout.THICK / 2.0) < 0.02 and big.sand > 27.0, "the heavy gun comes out on the other side: %s" % big)
+	_close()
+	return true
+
+
+## A car goes through a wall with 40 kJ, else the wall stops it. The page tells the server of it once.
+func test_a_car_breaks_through() -> bool:
+	await _open()
+	for row: Array in [[0, 25.0, 1100.0, 240, false], [0, 40.0, 1100.0, 240, true], [0, 25.0, 1100.0, 120, true], [3, 33.0, 1100.0, 300, false], [2, 20.0, 1100.0, 120, true], [0, 10.0, 13600.0, 240, true]]:
+		_works.demo([[1, row[0], 0, 0, 0, 0.0, row[3], WorksLayout.WALLS.kinds[row[0]].sacks, 1, 0]])
+		await _settle()
+		var at := Transform3D(Basis.IDENTITY, Vector3(0, 0, 4))
+		var v := Vector3(0, 0, -row[1] / 3.6)
+		var broken := []
+		var all := []
+		for i in 60:
+			broken.clear()
+			v = _works.drive(at, v, row[2], Vector4(0.84, 2.14, 0.1, 1.45), 1.0 / 60.0, broken)
+			all.append_array(broken.duplicate(true))
+			at.origin += v / 60.0
+		var left: float = row[1] / 3.6 if not row[4] else sqrt((row[1] / 3.6) ** 2 - 2000.0 * float(WorksLayout.WALLS.kinds[row[0]].energy) * row[3] / (WorksLayout.WALLS.kinds[row[0]].sacks * 10.0) / row[2])
+		t.equal([all.size(), _works.pieces[1].rows == 0], [int(row[4]), row[4]], "%s" % [row])
+		t.check(absf(-v.z - left) < 0.01, "it goes on with %.1f km/h, not %.1f" % [-v.z * 3.6, left * 3.6])
+	_close()
 	return true
 
 

@@ -34,6 +34,15 @@ func blood(at: Vector3, way: Vector3, size := 0.35) -> void:
 		fx.blood(at, way, size)
 
 
+## A blow at a wall of sandbags: sand jumps out of the cloth.
+func sand(at: Vector3, way: Vector3, hard := false) -> void:
+	var many := 2 if hard else 1
+	particles({"n": 9 * many, "p": at, "dir": (way + Vector3.UP * 0.8).normalized(), "cone": 0.7, "speed": [0.8, 2.6], "tile": Tile.CHIP, "color": 0xb79a6c, "size": 0.014, "life": 0.8, "gravity": 1.0, "drag": 0.8, "hold": true, "jitter": 0.15})
+	particles({"n": 3 * many, "p": at, "v": way * 0.5 + Vector3.UP * 0.3, "spread": 0.4, "tile": 18, "color": 0xb8a07a, "alpha": 0.35, "size": [0.15, 0.55], "life": 1.1, "drag": 2.0, "jitter": 0.15})
+	sound("dig_push" if hard else "dig_hand", at, 1.0, 0.0, randf_range(0.85, 1.05))
+	sound("dig_soil_fall", at, 0.6, 0.1, randf_range(1.1, 1.3))
+
+
 ## A stain on the floor.
 func stain(at: Vector3, tile: Mark, size: float) -> void:
 	var fx := world.module(&"fx")

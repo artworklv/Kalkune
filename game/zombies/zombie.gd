@@ -69,10 +69,17 @@ var ask_in := 0.0
 var place := Vector3.ZERO
 var place_in := 0.0
 var place_door := -1
+# at a sandbag wall (at_walls.gd): what it does there, the same of a zombie of another page, s of its clip there (−1 = none), the blows that this page showed
+var over: ZombieWalls.Over
+var seen: ZombieWalls.Over
+var wall_t := -1.0
+var along_at := -9.0               ## when it last went along a wall to a free place
+var blow := 0
 var hop := {}                        ## {a, b, t, dur, up, hit}
 var course := Vector3.ZERO           ## of a charge
 var hit_one := false
 var rammed := false
+var smash_in := 0.0                  ## s until a charge can end the next wall
 var walk: String
 var slow_for := 0.0                  ## s: it gives room to one that dodges
 var pace := 1.0

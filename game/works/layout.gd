@@ -20,13 +20,15 @@ enum { WHOLE, TORN, HALF, STUMP, HEAP }
 enum { FLAT, TIED, BENT, EMPTY }  ## Sacks.SHAPES
 
 ## data/prices.json of the server (`walls`), for a page without `welcome.prices`: the walls of the tests.
+const KEEPS := 0.6                ## of the speed of a round behind a wall
 const WALLS := {
+	"vehicle_sand": [60.0, 24.0],
 	"thick": THICK, "stages": [[0.75, 1.0], [0.5, 1.0], [0.25, 0.67], [0.0, 0.35]], "sack": {"health": 10.0, "price": 5, "repair": 2.5},
 	"kinds": [
-		{"id": "straight", "sacks": 24, "height": 1.1, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
-		{"id": "corner", "sacks": 18, "height": 1.1, "legs": [[0.0, 0.0, -0.53, 0.53], [0.0, 0.0, 0.53, 0.53]]},
-		{"id": "low", "sacks": 12, "height": 0.55, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
-		{"id": "embrasure", "sacks": 30, "height": 1.45, "legs": [[-1.0, 0.0, 1.0, 0.0]], "slot": [0.5, 0.72, 1.26]}],
+		{"id": "straight", "energy": 40.0, "sacks": 24, "height": 1.1, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
+		{"id": "corner", "energy": 40.0, "sacks": 18, "height": 1.1, "legs": [[0.0, 0.0, -0.53, 0.53], [0.0, 0.0, 0.53, 0.53]]},
+		{"id": "low", "energy": 15.0, "sacks": 12, "height": 0.55, "legs": [[-1.0, 0.0, 1.0, 0.0]]},
+		{"id": "embrasure", "energy": 50.0, "sacks": 30, "height": 1.45, "legs": [[-1.0, 0.0, 1.0, 0.0]], "slot": [0.5, 0.72, 1.26]}],
 }
 
 ## What is at one end of a piece.
