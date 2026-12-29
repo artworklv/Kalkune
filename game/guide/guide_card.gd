@@ -44,8 +44,7 @@ func _init() -> void:
 	add_theme_stylebox_override("panel", box)
 	visible = false
 	modulate.a = 0.0
-	if OS.has_feature("web"):
-		still = bool(JavaScriptBridge.eval("matchMedia('(prefers-reduced-motion: reduce)').matches", true))
+	still = Access.less_motion()
 
 
 ## Shows card `card`; "" = it goes, `learned` = with a hook, because he did it.
