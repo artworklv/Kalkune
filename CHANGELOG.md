@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- A fat zombie or a boss in a group that feeds now stands beside the food. It has no clip for a meal, so the page had an error in each frame before.
 - A sector that you take back can have another task: lead a survivor to the gate, or start the pump at two switches. A group of 30 dead walks between two sectors: let it pass, draw it away or kill it. Both come when the server has them. [Details](changelog/2026-12-29-variety.md)
 - You can put a turret on land that the dead hold. It fires at those who sleep there too, and they come when they hear it. [Details](changelog/2026-12-29-turrets-held.md)
 - Cards with pictures show you what you can do and with which key, at the moment when you can do it: a wall, a turret, an order for a squad, a flare and more. They go when you do it, the key K switches them off, and the page "Guide" in the menu has all of them. [Details](changelog/2026-12-29-guide.md)
