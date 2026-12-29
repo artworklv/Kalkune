@@ -59,8 +59,13 @@ class Fake:
 	func row(_title: String) -> Variant:
 		return self
 
+class Head:
+	extends RefCounted
+	signal says(event: Dictionary)
+
 class Dead:
 	extends Node
+	var brain := Head.new()
 	var all: Dictionary[int, Zombie] = {}
 
 	func put(id: int, k: int, at: Vector3) -> Zombie:
@@ -958,6 +963,8 @@ func test_the_modes_and_the_friends() -> bool:
 	page.draw()
 	page._process(0.0)
 	t.check(not _find("mode_players").disabled and page.find_child("peace", true, false) == null, "with a profile he can")
+	var off := _find("mode_off")
+	t.equal([off.get_node(off.focus_neighbor_bottom), _find("friends").get_node(_find("friends").focus_neighbor_top)], [_find("name"), _find("mode_zombies")], "the arrows leave no row out")
 	_find("mode_both").pressed.emit()
 	t.equal(_net.sent[-1], {"t": "turset", "g": 59000, "mode": "both"}, "the event")
 	_net.event.emit({"t": "noturret", "why": "safe", "g": 59000})
@@ -1018,7 +1025,8 @@ func test_the_blow_of_an_own_zombie_shows_at_once() -> bool:
 	var z := _dead.put(7, ZombieKinds.BRUTE, Vector3(-60, 0, 2.2))
 	_run(0.05)
 	var body: TurretBody = _turrets.all[59000].body
-	_turrets._own_blow({"t": "zhit", "z": 7, "id": 59000, "a": 4})
+	_turrets._physics_process(0.0)
+	_dead.brain.says.emit({"t": "zhit", "z": 7, "id": 59000, "a": 4})
 	t.check(body._rock == 1.0 and body._push.distance_to(Vector3.FORWARD) < 0.01, "it rocks away from him: %s" % body._push)
 	_run(0.1)
 	var tilt := body.basis.y

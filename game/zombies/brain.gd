@@ -123,7 +123,8 @@ func sight(z: Zombie, at: Vector3) -> bool:
 	var from := z.position + Vector3(0, 0.4 if z.crawls() else z.height() * 0.85, 0)
 	var to := at + Vector3(0, _hunt.eye, 0)
 	var length := from.distance_to(to)
-	return reach(from, from.direction_to(to), length) >= length - 0.35 and not _door_between(z.position, at)
+	var solid := 0.75 if _hunt.thing else 0.35      # the ray ends at the body of a turret
+	return reach(from, from.direction_to(to), length) >= length - solid and not _door_between(z.position, at)
 
 
 ## The resident `z` sees the own player: he is in front of it, near enough for the light and his stance, and nothing is between them.

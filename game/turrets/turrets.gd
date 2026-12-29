@@ -103,9 +103,6 @@ func setup(world: World) -> void:
 			page.close()
 			stop())
 		players.revived.connect(func() -> void: warns.born())
-	var zombies := world.module(&"zombies")
-	if zombies and zombies.get("brain"):
-		zombies.brain.says.connect(_own_blow)
 
 
 func ground() -> WorksGround:
@@ -404,6 +401,9 @@ func _stand(t: Turret) -> void:
 # ---------------------------------------------------------------- each frame
 
 func _physics_process(delta: float) -> void:
+	var zombies := _world.module(&"zombies")      # it starts after this module
+	if zombies and zombies.get("brain") and not zombies.brain.says.is_connected(_own_blow):
+		zombies.brain.says.connect(_own_blow)
 	if not on or all.is_empty() or _net == null or _net.mode != "play" or not _net.alive:
 		return
 	for hit in eyes.step(delta, all, _net.my_id):

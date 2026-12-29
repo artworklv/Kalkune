@@ -197,7 +197,7 @@ func step(delta: float, t: Turret, now: float, target: Vector3, eye: Vector3, zo
 	_broken = move_toward(_broken, 1.0 if t.wreck() else 0.0, delta * (2.6 if t.wreck() else 0.8))
 	_kick = move_toward(_kick, 0.0, delta * 9.0)
 	_hit = move_toward(_hit, 0.0, delta * 3.0)
-	_rock = move_toward(_rock, 0.0, delta * 1.6)
+	_rock = move_toward(_rock, 0.0, delta * 1.2)      # the word that it broke comes 0.1 to 0.3 s after the blow: it still leans then
 	_place()
 	_level(eye, zoom)
 	if level >= 0:
@@ -270,7 +270,7 @@ func _place() -> void:
 	var weak := Basis(Vector3.UP, _weak * TAU / 3.0)
 	basis = Basis(Vector3.UP, facing) * weak * Basis(Vector3.RIGHT, -0.34 * by) * Basis(Vector3.BACK, 0.12 * by) * weak.transposed()
 	if _rock > 0.0:                   # over at once, back slowly, and once past the middle
-		basis = Basis(Vector3.UP.cross(_push).normalized(), ROCK * _rock * cos((1.0 - _rock) * 5.0) * (1.0 - _broken)) * basis
+		basis = Basis(Vector3.UP.cross(_push).normalized(), ROCK * _rock * cos((1.0 - _rock) * 3.4) * (1.0 - _broken)) * basis
 	_head.position.y = TurretModels.HEAD.y - SINK * by + 0.02 * sin(_clock * 8.0) * _folded
 	_head.rotation = Vector3(tremble * 0.6, turn - facing + tremble, 0)
 	_axis.rotation.x = pitch + (_kick * SHAKE) * sin(_clock * 70.0)

@@ -262,9 +262,31 @@ func _fill() -> void:
 			_focus("friends")))
 	foot.add_child(_button("close", I18n.text("turret.close"), close))
 	_all.add_child(foot)
+	_link()
 	fit()
 	if held:
 		_focus(held)
+
+
+## The rows of the buttons lie at other sides of the page, and the arrows would jump over one: down from a mode comes the row of the owner.
+func _link() -> void:
+	var find := func(names: Array) -> Button:
+		for title: String in names:
+			var b := _root.find_child(title, true, false) as Button
+			if b and not b.disabled:
+				return b
+		return null
+	var mode: Button = find.call(["mode_zombies"])
+	var own: Button = find.call(["name", "back"])
+	var end: Button = find.call(["close"])
+	if mode == null or own == null or end == null:
+		return
+	for n: Button in mode.get_parent().find_children("mode_*", "Button", false, false):
+		n.focus_neighbor_bottom = n.get_path_to(own)
+	for n: Button in own.get_parent().find_children("*", "Button", false, false):
+		n.focus_neighbor_top = n.get_path_to(mode)
+		n.focus_neighbor_bottom = n.get_path_to(end)
+	end.focus_neighbor_top = end.get_path_to(own)
 
 
 func _priced(key: String, price: int) -> String:

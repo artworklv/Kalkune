@@ -13,6 +13,7 @@ const RATES: Array[float] = [1.0, 1.1, 1.22, 1.36, 1.52, 1.7]
 const HOME := Vector2(32.0, 4.9)  ## `HOUSE_CENTRE` of the server
 const DASH := 1.1                 ## m …
 const GAP := 0.8
+const PIXEL := 0.0011             ## rad
 const RUN := 9.0                  ## m/s of the dashes
 const MODES: Array[String] = ["players", "both"]
 
@@ -242,8 +243,14 @@ func _line(t: Turret, at: Vector3) -> void:
 	var hit := _world.ray(from + way * 0.5, at, Site.LAYER_WORLD)
 	if hit:
 		far = from.distance_to(hit.position)
+	# a line has 1 px: three beside each other are seen on the whole way
+	var eye := _world.player.camera.global_position
 	for dash in dashes(far, _clock):
-		weapons.shots.streak(from + way * dash.x, from + way * dash.y, false)
+		var a := from + way * dash.x
+		var b := from + way * dash.y
+		var side := way.cross(a - eye).normalized() * PIXEL
+		for i in 3:
+			weapons.shots.streak(a + side * (i - 1) * a.distance_to(eye), b + side * (i - 1) * b.distance_to(eye), false)
 
 
 ## [start, end] of each dash on a line of `far` m at the time `now`.
