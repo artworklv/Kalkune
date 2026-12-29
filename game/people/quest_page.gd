@@ -179,15 +179,23 @@ func tick(q: Quests.Quest) -> void:
 
 # ---------------------------------------------------------------- lines and the war report
 
-func show_line(who: String, text: String, radio: bool) -> void:
+## Somebody speaks now.
+func speaks() -> bool:
+	return _say_for > 0.0
+
+
+## `sign` = the pictogram of who speaks, "" = none.
+func show_line(who: String, text: String, radio: bool, sign := "") -> void:
 	PeopleUi.empty(_say)
 	if radio:
 		_say.add_child(PeopleUi.icon("radio", 34, PeopleUi.CREAM))
+	if sign:
+		_say.add_child(PeopleUi.icon(sign, 34, PeopleUi.CREAM))
 	var name_ := PeopleUi.bold(PeopleUi.label(who + ":", 27, 800, Color("e8d9ae"), true))
 	_say.add_child(name_)
 	var words := keyed(text)
 	var wide := Glyphs.font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 8.0
-	_say.add_child(PeopleUi.lines(words, 27, minf(wide, 860.0 - name_.get_combined_minimum_size().x), PeopleUi.TEXT, true))
+	_say.add_child(PeopleUi.lines(words, 27, minf(wide, 900.0 - name_.get_combined_minimum_size().x), PeopleUi.TEXT, true))
 	var hud := world.module(&"hud")
 	if hud and hud.has_method("say"):
 		hud.say("%s: %s" % [who, words])

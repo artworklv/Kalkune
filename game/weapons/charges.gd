@@ -12,6 +12,9 @@ class Charge:
 	var led: StandardMaterial3D
 	var screen: Label3D
 	var lit := false
+	var fall := 1.0            ## 0..1 of its way from the hand into a hole of the dead, 1 = it lies
+	var from := Vector3.ZERO
+	var mouth := Vector3.ZERO
 
 var combat: Combat
 var all: Dictionary[int, Charge] = {}
@@ -29,7 +32,8 @@ func _init(weapons: Combat) -> void:
 	_body = Lit.from(paint)
 
 
-func add(ev: Dictionary) -> void:
+## `first`: it was there before this page came.
+func add(ev: Dictionary, first := false) -> void:
 	remove(int(ev.id))
 	var c := Charge.new()
 	c.id = int(ev.id)
@@ -83,6 +87,13 @@ func add(ev: Dictionary) -> void:
 	var car: Node3D = vehicles.body_of(int(ev.car)) if ev.get("car") != null and vehicles and vehicles.has_method("body_of") else null
 	(car if car else self).add_child(c.node)
 	all[c.id] = c
+	# one in a hole of the dead: it flies there from the hand, then nobody sees it
+	var hole := combat.hole_of(Combat.vec(ev.p)) if car == null else null
+	if hole:
+		c.mouth = hole.place.origin
+		c.from = combat.view.origin - combat.view.basis.y * 0.25 if c.own else combat.hand_of(int(ev.by), c.mouth)
+		c.fall = 0.0 if not first else 1.0
+		c.node.visible = not first
 
 
 func _part(mesh: Mesh, material: Material, at: Vector3) -> MeshInstance3D:
@@ -120,6 +131,14 @@ func radio() -> int:
 func step(dt: float) -> void:
 	_now += dt
 	for c: Charge in all.values():
+		if c.fall < 1.0:
+			c.fall = minf(1.0, c.fall + dt / 0.55)
+			c.node.global_position = c.from.lerp(c.mouth, c.fall) + Vector3(0, 1.6 * c.fall * (1.0 - c.fall), 0)
+			c.node.rotate_object_local(Vector3.RIGHT, 9.0 * dt)
+			if c.fall >= 1.0:
+				c.node.global_position = c.mouth - Vector3(0, ZombieBurrows.CHARGE, 0)
+				c.node.visible = false
+				combat.sound(&"play", ["nade_bounce_soft", c.mouth])
 		var on: bool
 		if c.end > 0.0:
 			var left := maxf(0.0, c.end - _now)

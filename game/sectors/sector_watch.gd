@@ -23,6 +23,7 @@ const STEPS: Dictionary[String, Array] = {
 }
 const BELL := {"sound": "heavy_hit_metal", "level": 0.7, "rate": 0.45}
 const TICK := {"sound": "light_click", "level": 0.5, "rate": 0.8}
+const HOWL := {"sound": "boss_siren_scream", "level": 0.3, "rate": 0.75}
 
 var here := ""                   ## the sector under the feet; it changes a little behind the border
 var said: Array[Dictionary] = []
@@ -33,6 +34,7 @@ var _named := -ENTER
 var _was: Dictionary[String, String] = {}      ## id -> state at the last look
 var _steps: Dictionary[String, String] = {}    ## id -> the step of an attempt at the last look
 var _told: Dictionary[String, bool] = {}       ## warnings that had their line
+var _chiefs: Dictionary[String, bool] = {}     ## warnings that told of their boss
 var _far := ""
 var _far_from := -FAR_GAP
 var _new_at := 0
@@ -47,6 +49,10 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 	var own := Vector2(feet.x, feet.z)
 	var focus := _focus(s, own)
 	_compare(s, own, focus, awake, t)
+	if focus and focus.st == "threatened" and focus.fight.get("chief", false) and not _chiefs.has(focus.id):
+		_chiefs[focus.id] = true
+		said.append(HOWL)
+		said.append({"title": "war.chief", "mood": "bad", "id": focus.id})
 	var far := _far_line(s, own, focus, option, awake, t)
 	if great:
 		return {}
@@ -56,7 +62,7 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 				return _assault(s, focus)
 			"contested":
 				return _stage(s, focus, feet)
-		return {"kind": "warn", "id": focus.id, "name": focus.name, "left": ceili(s.left(focus.until)), "from": focus.breach, "lookout": s.looked_out(focus)}
+		return {"kind": "warn", "id": focus.id, "name": focus.name, "left": ceili(s.left(focus.until)), "from": focus.breach, "chief": focus.fight.get("chief", false), "lookout": s.looked_out(focus)}
 	if far:
 		var way := Sectors.travel(own, far)
 		return {"kind": "far", "id": far.id, "name": far.name, "metres": WorldMap.metres(way.far), "walk": way.walk, "drive": way.drive, "left": ceili(s.left(far.until))}
@@ -64,9 +70,9 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 		return {"kind": "stand", "left": ceili(s.left(s.stand_until))}
 	var at := s.row(here)
 	if at and at.st == "held":
-		return {"kind": "held", "id": at.id, "name": at.name, "level": at.level, "barred": s.barred(at), "points": _holes(at, feet).points}
+		return {"kind": "held", "id": at.id, "name": at.name, "level": at.level, "barred": s.barred(at), "points": _holes(at, feet).points + _task(s, at, feet).get("points", []), "task": _task(s, at, feet).get("k", ""), "nest": at.nest, "sign": at.sign}
 	if at and t - _named < ENTER:
-		return {"kind": "enter", "id": at.id, "name": at.name, "st": at.st, "defence": at.defence, "gives": at.gives}
+		return {"kind": "enter", "id": at.id, "name": at.name, "st": at.st, "defence": at.defence, "gives": at.gives, "sign": at.sign}
 	return {}
 
 
@@ -121,6 +127,7 @@ func _compare(s: Sectors, own: Vector2, focus: Sectors.Sector, awake: bool, t: i
 			continue
 		if x.st != "threatened":
 			_told.erase(id)
+			_chiefs.erase(id)
 		else:
 			_new_at = t
 		if was == "" or not awake or not takes_part(x, own):
@@ -149,6 +156,11 @@ func _tell_step(x: Sectors.Sector) -> void:
 	if now == was or now == "":
 		return
 	var row: Array = STEPS["4 lost" if was == "4" else now]
+	var task := SectorTask.of(x)
+	if now == "2" and task and not task.get("failed", false):
+		row = ["task.%s" % task.k, "task.or", "bad"]
+	elif now == "3" and x.worked:
+		row = ["task.%s.done" % x.worked, "war.flare", "win"]
 	said.append({"title": row[0], "mood": row[2], "id": x.id}.merged({"sub": row[1]} if row[1] else {}))
 
 
@@ -199,6 +211,16 @@ static func _holes(x: Sectors.Sector, feet: Vector3) -> Dictionary:
 	return {"points": points, "least": least}
 
 
+## The other task of an attempt, for the one who stands at `feet`.
+static func _task(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
+	if x.stage.is_empty():
+		return {}
+	var out := SectorTask.state(x, feet, s.folk())
+	if out.has("near"):
+		x.gate_near = out.near
+	return out
+
+
 func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
 	var n := int(x.stage.get("n", 0))
 	var out := {"kind": "stage", "n": n, "id": x.id, "name": x.name, "level": x.level}
@@ -208,6 +230,10 @@ func _stage(s: Sectors, x: Sectors.Sector, feet: Vector3) -> Dictionary:
 		out.holes = x.stage.get("holes", []).map(func(h: Variant) -> int: return int(h))
 		if near.least < INF:
 			out.metres = WorldMap.metres(near.least)
+		var task := _task(s, x, feet)
+		if task:
+			out.points = task.points + out.points
+			out.task = {"k": task.k, "step": task.step, "on": task.get("on", []), "metres": WorldMap.metres(task.least) if task.least < INF else ""}
 	elif n > 2:
 		out.points = [["flag", x.sp]]
 	out.full = bool(x.stage.get("full", false))

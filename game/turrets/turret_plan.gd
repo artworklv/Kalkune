@@ -228,7 +228,7 @@ func check(feet: Vector3) -> StringName:
 		return &"far"
 	if _turrets.stocked(k) == 0:
 		return &"stock"
-	if not _ground._ours(at):
+	if not r.has("hole_r") and not _ground._ours(at):      # an older server
 		return &"held"
 	var reason := _count(at)
 	if reason:
@@ -320,9 +320,9 @@ func _distances(at: Vector3) -> StringName:
 				return &"safe"
 	var sectors := _world.module(&"sectors")
 	var home: Variant = sectors.row("home") if sectors else null
-	for yard in WorksGround.YARD:
-		var near := p.clamp(yard.position, yard.end)
-		if near.distance_to(p) < float(r.safe_r) and (home == null or near.distance_to(home.at()) >= WorksGround.HOME_FREE):
+	# place by place: the server leaves out those at the strongpoint, and not the whole row
+	for spawn in WorksGround.spawns():
+		if spawn.distance_to(p) < float(r.safe_r) and (home == null or spawn.distance_to(home.at()) >= WorksGround.HOME_FREE):
 			return &"safe"
 	for t: Turret in _turrets.all.values():
 		if Vector2(t.place.x, t.place.z).distance_to(p) < float(r.apart):
@@ -333,6 +333,13 @@ func _distances(at: Vector3) -> StringName:
 			if z.draw.distance_to(at) < float(r.zombie_r) and z.mode != ZombieKinds.Mode.DEAD:
 				return &"zombie"
 	var s: Variant = sectors.row(sectors.sector_at(at)) if sectors else null
+	if r.has("hole_r"):
+		var mouths: Array = s.breach.map(func(b: Array) -> Vector2: return Vector2(b[0], b[2])) if s else []
+		var burrows: Object = zombies.get("burrows") if zombies else null
+		if burrows:
+			for b: Object in burrows.all.values():
+				mouths.append(Vector2(b.at.x, b.at.z))
+		return &"hole" if mouths.any(func(m: Vector2) -> bool: return m.distance_to(p) < float(r.hole_r)) else &""
 	if s and s.breach.any(func(b: Array) -> bool: return Vector2(b[0], b[2]).distance_to(p) < WorksGround.BREACH):
 		return &"soft"
 	return &""
@@ -358,6 +365,8 @@ func _blocked(at: Vector3) -> bool:
 
 ## A place without fire at players (#143): the turret can stand there and fires at zombies.
 func note() -> String:
+	if _rules().has("alone_r") and _turrets.held(pose.origin):
+		return I18n.text("turret.held", {"m": int(_rules().alone_r)})
 	return _turrets.warns.words(pose.origin)
 
 
