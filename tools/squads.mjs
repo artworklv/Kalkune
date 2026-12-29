@@ -3,6 +3,7 @@
 //   squads.mjs --server <dir> --profile <dir of agent_queue.py>             pictures of the poses at the strongpoint of Home: LOOK at them
 //   squads.mjs … --frames [--rounds 7]       the time of a frame with 0, 4 and 8 people, and of 48 zombies without and with 24 people
 //   squads.mjs … --dead                    pictures of the dead at a wall (#130): climb, leap, blows, the charge
+//   squads.mjs … --shots [--binary <k16-server>]      rounds and a car at a wall of Home on a private server (#127)
 //   squads.mjs … --play [--binary <k16-server>] [--sector manor]     an assault on a private server with real keys: orders, rounds, a second client that hears the same
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, binary: { type: 'string' }, profile: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/squads') },
-  frames: { type: 'boolean' }, play: { type: 'boolean' }, dead: { type: 'boolean' }, rounds: { type: 'string', default: '7' }, sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.1' }, only: { type: 'string', default: '' } } });
+  frames: { type: 'boolean' }, play: { type: 'boolean' }, dead: { type: 'boolean' }, shots: { type: 'boolean' }, rounds: { type: 'string', default: '7' }, sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.1' }, only: { type: 'string', default: '' } } });
 if (!o.server) { console.error('squads.mjs --server <directory of kalkune-16-server> --profile <dir>'); process.exit(1); }
 const works = JSON.parse(readFileSync(join(o.server, 'data/works.json'), 'utf8')).sectors;
 const strong = JSON.parse(readFileSync(join(ROOT, 'game/folk/strongpoints.json'), 'utf8')).sectors;
@@ -209,6 +210,72 @@ async function dead() {
     for (let i = 0; i < 8; i++) { await Bun.sleep(700); await shot(`dead-pack-${i + 1}`); }
     console.log('pack', JSON.stringify(await state()));
   }
+}
+
+/** Rounds and a car at the wall of Home, with the damage of a private server. */
+async function rounds() {
+  const at = 'home', log = openSync(join(o.out, 'server.log'), 'w'), n = 1;
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: '127.0.0.1:8796', K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_HORDE: '0' };
+  const srv = spawn(o.binary ?? join(o.server, 'target/release/k16-server'), [], { env, cwd: o.server, stdio: ['ignore', log, log] });
+  let server;
+  try {
+    await Bun.sleep(1200);
+    server = await start(`join=Anna&server=${WS}`);
+    await page.until(async () => (await ask('module("net").mode')) === 'play' && Number(await ask('module("net").my_id')) > 0, 60000);
+    await ask('module("environment").set_env({"hour":13.0,"rate":0.0,"weather":"clear"}, true, false)');
+    await ask('module("weapons").set("always_active", true)');
+    const [, x, y, z, yaw] = works[at].pieces[n], out = [Math.sin(yaw), Math.cos(yaw)], ids = await json('module("works").pieces.keys()');
+    let id = 0;
+    for (const k of ids) { const p = await json(`[module("works").pieces[${k}].place.x, module("works").pieces[${k}].place.z]`); if (Math.hypot(p[0] - x, p[1] - z) < 0.3) id = k; }
+    const hp = async () => Number(await ask(`module("works").pieces[${id}].health`));
+    const c = works[at].crate, s = Math.sign(out[0] * (c[0] - x) + out[1] * (c[2] - z)) || 1;
+    await eye([x + s * out[0] * 3.2, y, z + s * out[1] * 3.2], [x, y + 0.75, z]);
+    await Bun.sleep(8000);
+    await page.until(async () => (await hp()) >= 240, 90000).catch(() => {});      // the squad repairs it first
+    const before = await hp();
+    for (let i = 0; i < 6; i++) { await page.click(); await Bun.sleep(170); }
+    await page.click();
+    await Bun.sleep(60);
+    await shot('shots-1-dust');
+    await Bun.sleep(1500);
+    console.log(`piece ${id}: ${before} -> ${await hp()} after 7 rounds of gun ${await ask('module("weapons").current')}, bullets went on: ${await ask('module("weapons").shots.flying.size()')}`);
+    await ask('module("weapons").hands.set("shown", false)');
+    await eye([x + s * out[0] * 1.3, y, z + s * out[1] * 1.3], [x, y + 0.75, z]);
+    await Bun.sleep(700);
+    await shot('shots-2-holes');
+    // the car
+    const near = [];
+    for (let k = 0; k < Number(await ask('module("vehicles").list.size()')); k++) near.push([k, ...await json(`[module("vehicles").list[${k}].position.x, module("vehicles").list[${k}].position.y, module("vehicles").list[${k}].position.z]`)]);
+    near.sort((a, b) => Math.hypot(a[1] - x, a[3] - z) - Math.hypot(b[1] - x, b[3] - z));
+    const [k, cx, cy, cz] = near[0], v = `module("vehicles").list[${k}]`;
+    console.log('car', k, cx, cy, cz);
+    for (const [dx, dz] of [[0, 1.6], [0, -1.6], [1.6, 0], [-1.6, 0], [0, 2.4], [0, -2.4]]) {
+      await eye([cx + dx, cy, cz + dz], [cx, cy + 0.9, cz]);
+      await Bun.sleep(500);
+      const hint = await ask('module("hud").hint_text');
+      await page.key('KeyF', true); await Bun.sleep(100); await page.key('KeyF', false);
+      await Bun.sleep(400);
+      await page.key('Digit1', true); await Bun.sleep(80); await page.key('Digit1', false);
+      await Bun.sleep(2000);
+      if (await ask(`${v}.is_mine()`) === 'true') break;
+      console.log('no seat from', dx, dz, hint);
+    }
+    console.log('mine:', await ask(`${v}.is_mine()`));
+    for (const speed of [7, 11.5]) {
+      const from = [x + s * out[0] * 8, z + s * out[1] * 8], dir = [-s * out[0], -s * out[1]], g = Number(await ask(`module("territory").ground(${from[0]}, ${from[1]})`));
+      await ask(`${v}.body.set("global_transform", Transform3D(Basis(Vector3(0,1,0), ${Math.atan2(-dir[0], -dir[1])}), Vector3(${from[0]}, ${g + 0.35}, ${from[1]})))`);
+      await ask(`${v}.body.set("linear_velocity", Vector3(0,0,0))`);
+      await Bun.sleep(1500);
+      const had = await hp();
+      await ask(`${v}.body.set("linear_velocity", Vector3(${dir[0] * speed}, 0, ${dir[1] * speed}))`);
+      await Bun.sleep(700);
+      await shot(`shots-car-${speed}`);
+      await Bun.sleep(1200);
+      console.log(`car at ${speed} m/s: piece ${had} -> ${await hp()}, now at`, await ask(`${v}.position`), 'health of the car', await ask(`${v}.hp`).catch(() => '?'));
+    }
+    await Bun.sleep(1500);
+    await shot('shots-3-end');
+  } finally { srv.kill(); server?.stop(true); }
 }
 
 /** 24 people at 6 walls, 48 zombies before them. */
@@ -416,6 +483,7 @@ async function play() {
 let server;
 try {
   if (o.play) await play();
+  else if (o.shots) await rounds();
   else { server = await start('server=ws://127.0.0.1:9'); await (o.frames ? frames() : o.dead ? dead() : pictures()); }
   for (const [, text] of page.log.filter(([, t]) => /^(SCRIPT )?ERROR|shader:/i.test(t)).slice(0, 8)) { bad++; console.log(text.slice(0, 400)); }
   writeFileSync(join(o.out, 'log.txt'), page.log.map(([k, t]) => `${k} ${t}`).join('\n'));

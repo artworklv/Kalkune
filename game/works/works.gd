@@ -113,6 +113,67 @@ func price_of(kind: Dictionary, part: float) -> int:
 	return int(int(kind.sacks) * int(walls.sack.price) * part + 1e-6)
 
 
+## A round of the own player meets the piece `id` at `at`; `sand` = cm that it still goes into sand, `list` = the pieces that it met (of `land`).
+## {at (where it comes out), sand (what is left)}, {} = it stays in the sacks.
+func shot(id: int, at: Vector3, way: Vector3, sand: float, list: Array) -> Dictionary:
+	var p: Piece = pieces.get(id)
+	if p == null:
+		return {}
+	if list.size() < 3 and (list.is_empty() or list[-1] != id):
+		list.append(id)
+	var deep := float(walls.thick) * 100.0 * (0.5 + 0.5 * p.health / maxf(1.0, p.sacks * float(walls.sack.health)))
+	if deep > sand or p.body == null:
+		return {}
+	# from the far side back to the sacks
+	var others: Array[RID] = []
+	var far := at + way * 2.5
+	for i in 6:
+		var hit := _world.ray(far, at, Site.LAYER_WORLD, others)
+		if hit.is_empty():
+			break
+		if hit.collider == p.body:
+			return {"at": hit.position, "sand": sand - deep}
+		others.append(hit.rid)
+	return {"at": at + way * float(walls.thick), "sand": sand - deep}
+
+
+## A vehicle of this page in a physics step, as `drive` of the fences (territory/things.gd): with enough energy it goes through a wall, which is a
+## heap at once. `size`: half width, half length, the lowest and the highest y. Returns its new velocity, and `broken` gets [piece, m/s] of each.
+func drive(at: Transform3D, velocity: Vector3, mass: float, size: Vector4, delta: float, broken: Array) -> Vector3:
+	var side := Vector2(at.basis.x.x, at.basis.x.z)
+	if pieces.is_empty() or Vector2(velocity.x, velocity.z).length() < 0.8 or side.length() < 0.3:
+		return velocity
+	side = side.normalized()
+	var car := Vector2(at.origin.x + velocity.x * delta * 1.5, at.origin.z + velocity.z * delta * 1.5)
+	for p: Piece in near(at.origin, size.y + 0.8):
+		if p.rows == 0 or p.body == null:
+			continue
+		for node: CollisionShape3D in p.body.get_children():
+			var box := AABB(-node.shape.size / 2.0, node.shape.size) if node.shape is BoxShape3D else _box_of(node.shape.points)
+			var pose := p.body.transform * node.transform * Transform3D(Basis.IDENTITY, box.get_center())
+			if pose.origin.y - box.size.y / 2.0 > at.origin.y + size.w or pose.origin.y + box.size.y / 2.0 < at.origin.y + size.z:
+				continue
+			var way := TownThings.meet(car, side, Vector2(size.x, size.y), Vector2(velocity.x, velocity.z), [pose, box.size / 2.0])
+			var into := velocity.x * way.x + velocity.z * way.y
+			var rest := into * into - 2000.0 * float(kind_of(p).get("energy", 40.0)) * p.health / maxf(1.0, p.sacks * float(walls.sack.health)) / mass
+			if way == Vector2.ZERO or into <= 0.0 or rest < 0.0:
+				continue
+			velocity.x -= way.x * (into - sqrt(rest))
+			velocity.z -= way.y * (into - sqrt(rest))
+			broken.append([p.id, into])
+			p.body.collision_layer = 0       # the physics of this step does not see it any more
+			_wear(p, 0.0, p.sacks, int(roundf(atan2(way.y, way.x) / TAU * 64.0)) & 63)
+			break
+	return velocity
+
+
+static func _box_of(points: PackedVector3Array) -> AABB:
+	var out := AABB(points[0], Vector3.ZERO)
+	for at in points:
+		out = out.expand(at)
+	return out
+
+
 ## Walls without a server, for the tests: rows as in `welcome.works`.
 func demo(rows: Array) -> void:
 	clear()
@@ -298,6 +359,7 @@ func _solidify(p: Piece, kind: Dictionary, ground: PackedFloat32Array, home: Tra
 		p.body.set_meta("work", p.id)
 		p.body.transform = p.pose()
 		add_child(p.body)
+	p.body.collision_layer = Site.LAYER_WORLD
 	for child in p.body.get_children():
 		p.body.remove_child(child)
 		child.queue_free()

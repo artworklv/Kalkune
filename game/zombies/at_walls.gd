@@ -41,7 +41,10 @@ class Over:
 
 static var data: Dictionary = (load("res://zombies/wall_clips.json") as JSON).data
 
-var brain: ZombieBrain
+var brain: ZombieBrain:           ## weak: the brain has this object
+	get: return _brain.get_ref()
+	set(to): _brain = weakref(to)
+var _brain: WeakRef
 var _world: World
 var _effects: ZombieEffects
 
