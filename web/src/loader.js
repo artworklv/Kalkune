@@ -8,6 +8,7 @@
 import { createGet, patient } from './again.js';
 import { createAudio } from './audio.js';
 import { createEarly, steady } from './crew.js';
+import { browser, createFaults, listen } from './faults.js';
 import { pageLink } from './link.js';
 import { createMenuSound } from './menuSound.js';
 import { install as count } from './pipelines.js';
@@ -22,8 +23,18 @@ const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = ne
 const host = new URLSearchParams(location.search).get('tiles') ?? undefined;
 let last = 0, home = null, words = window.FRONT_WORDS;      // of shell.html, until the engine tells its own
 
-const get = createGet({ fetch: window.fetch.bind(window) }), soundOf = createSounds({ dir: new URL('models/sfx', document.baseURI).href, get });
-const make = (file) => steady(new URL(file, document.baseURI), (url) => new Worker(url, { type: 'module' }), { lost: (url) => stop(words.failed.replace('{why}', url.pathname.split('/').pop())) });
+// the reports for the server: the worker of the link sends them
+const VERSION = '__VERSION__';      // tools/build.sh writes the commit
+const faults = createFaults({ send: (text) => { const { link } = window.kalkune; if (link.state() !== 1) return false; link.text(text); return true; } });
+listen(window, faults.note);
+
+const asks = createGet({ fetch: window.fetch.bind(window) });
+const get = (...how) => asks(...how).catch((e) => { faults.note('error', `file: ${e.message}`); throw e; }), soundOf = createSounds({ dir: new URL('models/sfx', document.baseURI).href, get });
+const make = (file) => steady(new URL(file, document.baseURI), (url) => new Worker(url, { type: 'module' }), { lost: (url) => missing(url.pathname.split('/').pop()) });
+function missing(file) {
+  faults.note('error', `file: ${file} did not load`);
+  stop(words.failed.replace('{why}', file));
+}
 let started = false;      // the game runs: a file that comes late is no fault, the workers ask until it is here
 
 const once = window.fetch.bind(window);      // asks one time only
@@ -63,6 +74,7 @@ window.addEventListener('webglcontextlost', (e) => {
   if (e.target.id !== 'canvas') return;
   e.preventDefault();
   e.stopImmediatePropagation();
+  faults.note('error', `graphics: the context was lost: ${e.statusMessage || 'no reason'}`);
   stop(words.lost);
 }, true);
 
@@ -133,6 +145,15 @@ window.kalkune = {
   /** With ?collect: the file programs.bin as base64. */
   async collected() { let s = ''; for (const b of new Uint8Array(await pack(programs.used))) s += String.fromCharCode(b); return btoa(s); },
   programs, pipelines,
+  // of game/net/report.gd
+  faults: {
+    note(kind, text, n) {
+      const more = kind === 'load' ? ` page=${(performance.now() / 1000).toFixed(1)} s version=${VERSION} on ${browser(navigator.userAgent)}`
+        : kind === 'perf' && performance.memory ? ` heap=${performance.memory.usedJSHeapSize >> 20}MB` : '';
+      faults.note(kind, text + more, n);
+    },
+    open: faults.open,
+  },
   // of game/core/occlusion.gd
   occlusion: programs?.occlusion ?? null,
   ask(json, done) {
