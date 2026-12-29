@@ -100,6 +100,7 @@ var ghost := 0.0                     ## s: this page showed its death already an
 var felled := 0.0                    ## s until it gets up after a vehicle knocked it down
 var fall_yaw := 0.0                  ## it falls on its back, away from the vehicle
 var fresh := true
+var panic_until := 0.0               ## the fire caught it: until then it loses its head (s of the clock of the page)
 var dodge: ZombieDodges.Dodge        ## it dodges the fire of a player, or waits for the start
 
 # the sounds

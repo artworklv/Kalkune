@@ -1,0 +1,543 @@
+class_name FireModule
+extends Node3D
+## What burns (issue #260): the streams of the flamethrowers, the patches on the ground, burning zombies, players and vehicles.
+## The server owns the fuel, the times and the damage (`jet`, `burn`, src/game/fire.rs); this page shows them and tells
+## what the own stream meets. All flames are the fire book of `fx`, all light goes through `lamps`: no material of its own.
+
+const SPEED := 30.0                ## m/s of the fuel; its fall and its way with the wind at 12 m, m: as on the server
+const FULL := 12.0
+const FALL := 0.65
+const WIND := 0.8
+const REACH: Array[float] = [12.0, 8.0]          ## the narrow and the wide nozzle
+const RADIUS: Array[float] = [0.7, 1.1]
+const BRACED := 0.4                ## m: the radius when the gun is braced
+const VALVE := 0.15                ## s from the trigger to the fuel
+const DOWN := 3.0                  ## m that fuel runs down a wall
+const LEGS := 4                    ## pieces of the curved way
+const MOST := 24                   ## bodies in one report
+const NEAR := 45.0                 ## m: full flames; farther away fewer and larger ones
+const FAR := 160.0
+const DETAILED := 32               ## the nearest fires have full flames
+const LIGHTS := 4
+const LIGHT_APART := 5.0
+const LIGHT_FAR := 70.0
+const LOOPS := 3
+const LOOP_FAR := 55.0
+const CORPSE_S := 3.0
+const CHAR_S := 3.0
+const BEAT_S := 1.5
+const BEAT_R := 1.5
+const BEAT_MOVE := 0.4
+const W := 14                      ## the number of the gun
+## s that a zombie loses its head, by its kind; the others go on.
+const PANIC: Dictionary[int, float] = {0: 0.8, 1: 0.6, 4: 0.8, 5: 0.6, 6: 1.0}
+
+class Blaze:
+	var id := 0
+	var at := Vector3.ZERO         ## the feet of the flames
+	var tall := 0.0                ## m of a body, 0 = a patch
+	var wide := 0.5
+	var until := 0.0
+	var next := 0.0
+	var smoke := 0.0
+	var far := 0.0                 ## m to the eye
+	var body: Object               ## Zombie, RemotePlayer, Vehicle, null = it does not move
+
+class Stream:
+	var id := 0
+	var own := false
+	var from := 0.0
+	var muzzle := Vector3.ZERO
+	var way := Vector3.FORWARD
+	var reach := 12.0
+	var radius := 0.7
+	var stop := 12.0               ## m to the first solid thing
+	var normal := Vector3.ZERO     ## … and its face, ZERO = none
+	var look_in := 0.0
+	var due := 0.0
+	var splash := 0.0
+
+var patches: Dictionary[int, Blaze] = {}
+var zombies_: Dictionary[int, Blaze] = {}
+var people: Dictionary[int, Blaze] = {}
+var cars: Dictionary[int, Blaze] = {}
+var corpses: Array[Blaze] = []
+var streams: Dictionary[int, Stream] = {}
+
+var _world: World
+var _now := 0.0
+var _lights: Array = []
+var _loops: Array[Dictionary] = []
+var _lights_in := 0.0
+var _beat := {}                    ## {id, t, at}: the own hands beat out flames
+
+
+func setup(world: World) -> void:
+	_world = world
+	_now = Time.get_ticks_msec() / 1000.0
+	var net := world.module(&"net")
+	if net:
+		net.event.connect(take)
+	var weapons := world.module(&"weapons")
+	if weapons:
+		weapons.set(&"fire", self)
+
+
+func warm_up() -> void:
+	pass          # its flames are those of `fx`
+
+
+# ---------------------------------------------------------------- the news
+
+func take(ev: Dictionary) -> void:
+	_now = Time.get_ticks_msec() / 1000.0
+	match ev.t:
+		"welcome":
+			clear()
+			if ev.get("fires"):
+				_burn(ev.fires)
+			for id: Variant in ev.get("jets", []):
+				_other(int(id), true)
+		"jet":
+			_other(int(ev.id), ev.on)
+		"burn":
+			_burn(ev)
+		"zdie":
+			_died(ev)
+		"left", "kill":
+			_other(int(ev.id), false)
+			people.erase(int(ev.id))
+		"rebuild":
+			corpses.clear()
+
+
+func clear() -> void:
+	for all: Dictionary in [patches, zombies_, people, cars, streams]:
+		all.clear()
+	corpses.clear()
+
+
+func _burn(ev: Dictionary) -> void:
+	for row: Array in ev.get("p", []):
+		var id := int(row[0])
+		var b: Blaze = patches.get(id)
+		if b == null:
+			b = _blaze(id, 0.0, 0.5)
+			b.at = Vector3(row[1], row[2], row[3])
+			patches[id] = b
+			var fx := _world.module(&"fx")
+			if fx and fx.get("soot"):
+				fx.soot.add(b.at + Vector3(0, 0.01, 0), Vector3.UP, randf_range(0.6, 0.8))
+		b.until = _now + row[4]
+	for id: Variant in ev.get("off", []):
+		patches.erase(int(id))
+	var zombies := _world.module(&"zombies")
+	for row: Array in ev.get("z", []):
+		var id := int(row[0])
+		if row[1] <= 0.0:
+			zombies_.erase(id)
+			continue
+		var z: Zombie = zombies.all.get(id) if zombies else null
+		var b: Blaze = zombies_.get(id)
+		if b == null:
+			b = _blaze(id, z.height() if z else 1.7, 0.3)
+			zombies_[id] = b
+			if z:
+				b.at = z.draw
+				_ignites(z, row[2])
+		b.body = z
+		b.until = _now + row[1]
+	for row: Array in ev.get("b", []):
+		_on(people, int(row[0]), row[1], 1.6, 0.28)
+	for row: Array in ev.get("c", []):
+		_on(cars, int(row[0]), row[1], 0.9, 0.9)
+
+
+func _on(list: Dictionary, id: int, left: float, tall: float, wide: float) -> void:
+	if left <= 0.0:
+		list.erase(id)
+		return
+	if not list.has(id):
+		list[id] = _blaze(id, tall, wide)
+	list[id].until = _now + left
+
+
+func _blaze(id: int, tall: float, wide: float) -> Blaze:
+	var b := Blaze.new()
+	b.id = id
+	b.tall = tall
+	b.wide = wide
+	b.next = _now + randf() * 0.1
+	b.smoke = _now + randf() * 0.6
+	return b
+
+
+## The fire caught it `age` s ago (−1 = it kept its head). All pages know the same moment, so a new owner goes on with it.
+func _ignites(z: Zombie, age: float) -> void:
+	if age >= 0.0 and PANIC.has(z.k) and not z.crawls():
+		z.panic_until = maxf(z.panic_until, _now + PANIC[z.k] - age)
+	if age >= 0.0 and age < 0.5 and z.draw.distance_to(_eye()) < 60.0:
+		_sound(z.kind.get("hurt", "z_hurt"), z.draw + Vector3(0, z.height() * 0.8, 0), 1.0)
+
+
+func _died(ev: Dictionary) -> void:
+	var id := int(ev.z)
+	var had: Blaze = zombies_.get(id)
+	zombies_.erase(id)
+	if had == null and int(ev.w) != W or ev.get("gib", false):
+		return
+	var b := _blaze(id, 0.0, 0.55)
+	b.at = Vector3(ev.p[0], ev.p[1], ev.p[2]) if had == null else had.at
+	b.until = _now + CORPSE_S
+	corpses.append(b)
+
+
+func _other(id: int, on: bool) -> void:
+	if not on:
+		streams.erase(id)
+	elif not streams.has(id):
+		var s := Stream.new()
+		s.id = id
+		s.from = _now
+		streams[id] = s
+
+
+# ---------------------------------------------------------------- the own stream
+
+## The own valve opens or closes.
+func valve(on: bool, wide: bool) -> void:
+	streams.erase(-1)
+	if on:
+		var s := Stream.new()
+		s.id = -1
+		s.own = true
+		s.from = _now
+		s.reach = REACH[int(wide)]
+		s.radius = RADIUS[int(wide)]
+		s.stop = s.reach
+		streams[-1] = s
+
+
+## The own stream in this frame: where it starts and goes; `braced` 0..1 = the gun is at the eye.
+func aim(muzzle: Vector3, way: Vector3, braced: float) -> void:
+	var s: Stream = streams.get(-1)
+	if s:
+		s.muzzle = muzzle
+		s.way = way
+		if s.reach == REACH[0]:
+			s.radius = lerpf(RADIUS[0], BRACED, braced)
+
+
+## What the own stream from `eye` along `way` meets now, for the server: {p, y, z, hit, c}.
+func report(eye: Vector3, way: Vector3) -> Dictionary:
+	var s: Stream = streams.get(-1)
+	if s == null or _now - s.from < VALVE:
+		return {}
+	var reach := minf(s.reach, (_now - s.from - VALVE) * SPEED + 0.5)
+	var end := follow(eye, way, reach)
+	s.stop = end.s
+	s.normal = end.normal
+	var out := {"p": Combat.point(end.p)}
+	var under := end.p as Vector3 + (end.normal as Vector3) * 0.25
+	var floor_ := _world.ray(under + Vector3(0, 0.2, 0), under - Vector3(0, DOWN, 0), Site.LAYER_WORLD)
+	var territory := _world.module(&"territory")
+	if floor_ and not (territory and territory.water_depth(floor_.position) > 0.05):
+		out.y = snappedf(floor_.position.y, 0.01)
+	if end.car >= 0:
+		out.c = end.car
+		out.erase("y")
+	var z: Array[int] = []
+	var zombies := _world.module(&"zombies")
+	if zombies:
+		for one: Zombie in zombies.all.values():
+			if z.size() < MOST and _meets(eye, way, one.draw, 0.4 if one.crawls() else one.height(), 0.35, end.s, s.radius):
+				z.append(one.id)
+	if z:
+		out.z = z
+	var hit: Array[int] = []
+	var players := _world.module(&"players")
+	if players:
+		for p: Dictionary in players.living():
+			if _meets(eye, way, p.feet, 0.5 if p.prone else 1.1 if p.crouched else 1.7, 0.3, end.s, s.radius):
+				hit.append(int(p.id))
+	if hit:
+		out.hit = hit
+	return out
+
+
+## The place of the fuel `s` m along the way.
+func path(from: Vector3, way: Vector3, s: float) -> Vector3:
+	var k := s / FULL
+	var environment := _world.module(&"environment")
+	var wind: Vector3 = environment.wind if environment else Vector3.ZERO
+	return from + way * s + (Vector3(wind.x, 0, wind.z).limit_length(1.0) * WIND * wind.y - Vector3(0, FALL, 0)) * k * k
+
+
+## The way of the fuel to the first solid thing: {p, s, normal, car}. Whole glass stops it, an open door and a broken pane do not.
+func follow(from: Vector3, way: Vector3, reach: float) -> Dictionary:
+	var trace: ShotTrace = _world.module(&"weapons").trace if _world.module(&"weapons") else ShotTrace.new(_world)
+	var glass := _world.module(&"glass")
+	var territory := _world.module(&"territory")
+	var a := from
+	for i in LEGS:
+		var s0 := reach * i / LEGS
+		var s1 := reach * (i + 1) / LEGS
+		var b := path(from, way, s1)
+		var dir := a.direction_to(b)
+		var hit := trace.reach(a, dir, a.distance_to(b))
+		var pane: Dictionary = glass.first_pane(a, b) if glass else {}
+		if pane and (hit.is_empty() or a.distance_to(pane.position) < hit.dist):
+			return {"p": pane.position, "s": s0 + a.distance_to(pane.position), "normal": -dir, "car": -1}
+		if hit:
+			if hit.surface == "metal" and hit.node:
+				var car := _car_of(hit.node)
+				if car >= 0:
+					return {"p": hit.position, "s": s0 + hit.dist, "normal": hit.normal, "car": car}
+			return {"p": hit.position, "s": s0 + hit.dist, "normal": hit.normal, "car": -1}
+		if territory and territory.has_method("glass_between") and territory.glass_between(a, b):
+			return {"p": a, "s": s0, "normal": -dir, "car": -1}
+		a = b
+		s0 = s1
+	return {"p": a, "s": reach, "normal": Vector3.ZERO, "car": -1}
+
+
+func _car_of(node: Node) -> int:
+	while node and not node is Vehicle:
+		node = node.get_parent()
+	var vehicles := _world.module(&"vehicles")
+	return vehicles.list.find(node) if node and vehicles else -1
+
+
+## A body with the feet at `feet` is in the stream before its end `stop`, and nothing solid is between.
+func _meets(eye: Vector3, way: Vector3, feet: Vector3, tall: float, wide: float, stop: float, radius: float) -> bool:
+	var middle := feet + Vector3(0, tall / 2.0, 0)
+	var s := (middle - eye).dot(way)
+	if s < 0.2 or s > stop + wide + 0.2:
+		return false
+	var c := path(eye, way, s)
+	var near := Vector3(feet.x, clampf(c.y, feet.y, feet.y + tall), feet.z)
+	return c.distance_to(near) < radius * s / FULL + wide and _world.ray(eye, near + (eye - near).limit_length(wide), Site.LAYER_WORLD).is_empty()
+
+
+# ---------------------------------------------------------------- the frame
+
+func _process(delta: float) -> void:
+	_now = Time.get_ticks_msec() / 1000.0
+	if patches.is_empty() and zombies_.is_empty() and people.is_empty() and cars.is_empty() and streams.is_empty() and corpses.is_empty() and _lights.is_empty() and _loops.is_empty():
+		return
+	var eye := _eye()
+	var fx := _world.module(&"fx")
+	var all := _all_fires(eye)
+	for i in all.size():
+		_flames(fx, all[i], i < DETAILED)
+	for s: Stream in streams.values():
+		_flow(fx, s, eye, minf(delta, 0.05))
+	_lights_in -= delta
+	if _lights_in <= 0.0:
+		_lights_in = 0.12
+		_shine(all, eye)
+	_beat_out(delta)
+
+
+func _eye() -> Vector3:
+	return _world.player.camera.global_position
+
+
+## Everything that burns, the nearest first; what is over goes.
+func _all_fires(eye: Vector3) -> Array[Blaze]:
+	var out: Array[Blaze] = []
+	for list: Dictionary in [patches, zombies_, people, cars]:
+		for id: int in list.keys():
+			if list[id].until <= _now:
+				list.erase(id)
+	corpses = corpses.filter(func(b: Blaze) -> bool: return b.until > _now)
+	var zombies := _world.module(&"zombies")
+	for id: int in zombies_.keys():
+		var b := zombies_[id]
+		var z: Zombie = zombies.all.get(id) if zombies else null
+		if z == null:
+			continue
+		if b.body == null:
+			b.tall = z.height()
+			b.body = z
+		b.at = z.draw + z.aside
+		if z.body:              # its cloth and its skin go black: the coat of earth of the bodies is as dark as char
+			z.body.soil = minf(1.0, maxf(z.body.soil, 0.25) + get_process_delta_time() / CHAR_S)
+	var players := _world.module(&"players")
+	var net := _world.module(&"net")
+	for id: int in people:
+		if net and id == net.my_id:
+			people[id].at = _world.player.global_position
+			people[id].body = _world.player
+		elif players and players.list.has(id):
+			people[id].at = players.list[id].position
+	var vehicles := _world.module(&"vehicles")
+	for c: int in cars:
+		if vehicles and vehicles.has_vehicle(c):
+			var v: Vehicle = vehicles.list[c]
+			cars[c].at = v.position + v.basis.y * 0.55
+			cars[c].wide = 1.6 if v.kind.armour else 0.9
+	for list: Array in [patches.values(), zombies_.values(), people.values(), cars.values(), corpses]:
+		for b: Blaze in list:
+			b.far = b.at.distance_to(eye)
+			if b.far < FAR:
+				out.append(b)
+	out.sort_custom(func(a: Blaze, b: Blaze) -> bool: return a.far < b.far)
+	return out
+
+
+func _flames(fx: Node, b: Blaze, full: bool) -> void:
+	if fx == null or fx.marks == null or _now < b.next:
+		return
+	full = full and b.far < NEAR
+	var dying := clampf((b.until - _now) / 1.2, 0.25, 1.0)
+	b.next = _now + (0.09 if full else 0.4) * (1.0 if b.tall == 0.0 else 0.8)
+	var spot := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * b.wide
+	var up := randf() * b.tall * 0.85
+	var own: bool = b.body == _world.player
+	if own:                    # not before the eye: at the legs
+		up *= 0.45
+	var at := b.at + Vector3(spot.x, up + 0.08, spot.y)
+	var size := (0.45 if b.tall else 0.63) * randf_range(0.8, 1.25) * dying * (1.0 if full else 1.7)
+	fx.flame(at, Vector3(spot.x * -0.6, randf_range(0.9, 1.7), spot.y * -0.6), randf_range(1.0, 1.75) * (1.0 if full else 1.5), size, size * (2.4 if b.tall == 0.0 else 1.9), 1.0)
+	if randf() < 0.3:
+		fx.glow(at, 0.5, 1.2 * dying)
+	if full and randf() < 0.18:
+		fx.embers(at, 1)
+	if _now >= b.smoke:
+		b.smoke = _now + (0.9 if full else 2.0) * randf_range(0.8, 1.3)
+		fx.fire_smoke(b.at + Vector3(0, 1.1 + b.tall * 0.7, 0), 0.4 if b.tall else 0.5, 0.26 * dying)
+
+
+func _flow(fx: Node, s: Stream, eye: Vector3, dt: float) -> void:
+	if fx == null or fx.marks == null:
+		return
+	if not s.own:
+		_aim_other(s, dt)
+	var t := _now - s.from
+	var far := s.muzzle.distance_to(eye)
+	if far > FAR:
+		return
+	if t < VALVE:              # the pilot flares
+		fx.nozzle_jet(s.muzzle, s.way, 0.15 + 0.4 * t / VALVE)
+		return
+	var stop := minf(s.stop, s.reach)
+	fx.nozzle_jet(s.muzzle, s.way, minf(stop, 4.2))
+	s.due += dt * (110.0 if far < NEAR else 30.0)
+	while s.due >= 1.0:
+		s.due -= 1.0
+		var side := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).limit_length(1.6) * s.radius * 0.42 / FULL * SPEED
+		fx.stream(s.muzzle, s.way * SPEED * randf_range(0.94, 1.03) + side, stop / SPEED * randf_range(0.92, 1.05), 0.25 + 1.3 * s.radius * stop / FULL, FALL * 2.0 * (SPEED / FULL) ** 2)
+	if s.normal == Vector3.ZERO or t - VALVE < stop / SPEED:
+		return
+	s.splash += dt * (22.0 if far < NEAR else 8.0)
+	var end := path(s.muzzle, s.way, stop)
+	while s.splash >= 1.0:
+		s.splash -= 1.0
+		var out := (s.normal * randf_range(0.6, 1.8) + (Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).slide(s.normal)) * 1.7)
+		fx.flame(end + s.normal * 0.12, out, randf_range(0.7, 1.3), 0.35, 1.2, 1.2)
+		if randf() < 0.35:
+			fx.embers(end + s.normal * 0.1, 2)
+
+
+## The stream of another player: his muzzle and his look say where to.
+func _aim_other(s: Stream, dt: float) -> void:
+	var players := _world.module(&"players")
+	var p: RemotePlayer = players.list.get(s.id) if players else null
+	if p == null:
+		return
+	var wide: int = 1 if p.mods_of(W)[Arsenal.MUZZLE] else 0
+	s.reach = REACH[wide]
+	s.radius = RADIUS[wide]
+	s.muzzle = players.muzzle(s.id)
+	s.way = p.actor.muzzle_way() if p.actor else Vector3(-sin(p.yaw) * cos(p.pitch), sin(p.pitch), -cos(p.yaw) * cos(p.pitch))
+	s.look_in -= dt
+	if s.look_in <= 0.0:
+		s.look_in = 0.1
+		var end := follow(s.muzzle, s.way, s.reach)
+		s.stop = end.s
+		s.normal = end.normal
+
+
+# ---------------------------------------------------------------- light and sound
+
+## The nearest fires that stand apart have a light and a voice.
+func _shine(all: Array[Blaze], eye: Vector3) -> void:
+	var at: Array[Vector3] = []
+	var voices: Array[Array] = []
+	for s: Stream in streams.values():
+		if s.muzzle.distance_to(eye) < LIGHT_FAR and at.size() < 2 and _now - s.from > VALVE:
+			at.append(path(s.muzzle, s.way, minf(s.stop, s.reach) * 0.6) + Vector3(0, 0.4, 0))
+			voices.append([s.muzzle, 1.75, 1.5])
+	for b in all:
+		if at.size() >= LIGHTS or b.far > LIGHT_FAR:
+			break
+		var place := b.at + Vector3(0, 0.7 + b.tall * 0.4, 0)
+		if at.all(func(p: Vector3) -> bool: return p.distance_to(place) > LIGHT_APART):
+			at.append(place)
+			if b.far < LOOP_FAR:
+				voices.append([place, 0.85, 0.7])
+	var lamps := _world.module(&"lamps")
+	while _lights.size() > at.size():
+		_lights.pop_back().end()
+	for i in at.size():
+		if i < _lights.size():
+			_lights[i].position = _lights[i].position.lerp(at[i], 0.5) if _lights[i].position.distance_to(at[i]) < 3.0 else at[i]
+		elif lamps:
+			var light: Object = lamps.flash(at[i], "flame")
+			if light:
+				_lights.append(light)
+	var audio := _world.module(&"audio")
+	while _loops.size() > mini(voices.size(), LOOPS):
+		_loops.pop_back().voice.stop()
+	for i in mini(voices.size(), LOOPS):
+		if i >= _loops.size():
+			var voice: Object = audio.loop("car_fire_loop", voices[i][0]) if audio else null
+			if voice == null:
+				break
+			_loops.append({"voice": voice})
+		_loops[i].voice.move(voices[i][0])
+		_loops[i].voice.rate(voices[i][1])
+		_loops[i].voice.gain(voices[i][2])
+
+
+func _sound(title: String, at: Vector3, level: float) -> void:
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.play(title, at, level)
+
+
+# ---------------------------------------------------------------- beat out the flames
+
+## The key for the use, held for 1.5 s while he stands still, beats out the flames on himself or on a friend beside him.
+func _beat_out(delta: float) -> void:
+	var net := _world.module(&"net")
+	var me: int = net.my_id if net else 0
+	var feet := _world.player.global_position
+	var who := -1
+	if people.has(me):
+		who = me
+	else:
+		for id: int in people:
+			if people[id].at.distance_to(feet) < BEAT_R:
+				who = id
+	var weapons := _world.module(&"weapons")
+	if who < 0 or weapons == null or not weapons.alive:
+		if _beat:
+			weapons.tell({"t": "beat", "id": _beat.id, "on": false})
+			_beat = {}
+		return
+	if not Input.is_action_pressed("use"):
+		if _beat:
+			weapons.tell({"t": "beat", "id": _beat.id, "on": false})
+			_beat = {}
+		elif Engine.get_process_frames() % 30 == 0:
+			weapons.note([{"key": &"use"}, {"icon": "flame", "cls": "ban"}], I18n.text("fire.out"))
+		return
+	if _beat.is_empty() or _beat.id != who or _beat.at.distance_to(feet) > BEAT_MOVE:
+		_beat = {"id": who, "t": 0.0, "at": feet}
+		weapons.tell({"t": "beat", "id": who, "on": true})
+		weapons._act("Use")
+	_beat.t += delta
+	if int(_beat.t / 0.4) != int((_beat.t - delta) / 0.4):
+		_sound("z_limb", feet + Vector3(0, 1, 0), 0.35)

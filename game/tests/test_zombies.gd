@@ -296,6 +296,33 @@ func test_hits() -> bool:
 
 
 ## A vehicle hits zombies: this page shows the fall at once, and the server has the last word.
+func test_the_fire_makes_them_lose_their_heads() -> bool:
+	await _start()
+	var clock := func() -> float: return Time.get_ticks_msec() / 1000.0
+	for row: Array in [[0, true], [1, false]]:
+		_reset(Vector3(24, -0.96, -19))
+		var z := _add(row[0], Vector3(24, -0.96, -9))
+		await _run(0.5)
+		z.panic_until = clock.call() + 0.6
+		var from := z.position
+		var yaw := z.yaw
+		_zombies.brain._panics(z, 0.05)
+		for i in 10:
+			_zombies.brain._panics(z, 0.05)
+		if row[1]:
+			t.equal(z.mode, Mode.STAGGER, "a walker beats at its coat")
+			t.check(absf(wrapf(z.yaw - yaw, -PI, PI)) > 1.0, "and turns away")
+		else:
+			t.check(z.position.distance_to(from) > 1.0 and absf(z.yaw - yaw) < 0.01, "a runner goes on straight ahead: %.1f m" % z.position.distance_to(from))
+		z.panic_until = clock.call() - 0.1
+		t.check(not _zombies.brain._panics(z, 0.05) and z.panic_until == 0.0, "then it hunts again")
+		z.panic_until = clock.call() + 5.0
+		z.mode = Mode.AIR
+		t.check(not _zombies.brain._panics(z, 0.05), "a leap goes on")
+	_reset()
+	return true
+
+
 func test_a_vehicle_knocks_them_down() -> bool:
 	await _start()
 	_reset()

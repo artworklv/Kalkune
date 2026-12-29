@@ -19,6 +19,7 @@ var _meshes: Dictionary[String, ArrayMesh] = {}
 var _materials: Dictionary[String, ShaderMaterial] = {}
 var _shaders: Dictionary[String, Shader] = {}
 var _lens_front: Dictionary[String, float] = {}
+var _kits: Dictionary = {}                     ## weapons/flamer.json
 
 
 func add_file(title: String, data: PackedByteArray) -> bool:
@@ -46,10 +47,51 @@ static func part(root: Node, role: String) -> Node3D:
 	return null
 
 
+## A model of weapons/flamer.json (tools/flamer.py): new parts with the texture of the gun `like`.
+func _kit(root: String, own: bool, skin: String) -> Node3D:
+	if _kits.is_empty():
+		_kits = JSON.parse_string(FileAccess.get_file_as_string("res://weapons/flamer.json"))
+	if not _kits.has(root) or not _roots.has(_kits[root].like):
+		return null
+	var d: Dictionary = _kits[root]
+	var from: Array = _roots[d.like]
+	var glb: Glb = from[0]
+	var skins: Array = glb.nodes[from[1]].children.filter(func(i: float) -> bool: return glb.nodes[int(i)].has("mesh"))
+	var number := int(glb.doc.meshes[int(glb.nodes[int(skins[0])].mesh)].primitives[0].material)
+	var out := Node3D.new()
+	out.name = root
+	for role: String in d.parts:
+		var key := "%s|%s" % [root, role]
+		if not _meshes.has(key):
+			var part_: Dictionary = d.parts[role]
+			var a := []
+			a.resize(Mesh.ARRAY_MAX)
+			a[Mesh.ARRAY_VERTEX] = PackedFloat32Array(part_.p).to_byte_array().to_vector3_array()
+			a[Mesh.ARRAY_NORMAL] = PackedFloat32Array(part_.n).to_byte_array().to_vector3_array()
+			a[Mesh.ARRAY_TEX_UV] = PackedFloat32Array(part_.uv).to_byte_array().to_vector2_array()
+			a[Mesh.ARRAY_INDEX] = PackedInt32Array(part_.i)
+			_meshes[key] = ArrayMesh.new()
+			_meshes[key].add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		var shown := MeshInstance3D.new()
+		shown.name = "%s_%s" % [root, role]
+		shown.mesh = _meshes[key]
+		shown.set_surface_override_material(0, _material(glb, from[2], number, own, skin))
+		shown.set_meta("role", role)
+		_dress(shown, own)
+		out.add_child(shown)
+	for place: Dictionary in d.places:
+		var at := Node3D.new()
+		at.name = place.role
+		at.set_meta("role", place.role)
+		at.position = Vector3(place.at[0], place.at[1], place.at[2])
+		out.add_child(at)
+	return out
+
+
 ## A model by the name of its root node, at the origin.
 func model(root: String, own := false, skin := "stock") -> Node3D:
 	if not _roots.has(root):
-		return null
+		return _kit(root, own, skin)
 	var at := _roots[root]
 	var node := _node(at[0], at[2], at[1], own, skin)
 	node.transform = Transform3D.IDENTITY
@@ -221,7 +263,9 @@ func fitted(w: int, mods: Array, own := false) -> Dictionary:
 
 	if muzzle_mod != "none":
 		var kind := "comp"
-		if muzzle_mod == "supp":
+		if muzzle_mod == "wide":
+			kind = "wide"
+		elif muzzle_mod == "supp":
 			kind = "supp_pistol" if g.cls == "pistol" or id == "mp5" else "supp_heavy" if g.cls == "heavy" else "supp_rifle"
 		var m := _put("a_" + kind, part(gun, "mount_muzzle").position, gun, own, skin)
 		s.muzzle.position = m.position + part(m, "tip").position

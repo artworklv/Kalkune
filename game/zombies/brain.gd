@@ -261,6 +261,8 @@ func think(z: Zombie, h: float) -> void:
 	if z.over and z.over.t >= 0.0 and z.over.does != ZombieWalls.Do.TEAR:      # on the wall nothing else counts
 		walls.keeps(z, h)
 		return
+	if z.panic_until > 0.0 and _panics(z, h):
+		return
 	match z.mode:
 		Mode.HIDDEN:
 			if z.deep:                # asleep in a nest: the server knows what wakes it
@@ -340,6 +342,30 @@ func think(z: Zombie, h: float) -> void:
 	if (_boss(z, at, d) if z.boss() else not _hunt.thing and _special(z, at, d, flat)):
 		return
 	_walk(z, h, at, d, dy, length)
+
+
+## The fire caught it. A walker turns away and beats at its coat, a runner goes on straight ahead, a screamer goes back. Not in a leap or a fall.
+func _panics(z: Zombie, h: float) -> bool:
+	if Time.get_ticks_msec() / 1000.0 >= z.panic_until:
+		z.panic_until = 0.0
+		return false
+	if z.over or not z.mode in [Mode.WALK, Mode.RUN, Mode.BASH, Mode.IDLE, Mode.EAT, Mode.STAGGER]:
+		return false
+	z.attack = {}
+	var ahead := Vector3(-sin(z.yaw), 0, -cos(z.yaw))
+	match z.k:
+		1, 5:          # runner, lurker
+			z.velocity = ahead * z.kind.speed
+		ZombieKinds.SCREAMER:
+			z.velocity = ahead * -2.0
+		_:
+			if z.mode != Mode.STAGGER:
+				z.time = z.panic_until - Time.get_ticks_msec() / 1000.0
+				set_mode(z, Mode.STAGGER)
+			_turn(z, _yaw_to(_hunt.feet, z.position), h, 5.0)
+			z.velocity = ahead * 0.5
+	_move(z, h)
+	return true
 
 
 ## A pull has it: it goes to the door, or the scene moves it.

@@ -15,6 +15,8 @@ const RASTER := 3.0            ## px of a texture for a unit of the grid
 const GUN_ROWS := 14           ## rows of 300 × 124 px of ui/guns.webp, in the order of arsenal.json
 const GUN_ASPECT := 300.0 / 124.0
 const C4 := 4                  ## the charge is a brick: its silhouette says nothing, the pictogram does
+const FLAMER := 14
+const SQUARE := {C4: "c4", FLAMER: "flame"}      ## guns with a pictogram
 
 static var _shapes: Dictionary = (load("res://hud/glyphs.json") as JSON).data
 static var _textures: Dictionary[String, ImageTexture] = {}
@@ -58,8 +60,8 @@ static func set_guns(image: Image) -> void:
 
 ## The silhouette of gun `w` (its index in arsenal.json), white.
 static func gun_texture(w: int) -> Texture2D:
-	if w == C4:
-		return texture("c4")
+	if SQUARE.has(w):
+		return texture(SQUARE[w])
 	var part := AtlasTexture.new()
 	part.atlas = _guns
 	part.region = Rect2(0, 124.0 * w, 300, 124)
@@ -80,7 +82,7 @@ static func icon(name: String, side := 48.0, cls := "", shadow := false) -> Pict
 static func gun(w: int, height := 48.0, cls := "", shadow := false) -> Pict:
 	var n := icon("c4", height, cls, shadow)
 	n.texture = gun_texture(w)
-	n.custom_minimum_size.x = height if w == C4 else height * GUN_ASPECT
+	n.custom_minimum_size.x = height if SQUARE.has(w) else height * GUN_ASPECT
 	n.size = n.custom_minimum_size
 	return n
 

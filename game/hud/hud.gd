@@ -946,7 +946,7 @@ static func cause(w: int) -> Dictionary:
 		return {"icon": ["tur_sg", "tur_mg", "tur_mk"][w - TURRETS]}
 	if w in [210, 211]:
 		return {"icon": "gr%d" % (w - 210)}
-	if w >= 0 and w < Glyphs.GUN_ROWS:
+	if w >= 0 and w < Glyphs.GUN_ROWS or Glyphs.SQUARE.has(w):
 		return {"gun": w}
 	return {"icon": {100: "kpvt", 101: "pkt", DROWNED: "water", 200: "boom"}.get(w, "car")}
 

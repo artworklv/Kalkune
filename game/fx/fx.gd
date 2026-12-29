@@ -40,9 +40,9 @@ func setup(game: World) -> void:
 		if images[file] == null:
 			return
 	_mix = FxParticles.new(2200, FxParticles.Look.MIX, images["particles.png"], images["volumes.png"])
-	_add = FxParticles.new(800, FxParticles.Look.ADD, images["particles.png"], images["volumes.png"])
+	_add = FxParticles.new(1600, FxParticles.Look.ADD, images["particles.png"], images["volumes.png"])
 	_smoke = FxParticles.new(3200, FxParticles.Look.SMOKE, images["particles.png"], images["volumes.png"])
-	_fire = FxParticles.new(500, FxParticles.Look.FIRE, images["particles.png"], images["volumes.png"])
+	_fire = FxParticles.new(700, FxParticles.Look.FIRE, images["particles.png"], images["volumes.png"])
 	marks = FxMarks.new(world, images["decals.png"], images["decals_n.png"], images["pits.webp"], images["pits_n.webp"])
 	soot = FxSoot.new(world, marks.flat_material(), Rect2(Mark.SCORCH % 4 * 0.25, Mark.SCORCH / 4 * 0.25, 0.25, 0.25))
 	rubble = FxRubble.new(world)
@@ -433,6 +433,49 @@ func trail(from: Vector3, to: Vector3, stage := 1, head := true) -> void:
 	if burns:
 		particles({"p": to - way * 0.9, "tile": JET_TILE, "color": 0xffc070, "alpha": 3.0, "size": 0.3, "axis": -way, "axis_len": 3.0, "life": 0.05, "additive": true, "size_jitter": 0.2})
 	particles({"p": to - way * 0.5, "tile": GLOW, "color": 0xffb060 if burns else 0xff7040, "alpha": 3.0, "size": 0.3 if burns else 0.12, "life": 0.05, "additive": true})
+
+
+## One tongue of a flame that rises, `from` to `to` m wide; `heat` 1 = burning fuel. The shining set shows the fire book without its soot: a
+## flame of the set of the blasts ends as a black ball. The book is hot in its first half only, so the tongue is seen for about half of `life`.
+func flame(at: Vector3, v: Vector3, life: float, from: float, to: float, heat: float) -> void:
+	if marks:
+		_add.add(at, v, life, from, to, FxParticles.pack(Color(1.7, 1.45, 1.1) * heat), 0.0, FIRE_BOOK, Vector3(1.0, -0.163, 0.42), Color(randf_range(-0.35, 0.35), 0.0, FxParticles.FOREVER, 1.0))
+
+
+## The glow in the middle of a fire, `wide` m.
+func glow(at: Vector3, life: float, wide: float) -> void:
+	if marks:
+		_cloud(_fire, at, SKY * 0.5, life, wide * 0.7, wide, Color(1.3, 0.33, 0.04), Color(1.0, 0.2, 0.02), 0.5)
+
+
+## Fuel of a flamethrower on its way: it falls with `fall` m/s2; `life` = s to its end, `to` = its width there.
+func stream(at: Vector3, v: Vector3, life: float, to: float, fall: float) -> void:
+	if marks == null:
+		return
+	_add.add(at, v, life * 2.1, 0.13, to, FxParticles.pack(Color(2.8, 2.0, 1.2)), 0.0, FIRE_BOOK, Vector3(0.0, fall / 9.81, 0.11), Color(0.0, 0.0, FxParticles.FOREVER, 1.0))
+	_cloud(_fire, at, v, life * 1.05, 0.16, to * 0.85, Color(1.5, 0.4, 0.05), Color(1.2, 0.25, 0.02), 0.42, 0.0, -fall)
+
+
+## The small blue flame that lights the fuel.
+func pilot(at: Vector3) -> void:
+	particles({"p": at, "v": Vector3(0, 0.25, 0), "tile": GLOW, "color": 0x4a86ff, "alpha": 2.2, "size": [0.03, 0.012], "life": 0.09, "additive": true, "size_jitter": 0.3})
+
+
+## The solid jet right before the nozzle, for one frame.
+func nozzle_jet(at: Vector3, way: Vector3, length: float) -> void:
+	for k: Array in [[0.10, 0xffe0a8, 2.6, 1.0], [0.24, 0xff7a20, 1.6, 0.9]]:
+		particles({"p": at + way * length * k[3] * 0.5, "tile": SPARK, "color": k[1], "alpha": k[2], "size": k[0], "axis": way, "axis_len": maxf(1.01, length * k[3] / k[0]), "life": 0.045, "additive": true, "hold": true, "size_jitter": 0.15})
+
+
+## Drops of burning fuel and sparks over a fire.
+func embers(at: Vector3, count: int) -> void:
+	particles({"n": count, "p": at, "v": Vector3(0, 1.6, 0), "spread": 1.4, "tile": SPARK, "color": 0xff8a30, "alpha": 2.0, "size": 0.014, "size_jitter": 0.5, "life": [0.5, 1.2], "gravity": 0.12, "drag": 0.9, "stretch": 0.03, "additive": true})
+
+
+## The black smoke of burning fuel.
+func fire_smoke(at: Vector3, size: float, alpha: float) -> void:
+	if marks:
+		_cloud(_smoke, at, Vector3(WIND.x, randf_range(1.0, 1.7), WIND.y) + _any() * 0.2, randf_range(1.8, 3.2), size, size * 3.4, Soil.linear(0x15110e), Soil.linear(0x3c3631), alpha, 0.5, 0.3, 1)
 
 
 ## The motor of a rocket starts, 11 m from the tube.
