@@ -25,6 +25,7 @@ var beaten := false               ## the first groups are dead: money for a gun
 var money := 0
 var goal := 0.0                   ## m
 var moved := 0.0                  ## m on foot
+var placed := false               ## he put a wall on the ground
 var offered := false              ## at his last death he could choose his place
 
 var _world: World
@@ -65,10 +66,10 @@ func step(dt: float) -> void:
 
 
 ## News of the server that say that the own player did something: the id of a card, "" = nothing.
-static func of_event(ev: Dictionary, me: int) -> String:
+func of_event(ev: Dictionary, me: int) -> String:
 	match ev.t:
 		"bnew":
-			return "build" if ev.b.any(func(row: Array) -> bool: return int(row[8]) == 1) else ""
+			placed = placed or ev.b.any(func(row: Array) -> bool: return int(row[8]) == 1)
 		"forder":
 			return "squad" if int(ev.get("by", 0)) == me else ""
 	return ""
@@ -80,6 +81,8 @@ func of_key(event: InputEvent) -> String:
 	if weapons == null or not weapons.has_method("nades_state"):
 		return ""
 	var nades: Dictionary = weapons.nades_state()
+	if event.is_action_pressed(&"inventory"):      # its page takes the game away: `done` would not see it
+		return "kit"
 	if event.is_action_pressed(&"device"):
 		return "lamp"
 	if event.is_action_pressed(&"grenade") and nades.get("counts", []).any(func(n: int) -> bool: return n > 0):
@@ -103,15 +106,12 @@ func done(id: String) -> bool:
 		"map":
 			var map := _module(&"map")
 			return map != null and map.open
-		"kit":
-			var weapons := _module(&"weapons")
-			return weapons != null and weapons.get("inventory") != null and weapons.inventory.open
-		"buy":
-			var people := _module(&"people")
-			return people != null and people.shop_open()
 		"turret":
 			var turrets := _module(&"turrets")
 			return turrets != null and turrets.all.values().any(func(t: Turret) -> bool: return t.me)
+		"build":                        # the key of the wall and the sacks: an empty site is no wall
+			var works := _module(&"works")
+			return placed and works != null and works.builder.work_id != 0
 		"car":
 			var net := _module(&"net")
 			return net != null and net.seated

@@ -86,7 +86,7 @@ func _on_came(q: Quests.Quest) -> void:
 
 func _on_ended(q: Quests.Quest) -> void:
 	if q.id == _quests.first:
-		_did("call")
+		did("call")
 
 
 func _on_gone(q: Quests.Quest) -> void:
@@ -95,7 +95,7 @@ func _on_gone(q: Quests.Quest) -> void:
 
 
 ## He did it himself: its line goes at once.
-func _did(id: String) -> void:
+func did(id: String) -> void:
 	if line == id:
 		_hide(true)
 	_store(id)
@@ -136,9 +136,9 @@ func _hide(learned := false) -> void:
 
 func take(ev: Dictionary) -> void:
 	var own := _world.module(&"net")
-	var done := GuideWatch.of_event(ev, own.my_id if own else 0)
+	var done := watch.of_event(ev, own.my_id if own else 0)
 	if done:
-		_did(done)
+		did(done)
 	match ev.t:
 		"welcome":
 			for r: Dictionary in ev.get("raids", []):
@@ -149,7 +149,7 @@ func take(ev: Dictionary) -> void:
 			var net := _world.module(&"net")
 			if net and int(ev.by) == net.my_id:
 				if int(ev.part) == ZombieKinds.HEAD:
-					_did("head")
+					did("head")
 				elif ev.t == "zhurt":
 					_hits += 1
 		"purse":
@@ -158,11 +158,11 @@ func take(ev: Dictionary) -> void:
 			for w in Guns.list.size():
 				bought = bought or Guns.list[w].has("price") and int(ev.own) >> w & 1
 			if not _judged and known.is_empty() and (bought or watch.money != START or _kills() >= KILLS):
-				_did("old")
+				did("old")
 				_quests.first = 0
 			_judged = true
 			if bought:
-				_did("buy")
+				did("buy")
 
 
 ## Of his profile, 0 = a guest.
@@ -328,7 +328,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var id := watch.of_key(event)
 	if id and not known.has(id):
-		_did(id)
+		did(id)
 
 
 ## "Do not show again": the option of the settings, and a word how it comes back.
@@ -404,14 +404,14 @@ func _watch(dt: float) -> void:
 	var weapons := _world.module(&"weapons")
 	var gun: Dictionary = weapons.gun_state() if weapons else {}
 	if weapons and is_finite(weapons.since_shot):
-		_did("shoot")
+		did("shoot")
 	if gun.get("reload") != null and int(gun.n) > 0:      # an empty gun loads by itself
-		_did("reload")
+		did("reload")
 	watch.goal = _goal()
 	watch.step(dt)
 	for id: String in Guide.CARDS:
 		if not known.has(id) and watch.done(id):
-			_did(id)
+			did(id)
 	_nearest = _find()
 	var far := _far()
 	_target = _find(FAR, true) if far < FAR and (line == "shoot" or not known.has("shoot")) else null

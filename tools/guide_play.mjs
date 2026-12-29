@@ -75,11 +75,21 @@ async function play() {
   await ask('module("net").send({"t": "env", "hour": 23.5})');
   await card('lamp', () => press('KeyN'));
   // free land south of the houses, far from the first zombies
-  await stand(260, 330, 0);
+  let free = false;
+  for (const [x, z] of [[260, 330], [180, 60], [150, -60], [-60, 60], [120, 90], [-40, -60], [60, 60], [200, -120], [-90, 20]]) {
+    for (const yaw of [0, Math.PI / 2, Math.PI]) {
+      await stand(x, z, yaw);
+      free = (await ask(`${STEPS}.watch.wants("build", 1000.0)`)) === 'true';
+      if (free) break;
+    }
+    if (free) { say('free land at', x, z); break; }
+  }
+  if (!free) fail('no free land');
   await card('build', async () => {
     await press('KeyY'); await Bun.sleep(600); await snap('build-wheel');
     await press('Digit1'); await Bun.sleep(900); await snap('build-place');
     await page.click(); await Bun.sleep(900);
+    await page.key('KeyW', true); await Bun.sleep(500); await page.key('KeyW', false); await Bun.sleep(400);
     await page.key('KeyF', true); await Bun.sleep(3500); await snap('build-fill'); await page.key('KeyF', false);
     await press('KeyY');
   });
@@ -101,7 +111,6 @@ async function play() {
   // the switch
   await ask(`${STEPS}.known.erase("lamp")`);
   await ask('module("weapons").set("_torch", false)');
-  await stand(260, 330, 0);
   await page.until(async () => (await line()) !== '', 60000).catch(() => fail('no card for the switch'));
   say('a card:', await line());
   await press('KeyK');
@@ -113,7 +122,6 @@ async function play() {
   await Bun.sleep(1500);
   await enter('Newcomer');
   const off = await page.eval("JSON.parse(localStorage.getItem('k16.opts')).hints");
-  await stand(260, 330, 0);
   for (let i = 0; i < 30; i++) { if ((await line()) !== '' || (await ask('module("hud").start.open')) === 'true') { fail(`after a reload: ${await line()}`); break; } await Bun.sleep(1000); }
   say('after a reload the option is', off, 'and no card came in 30 s');
   if (off !== false) fail('the option is not stored');
@@ -121,11 +129,12 @@ async function play() {
 
 async function look() {
   const url = await up();
-  page = await open(url, { profile: o.profile, size: [1280, 720], before: "localStorage.clear(); localStorage.setItem('k16.lang', 'en'); localStorage.setItem('k16.opts', '{\\"hints\\": false}')" });
+  page = await open(url, { profile: o.profile, size: [1280, 720], before: "localStorage.clear(); localStorage.setItem('k16.lang', 'en'); localStorage.setItem('k16.opts', '{\"hints\": false}')" });
   await enter('Painter');
   await Bun.sleep(3000);
   await ask('module("menu")._guide._load()').catch(() => {});
   await Bun.sleep(2000);
+  await ask('module("menu")._guide.render()').catch(() => {});
   const ids = await json('module("menu")._guide._buttons.keys()');
   const set = async (l, size) => { await page.resize(size); await ask(`module("menu")._start._choose_language("${l}")`); await Bun.sleep(700); };
   for (const [l, size] of [['en', [1280, 720]], ['lv', [1920, 1080]], ['ru', [3440, 1440]], ['ru', [1024, 768]], ['lv', [2560, 1080]]]) {

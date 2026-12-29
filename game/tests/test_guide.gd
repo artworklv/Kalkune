@@ -258,6 +258,9 @@ func test_a_fight_is_not_disturbed() -> bool:
 	_key(KEY_G)
 	_pass(2.0)
 	t.equal([_steps.line, _steps.known.has("grenade")], ["", true], "he took one")
+	_steps.known.erase("kit")
+	_key(KEY_I)
+	t.check(_steps.known.has("kit"), "the inventory is learned with its key: its page stops the game")
 	# a card that needs quiet gives way
 	await _start()
 	_steps.known.merge({"shoot": true, "head": true, "reload": true, "grenade": true})
@@ -287,7 +290,15 @@ func test_who_knows_the_game_gets_only_what_is_new_for_him() -> bool:
 	_steps.take({"t": "bnew", "b": [[1, 0, 0, 0, 0, 0, 0, 0, 0, 0]]})
 	t.check(not _steps.known.has("build"), "the wall of another player")
 	_steps.take({"t": "bnew", "b": [[1, 0, 0, 0, 0, 0, 0, 0, 1, 0]]})
-	t.check(_steps.known.has("build"), "his own wall")
+	_pass(0.5)
+	t.check(not _steps.known.has("build"), "his own site is still empty")
+	var works := Works.new()
+	works.builder.work_id = 1
+	_world.modules[&"works"] = works
+	_pass(0.5)
+	t.check(_steps.known.has("build"), "he fills it")
+	_world.modules.erase(&"works")
+	works.free()
 	return true
 
 
@@ -308,6 +319,11 @@ func test_after_a_death_with_a_choice() -> bool:
 	_world.modules.erase(&"players")
 	players.free()
 	return true
+
+
+class Works extends Node:
+	var on := true
+	var builder := {"mode": 0, "work_id": 0}
 
 
 class Dead extends Node:
@@ -395,7 +411,8 @@ func test_the_page_shows_all_cards() -> bool:
 		for id in Guide.CARDS:
 			page.choose(id)
 			await tree.process_frame
-			t.check(page._large.get_combined_minimum_size().y + page._large.position.y < page._switch.position.y, "%s %s fits over the switch" % [l[0], id])
+			t.check(page._large.get_combined_minimum_size().y + page._large.position.y < page._switch.get_parent().position.y, "%s %s fits over the switch" % [l[0], id])
+		t.check(page._switch.get_global_rect().position.x > page._grid.get_global_transform().origin.x + 4.0 * GuidePage.STEP.x, "%s: the switch stands beside the pictures" % l[0])
 	page.choose("build")
 	var letters: Array = page._large.find_children("*", "Label", true, false).map(func(n: Label) -> String: return n.text)
 	t.check("J" in letters, "the key of now: %s" % [letters])

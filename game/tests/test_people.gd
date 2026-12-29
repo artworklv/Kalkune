@@ -530,8 +530,8 @@ func test_the_first_steps() -> bool:
 	_tell({"t": "zdie", "z": 9, "by": 1, "w": 1, "part": 1, "p": [0, 0, 0], "gib": false})
 	_tell({"t": "purse", "money": 200, "own": 0b11000111111 | 1 << Guns.number("deagle"), "gren": [1, 1, 1], "gain": -800, "why": "buy"})
 	_pass(0.5)
-	steps._did("map")
-	steps._did("buy")
+	steps.did("map")
+	steps.did("buy")
 	_net.seated = false
 	_weapons.gun = {"w": 1, "n": 0, "max": 30, "reload": null, "c4": false}
 	zombies.all[3] = _zombie(3, 20.0)

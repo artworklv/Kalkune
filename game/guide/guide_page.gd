@@ -33,7 +33,9 @@ func _init() -> void:
 	_large.add_theme_constant_override("separation", 20)
 	Stage.put(self, _large, 1220, 236, LARGE.x)
 	_switch = Pill.make("set.hints", Options.opts.hints)
-	Stage.put(self, _switch, 1220, 980)
+	var foot := HBoxContainer.new()      # its text decides how wide the switch is: a container keeps its left edge
+	foot.add_child(_switch)
+	Stage.put(self, foot, 1220, 980)
 	_switch.toggled.connect(func(on: bool) -> void:
 		if Options.opts.hints != on:
 			Options.opts.hints = on
