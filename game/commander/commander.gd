@@ -32,6 +32,7 @@ var blocks: Dictionary[String, Dictionary] = {}      ## "a|b" -> {a, b, p, until
 var radio := CommanderRadio.new()
 var clues := 0                   ## of him that the players have, at most 2
 var post := ""                   ## the sector of his command post, "" = nobody knows it
+var _war := 0                    ## the number of the war of the last news
 var saw: Array = []              ## his journal, the oldest first: {s, by, at (time of the server), seen, decoy}
 
 static var persons: Dictionary = (load("res://menu/lang/commanders.json") as JSON).data
@@ -182,8 +183,9 @@ func _take_post(ev: Dictionary, why: String, before: String) -> void:
 			if _sectors.row(post):
 				_title("cmd.postFound", "cmd.postAt", {"at": _sectors.row(post).name})
 		"new":
-			if before:
+			if before and _war == _sectors.number:      # the title of the next war says it too
 				_title("cmd.fell" if was and was.ours() else "cmd.leaves", "cmd.next", {"name": persons[before].name[I18n.language], "next": text("name")})
+	_war = _sectors.number
 
 
 func _title(title: String, sub: String, with: Dictionary) -> void:

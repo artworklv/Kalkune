@@ -6,11 +6,11 @@ extends Node
 const FAR := 1300.0              ## m: the flares over the strongpoints near the player
 const MOST := 7
 const ROUND := [[70.0, -0.5], [120.0, 0.35], [180.0, -0.1], [240.0, 0.7], [90.0, 1.2], [160.0, -1.0]]      ## m and rad from the view: more of them
-const GAP := 0.9                 ## s between two flares
+const GAP := 0.6                 ## s between two flares
 const PAPER := 14.0              ## s after the victory: the record opens
 const PATIENCE := 90.0           ## s: later nobody expects a page
 const SAFE := 45.0               ## m to the nearest zombie
-const GLOW := Color(1.0, 0.62, 0.3)
+const GLOW := Color(1.0, 0.36, 0.2)
 const HEARD := 90.0              ## m: people who are glad
 
 signal changed
@@ -27,7 +27,7 @@ var _sectors: Sectors
 var _show := INF                 ## s since the victory, INF = no show
 var _fires: Array[Vector3] = []
 var _glad: Array[Array] = []     ## [s, survivor]
-var _glow := ColorRect.new()
+var _glow := TextureRect.new()   ## the red sky of the flares: strong at the top, nothing from the middle down
 var _wants_paper := false
 
 
@@ -44,7 +44,17 @@ func setup(world: World) -> void:
 	add_child(layer)
 	_glow.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_glow.color = Color(GLOW, 0.0)
+	var sky := Gradient.new()
+	sky.colors = [Color(GLOW, 1.0), Color(GLOW, 0.4), Color(GLOW, 0.0)]
+	sky.offsets = [0.0, 0.25, 0.6]
+	var picture := GradientTexture2D.new()
+	picture.gradient = sky
+	picture.width = 4
+	picture.height = 256
+	picture.fill_to = Vector2(0, 1)
+	_glow.texture = picture
+	_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_glow.stretch_mode = TextureRect.STRETCH_SCALE
 	_glow.visible = false
 	layer.add_child(_glow)
 
@@ -190,9 +200,9 @@ func _process(delta: float) -> void:
 		var n: Variant = _glad.pop_front()[1]
 		if is_instance_valid(n):
 			folk.voice(n, "call_relief", 1.6, 0.8)
-	var light := 0.16 * smoothstep(0.0, 2.0, _show) * (1.0 - smoothstep(PAPER - 2.0, PAPER + 4.0, _show)) if peace() else 0.0
+	var light := 0.42 * smoothstep(0.0, 2.0, _show) * (1.0 - smoothstep(PAPER - 2.0, PAPER + 4.0, _show)) if peace() else 0.0
 	_glow.visible = light > 0.002
-	_glow.color = Color(GLOW, light * (1.0 if Options.opts.still else 0.85 + 0.15 * sin(_show * 5.0)))
+	_glow.modulate = Color(1, 1, 1, light * (1.0 if Options.opts.still else 0.85 + 0.15 * sin(_show * 5.0)))
 	if _wants_paper and _show >= PAPER and _can_read():
 		_wants_paper = false
 		_world.module(&"menu").open_over_game("wars")
