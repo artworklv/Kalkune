@@ -9,6 +9,7 @@ import { IDENTITY, matrixOf, multiply, place, readFlat, turn } from './readFlat.
 import { CLASSES, surfaceOf } from './surfaces.js';
 import { laySiteRoads } from './territory/siteRoads.js';
 import { thin } from './territory/solid.js';
+import { flattenWay, reliefOf, yardCurbs } from './yardGround.js';
 import { createHouses, cutKind, floorCode, houseOf } from './destruction/houses.js';
 import { blowsOf, forced } from './doorKinds.js';
 import { groundOf, SITE_RECT } from './destruction/ground.js';
@@ -304,7 +305,13 @@ const inLintel = ([x, y, z]) => x > 38.45 && x < 39.55 && y > -7.25 && y < -6.75
 export async function buildSite(site, quarter, meta, kv, roads = null, keep = null, town = null) {
   const houses = createHouses(meta, kv), pack = createPack(), files = [await readFlat(site), await readFlat(quarter)];
   openBasements(files[0], meta.k14);
-  const laid = roads ? await laySiteRoads(files[0], roads) : { solids: [], meshes: [] };
+  const laid = roads ? await laySiteRoads(files[0], roads, meta.ground) : { solids: [], meshes: [] };
+  if (roads) {
+    const relief = reliefOf(meta.ground), curbs = yardCurbs(relief);
+    flattenWay(files[1], relief);
+    laid.meshes.push(...curbs.meshes);
+    laid.solids.push(...curbs.solids);
+  }
   // the materials: one of kvartal.glb with a known name is that one
   const materials = [], images = [], byName = new Map(), indexOf = [];
   const shared = new Set(files.flatMap(({ doc }) => doc.materials.map((m) => m.extras?.k16_share))), own = new Set(files.flatMap(({ doc }) => doc.materials.map((m) => m.name)));

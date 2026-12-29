@@ -7,15 +7,19 @@ import { groundOf, SITE_RECT } from '../destruction/ground.js';
 import { readTile } from './readTile.js';
 import { byGround, meshOf, scraps, smoothEdge, squares } from './roadEdge.js';
 import { thin } from './solid.js';
+import { onRelief, reliefOf } from '../yardGround.js';
 
+/** The surfaces of site_roads.glb that share borders with the old ground. */
+export const ROAD_GROUND = /^solid__rd_.*_pv_(tar|dirt|gravel|town_grass)$/;
 const NODE = /^solid__K0_-?\d+_-?\d+$/, CURBS = 'solid__K0_curbs', STONES = 'k16_kv_track', ASPHALT = 'k16_asphalt', LAWN = 'k16_town_grass', TAR = 'k16_dt_rd_tar', DIRT = 'k16_dt_rd_dirt', SITE = { grass: 'k16_grass', asphalt: ASPHALT, yard: 'k16_gar_dirt', dirt: 'k16_dirt' }, DRAW = 64, CELL = 16;      // m: a body, as the ground of the site
 
 /**
  * Lays the roads into `file` (k16.glb, readFlat.js): its `primitive` gives the rest of the old ground from now on.
  * @param {ArrayBuffer} roads   site_roads.glb
+ * @param {object} heights       `ground` of k16_meta.json: the relief under both
  * @returns {Promise<{ solids: object[], meshes: object[] }>} the faces of the new surface by square and material: { section, material, ground, list }; what the site draws: { section, material, mesh }
  */
-export async function laySiteRoads(file, roads) {
+export async function laySiteRoads(file, roads, heights) {
   const { doc } = file, read = file.primitive, prims = [];
   const visit = (i, up, root) => {
     const n = doc.nodes[i], m = multiply(up, matrixOf(n)), name = root ?? n.name ?? '';
@@ -30,7 +34,7 @@ export async function laySiteRoads(file, roads) {
     for (let t = 0; t < own.idx.length; t += 3) if (!gone(t, own)) idx.push(own.idx[t], own.idx[t + 1], own.idx[t + 2]);
     left.set(p, { ...own, idx: Uint32Array.from(idx) });
   };
-  const { meshes, detail: extras } = await readTile(roads);
+  const relief = reliefOf(heights), { meshes: raw, detail: extras } = await readTile(roads), meshes = raw.map((m) => (ROAD_GROUND.test(m.name) ? onRelief(m, relief) : m));
   for (const { idx } of meshes) for (let t = 0; t < idx.length; t += 3) [idx[t + 1], idx[t + 2]] = [idx[t + 2], idx[t + 1]];      // the front faces of k16.glb are turned already (flattenGlb.js)
   for (const [key, cut] of [...Object.entries(extras.gcut), ...(extras.ccut ? [[CURBS, extras.ccut]] : [])]) {
     const [name, material] = key.split('|'), of = prims.find((x) => x.name === name && (!material || x.material === material)), own = of && read(of.p), gone = trisOf(cut);
@@ -62,6 +66,7 @@ export async function laySiteRoads(file, roads) {
   }
   file.primitive = (p) => left.get(p) ?? read(p);
   for (const mesh of doc.meshes) mesh.primitives = mesh.primitives.filter((p) => left.get(p)?.idx.length !== 0);
+  for (const { name, p } of prims) if (NODE.test(name)) left.set(p, onRelief(file.primitive(p), relief));
   // all nodes of the ground stand at the origin: their vertices are in game axes
   const ground = prims.filter((x) => NODE.test(x.name)).map((x) => ({ ...x, mesh: file.primitive(x.p) }));
   const covers = meshes.filter((m) => m.name.startsWith('solid__')).flatMap((m) => {

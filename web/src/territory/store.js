@@ -58,7 +58,7 @@ export function createStore({ models, host = INDEX.host, get }) {
         case 'parts': return buildParts({ town: `${models}/town_parts.glb`, detail: `${models}/detail_parts.glb`, bases }, get);
         case 'far': return buildFar({ url: `${models}/town_far.glb`, site: S }, get);
         case 'city': return buildCity({ dir: models }, get);
-        case 'site': return buildSiteRoads({ url: `${models}/site_roads.glb`, tile: { x0: S[0], z0: S[1], size: Math.max(S[2] - S[0], S[3] - S[1]) } }, get);
+        case 'site': return buildSiteRoads({ url: `${models}/site_roads.glb`, ground: (await json('k16_meta.json')).ground, tile: { x0: S[0], z0: S[1], size: Math.max(S[2] - S[0], S[3] - S[1]) } }, get);
         case 'tile': return buildTile(plan(index, a, b), get);
         case 'chunk': {
           const h = meta.houses.find((x) => x.i === a);

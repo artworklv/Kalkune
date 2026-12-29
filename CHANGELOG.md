@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- Fixed: a wall, a ditch and a hump stood along the drive of house 16; the ground of the yards lies on its relief now. The street lamps of the yards show their posts from afar. [Details](changelog/2026-12-29-yard-16.md)
 - For developers: an MCP server gives AI agents the state of the live game, the event log, private test rooms and bots. [Details](changelog/2026-12-29-mcp.md)
 - The dealers sell a flamethrower for 2400 Ls. It burns a strip across a street, and zombies, players and vehicles burn on after they leave the fire. [Details](changelog/2026-12-29-flamethrower.md)
 - For the developer: a page tells the server about its errors, a lost link with its reason, a restart of the graphics card and its speed in each minute. An address with `?room=` opens a test room and leaves the profile and the choices of the player as they are. [Details](changelog/2026-12-29-page-reports.md)

@@ -69,7 +69,7 @@ async function siteParts() {
     if (b.house < 0 && b.ground !== null) out.ground.push([faces, b.ground]);
     else out.solid.push([faces, WHAT.wall | (b.house >= 0 && !b.yard ? WHAT.house : 0)]);
   }
-  const S = SITE_RECT, along = unpack(await buildSiteRoads({ url: 'site_roads.glb', tile: { x0: S[0], z0: S[1], size: Math.max(S[2] - S[0], S[3] - S[1]) } }, buffer));
+  const S = SITE_RECT, along = unpack(await buildSiteRoads({ url: 'site_roads.glb', ground: meta.ground, tile: { x0: S[0], z0: S[1], size: Math.max(S[2] - S[0], S[3] - S[1]) } }, buffer));
   thingsOf(along, out);
   for (const s of along.doc.solids) out.solid.push([along.run(s.faces), WHAT.wall]);
   for (const [, x, , z] of unpack(await buildPlants(buffer)).doc.list) out.points.push([x, z]);
