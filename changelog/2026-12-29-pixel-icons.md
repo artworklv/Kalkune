@@ -1,6 +1,6 @@
 # All icons are pixel pictures in the style of the main menu
 
-Date: 2026-12-29. Issue: [#271](https://github.com/edgarMeinart/Kalkune/issues/271).
+Date: 2026-12-29. Pull request: [#275](https://github.com/edgarMeinart/Kalkune/pull/275). Issue: [#271](https://github.com/edgarMeinart/Kalkune/issues/271).
 
 ## What changes for the player
 
