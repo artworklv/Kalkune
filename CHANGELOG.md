@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- There are more zombies: up to 128 at one time, before 96, more of them near the holes. The attacks have more walkers, and each walker is weaker. [Details](changelog/2026-12-29-horde-128.md)
 - At night your lamp goes on by itself while you build a wall, the hints at a squad are fewer and readable on a white door, and the guards of a squad look to the front. [Details](changelog/2026-12-29-squad-look.md)
 - For the developer: the list of the things that walls hide has one box for each house again. The number of the house was read together with the digits of its section. [Details](changelog/2026-12-29-whole-houses.md)
 - Turrets: a dealer sells a Broom, a machine gun and a marksman rifle on a tripod. The key Y puts one on the ground, and it fires at the dead by itself. Fill it, repair it, turn it, name it or take it back. They come when the server has them. [Details](changelog/2026-12-29-turrets.md)
