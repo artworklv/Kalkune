@@ -325,6 +325,19 @@ func blast(kind: String, at: Vector3, own := false) -> void:
 		deafen(clampf(b.R / maxf(d, 1.0) - 0.25, 0.0, 1.2) * (0.4 if drowned or behind_wall(at, d) else 1.0), d / SPEED)
 
 
+## A blast in a hole of the dead: the earth takes the crack of it. A deep blow, and after `falls` s its clods rain down. `k` 1 = C4, 0.4 = a grenade.
+func deep_blast(at: Vector3, k: float, falls: float) -> void:
+	var d := at.distance_to(ears())
+	var far := smoothstep(60.0, 220.0, d)
+	play("explosion", at, 0.8 * k * (1.0 - 0.7 * far), 0.0, null, 0.5)
+	play("dig_boss", at, minf(1.0, 1.2 * k), 0.03, null, 0.8)
+	play("dig_soil_fall", at, 1.0, 0.25, null, 0.8)
+	if not indoors(at):
+		play("dirt_rain", at, 0.5 + 0.5 * k, falls)
+	if far > 0.0:
+		play("explosion_far", at, 0.6 * far * k, 0.0, null, 0.75)
+
+
 func grenade_blast(at: Vector3) -> void:
 	blast("grenade", at)
 
