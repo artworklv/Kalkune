@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- An assault of the dead is faster in Chrome on a Mac: Chrome made about 100 render pipelines again in each frame of the fight, now it makes none. All other places have more room too. The picture stays the same. [Details](changelog/2026-12-29-assault-pipelines.md)
 - A fight beside a squad has more room before Chrome on a Mac gets slow: each view needs 4 render pipelines fewer. The picture stays the same. [Details](changelog/2026-12-29-squad-pipelines.md)
 - Cards with pictures show you what you can do and with which key, at the moment when you can do it: a wall, a turret, an order for a squad, a flare and more. They go when you do it, the key K switches them off, and the page "Guide" in the menu has all of them. [Details](changelog/2026-12-29-guide.md)
 - A free sector helps you: a crate with health and a vest, a place to come back after a death, and in some sectors an arms dealer, a car or an earlier warning. Two cards let you choose the yard or the front. Nothing of this shows until the server sends it. [Details](changelog/2026-12-29-sector-gifts.md)
