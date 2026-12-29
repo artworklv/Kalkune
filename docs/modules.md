@@ -56,6 +56,7 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
   detail. For the others: `piece_at(at) -> int` (0 = none), `near(at, radius) -> Array[Piece]`, `top_at(at) -> float` (NAN = no wall), the signals `changed(id)` and `gone(id)`,
   `on` (the server has walls), `walls` (`data/prices.json` of the server), `demo(rows)` for walls without a server.
 - `rest_at(feet, forward)` = the wall before a player with the keys of `glass.window_at` and `work`. `core/ledge.gd` asks both modules and takes the nearer one.
+- Without a window or a wall there `core/fence.gd` looks for a low fence. It uses only rays and the form (0.5 to 1.55 m high, at most 0.6 m thick), so a new fence needs nothing but its collision.
 - `shot(id, at, way, sand, list)` = a round at a piece: where it comes out, or {}. `drive(…)` = a vehicle at the walls, as `TownThings.drive`. Both only show what the server decides (`land.b`, `bcar`).
 - `collapse.gd` shows the sacks that fall (at most 40 in the air) and the sand of new tears. A sack in the air ends exactly at its place of `layout.gd`, and until then the picture of the wall leaves
   it out (`Piece.lies`). What fell first stays where it is: a later stage only adds sacks. A piece that comes with `welcome` shows no fall.
@@ -106,6 +107,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - `game/folk/squads.gd` has what belongs to a whole squad: `of(sec) -> Array[Survivor]`, `points[sec]` (the crate, the yaw of the front), `stores`, `rounds`, `orders`, `watch`,
   the lines over the heads, `card(n)` and `rank(battles)`. `strongpoints.json` and `menu/lang/barks.json` are copies: after a change of the server run
   `bun tools/squad_data.mjs ../kalkune-16-server`.
+- `lines.gd` (`FolkLines`) does the same for the people without a squad: `fsee` with an empty sector, from the page of the nearest player. `FolkLines.line()` is the only test for a free line of a gun, also for the
+  squads. Without a line it looks for a corner; the server sends him there with the poses `CORNER` and `LEANS`, and `Survivor` leans with `Actor.State.peek`, as a player does.
 - `watch.gd` answers `fwatch` with `fsee` two times a second. Without this answer a squad does not shoot. Houses, doors and vehicles stop a ray, the wall before a person does not, and a
   player within 0.6 m closes the line. At most 6 rays in a frame.
 - `survivor.gd` makes the state of the body from `fpose` (`_act`): `State.cover` (1 = hidden), `mounted` and `sill` (the gun rests on the wall), `task` (a clip for the whole body),
@@ -254,7 +257,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   not know has its text and its mark, but no use key. The page ignores `npcs`, `talk` and `reveal` of a server that still has people of the yard;
   who stands in the yard is a survivor of `folk`. `map_marks()`, `shop_open()`, `shop_places()` for the map, `purse` = the last one of the server,
   `stats()`. `QuestPage.show_report(title, items)` = the war report of the event `news`: 12 s of the screen, not of a hidden tab, a menu or the map. The event `report` comes after it: `Away.lines(ev, sectors)` gives its lines about a long absence, sectors without a road and the weak neighbour.
-  The rules of the shop are static functions of `Shops`. It uses `players.body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
+  The rules of the shop are static functions of `Shops`. It uses `players.folk_body(look)`, `weapons.fitted`, `set_kit`, `flush_kit`, `select`, `kit`, `armor`, `lamps.flash(at, "shoplamp")`, `menu.take_mouse`
   and `give_back`.
 - **The first steps** (`game/people/first_steps.gd`): the only place that decides what teaches the player, one thing at a time: the pictures of the
   first visit, the title with the goal, three lines in a fight and the cards of the guide. The server does not tell who is new: the browser keeps in
@@ -289,7 +292,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **The bank** is in `env_fog_at` (`world/bank.gdshaderinc`, `environment.set_bank(at, radius, color, density)`), so each surface with
   `ENV_OUTPUT` has it, and the sky, the city and the particles too. A shader with its own fog code needs `env_bank_at(at, eye)`.
 - **`folk`** (`folk.js`): `all: Dictionary[int, Survivor]`, `prey(id)`, `name_of(id)`, `use_at(feet)` (for `people`), `wounded() -> Array[Survivor]`, `left()` of each one = the s to his death. A survivor has the body of
-  `players.body(look)`; numbers from 60000 are survivors, also in the seats of cars. `people.quests.leads(id)` and `needs_bag(id)` tell it what
+  `players.folk_body(look)`: the number of the server gets a look of its own (`folk` of `chars_meta.json`), so nobody of them has the face of a player. Numbers from 60000 are survivors, also in the seats of cars. `people.quests.leads(id)` and `needs_bag(id)` tell it what
   the use key does.
 
 ## The menu, the HUD and the sounds for the other modules
@@ -391,6 +394,15 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - The cabinets and the gate are boxes in the material of the walls (`Boards` in `game/works/boards.gd`, as the crates of `supplies.gd`): no new pipeline.
 - **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
   Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
+
+## Small details
+- `HordeSound` (`game/zombies/horde_sound.gd`, #256): the ten nearest zombies call, all others are in one loop for each of four sides, with borders of 20°. The sides stand still in the world, so a turn
+  of the head moves no sound. Four loops and 5 calls in a second are not more voices than the one loop and 7 calls before.
+- `GunWeight` (`game/vehicles/gun_weight.gd`): `VehicleGuns` calls it for each round of the heavy gun and once in a frame. Only the nodes of the hull tilt, so the turret, the sight and the shots stay where they are.
+- `GiantSteps` (`game/zombies/giant_steps.gd`): each step of a Brute shakes the view within 40 m and lets up to 6 light things hop within 15 m. A hop is only the picture of the thing. `ZombieVoices.roar`
+  makes the calls and loops of the zombies 8 dB quieter, and the roar comes 0.4 s later. The clip opens his mouth at 0.8 s.
+- `FolkWarnings` (`game/folk/warnings.gd`): a survivor within 14 m warns of an awake zombie that is within 6 m and more than 100° from the middle of the view, when no wall hides it from him or from the
+  player. There are 3 s between two warnings, and 12 s for the same zombie. `Squads.speak` shows the words.
 
 ## Local events
 

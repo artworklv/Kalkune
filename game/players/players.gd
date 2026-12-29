@@ -169,6 +169,11 @@ func body(look: int) -> Node3D:
 	return out
 
 
+## The body of a person whom the server names with the number `who`: 0 .. 11 of its own list.
+func folk_body(who: int) -> Node3D:
+	return body(int(bodies.folk[who]) if who < bodies.folk.size() else who)
+
+
 ## The arms of the first-person view (Arms), one for each look; put them under the camera.
 func first_person(look: int) -> Node3D:
 	if _arms == null or not is_instance_valid(_arms) or _arms.look != look:
@@ -373,7 +378,7 @@ func _on_event(ev: Dictionary) -> void:
 					_net.player_name = d.name
 				else:
 					_add(d)
-			for car: Dictionary in ev.get("cars", []):
+			for car: Dictionary in ev.get("cars", []) + ev.get("bases", []):
 				for s: int in car.seats.size():
 					if list.has(int(car.seats[s])):
 						list[int(car.seats[s])].seat = {"c": int(car.c), "s": s}

@@ -43,6 +43,7 @@ var shown := true:
 		visible = on and gun != null
 
 var _key := ""
+var _clean: Array[Transform3D] = []    ## the bones without the work of a view (ThrowView), [] = no view moves them
 var _rest := Transform3D.IDENTITY      ## the gun in the axes of the actor in the aim pose
 var _grip := Transform3D.IDENTITY      ## the gun in the axes of the right hand
 var _hand := -1
@@ -84,6 +85,8 @@ func setup(gun_models: GunModels, meta: Dictionary, anims: Dictionary, optics: S
 func set_arms(node: Node3D, body_id: String) -> void:
 	if arms:
 		arms.queue_free()
+	var works := not _clean.is_empty()
+	_clean.clear()
 	arms = node
 	body = body_id
 	if arms:
@@ -97,6 +100,28 @@ func set_arms(node: Node3D, body_id: String) -> void:
 	w = -1
 	if was >= 0:
 		hold(was, mods)
+	if works:
+		keep_bones()
+
+
+## A view begins to move the arms: the bones stay as they are now for `restore_bones`. The clips move only some of the bones, so a
+## shoulder or a finger without a track would keep its place. A view that begins before the bones of the last one are back changes nothing.
+func keep_bones() -> void:
+	if arms == null or _clean:
+		return
+	var bones := skeleton()
+	for i in bones.get_bone_count():
+		_clean.append(bones.get_bone_pose(i))
+
+
+## Once in a frame before `update`: takes the arms back out of the work. `works` = a view goes on.
+func restore_bones(works: bool) -> void:
+	if arms:
+		var bones := skeleton()
+		for i in _clean.size():
+			bones.set_bone_pose(i, _clean[i])
+	if not works:
+		_clean.clear()
 
 
 ## Gun `number` with its modules into the hands; −1 = empty hands.
@@ -139,8 +164,13 @@ func hold(number: int, mods: Array) -> void:
 	var aim: Dictionary = aims.aim[body][id]
 	_rest = Transform3D(Basis(Quaternion(aim.quat[0], aim.quat[1], aim.quat[2], aim.quat[3]).normalized()), Vector3(aim.pos[0], aim.pos[1], aim.pos[2]))
 	if arms:
+		# the gun can change while the hands work: the grip is that of the arms at rest
+		var works := not _clean.is_empty()
+		restore_bones(false)
 		arms.call("pose", id, 0.0, 1.0, "", 0.0, 0.0)
 		_grip = _hand_pose().affine_inverse() * _rest
+		if works:
+			keep_bones()
 	# in the sights the line of the sights lies on the axis of the view, the eye behind it
 	_ads_pose = Transform3D(Basis.IDENTITY, Vector3(-places.x, -places.y, -places.eye)) * (_actor * _rest).affine_inverse()
 	var e := Arsenal.effective(number, mods)

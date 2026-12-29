@@ -779,6 +779,14 @@ func crew(h: Dictionary) -> void:
 	_show_boom(boom, [{"key": &"use"}, &"exit"])
 
 
+## One blow took a large part of the health of the BTR: its number grows and is red for a moment.
+func btr_struck() -> void:
+	_btr_life.pivot_offset = _btr_life.size / 2.0
+	var tween := _btr_life.create_tween().set_parallel()
+	tween.tween_property(_btr_life, "scale", Vector2.ONE, 1.2).from(Vector2.ONE * 2.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_btr_plan, "modulate", Color.WHITE, 1.2).from(Color(2.0, 0.35, 0.25))
+
+
 func _belt(title: String, b: Dictionary, on: bool) -> Control:
 	var loads: bool = b.get("part") != null
 	var low: bool = not loads and b.n <= b.max * 0.2
@@ -1079,9 +1087,10 @@ func _show_window() -> void:
 	var weapons := world.module(&"weapons")
 	if player and not player.window.is_empty() and not (weapons and weapons.aiming):
 		var gun: String = weapons.sill_gun() if weapons else ""
-		var wall: bool = player.window.has("work")
+		var fence: bool = player.window.has("fence")
+		var wall: bool = fence or player.window.has("work")
 		if player.window.get("jump", false):
-			list.append([&"jump", "wall" if wall else "window", "", I18n.text("hud.over" if wall else "hud.vault")])
+			list.append([&"jump", "wall" if wall else "window", "", I18n.text("hud.fence" if fence else "hud.over" if wall else "hud.vault")])
 		if player.mounted:
 			list.append([&"sill", gun if gun else "rest", "ban", I18n.text("hud.sillOff")])
 		elif player.window.get("rest", false) and gun:

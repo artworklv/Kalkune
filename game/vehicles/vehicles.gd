@@ -15,6 +15,7 @@ const SEND := 1.0 / 30.0
 const NEAR_CAR := 6.0                    ## m: a player this near can touch it
 const NEAR_BTR := 6.2
 const RUN_MIN := 4.2                     ## m/s
+const BLOW := 0.2                          ## of its health in one hit: a Brute hit the BTR
 const RUN_GAP := 1.0                     ## s between two runs over one player
 const WHEEL_NEAR := 0.55                 ## m: a body on the ground so near to a wheel goes under it
 const CROWD := 5                         ## hits in CROWD_S s stop a car that is slower than CROWD_STOPS m/s, for CHOKE_S s
@@ -36,6 +37,8 @@ const ROCKET_R := 5.0
 const C4_R := 9.0
 const BOOM_R := 7.0                      ## m, as on the server
 const LOWEST := -60.0
+const BASE_CARS := 6                     ## the page makes so many cars for the bases before the first one is needed
+const BASE_SEEN := 420.0                 ## m: a car of a base is not drawn farther away
 const FULL := 0.3                        ## a car with more water in it takes nobody
 
 var world: World
@@ -159,17 +162,56 @@ func create(homes: Array[Dictionary]) -> void:
 		v.gone()
 	list.clear()
 	for h in homes:
-		var v := Vehicle.new(self, models, list.size(), models.btr if int(h.get("kind", 0)) else models.car)
-		list.append(v)
-		add_child(v)
-		add_child(v.body)
-		v.body.crashed.connect(_on_crashed)
-		v.body.started.connect(func() -> void: sound(v.kind.sounds.start, v.position))
+		var v := _add(models.btr if int(h.get("kind", 0)) else models.car)
 		v.home = (h.home as Array).duplicate()
 		if v.home[1] == null or is_nan(v.home[1]):
 			v.home[1] = ground_at(v.home[0], v.home[2], 40.0)
 		v.body.set_mine(true)
 		v.put_home()
+
+
+func _add(kind_: VehicleKind) -> Vehicle:
+	var v := Vehicle.new(self, models, list.size(), kind_)
+	list.append(v)
+	add_child(v)
+	add_child(v.body)
+	v.body.crashed.connect(_on_crashed)
+	v.body.started.connect(func() -> void: sound(v.kind.sounds.start, v.position))
+	return v
+
+
+# ---------------------------------------------------------------- the cars of the bases
+
+## The server makes a car of a base a vehicle while a player is near it: `cbase` {c, home, paint}. Their numbers come after those of all others, and
+## a car that is off waits far under the map and costs nothing.
+func _base_on(c: int, home: Array, paint: String) -> void:
+	_make_base_cars(c + 1)
+	var v := list[c]
+	v.off = false
+	v.paint(Color(paint))
+	v.respawn(home)
+	set_auth(c, 0)
+
+
+func _base_off(c: int) -> void:
+	if not has_vehicle(c) or not list[c].base:
+		return
+	if seats.v == list[c]:
+		seats.leave_all()
+	set_auth(c, 0)
+	list[c].put_off()
+
+
+func _make_base_cars(count: int) -> void:
+	while list.size() < count:
+		var v := _add(models.car)
+		v.base = true
+		v.put_off()
+
+
+func _drop_base_cars() -> void:
+	while list and list[-1].base:
+		list.pop_back().gone()
 
 
 # ---------------------------------------------------------------- what the other modules ask
@@ -290,7 +332,7 @@ func seated() -> bool:
 func map_marks() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for v in list:
-		if v.st != 2 and v.seats.all(func(id: int) -> bool: return id == 0 or id == me):
+		if not v.off and v.st != 2 and v.seats.all(func(id: int) -> bool: return id == 0 or id == me):
 			out.append({"kind": "btr" if v.kind.armour else "car", "x": v.position.x, "z": v.position.z, "yaw": yaw_of(v)})
 	return out
 
@@ -463,6 +505,19 @@ func past_trees(p: Vector3, v: Vector3) -> Vector3:
 	return p
 
 
+## A Brute hit a BTR: the people in it must see at once what it costs.
+func _struck(v: Vehicle, part: float) -> void:
+	v.effects.sparks(v.position + Vector3(0, 1.2, 0), 30)
+	var hud: Node = world.module(&"hud")
+	if v != seats.v or hud == null or not hud.has_method("btr_struck"):
+		return
+	hud.btr_struck()
+	hud.note([{"icon": "btr", "cls": "bad"}, "−%d %%" % roundi(100.0 * part)], I18n.text("btr.blow", {"n": roundi(100.0 * part)}))
+	var destruction: Node = world.module(&"destruction")
+	if destruction:
+		destruction.quake(v.position, 1.0)
+
+
 ## The pose of vehicle `c` in the hands of a Brute in this frame, or null; how fast it turns, rad/s.
 func roll_of(c: int) -> Variant:
 	var heaves := _heaves()
@@ -494,8 +549,11 @@ func _physics_process(dt: float) -> void:
 	if list.is_empty():
 		return
 	for v in list:
-		v.body.look(dt, v.velocity)
+		if not v.still():
+			v.body.look(dt, v.velocity)
 	for v in list:
+		if v.still():
+			continue
 		if v.is_mine():
 			v.body.step(dt)
 			if v.position.y < LOWEST:
@@ -719,8 +777,10 @@ func _process(dt: float) -> void:
 	if _garages == null:
 		_garages = world.module(&"garages")
 	for v in list:
+		if v.off:
+			continue
 		v.take_pose(time, dt)
-		v.visible = not v.is_shut_in(_garages, eye)
+		v.visible = not v.is_shut_in(_garages, eye) and (not v.base or v.position.distance_squared_to(eye) < BASE_SEEN * BASE_SEEN)
 		v.update(dt, eye)
 	seats.update(dt)
 	guns.update(dt)
@@ -895,6 +955,12 @@ func _on_event(ev: Dictionary) -> void:
 	if ev.t == "welcome":
 		_take_all(ev)
 		return
+	if ev.t == "cbase":
+		_base_on(int(ev.c), ev.home, str(ev.paint))
+		return
+	if ev.t == "cbaseoff":
+		_base_off(int(ev.c))
+		return
 	if ev.t == "rebuild":
 		marks.clear()
 		return
@@ -925,7 +991,11 @@ func _on_event(ev: Dictionary) -> void:
 		"cauth":
 			set_auth(int(ev.c), int(ev.id))
 		"cdmg":
-			list[int(ev.c)].set_damage(ev)
+			var v := list[int(ev.c)]
+			var had := v.hp
+			v.set_damage(ev)
+			if v.kind.armour and had - v.hp >= BLOW * v.kind.hp:
+				_struck(v, (had - v.hp) / v.kind.hp)
 		"flood":
 			var v := list[int(ev.c)]
 			if not v.is_mine():
@@ -976,12 +1046,18 @@ func _take_all(ev: Dictionary) -> void:
 	offline = false
 	me = int(ev.id)
 	guns.on_rules(ev.get("vguns", []))
+	_drop_base_cars()
 	var rows: Array = ev.get("cars", [])
 	if rows.size() != list.size() or rows.any(func(e: Dictionary) -> bool: return int(e.get("kind", 0)) != list[int(e.c)].kind.id):
 		var homes: Array[Dictionary] = []
 		homes.assign(rows)
 		create(homes)
-	for e: Dictionary in rows:
+	var bases: Array = ev.get("bases", [])
+	if ev.has("war") or bases:
+		_make_base_cars(list.size() + BASE_CARS)
+	for e: Dictionary in bases:
+		_base_on(int(e.c), e.home, str(e.paint))
+	for e: Dictionary in rows + bases:
 		var v := list[int(e.c)]
 		v.respawn(e.home)
 		var q: Array = e.q
@@ -1023,6 +1099,7 @@ func _go_offline() -> void:
 		return
 	seats.leave_all()
 	pulls.clear()
+	_drop_base_cars()
 	offline = true
 	me = OFFLINE
 	for v in list:

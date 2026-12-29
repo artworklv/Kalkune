@@ -48,6 +48,8 @@ class Pane:
 	var target := 0.0
 
 var c: int
+var base := false                            ## a car of a base (`cbase`) …
+var off := false                             ## … that is not there now
 var kind: VehicleKind
 var body: Chassis
 var vehicles: Node                           ## the module
@@ -297,6 +299,31 @@ func turned_over() -> float:
 func put_home() -> void:
 	body.settling = true
 	put(Transform3D(Basis(Vector3.UP, home[3]), Vector3(home[0], home[1] + 0.02, home[2])))
+
+
+## A car of a base goes: it waits far under the map.
+func put_off() -> void:
+	mend()
+	effects.stop_all()
+	seats.fill(0)
+	st = 0
+	asleep = true
+	off = true
+	visible = false
+	body.settling = false
+	put(Transform3D(Basis.IDENTITY, Vector3(20.0 * c, -1000.0, 0)))
+
+
+## Nothing of it changes: it is off, or it rests far from the eye.
+func still() -> bool:
+	return off or (base and asleep and _idle > 1.5 and _far > 80.0 and not is_mine())
+
+
+## The colour of the body.
+func paint(color: Color) -> void:
+	var linear := color.srgb_to_linear()
+	materials.body.set_shader_parameter("painted", true)
+	materials.body.set_shader_parameter("coat", Vector3(linear.r, linear.g, linear.b))
 
 
 func put(at: Transform3D) -> void:

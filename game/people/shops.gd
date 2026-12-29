@@ -247,7 +247,7 @@ func _near(s: Shop, delta: float, view: Actor.View, players: Node) -> void:
 func _move_dealer(s: Shop, delta: float, view: Actor.View, players: Node, d: float) -> void:
 	var gun := Guns.number("aks74u")
 	if s.dealer == null:
-		s.dealer = players.body(LOOKS[s.index % LOOKS.size()])
+		s.dealer = players.folk_body(LOOKS[s.index % LOOKS.size()])
 		add_child(s.dealer)
 	if not s.dealer.has_model():
 		s.dealer.set_weapon(gun, Guns.default_mods(gun))      # the model of the gun can come later

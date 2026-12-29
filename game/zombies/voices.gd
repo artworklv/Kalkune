@@ -3,21 +3,30 @@ extends RefCounted
 ## What is heard of the zombies: calls, steps, blows on doors, the weeping, the horde far away, the music of the siege, the howl.
 
 const Mode := ZombieKinds.Mode
-const MOST := 7.0                ## calls in a second
+const MOST := 5.0                ## calls in a second; with the loops of `HordeSound` as many voices as the 7 before it
 const MUSIC: Array[String] = ["siege_tension_loop", "siege_battle_loop"]
+const HUSHED := 0.4              ## 8 dB less
+const ROAR_IN := 0.4             ## s of silence before a roar
+const ROAR_FAR := 90.0           ## m
 const NEAR := 40.0               ## m: the awake ones that the music counts
 
 var _effects: ZombieEffects
 var _budget := MOST
 var _weep: Dictionary[int, Object] = {}
-var _horde: Object
+var horde: HordeSound
 var _loops: Array[Object] = [null, null]      ## tension, battle
 var _level := Vector2.ZERO
 var _eating: Object
+var _hush := 0.0                 ## s: all others are quiet before a roar
+var giant: GiantSteps
 
 
 func _init(effects: ZombieEffects) -> void:
 	_effects = effects
+	horde = HordeSound.new(effects)
+	if effects.world:
+		giant = GiantSteps.new(effects.world)
+		effects.world.add_child(giant)
 
 
 static func _stop(voice: Object, fade: float) -> void:
@@ -29,7 +38,19 @@ func _say(title: String, at: Vector3, rate := 1.0) -> void:
 	if _budget < 1.0:
 		return
 	_budget -= 1.0
-	_effects.sound(title, at, 1.0, 0.0, rate)
+	_effects.sound(title, at, _part(), 0.0, rate)
+
+
+func _part() -> float:
+	return HUSHED if _hush > 0.0 else 1.0
+
+
+## A Brute draws breath: the others get quiet, then he roars.
+func roar(at: Vector3) -> void:
+	if at.distance_to(_effects.ears()) < ROAR_FAR:
+		_hush = ROAR_IN
+		horde.quiet(HUSHED, 0.08)
+	_effects.sound("boss_brute_roar", at, 1.0, ROAR_IN)
 
 
 ## The sounds of one zombie in this frame; `speed` = m/s over the ground.
@@ -43,7 +64,7 @@ func step(z: Zombie, delta: float, speed: float) -> void:
 	if z.voice_in <= 0.0:
 		var quiet := z.mode == Mode.HIDDEN or z.mode == Mode.DEAD
 		z.voice_in = randf_range(6, 13) if quiet else randf_range(1.8, 4) if z.kind.has("run") else randf_range(3, 9)
-		if d < 70.0:
+		if d < 70.0 and (horde.nearest.has(z.id) or z.boss()):
 			var at := z.draw + Vector3(0, 0.3 if low else z.height() * 0.9, 0)
 			var rate := 0.92 + (z.look % 16) / 100.0
 			if quiet:
@@ -58,10 +79,13 @@ func step(z: Zombie, delta: float, speed: float) -> void:
 		z.walked = 0.0
 		if brute:
 			_effects.sound("boss_brute_step", z.draw)
+			if giant and d < GiantSteps.SHAKES:
+				_effects.sound("boss_brute_step", z.draw, 0.7, 0.0, 0.55)      # a blow in the ground below it
+				giant.step(z.draw, d)
 			if d < 25.0:
 				_effects.quake(z.draw, 0.2 if z.mode == Mode.CHARGE else 0.08)
-		elif d < 18.0 and not low:
-			_effects.sound("z_step", z.draw)
+		elif d < 18.0 and not low and horde.nearest.has(z.id):
+			_effects.sound("z_step", z.draw, _part())
 	if z.k == ZombieKinds.SIREN:
 		_weeping(z, d)
 
@@ -86,7 +110,10 @@ func gone(id: int, fade := 0.5) -> void:
 ## The horde far away and the music: `st`, `left` as in `levels`. `feeds`: whether a resident eats now.
 func ambience(delta: float, all: Dictionary[int, Zombie], st: String, left: float, fed_at: Vector3, feeds := Callable()) -> void:
 	_budget = minf(MOST, _budget + MOST * delta)
-	var far := 0
+	if _hush > 0.0:
+		_hush -= delta
+		if _hush <= 0.0:
+			horde.quiet(1.0, 0.5)
 	var near := 0
 	var eats := false
 	var nearest := 900.0
@@ -99,8 +126,6 @@ func ambience(delta: float, all: Dictionary[int, Zombie], st: String, left: floa
 			nearest = d
 			eats = true
 			fed_at = z.draw
-		if z.mode != Mode.HIDDEN and z.mode != Mode.DEAD and d > 900.0:
-			far += 1
 		if not z.mode in [Mode.HIDDEN, Mode.DEAD, Mode.RISE] and d < NEAR * NEAR:
 			near += 1
 	if eats and _eating == null:
@@ -110,13 +135,7 @@ func ambience(delta: float, all: Dictionary[int, Zombie], st: String, left: floa
 	elif not eats and _eating:
 		_stop(_eating, 0.4)
 		_eating = null
-	if _horde == null and far > 3:
-		_horde = _effects.voice("z_horde_loop", null, {"loop": true, "volume": 0.0, "fade": 1.0})
-	if _horde:
-		_horde.set_mix(minf(1.0, far / 18.0), 2600.0, 1.5)
-		if not st in ["wave", "prep", "rest"] and far == 0:
-			_stop(_horde, 2.0)
-			_horde = null
+	horde.step(delta, all)
 	music(delta, levels(st, left, near))
 
 
@@ -153,9 +172,10 @@ func music(delta: float, want: Vector2) -> void:
 func clear() -> void:
 	for id: int in _weep.keys():
 		gone(id)
-	for v: Object in [_horde, _eating] + _loops:
+	for v: Object in [_eating] + _loops:
 		_stop(v, 0.5)
-	_horde = null
+	horde.clear()
+	_hush = 0.0
 	_loops = [null, null]
 	_level = Vector2.ZERO
 	_eating = null

@@ -105,6 +105,7 @@ var dodge: ZombieDodges.Dodge        ## it dodges the fire of a player, or waits
 # the sounds
 var voice_in := 0.0
 var walked := 0.0
+var roared := false                  ## a Brute roared at the BTR: over the open ground he charges again and again
 var plan := {}                       ## what a Brute wants to do to the vehicle of the own player: {do, side, f, until}
 var asked := -INF                    ## when it asked for a place on a vehicle
 var up_for := 0.0                    ## s that it is on a vehicle

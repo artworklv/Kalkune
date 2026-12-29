@@ -196,7 +196,9 @@
   "name.look9": "Grandmother · headscarf",
   "name.look10": "Grandmother · coat",
   "name.look11": "Grandfather · quilted jacket",
-  "name.look12": "Grandfather · beard"
+  "name.look12": "Grandfather · beard",
+  "name.look13": "Man · quilted jacket",
+  "name.look14": "Man · white T-shirt"
  },
  "lv": {
   "name.room": "Istaba",
@@ -395,7 +397,9 @@
   "name.look9": "Vecmāmiņa · lakats",
   "name.look10": "Vecmāmiņa · mētelis",
   "name.look11": "Vectēvs · vatenis",
-  "name.look12": "Vectēvs · bārda"
+  "name.look12": "Vectēvs · bārda",
+  "name.look13": "Vīrietis · vatenis",
+  "name.look14": "Vīrietis · balts T-krekls"
  },
  "ru": {
   "name.room": "Комната",
@@ -594,6 +598,8 @@
   "name.look9": "Бабушка · платок",
   "name.look10": "Бабушка · пальто",
   "name.look11": "Дед · ватник",
-  "name.look12": "Дед · борода"
+  "name.look12": "Дед · борода",
+  "name.look13": "Мужчина · ватник",
+  "name.look14": "Мужчина · белая футболка"
  }
 }

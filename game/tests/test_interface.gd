@@ -142,7 +142,7 @@ func test_the_first_page_changes_the_language_at_any_time() -> bool:
 		t.equal(page._status.text, I18n.text("load.model", {"n": 40}), "the progress in %s" % l)
 		for look: int in [0, 10, 12]:
 			page.look = look
-			t.check(page._look_name.text == (I18n.text("menu.look%d" % look) if look else I18n.named(page.looks[0])), "the look %d in %s" % [look, l])
+			t.check(I18n.name_key(page.looks[look]) != "" and page._look_name.text == I18n.named(page.looks[look]), "the look %d in %s" % [look, l])
 	t.equal(told[0], 3, "the other modules hear of each language")
 	_menu.language_changed.disconnect(count)
 	page._choose_language("en")
@@ -176,7 +176,7 @@ func test_each_look_has_its_picture() -> bool:
 	await _start()
 	var page: StartPage = _menu._start
 	var kept := page.look
-	t.equal(page.looks.size() + Bodies.SAME.size(), StartPage.LOOKS, "a picture for each look of chars_meta.json")
+	t.check(page.looks.size() >= StartPage.LOOKS, "a look of chars_meta.json for each picture")
 	page.look = 0
 	page.look -= 1
 	t.equal(page.look, StartPage.LOOKS - 1, "before the first is the last")

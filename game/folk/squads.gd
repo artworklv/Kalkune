@@ -195,6 +195,14 @@ func _hear(ev: Dictionary) -> void:
 	var words := Barks.text(ev, name_of)
 	if words.is_empty():
 		return
+	speak(n, words)
+	var voice := Barks.voice(ev)
+	if voice:
+		_folk.voice(n, voice, 1.6, 0.6)
+
+
+## The words of `n` show over his head and in the feed; they take the place of his last ones.
+func speak(n: Survivor, words: String) -> void:
 	var l := Line.new()
 	l.text = words
 	l.from = Time.get_ticks_msec()
@@ -202,9 +210,6 @@ func _hear(ev: Dictionary) -> void:
 	_lines[n.id] = l
 	if _hud():
 		_hud().feed([n.name + ":", words])
-	var voice := Barks.voice(ev)
-	if voice:
-		_folk.voice(n, voice, 1.6, 0.6)
 
 
 ## The places of the last messages for the maps.

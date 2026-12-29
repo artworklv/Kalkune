@@ -145,7 +145,7 @@ func _height(a: Actor) -> float:
 
 func test_each_look_has_its_clothes_and_stands() -> bool:
 	await _start()
-	t.equal(_players.looks.size(), StartPage.LOOKS, "the looks")
+	t.check(_players.looks.size() >= StartPage.LOOKS, "the looks")
 	for look: int in _players.looks.size():
 		var a: Actor = await _actor(look)
 		_run(a, Actor.State.new(), 0.5)
@@ -154,6 +154,12 @@ func test_each_look_has_its_clothes_and_stands() -> bool:
 		var worn: Array = _players.looks[look].meshes
 		t.check(worn.all(func(m: String) -> bool: return a.meshes.keys().any(func(k: String) -> bool: return k.begins_with(m))), "look %d wears %s" % [look, worn])
 		t.check(not a.meshes.keys().any(func(k: String) -> bool: return k.begins_with("fp_")), "look %d has no first-person arms" % look)
+		a.free()
+	# the people of the server have other faces than the players
+	for who in 12:
+		var a: Actor = _players.folk_body(who)
+		var female: bool = _players.looks[who].body == "f"
+		t.check((a.body.key == "f") == female and (female or who == 11 or a.look >= StartPage.LOOKS), "the person %d has the look %d" % [who, a.look])
 		a.free()
 	return true
 
@@ -264,6 +270,40 @@ func test_the_barrel_the_hands_and_the_head_go_to_the_shot_in_each_stance() -> b
 			if st.peek == 0.0 and not st.prone:    # round a corner the head leans; who lies holds it another way
 				t.check(nod < 12.0, "%s, %s: the head is %.1f° beside the look" % [a.gun, title, nod])
 		a.free()
+	return true
+
+
+## A long gun has its stock in the shoulder and the left arm is bent; with each gun both hands stay on it while it kicks (the pictures of the
+## owner had a straight arm and a hand in the air).
+func test_the_hands_hold_the_gun_also_in_a_round() -> bool:
+	await _start()
+	for w in Guns.list.size():
+		if not Guns.held(w):
+			continue
+		for look: int in [0, 5]:
+			var a: Actor = await _actor(look, w)
+			for down: bool in [false, true]:
+				var st := Actor.State.new()
+				st.crouched = down
+				for pitch: float in [-0.5, 0.0, 0.5]:
+					st.pitch = pitch
+					_run(a, st, 0.8)
+					var title := "%s, body %s, %s, pitch %.1f" % [a.gun, a.body.key, "kneels" if down else "stands", pitch]
+					if Guns.list[w].cls in ["rifle", "heavy"]:
+						var stock := a._gun_node.global_transform * a._stock
+						var off := stock.distance_to(a.bone_world("upperarm_r").origin)
+						t.check(off < 0.09, "%s: the stock is %.2f m from the shoulder" % [title, off])
+						var elbow := a.bone_world("lowerarm_l").origin
+						var bend := rad_to_deg((a.bone_world("upperarm_l").origin - elbow).angle_to(a.bone_world("hand_l").origin - elbow))
+						t.check(bend > 70.0 and bend < 145.0, "%s: the left elbow has %.0f°" % [title, bend])
+					var hand := _grip(a)
+					a.fire()
+					var slip := 0.0
+					for i in 30:
+						_run(a, st, FRAME * 1.01)
+						slip = maxf(slip, hand.distance_to(_grip(a)))
+					t.check(slip < 0.02, "%s: the left hand goes %.3f m from the gun in a round" % [title, slip])
+			a.free()
 	return true
 
 

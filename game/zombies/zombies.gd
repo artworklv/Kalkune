@@ -3,6 +3,7 @@ extends Node3D
 ## the player that a zombie hunts moves it, as the page of a driver moves a car, and sends its pose 30 times a second (binary
 ## type 9); the other pages show it on the time line of the players (type 8).
 
+const BIG_HIT := 180.0            ## hp: one such hit stops a Brute on his way, as the server does at a vehicle
 const Mode := ZombieKinds.Mode
 const Attack := ZombieKinds.Attack
 const Act := ZombieKinds.Act
@@ -550,7 +551,7 @@ func _show(z: Zombie, a: int) -> void:
 				_effects.deafen(near * (0.7 if siren else 0.35))
 				daze(near * (1.0 if siren else 0.45))
 		Attack.ROAR:
-			_effects.sound("boss_brute_roar", at)
+			_voices.roar(at)
 			daze(maxf(0.0, 0.4 - d / 60.0))
 		Attack.SPIT:
 			_effects.sound("boss_glutton_spit", at)
@@ -925,6 +926,8 @@ func _on_hurt(z: Zombie, ev: Dictionary) -> void:
 		pass
 	elif _mine(z) and not climbs and not z.boss() and z.mode != Mode.AIR and (cut or loss > 0.42 * z.most):
 		brain.stagger(z, brain.clip_info(z, "FallCrawl").dur if cut & ZombieKinds.LEGS else 0.75)
+	elif _mine(z) and z.k == ZombieKinds.BRUTE and loss >= BIG_HIT and not heaves.has(z.id) and z.mode in [Mode.WALK, Mode.CHARGE]:
+		brain.stagger(z, 1.2)              # a rocket or C4 near him
 
 
 ## A hit in the climb does not push it out of the hole: it stops for a moment, or goes on without the lost part. False = it falls.

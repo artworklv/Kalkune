@@ -110,6 +110,7 @@ var _look := Vector2.ZERO
 var _kit_wait := 0.0
 var _slots := {}
 var lent: ThrowView = null         ## the hands do something else
+var vault_view: VaultView = null   ## the hands on a low fence
 var _wheel_time := -9.0
 var _throw_data: Dictionary
 var _gun_anims: Dictionary
@@ -473,6 +474,9 @@ func _reset() -> void:
 	_eased = 0.0
 	_gripping = false
 	throw_view.cancel(true)
+	if lent:
+		lent.cancel(true)
+		lent = null
 
 
 ## The connection is gone.
@@ -600,6 +604,16 @@ func lend(view_: ThrowView) -> void:
 	lent = view_
 
 
+## The player goes over a low fence in `time` s: the left hand lies on `top` (world), the gun goes aside.
+func vault(top: Vector3, out: Vector3, time: float) -> void:
+	if lent or throw_view.active or not hands.visible or not _reload.is_empty():
+		return
+	if vault_view == null:
+		vault_view = VaultView.new(hands, _throw_data)
+	vault_view.begin(top, out, time)
+	lend(vault_view)
+
+
 func hold_aim(down: bool) -> void:
 	_aim_held = down
 
@@ -635,9 +649,7 @@ func _process(delta: float) -> void:
 	var stance := _stance()
 	move.sway = stance.sway
 	move.legs = _legs_open
-	throw_view.restore()
-	if lent:
-		lent.restore()
+	hands.restore_bones(throw_view.active or lent != null and lent.active)
 	hands.update(dt, move, _eased)
 	# both arms push against a door (zombies/doors.gd): the gun is low
 	var zombies := world.module(&"zombies")
@@ -649,6 +661,8 @@ func _process(delta: float) -> void:
 	scope.update(view, world.player.camera)
 	_move_throw(dt)
 	if lent:
+		if not alive or s.has("c"):        # dead or in a vehicle: no way back for the hands
+			lent.cancel(true)
 		lent.update(dt)
 		if not lent.active:
 			lent = null

@@ -8,11 +8,17 @@ const AIM := 1.45                  ## m: his gun over his feet, while he has no 
 const SIGHT := 32.0                ## m: the server lets him shoot so far …
 const SIGHT_Y := 9.0               ## … and so high
 const TURN := 24.0                 ## 1/s: a turn takes 0.2 s; the server waits 0.25 s before the first round
-enum Pose { STANDS, HIDDEN, RESTS, CARRIES, BUILDS, LIFTS }      ## of `fpose`
+enum Pose { STANDS, HIDDEN, RESTS, CARRIES, BUILDS, LIFTS, CORNER, LEANS }      ## of `fpose`; at a corner `post` is the side: 0 left, 1 right
 const FIGHT := 20.0                ## s after a fight in which the gun stays in the hands
 const NEAR := 6.0                  ## m: a player this near gets a look
 const PEEK := 0.6                  ## s of a short look over the wall …
 const PEEK_COVER := 0.3            ## … and how far down he stays
+const LEAN := 0.45                 ## m: his gun goes so far aside when he leans round a corner …
+const STEP_OUT: Array[float] = [0.39, 0.15]      ## … and so much of it is a step to the left, to the right: the gun is at the right shoulder
+const LEAN_S := 0.25               ## s
+const BESIDE := 0.9                ## rad: beside the corner he looks along the wall …
+const LOWERED := 0.6               ## … with the barrel down
+const KNEEL := 0.95                ## m: the gun of one who kneels
 const SLOT := 0.6                  ## rad: farther aside the gun leaves the slot of the wall
 const LOWEST := 0.65               ## m: over a lower stump he stands
 const STEP_BACK := 0.5             ## m, when a zombie stands at his wall
@@ -67,6 +73,9 @@ var _check_in := 0.0
 var _rest := NAN                   ## the height of the wall for his gun
 var _rest_in := 0.0
 var _back := 0.0
+var _out := 0.0                    ## −1..1: how far he leans round a corner
+var _low := false                  ## a wall is before the gun of one who kneels
+var _low_in := 0.0
 var _clips := false                ## his body has the clips of CoverClips
 var _luck := RandomNumberGenerator.new()
 var _st := Actor.State.new()
@@ -141,7 +150,7 @@ static func head(z: Zombie) -> Vector3:
 ## who walks, or whose target just fell, the nearest of all, as the server takes it.
 func _find(zombies: Dictionary) -> void:
 	var best: Zombie = null
-	var ahead := state == "shoot" and (aim == null or aim.mode != ZombieKinds.Mode.DEAD)
+	var ahead := pose != Pose.CORNER and state == "shoot" and (aim == null or aim.mode != ZombieKinds.Mode.DEAD)
 	var least := SIGHT
 	for id: int in zombies:
 		var z: Zombie = zombies[id]
@@ -159,7 +168,7 @@ func _find(zombies: Dictionary) -> void:
 ## The event `fpose`. A number of a newer server is a person who stands.
 func pose_to(to: int, at: int) -> void:
 	var was := pose
-	pose = to as Pose if to >= 0 and to <= Pose.LIFTS else Pose.STANDS
+	pose = to as Pose if to >= 0 and to <= Pose.LEANS else Pose.STANDS
 	post = at
 	if pose != was:
 		_pose_at = 0.0
@@ -220,7 +229,7 @@ func step(delta: float, world: World, view: Actor.View, parent: Node3D) -> bool:
 		var players := world.module(&"players")
 		if players == null:
 			return false
-		actor = players.body(look)
+		actor = players.folk_body(look)
 		actor.far_sight = SHOW
 		actor.phase = (id % 4 + _luck.randf_range(0.2, 0.8)) / 4.0
 		parent.add_child(actor)
@@ -281,12 +290,12 @@ func _walk(delta: float, world: World) -> void:
 	_st.velocity = _st.velocity.lerp(Vector3(moved.x, 0, moved.y) / maxf(delta, 1e-3), 1.0 - exp(-12.0 * delta))
 	_st.on_floor = true
 	_st.prone = state == "down"
-	_st.crouched = pose == Pose.HIDDEN and not _clips if sec else state == "shoot" and id % 2 == 1
+	_st.crouched = pose == Pose.HIDDEN and not _clips if sec else state == "shoot" and id % 2 == 1 and pose == Pose.STANDS and not _too_low(delta, world)
 	aim_for -= delta
 	_find_in -= delta
 	if aim_for <= 0.0:
 		aim = null
-	if (aim == null or aim_for <= 0.2 or aim.mode == ZombieKinds.Mode.DEAD) and _find_in <= 0.0 and Guns.held(weapon) and (state == "shoot" or state == "follow") and pose in [Pose.STANDS, Pose.RESTS]:
+	if (aim == null or aim_for <= 0.2 or aim.mode == ZombieKinds.Mode.DEAD) and _find_in <= 0.0 and Guns.held(weapon) and (state == "shoot" or state == "follow" or pose >= Pose.CORNER) and pose in [Pose.STANDS, Pose.RESTS, Pose.CORNER, Pose.LEANS]:
 		_find_in = 0.05 if aim == null else 0.2
 		var zombies := world.module(&"zombies")
 		if zombies:
@@ -305,11 +314,31 @@ func _walk(delta: float, world: World) -> void:
 		var to := crack - (actor.butt() if actor else position + Vector3(0, AIM, 0))
 		turn = atan2(-to.x, -to.z)
 		pitch = atan2(to.y, Vector2(to.x, to.z).length())
-	elif sec and state in ["stand", "shoot"] and pose in [Pose.STANDS, Pose.RESTS]:
+	elif sec and state in ["stand", "shoot"] and pose in [Pose.STANDS, Pose.RESTS, Pose.LEANS]:
 		turn = _looks_to()
+	if pose == Pose.CORNER and _st.velocity.length() < 0.5:
+		turn -= BESIDE * side()            # along the wall to the edge, the barrel down
+		pitch = -LOWERED
 	_yaw = wrapf(_turned(0, wrapf(_yaw - turn, -PI, PI), delta) + turn, -PI, PI)
 	_st.yaw = _yaw
 	_st.pitch = _turned(1, _st.pitch - pitch, delta) + pitch
+	_out = move_toward(_out, float(side()) if pose == Pose.LEANS else 0.0, delta / LEAN_S)
+	_st.peek = _out
+	_st.position += Vector3(cos(_yaw), 0, -sin(_yaw)) * STEP_OUT[int(_out > 0.0)] * _out
+
+
+## To which side of the corner he leans: −1 left, 1 right.
+func side() -> int:
+	return 1 if post == 1 else -1
+
+
+## Kneeling he has something before the barrel: he stands up.
+func _too_low(delta: float, world: World) -> bool:
+	_low_in -= delta
+	if _low_in <= 0.0 and aim:
+		_low = not FolkLines.is_free(world, position + Vector3(0, KNEEL, 0), aim.draw + aim_at)
+		_low_in = 2.0 if _low else 0.4        # he does not go up and down between two rounds
+	return _low
 
 
 ## Where a person at his post looks: the server leaves him as he was after his last round, with his back to the wall if it was so.

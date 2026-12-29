@@ -209,6 +209,172 @@ func test_a_hand_reaches_through_the_wire_of_a_fence() -> bool:
 	return true
 
 
+# ---------------------------------------------------------------- over a low fence
+
+## The middle of an empty field high over the site.
+const FIELD := Vector3(300, 60, 300)
+
+
+## A field with boxes [middle, size, turn about X], the player on it at `z` m before its middle: he looks along −Z.
+func _field(boxes: Array[Array], z := 1.0, slope := 0.0) -> Node3D:
+	await _start()
+	var field := Node3D.new()
+	_world.add_child(field)
+	field.position = FIELD
+	for b: Array in [[Vector3(0, -0.5, 0), Vector3(30, 1, 30)]] + boxes:
+		var body := StaticBody3D.new()
+		var node := CollisionShape3D.new()
+		node.shape = BoxShape3D.new()
+		node.shape.size = b[1]
+		body.add_child(node)
+		body.position = b[0]
+		if b[1].z < 30.0:
+			body.rotation.x = -slope         # a fence stands upright on a slope
+		field.add_child(body)
+	field.rotation.x = slope
+	_player.active = false
+	_player.place(FIELD + Vector3(0, 0.05 - tan(slope) * z, z), 0.0)
+	_player.reset_physics_interpolation()
+	await _run(0.3)
+	return field
+
+
+## A fence across the way, `high` m.
+func _panel(high: float, thick := 0.16) -> Array:
+	return [Vector3(0, high / 2.0, 0), Vector3(8, high, thick)]
+
+
+## The time of the vault that runs.
+func _flight() -> float:
+	var ticks := 0
+	while _player._vault and ticks < 120:
+		await _run(1.0 / 60.0)
+		ticks += 1
+	return ticks / 60.0
+
+
+func test_he_vaults_over_low_fences() -> bool:
+	for high: float in [0.8, 1.2, 1.35, 1.5]:
+		for thick: float in [0.05, 0.16, 0.4]:
+			var field := await _field([_panel(high, thick)], 0.8)
+			t.check(_player.start_vault(), "Space before %.2f m, %.2f m thick" % [high, thick])
+			var top := -INF
+			var ticks := 0
+			while _player._vault and ticks < 120:
+				await _run(1.0 / 60.0)
+				ticks += 1
+				if absf(_player.position.z - FIELD.z) < 0.12:
+					top = maxf(top, _player.position.y - FIELD.y)
+			t.check(ticks >= 30 and ticks <= 42, "%.2f m in %.2f s" % [high, ticks / 60.0])
+			t.check(top >= high and top < high + 0.1, "the feet pass over it at %.2f m" % top)
+			await _run(0.4)
+			var at := _player.position - FIELD
+			t.check(at.z < -0.5 and at.z > -1.6 and absf(at.y) < 0.05 and _player.on_floor, "he stands behind it: %s" % at)
+			t.check(not _player.crouched and _player._tilt.length() < 0.01, "upright, the view is level")
+			field.free()
+	return true
+
+
+func test_a_wire_without_thickness_is_a_fence_too() -> bool:
+	for high: float in [1.2, 1.8]:
+		var field := await _field([], 0.8)
+		var wire := ConcavePolygonShape3D.new()
+		wire.backface_collision = true
+		var a := Vector3(-4, 0, 0)
+		var b := Vector3(4, high, 0)
+		wire.set_faces([a, Vector3(4, 0, 0), b, a, b, Vector3(-4, high, 0)])
+		var body := StaticBody3D.new()
+		var node := CollisionShape3D.new()
+		node.shape = wire
+		body.add_child(node)
+		field.add_child(body)
+		await _run(0.1)
+		t.equal(_player.start_vault(), high < 1.4, "a wire of %.1f m" % high)
+		await _flight()
+		field.free()
+	return true
+
+
+func test_a_run_keeps_its_speed_over_a_fence() -> bool:
+	var field := await _field([_panel(1.2)], 6.0)
+	var ticks := 0
+	while _player.window.is_empty() and ticks < 180:
+		await _run(1.0 / 60.0, [&"forward", &"sprint"])
+		ticks += 1
+	var before := -_player.velocity.z
+	t.check(before > 4.0 and _player.start_vault(), "he runs at it with %.1f m/s" % before)
+	var last := _player.position.z
+	var most := 0.0
+	var least := INF
+	ticks = 0
+	while _player._vault and ticks < 120:
+		await _run(1.0 / 60.0, [&"forward", &"sprint"])
+		most = maxf(most, (last - _player.position.z) * 60.0)
+		least = minf(least, (last - _player.position.z) * 60.0)
+		last = _player.position.z
+		ticks += 1
+	t.check(ticks >= 28 and ticks <= 42, "over it in %.2f s" % (ticks / 60.0))
+	t.check(least > 2.0 and most < before * 1.6, "no jerk: %.1f to %.1f m/s" % [least, most])
+	t.check(-_player.velocity.z > before * 0.9, "behind it %.1f m/s" % -_player.velocity.z)
+	field.free()
+	return true
+
+
+func test_what_he_cannot_vault() -> bool:
+	var no: Array[Array] = [
+		["a fence of 1.8 m", [_panel(1.8)]],
+		["a wall 0.5 m behind it", [_panel(1.2), [Vector3(0, 1.5, -0.6), Vector3(8, 3, 0.2)]]],
+		["a window behind it: free air from 1 m to 2 m", [_panel(1.0), [Vector3(0, 0.5, -0.6), Vector3(8, 1.0, 0.2)], [Vector3(0, 2.5, -0.6), Vector3(8, 1.0, 0.2)]]],
+		["an opening in a wall", [_panel(0.9), [Vector3(0, 2.6, 0), Vector3(8, 1.0, 0.16)]]],
+		["a box where he lands", [_panel(1.2), [Vector3(0, 0.5, -1.0), Vector3(8, 1.0, 1.6)]]],
+		["a table", [[Vector3(0, 0.4, -0.6), Vector3(3, 0.8, 1.4)]]],
+		["a terrace", [[Vector3(0, 0.5, -5), Vector3(8, 1.0, 10)]]],
+		["a step", [_panel(0.3)]]]
+	for n: Array in no:
+		var boxes: Array[Array] = []
+		boxes.assign(n[1])
+		var field := await _field(boxes, 0.8)
+		t.check(not _player.start_vault(), "%s stops him: %s" % [n[0], _player.window])
+		field.free()
+	# he looks along the fence
+	var field := await _field([_panel(1.2)], 0.5)
+	_player.yaw = PI / 2.0
+	await _run(0.1)
+	t.check(not _player.start_vault(), "no vault beside a fence")
+	field.free()
+	return true
+
+
+func test_he_vaults_beside_a_post_and_over_a_picket_fence() -> bool:
+	var field := await _field([_panel(1.2), [Vector3(0.1, 1.0, 0), Vector3(0.1, 2.0, 0.1)]], 0.8)
+	t.check(_player.start_vault() and absf(_player.window.centre.x - FIELD.x) > 0.15, "beside the post")
+	await _flight()
+	t.check(_player.position.z < FIELD.z - 0.4, "over it")
+	field.free()
+	var pickets: Array[Array] = [[Vector3(0, 0.35, 0), Vector3(8, 0.1, 0.05)], [Vector3(0, 0.8, 0), Vector3(8, 0.1, 0.05)]]
+	for i in range(-15, 16):
+		pickets.append([Vector3(i * 0.14, 0.5 + 0.02 * (i % 2), 0.04), Vector3(0.08, 1.0 + 0.04 * (i % 2), 0.03)])
+	field = await _field(pickets, 0.8)
+	t.check(_player.start_vault(), "pickets with gaps")
+	await _flight()
+	t.check(_player.position.z < FIELD.z - 0.4, "over them")
+	field.free()
+	return true
+
+
+func test_he_vaults_on_a_slope() -> bool:
+	for slope: float in [0.25, -0.25]:
+		var field := await _field([_panel(1.2)], 0.8, slope)
+		t.check(_player.start_vault(), "a fence on a slope of 14°, %s" % ("up" if slope > 0.0 else "down"))
+		var time := await _flight()
+		t.check(time > 0.48 and time < 0.72, "in %.2f s" % time)
+		await _run(0.5)
+		var at := field.to_local(_player.position)
+		t.check(at.z < -0.4 and at.y > -0.05 and at.y < 0.15, "he stands on the ground behind it: %s" % at)
+		field.free()
+	return true
+
+
 func test_a_spectator_flies_through_walls() -> bool:
 	await _start()
 	_player.place(Vector3(20.5, 1.0, -3.0), PI)
