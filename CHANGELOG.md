@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- You can put a turret on land that the dead hold. It fires at those who sleep there too, and they come when they hear it. [Details](changelog/2026-12-29-turrets-held.md)
 - Cards with pictures show you what you can do and with which key, at the moment when you can do it: a wall, a turret, an order for a squad, a flare and more. They go when you do it, the key K switches them off, and the page "Guide" in the menu has all of them. [Details](changelog/2026-12-29-guide.md)
 - There are more zombies: up to 128 at one time, before 96, more of them near the holes. The attacks have more walkers, and each walker is weaker. [Details](changelog/2026-12-29-horde-128.md)
 - The horde has a commander with a name: he speaks on the radio, a card on the map tells what the players know of him, and the maps show his nests, cut roads, probes and feints. A warning tells of a boss. It comes when the server has him. [Details](changelog/2026-12-29-commander.md)

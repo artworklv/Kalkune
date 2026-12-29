@@ -90,6 +90,7 @@ All numbers come from `welcome.turretkinds` and `welcome.prices.turrets`. Withou
   marks, which each frame draws. That shader has no alpha for one instance, so the 16 tiles of `smoke.webp` (`tools/turret_smoke.py`) are 16 moments of a puff.
 - `turret_warn.gd` is for the modes `players` and `both` (#143). `step` looks if a turret sees the own player and sends `turseen`. `warn` takes `turwarn`. `show` makes the tones and the dashes, and fills
   `hud.aims` (`hud/turret_aims.gd`). `peace(at)` gives `home`, `dealer`, `truce` or nothing, and `words(at)` has the text for the menu and the outline.
+- On held land (#222) a turret has residents that `idles()` as targets, when `rules.target.calm` is there. `held(at)` says if the land is held or contested. `rules.hole_r` replaces the refusal `held`.
 - `_own_blow` shows the blow of a zombie of this page at the contact. The `turhit` of the server for the same blow then does nothing.
 - `turret_plan.gd` is the outline with the arc on the ground, and it checks the place. `WorksBuilder` has the key, the wheel and the turn for walls and turrets: `place(plan, kind, of)`.
 - `turret_page.gd` is the menu at the turret, `turret_hud.gd` the list of the own turrets beside the map. `turret_fire.gd` makes the flash, the tracer, the cases and the sounds.

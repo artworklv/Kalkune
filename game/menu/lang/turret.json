@@ -86,7 +86,10 @@
   "turret.why.friend.guest": "Friends need a name with a code word",
   "turret.why.friend.name": "No player with a code word has this name",
   "turret.why.friend.limit": "The list is full",
-  "turret.why.mode.safe": "Too near to house 16 or to a dealer"
+  "turret.why.mode.safe": "Too near to house 16 or to a dealer",
+  "turret.why.hole": "Too near to a hole",
+  "turret.held": "Held land: it fires while a player is nearer than {m} m",
+  "turret.radio.down": "{name} is broken. Place: {place}."
  },
  "lv": {
   "turret.broom": "Slota",
@@ -175,7 +178,10 @@
   "turret.why.friend.guest": "Draugiem vajag vārdu ar koda vārdu",
   "turret.why.friend.name": "Nav spēlētāja ar šādu vārdu un koda vārdu",
   "turret.why.friend.limit": "Saraksts ir pilns",
-  "turret.why.mode.safe": "Pārāk tuvu 16. mājai vai tirgotājam"
+  "turret.why.mode.safe": "Pārāk tuvu 16. mājai vai tirgotājam",
+  "turret.why.hole": "Pārāk tuvu alai",
+  "turret.held": "Mirušo zeme: tas šauj, kamēr spēlētājs ir tuvāk par {m} m",
+  "turret.radio.down": "{name} ir salauzts. Vieta: {place}."
  },
  "ru": {
   "turret.broom": "Метла",
@@ -264,6 +270,9 @@
   "turret.why.friend.guest": "Для друзей нужно имя с кодовым словом",
   "turret.why.friend.name": "Нет игрока с таким именем и кодовым словом",
   "turret.why.friend.limit": "Список полон",
-  "turret.why.mode.safe": "Слишком близко к дому 16 или к торговцу"
+  "turret.why.mode.safe": "Слишком близко к дому 16 или к торговцу",
+  "turret.why.hole": "Слишком близко к норе",
+  "turret.held": "Земля мёртвых: она стреляет, пока игрок ближе {m} м",
+  "turret.radio.down": "{name}: турель сломана. Место: {place}."
  }
 }
