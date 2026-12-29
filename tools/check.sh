@@ -8,6 +8,7 @@ if [ "${PART%/*}" = 1 ]; then
   python3 tools/test_sectors.py
   python3 tools/test_war_sim.py
   (cd web && bun install --frozen-lockfile && bun test --timeout 60000 test/)
+  (cd tools/mcp && bun install --frozen-lockfile && bun test --timeout 60000 test/)
 fi
 BAD='^[[:space:]]*(SCRIPT ERROR:|ERROR:|Parse Error:)'
 rm -rf build/tests && mkdir -p build/tests
