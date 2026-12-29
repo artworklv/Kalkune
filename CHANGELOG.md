@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-29
 
 - The menu names the authors of the models and the sounds on a page "Credits". All its pages have one look, and so has the page before the engine, with its errors in three languages. The first visit marks the language of your browser. [Details](changelog/2026-12-29-menu-rest.md)
+- One place at the front can need you now: a squad has one box of rounds left, the dead block the road of a convoy, or a large group comes near. A small card, a mark on the maps and one line on the radio tell of it. You may ignore it. A road block stands on the road now. It comes when the server has it. [Issue #163](https://github.com/edgarMeinart/Kalkune/issues/163)
 - A war has an end that you can play. The map tells how far it is. At 23 safe sectors the last gate opens: raise the flare, hold out, shut the source. After the victory the record of the war opens, and the menu keeps it. The map also has the journal of the commander, and two clues show his command post. [Details](changelog/2026-12-29-campaign.md)
 - A zombie that finds no room at a piece of a wall goes to the next piece. Before, it could turn in circles behind the others for up to 4 seconds.
 - An assault of the dead is about 2 ms faster by day in Chrome on a Mac: Chrome made about 100 render pipelines again in each frame of the fight, now it makes none. At night it is as fast as before. All other places have more room too. The picture stays the same. [Details](changelog/2026-12-29-assault-pipelines.md)
