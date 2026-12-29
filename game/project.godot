@@ -183,6 +183,10 @@ crater_map={
 "type": "sampler2DArray",
 "value": ""
 }
+retro_texels={
+"type": "float",
+"value": 0.0
+}
 crater_on={
 "type": "float",
 "value": 0.0

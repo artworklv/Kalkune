@@ -1,6 +1,7 @@
 // The body of the materials of Lit.from (lit.gd): a standard material in the light of this game.
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 
 uniform sampler2D albedo_map : source_color, SAMPLING;
 uniform sampler2D rough_map : hint_default_white, SAMPLING;
@@ -30,13 +31,13 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(albedo_map, UV);
+	vec4 texel = SMOOTH_TEXELS(albedo_map, UV);
 	if (vertex_color) texel *= COLOR;
 	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb), bump = vec3(0.0);
 	float roughness = dot(texture(rough_map, UV), rough_part) * rough, metallic = dot(texture(metal_map, UV), metal_part) * metal;
 	vec3 face = normalize(game_normal);
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
-	vec2 relief = texture(normal_map, UV).rg;
+	vec2 relief = SMOOTH_TEXELS(normal_map, UV).rg;
 	if (has_normal) NORMAL = env_relief(NORMAL, VERTEX, UV, relief, normal_scale);
 	if (bump != vec3(0.0)) NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * bump);
 	float sky;

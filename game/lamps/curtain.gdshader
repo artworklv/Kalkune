@@ -9,6 +9,7 @@ render_mode cull_disabled, specular_occlusion_disabled;
 #include "res://world/holes.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
 #include "res://world/weather.gdshaderinc"
+#include "res://world/texels.gdshaderinc"
 
 uniform sampler2DArray fabrics : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 // in blocks of 3 rows, 1024 panels wide: place and the open part, the axes (along the wall, into the room), the width and depth when open
@@ -35,7 +36,7 @@ void fragment() {
 	vec3 f = normalize(face);
 	if (dot(mat3(VIEW_MATRIX) * f, VIEW) < 0.0) f = -f;
 	if (holed(at, f, vec2(2.0, -500.0), false, soot, cover)) discard;
-	vec4 texel = texture(fabrics, vec3(UV, layer));
+	vec4 texel = SMOOTH_LAYER(fabrics, UV, layer);
 	vec3 color = env_linear(texel.rgb) * soot;
 	float sky;
 	NORMAL = mat3(VIEW_MATRIX) * f;      // the side of the cloth that the eye sees
