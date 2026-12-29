@@ -8,12 +8,12 @@ A vehicle pushes what stands in the fields and yards, by both masses and the spe
 
 | Mass | Things |
 | --- | --- |
-| 22 to 65 kg | barrels, crates, beehives, grills, tyres, goals, feeders, swings, planks, log benches, tables, dog houses |
+| 22 to 65 kg | barrels, crates, beehives, grills, tyres, goals, feeders, swings, planks, log benches, tables, dog houses, compost bins, cold frames |
 | 110 to 240 kg | engine parts, scrap, troughs, bath tubs, sacks, carts, hay rolls |
 | 350 to 650 kg | harrows, log piles, wood piles, haystacks, concrete rings, seeders |
 | 900 to 1800 kg | car wrecks, trailers, tractors |
 
-These are 36 kinds with 9712 pieces on the map. Wells, foundations, silage pits, towers, huts, greenhouses, heaps and stumps stay where they are.
+These are 38 kinds with 10 081 pieces on the map. Wells, foundations, silage pits, towers, huts, greenhouses, heaps and stumps stay where they are. The 443 clothes lines of the yards break at the push of a vehicle, as a thin post does.
 
 ## All players see the same
 
