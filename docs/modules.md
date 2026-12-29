@@ -350,6 +350,11 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   screen reader: the element of the page, or the line `Access.said()` without a page. `Hud.say` calls it.
 - `?debug` in the address starts without the menu, `?debug&menu` with it. A local server also gives the page
   `k16(code)` (`game/core/probe.gd`) and `kalkune.debug(command)` (`game/net/debug.gd`).
+- A run without a page (`godot --path game`, the app) has the same commands through a port: `KALKUNE_PORT=<port>` (0 = a free one; the log says
+  `probe: 127.0.0.1:<port>`) is its `?debug`. `game/core/probe_door.gd` listens only at 127.0.0.1 and only in a debug build (`Probe.port_of`); a release
+  export has no listener. A line of JSON `{"do": "k16" | "debug" | "town", "text": words}` gets `{"answer": words}`, the words of the page. `k16` needs a
+  server of this computer (`KALKUNE_SERVER`), as in the page. `tools/native.mjs` starts such a run or speaks to one; `tools/tour.mjs --native` uses it.
+  A module with a new command of the page gives it to the door too: `Probe.door(world).commands[name]`.
 
 ## The front
 
