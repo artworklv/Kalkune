@@ -42,6 +42,15 @@ const VAULT_OVER := 0.04     ## m: the feet pass this high over the sill
 const VAULT_SPEED := 3.0     ## m/s behind the window
 const VAULT_RUN := 4.5
 const VAULT_LIFT := 1.2
+# over a low fence: one hand on its top, down to the ground behind it, on a curve without collision
+const RUNS := 3.6            ## m/s: faster than a walk
+const FENCE_S := 0.52        ## s over 0.8 m …
+const FENCE_MORE := 0.14     ## … and the time more at 1.35 m
+const FENCE_TOP := Vector2(0.42, 0.62)      ## the part of the time when he is over the fence: early from near, late from far
+const FENCE_OUT := 2.0       ## m/s behind it from a stand; from a run his own speed
+const FENCE_FALL := 0.5      ## m under his start: deeper he falls
+const FENCE_NEAR := 0.95     ## m: from farther away he first runs on
+const FENCE_TILT := Vector3(-0.08, 0.07, 0.1)      ## rad: the view down, its roll to the hand; m: the body swings away from the hand
 # the gun on a window sill: he stands at the sill and turns only so far as the gun turns there
 const MOUNT_EYE := 0.4       ## m: the eye over the sill
 const MOUNT_YAW := 0.87
@@ -86,6 +95,7 @@ var _lies := 0.0             ## 0 = upright .. 1 = he lies: the limits of the vi
 var _stay_down := false      ## the option crouchToggle: he stays down until the next press
 var _air := 0.0
 var _vault := {}
+var _tilt := Vector3.ZERO    ## of the view at a fence: pitch, roll (rad), to the right (m)
 var _mount := {}
 var _lean := Vector3.ZERO
 var _head := SphereShape3D.new()
@@ -345,7 +355,8 @@ func _move_eye(delta: float) -> void:
 		to = Ledge.point(world, _mount.window, -float(_mount.window.get("lean", MOUNT_LEAN)), _mount.window.lat, 0.0) - position
 		to.y = 0.0
 	_lean = _lean.lerp(to.limit_length(LEAN_MOST), 1.0 - exp(-12.0 * delta))
-	camera.position = _lean + Vector3(cos(yaw), 0, -sin(yaw)) * PEEK_SIDE * peek + Vector3(0, _eye - PEEK_DROP * absf(peek), 0)
+	_move_tilt(delta)
+	camera.position = _lean + Vector3(cos(yaw), 0, -sin(yaw)) * (PEEK_SIDE * peek + _tilt.z) + Vector3(0, _eye - PEEK_DROP * absf(peek), 0)
 
 
 ## The view moves with each frame, not with the steps of the physics.
@@ -363,7 +374,7 @@ func show_view(delta: float) -> void:
 		look(0.0, 0.0)
 	punch *= exp(-delta / 0.1)
 	var off: Vector2 = _of_weapons(&"view_offset", Vector2.ZERO) + punch
-	camera.rotation = Vector3(pitch + off.y, yaw + off.x, float(_of_weapons(&"view_roll", 0.0)) - PEEK_ROLL * peek)
+	camera.rotation = Vector3(pitch + off.y + _tilt.x, yaw + off.x, float(_of_weapons(&"view_roll", 0.0)) - PEEK_ROLL * peek + _tilt.y)
 
 
 ## Free flight through the walls.
@@ -482,7 +493,15 @@ func start_vault() -> bool:
 	if not window.get("jump", false):
 		return false
 	_end_mount()
+	if window.has("fence"):
+		_start_fence()
+		return true
 	_vault = {"t": 0.0, "from": position, "window": window, "up": window.get("up_s", 0.2 + 0.1 * maxf(0.0, window.sill - position.y)), "broke": false, "speed": VAULT_RUN if _held("sprint") else VAULT_SPEED}
+	_leave_ground()
+	return true
+
+
+func _leave_ground() -> void:
 	velocity = Vector3.ZERO
 	crouched = true
 	_set_height(CROUCH_H)
@@ -491,10 +510,86 @@ func start_vault() -> bool:
 	var players := world.module(&"players")
 	if players:
 		players.act("Vault")
-	return true
+
+
+## He runs or stands before a low fence: the left hand goes to its top, the gun aside.
+func _start_fence() -> void:
+	var out: Vector3 = window.out
+	var way: Vector3 = window.land - position
+	var long := Vector2(way.x, way.z).length()
+	var speed := maxf(0.0, velocity.dot(out))
+	var time := FENCE_S + FENCE_MORE * clampf((window.up - 0.8) / 0.55, 0.0, 1.0)
+	if speed > RUNS:
+		time = clampf(long / speed, 0.5, time)
+	time = snappedf(time, 1.0 / Engine.physics_ticks_per_second)      # whole steps: the last one is no shorter
+	_vault = {"t": 0.0, "from": position, "window": window, "time": time, "top": clampf(_flat(position, window.centre) / maxf(long, 0.01), FENCE_TOP.x, FENCE_TOP.y), "in": speed, "speed": maxf(speed, FENCE_OUT)}
+	_leave_ground()
+	var weapons := world.module(&"weapons")
+	if weapons and weapons.has_method("vault"):
+		weapons.vault(Ledge.point(world, window, 0.0, 0.0, 0.0) - Vector3(-out.z, 0, out.x) * 0.28, out, time)
+
+
+## Up to the top, over it with the legs aside, down on the ground; the speed goes through without a jerk.
+func _move_fence(delta: float) -> void:
+	var w: Dictionary = _vault.window
+	var from: Vector3 = _vault.from
+	var time: float = _vault.time
+	_vault.t = minf(_vault.t + delta, time)
+	on_floor = false
+	var u: float = _vault.t / time
+	var land: Vector3 = w.land
+	land.y = maxf(land.y, from.y - FENCE_FALL)
+	var over := Ledge.point(world, w, 0.0, 0.0, VAULT_OVER)
+	var top: float = _vault.top
+	var most := Vector2(land.x - from.x, land.z - from.z).length() / time
+	if u < top:
+		var k := u / top
+		var long := _flat(from, over)
+		position = from.lerp(over, _glide(k, _vault.in, most, long / (top * time)))
+		var late := clampf(1.0 - FENCE_NEAR / maxf(long, 0.01), 0.0, 0.5)
+		position.y = lerpf(from.y, over.y, 1.0 - (1.0 - clampf((k - late) / (0.85 - late), 0.0, 1.0)) ** 2)
+	else:
+		var k := (u - top) / (1.0 - top)
+		position = over.lerp(land, _glide(k, most, _vault.speed, _flat(over, land) / ((1.0 - top) * time)))
+		position.y = lerpf(over.y, land.y, maxf(0.0, k * 1.25 - 0.25) ** 2)
+		if k > 0.3 and crouched:
+			crouched = false
+			_set_height(STAND_H)
+	if u < 1.0:
+		return
+	velocity = w.out * float(_vault.speed)
+	on_floor = w.land.y >= land.y - 0.02
+	punch.y -= 0.05
+	_vault = {}
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(b.x - a.x, b.z - a.z).length()
+
+
+## The part of a way at the part `k` of its time, with the speeds `a` at its start and `b` at its end; `mean` = way / time. It never goes back.
+static func _glide(k: float, a: float, b: float, mean: float) -> float:
+	var m := maxf(mean, 0.01)
+	var from := minf(a / m, 2.5)
+	var to := minf(b / m, 2.5)
+	return ((from + to - 2.0) * k + 3.0 - 2.0 * from - to) * k * k + from * k
+
+
+## The view dips and rolls to the hand, most over the fence, and comes back at the landing.
+func _move_tilt(delta: float) -> void:
+	var want := Vector3.ZERO
+	if _vault.has("time"):
+		want = FENCE_TILT * sin(PI * clampf(_vault.t / _vault.time * 1.15, 0.0, 1.0))
+	elif _tilt.length_squared() < 1e-8:
+		_tilt = Vector3.ZERO
+		return
+	_tilt = _tilt.lerp(want, 1.0 - exp(-22.0 * delta))
 
 
 func _move_vault(delta: float) -> void:
+	if _vault.has("time"):
+		_move_fence(delta)
+		return
 	var w: Dictionary = _vault.window
 	var near := Ledge.point(world, w, -minf(w.dist, w.get("near", VAULT_NEAR)), w.lat, VAULT_OVER)
 	_vault.t += delta

@@ -110,6 +110,7 @@ var _look := Vector2.ZERO
 var _kit_wait := 0.0
 var _slots := {}
 var lent: ThrowView = null         ## the hands do something else
+var vault_view: VaultView = null   ## the hands on a low fence
 var _wheel_time := -9.0
 var _throw_data: Dictionary
 var _gun_anims: Dictionary
@@ -598,6 +599,16 @@ func lend(view_: ThrowView) -> void:
 	_burst = 0
 	_aim_held = false
 	lent = view_
+
+
+## The player goes over a low fence in `time` s: the left hand lies on `top` (world), the gun goes aside.
+func vault(top: Vector3, out: Vector3, time: float) -> void:
+	if lent or throw_view.active or not hands.visible or not _reload.is_empty():
+		return
+	if vault_view == null:
+		vault_view = VaultView.new(hands, _throw_data)
+	vault_view.begin(top, out, time)
+	lend(vault_view)
 
 
 func hold_aim(down: bool) -> void:

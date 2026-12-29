@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- The jump key takes you over low fences and low walls, from a stand or from a run: a hand on the top, the gun aside, and you land behind it. [Details](changelog/2026-12-29-vault.md)
 - The menu names the authors of the models and the sounds on a page "Credits". All its pages have one look, and so has the page before the engine, with its errors in three languages. The first visit marks the language of your browser. [Details](changelog/2026-12-29-menu-rest.md)
 - One place at the front can need you now: a squad has one box of rounds left, the dead block the road of a convoy, or a large group comes near. A small card, a mark on the maps and one line on the radio tell of it. You may ignore it. A road block stands on the road now. It comes when the server has it. [Issue #163](https://github.com/edgarMeinart/Kalkune/issues/163)
 - For the developer: the assault of `tools/pipelines.mjs` gives its holes and climbs the times that the server sends, and it ends red at a script error. [Details](changelog/2026-12-29-assault-events.md)
