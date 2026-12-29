@@ -13,6 +13,8 @@ test -x $app/Contents/MacOS/Kalkune
 lipo $app/Contents/MacOS/Kalkune -thin arm64 -output $app/Contents/MacOS/Kalkune.arm64
 mv $app/Contents/MacOS/Kalkune.arm64 $app/Contents/MacOS/Kalkune
 tools/app_files.sh $app/Contents
+# for the question about a newer build (game/core/app_update.gd); a build outside of GitHub asks nothing
+if [[ -n "${GITHUB_RUN_ID:-}" ]]; then echo "{\"run\": $GITHUB_RUN_ID}" > $app/Contents/Resources/kalkune/version.json; fi
 # the signature of this computer: an Apple chip starts nothing without one, and the files above are new in the app
 codesign --force --sign - $app/Contents/MacOS/bun
 codesign --force --sign - $app

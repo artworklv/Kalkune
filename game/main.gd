@@ -29,6 +29,9 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		Engine.max_fps = Shaders.FPS
 	get_tree().root.disable_3d = true      # each frame with half of the world costs its shaders
+	if not await AppUpdate.check(self):
+		get_tree().quit()
+		return
 	world = World.new()
 	world.name = "World3D"
 	world.player = player
