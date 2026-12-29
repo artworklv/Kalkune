@@ -88,6 +88,9 @@ var _ads_gun := -1
 var _heat := 0.0
 var _debt := 0.0
 var _since := INF
+var fire: FireModule                  ## the stream and what burns; null = the module is not there
+var _jet := {}                        ## the own valve is open: {t, spent, next, n}
+var _jet_n := 0
 var _barrel := 0.0                    ## the shots whose heat is still in the barrel
 var _wisp := 0.0                      ## s until its next puff of smoke
 var _recover := RECOVER_DELAY
@@ -644,6 +647,7 @@ func _process(delta: float) -> void:
 	_move_aim(dt, move)
 	if alive and current != Arsenal.NONE and (_burst > 0 or (_firing and fire_mode() == "auto")):
 		_try_fire()
+	_move_jet(dt)
 	rockets.step(dt)
 	shots.step(dt)
 	var stance := _stance()
@@ -753,7 +757,7 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 	aiming = _aim_held and _ads > 0.0
 	var scoped := w >= 0 and hands.lens != null and _eased > 0.01
 	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(Options.opts.adsSens if aiming else Options.opts.sens) / 100.0
-	move_factor = (0.55 if _aim_held and w >= 0 else 1.0) * (gun_stats().move if alive and current != Arsenal.NONE else 1.0)
+	move_factor = ((0.65 if Arsenal.is_flamer(w) else 0.55) if _aim_held and w >= 0 else 1.0) * (gun_stats().move if alive and current != Arsenal.NONE else 1.0)
 	var environment := world.module(&"environment")
 	if environment:
 		environment.set_aim(_eased, scoped, scope.radius)
@@ -823,6 +827,10 @@ func _try_fire() -> void:
 	if not alive or not _is_active() or page_open or current == Arsenal.NONE or _reload or wheel.open or throw_view.active or lent or world.player._vault:
 		_burst = 0
 		return
+	if Arsenal.is_flamer(current):        # `_move_jet`
+		if ammo[current] <= 0:
+			start_reload(current)
+		return
 	var s := seat()
 	if true in _on_the_way().values():
 		_burst = 0
@@ -880,6 +888,55 @@ func _try_fire() -> void:
 			flash(Arsenal.guns[current].id, muzzle + way * 0.25, look.light(), [from])
 	_recoil(e)
 	if ammo[current] == 0:         # the magazine is empty: a new one at once
+		start_reload(current)
+
+
+## The valve of the flamethrower is open while the button is down and nothing stops it: 10 units and 10 reports a second.
+func _move_jet(dt: float) -> void:
+	var player := world.player
+	var can: bool = _firing and alive and _is_active() and Arsenal.is_flamer(current) and ammo[current] > 0 and _reload.is_empty() and not page_open and not wheel.open and not throw_view.active and lent == null \
+		and player._vault.is_empty() and not player.on_ladder and not player.swims and seat().is_empty() and not true in _on_the_way().values() and fire != null
+	if not can:
+		if _jet:
+			_jet = {}
+			_jet_n += 1
+			fire.valve(false, false)
+			tell({"t": "jet", "on": false, "n": _jet_n})
+			sound(&"play", ["smoke_start", null, 0.35])
+		_wisp -= dt
+		if Arsenal.is_flamer(current) and alive and hands.gun and hands.visible and ammo[current] > 0 and _reload.is_empty() and _wisp <= 0.0:
+			_wisp = 0.05               # the pilot
+			fx_call(&"pilot", [hands.muzzle_at(view) - view.basis.y * 0.03])
+		return
+	var from := view.origin
+	var way := -view.basis.z.normalized()
+	if _jet.is_empty():
+		_flush_kit()
+		_jet = {"t": 0.0, "spent": 0.0, "next": 0.0, "kicked": false}
+		fire.valve(true, kit.m[current][Arsenal.MUZZLE] != 0)
+		sound(&"play", ["light_click"])
+		sound(&"play", ["smoke_start", null, 0.6])
+	fire.aim(hands.muzzle_at(view), way, _eased)
+	_jet.t += dt
+	_jet.next -= dt
+	_since = 0.0
+	if _jet.t >= FireModule.VALVE:
+		if not _jet.kicked:
+			_jet.kicked = true
+			_recoil(gun_stats())
+		hands.shake_gun(dt)
+		_jet.spent += 10.0 * dt
+		while _jet.spent >= 1.0 and ammo[current] > 0:
+			_jet.spent -= 1.0
+			ammo[current] -= 1
+			if ammo[current] < 15 and ammo[current] % 4 == 0:      # the valve rattles
+				sound(&"play", ["dry_fire", null, 0.35])
+	if _jet.next <= 0.0:
+		_jet.next = maxf(_jet.next + 0.1, 0.03)
+		_jet_n += 1
+		tell({"t": "jet", "on": true, "n": _jet_n, "o": point(from), "d": unit(way)}.merged(fire.report(from, way)))
+	if ammo[current] == 0:
+		_move_jet(0.0)              # it closes
 		start_reload(current)
 
 
@@ -1068,7 +1125,7 @@ func _end_reload() -> void:
 
 func _on_clip(title: String) -> void:
 	if hands.w >= 0:
-		sound(&"foley", [Arsenal.guns[hands.w].id, title])
+		sound(&"foley", [Arsenal.poses(hands.w), title])
 	if title == "round_in":
 		hands.set_round(true)
 
@@ -1861,7 +1918,7 @@ func _on_inv(ev: Dictionary) -> void:
 	armor = int(ev.armor)
 	var spawned := ammo[0] < 0 and int(ev.ammo[0]) >= 0
 	# the own count wins while it is lower: the server has not seen the last shots. A magazine that reloads stays.
-	for i in ammo.size():
+	for i in mini(ammo.size(), ev.ammo.size()):          # an older server knows fewer guns
 		if _reload.get("w", -1) != i:
 			ammo[i] = int(ev.ammo[i]) if ammo[i] < 0 or int(ev.ammo[i]) < 0 else mini(ammo[i], int(ev.ammo[i]))
 	if spawned:

@@ -45,6 +45,11 @@ static func id(w: int) -> String:
 	return list[w].id if w >= 0 and w < list.size() else ""
 
 
+## The gun whose poses and clips the arms use for gun `w`.
+static func poses(w: int) -> String:
+	return list[w].get("as", list[w].id) if w >= 0 and w < list.size() else ""
+
+
 ## A gun that the arms hold.
 static func held(w: int) -> bool:
 	return w != C4 and w >= 0 and w < list.size()
@@ -106,7 +111,7 @@ func model(world: World, w: int, mods: Array) -> Dictionary:
 		return {}
 	for glb in _files:
 		for i: int in glb.roots():
-			if glb.nodes[i].name == "w_" + id(w):
+			if glb.nodes[i].name == "w_" + poses(w):
 				var node := _node(glb, i)
 				node.transform = Transform3D.IDENTITY
 				return {"node": node, "S": {"muzzle": find(node, "muzzle"), "beam": null, "legs": null}}

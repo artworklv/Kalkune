@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- The dealers sell a flamethrower for 2400 Ls. It burns a strip across a street, and zombies, players and vehicles burn on after they leave the fire. [Details](changelog/2026-12-29-flamethrower.md)
 - Supplies come on the road: a green car with boxes on its roof drives to a squad that waits, and you can go with it, clear its road and repair it. [Details](changelog/2026-12-29-convoy.md)
 - Three cars of different colours stand at the yard and at each free strongpoint: who comes back to life there can drive at once. A car that is gone comes again after some minutes. [Details](changelog/2026-12-29-base-cars.md)
 - The faces of the menu are on the bodies in the game. The seven men have the head, the hair, the glasses and the clothes of their portraits. The man in the quilted jacket is young, and the man in the white T-shirt has a body of his own. The people of the yard and the squads look as before. [Details](changelog/2026-12-29-body-faces.md)

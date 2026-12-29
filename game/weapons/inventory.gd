@@ -187,7 +187,7 @@ func set_module(w: int, s: int, v: int) -> bool:
 
 ## Gun `w` into the carry slot `i` (0, 1 = main weapons, 2 = the pistol); the gun of the other main slot swaps.
 func carry(i: int, w: int) -> bool:
-	if not Arsenal.owns(combat.own, w) or not Arsenal.is_bullet(w) or (i == 2) != Arsenal.is_pistol(w) or combat.kit.k[i] == w:
+	if not Arsenal.owns(combat.own, w) or not (Arsenal.is_main(w) or Arsenal.is_pistol(w)) or (i == 2) != Arsenal.is_pistol(w) or combat.kit.k[i] == w:
 		return false
 	_change(func(k: Dictionary) -> void:
 		if i < 2 and k.k[1 - i] == w:
@@ -284,7 +284,7 @@ func _render_left() -> void:
 	take.add_theme_constant_override("separation", 6)
 	if not Arsenal.owns(combat.own, shown):
 		take.add_child(PageLook.label(combat.text("kit.sold", {"price": "%s Ls" % I18n.number(Arsenal.guns[shown].price)}), 15, PageLook.PALE))
-	elif Arsenal.is_bullet(shown):
+	elif Arsenal.is_main(shown) or Arsenal.is_pistol(shown):
 		for i: int in [2] if Arsenal.is_pistol(shown) else [0, 1]:
 			var words := PageLook.label(combat.text("kit.takePistol") if i == 2 else combat.text("kit.take", {"n": i + 1}))
 			words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

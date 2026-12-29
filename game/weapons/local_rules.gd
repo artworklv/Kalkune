@@ -46,7 +46,9 @@ const HOUSE := Vector2(32.0, 4.9) ## a new player looks there
 
 signal event(ev: Dictionary)
 
-const ALL := (1 << 14) - 1        ## the developer has each gun
+const ALL := (1 << 15) - 1        ## the developer has each gun
+const PATCH_S := 5.0
+const PATCH_R := 0.65
 
 var world: World
 var kit: Dictionary
@@ -75,6 +77,11 @@ var _flat_of: Dictionary[int, String] = {}
 var _broken := {"g": {}, "l": {}, "m": {}, "tg": {}, "tl": {}}      ## number -> when it is whole again; t = of the detailed houses
 var _weather_at := INF
 var _drown_at := 0.0
+var _jet_from := INF              ## the valve is open since then
+var _patches: Dictionary[int, Array] = {}      ## burning fuel: [place, its end]
+var _burns_until := 0.0
+var _burn_at := 0.0
+var _beats_at := INF
 var _wear: Dictionary[int, float] = {}       ## the damage of a fence or a tree
 var _lean: Dictionary[int, Array] = {}       ## of a tree by bullets: angle, direction, height
 
@@ -202,6 +209,10 @@ func send(ev: Dictionary) -> void:
 				event.emit({"t": "rocket", "rid": rid, "id": ME, "o": ev.o, "d": ev.d})
 			else:
 				_shots[ev.s] = {"w": ev.w, "e": _stats(ev.w), "rico": 0, "d": ev.d}
+		"jet":
+			_jet(ev)
+		"beat":
+			_beats_at = now + 1.5 if ev.on else INF
 		"rico":
 			if _shots.has(ev.s):
 				_shots[ev.s].rico += 1
@@ -292,6 +303,53 @@ func send(ev: Dictionary) -> void:
 				_tell()
 		"buy":
 			_buy(ev.i)
+
+
+## The stream of the flamethrower: its fuel, and where it stays and burns.
+func _jet(ev: Dictionary) -> void:
+	var w := FireModule.W
+	if not ev.on or not alive or not _carries(w) or ammo[w] <= 0 or _loading.get("w", -1) == w:
+		_jet_from = INF
+		return
+	_jet_from = minf(_jet_from, now)
+	if now - _jet_from < FireModule.VALVE:
+		return
+	ammo[w] -= 1
+	if not ev.has("y") or lives_alone and absf(ev.p[0] - HOUSE.x) < 90.0 and absf(ev.p[2] - HOUSE.y) < 90.0:
+		return
+	var at := Vector3(ev.p[0], ev.y, ev.p[2])
+	var id := 0
+	for old: int in _patches:
+		if _patches[old][0].distance_to(at) < PATCH_R:
+			id = old
+			at = _patches[old][0]
+	if id == 0:
+		id = _number()
+	_patches[id] = [at, now + PATCH_S]
+	event.emit({"t": "burn", "p": [[id, at.x, at.y, at.z, PATCH_S]]})
+
+
+## The own fire hurts too.
+func _burn() -> void:
+	for id: int in _patches.keys():
+		if now >= _patches[id][1]:
+			_patches.erase(id)
+	if now >= _beats_at:
+		_burns_until = 0.0
+		_beats_at = INF
+		event.emit({"t": "burn", "b": [[ME, 0.0]]})
+	if now < _burn_at or not alive:
+		return
+	_burn_at = now + 0.5
+	var feet := world.player.global_position
+	var inside := _patches.values().any(func(p: Array) -> bool: return p[0].distance_to(feet) < PATCH_R)
+	if world.player.swims:
+		_burns_until = 0.0
+	elif inside:
+		_burns_until = now + 3.0
+		event.emit({"t": "burn", "b": [[ME, 3.0]]})
+	if _burns_until > now:
+		hurt(10 if inside else 5, FireModule.W)
 
 
 ## A developer has each thing for nothing, a visitor pays.
@@ -432,6 +490,7 @@ func tick(dt: float) -> void:
 	while _taken and now >= _taken[0]:
 		_taken.pop_front()
 		_lay_vest()
+	_burn()
 	_mend()
 	if now >= _weather_at:
 		_change_weather()
