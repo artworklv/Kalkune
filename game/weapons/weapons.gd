@@ -1231,7 +1231,7 @@ func _move_bag(dt: float) -> void:
 	_detonator = maxf(0.0, _detonator - dt)
 	_kick = maxf(0.0, _kick - 0.4 * dt)
 	var s := seat()
-	var free: bool = alive and not page_open and not throw_view.active and (s.is_empty() or s.view == "fp" and not _crew(s))
+	var free: bool = alive and not page_open and not throw_view.active and not hands.throwing and (s.is_empty() or s.view == "fp" and not _crew(s))
 	_charge.visible = free and current == Arsenal.C4
 	_remote.visible = free and (current == Arsenal.C4 or _detonator > 0.0)
 	var dip := 0.0        # a new charge comes out of the bag

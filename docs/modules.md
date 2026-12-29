@@ -24,6 +24,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `vehicles` | `vehicles.js`, `drive.js`, `dent.js`, `dash.js`, `btr.js`, `btrGuns.js`, `tracks.js` | Moskvich (vehicles 0 to 12) and BTR-80. `list: Array[Vehicle]`, `pose(c)`, `kind(c)`, `flood(c)`, `velocity` of a `Vehicle`; `near(at, reach)`, `aimed(from, way, reach)`; `seat_state() -> {c, s, view, lean, btr}` ({} = on foot; `view` is board, fp, sight, tp or drone), `eye_of(seat)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `throw_point(c, s, way, v)`; `ray(from, way, length, skip) -> Array` of {dist, car, kind (pane, body, wheel), pane, part, position, normal, armour, burning, node}, the last one stops the bullet; `skip` −1 = also the own car, as for the shot of a passenger; `break_pane(c, pane, at, way)`, `body_of(c) -> Node3D` (what is stuck to it goes with it), `blast(at, radius, own)`, `map_marks()`, `seated()`. Signals `seat_changed(c, s)`, `exploded(c, at)`. It has the guns of the BTR with their own flight of the bullets. `probe({"put": [c, x, y, z, yaw, m/s, roll]})` for the checks in a browser. It asks `plants`, `territory` (`water_depth`, `ready_at`, `ground`), `lamps` (`flash`), `fx`, `audio`, `hud`. |
 | `garages` | `garages.js` | The 117 boxes: `boxes`, `box_at(p)`, `inside(p)`, `openness(box)`, `hides(at, eye)` (a car in a shut box is not drawn). The leaves of a gate turn together: `Site.gates`. It gives `lamps.set_sky(lamp, part)` the day in a box and hears `hole_made` and `restored` of `destruction`. |
 | `works` | new | The sandbag walls of the players and squads; see "The sandbag walls" below. |
+| `turrets` | new | The turrets of the players: models, motion, fire, the menu, the plan; see "The turrets" below. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
 | `folk` | `folk.js` | The survivors, their shots, the signal rockets; see "Ambushes and survivors". |
 | `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers, the war report, the lines for a new player; see below. |
@@ -68,6 +69,25 @@ The module `works` (`game/works/`) shows the walls of the server: `welcome.works
 - `sacks.gd` loads `sacks.glb` when the first piece comes; the file is not in `EARLY`. `sack(shape, level)` is one of `SHAPES`, `piece(kind, stage)` a whole piece for more than
   40 m (`stage` 0 whole, 1 torn, 2 half, 3 stump, 4 heap). In a MultiMesh `INSTANCE_CUSTOM` of `sack.gdshader` is tone (−1..1), dirt, sag and wear (0..1).
 - `blender/build_sacks.py` of `kalkune-16` makes the models. `tools/sacks.mjs` takes pictures of the models, `tools/works.mjs` pictures of walls, and with `--frames` the time of a frame.
+
+## The turrets
+
+The module `turrets` (`game/turrets/`) shows the turrets of the server: `welcome.turrets`, `turret`, `turs`, `turaim`, `turshot`, `turgone` and more (README of `kalkune-16-server`, "The turrets").
+All numbers come from `welcome.turretkinds` and `welcome.prices.turrets`. Without `welcome.turrets` the module is off: it sends nothing and the wheel and the dealers show no turret.
+
+- `turrets.gd` has the list `all: Dictionary[int, Turret]`, the own `stock`, the events, the use key and the hands. For the others: `prey(id)` (a zombie attacks the turret `id`), `stocked(kind)`,
+  `map_marks()` for the map, `usable(from, to)` for the use key, `take(ev)` for one event, also without a server.
+- The server turns the heads and rolls the dice. A page draws. One page is the keeper of a turret (`keeper`): its `turret_eyes.gd` looks for the best zombie that the turret sees, 5 times a second,
+  and says `turfire`. The rules are a copy of `turret_choice` of the server with a margin, because a wrong `turfire` counts against the page. `turkeep` tells the server which turrets this page can keep.
+- `turret_body.gd` moves the parts. The way of a head without a target comes from `net.server_time()`, so all pages show the same. A head has a limited speed and acceleration. The states are
+  `building`, `scan`, `hot`, `empty`, `off` and `wreck`. The lamp tells them apart by its rhythm, not by its colour alone.
+- `turret_models.gd` loads `turrets.glb` when the first turret comes. From 25 m a turret is 2 draw calls, near 5: foot, head, cradle, gun and lamp. The loose parts show only while it is built, open or a wreck.
+- **Pipelines.** All parts have the shader and the vertex form of the guns: a turret needs no new pipeline. The smoke of a wreck needs the particles, as each fight does.
+- `turret_plan.gd` is the outline with the arc on the ground, and it checks the place. `WorksBuilder` has the key, the wheel and the turn for walls and turrets: `place(plan, kind, of)`.
+- `turret_page.gd` is the menu at the turret, `turret_hud.gd` the list of the own turrets beside the map. `turret_fire.gd` makes the flash, the tracer, the cases and the sounds.
+- The numbers 59000 to 59255 are turrets where a message has the number of a player. `kill.w` 220 to 222 are their guns.
+- `blender/build_turrets.py` of `kalkune-16` makes the models. `tools/turrets.mjs` takes pictures by day, at night, in rain and in fog, and with `--frames` the time of a frame.
+  `tools/turrets_play.mjs` plays all of it with real keys on a private server.
 
 ## The squads of the strongpoints
 

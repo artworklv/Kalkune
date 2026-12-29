@@ -4,7 +4,7 @@ extends CanvasLayer
 ## does against the one in the hand. The game goes on behind it; the server sells.
 
 const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"]]
-const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest"}
+const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest", "tur_sg": "tur_sg", "tur_mg": "tur_mg", "tur_mk": "tur_mk"}
 const WHY := {"money": "shop.money", "full": "shop.full", "far": "shop.far"}
 const BACK := Color(10 / 255.0, 18 / 255.0, 13 / 255.0, 0.9)
 const GREEN := Color(43 / 255.0, 62 / 255.0, 48 / 255.0, 0.62)
@@ -215,6 +215,7 @@ func draw() -> void:
 	for group: Array in GROUPS:
 		_grid(Shops.goods(group[0]), _columns, group[1])
 	_grid(Shops.gear(purse), 4 if _columns == 3 else _columns, "shop.gear")
+	_grid(Shops.turret_goods(), _columns, "shop.turrets")
 	_scroll.set_deferred("scroll_vertical", at)
 	_draw_card()
 	var foot := _root.find_child("Foot", true, false)

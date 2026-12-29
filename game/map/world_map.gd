@@ -32,6 +32,8 @@ const KINDS: Dictionary[String, Array] = {
 	"car": ["car", Color("f1ecdd"), Color("33403a"), "map.car"],
 	"sos": ["radio", Color("fff6dc"), Color("d02a18"), "map.sos"],
 	"goal": ["check", Color("1a2119"), Color("e8b84a"), "map.goal"],
+	"turret": ["tur_mg", Color("1a2119"), Color("c9d08a"), "map.turret"],
+	"turret_other": ["tur_mg", Color("d8d8d0"), Color("5a5f5a"), "map.turret.other"],
 	"fog": ["skull", Color("e6ecec"), Color("4a5357"), "map.fog"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
@@ -353,14 +355,37 @@ static func _width(s: String, px: float, bold: bool, space := 0.0) -> float:
 
 
 ## A shop or a vehicle: a round plate with a rim.
-static func blip(on: CanvasItem, kind: String, at: Vector2, r: float, hot := false) -> void:
+## `more` = the mark: `icon` = a pictogram of its own, `sign` = `empty` (a dot) or `wreck` (a cross).
+static func blip(on: CanvasItem, kind: String, at: Vector2, r: float, hot := false, more := {}) -> void:
 	var k: Array = KINDS[kind]
 	if hot:
 		r *= 1.2
 	on.draw_circle(at + Vector2(0, 0.12 * r), r + 1.5, Color(0, 0, 0, 0.45), true, -1.0, true)
 	on.draw_circle(at, r, k[2], true, -1.0, true)
 	on.draw_arc(at, r, 0, TAU, 40, Color.WHITE if hot else Glyphs.CREAM, maxf(1.2, 0.12 * r), true)
-	on.draw_texture_rect(Glyphs.texture(k[0]), Rect2(at - Vector2(0.68, 0.68) * r, Vector2(1.36, 1.36) * r), false, k[1])
+	on.draw_texture_rect(Glyphs.texture(more.get("icon", k[0])), Rect2(at - Vector2(0.68, 0.68) * r, Vector2(1.36, 1.36) * r), false, k[1])
+	match more.get("sign", ""):
+		"empty":
+			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.42 * r, Color(0, 0, 0, 0.6), true, -1.0, true)
+			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.32 * r, RED, true, -1.0, true)
+		"wreck":
+			for d: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
+				on.draw_line(at - d * 0.8 * r, at + d * 0.8 * r, Color(0, 0, 0, 0.6), 0.36 * r, true)
+				on.draw_line(at - d * 0.8 * r, at + d * 0.8 * r, RED, 0.2 * r, true)
+
+
+## The arc and the range of a turret, thin; `s` px for a metre.
+static func fan(on: CanvasItem, at: Vector2, m: Dictionary, s: float) -> void:
+	var r: float = m.range * s
+	if r < 9.0 or m.sign == "wreck":
+		return
+	var color: Color = Color(KINDS[m.kind][2], 0.9)
+	var points := PackedVector2Array([at])
+	for i in 17:
+		points.append(at + Vector2.from_angle(-m.yaw - PI / 2.0 + lerpf(-m.arc / 2.0, m.arc / 2.0, i / 16.0)) * r)
+	on.draw_colored_polygon(points, Color(color, 0.13))
+	points.append(at)
+	on.draw_polyline(points, Color(color, 0.75), 1.4, true)
 
 
 static func arrow(on: CanvasItem, at: Vector2, yaw: float, side: float) -> void:
@@ -572,7 +597,7 @@ func _draw() -> void:
 func blips() -> Array[Dictionary]:
 	_icons.clear()
 	for m: Dictionary in marks:
-		_icons.append({"kind": m.kind, "x": m.x, "z": m.z, "name": m.name if m.get("name") else I18n.text(KINDS[m.kind][3])})
+		_icons.append(m.merged({"name": m.name if m.get("name") else I18n.text(KINDS[m.kind][3])}, true))
 	for p: Dictionary in shops:
 		_icons.append({"kind": "shop", "x": p.x, "z": p.z, "name": I18n.named(p.name) if p.get("name") else I18n.text("map.dealer")})
 	return _icons
@@ -599,8 +624,11 @@ func _draw_top() -> void:
 			hover = b
 	front.point(self, _cursor if _cursor_shown and not _dragged and not hover else Vector2.INF)
 	for b in icons:
+		if b.has("arc"):
+			fan(on, to_px(b.x, b.z), b, scale_now)
+	for b in icons:
 		if b != hover:
-			blip(on, b.kind, to_px(b.x, b.z), 0.82 * r if b.kind == "car" else r)
+			blip(on, b.kind, to_px(b.x, b.z), 0.82 * r if b.kind == "car" else r, false, b)
 
 
 func _way_text() -> String:
@@ -632,7 +660,7 @@ func _draw_ahead() -> void:
 	if hover:
 		var at := to_px(hover.x, hover.z)
 		var r := _icon_px()
-		blip(on, hover.kind, at, r, true)
+		blip(on, hover.kind, at, r, true, hover)
 		_plate(on, at - Vector2(0, r + 28), hover.name, metres(Vector2(hover.x - me.x, hover.z - me.z).length()))
 	if _cursor_shown:
 		for pass_: Array in [[Color(0, 0, 0, 0.6), 4.5], [Glyphs.BRASS if _dragged else Color.WHITE, 2.0]]:
@@ -753,7 +781,10 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 	var edge := side / 2.0 - 14.0 * u
 	var all := blips()
 	# the nearest shop and the nearest BTR stay on the rim, the calls and the goals from any distance, the others only inside
-	for kind: String in ["car", "btr", "shop", "fog", "goal", "sos"]:
+	for b in all:
+		if b.has("arc") and Vector2(b.x, b.z).distance_to(own) * s < side:
+			fan(on, middle + (Vector2(b.x, b.z) - own) * s, b, s)
+	for kind: String in ["car", "btr", "shop", "turret_other", "turret", "fog", "goal", "sos"]:
 		var near: Array[Array] = []
 		for b in all:
 			if b.kind == kind:
@@ -762,9 +793,9 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 		for i in near.size():
 			var by: Vector2 = (Vector2(near[i][1].x, near[i][1].z) - own) * s
 			var out := by.length() > edge
-			if out and not kind in ["sos", "goal"] and (kind in ["car", "fog"] or i < near.size() - 1 or near[i][0] > 600.0):
+			if out and not kind in ["sos", "goal"] and (kind in ["car", "fog", "turret", "turret_other"] or i < near.size() - 1 or near[i][0] > 600.0):
 				continue
-			blip(on, kind, middle + by.limit_length(edge), (7.5 if out else 8.0 if kind == "car" else 10.0) * u)
+			blip(on, kind, middle + by.limit_length(edge), (7.5 if out else 8.0 if kind == "car" else 10.0) * u, false, near[i][1])
 	front.draw_mini_signs(on, own, middle, s, edge, u)
 	if way:
 		var by := (Vector2(way.x, way.z) - own) * s
