@@ -21,7 +21,8 @@ const GIB_OF := ["gib_head", "gib_arm", "gib_arm", "gib_leg", "gib_leg"]
 const BOUNDS := AABB(Vector3(-4000, -200, -4000), Vector3(8000, 600, 8000))
 
 class Gib:
-	var node: MeshInstance3D
+	var title: String
+	var at: Transform3D
 	var velocity: Vector3
 	var turn: Vector3
 	var age := 0.0
@@ -33,6 +34,7 @@ class Crowd:
 	var data := PackedFloat32Array()
 	var count := 0
 	var far := false             ## of level 2
+	var torn := false            ## torn parts
 
 var ready_to_draw := false
 var bodies: Array[ZombieBody] = []
@@ -51,7 +53,6 @@ var _state := PackedFloat32Array()
 var _texture: ImageTexture
 var _image: Image
 var _loading := false
-var _free_gibs: Array[Gib] = []
 var _eye := Vector3.ZERO
 var _planes: Array[Plane] = []
 
@@ -80,10 +81,7 @@ func load_models() -> void:
 	var flesh := _flesh(gore)
 	for n: Dictionary in gore.nodes:
 		if n.has("mesh"):
-			var mesh := gore.mesh(int(n.mesh)).duplicate() as ArrayMesh
-			for s in mesh.get_surface_count():
-				mesh.surface_set_material(s, flesh)
-			_gore[n.name] = mesh
+			_gore[n.name] = _piece(gore.mesh(int(n.mesh)), flesh)
 	var names: Array[String] = []
 	for l: Dictionary in meta.looks:
 		if not l.rig in names:
@@ -114,10 +112,25 @@ func load_models() -> void:
 func _flesh(gore: Glb) -> ShaderMaterial:
 	var from := gore.material(0)
 	var out := ShaderMaterial.new()
-	out.shader = preload("res://zombies/gore.gdshader")
+	out.shader = preload("res://zombies/body.gdshader")
+	out.set_shader_parameter("form", ZombieRig.PIECE)
 	out.set_shader_parameter("albedo_map", from.albedo_texture)
 	out.set_shader_parameter("orm_map", from.roughness_texture)
 	out.set_shader_parameter("normal_map", from.normal_texture)
+	return out
+
+
+## The mesh of a torn part in the form of the bodies, so it needs no render pipeline of its own.
+static func _piece(from: ArrayMesh, flesh: Material) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for s in from.get_surface_count():
+		var a := from.surface_get_arrays(s)
+		var bones := PackedFloat32Array()
+		bones.resize(4 * a[Mesh.ARRAY_VERTEX].size())
+		a[Mesh.ARRAY_CUSTOM0] = bones
+		a[Mesh.ARRAY_CUSTOM1] = bones
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, ZombieRig.FLAGS)
+		out.surface_set_material(s, flesh)
 	return out
 
 
@@ -175,9 +188,6 @@ func dispose(body: ZombieBody) -> void:
 func clear() -> void:
 	for body in bodies.duplicate():
 		dispose(body)
-	for g in gibs:
-		g.node.visible = false
-	_free_gibs.append_array(gibs)
 	gibs.clear()
 
 
@@ -206,10 +216,12 @@ func _seen(middle: Vector3, radius: float) -> bool:
 func move(body: ZombieBody, delta: float, at: Vector3, yaw: float) -> void:
 	body.position = at
 	body.yaw = yaw
-	var middle := at + Vector3(0, float(body.look.h) / 2.0, 0)
+	if body.tall == 0.0:
+		body.tall = float(body.look.h)
+	var middle := at + Vector3(0, body.tall / 2.0, 0)
 	var d := middle.distance_to(_eye)
 	var near := d / zoom
-	body.visible = near < FAR and (d < 14.0 or _seen(middle, float(body.look.h) * 0.85))
+	body.visible = near < FAR and (d < 14.0 or _seen(middle, body.tall * 0.85))
 	body.skip += delta
 	if body.visible:
 		_set_level(body, near)
@@ -260,13 +272,22 @@ func _draw() -> void:
 			_far += 1
 			if _rests:
 				continue
-		var at := body.transform()
-		var title := "%s_%d" % [body.look.id, body.level]
-		_put(title, body.rig.looks[body.look.id][body.level], null, at, body.row, body.soil, body.shine)
+		if body.crowd == null or body.crowd_level != body.level:
+			var title := "%s_%d" % [body.look.id, body.level]
+			_put(title, body.rig.looks[body.look.id][body.level], null, body.transform(), body.row, body.soil, body.shine)
+			body.crowd = _crowds.get(title)
+			body.crowd_level = body.level
+		elif body.lean == Basis.IDENTITY:
+			_put_upright(body.crowd, body)
+		else:
+			_put_in(body.crowd, body.transform(), body.row, body.soil, body.shine)
 		if body.lost and body.level < 2:
+			var at := body.transform()
 			for cut in ZombieRig.CUTS.size():
 				if body.lost >> cut & 1:
 					_put("stump_" + body.look.rig, _gore.get("stump"), body.rig.stumps, at, body.row, cut, ZombieRig.STUMPS[cut] * body.size)
+	for g in gibs:
+		_put(g.title, _gore[g.title], null, g.at, 0, 0.0, 0.0)
 	for key in _crowds:
 		var c := _crowds[key]
 		var m := c.node.multimesh
@@ -277,7 +298,9 @@ func _draw() -> void:
 			m.instance_count = c.data.size() / 16
 		m.visible_instance_count = c.count
 		m.buffer = c.data
-		c.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and not c.far else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and not c.far and not c.torn else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if bodies.is_empty():
+		return
 	_image.set_data(ZombieRig.STATE, ROWS, false, Image.FORMAT_RGBAF, _state.to_byte_array())
 	_texture.update(_image)
 
@@ -291,6 +314,7 @@ func _put(key: String, mesh: Mesh, material: Material, at: Transform3D, row: int
 		c.node = MultiMeshInstance3D.new()
 		c.node.name = key
 		c.far = key.ends_with("_2")
+		c.torn = key.begins_with("gib_")
 		c.node.multimesh = MultiMesh.new()
 		c.node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		c.node.multimesh.use_custom_data = true
@@ -299,6 +323,37 @@ func _put(key: String, mesh: Mesh, material: Material, at: Transform3D, row: int
 		c.node.material_override = material
 		add_child(c.node)
 		_crowds[key] = c
+	_put_in(c, at, row, x, y)
+
+
+## Most of them stand: no transform is made for them.
+func _put_upright(c: Crowd, body: ZombieBody) -> void:
+	var i := 16 * c.count
+	c.count += 1
+	if c.data.size() < i + 16:
+		c.data.resize(maxi(4 * 16, 2 * c.data.size()))
+	var d := c.data
+	var s := -sin(body.yaw)
+	var k := -cos(body.yaw)
+	var p := body.position
+	d[i] = k
+	d[i + 1] = 0.0
+	d[i + 2] = s
+	d[i + 3] = p.x
+	d[i + 4] = 0.0
+	d[i + 5] = 1.0
+	d[i + 6] = 0.0
+	d[i + 7] = p.y - body.sunk
+	d[i + 8] = -s
+	d[i + 9] = 0.0
+	d[i + 10] = k
+	d[i + 11] = p.z
+	d[i + 12] = body.row
+	d[i + 13] = body.soil
+	d[i + 14] = body.shine
+
+
+func _put_in(c: Crowd, at: Transform3D, row: int, x: float, y: float) -> void:
 	var i := 16 * c.count
 	c.count += 1
 	if c.data.size() < i + 16:
@@ -417,21 +472,13 @@ func _lie(body: ZombieBody, delta: float) -> void:
 func throw(title: String, at: Vector3, velocity: Vector3, scale_of := 1.0) -> void:
 	if not _gore.has(title):
 		return
-	var g: Gib = _free_gibs.pop_back() if _free_gibs else null
-	if g == null and gibs.size() >= GIBS:
-		g = gibs.pop_front()
-	if g == null:
-		g = Gib.new()
-		g.node = MeshInstance3D.new()
-		g.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(g.node)
-	g.node.mesh = _gore[title]
-	g.node.transform = Transform3D(Basis(_any(), randf() * TAU).scaled(Vector3.ONE * scale_of), at)
-	g.node.visible = true
+	if gibs.size() >= GIBS:
+		gibs.pop_front()
+	var g := Gib.new()
+	g.title = title
+	g.at = Transform3D(Basis(_any(), randf() * TAU).scaled(Vector3.ONE * scale_of), at)
 	g.velocity = velocity
 	g.turn = _any() * (4.0 + 8.0 * randf())
-	g.age = 0.0
-	g.still = false
 	g.floor_y = _effects.floor_under(at + Vector3(0, 0.2, 0), 12.0)
 	gibs.append(g)
 
@@ -445,21 +492,19 @@ func _move_gibs(delta: float) -> void:
 		var g := gibs[i]
 		g.age += delta
 		if g.age > 25.0:
-			g.node.visible = false
 			gibs.remove_at(i)
-			_free_gibs.append(g)
 			continue
 		if g.still:
 			continue
 		g.velocity.y -= 9.81 * delta
-		g.node.position += g.velocity * delta
+		g.at.origin += g.velocity * delta
 		var s := g.turn.length()
 		if s > 0.01:
-			g.node.basis = Basis(g.turn / s, s * delta) * g.node.basis
-		if g.node.position.y < g.floor_y + 0.05 and g.velocity.y < 0.0:
-			g.node.position.y = g.floor_y + 0.05
+			g.at.basis = Basis(g.turn / s, s * delta) * g.at.basis
+		if g.at.origin.y < g.floor_y + 0.05 and g.velocity.y < 0.0:
+			g.at.origin.y = g.floor_y + 0.05
 			if g.velocity.y < -1.5:
-				_effects.stain(Vector3(g.node.position.x, g.floor_y, g.node.position.z), ZombieEffects.Mark.BLOOD_A if randf() < 0.5 else ZombieEffects.Mark.BLOOD_B, 0.25 + 0.3 * randf())
+				_effects.stain(Vector3(g.at.origin.x, g.floor_y, g.at.origin.z), ZombieEffects.Mark.BLOOD_A if randf() < 0.5 else ZombieEffects.Mark.BLOOD_B, 0.25 + 0.3 * randf())
 			g.velocity = Vector3(g.velocity.x * 0.45, -g.velocity.y * 0.25, g.velocity.z * 0.45)
 			g.turn *= 0.4
 			g.still = g.velocity.length_squared() < 0.15

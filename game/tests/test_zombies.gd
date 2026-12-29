@@ -264,6 +264,12 @@ func test_hits() -> bool:
 	_net.event.emit({"t": "zhurt", "z": float(z.id), "hp": 40.0, "part": 4.0, "by": 1.0, "lost": 8.0, "cut": 8.0})
 	t.check(z.hp == 40.0 and z.body.lost == ZombieKinds.LEG_L and z.crawls(), "a leg is off: it crawls")
 	t.check(_zombies.horde.gibs.size() == 1, "the leg flies")
+	_zombies.horde.finish()
+	var leg: ZombieHorde.Gib = _zombies.horde.gibs[0]
+	var drawn := _zombies.horde.get_node(leg.title) as MultiMeshInstance3D
+	var row: PackedFloat32Array = _zombies.horde._crowds[leg.title].data      # headless a MultiMesh keeps no rows
+	t.check(drawn.visible and Vector3(row[3], row[7], row[11]).is_equal_approx(leg.at.origin) and Vector3(row[0], row[4], row[8]).is_equal_approx(leg.at.basis.x), "it is drawn at its place")
+	t.equal((drawn.multimesh.mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter("form"), ZombieRig.PIECE, "as a torn part, not as a body")
 	var body := z.body
 	_net.event.emit({"t": "zdie", "z": float(z.id), "by": 1.0, "w": 0.0, "part": 1.0, "p": [0, 0, 0], "gib": false})
 	t.check(not _zombies.all.has(z.id) and not body.alive and body.lost & ZombieKinds.HEAD, "a deadly shot in the head takes it off")
@@ -808,6 +814,82 @@ func test_no_kind_misses_a_clip() -> bool:
 			for clip: String in need:
 				t.check(body.has(clip), "%s: the clip %s" % [body.look.id, clip])
 			_zombies.horde.dispose(body)
+	return true
+
+
+## Most bodies are written without a transform: the same numbers as with it.
+func test_an_upright_body_is_drawn_at_its_place() -> bool:
+	await _start()
+	var body: ZombieBody = _zombies.horde.create(0, 3)
+	body.position = Vector3(12.5, -3.25, 40.0)
+	body.sunk = 0.3
+	var worst := 0.0
+	for yaw: float in [0.0, 0.7, 2.9, -1.6, PI]:
+		body.yaw = yaw
+		var one := ZombieHorde.Crowd.new()
+		var two := ZombieHorde.Crowd.new()
+		_zombies.horde._put_upright(one, body)
+		_zombies.horde._put_in(two, body.transform(), body.row, body.soil, body.shine)
+		for i in 15:
+			worst = maxf(worst, absf(one.data[i] - two.data[i]))
+	t.check(worst < 1e-5, "the largest difference is %f" % worst)
+	_zombies.horde.dispose(body)
+	return true
+
+
+## Each kind in each mode, and at rest in each act, has a clip: a missing one is a script error in each frame.
+func test_each_kind_has_a_clip_for_all_that_it_does() -> bool:
+	await _start()
+	_reset()
+	var missing := {}
+	var cases := 0
+	var modes := Mode.values().filter(func(m: int) -> bool: return m != Mode.RISE)      # a climb has its own clips
+	for k in ZombieKinds.KINDS.size():
+		for look in [0, 1, 2, 3, 5, 9]:
+			for act: int in [ZombieKinds.Act.NONE] + ZombieKinds.Act.values():
+				for how: int in [ZombieKinds.How.FIELD, ZombieKinds.How.DEAD, ZombieKinds.How.HIDE, ZombieKinds.How.STAND]:
+					for mode: int in modes if act == ZombieKinds.Act.NONE and how == ZombieKinds.How.FIELD else [Mode.HIDDEN]:
+						for legs: int in [0, ZombieKinds.LEGS] if k < ZombieKinds.BRUTE else [0]:
+							var z := Zombie.new({"id": 1.0 + look, "k": k, "v": look, "p": [20.0, 0.0, 20.0], "yaw": 0.0, "hp": 10.0, "max": 10.0, "lost": legs, "how": how, "own": 0})
+							z.body = _zombies.horde.create(k, look)
+							z.mode = mode
+							z.shown = mode
+							z.act = act
+							z.goal = z.draw
+							for speed: float in [0.0, 1.0]:
+								z.velocity = Vector3(speed, 0, 0)
+								var clip: String = _zombies._rest(z) if act >= ZombieKinds.Act.WANDER else "Idle1"
+								cases += 1
+								if not z.body.has(clip):
+									missing["%s: %s" % [z.kind.id, clip]] = true
+									continue
+								_zombies._animate(z, 0.05)
+								if z.body.base == null and z.body.shot == null or z.body.base and not z.body.has(z.body.base.clip):
+									missing["%s, mode %d, how %d, act %d, lost %d" % [z.kind.id, mode, how, act, legs]] = true
+							_zombies.horde.dispose(z.body)
+	t.check(missing.is_empty(), "no clip for: %s" % ", ".join(missing.keys()))
+	t.check(cases > 1000, "%d cases" % cases)
+	_reset()
+	return true
+
+
+## A group that feeds can have a fat one or a boss in it: they stand there.
+func test_each_kind_can_stand_at_the_food() -> bool:
+	await _start()
+	_reset()
+	for k in ZombieKinds.KINDS.size():
+		var z := _add(k, Vector3(20 + 3 * k, 0, 20))
+		z.body = _zombies.horde.create(k, 0)
+		z.act = ZombieKinds.Act.FEED
+		z.goal = z.draw
+		var id := z.id
+		for turn in 2:
+			z.id = turn
+			t.check(z.body.has(_zombies._rest(z)), "kind %d has the clip %s" % [k, _zombies._rest(z)])
+		z.id = id
+		_zombies.horde.dispose(z.body)
+		z.body = null
+	_reset()
 	return true
 
 

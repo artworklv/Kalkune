@@ -63,6 +63,24 @@ static func from(material: BaseMaterial3D, wet := "") -> ShaderMaterial:
 	return out
 
 
+## A shape of the engine in the form of the models, with white colours: another form is a render pipeline more.
+static func painted(shape: PrimitiveMesh) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, whiten(shape.get_mesh_arrays()))
+	out.surface_set_material(0, shape.material)
+	return out
+
+
+## White colours for a mesh that has none.
+static func whiten(arrays: Array) -> Array:
+	if arrays[Mesh.ARRAY_COLOR] == null:
+		var white := PackedColorArray()
+		white.resize(arrays[Mesh.ARRAY_VERTEX].size())
+		white.fill(Color.WHITE)
+		arrays[Mesh.ARRAY_COLOR] = white
+	return arrays
+
+
 ## Gives all surfaces of the meshes below `root` such materials; the same source gives the same material.
 static func dress(root: Node, made: Dictionary = {}) -> void:
 	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false) + ([root] if root is MeshInstance3D else []):

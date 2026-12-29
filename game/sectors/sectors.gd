@@ -67,6 +67,8 @@ class Sector:
 	var weak := false                ## few of them hold it: it was so when this player came back
 	var nest := false                ## `commander`: the players know a nest of the horde here
 	var sign := ""                   ## `commander`: what the horde did here last: strong, left, probe, feint
+	var post := false                ## `commander`: his command post is here
+	var last := ""                   ## `campaign`: this gate has the final operation: open, runs, shut
 	var alone := false               ## the players here lost its live fight: the defence goes on without them, as numbers
 
 	func ours() -> bool:
@@ -530,7 +532,7 @@ func _look(hud: Node, block: SectorHud, feet: Vector3, t: int) -> void:
 			if audio:
 				audio.play(said.sound, null, said.level, 0.0, null, said.rate)
 		elif said.id == "" or not ends and (not said.get("near", false) or watch.takes_part(rows[said.id], Vector2(feet.x, feet.z))):
-			hud.title(I18n.text(said.title), said.mood, I18n.text(said.sub) if said.has("sub") else rows[said.id].name if said.id else "")
+			hud.title(I18n.text(said.title, said.get("with", {})), said.mood, I18n.text(said.sub, said.get("with", {})) if said.has("sub") else rows[said.id].name if said.id else "")
 	watch.said.clear()
 	var map := _world.module(&"map")
 	if hud.away() or map and map.get("world_shown"):

@@ -13,6 +13,11 @@ varying flat vec2 wx_pave;           // old asphalt, loose stones (paving.gdshad
 uniform int solid = 0;
 #define REAL_LAMPS (solid == 2 ? 0.0 : 1.0)      // of the walls outside a lamp with a shadow leaves out all (Site.SEEN_OUTSIDE)
 #endif
+#ifdef LAYER_PANE
+// The clear things without a picture are one shader too: the panes of the detailed houses (0), the windows of the far ones (1), the film of the lake (2).
+uniform int pane_kind = 0;
+#define REAL_LAMPS (pane_kind == 0 ? 1.0 : 0.0)
+#endif
 #include "res://world/holes.gdshaderinc"
 #include "res://world/texels.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
@@ -58,7 +63,7 @@ uniform sampler2D rooms : filter_nearest, repeat_disable;      // (place of the 
 #ifdef LAYER_FIXTURE
 uniform float emissive = 0.0;
 #endif
-#ifdef LAYER_GLASS
+#ifdef LAYER_PANE
 uniform sampler2D panes : filter_nearest, repeat_disable;
 #endif
 #ifdef CUT
@@ -219,7 +224,11 @@ void fragment() {
 	if (!IN_SHADOW_PASS && dither(FRAGCOORD.xy) < veil(VERTEX)) discard;
 #endif
 #ifdef CUT
+#ifdef LAYER_PANE
+	if (pane_kind == 0 && part < float(KEEP)) {
+#else
 	if (part < float(KEEP)) {
+#endif
 		for (int i = 0; i < cut_count; i++) broken = min(broken, distance(game_at, cut_holes[i].xyz) - cut_holes[i].w);
 		if (abs(game_normal.y) > 0.7) broken += 0.35;      // a floor is cut only so far inside the sphere
 		if (broken < 0.4) {
@@ -228,25 +237,23 @@ void fragment() {
 		}
 	}
 #endif
-#ifdef LAYER_GLASS
-	int pane = int(part + 0.5) & (KEEP - 1);
-	if (texelFetch(panes, ivec2(pane & 511, pane / 512), 0).r > 0.5) {
-		vec2 e = min(UV, 1.0 - UV);      // splinters stay in the frame
-		float along = e.x < e.y ? UV.y : UV.x;
-		float n = abs(fract(along * 5.0 + dt_hash(vec3(float(pane), 3.0, e.x < e.y ? 1.0 : 2.0))) - 0.5) * dt_hash(vec3(float(pane), floor(along * 5.0), 7.0));
-		if (min(e.x, e.y) > 0.02 + 0.3 * n) discard;
-	}
-	c = vec3(0.202, 0.301, 0.352);
-	alpha = 0.32;
-	rough = 0.05;
-#endif
-#ifdef LAYER_LAKEFILM
-	c = vec3(0.738, 0.807, 0.823);
-	alpha = 0.45;
-	rough = 0.35;
-#endif
-#ifdef LAYER_WINDOW
-	{
+#ifdef LAYER_PANE
+	if (pane_kind == 0) {
+		int pane = int(part + 0.5) & (KEEP - 1);
+		if (texelFetch(panes, ivec2(pane & 511, pane / 512), 0).r > 0.5) {
+			vec2 e = min(UV, 1.0 - UV);      // splinters stay in the frame
+			float along = e.x < e.y ? UV.y : UV.x;
+			float n = abs(fract(along * 5.0 + dt_hash(vec3(float(pane), 3.0, e.x < e.y ? 1.0 : 2.0))) - 0.5) * dt_hash(vec3(float(pane), floor(along * 5.0), 7.0));
+			if (min(e.x, e.y) > 0.02 + 0.3 * n) discard;
+		}
+		c = vec3(0.202, 0.301, 0.352);
+		alpha = 0.32;
+		rough = 0.05;
+	} else if (pane_kind == 2) {
+		c = vec3(0.738, 0.807, 0.823);
+		alpha = 0.45;
+		rough = 0.35;
+	} else {
 		float seed, lit = window_lit(base_house, mod(part, 64.0), floor(part / 64.0), seed);
 		c = lit > 0.0 ? mix(vec3(0.254, 0.352, 0.392), window_glow(seed), 0.6) : vec3(0.254, 0.352, 0.392);
 		alpha = lit > 0.0 ? 0.92 : 0.3;
@@ -267,7 +274,7 @@ void fragment() {
 		}
 	}
 #endif
-#ifndef LAYER_WINDOW
+#ifndef LAYER_PANE
 	if (bend.z < 1.0) {
 		// the tangents from the screen (three.js `getTangentFrame`)
 		vec3 q0 = dFdx(VERTEX), q1 = dFdy(VERTEX), n1 = cross(q1, NORMAL), n0 = cross(NORMAL, q0);

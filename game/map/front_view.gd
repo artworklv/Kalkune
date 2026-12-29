@@ -457,7 +457,7 @@ func reserve(used: Array[Rect2]) -> void:
 		var side := Vector2(r, r) * 1.2
 		used.append(Rect2(_at[id] - side, side * 2.0))
 		var s := _sectors.rows[id]
-		if s.nest or s.sign:
+		if FrontSigns.marked(s):
 			used.append(Rect2(_at[id] - Vector2(r + 10.0, r + 10.0), Vector2(2.0 * r + 20.0, r + 10.0)))
 		var note := _looks[id].note
 		if note.text:
@@ -604,7 +604,7 @@ func draw_mini_signs(on: CanvasItem, own: Vector2, middle: Vector2, s: float, ed
 	list.reverse()      # the nearest one lies on top
 	for id in _sectors.rows:      # the marks of the commander show inside only
 		var x := _sectors.rows[id]
-		if (x.nest or x.sign) and not x in list and (x.at() - own).length() * s < edge:
+		if FrontSigns.marked(x) and not x in list and (x.at() - own).length() * s < edge:
 			list.push_front(x)
 	for x in list:
 		var at := middle + ((x.at() - own) * s).limit_length(edge)

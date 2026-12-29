@@ -265,7 +265,7 @@ func _on_event(ev: Dictionary) -> void:
 			elif n:
 				_drop(n)
 		"flare":
-			_fire_flare(Vector3(ev.p[0], ev.p[1], ev.p[2]))
+			fire_flare(Vector3(ev.p[0], ev.p[1], ev.p[2]))
 	squads.take(ev)
 
 
@@ -307,7 +307,8 @@ func _shot(n: Survivor, id: int, hit: int) -> void:
 
 # ---------------------------------------------------------------- the signal rockets
 
-func _fire_flare(at: Vector3) -> void:
+## The flare of a call for help, of a strongpoint, or one of those after a won war (`campaign`).
+func fire_flare(at: Vector3) -> void:
 	var f := Flare.new()
 	f.from = at
 	f.node = MeshInstance3D.new()
