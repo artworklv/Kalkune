@@ -46,7 +46,7 @@ func test_each_row_of_the_table_in_three_languages() -> bool:
 			Ground.row(s, "manor", "assault", {"D": 40})
 			s.take({"t": "siege", "sec": "manor", "st": "idle", "why": "lives"}), ["Kalkūni manor", "Under attack", "Defence", "The defence holds on alone"], ["Kalkūnes muiža", "Notiek uzbrukums", "Aizsardzība", "Aizsardzība turas viena pati"], ["Калкунская мыза", "Идёт штурм", "Оборона", "Оборона держится сама"]],
 		[stage.call({"n": 3, "wait": 280}), ["Kalkūni manor", "The next flare in 4:40"], ["Kalkūnes muiža", "Nākamā raķete pēc 4:40"], ["Калкунская мыза", "Следующая ракета через 4:40"]],
-		[func(s: Sectors) -> void: Ground.row(s, "strad", "threatened", {"left": 90}), ["Strādnieku iela, Randene", "1:30", "700 m · on foot 3:02 · by car 1:16"], ["Strādnieku iela, Randene", "1:30", "700 m · kājām 3:02 · ar auto 1:16"], ["улица Страдниеку, Рандене", "1:30", "700 м · пешком 3:02 · на машине 1:16"]],
+		[func(s: Sectors) -> void: Ground.row(s, "strad", "threatened", {"left": 90}), ["Strādnieku iela, Randene", "1:30", "735 m · on foot 3:11 · by car 1:20"], ["Strādnieku iela, Randene", "1:30", "735 m · kājām 3:11 · ar auto 1:20"], ["улица Страдниеку, Рандене", "1:30", "735 м · пешком 3:11 · на машине 1:20"]],
 	]
 	for i in cases.size():
 		for k in 3:

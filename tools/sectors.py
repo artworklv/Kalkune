@@ -461,7 +461,7 @@ def breaches(g, sp, want, looks):
     if not ok.any():
         return []
     way = g.ways(sp)
-    ok &= way <= DETOUR * far
+    ok &= (way <= DETOUR * far) & (g.ways(sp, 'foot') < np.inf)      # a player walks to the hole to shut it: no closed yard
     turn = np.arctan2(dz, dx)
     good = g.to_house + g.to_road + TOWARDS * np.max([np.cos(turn - w) for w in looks], axis=0) - np.maximum(far - BEST, 0)
     kk, ii = np.nonzero(ok)
