@@ -30,6 +30,7 @@ var _code := FileAccess.get_file_as_string("res://territory/city.gdshaderinc")
 var _lamps: Array[ShaderMaterial] = []
 var _beacons: Array[ShaderMaterial] = []
 var _parts: Array[Array] = []        ## [node, its squares on the map (city.js) if the camera of the game draws it, 1 = lamps, 2 = beacons]
+var _rings: Array[PackedVector2Array] = []
 var _looked := Vector3.INF
 var _lit := Vector2(-1, -1)          ## the lamps and the beacons burn so much
 
@@ -134,6 +135,7 @@ func _sheet() -> ArrayMesh:
 		var flat := PackedVector2Array()
 		for k in range(0, ring.size(), 2):
 			flat.append(Vector2(ring[k], ring[k + 1]))
+		_rings.append(flat)
 		var first := points.size()
 		for p in flat:
 			points.append(Vector3(p.x, 0, p.y))
@@ -196,6 +198,19 @@ func _choose(camera: Camera3D, lit: Vector2) -> void:
 	_lit = lit
 	for part in _parts:
 		part[0].visible = (part[2] == 0 or lit[part[2] - 1] > 0.0) and (part[1].is_empty() or _reaches(at, part[1], camera.far + CROWN))
+	_water.visible = _water_near(at, camera.far * 1.01)      # it is drawn a little nearer than it is
+
+
+## The place `at` stands over the sheet of the water or nearer to it than `far`.
+func _water_near(at: Vector3, far: float) -> bool:
+	var p := Vector2(at.x, at.z)
+	for ring in _rings:
+		if Geometry2D.is_point_in_polygon(p, ring):
+			return true
+		for i in ring.size():
+			if Geometry2D.get_closest_point_to_segment(p, ring[i], ring[(i + 1) % ring.size()]).distance_squared_to(p) < far * far:
+				return true
+	return false
 
 
 func _reaches(at: Vector3, squares: Array, far: float) -> bool:
