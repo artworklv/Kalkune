@@ -57,7 +57,7 @@ var _daze := 0.0
 var _torch := false                ## as the server knows it
 var _packet := PackedByteArray()
 var _leads := false               ## the next zombie out of a hole is the first hand of the wave
-var _told := false                ## the server (protocol 19) tells the stops of a climb, the first hand, the scars
+var _told := false                ## the server (one that has walls too) tells the stops of a climb, the first hand, the scars
 var _saw := ""                    ## the sector whose assault this player saw from near
 var _sinking: Array[Zombie] = []  ## they go back into the ground
 
@@ -1032,7 +1032,7 @@ func _on_event(ev: Dictionary) -> void:
 	match ev.t:
 		"welcome":
 			clear()
-			_told = int(ev.get("v", 0)) >= 19
+			_told = ev.get("works") is Array
 			for e: Dictionary in ev.get("zombies", []):
 				add(e)
 			if ev.get("siege"):

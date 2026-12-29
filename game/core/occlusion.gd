@@ -21,6 +21,7 @@ var _page: JavaScriptObject
 var _parts: Dictionary[int, Part] = {}
 var _holders: Dictionary[int, AABB] = {}         ## the houses, then their sections: others are in them
 var _tiles: Dictionary[int, Array] = {}          ## the instance of a tile -> [its part, how many nodes]
+var _walls: Dictionary[int, Array] = {}          ## the instance of a cell of walls -> [its part, its version]
 var _movers: Dictionary[int, Array] = {}         ## the instance of a body -> [its part, the body]
 var _city := -1
 var _last := -1
@@ -183,6 +184,19 @@ func _look() -> void:
 		nodes.append_array(tile.instances)
 		_tiles[key] = [_add(nodes), n]
 	_forget(_tiles, found)
+	var works := _world.module(&"works")
+	found = {}
+	for cell: WorksHeap in works.cells.values() if works else []:
+		if cell.drawn == 0:
+			continue
+		var key := cell.get_instance_id()
+		found[key] = true
+		if _walls.has(key):
+			if _walls[key][1] == cell.version:
+				continue
+			_drop(_walls[key][0])
+		_walls[key] = [_add(cell.nodes(), false, cell.box), cell.version]
+	_forget(_walls, found)
 	var vehicles := _world.module(&"vehicles")
 	found = {}
 	for body: Node3D in vehicles.list if vehicles else []:
