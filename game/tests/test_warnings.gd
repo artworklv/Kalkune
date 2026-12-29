@@ -2,6 +2,7 @@ extends RefCounted
 ## A survivor warns of a zombie in the back of the player (#256), and only when it is true.
 
 const Folk := preload("res://tests/test_folk.gd")
+const Ground := preload("res://tests/driving_ground.gd")
 
 var t: Object
 var _f: Object
@@ -18,10 +19,10 @@ func _begin() -> FolkWarnings:
 	if _f == null:
 		_f = Folk.new()
 		_f.t = t
+		_f.room = Ground.room(t)      # other suites leave houses and cameras in the root
 		await _f._start()
 	_f._zombies.all.clear()
 	_f._world.player.position = Vector3.ZERO
-	_f._world.player.camera.make_current()      # not the one of another test
 	_f._world.player.camera.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))      # he looks to −z
 	_f._tell({"t": "welcome", "id": 1, "players": [], "npcs": [], "quests": [], "crates": [], "folk": [_f._one({"p": [3, 0, -4], "st": "stand"})]})
 	_f._run(0.1)
@@ -95,5 +96,5 @@ func test_a_wounded_survivor_says_nothing() -> bool:
 	_f._folk.all[60001].state = "down"
 	_zombie_at(5, Vector3(0, 0, 3))
 	t.equal(_after(w, 1.0), 0, "he has other cares")
-	_f._world.queue_free()
+	_f.room.queue_free()
 	return true
