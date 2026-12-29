@@ -282,7 +282,7 @@ func clear() -> void:
 
 
 func stats() -> Array:
-	return all.values().map(func(b: Burrow) -> Array: return [b.id, b.st, ZombieBrain.rounded(b.place.origin), snappedf(b.open, 0.01), b.checked, b.refused])
+	return all.values().map(func(b: Burrow) -> Array: return [b.id, b.st, ZombieBrain.rounded(b.place.origin), snappedf(b.open, 0.01), b.checked, b.refused, b.harm, b.blown])
 
 
 ## The answer of the server comes in the same moment as the blast: a hole that stays open after it is the last one.
