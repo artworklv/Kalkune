@@ -16,7 +16,6 @@ const CUT := 2600.0                ## Hz
 const RESTS := 2.0                 ## s: a silent loop stops
 
 var nearest: Dictionary[int, bool] = {}      ## their numbers
-var part := 1.0                    ## of the volume: the others are quiet before a roar
 
 var _effects: ZombieEffects
 var _loops: Array[Object] = [null, null, null, null]
@@ -76,7 +75,7 @@ func step(delta: float, all: Dictionary[int, Zombie]) -> void:
 		loud.append(loudness(count[i]))
 		sum += loud[i]
 	for i in 4:      # a horde on all sides is not four times as loud
-		_mix(i, loud[i] / sqrt(maxf(1.0, sum)) * part, ears + middle[i].normalized() * AT, delta)
+		_mix(i, loud[i] / sqrt(maxf(1.0, sum)), ears + middle[i].normalized() * AT, delta)
 
 
 func _mix(i: int, volume: float, at: Vector3, delta: float) -> void:
@@ -93,6 +92,13 @@ func _mix(i: int, volume: float, at: Vector3, delta: float) -> void:
 	if _still[i] >= RESTS:
 		_loops[i].stop(0.5)
 		_loops[i] = null
+
+
+## All of them have only the part `to` of their volume now, in `s` s.
+func quiet(to: float, s: float) -> void:
+	for l in _loops:
+		if l:
+			l.quiet(to, s)
 
 
 func clear() -> void:

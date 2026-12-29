@@ -3,11 +3,15 @@ extends RefCounted
 
 class Loop extends RefCounted:
 	var volume := 0.0
+	var part := 1.0
 	var at := Vector3.ZERO
 	var stopped := false
 
 	func set_mix(to: float, _cut := 0.0, _s := 0.5) -> void:
 		volume = to
+
+	func quiet(to: float, _s: float) -> void:
+		part = to
 
 	func move(to: Vector3, _s := 1.0) -> void:
 		at = to
@@ -103,4 +107,48 @@ func test_only_the_nearest_call() -> bool:
 		voices.step(all[id], 0.1, 0.0)
 	t.equal(fx.heard.size(), HordeSound.NEAREST, "30 stand there, the nearest ten call")
 	voices.clear()
+	return true
+
+
+func test_the_others_are_quiet_before_a_roar() -> bool:
+	var fx := Effects.new(null)
+	var voices := ZombieVoices.new(fx)
+	var all: Dictionary[int, Zombie] = {}
+	_crowd(all, 60, 0.0, 12.0)
+	voices.ambience(0.1, all, "", INF, Vector3.ZERO)
+	voices.roar(Vector3(0, 0, -20))
+	t.equal([fx.made[0].part, fx.heard[-1]], [0.4, ["boss_brute_roar", 1.0]], "8 dB less, and he is as loud as before")
+	voices._say("z_idle", Vector3(0, 0, -5))
+	t.equal(fx.heard[-1], ["z_idle", 0.4], "a call too")
+	for i in 5:
+		voices.ambience(0.1, all, "", INF, Vector3.ZERO)
+	voices._say("z_idle", Vector3(0, 0, -5))
+	t.equal([fx.made[0].part, fx.heard[-1]], [1.0, ["z_idle", 1.0]], "0.4 s later they are back")
+	voices.roar(Vector3(0, 0, -200))
+	t.equal(fx.made[0].part, 1.0, "a roar far away silences nobody")
+	voices.clear()
+	return true
+
+
+func test_the_steps_of_the_giant() -> bool:
+	t.check(is_equal_approx(rad_to_deg(GiantSteps.jolt(0.0)), 0.3) and is_equal_approx(rad_to_deg(GiantSteps.jolt(20.0)), 0.15) and GiantSteps.jolt(40.0) == 0.0, "0.3° at his feet, nothing from 40 m on")
+	var world := World.new()
+	var player := Player.new()
+	world.player = player
+	var steps := GiantSteps.new(world)
+	for i in 20:
+		steps.step(Vector3.ZERO, 1.0)
+	t.check(player.punch.length() <= GiantSteps.MOST + 1e-6 and player.punch.length() > 0.0, "many steps do not add up: %.2f°" % rad_to_deg(player.punch.length()))
+	Options.opts.shake = 0
+	player.punch = Vector2.ZERO
+	steps.step(Vector3.ZERO, 1.0)
+	t.equal(player.punch, Vector2.ZERO, "the option switches it off")
+	Options.opts.shake = 100
+	var most := 0.0
+	for i in 40:
+		most = maxf(most, GiantSteps.height(0.05, i * 0.005))
+	t.check(absf(most - 0.05) < 0.001 and GiantSteps.height(0.05, 0.21) < 0.0, "a thing hops 5 cm and is down after 0.2 s: %.3f" % most)
+	steps.free()
+	player.free()
+	world.free()
 	return true
