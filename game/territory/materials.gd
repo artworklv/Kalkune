@@ -7,8 +7,8 @@ const ROWS := 6
 const SIDE := 256      ## px of each texture (CAPS in tools/textures.mjs)
 ## Layers without a shadow. The ground has one: a bank darkens its ditch.
 const NO_SHADOW: Array[StringName] = [&"glass", &"window", &"decal", &"film", &"lakefilm", &"veil", &"wire", &"cable", &"river", &"lake", &"flow", &"treeline"]
-## Layers outside the houses. Each light with a shadow draws a thing a second time and needs 2 more programs of each shader.
 const SOLID: Array[StringName] = [&"inside", &"ground", &"town"]      ## one shader; the place is its uniform `solid`
+## Layers outside the houses. Each light with a shadow draws a thing a second time and needs 2 more programs of each shader.
 const OUTSIDE: Array[StringName] = [&"town", &"cable", &"far", &"film", &"lakefilm", &"veil", &"mesh", &"shrub", &"window", &"wire", &"treeline", &"river", &"lake", &"flow"]
 const INSIDE := 0.35
 
