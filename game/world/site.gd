@@ -62,6 +62,9 @@ var _textures: Array[ImageTexture] = []
 var _of_house: Dictionary[int, Array] = {}             ## house -> its ShaderMaterials
 var _image: Image
 var _parts: ImageTexture
+## For the materials without moving parts. A sampler without a texture gets the white one of the engine, and `orm_map` has it too, with another filter:
+## the engine changed the filter 2 times for each draw call, 13,000 calls of WebGL in a frame.
+var _no_parts := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
 var _moving: Dictionary[int, Door] = {}
 var _changed := false
 var _shaders: Dictionary[String, Shader] = {}
@@ -99,7 +102,7 @@ func build(pack: Pack) -> void:
 		var own: Array[ShaderMaterial] = []
 		for house: int in [-1, int(b.house)] if b.house >= 0 else [-1]:
 			var quarter := int(b.house) == QUARTER      # its lamps are in the shader only there
-			var worn: bool = m.name == "k16_asphalt" and b.has("col")      # the drives, not the pads of the houses
+			var worn: bool = m.name == "k16_asphalt" and b.painted      # the drives, not the pads of the houses
 			var key := "%s|%s|%d|%s|%s" % [m.name, b.kind, house, quarter, worn]
 			if not materials.has(key):
 				materials[key] = material(m.name, house, {"part": Role.PART, "prop": Role.PROP}.get(b.kind, Role.STATIC))
@@ -155,14 +158,10 @@ func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	if b.has("uv"):
 		a[Mesh.ARRAY_TEX_UV] = pack.vec2(b.uv)
 	a[Mesh.ARRAY_INDEX] = pack.ints(b.idx)
-	if b.has("col"):
+	if b.has("col"):      # not the casters of the shadow
 		a[Mesh.ARRAY_COLOR] = pack.colors(b.col)
-	var flags := 0
-	if b.has("part"):
-		a[Mesh.ARRAY_CUSTOM0] = pack.floats(b.part)
-		flags = Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	a[Mesh.ARRAY_CUSTOM1] = pack.floats(b.cut)
-	flags |= (Mesh.ARRAY_CUSTOM_RG_FLOAT if b.kind == "prop" else Mesh.ARRAY_CUSTOM_R_FLOAT) << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+	var flags := Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT      # one form for all: another one is one more pipeline of each shader
 	var lods := {}
 	for l: Array in b.get("lods", []):
 		lods[float(l[0])] = pack.ints(l[1])
@@ -227,8 +226,7 @@ func material(title: String, house: int, role := Role.STATIC, both := false) -> 
 	out.set_shader_parameter("waves", WAVES.has(m.name))
 	out.set_shader_parameter("lamp_places", 1 if house == QUARTER else 0)
 	out.set_shader_parameter("crater_tone", TONES[int(m.ground)] if m.ground != null and int(m.ground) < TONES.size() else TONES[0])
-	if role == Role.PART:
-		out.set_shader_parameter("parts", _parts)
+	out.set_shader_parameter("parts", _parts if role == Role.PART else _no_parts)
 	adopt(out, house)
 	if dress.is_valid():
 		dress.call(out)

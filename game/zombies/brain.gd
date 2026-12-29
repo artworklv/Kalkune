@@ -22,6 +22,7 @@ const BASH_S := 0.75             ## s between two blows on a door
 const BASHES := [4, 7]           ## blows until a door gives way
 const SPIT_T := 1.05
 const FELLED_S := 1.4            ## s on the ground after a vehicle
+const FALL_TURN := 8.0          ## rad/s: a zombie that is hit from the side turns in its fall
 const THROWN := 4.5              ## m/s: the server takes no quicker way of a walker
 const CELL := 1.5                ## m: two bodies that push each other are in cells side by side
 const THINGS := 128              ## layer of the fences and posts of the streets
@@ -240,6 +241,7 @@ func think(z: Zombie, h: float) -> void:
 		Mode.DEAD:
 			if z.felled > 0.0:
 				z.felled -= h
+				z.yaw = rotate_toward(z.yaw, z.fall_yaw, FALL_TURN * h)
 				z.velocity *= exp(-4.0 * h)
 				_move(z, h)
 				if z.felled <= 0.0:
@@ -755,6 +757,7 @@ func fell(z: Zombie, push: Vector3) -> void:
 	z.hop = {}
 	z.velocity = Vector3(push.x, 0, push.z).limit_length(THROWN)
 	z.felled = FELLED_S
+	z.fall_yaw = atan2(push.x, push.z) if Vector2(push.x, push.z).length() > 0.1 else z.yaw
 	set_mode(z, Mode.DEAD)
 
 

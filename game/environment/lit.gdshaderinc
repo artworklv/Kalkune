@@ -13,6 +13,8 @@ uniform vec4 metal_part = vec4(0.0, 0.0, 1.0, 0.0);
 uniform float rough = 1.0;
 uniform float metal = 0.0;
 uniform float normal_scale = 1.0;
+uniform bool has_normal = false;          // uniforms and no #define: each shader more costs a Mac time (docs/modules.md)
+uniform bool vertex_color = false;
 uniform float cutoff = 0.5;
 uniform vec3 glow = vec3(0.0);             // linear
 uniform vec2 uv_scale = vec2(1.0);
@@ -29,16 +31,13 @@ void vertex() {
 
 void fragment() {
 	vec4 texel = texture(albedo_map, UV);
-#ifdef VERTEX_COLOR
-	texel *= COLOR;
-#endif
+	if (vertex_color) texel *= COLOR;
 	vec3 color = env_linear(texel.rgb) * env_linear(albedo.rgb), bump = vec3(0.0);
 	float roughness = dot(texture(rough_map, UV), rough_part) * rough, metallic = dot(texture(metal_map, UV), metal_part) * metal;
 	vec3 face = normalize(game_normal);
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
-#ifdef HAS_NORMAL
-	NORMAL = env_relief(NORMAL, VERTEX, UV, texture(normal_map, UV).rg, normal_scale);
-#endif
+	vec2 relief = texture(normal_map, UV).rg;
+	if (has_normal) NORMAL = env_relief(NORMAL, VERTEX, UV, relief, normal_scale);
 	if (bump != vec3(0.0)) NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * bump);
 	float sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);

@@ -66,6 +66,7 @@ var pace := 1.0
 var woke := false
 var ghost := 0.0                     ## s: this page showed its death already and waits for the server
 var felled := 0.0                    ## s until it gets up after a vehicle knocked it down
+var fall_yaw := 0.0                  ## it falls on its back, away from the vehicle
 var fresh := true
 
 # the sounds

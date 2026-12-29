@@ -6,6 +6,8 @@ extends Node3D
 ## Panes: 0 windshield, 1 rear window, 2..5 the doors FL FR RL RR. Wheels FL FR RL RR. Seats: 0 driver, 1 front right, 2 rear
 ## left, 3 rear middle, 4 rear right; those of the BTR are in vehicle_kind.gd.
 
+const FUMES_SHOT := 0.05                    ## a magazine makes the hull grey …
+const FUMES_S := 7.0                         ## … and the fan takes it out
 const MAX_DENTS := 8                         ## as the server
 const LOST_WINDSHIELD := 1 << 4
 const WINDOW_DROP := 0.45
@@ -97,6 +99,7 @@ var wakes: Dictionary[int, float] = {}
 var bases: Array[Vector2] = []               ## of the wheels: a dent moves them
 
 var _models: VehicleModels
+var fumes := 0.0                             ## 0..1: the smoke of the shots in the hull of a BTR
 var _shell: TriangleMesh                     ## for the bullets; null = make it at the next shot
 var _wheels: Array[Node3D] = []
 var _steering: Node3D
@@ -674,6 +677,7 @@ func smokes() -> bool:
 
 ## A vehicle at rest without anybody changes nothing: it gets two updates in a second.
 func update(dt: float, eye: Vector3) -> void:
+	fumes = maxf(0.0, fumes * exp(-dt / FUMES_S) - 0.01 * dt)
 	_idle = _idle + dt if asleep and lost == 0 and not smokes() and _moved.is_empty() and seats.max() == 0 else 0.0
 	_skipped += dt
 	if _idle > 1.5 and _skipped < 0.5:
@@ -808,13 +812,18 @@ func gun_way() -> Vector3:
 
 # ---------------------------------------------------------------- the seats
 
-## Where seat `s` looks against the hull (rad, + = left); the gunner turns with the turret.
-func facing(s: int) -> float:
+## Where seat `s` looks against the hull (rad, + = left); the gunner turns with the turret. `lean` = out of the window, or at the port.
+func facing(s: int, lean := false) -> float:
+	if lean and kind.ports.has(s):
+		return kind.ports[s].middle
 	return kind.seat_yaw[s] + (turret_yaw if kind.armour and s == 2 else 0.0)
 
 
 func seat_pose(s: int, lean: bool) -> Transform3D:
-	var turn := basis * Basis(Vector3.UP, facing(s))
+	var turn := basis * Basis(Vector3.UP, facing(s, lean))
+	if lean and kind.ports.has(s):
+		var at := kind.ports[s].at + Vector3(0, 0, VehicleKind.PORT_BACK).rotated(Vector3.UP, kind.ports[s].middle)
+		return Transform3D(turn, transform * Vector3(at.x, VehicleKind.PORT_HIPS, at.z))
 	if kind.armour and s == 2:
 		return Transform3D(turn, turret_point(kind.seats[2], false))
 	if lean and kind.leans.has(s):
@@ -825,7 +834,25 @@ func seat_pose(s: int, lean: bool) -> Transform3D:
 func eye(s: int, lean: bool) -> Vector3:
 	if kind.armour and s == 2:
 		return turret_point(kind.eyes[2], false)
+	if lean and kind.ports.has(s):
+		return transform * kind.ports[s].eye
 	return transform * (kind.leans[s] if lean and kind.leans.has(s) else kind.eyes[s])
+
+
+## The gun of seat `s` in its port, for the others: {at (its ball), way}. `yaw`, `pitch` = the look of the player in the world.
+func port_gun(s: int, yaw: float, pitch: float) -> Dictionary:
+	var port: VehicleKind.Port = kind.ports.get(s)
+	if port == null:
+		return {}
+	var turn := basis.orthonormalized()
+	var way := turn.inverse() * (Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3.FORWARD)
+	var held := port.held(port.middle + wrapf(atan2(-way.x, -way.z) - port.middle, -PI, PI), asin(clampf(way.y, -1.0, 1.0)))
+	return {"at": transform * port.at, "way": turn * (Basis.from_euler(Vector3(held.y, held.x, 0)) * Vector3.FORWARD), "up": turn.y}
+
+
+## A shot through a port: a part of its smoke stays in the hull.
+func port_shot() -> void:
+	fumes = minf(1.0, fumes + FUMES_SHOT)
 
 
 ## The two ankles of the player of seat `s` with the soles on the floor.

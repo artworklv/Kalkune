@@ -2,8 +2,9 @@
 // The bosses of the counter attack (#192) in the web build: a page with real keys on a private server. LOOK at the pictures.
 //   bosses.mjs --prepare --server <dir of the server repository> [--bosses glutton,brute] [--mates 0] [--sector sidings]
 //   bosses.mjs --profile <dir of agent_queue.py> --tiles <dir> [the same options] [--late] [--hour 13]
+//   bosses.mjs --look --profile <dir>      no server: pictures of each entrance from 3, 12 (the nearest place of a player) and 25 m, by day and by the torch, with the bars
 // The first command needs no browser: a private server, and a bot that shuts the holes. It ends when one hole is left; its server goes on.
-// The second one can run at the same time, or must follow in 5 min. The bot leaves, or `--mates` bots stay. The page raises the flare with E and holds the strongpoint:
+// The second one can run at the same time, or must follow in 5 min. The bot leaves, or `--mates` bots stay. The page raises the flare with F and holds the strongpoint:
 // it shoots with the mouse, reloads with R and steps back with S. --late: a second page joins in the climb of the first boss.
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, profile: { type: 'string' }, tiles: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/bosses') },
-  prepare: { type: 'boolean' }, bosses: { type: 'string', default: 'glutton,brute' }, mates: { type: 'string', default: '0' }, late: { type: 'boolean' }, sector: { type: 'string', default: 'sidings' }, hour: { type: 'string', default: '13' }, port: { type: 'string', default: '8931' } } });
+  prepare: { type: 'boolean' }, look: { type: 'boolean' }, bosses: { type: 'string', default: 'glutton,brute' }, mates: { type: 'string', default: '0' }, late: { type: 'boolean' }, sector: { type: 'string', default: 'sidings' }, hour: { type: 'string', default: '13' }, port: { type: 'string', default: '8931' } } });
 const PORT = Number(o.port) + 100, WS = `ws://127.0.0.1:${o.port}/ws`, MAG = 30, CLIMB = 3.4, MOMENTS = [0.15, 0.7, 1.3, 1.9, 2.5, 3.1, 3.9];
 const place = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')).sectors.find((s) => s.id === o.sector);
 mkdirSync(o.out, { recursive: true });
@@ -41,9 +42,49 @@ async function player(name, size) {
   await ask('module("weapons").set("always_active", true)');      // no mouse is in this browser
   return p;
 }
+/** Each boss in the yard of house 16: the events of the server come from here. */
+async function look() {
+  const web = serve(o.root), page = await open(`http://127.0.0.1:${web.port}/?debug&server=ws://127.0.0.1:9`, { profile: o.profile, size: [1280, 720], expected: /WARNING: net: |no server at/ });
+  const ask = (code) => page.eval(`k16(${JSON.stringify(code)})`), now = async () => Number(await ask('module("net").server_time()'));
+  const send = (ev) => ask(`module("net").event.emit(str_to_var(${JSON.stringify(JSON.stringify(ev))}))`);
+  const [x, z] = [-23.75, 18.25], names = { 7: 'The Brute', 8: 'The Weeper', 9: 'The Glutton' };
+  let id = 0;
+  try {
+    await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);
+    await ask('module("net").playout.arrive(1000.0, Engine.get_singleton("Time").get_ticks_usec() / 1000000.0)');
+    await ask('module("zombies").horde.load_models()');
+    await page.until(async () => (await ask('module("zombies").horde.ready_to_draw')) === 'true', 120000);
+    await ask('module("net").set("my_id", 0)');
+    await ask('module("audio").load_siege()');
+    const floor = async (a, b) => Number(await ask(`world.ray(Vector3(${a},40,${b}),Vector3(${a},-60,${b}),1).position.y`)), y = await floor(x, z);
+    for (const [light, hour] of [['day', 12], ['night', 23]]) for (const far of [12, 3, 25]) for (const k of [7, 8, 9]) {
+      if (light === 'night' && far !== 12) continue;
+      await ask('module("zombies").clear()');
+      await ask(`module("environment").set_env({"hour":${hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
+      const side = 0.35, ex = x + Math.sin(side) * far, ez = z + Math.cos(side) * far, ey = await floor(ex, ez);
+      await ask(`player.place(Vector3(${ex}, ${ey}, ${ez}), ${side})`);
+      await ask(`player.set("pitch", ${Math.atan2(y + 0.9 - ey - 1.6, far)})`);
+      if (light === 'night') await ask('module("weapons").light_torch()');
+      await Bun.sleep(900);
+      const at = (await now()) + 0.1, hole = ++id, boss = ++id, files = [], played = await ask('module("audio").played');
+      await send({ t: 'burrow', b: [{ id: hole, p: [x, y, z], r: 1.4, g: 0, st: 'open', at }] });
+      await send({ t: 'zspawn', z: [{ id: boss, k, v: 3, p: [x, y, z], yaw: Math.PI + side, hp: 800, max: 800, lost: 0, how: 1, own: 0, b: hole, up: at, ready: at + CLIMB }] });
+      for (const m of [0.15, 0.7, 1.3, 1.9, 2.5, 3.1, 3.7, 4.6, 6]) {
+        while ((await now()) < at + m) await Bun.sleep(4);
+        if (m === 3.7) await send({ t: 'burrow', b: [{ id: hole, p: [x, y, z], r: 1.4, g: 0, st: 'closed', at }] });
+        const f = join(o.out, `_look-${files.length}.png`);
+        await page.shot(f);
+        files.push(f);
+      }
+      await Bun.$`magick montage ${files} -crop 640x427+230+110 +repage -resize 560x -tile 3x -geometry +2+2 -quality 84 ${join(o.out, `look-${names[k].slice(4)}-${far}m-${light}.webp`)}`;
+      const heard = await ask('module("audio").played');
+      log(`${names[k]} ${far} m ${light}: sounds before ${played.length}, after ${heard}`);
+    }
+  } finally { page.close(); web.stop(true); }
+}
 const stageOf = (s) => s.stats.sectors.stages.find((x) => x[0] === o.sector)?.[1];
 const rows = async (p) => {
-  const n = Number(await p.ask('module("hud").sector._bosses.get_child_count()')), out = [];
+  const out = [], n = Number(await p.ask('module("hud").sector._bosses.get_child_count()'));
   for (let i = 0; i < n; i++) { const r = `module("hud").sector._bosses.get_child(${i})`; out.push((await p.ask(`[${r}.id, ${r}.title.text, ${r}.want, ${r}.shut]`)).replace(/[[\]"]/g, '').split(', ')); }
   return out;
 };
@@ -59,6 +100,7 @@ if (o.prepare) {
   log('one hole is left');
   process.exit(0);
 }
+if (o.look) { await look(); process.exit(process.exitCode ?? 0); }
 const [srv, bot] = JSON.parse(readFileSync(pids, 'utf8')), stop = (pid) => { try { process.kill(pid); } catch {} };
 const web = serve(o.root, { port: PORT, tiles: o.tiles });
 let a = null, b = null;
@@ -76,7 +118,7 @@ try {
   // the flare, with the use key
   await a.ask(`player.place(Vector3(${sp[0] + 2}, ${sp[1] + 1.5}, ${sp[2]}), 0.0)`);
   await Bun.sleep(1500);
-  await a.press('KeyE', 6200);
+  await a.press('KeyF', 6200);
   await a.page.shot(join(o.out, 'flare.png'));
   await a.ask(`player.place(Vector3(${post[0]}, ${floor + 0.05}, ${post[2]}), 0.0)`);
   await a.ask(`module("environment").set_env({"hour":${o.hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
@@ -86,7 +128,7 @@ try {
   log(`the counter attack: ${s.zombies} zombies, ${s.lives} lives`);
 
   const seen = new Map();
-  let fires = false, shots = 0, late = o.late, over = null, deaths = 0, was = true, narrow = false;
+  let fires = false, shots = 0, late = o.late, over = null, deaths = 0, was = true, narrow = false, lit = 0;
   const hold = async (on) => { if (on !== fires) { fires = on; await a.mouse(on ? 'mousePressed' : 'mouseReleased'); } };
   for (const end = Date.now() + 400000; Date.now() < end && !over;) {
     const st = await a.state();
@@ -96,6 +138,7 @@ try {
     was = st.alive;
     if (!st.alive) { await hold(false); await Bun.sleep(300); continue; }
     if (Math.hypot(st.at[0] - post[0], st.at[2] - post[2]) > 90) await a.ask(`player.place(Vector3(${post[0]}, ${floor + 0.05}, ${post[2]}), 0.0)`);
+    if (Date.now() > lit) { lit = Date.now() + 5000; await a.ask(`module("environment").set_env({"hour":${o.hour}.0,"rate":0.0,"weather":"clear"}, true, false)`); }
     const list = st.stats.zombies.near, boss = list.find((z) => z[1] >= 7 && !seen.has(z[0]) && z[2] === 7) ?? null;
     if (boss) {
       seen.set(boss[0], boss[1]);
@@ -139,7 +182,6 @@ try {
   check((await rows(a)).length === 0, 'no bar stays');
   const st = await a.state();
   check(['won', 'free'].includes(over) || !stageOf(st), `the sector is free: ${over}`);
-  log(`the purse: ${await a.ask('module("net").purse').catch(() => '?')}`);
   console.log(readFileSync(join(o.out, 'server.log'), 'utf8').split('\n').filter((l) => /boss|over|pan/.test(l)).join('\n'));
 } finally {
   a?.page.close();
