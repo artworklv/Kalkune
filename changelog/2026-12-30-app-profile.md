@@ -1,6 +1,6 @@
 # The app keeps the profile
 
-Date: 2026-12-30. Issue: [277](https://github.com/edgarMeinart/Kalkune/issues/277), part 3 "Profile". Pull request: PR_LINK
+Date: 2026-12-30. Issue: [277](https://github.com/edgarMeinart/Kalkune/issues/277), part 3 "Profile". Pull request: [278](https://github.com/edgarMeinart/Kalkune/pull/278)
 
 ## What changes
 
@@ -33,7 +33,7 @@ All on the Linux computer of the development, Godot 4.7.2, headless. No macOS bu
   - a broken file is no profile, and no fault in the log;
   - in a test room the file stays byte for byte, also after a sign-in and a sign-out there;
   - in the run of the tests a sign-in writes no file and no directory.
-- `… -- net`: 100 passed, 0 failed, 16 s. After the suite the directory of the user data has `prefs.json` and the log, and no profile.
+- `… -- net`: 100 passed, 0 failed, 16 s; `… -- interface` (the menu shows the profile): 465 passed, 0 failed, 25 s. After the suite the directory of the user data has `prefs.json` and the log, and no profile.
 - A run as the app does it, without the test runner, 4 processes one after the other with their own `XDG_DATA_HOME`: sign-in, start, sign-out, start. After the sign-in `stat` gives `700 profile` and `600 profile/profile.json`, and the file has no code word. The second process reads `on=true name=Anna title=Guard`. After the sign-out the directory is empty and the fourth process reads `on=false`. The same with `umask 000`: again 700 and 600.
 - The 3 writes of a sign-in (token, numbers, name) need 0.2 ms together on this computer (`/tmp`, a disk in memory).
 
