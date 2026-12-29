@@ -38,6 +38,17 @@ static func _static_init() -> void:
 			translation.add_message(key, _texts[l][key])
 		TranslationServer.add_translation(translation)
 	language = Prefs.text(KEY)
+	if not chosen() and OS.has_feature("web"):      # the first page marks it, the player says yes
+		language = first_of(str(JavaScriptBridge.eval("(navigator.languages ?? [navigator.language]).join()", true)))
+
+
+## The first language of a list of a browser ("de-DE,lv,en") that the game has, else English.
+static func first_of(list: String) -> String:
+	for tag in list.to_lower().split(","):
+		var l := tag.strip_edges().get_slice("-", 0)
+		if _known(l):
+			return l
+	return "en"
 
 
 static func _known(l: String) -> bool:

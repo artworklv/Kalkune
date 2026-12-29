@@ -206,6 +206,7 @@ func _build_list() -> void:
 	_add("page:guide", "menu.guide", false, _list)
 	_add("page:wars", "menu.wars", false, _list)
 	_add("page:settings", "menu.settings", false, _list)
+	_add("page:credits", "menu.credits", false, _list)
 	_add("page:envpage", "menu.env", false, _list)
 	_add("siege", "siege.start", false, _list)
 	_add("restore", "menu.restore", false, _list)
@@ -254,7 +255,7 @@ func fit(view: Vector2, paused: bool) -> void:
 	_list.position = Vector2(LEFT, 270 if paused else 556 + top)
 	for id: String in _buttons:
 		var b := _buttons[id]
-		b.set_meta("line", 96 if b.heavy else 64 if paused else 58)
+		b.set_meta("line", 96 if b.heavy else 60 if paused else 52)
 	for n in _paused_only:
 		n.visible = paused
 	if not paused:

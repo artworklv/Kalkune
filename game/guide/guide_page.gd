@@ -20,13 +20,8 @@ var _buttons: Dictionary[String, Button] = {}
 func _init() -> void:
 	size = Stage.SIZE
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 56)
-	Stage.put(self, head, 80, 75)
-	var back := Stage.back()
-	back.name = "Back"
-	head.add_child(back)
-	head.add_child(Glyphs.label("menu.guide", 54, 800, Glyphs.DADO))
+	Stage.sheet(self)
+	Stage.head(self, "menu.guide")
 	_grid.mouse_filter = MOUSE_FILTER_IGNORE
 	Stage.put(self, _grid, 80, 236)
 	_large.mouse_filter = MOUSE_FILTER_IGNORE

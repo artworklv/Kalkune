@@ -9,6 +9,7 @@ import { createGet, patient } from './again.js';
 import { createAudio } from './audio.js';
 import { createEarly, steady } from './crew.js';
 import { pageLink } from './link.js';
+import { createMenuSound } from './menuSound.js';
 import { install as count } from './pipelines.js';
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
@@ -19,7 +20,7 @@ const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 :
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
 // ?tiles=<address> takes the streamed files of another host
 const host = new URLSearchParams(location.search).get('tiles') ?? undefined;
-let last = 0, home = null, words = { lost: 'The graphics card restarted. Reload the page.', reload: 'Reload', failed: 'Loading failed: {why}. Reload the page (F5).' };
+let last = 0, home = null, words = window.FRONT_WORDS;      // of shell.html, until the engine tells its own
 
 const get = createGet({ fetch: window.fetch.bind(window) }), soundOf = createSounds({ dir: new URL('models/sfx', document.baseURI).href, get });
 const make = (file) => steady(new URL(file, document.baseURI), (url) => new Worker(url, { type: 'module' }), { lost: (url) => stop(words.failed.replace('{why}', url.pathname.split('/').pop())) });
@@ -70,8 +71,8 @@ function stop(text) {
   document.exitPointerLock?.();
   const box = document.body.appendChild(document.createElement('div')), button = document.createElement('button');
   box.id = 'stop';
-  box.style.cssText = 'position:fixed;z-index:9;text-align:center;padding:24px;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;background:#17110d;color:#ecd9ae;font:600 28px sans-serif';
-  button.style.cssText = 'padding:10px 28px;font:inherit;color:#17110d;background:#d9b45f;border:0;cursor:pointer';
+  box.style.cssText = 'position:fixed;z-index:9;text-align:center;padding:24px;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;background:#0b1210;color:#f6e9c6;font:24px/1.6 "Kalkune Front",sans-serif';
+  button.style.cssText = 'padding:10px 28px;font:inherit;color:#0b1210;background:#d9b45f;border:0;cursor:pointer';
   button.textContent = words.reload;
   button.onclick = () => location.reload();
   box.append(text, button);
@@ -105,7 +106,11 @@ if (programs) {
   window.requestAnimationFrame = (f) => frame((t) => { programs.card.start(); f(t); });
 }
 
+const front = createMenuSound({ read: (file) => soundOf(file, true) });
+
 window.kalkune = {
+  /** The volume of the sound behind the first page, 0 = none (game/menu/menu.gd). */
+  front: (volume) => front.set(volume),
   // of game/audio/audio.gd
   audio: createAudio({ read: soundOf }),
   // of game/net/link.gd: the worker starts now, a page that stands still later cannot start one

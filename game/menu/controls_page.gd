@@ -62,14 +62,10 @@ var _taken := false
 func _init() -> void:
 	size = Stage.SIZE
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 56)
-	Stage.put(self, head, 80, 75)
-	var back := Stage.back()
-	back.name = "Back"
-	head.add_child(back)
+	Stage.sheet(self)
+	var head := Stage.head(self)
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 58)
+	tabs.add_theme_constant_override("separation", 44)
 	head.add_child(tabs)
 	Stage.put(self, _board, 80, 240)
 	_build_mouse()
@@ -82,8 +78,8 @@ func _init() -> void:
 	_row.add_theme_constant_override("separation", 26)
 	frame.add_child(_row)
 	_combos.columns = 3
-	_combos.add_theme_constant_override("h_separation", 52)
-	_combos.add_theme_constant_override("v_separation", 13)
+	_combos.add_theme_constant_override("h_separation", 40)
+	_combos.add_theme_constant_override("v_separation", 5)
 	Stage.put(self, _combos, 80, 850)
 	_set_tab = Stage.tabs(tabs, TABS, func(id: String) -> void:
 		tab = id
@@ -296,19 +292,19 @@ func _combo(steps: String, key: String) -> Control:
 			n.custom_minimum_size = Vector2(15, 20)
 			n.size_flags_vertical = SIZE_SHRINK_CENTER
 		elif step == "+":
-			n = Glyphs.label("+", 30, 600, Color(Glyphs.CREAM, 0.75))
+			n = Glyphs.label("+", 24, 600, Color(Glyphs.CREAM, 0.75))
 		elif step.contains(":"):
 			var slot := step.get_slice(":", 1)
-			n = Glyphs.keycap(Binds.label(slot), 30, Glyphs.CREAM)
+			n = Glyphs.keycap(Binds.label(slot), 24, Glyphs.CREAM)
 		elif step.trim_prefix("h") in ["m0", "m1", "m2"]:
-			n = _mouse_pic(int(step.right(1)), Vector2(33, 43))
+			n = _mouse_pic(int(step.right(1)), Vector2(26, 34))
 		else:
-			n = Glyphs.icon(step, 42)
+			n = Glyphs.icon(step, 34)
 			(n as Pict).tint = Glyphs.CREAM
 		if held:
 			n.draw.connect(func() -> void: n.draw_rect(Rect2(2, n.size.y + 4, n.size.x - 4, 5), Glyphs.CREAM))
 		box.add_child(n)
-	var text := Glyphs.label(key, 30, 600, Glyphs.CREAM)
+	var text := Glyphs.label(key, 26, 600, Glyphs.CREAM)
 	var gap := Control.new()
 	box.add_child(gap)
 	box.add_child(text)

@@ -4,6 +4,7 @@ extends RefCounted
 
 const SIZE := Vector2(1920, 1080)
 const TEXT := Color("f6e9c6")
+const TAB_PX := 24
 
 static var _sharpens := false
 
@@ -173,9 +174,33 @@ static func slide(key: String, input: HSlider, w: float) -> VBoxContainer:
 	return box
 
 
+## The dark sheet of a page over the picture, as the card of the first page: the page puts it before its other things.
+static func sheet(page: Control, x := 48.0, y := 206.0, w := 1824.0, h := 858.0) -> void:
+	var n := Panel.new()
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.add_theme_stylebox_override("panel", flat(Color(StartPage.NIGHT, 0.88), Color(Glyphs.BRASS, 0.35), 2, 6))
+	put(page, n, x, y, w, h)
+
+
+## The top of a page: the button that goes back, then the title `key` in the letters of the first page, or what the page adds itself.
+static func head(page: Control, key := "") -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 48)
+	put(page, box, 80, 75, 0, 72)
+	var b := back()
+	b.name = "Back"
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_child(b)
+	if key:
+		var title := Glyphs.label(key, 40, 600, TEXT)
+		title.add_theme_font_override("font", Glyphs.pixel_font())
+		box.add_child(title)
+	return box
+
+
 ## The round button that goes back.
 static func back() -> Button:
-	var b := icon_button("left", 60, Glyphs.DADO)
+	var b := icon_button("left", 60, Glyphs.PAINT)
 	b.tooltip_text = "menu.back"
 	return b
 
@@ -201,7 +226,6 @@ static func tabs(parent: Container, list: Array, pick: Callable) -> Callable:
 	var set_tab := func(id: String) -> void:
 		for other: String in nodes:
 			nodes[other].set_pressed_no_signal(other == id)
-			nodes[other].add_theme_font_override("font", Glyphs.font(800 if other == id else 600))
 		pick.call(id)
 	for row: Array in list:
 		var b := Button.new()
@@ -209,21 +233,21 @@ static func tabs(parent: Container, list: Array, pick: Callable) -> Callable:
 		b.text = row[2]
 		if row[1]:
 			b.icon = Glyphs.texture(row[1])
-			b.add_theme_constant_override("icon_max_width", 54)
+			b.add_theme_constant_override("icon_max_width", 48)
 			b.add_theme_constant_override("h_separation", 14)
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.add_theme_font_override("font", Glyphs.font())
-		b.add_theme_font_size_override("font_size", 54)
+		b.add_theme_font_override("font", Glyphs.pixel_font())
+		b.add_theme_font_size_override("font_size", TAB_PX)
 		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
-			var box := flat(Color.TRANSPARENT, Glyphs.DADO if "pressed" in state else Color.TRANSPARENT)
-			box.border_width_bottom = 9
-			box.content_margin_bottom = 12
-			box.content_margin_top = 6
+			var box := flat(Color.TRANSPARENT, Glyphs.BRASS if "pressed" in state else Color(Glyphs.PAINT, 0.5) if state == "hover" else Color.TRANSPARENT)
+			box.border_width_bottom = 6
+			box.content_margin_bottom = 14
+			box.content_margin_top = 14
 			b.add_theme_stylebox_override(state, box)
 		b.add_theme_stylebox_override("focus", focus_box())
 		for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
-			b.add_theme_color_override(state, Glyphs.DADO)
+			b.add_theme_color_override(state, TEXT if "pressed" in state else Color(Glyphs.PAINT, 0.72))
 		b.pressed.connect(set_tab.bind(row[0]))
 		nodes[row[0]] = b
 		parent.add_child(b)
