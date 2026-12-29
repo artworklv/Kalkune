@@ -258,10 +258,13 @@ func test_trees_burn() -> bool:
 	t.equal([out.get("tr", -1), out.get("nt", -1)], [5, 6], "the tree and the crown beside it")
 	t.check(out.p[2] < -23.9, "it stops the stream")
 	_fire.valve(false, false)
-	_fire.take({"t": "burn", "r": [[5, 12.0]]})
+	_fire.take({"t": "burn", "r": [[5, 15.0]]})
 	_fire.wood.step(0.1, _fire._now, eye, null)
-	t.check(plants.trees.burnt.get(5, 0.0) > 0.5, "10 s old: its leaves are gone")
 	t.check(_fire.wood.blazes().size() >= 4, "it burns up to the crown")
+	t.equal(plants.trees.burnt.get(5, 0.0), 0.0, "7 s old: the crown burns before it is black")
+	_fire.take({"t": "burn", "r": [[5, 8.0]]})
+	_fire.wood.step(0.1, _fire._now, eye, null)
+	t.check(plants.trees.burnt.get(5, 0.0) > 0.5, "14 s old: its leaves are gone")
 	t.check(_fire.smokes(Vector3(24, 0, -34), Vector3(24, 0, -14)), "its smoke hides who is behind it")
 	t.check(not _fire.smokes(Vector3(20, 0, -34), Vector3(20, 0, -14)), "beside it one sees him")
 	_fire.wood.trees[5].until = 0.0
@@ -318,13 +321,13 @@ func test_128_fires_do_not_fill_the_page() -> bool:
 		rows.append([i + 1, 20.0 + i % 12, -0.9, -30.0 + i / 12, 30.0])
 	_fire.take({"t": "burn", "p": rows})
 	var fx: Node = _world.module(&"fx")
-	var flames: FxParticles = fx._add
+	var flames: FxParticles = fx._flame
 	flames.clear()
 	var from := flames.clock
 	await _wait(1.0)
 	# the ring keeps the dead ones too: the living ones are the starts in the mean life of a flame
-	var alive := flames._used / maxf(flames.clock - from, 0.1) * 0.9
-	t.check(alive > 200.0 and alive < 1500.0, "%d flames live at one time, of %d places" % [alive, flames.multimesh.instance_count])
+	var alive := flames._used / maxf(flames.clock - from, 0.1) * 1.5
+	t.check(alive > 100.0 and alive < 1200.0, "%d flames live at one time, of %d places" % [alive, flames.multimesh.instance_count])
 	_fire.clear()
 	return true
 
