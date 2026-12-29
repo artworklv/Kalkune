@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-29
 
+- Who comes back after 2 h or more learns which sectors have no road to Home and where the dead are weak now. The card of the map says what opens a road. [Details](changelog/2026-12-29-away-report.md)
 - A fight at house 16 needs fewer render pipelines, so fewer moments of it are slow in Chrome on a Mac. The picture stays the same. [Details](changelog/2026-12-29-fight-pipelines.md)
 - The dead break the doors of a house: the leaf cracks, an arm comes through the hole, a hinge tears and the leaf falls into the room. You can shoot through the hole, and you can hold the door for two blows. [Details](changelog/2026-12-29-door-breach.md)
 - Zombies stand round a car that stops, and beat on it. After a warning of 2 s one of them pulls a person out and holds him on the ground. The use key throws it off, or a friend hits it. Drive away in time and nothing happens. The BTR protects its people. [Details](changelog/2026-12-29-drag-out.md)
