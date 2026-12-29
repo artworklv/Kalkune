@@ -25,7 +25,9 @@ const HUNGRY := 10.0              ## s between two tones of an empty turret
 const RADIO := 60.0               ## s between two lines of the radio
 const OWN := 250.0                ## m: the HUD shows an own turret
 const NEWS := 0.25                ## s between two looks of the HUD
-const SMOKE_TILE := 17            ## `SMOKE_BOOK` of fx.gd
+const FRESH := 12.0               ## s: so long a new wreck throws sparks
+const ECHO := 1.2                 ## s: the server repeats a blow that this page showed already
+const ARMED := 150.0              ## m: a turret that fires at strangers is on the map of all
 const CAR := 3.0                  ## m/s
 
 signal changed(id: int)           ## new, gone, other numbers
@@ -41,6 +43,9 @@ var plan: TurretPlan
 var page: TurretPage
 var eyes: TurretEyes
 var fire: TurretFire
+var warns: TurretWarn
+var smoke: TurretSmoke
+var friends: Array[String] = []   ## names of profiles: their owner is this player
 var work := {}                    ## what the own hands do: {g, what, s (needed), t, args}; {} = nothing
 
 var _world: World
@@ -60,6 +65,7 @@ var _hud_in := 0.0
 var _fell: Dictionary[int, float] = {}      ## turret -> s of its fall
 var _cars: Dictionary[int, float] = {}      ## vehicle -> s until its next blow counts
 var _built := 0                   ## the turret that the own player builds
+var _blows: Dictionary[int, float] = {}      ## zombie of this page -> s of its last blow at a turret
 var _sent := {}                   ## the last event that waits for an answer: {what, g, s}
 
 
@@ -69,6 +75,9 @@ func setup(world: World) -> void:
 	_effects = ZombieEffects.new(world)
 	eyes = TurretEyes.new(world)
 	fire = TurretFire.new(world)
+	warns = TurretWarn.new(world, self)
+	smoke = TurretSmoke.new()
+	add_child(smoke)
 	plan = TurretPlan.new(world, self)
 	add_child(plan)
 	page = TurretPage.new(world, self)
@@ -93,6 +102,10 @@ func setup(world: World) -> void:
 		players.died.connect(func(_by: int, _w: int, _s: float) -> void:
 			page.close()
 			stop())
+		players.revived.connect(func() -> void: warns.born())
+	var zombies := world.module(&"zombies")
+	if zombies and zombies.get("brain"):
+		zombies.brain.says.connect(_own_blow)
 
 
 func ground() -> WorksGround:
@@ -118,6 +131,7 @@ func take(ev: Dictionary) -> void:
 			eyes.rules = TurretEyes.DEFAULTS.merged(rules, true)
 			for e: Dictionary in ev.turrets:
 				_put(e, true)
+			warns.born()
 			_tell_shops()
 			_keep_in = 0.0
 		"turret":
@@ -161,14 +175,21 @@ func take(ev: Dictionary) -> void:
 					_sound("tur_alert", t.at() + Vector3.UP * 1.3)
 		"turshot":
 			if t:
-				var z := int(ev.get("z", 0))      # a burst at a player (#143) has `id`: it goes out along the barrel
+				var z := int(ev.get("z", 0))
+				var who := int(ev.get("id", 0))      # a burst at a player (#143)
 				if z:
 					t.target = z
 				t.n = maxi(0, t.n - ceili(float(ev.h.size()) / maxf(1.0, float(t.kind.get("pellets", 1)))))
-				fire.burst(t, z, ev.h)
+				fire.burst(t, z, ev.h, who)
 		"turhit":
-			if t:
+			if t and _clock - _blows.get(int(ev.z), -INF) > ECHO:
 				_struck(t, int(ev.z))
+		"turwarn":
+			if t:
+				warns.warn(t, int(ev.id), float(ev.left), _net.my_id if _net else 0)
+		"friends":
+			friends.assign(ev.l)
+			page.draw()
 
 
 func clear() -> void:
@@ -180,8 +201,12 @@ func clear() -> void:
 	_press = {}
 	_built = 0
 	_sent = {}
+	friends = []
 	eyes.clear()
 	fire.clear()
+	warns.clear()
+	smoke.clear()
+	_blows.clear()
 	page.close()
 	stop(false)
 	_show_hud()
@@ -293,13 +318,21 @@ func _turned(t: Turret, was: StringName) -> void:
 				_sound("tur_chirp", at)
 
 
+## A zombie that this page moves strikes a turret: the blow shows at the contact of its arm, and not after the way to the server and back.
+func _own_blow(ev: Dictionary) -> void:
+	if ev.t != "zhit" or not is_turret(int(ev.id)) or not all.has(int(ev.id)):
+		return
+	_blows[int(ev.z)] = _clock
+	_struck(all[int(ev.id)], int(ev.z))
+
+
 func _struck(t: Turret, id: int) -> void:
 	t.hurt_at = _clock
 	if t.body == null:
 		return
-	t.body.hit()
 	var zombies := _world.module(&"zombies")
 	var z: Zombie = zombies.all.get(id) if zombies else null
+	t.body.hit(t.at() - z.draw if z else Vector3.ZERO, 1.0 if z and z.boss() else 0.45)
 	var at := t.at() + Vector3(0, 0.95, 0)
 	var way := (z.draw - t.at()).normalized() if z else Vector3.UP
 	at += way * 0.2
@@ -317,21 +350,22 @@ func _refused(why: String, g: int) -> void:
 	_sent = {}
 	if g and work.get("g", 0) == g:
 		stop(false)
-	if g == 0:
+	if g == 0 and what != "friend":
 		_built = 0
 		var builder := _builder()
 		if builder and builder.refuse(StringName(why)):
 			return
 	if why == "wait" and what == "":
 		return
-	page.refuse(says(why))
+	page.refuse(says(why, what))
 	if not page.visible:
-		_note([{"text": says(why), "cls": "bad"}])
+		_note([{"text": says(why, what), "cls": "bad"}])
 	_sound("shop_no")
 
 
-static func says(why: String) -> String:
-	var key := "turret.why." + why
+static func says(why: String, what := "") -> String:
+	var own := "turret.why.%s.%s" % [what, why]
+	var key := own if what and I18n.has(own) else "turret.why." + why
 	return I18n.text(key if I18n.has(key) else "turret.why.ground")
 
 
@@ -374,6 +408,7 @@ func _physics_process(delta: float) -> void:
 		return
 	for hit in eyes.step(delta, all, _net.my_id):
 		_net.send({"t": "turfire", "g": hit.x, "z": hit.y})
+	warns.step(delta, _net)
 	_ram(delta)
 
 
@@ -384,6 +419,8 @@ func _process(delta: float) -> void:
 	_keep(delta)
 	_work(delta)
 	if all.is_empty():
+		warns.show(0)
+		smoke.clear()
 		_show_hud()
 		return
 	var camera := _world.player.camera if _world.player else null
@@ -396,7 +433,12 @@ func _process(delta: float) -> void:
 	for id in all:
 		var t := all[id]
 		var z: Zombie = zombies.all.get(t.target) if zombies and t.target else null
-		t.body.step(delta, t, now, z.draw + Survivor.chest(z) if z else Vector3.INF, eye, zoom)
+		var aim: Vector3 = z.draw + Survivor.chest(z) if z else Vector3.INF
+		if z == null and t.aims:
+			var there: Variant = warns.person(t.aims.keys()[0])
+			if there != null:
+				aim = there
+		t.body.step(delta, t, now, aim, eye, zoom)
 		if _fell.has(id):
 			_fell[id] = maxf(0.0, _fell[id] - delta * 4.0)
 			t.body.position = t.at() + Vector3.UP * _fell[id]
@@ -406,7 +448,9 @@ func _process(delta: float) -> void:
 		_breathe(delta, t, eye)
 		_halo(delta, t, eye)
 		_laser(t, z)
+	warns.show(_net.my_id if _net else 0)
 	fire.step(delta)
+	smoke.step(delta, camera.global_transform)
 	_motors(eye)
 	_hud_in -= delta
 	if _hud_in <= 0.0:
@@ -450,10 +494,10 @@ func _breathe(delta: float, t: Turret, eye: Vector3) -> void:
 			fx.wisp(t.body.muzzle(), 1.0)
 		return
 	var worst := clampf(1.0 - t.health() / SMOKES, 0.0, 1.0)
-	_puff[t.id] = 0.7 if t.wreck() else lerpf(0.45, PUFF, worst)
+	_puff[t.id] = 0.2 if t.wreck() else lerpf(0.5, 0.25, worst)
 	var at := t.at() + Vector3(0, 0.75 if t.wreck() else 1.1, 0)
-	_effects.particles({"p": at, "v": Vector3(0.1, 0.55, 0.05), "spread": 0.12, "jitter": 0.08, "tile": SMOKE_TILE, "color": 0x4a4744, "alpha": 0.3 if t.wreck() else 0.28 + 0.2 * worst, "size": [0.12, 0.8], "life": [1.4, 2.4], "drag": 0.7, "gravity": -0.03, "spin": 0.7})
-	if randf() < (0.10 if t.wreck() else 0.05 * worst):
+	smoke.puff(at, 1.0 if t.wreck() else 0.5 * worst)
+	if _clock - t.hurt_at < FRESH and randf() < 0.06:
 		_sound("spark", at, 0.6)
 		if fx:
 			fx.sparks(at, Vector3.UP, 6, [1.0, 4.0], 0.016)
@@ -707,7 +751,14 @@ func progress(id: int) -> float:
 	return clampf(work.t / work.s, 0.0, 1.0) if work.get("g", 0) == id else -1.0
 
 
+## A friend of the owner is no stranger for his turrets.
+func befriend(title: String, yes: bool) -> void:
+	_sent = {"what": "friend", "g": 0, "s": ANSWER}
+	_net.send({"t": "friend", "name": title, "on": yes})
+
+
 func set_mode(id: int, mode: String) -> void:
+	_sent = {"what": "mode", "g": id, "s": ANSWER}
 	_net.send({"t": "turset", "g": id, "mode": mode})
 
 
@@ -762,17 +813,19 @@ func map_marks() -> Array[Dictionary]:
 	var sectors := _world.module(&"sectors")
 	var here: String = sectors.sector_at(_world.player.position) if sectors else ""
 	for t: Turret in all.values():
-		if not t.me and here != "" and sectors.sector_at(t.place) != here:
+		var armed := TurretWarn.hunts(t) and not t.wreck()
+		var far := t.place.distance_to(_world.player.position)
+		if not t.me and here != "" and sectors.sector_at(t.place) != here and not (armed and far < ARMED):
 			continue
 		out.append({"kind": "turret" if t.me else "turret_other", "x": t.place.x, "z": t.place.z, "name": t.called(), "icon": _pic(t.k), "yaw": t.yaw,
-			"arc": deg_to_rad(float(t.kind.arc)), "range": float(t.kind.range), "sign": "wreck" if t.wreck() else "empty" if t.st == &"empty" else ""})
+			"arc": deg_to_rad(float(t.kind.arc)), "range": float(t.kind.range), "sign": "wreck" if t.wreck() else "empty" if t.st == &"empty" else "armed" if armed else "", "note": I18n.text("turret.map.armed") if armed else ""})
 	return out
 
 
 func stats() -> Dictionary:
 	return {"on": on, "stock": stock, "loaded": models != null, "work": work, "fired": fire.fired if fire else 0, "loops": _loops.size(),
 		"list": all.values().map(func(t: Turret) -> Dictionary: return {"id": t.id, "k": t.k, "own": t.own, "me": t.me, "name": t.title, "p": ZombieBrain.rounded(t.at()), "yaw": t.yaw, "st": String(t.st), "hp": t.hp, "n": t.n, "box": t.box,
-			"mode": t.mode, "target": t.target, "keeper": t.keeper, "kills": t.kills, "turn": snappedf(t.body.turn, 0.001) if t.body else null, "level": t.body.level if t.body else -1})}
+			"mode": t.mode, "aims": t.aims.keys(), "target": t.target, "keeper": t.keeper, "kills": t.kills, "turn": snappedf(t.body.turn, 0.001) if t.body else null, "level": t.body.level if t.body else -1})}
 
 
 # ---------------------------------------------------------------- small helpers

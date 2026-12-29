@@ -368,6 +368,14 @@ static func blip(on: CanvasItem, kind: String, at: Vector2, r: float, hot := fal
 		"empty":
 			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.42 * r, Color(0, 0, 0, 0.6), true, -1.0, true)
 			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.32 * r, RED, true, -1.0, true)
+		"armed":                                       # a triangle with a stroke: it fires at strangers
+			var c := at + Vector2(0.85, -0.85) * r
+			var shape := PackedVector2Array([c + Vector2(0, -0.62) * r, c + Vector2(0.62, 0.46) * r, c + Vector2(-0.62, 0.46) * r])
+			on.draw_colored_polygon(shape, Glyphs.CREAM)
+			shape.append_array([shape[0], shape[1]])
+			on.draw_polyline(shape, Color(0, 0, 0, 0.9), maxf(1.2, 0.12 * r), true)
+			on.draw_line(c + Vector2(0, -0.28) * r, c + Vector2(0, 0.12) * r, Color.BLACK, maxf(1.4, 0.16 * r), true)
+			on.draw_circle(c + Vector2(0, 0.3) * r, maxf(0.8, 0.09 * r), Color.BLACK, true, -1.0, true)
 		"wreck":
 			for d: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
 				on.draw_line(at - d * 0.8 * r, at + d * 0.8 * r, Color(0, 0, 0, 0.6), 0.36 * r, true)
@@ -661,7 +669,7 @@ func _draw_ahead() -> void:
 		var at := to_px(hover.x, hover.z)
 		var r := _icon_px()
 		blip(on, hover.kind, at, r, true, hover)
-		_plate(on, at - Vector2(0, r + 28), hover.name, metres(Vector2(hover.x - me.x, hover.z - me.z).length()))
+		_plate(on, at - Vector2(0, r + 28), hover.name, metres(Vector2(hover.x - me.x, hover.z - me.z).length()) + (" · " + hover.note if hover.get("note") else ""))
 	if _cursor_shown:
 		for pass_: Array in [[Color(0, 0, 0, 0.6), 4.5], [Glyphs.BRASS if _dragged else Color.WHITE, 2.0]]:
 			for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:

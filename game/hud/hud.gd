@@ -29,6 +29,7 @@ const DOOR_TEXTS: Dictionary[String, String] = {"entrance": "entrance", "basemen
 var world: World
 var siege := SiegeHud.new()
 var sector := SectorHud.new()  ## the same place: module `sectors` fills it while no siege shows
+var aims := TurretAims.new()   ## a turret aims at the own player: module `turrets` fills it
 var turrets := TurretHud.new() ## the own turrets that need something: module `turrets` fills it
 var hint_text := ""            ## what the hint says in words, for a screen reader and the tests
 
@@ -136,6 +137,8 @@ func _init() -> void:
 	_dock(siege, Vector2(0.5, 0), Vector2(0, 30), Vector2(0.5, 0))
 	_dock(sector, Vector2(0.5, 0), Vector2(0, 8), Vector2(0.5, 0))
 	_view.add_child(sector.marks)
+	aims.look = _look_yaw
+	_view.add_child(aims)
 	_dock(turrets, Vector2(1, 0.5), Vector2(-50, -20), Vector2(1, 0.5))
 	_title.gap = 10
 	_title.centre = true
