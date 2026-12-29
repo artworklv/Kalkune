@@ -1,7 +1,7 @@
 class_name SectorWork
 extends RefCounted
 ## What the use key does for a sector that players take back: it shuts a hole by hand and raises the flare while it is down, and at the
-## strongpoint it ends the time to build. The server
+## strongpoint it ends the time to build. A switch of a pump (SectorTask) is work like a hole. The server
 ## counts the time and the hands; the page tells it that the key is down.
 
 const FLARE := -1                  ## in the place of the number of a hole
@@ -9,7 +9,8 @@ const READY := -2                  ## one press: this player needs no more time 
 const HOLE_R := 2.3                ## m: 0.2 m inside the limit of the server
 const FLARE_R := 8.8
 const HIGH := 3.0
-const FULL: Dictionary[bool, float] = {false: 12.0, true: 5.0}      ## s of work for one: a hole, the flare
+const HOLE_S := 12.0               ## s of work for one
+const FLARE_S := 5.0
 const SAY := 0.4                   ## s: the server wants to hear it each second
 
 var held := {}                     ## {id, hole} while the key is down
@@ -33,6 +34,9 @@ static func at(s: Sectors, feet: Vector3) -> Dictionary:
 			for i in mini(holes.size(), x.breach.size()):
 				if int(holes[i]) and _near(Vector3(x.breach[i][0], x.breach[i][1], x.breach[i][2]), feet, HOLE_R):
 					return {"id": id, "hole": i}
+			var k := SectorTask.switch_at(x, feet)
+			if k >= 0:
+				return {"id": id, "hole": k}
 		elif n == 3 and _near(x.sp, feet, FLARE_R):
 			if x.stage_until == 0 and s.left(x.wait_until) <= 0.0:
 				return {"id": id, "hole": FLARE}
@@ -41,13 +45,17 @@ static func at(s: Sectors, feet: Vector3) -> Dictionary:
 	return {}
 
 
+static func full(hole: int) -> float:
+	return FLARE_S if hole == FLARE else SectorTask.SWITCH_S if hole >= SectorTask.SWITCH else HOLE_S
+
+
 ## The part of the work that is done, 0..1. All pages see the work of all hands.
 static func part(s: Sectors, work: Dictionary) -> float:
 	var x := s.row(work.id)
 	for w: Array in x.stage.get("work", []):
 		if int(w[0]) == work.hole:
 			var left := float(w[1]) - (s.now() - x.stage_at) / 1000.0
-			return clampf(1.0 - left * float(w[2]) / FULL[work.hole == FLARE], 0.0, 1.0)
+			return clampf(1.0 - left * float(w[2]) / full(work.hole), 0.0, 1.0)
 	return 0.0
 
 

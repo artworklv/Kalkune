@@ -140,7 +140,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
   - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
   - A shader with `unshaded` has no depth of its own: its colours write the depth.
-  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 5 worst places over a turn of 360 degrees, with SwiftShader or a
+  - Words over a thing of the world are text of the HUD (`game/folk/squad_tags.gd`), not a `Label3D`.
+  - Interiors, ground and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`).
+  - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 6 places with the most things over a turn of 360 degrees, with 8 walls and a squad round the player, with SwiftShader or a
     graphics card, and fails above `LIMIT` (`web/src/pipelines.js`). Run it for each new shader or form of a mesh. `?pipelines` in the address has the same counter.
 - Give each sampler a texture, also a 1 x 1 one. The engine has one white texture for all samplers without one. The filter belongs to the texture, so two
   samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
@@ -337,6 +339,16 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   somebody else goes first (`QuestPage.speaks()`). All pages take the same seed, so they get the same line. The option `hordeVoice` stops the sound or all of it.
 - Texts: `menu/lang/commander.json`, the lines in `menu/lang/commander_lines.json`. `menu/lang/commanders.json` is a copy: `tools/commanders.mjs <server>` makes it.
 - `tools/commander.mjs` plays a feint, a cut road, a lost link and a boss on a private server.
+
+## Another task in a sector, and a group on its way
+
+- **The task (#158)**: `stage.task` of a sector = `{k, p, on, gate, folk, failed}`, only in stages 1 and 2. `SectorTask.state` (`game/sectors/sector_task.gd`) makes the points and the step
+  of it for the line, the marks and the maps. A task that the page does not know shows only the holes. The holes stay beside each task, because shutting them wins the stage too.
+- A switch is a hole for the server: hole 8 is the first one and hole 9 the second one. `SectorWork` sends `dig` with this number, and the row `work` has the seconds that are left.
+- The server does not say what won stage 2. `SectorTask.won` finds it: both switches are on or in work, or a living survivor was at the gate at the last look. Else the holes won it.
+- The cabinets and the gate are boxes in the material of the walls (`Boards` in `game/works/boards.gd`, as the crates of `supplies.gd`): no new pipeline.
+- **The group (#160)**: `battles` hears `march` = `{p, yaw, n, v, way}`, each 4 s, for players within 600 m. `FarMarch` (`game/battles/march.gd`) moves it between two messages.
+  Its figures are those of `BattleFigures`. They fade out between 290 m and 252 m from the head, because the server has real zombies there. 12 s without news remove the group.
 
 ## Battles far away
 

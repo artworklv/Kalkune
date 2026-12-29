@@ -7,6 +7,7 @@ const ROWS := 6
 const SIDE := 256      ## px of each texture (CAPS in tools/textures.mjs)
 ## Layers without a shadow. The ground has one: a bank darkens its ditch.
 const NO_SHADOW: Array[StringName] = [&"glass", &"window", &"decal", &"film", &"lakefilm", &"veil", &"wire", &"cable", &"river", &"lake", &"flow", &"treeline"]
+const SOLID: Array[StringName] = [&"inside", &"ground", &"town"]      ## one shader; the place is its uniform `solid`
 ## Layers outside the houses. Each light with a shadow draws a thing a second time and needs 2 more programs of each shader.
 const OUTSIDE: Array[StringName] = [&"town", &"cable", &"far", &"film", &"lakefilm", &"veil", &"mesh", &"shrub", &"window", &"wire", &"treeline", &"river", &"lake", &"flow"]
 const INSIDE := 0.35
@@ -190,20 +191,19 @@ func _make_all() -> void:
 
 func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	var modes: Array[String] = ["cull_disabled"]
-	# the ground has the shader of the interiors with the uniform `earth`
-	var heads: Array = ["LAYER_%s" % String(&"inside" if layer == &"ground" else layer).to_upper()] + extra
-	if layer in OUTSIDE:
+	var heads: Array = ["LAYER_%s" % ("SOLID" if layer in SOLID else String(layer).to_upper())] + extra
+	if layer in OUTSIDE and layer not in SOLID:
 		heads.append("NO_REAL_LAMPS")
 	var texture := ""
 	var own := ""
 	var color := Color.WHITE
 	match layer:
-		&"town", &"far":
+		&"far":
 			heads.append("USES_MAPS")
 		&"cable":
 			heads.append_array(["USES_MAPS", "BLENDS"])
 			modes.append("depth_draw_never")
-		&"inside", &"ground":
+		&"inside", &"ground", &"town":
 			heads.append_array(["USES_MAPS", "USES_ROOMS"])
 		&"decal":
 			heads.append_array(["HAS_MAP", "BLENDS"])
@@ -251,7 +251,7 @@ func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	if "USES_MAPS" in heads:
 		out.set_shader_parameter("table", table)
 		for title: StringName in _arrays:
-			if title != &"signs" or layer == &"town":
+			if title != &"signs" or layer in SOLID:
 				out.set_shader_parameter(title, _arrays[title])
 	elif texture or own:
 		var m := _named(texture if texture else own)
@@ -267,8 +267,8 @@ func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 			out.set_shader_parameter("color", Vector4(color.r, color.g, color.b, 1.0))
 	if "USES_ROOMS" in heads:
 		out.set_shader_parameter("rooms", rooms)
-	if layer == &"ground":
-		out.set_shader_parameter("earth", true)
+	if layer in SOLID:
+		out.set_shader_parameter("solid", SOLID.find(layer))
 	if layer == &"glass":
 		out.set_shader_parameter("panes", panes)
 	if layer in [&"decal", &"glass", &"window", &"film", &"lakefilm", &"veil"]:
@@ -330,7 +330,7 @@ func set_holes(list: Array[Vector4]) -> void:
 func _cuttable() -> Array[ShaderMaterial]:
 	var out: Array[ShaderMaterial] = []
 	for m: ShaderMaterial in made.values() + others:
-		if ["LAYER_TOWN", "LAYER_INSIDE", "LAYER_GLASS"].any(func(layer: String) -> bool: return m.shader.code.contains("#define %s\n" % layer)):
+		if ["LAYER_SOLID", "LAYER_GLASS"].any(func(layer: String) -> bool: return m.shader.code.contains("#define %s\n" % layer)):
 			out.append(m)
 	return out
 
