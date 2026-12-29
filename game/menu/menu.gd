@@ -117,7 +117,7 @@ func open(at: World) -> void:
 	world = at
 	debug = OS.has_feature("web") and str(JavaScriptBridge.eval("((q) => String((q.has('debug') || q.has('join')) && !q.has('menu')))(new URLSearchParams(location.search))", true)) == "true"
 	if not OS.has_feature("web"):
-		debug = _net() != null and _net().joins()
+		debug = _net() != null and _net().joins() or Probe.wanted()
 	if Prefs.text(LOADING_KEY):
 		Prefs.put(LOADING_KEY, "")
 		Options.gfx.merge(LIGHT, true)
