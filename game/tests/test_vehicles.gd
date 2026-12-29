@@ -1172,14 +1172,14 @@ func test_a_blow_throws_the_car_and_hands_put_it_right() -> bool:
 	_net.sent.clear()
 	var from := car.position
 	var side := car.basis.x
-	_net.event.emit({"t": "shove", "c": 0, "v": [side.x * 6.0, 4.0, side.z * 6.0], "w": [-2.8 * car.basis.z.x, 0.0, -2.8 * car.basis.z.z]})
+	_net.event.emit({"t": "shove", "c": 0, "v": [side.x * 5.6, 4.0, side.z * 5.6], "w": [-2.8 * car.basis.z.x, 0.0, -2.8 * car.basis.z.z]})
 	var high := 0.0
 	for i in 30:
 		await _pass(0.1)
 		high = maxf(high, car.position.y - from.y)
 	t.check(high > 0.5, "it goes up: %.1f" % high)
 	var flew := Vector2(car.position.x - from.x, car.position.z - from.z).length()
-	t.check(flew > 2.5 and flew < 7.0, "it flies some meters: %.1f, up %.2f" % [flew, car.basis.y.y])
+	t.check(flew > 4.0 and flew < 6.0, "it flies some meters: %.1f, up %.2f" % [flew, car.basis.y.y])
 	t.check(_net.got("crash").is_empty(), "and its landing is no crash")
 	car.body.put(Transform3D(Basis(Vector3.BACK, PI), car.position + Vector3(0, 1.6, 0)))
 	await _pass(1.5)
