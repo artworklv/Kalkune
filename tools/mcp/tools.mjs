@@ -3,7 +3,7 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { z } from 'zod';
 import { LIVE, PAGE, Api, Problem, scrub } from './api.mjs';
 import { ACTIONS, Bot, SKILLS, see } from './bot.mjs';
-import { all, day, group, summary } from './logs.mjs';
+import { all, day, group, read, summary } from './logs.mjs';
 import { data, dataFiles, deploys, doc, docs, pageCheck, search } from './project.mjs';
 import { Rooms } from './rooms.mjs';
 import { SCENARIOS } from './scenarios.mjs';
@@ -126,36 +126,37 @@ export function make({ live = new Api(), rooms = new Rooms(live, async () => (aw
   // ---- logs
 
   const when = (text) => z.string().optional().describe(`${text} in Riga: "2026-12-29 20:41", or "20:41" for today.`);
-  const full = (t) => (t && /^\d\d?:\d\d/.test(t) ? `${day()} ${t.padStart(5, '0')}` : t);
+  const logRoom = z.string().optional().describe('The log of the server of this test room: its lines have the kind TEST. Without it: the log of the live server.');
   const filters = {
-    kind: z.string().optional().describe('START STOP JOIN LEAVE DEATH KILL SHOTS WAVE ASSAULT SECTOR WAR ORDER AI EVENT CALL QUEST SQUAD VEHICLE TURRET WORKS BURROW MONEY SHOP SAVE TICK REFUSED PANIC CLIENT ADMIN TEST LOG'),
+    kind: z.string().optional().describe('One or more with commas: START STOP JOIN LEAVE DEATH KILL SHOTS WAVE ASSAULT SECTOR WAR ORDER AI EVENT CALL QUEST SQUAD VEHICLE TURRET WORKS BURROW MONEY SHOP SAVE TICK REFUSED PANIC CLIENT ADMIN TEST LOG'),
     player: z.string().optional().describe('The name, as in the log.'), sector: z.string().optional().describe('The id of a sector.'), q: z.string().optional().describe('A text that the line must have.'),
   };
   tool('logs_list', 'The files of the event log: the text of today and the zips of the days before (60 days), with sizes in bytes. Use it to see which days exist.', {}, () => live.get('logs'));
-  tool('logs_search', 'Searches the event log, also in the zips. One event = one line "time | LEVEL | KIND | key=value". The best tool for "what happened to this player / in this sector / at this time". Give a time or a kind: a day can have 100,000 lines. The oldest line comes first.', {
-    ...filters, from: when('The first time'), to: when('The last time'), file: z.string().optional().describe('A name of logs_list; without it all files of the time.'), limit: limit(50, 300), cursor, room,
-  }, async ({ limit: most, cursor: from, room: key, ...a }) => list(key, 'logs/read', { ...a, from: full(a.from), to: full(a.to) }, most, from));
+  tool('logs_search', 'Searches the event log, also in the zips. One event = one line "time | LEVEL | KIND | key=value". The best tool for "what happened to this player / in this sector / at this time". Without a time it reads today. Give a time or a kind: a day can have 100,000 lines. The oldest line comes first.', {
+    ...filters, from: when('The first time'), to: when('The last time'), file: z.string().optional().describe('A name of logs_list; without it all files of the time.'), limit: limit(50, 300), cursor, room: logRoom,
+  }, async ({ limit: most, cursor: from, room: key, ...a }) => read((await where(key)).api, a, most, from));
   tool('logs_tail', 'Listens to the event log for some seconds and gives the lines that come. Use it while you or a player do something. For the past use logs_search.', {
-    seconds: z.number().min(1).max(WAIT_S).default(15), ...filters, limit: limit(100, 300), room,
+    seconds: z.number().min(1).max(WAIT_S).default(15), ...filters, limit: limit(100, 300), room: logRoom,
   }, async (a) => {
-    const r = await where(a.room), { lines, seen, full: cut } = await r.api.tail(a.seconds, a.limit, (l) => (!a.kind || l.split('|')[2]?.trim() === a.kind) && (!a.player || l.includes(a.player)) && (!a.sector || l.includes(`sector=${a.sector}`)) && (!a.q || l.includes(a.q)), { room: r.id });
+    const r = await where(a.room), { lines, seen, full: cut } = await r.api.tail(a.seconds, a.limit, (l) => (!a.kind || a.kind.split(',').includes(l.split('|')[2]?.trim())) && (!a.player || l.includes(a.player)) && (!a.sector || l.includes(`sector=${a.sector}`)) && (!a.q || l.includes(a.q)), { kind: a.kind });
     return { seconds: a.seconds, lines, seen, ...(cut && { cut: 'the limit was reached before the time' }), ...(!lines.length && { note: seen ? 'Lines came, but none fits the filter.' : 'Nothing happened in this time.' }) };
   });
-  tool('logs_summary', 'A day in numbers: versions, players with minutes and deaths, why they left, sectors that changed, errors, the slowest ticks in ms. Start here for "how was the evening?". It reads up to 3000 lines of each kind and needs some seconds.', {
+  tool('logs_summary', 'A day in numbers: versions, players with minutes and deaths, why they left, sectors that changed, errors, the slowest ticks in ms. Start here for "how was the evening?". It needs some seconds.', {
     date: z.string().regex(/^\d{4}-\d\d-\d\d$/).optional().describe('The day in Riga, for example 2026-12-29. Without it: today.'),
   }, (a) => summary(live, a.date ?? day()));
   tool('errors', 'The errors and warnings of the pages of the players and of the server, equal ones as one group with number, players, first and last time, the newest version first. Use it after a release and for each fault report.', {
     days: z.number().int().min(1).max(30).default(1).describe('How many days back, today included.'), from: z.enum(['all', 'page', 'server']).default('all'), limit: limit(20), cursor,
   }, async (a) => {
-    const since = `${day(a.days - 1)} 00:00:00`, lines = [], cut = [];
+    const since = day(a.days - 1), lines = [];
+    let cut = false;
     // START has the version of the server for the lines after it, and the load of a page that of the page
-    for (const query of [{ kind: 'CLIENT', q: 'what=load' }, { kind: 'CLIENT', q: '| ERROR' }, { kind: 'CLIENT', q: '| WARN' }, ...(a.from === 'page' ? [] : [{ q: '| ERROR' }, { q: '| WARN' }, { kind: 'PANIC' }, { kind: 'START' }])]) {
+    for (const query of [{ q: '| ERROR |' }, { q: '| WARN |' }, { kind: 'CLIENT', q: 'what=load' }, { kind: 'START' }]) {
       const r = await all(live, { ...query, from: since });
       lines.push(...r.lines);
-      if (r.cut) cut.push(JSON.stringify(query));
+      cut ||= r.cut;
     }
     const groups = group([...new Set(lines)]).filter((g) => a.from === 'all' || g.from === a.from), offset = Number(a.cursor) || 0;
-    return { since, groups_all: groups.length, groups: groups.slice(offset, offset + a.limit), next: offset + a.limit < groups.length ? String(offset + a.limit) : undefined, ...(cut.length && { cut: `only the first 3000 lines of ${cut.join(' ')}` }) };
+    return { since, groups_all: groups.length, groups: groups.slice(offset, offset + a.limit), next: offset + a.limit < groups.length ? String(offset + a.limit) : undefined, ...(cut && { cut: 'only the first 10,000 lines of a sort: ask for fewer days' }) };
   });
 
   // ---- test rooms
@@ -163,12 +164,7 @@ export function make({ live = new Api(), rooms = new Rooms(live, async () => (aw
   tool('room_create', 'Makes a private test room: an own world that is never saved, without real players. where=local (default) starts a private server on this computer with the version that is live; the first time cargo builds it, some minutes, and you call again. where=live makes one small room on the live host (at most one, only for what the live host alone can show; refused while it is busy). world=war copies the live war, clean starts a new one.', {
     where: z.enum(['local', 'live']).default('local'), world: z.enum(['war', 'clean']).default('clean'), minutes: z.number().int().min(1).max(30).default(15).describe('The room ends after this time.'), seed: z.number().int().min(0).optional().describe('The same seed gives the same dice.'),
     version: z.string().optional().describe('Only local: a commit, branch or tag of the server repository. Without it: the live version.'),
-    env: z.record(z.string().regex(/^K16_[A-Z_]+$/), z.string()).optional().describe('Only local: test variables of the server README, for example {"K16_SIEGE_FAST":"1"}.'),
-  }, (a) => {
-    const taken = Object.keys(a.env ?? {}).find((k) => ['K16_ADMIN_TOKEN', 'K16_ADMIN_TOKEN_SHA256', 'K16_ADDR', 'K16_DATA_DIR', 'K16_ORIGINS'].includes(k));
-    if (taken) throw new Problem(`${taken} belongs to this tool: leave it out.`);
-    return rooms.create(a);
-  }, { changes: true });
+  }, (a) => rooms.create(a), { changes: true });
   tool('room_do', 'Changes a test room (never the live game). "do" and its fields go to the server: spawn {kind, n, p}, boss {kind, p}, clear, teleport {player, p}, give {player, gun|rounds|money}, heal {player}, god {player, on}, time {hour}, weather {weather}, sector {sector, state}, assault {sector, size}, capture_stage {sector, stage}, order, event {kind: rounds|convoy|group}, vehicle, burrow, speed. A wrong field: the error of the server names it. "player" can be the name of a bot, a place can be a name.', {
     room: z.string().describe('The room; the live game has no such action.'), do: z.string().describe('The action.'), fields: z.record(z.string(), z.any()).default({}).describe('The fields of the action, for example {"kind":"brute","p":"manor"}.'),
   }, async (a) => order(await rooms.find(a.room), a.do, a.fields), { changes: true });
@@ -301,11 +297,10 @@ shoot runs beside walk and drive. A new action ends the one before it of the sam
   (u, { file }) => ({ contents: [{ uri: u.href, mimeType: 'text/markdown', text: scrub(doc(decodeURIComponent(file))) }] }));
   server.registerResource('log-today', 'k16://log/today', { description: 'The last 500 lines of the event log of today (Riga).', mimeType: 'text/plain' }, async (u) => {
     // the newest lines are at the end: a short time first
-    const lines = [];
+    let lines = [];
     for (const minutes of [15, 120, 1440]) {
-      const from = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Riga', dateStyle: 'short', timeStyle: 'medium' }).format(Date.now() - minutes * 60_000), today = `${day()} 00:00:00`;
-      const r = await all(live, { from: from > today ? from : today }, 20_000);
-      lines.splice(0, lines.length, ...r.lines);
+      const clock = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Riga', timeStyle: 'medium' }), now = clock.format(), from = clock.format(Date.now() - minutes * 60_000);
+      lines = (await all(live, { from: minutes < 1440 && from < now ? from : day() }, 20_000)).lines;
       if (lines.length >= 500) break;
     }
     return { contents: [{ uri: u.href, mimeType: 'text/plain', text: scrub(lines.slice(-500).join('\n')) }] };

@@ -54,8 +54,10 @@ test('the look tools give what the server says, and lists come in pages without 
 });
 
 test('the log: a search follows the cursor, a summary counts, equal errors are one group with the newest version first', async () => {
-  const one = await call('logs_search', { player: 'Edgar#12', limit: 3 }), two = await call('logs_search', { player: 'Edgar#12', limit: 3, cursor: one.value.next });
+  const ask = { player: 'Edgar#12', from: '2026-12-29', to: '2026-12-29', limit: 3 }, one = await call('logs_search', ask), two = await call('logs_search', { ...ask, cursor: one.value.next });
   expect([...one.value.lines, ...two.value.lines].map((l) => l.split('|')[2].trim())).toEqual(['JOIN', 'CLIENT', 'CLIENT', 'DEATH', 'LEAVE']);
+  const night = await call('logs_search', { kind: 'DEATH', from: '2026-12-28 22:00', to: '2026-12-29 18:04' });
+  expect(night.value.lines.map((l) => l.slice(0, 16))).toEqual(['2026-12-28 23:00', '2026-12-29 18:04']);
   expect((await call('logs_tail', { seconds: 1, kind: 'JOIN' })).value.lines).toHaveLength(1);
   const day = (await call('logs_summary', { date: '2026-12-29' })).value;
   expect(day).toMatchObject({ versions: ['aaa111', 'bbb222'], deaths: 1, leaves: { silent: 1 }, players: [{ player: 'Edgar#12', visits: 1, minutes: 4, deaths: 1 }], errors: { pages: 3 } });

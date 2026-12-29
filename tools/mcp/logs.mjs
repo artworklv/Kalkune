@@ -1,5 +1,7 @@
 // The event log of the server for an agent: lines `time | LEVEL | KIND | key=value | …` (README of kalkune-16-server, "Event log").
 
+import { Problem } from './api.mjs';
+
 /** One line as `{at, level, kind, …values}`, or null. A value with spaces or `|` stands in quotes. */
 export function parse(line) {
   const parts = line.match(/(?:"(?:[^"\\]|\\.)*"|[^|"])+/g)?.map((p) => p.trim());
@@ -14,33 +16,67 @@ export function parse(line) {
   return e;
 }
 
-/** All lines of a question, page by page, at most `most`; `cut` = there are more. */
-export async function all(api, query, most = 3000) {
+/** The day in Riga, `back` days ago. */
+export const day = (back = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Riga' }).format(Date.now() - back * 86_400_000);
+
+/** `2026-12-29 20:41`, `2026-12-29` or `20:41` (today) as [day, clock]. */
+function moment(text, clock) {
+  const [, date, time] = /^(\d{4}-\d\d-\d\d)?[ T]?(\d\d?:\d\d(?::\d\d(?:\.\d+)?)?)?$/.exec(text.trim()) ?? [];
+  if (!date && !time) throw new Problem(`"${text}" is no time: write "2026-12-29 20:41", "2026-12-29" or "20:41" for today (Riga).`);
+  return [date ?? day(), time ? (time[1] === ':' ? `0${time}` : time) : clock];
+}
+
+/** The files of the log from day `a` to day `b`, the oldest first. A file has its day in its name; a day can have more than one. */
+async function filesOf(api, a, b) {
+  const { files } = await api.get('logs');
+  return files.map((f) => f.name).filter((n) => { const d = /\d{4}-\d\d-\d\d/.exec(n)?.[0]; return d >= a && d <= b; }).sort();
+}
+
+/**
+ * The lines from `from` to `to`, file by file (the server reads one file for a question and takes only a clock time). `next` = "<file>|<cursor of the server>".
+ * A search that finds nothing for a long time ends after `CALLS` questions with a `next`.
+ */
+const CALLS = 40;
+export async function read(api, { from, to, file, ...filter }, limit, cursor) {
+  const [a, since] = moment(from ?? to?.match(/^\d{4}-\d\d-\d\d/)?.[0] ?? day(), ''), [b, until] = moment(to ?? day(), '');
+  const files = file ? [file] : await filesOf(api, a, b);
+  if (!files.length) throw new Problem(`The log has no file from ${a} to ${b}. logs_list has the days.`);
+  let [at, mark] = cursor ? cursor.split('|') : [files[0], ''], k = files.indexOf(at);
+  if (k < 0) throw new Problem('This cursor belongs to another question: call again without it.');
+  const lines = [];
+  for (let calls = 0; calls < CALLS; calls++) {
+    const of = /\d{4}-\d\d-\d\d/.exec(files[k])?.[0];
+    const r = await api.get('logs/read', { ...filter, file: files[k], from: file || of === a ? since : '', to: file || of === b ? until : '', limit: limit - lines.length, cursor: mark });
+    lines.push(...r.lines);
+    mark = r.next ?? '';
+    if (!mark) k++;
+    if (k >= files.length) return { lines, files };
+    if (lines.length >= limit) break;
+  }
+  return { lines, files, next: `${files[k]}|${mark}` };
+}
+
+/** All lines of a question, at most `most`; `cut` = there are more. */
+export async function all(api, query, most = 10_000) {
   const lines = [];
   let cursor;
   do {
-    const r = await api.get('logs/read', { ...query, limit: 500, cursor });
+    const r = await read(api, query, Math.min(1000, most - lines.length), cursor);
     lines.push(...r.lines);
     cursor = r.next;
   } while (cursor && lines.length < most);
-  return { lines: lines.slice(0, most), cut: !!cursor || lines.length > most };
+  return { lines, cut: !!cursor };
 }
 
-/** The day in Riga, `back` days ago. */
-export const day = (back = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Riga' }).format(Date.now() - back * 86_400_000);
 const number = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 const first = (e, ...keys) => { for (const k of keys) if (e[k] !== undefined) return e[k]; return undefined; };
 
 const DAY = ['START', 'STOP', 'JOIN', 'LEAVE', 'DEATH', 'SECTOR', 'ASSAULT', 'TICK', 'PANIC', 'CLIENT', 'TEST'];
 
-/** A day in numbers. Each kind has its own question, so KILL and SHOTS do not come over the line. */
-export async function summary(api, date, room) {
-  const got = {}, cut = [];
-  for (const kind of DAY) {
-    const r = await all(api, { from: `${date} 00:00:00`, to: `${date} 23:59:59.999`, kind, room });
-    got[kind] = r.lines.map(parse).filter((e) => e?.kind === kind);
-    if (r.cut) cut.push(kind);
-  }
+/** A day in numbers. The question names its kinds, so KILL and SHOTS do not come over the line. */
+export async function summary(api, date) {
+  const { lines, cut } = await all(api, { from: date, to: date, kind: DAY.join() }), got = Object.fromEntries(DAY.map((k) => [k, []]));
+  for (const e of lines.map(parse)) if (e) got[e.kind]?.push(e);
   const players = new Map(), of = (e) => { const name = e.player ?? '?'; if (!players.has(name)) players.set(name, { player: name, visits: 0, minutes: 0, deaths: 0 }); return players.get(name); };
   for (const e of got.JOIN) of(e).visits++;
   const why = {};
@@ -57,7 +93,7 @@ export async function summary(api, date, room) {
     sectors: got.SECTOR.slice(-20).map((e) => { const { level, kind, ...rest } = e; return { ...rest, at: e.at.slice(11, 19) }; }), assaults: got.ASSAULT.length,
     errors: { panic: got.PANIC.length, pages: got.CLIENT.filter((e) => ['ERROR', 'WARN'].includes(e.level) || ['error', 'warn'].includes(e.what)).length },
     slowest_ticks_ms: ticks.filter((t) => t.max !== null).sort((a, b) => b.max - a.max).slice(0, 5), most_players: Math.max(0, ...ticks.map((t) => t.players ?? 0)), test_rooms: got.TEST.length,
-    ...(cut.length && { cut: `only the first 3000 lines of ${cut.join(', ')}` }),
+    ...(cut && { cut: 'only the first 10,000 lines of the day' }),
   };
 }
 

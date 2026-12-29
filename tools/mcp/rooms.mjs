@@ -112,7 +112,7 @@ export class Rooms {
 
   // ---- a private server
 
-  async serve(path, { war, env = {} }) {
+  async serve(path, war) {
     const dir = mkdtempSync(join(tmpdir(), 'k16-room-')), port = freePort(), pagePort = freePort(), token = randomBytes(32).toString('hex'), log = join(dir, 'server.log');
     if (war) writeFileSync(join(dir, 'war.json'), war, { mode: 0o600 });
     const fd = openSync(log, 'a');
@@ -122,7 +122,7 @@ export class Rooms {
       // no key of a model and nothing else of this environment
       env: {
         PATH: process.env.PATH, HOME: dir, TZ: process.env.TZ ?? '', K16_ADDR: `127.0.0.1:${port}`, K16_DATA_DIR: dir, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off',
-        K16_ORIGINS: `http://127.0.0.1:5173,http://127.0.0.1:${pagePort},${new URL(PAGE).origin}`, ...env,
+        K16_ORIGINS: `http://127.0.0.1:5173,http://127.0.0.1:${pagePort},${new URL(PAGE).origin}`,
         K16_ADMIN_TOKEN_SHA256: createHash('sha256').update(token).digest('hex'),
       },
     });
@@ -140,11 +140,8 @@ export class Rooms {
 
   // ---- rooms
 
-  async create({ where = 'local', world = 'war', minutes = 15, seed, version, env }) {
-    if (where === 'live') {
-      if (env) throw new Problem('env is only for where=local: the live server keeps its settings.');
-      return this.open(this.live, { where, world, minutes, seed });
-    }
+  async create({ where = 'local', world = 'war', minutes = 15, seed, version }) {
+    if (where === 'live') return this.open(this.live, { where, world, minutes, seed });
     let run = version, war = null;
     const fixed = !!process.env.K16_SERVER_BIN;
     if (!run && !fixed) {
@@ -158,7 +155,7 @@ export class Rooms {
       // exactly the text of war.json
       war = await (await this.live.fetch('GET', 'state', { query: { path: 'war' } })).text();
     }
-    const server = await this.serve(bin.path, { war, env });
+    const server = await this.serve(bin.path, war);
     try {
       return { ...await this.open(server.api, { where, world, minutes, seed }, server), version: bin.version };
     } catch (e) {

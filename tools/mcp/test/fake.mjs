@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { WORLD } from '../world.mjs';
 
 export const LOG = [
+  '2026-12-28 23:00:00.000 | INFO | DEATH     | player=Edgar#2 | by="zombie fat"',
   '2026-12-29 18:00:00.000 | INFO | START    | version=aaa111',
   '2026-12-29 18:01:00.000 | INFO | JOIN     | player=Edgar#12 | sector=home',
   '2026-12-29 18:01:30.000 | INFO | CLIENT    | player=Edgar#12 | what=load | n=1 | text="play=9.1 s version=p1 Chrome 143"',
@@ -29,10 +30,11 @@ export function fake({ hash, port = 0, rooms = true, frame = 200 }) {
   const READ = {
     status: () => ({ version: 'bbb222', tick: { p95: 5 }, players: 1 }), players: () => ({ players: [{ name: 'Edgar#12', hp: 90 }] }), zombies: (q) => ({ zombies: zombies.filter((z) => !q.kind || z.kind === q.kind) }),
     vehicles: () => ({ vehicles: [{ id: 0, seats: [0, 0] }] }), sectors: () => ({ sectors: [{ id: 'home', state: 'free' }] }), 'sector/manor': () => ({ id: 'manor', state: 'held' }), war: () => ({ n: 3 }), commander: () => ({ who: 'dispatcher' }),
-    events: () => ({ events: [] }), turrets: () => ({ turrets: [] }), works: () => ({ works: [] }), folk: () => ({ folk: [] }), ai: () => ({ month_usd: 1 }), logs: () => ({ files: [{ name: 'events-2026-12-29.txt', bytes: 900 }] }),
+    events: () => ({ events: [] }), turrets: () => ({ turrets: [] }), works: () => ({ works: [] }), folk: () => ({ folk: [] }), ai: () => ({ month_usd: 1 }), logs: () => ({ files: [{ name: 'events-2026-12-28_2359.zip', bytes: 90 }, { name: 'events-2026-12-29.txt', bytes: 900 }] }),
     state: (q) => (q.path === 'war' ? { v: 1, saved: 1 } : null),
     'logs/read': (q) => {
-      const all = LOG.filter((l) => (!q.kind || l.split('|')[2].trim() === q.kind) && (!q.q || l.includes(q.q)) && (!q.player || l.includes(q.player)) && (!q.from || l >= q.from) && (!q.to || l.slice(0, 23) <= q.to));
+      // as the real one: `from` and `to` are times of the clock in one file
+      const all = LOG.filter((l) => q.file.includes(l.slice(0, 10)) && (!q.kind || q.kind.split(',').includes(l.split('|')[2].trim())) && (!q.q || l.includes(q.q)) && (!q.player || l.includes(q.player)) && (!q.from || l.slice(11, 23) >= q.from) && (!q.to || l.slice(11, 11 + q.to.length) <= q.to));
       const from = Number(q.cursor ?? 0), to = from + Math.min(Number(q.limit), 3);      // short pages, so a client must follow `next`
       return { lines: all.slice(from, to), ...(to < all.length && { next: String(to) }) };
     },
