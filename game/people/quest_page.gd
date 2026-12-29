@@ -242,11 +242,11 @@ static func pin(camera: Camera3D, at: Vector3, size: Vector2) -> Array:
 
 
 ## The parts of the screen that a mark must not cover: those of the HUD, the cards and a line of somebody who speaks.
-func areas() -> Array[Rect2]:
+func areas(guide := true) -> Array[Rect2]:
 	var hud := world.module(&"hud") if world else null
 	var out: Array[Rect2] = []
 	if hud and hud.has_method("areas"):
-		out = hud.areas()
+		out = hud.areas(guide)
 	for card: PanelContainer in _card_of.values():
 		out.append(card.get_global_rect())
 	if _say.modulate.a > 0.05:
