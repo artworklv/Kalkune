@@ -104,6 +104,7 @@ func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:
 			load_ms += Time.get_ticks_msec() - began
 			await tree.process_frame
 			began = Time.get_ticks_msec()
+	_add_pulls(body)
 	for title: String in HITS:
 		body.hits[title] = _moving(body, title)
 	_bodies[key] = body
@@ -233,6 +234,30 @@ func _clip(pack: Pack, clip: Dictionary, legs: bool) -> Animation:
 		a.track_set_interpolation_loop_wrap(i, false)
 		a.set("tracks/%d/keys" % i, pack.floats(t[2]))
 	return a
+
+
+## The clips of a player whom a zombie pulls out of a car (`players/pulls.json`).
+func _add_pulls(body: Body) -> void:
+	var file := CarPulls.data()
+	var names: Array = file.bones[body.key]
+	for title: String in file.clips[body.key]:
+		var clip: Dictionary = file.clips[body.key][title]
+		var turns := Marshalls.base64_to_raw(clip.q)
+		var places := Marshalls.base64_to_raw(clip.p)
+		var rows := int(clip.rows)
+		var a := Animation.new()
+		a.length = (rows - 1) / float(clip.fps)
+		for b in names.size():
+			var track := a.add_track(Animation.TYPE_ROTATION_3D)
+			a.track_set_path(track, NodePath("S:" + str(names[b])))
+			for r in rows:
+				var at := 8 * (r * names.size() + b)
+				a.rotation_track_insert_key(track, r / float(clip.fps), Quaternion(turns.decode_s16(at), turns.decode_s16(at + 2), turns.decode_s16(at + 4), turns.decode_s16(at + 6)).normalized())
+		var hips := a.add_track(Animation.TYPE_POSITION_3D)
+		a.track_set_path(hips, NodePath("S:pelvis"))
+		for r in rows:
+			a.position_track_insert_key(hips, r / float(clip.fps), Vector3(places.decode_s16(6 * r), places.decode_s16(6 * r + 2), places.decode_s16(6 * r + 4)) / 8192.0)
+		body.library.add_animation(title, a)
 
 
 ## The bones of the upper body that a hit clip moves against its first frame.

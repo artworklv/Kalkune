@@ -4,13 +4,15 @@ extends RefCounted
 
 const Mode := ZombieKinds.Mode
 const MOST := 7.0                ## calls in a second
+const MUSIC: Array[String] = ["siege_tension_loop", "siege_battle_loop"]
+const NEAR := 40.0               ## m: the awake ones that the music counts
 
 var _effects: ZombieEffects
 var _budget := MOST
 var _weep: Dictionary[int, Object] = {}
 var _horde: Object
-var _music: Object
-var _music_name := ""
+var _loops: Array[Object] = [null, null]      ## tension, battle
+var _level := Vector2.ZERO
 var _eating: Object
 
 
@@ -47,11 +49,6 @@ func step(z: Zombie, delta: float, speed: float) -> void:
 				_say("z_crawl", at, rate)
 			elif z.kind.voice:
 				_say("z_idle_f" if z.k == 0 and z.body and z.body.look.rig == "fem" else z.kind.voice, at, rate)
-	if z.mode == Mode.BASH and d < 45.0:
-		z.knock_in -= delta
-		if z.knock_in <= 0.0:
-			z.knock_in = ZombieBrain.BASH_S * randf_range(0.8, 1.3)
-			_effects.sound("z_door", z.draw + Vector3(0, 1.2, 0))
 	# the steps: by the way, not by the time
 	z.walked += speed * delta
 	var brute := z.k == ZombieKinds.BRUTE
@@ -84,23 +81,26 @@ func gone(id: int, fade := 0.5) -> void:
 	_weep.erase(id)
 
 
-## The horde far away and the music. `active`: a siege runs; `wave`: they attack.
-func ambience(delta: float, all: Dictionary[int, Zombie], active: bool, wave: bool, fed_at: Vector3, feeds := Callable()) -> void:
+## The horde far away and the music: `st`, `left` as in `levels`. `feeds`: whether a resident eats now.
+func ambience(delta: float, all: Dictionary[int, Zombie], st: String, left: float, fed_at: Vector3, feeds := Callable()) -> void:
 	_budget = minf(MOST, _budget + MOST * delta)
 	var far := 0
+	var near := 0
 	var eats := false
-	var near := 900.0
+	var nearest := 900.0
 	var ears := _effects.ears()
 	for id in all:
 		var z := all[id]
 		eats = eats or z.mode == Mode.EAT
 		var d := z.draw.distance_squared_to(ears)
-		if d < near and z.act == ZombieKinds.Act.FEED and feeds.is_valid() and feeds.call(z):      # the nearest group that feeds
-			near = d
+		if d < nearest and z.act == ZombieKinds.Act.FEED and feeds.is_valid() and feeds.call(z):      # the nearest group that feeds
+			nearest = d
 			eats = true
 			fed_at = z.draw
 		if z.mode != Mode.HIDDEN and z.mode != Mode.DEAD and d > 900.0:
 			far += 1
+		if not z.mode in [Mode.HIDDEN, Mode.DEAD, Mode.RISE] and d < NEAR * NEAR:
+			near += 1
 	if eats and _eating == null:
 		_eating = _effects.voice("z_eat_loop", fed_at, {"loop": true, "fade": 0.4})
 	elif eats and _eating:
@@ -112,26 +112,48 @@ func ambience(delta: float, all: Dictionary[int, Zombie], active: bool, wave: bo
 		_horde = _effects.voice("z_horde_loop", null, {"loop": true, "volume": 0.0, "fade": 1.0})
 	if _horde:
 		_horde.set_mix(minf(1.0, far / 18.0), 2600.0, 1.5)
-		if not active and far == 0:
+		if not st in ["wave", "prep", "rest"] and far == 0:
 			_stop(_horde, 2.0)
 			_horde = null
-	var want := "" if not active else "siege_battle_loop" if wave else "siege_tension_loop"
-	if want == _music_name:
-		return
-	var next := _effects.voice(want, null, {"loop": true, "fade": 3.0}) if want else null
-	if next == null and want:
-		return               # still loading
-	_stop(_music, 2.5)
-	_music = next
-	_music_name = want
+	music(delta, levels(st, left, near))
+
+
+## Each page mixes its music by what its player meets. `st` = the state of the fight that he is in, `left` = s to the first hand of an
+## assault (INF = no assault, or its hand is out), `near` = awake dead round him.
+static func levels(st: String, left: float, near: int) -> Vector2:
+	if is_finite(left) and left > 0.0:
+		return Vector2.ZERO if left < AssaultSigns.SILENCE else Vector2(0.6 * clampf((AssaultSigns.WARNING - left) / 60.0, 0.0, 1.0), 0.0)
+	match st:
+		"prep":
+			return Vector2(0.6, 0.0)
+		"wave":
+			return Vector2(0.0, clampf(near / 12.0, 0.0, 1.0))
+		"rest":
+			return Vector2(0.3, 0.0)
+	return Vector2.ZERO
+
+
+## The two loops go slowly to their levels: to nothing in 2 s.
+func music(delta: float, want: Vector2) -> void:
+	for i in 2:
+		_level[i] = move_toward(_level[i], want[i], delta * (0.5 if want[i] < _level[i] else 0.25))
+		if _level[i] <= 0.0:
+			if _loops[i]:
+				_stop(_loops[i], 0.2)
+				_loops[i] = null
+			continue
+		if _loops[i] == null:
+			_loops[i] = _effects.voice(MUSIC[i], null, {"loop": true, "volume": 0.0, "fade": 0.5})
+		if _loops[i]:
+			_loops[i].set_mix(_level[i], 0.0, 0.3)
 
 
 func clear() -> void:
 	for id: int in _weep.keys():
 		gone(id)
-	for v: Object in [_horde, _music, _eating]:
+	for v: Object in [_horde, _eating] + _loops:
 		_stop(v, 0.5)
 	_horde = null
-	_music = null
+	_loops = [null, null]
+	_level = Vector2.ZERO
 	_eating = null
-	_music_name = ""

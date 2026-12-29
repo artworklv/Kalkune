@@ -217,6 +217,13 @@ func leaf_open(door: int, from: Vector3, to: Vector3) -> bool:
 	return false
 
 
+## The whole panes of the leaf `door` break; `from` = who strikes it.
+func break_leaf(door: int, from: Vector3) -> void:
+	for pane: Pane in _of_door.get(door, []):
+		if not pane.broken:
+			break_pane(pane.index, null, null, 2.0, from)
+
+
 func is_broken(index: int) -> bool:
 	return index >= 0 and index < panes.size() and panes[index].broken
 

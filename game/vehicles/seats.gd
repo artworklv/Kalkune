@@ -117,7 +117,7 @@ func boarding() -> bool:
 
 ## The eye goes into a seat or comes out of one: no gun in the picture, no shot.
 func eye_moves() -> bool:
-	return not _board.is_empty() or not _alight.is_empty() or (crew() and _port != float(lean))
+	return not _board.is_empty() or not _alight.is_empty() or vehicles.pulls.own != null or (crew() and _port != float(lean))
 
 
 ## Where the guns must point: what the turret of his BTR follows.
@@ -508,6 +508,26 @@ func throw_out(from: Dictionary) -> void:
 	player.reset_physics_interpolation()
 	player.pitch = clampf(player.pitch, -1.5, 1.5)
 	player.seat = self
+	_tell_net()
+	vehicles.seat_changed.emit(-1, -1)
+
+
+## A zombie has him: he is out of the seat, and `CarPulls` moves him and his eye.
+func let_go() -> void:
+	if wheel.open:
+		_close_wheel()
+	if v:
+		if lean:
+			vehicles.lower_window(v.c, s, false)
+		vehicles.guns.trigger(false)
+		v.set_seat(s, 0, true)
+	v = null
+	lean = false
+	_board = {}
+	_alight = {}
+	thrown = {}
+	_down = 0.0
+	_end_view()
 	_tell_net()
 	vehicles.seat_changed.emit(-1, -1)
 

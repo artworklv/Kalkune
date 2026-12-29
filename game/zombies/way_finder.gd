@@ -17,12 +17,12 @@ class Leaf:
 	var index := -1               ## of `Site.doors`
 	var town: Object = null       ## a door of the module territory
 	var middle: Vector3
-	var beaten := 0               ## blows of the zombies
-	var told := [0.0, 0.0, false]
+	var told := []
 
+	## Its angle, that to which it turns, it is gone.
 	func state(site: Site) -> Array:
 		if town:
-			return [town.angle, town.target, false]
+			return [town.angle, town.target, town.broken]
 		var d := site.doors[index]
 		return [d.angle, d.target, d.gone]
 
@@ -36,6 +36,7 @@ class Solid:
 	var known := false            ## the box is there
 
 var leaves: Dictionary[int, Leaf] = {}
+var doors: ZombieDoors            ## what a shut leaf costs
 var places := 0                   ## for the tests: ways that came
 
 var _world: World
@@ -256,9 +257,10 @@ func _look_at_doors(eye: Vector3) -> void:
 		if absf(leaf.middle.x - eye.x) > RADIUS or absf(leaf.middle.z - eye.z) > RADIUS:
 			continue
 		var now := leaf.state(_world.site)
+		now.append(doors.cost(leaf))
 		if now != leaf.told:
 			leaf.told = now
-			_turned.append([id, now[0], now[1], now[2]])
+			_turned.append([id] + now)
 
 
 static func shut(leaf: Leaf, site: Site) -> bool:

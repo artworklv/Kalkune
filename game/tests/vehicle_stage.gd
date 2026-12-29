@@ -14,6 +14,7 @@ class Net extends Node:
 	var mode := "play"
 	var alive := true
 	var time := INF
+	var clock := INF             ## of the server
 	var seated := false
 	var lean := false
 	var look := 0
@@ -21,6 +22,9 @@ class Net extends Node:
 	var player_name := "me"
 	var sent: Array[Dictionary] = []
 	var frames: Array[PackedByteArray] = []
+
+	func server_time() -> float:
+		return clock
 
 	func send(ev: Dictionary) -> void:
 		sent.append(ev)

@@ -100,6 +100,7 @@ var bases: Array[Vector2] = []               ## of the wheels: a dent moves them
 
 var _models: VehicleModels
 var fumes := 0.0                             ## 0..1: the smoke of the shots in the hull of a BTR
+var _rock := Vector2.ZERO                    ## the blows of the dead rock the car: rad, rad/s (only the picture)
 var _shell: TriangleMesh                     ## for the bullets; null = make it at the next shot
 var _wheels: Array[Node3D] = []
 var _steering: Node3D
@@ -658,6 +659,23 @@ func take_pose(time: float, dt: float) -> void:
 		velocity = track.velocity
 		if track.bytes.size() == 34:
 			_read_bytes(track.bytes, dt)
+	_rock_it(dt)
+
+
+## A body falls against the car from the left (1) or from the right (−1).
+func knock(side: float) -> void:
+	_rock.y -= 0.35 * side
+
+
+func _rock_it(dt: float) -> void:
+	if _rock.is_zero_approx():
+		return
+	var h := minf(dt, 0.04)
+	_rock.y += (-_rock.x * 260.0 - _rock.y * 9.0) * h
+	_rock.x = clampf(_rock.x + _rock.y * h, -0.026, 0.026)
+	if _rock.length_squared() < 1e-7:
+		_rock = Vector2.ZERO
+	transform = transform * Transform3D(Basis(Vector3.BACK, _rock.x), Vector3.ZERO)
 
 
 ## In a shut box of the garages, and the eye is not in it.
