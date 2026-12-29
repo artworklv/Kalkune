@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Counts the render pipelines of a frame at the places with the most of them (web/src/pipelines.js says why there is a limit): the war with all
-// its things in one view, and a slow turn round the place. It counts what the page draws, so any computer can do it.
-//   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>]
+// its things in one view and walls, and a slow turn round the place. It counts what the page draws, so any computer can do it.
+//   pipelines.mjs --profile <dir of agent_queue.py> [--tiles <dir>] [--only home,manor …] [--list <file>] [--web <dir>] [--with none | walls,squad: the people come and go as those of a fight]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { LIMIT } from '../web/src/pipelines.js';
 import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url))), STEP = 15, FRAMES = 4;
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') }, list: { type: 'string' }, only: { type: 'string', multiple: true, default: [] } } });
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, tiles: { type: 'string' }, web: { type: 'string', default: join(ROOT, 'build/web') }, list: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, with: { type: 'string', default: 'walls' } } });
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), of = (id) => sectors.find((s) => s.id === id);
 // the places with the most things in the view (28 of December): the strongpoint, or a breach
 const PLACES = [['home', of('home').breach[0].p, 12], ['home', of('home').sp.p, 23], ['manor', of('manor').sp.p, 12], ['jubilejas', of('jubilejas').sp.p, 23], ['tower', of('tower').breach[0].p, 12]];
@@ -18,6 +18,18 @@ const server = serve(o.web, { tiles: o.tiles }), url = `http://127.0.0.1:${serve
 const page = await open(url, { profile: o.profile });
 const ask = async (c = {}) => JSON.parse(await page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`));
 const rows = [];
+const emit = (ev) => ask({ run: `module("net").event.emit(${JSON.stringify(ev)})` });
+/** A wall of each kind on each side of the player, a site and the four people of a squad with their store. */
+async function defend(name, [x, y, z]) {
+  const SACKS = [24, 18, 12, 30], walls = [], people = [];
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, k = i % 4;
+    walls.push([i + 1, k, x + 4 * Math.sin(a), y, z + 4 * Math.cos(a), a, SACKS[k] * (i === 7 ? 5 : 10), i === 7 ? 15 : SACKS[k], 2, 16]);
+  }
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; people.push({ id: 60000 + i, name: 'Ilze', look: [0, 6, 2, 7][i], w: [11, 1, 8, 9][i], p: [x + 2.6 * Math.sin(a), y, z + 2.6 * Math.cos(a)], yaw: a, hp: 160, max: 160, st: 'shoot', sec: name, role: [0, 1, 1, 2][i], pose: [[2, 0, 1, 3][i], i], battles: 4, saves: 0 }); }
+  await ask({ run: `module("works").demo(${JSON.stringify(o.with.includes('walls') ? walls : [])})` });
+  if (o.with.includes('squad')) await emit({ t: 'folk', list: people });
+}
 try {
   await page.until(() => page.eval('!!window.kalkune?.debug'), 600000);
   await page.until(async () => (await ask()).alive, 200000);
@@ -26,6 +38,7 @@ try {
     if (o.only.length && !o.only.includes(name)) continue;
     await ask({ run: `module("environment").set_env({"hour":${hour}.0,"rate":0.0,"weather":"clear"}, true, false)` });
     await ask({ place: [...at, 0, 0] });
+    await defend(name, at);
     await Bun.sleep(9000);
     const row = { name, hour, most: 0, made: 0, all: new Map() };
     for (let turn = 0; turn < 360; turn += STEP) {
@@ -37,6 +50,7 @@ try {
       if (count > row.most) Object.assign(row, { most: count, yaw: turn, list });
       row.made = Math.max(row.made, made);
     }
+    for (let i = 0; i < 4; i++) await emit({ t: 'fgone', f: 60000 + i, why: 'left' });
     rows.push(row);
     console.log(`${name.padEnd(10)} ${hour} h: at most ${row.most} pipelines in a view (looking to ${row.yaw}°), limit ${LIMIT}`);
   }

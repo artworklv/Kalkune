@@ -23,6 +23,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `weapons` | `game.js`, `arsenal.*`, `ballistics.js`, `scope.js`, `attachments.js`, `devices.js`, `inventory.js`, `wheel.js`, `grenades.js`, `throwView.js` | The guns of the own player, bullets, rockets, C4, grenades, armor. State: `alive`, `hp`, `armor`, `money`, `kit`, `current` (255 = none), `aimed`, `state_flags()`. Life: `revive()`, `die()`. For the player: `sensitivity`, `move_factor`, `aiming`, `view_offset`, `wheel_open`, `page_open`, `sill_gun()`. For the other players: `fitted(w, mods) -> {node, S}`, `held_model(name)`. For the HUD: `shots.streak(a, b, bright, seconds)` (the line of a round of another module), `gun_state()`, `nades_state()`, `breath_state()`, `slots_state()`, `usable(from, to)`. Input: `trigger(down)`, `hold_aim(down)`, `select(w)`, `grip(down)`, `detonate()`, `light_torch()`. Files `weapons/first_person.gdshaderinc` (own hands over the world), `weapons/arsenal.gd`, `weapons/ballistics.gd`. |
 | `vehicles` | `vehicles.js`, `drive.js`, `dent.js`, `dash.js`, `btr.js`, `btrGuns.js`, `tracks.js` | Moskvich (vehicles 0 to 12) and BTR-80. `list: Array[Vehicle]`, `pose(c)`, `kind(c)`, `flood(c)`, `velocity` of a `Vehicle`; `near(at, reach)`, `aimed(from, way, reach)`; `seat_state() -> {c, s, view, lean, btr}` ({} = on foot; `view` is board, fp, sight, tp or drone), `eye_of(seat)`, `seat_pose(c, s, lean)`, `foot_points(c, s)`, `exit_point(c, s)`, `facing(c, s)`, `hold_door(c, s, seconds)`, `throw_point(c, s, way, v)`; `ray(from, way, length, skip) -> Array` of {dist, car, kind (pane, body, wheel), pane, part, position, normal, armour, burning, node}, the last one stops the bullet; `skip` −1 = also the own car, as for the shot of a passenger; `break_pane(c, pane, at, way)`, `body_of(c) -> Node3D` (what is stuck to it goes with it), `blast(at, radius, own)`, `map_marks()`, `seated()`. Signals `seat_changed(c, s)`, `exploded(c, at)`. It has the guns of the BTR with their own flight of the bullets. `probe({"put": [c, x, y, z, yaw, m/s, roll]})` for the checks in a browser. It asks `plants`, `territory` (`water_depth`, `ready_at`, `ground`), `lamps` (`flash`), `fx`, `audio`, `hud`. |
 | `garages` | `garages.js` | The 117 boxes: `boxes`, `box_at(p)`, `inside(p)`, `openness(box)`, `hides(at, eye)` (a car in a shut box is not drawn). The leaves of a gate turn together: `Site.gates`. It gives `lamps.set_sky(lamp, part)` the day in a box and hears `hole_made` and `restored` of `destruction`. |
+| `works` | new | The sandbag walls of the players and squads; see "The sandbag walls" below. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
 | `folk` | `folk.js` | The survivors, their shots, the signal rockets; see "Ambushes and survivors". |
 | `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers, the war report, the lines for a new player; see below. |
@@ -46,14 +47,45 @@ Collision layers: 1 world, 2 door leaves, 4 panes, 8 players, 16 vehicles, 32 de
 256 trunks round the player, 512 trunks that stop a vehicle and logs that lie, 1024 the shore where nobody goes on, 2048 the bodies
 of the vehicles for the players (they stand on them, and do not hold them up), 4096 the bumper of a BTR (only for cars).
 
-## The models of the sandbag walls
+## The sandbag walls
 
-`Sacks` (`game/works/sacks.gd`) is no module yet: it loads `sacks.glb` for the walls. `await Sacks.open(tree)` gives `sack(shape, level)` (one of
-`SHAPES`, level 0 below 12 m, level 1 below 40 m and for all shadows), `piece(kind, stage)` (a whole piece from 40 m on: `kind` as `k` of the server, `stage` 0 whole,
-1 torn, 2 half, 3 stump, 4 heap), `near_material` and `far_material`. Both materials have one shader, `game/works/sack.gdshader`: in a MultiMesh
-`INSTANCE_CUSTOM` is tone (−1..1), dirt, sag and wear (0..1). The file is not in `EARLY`. The script `blender/build_sacks.py` of `kalkune-16` makes
-the models and fails when a number of issue #123 or of `data/prices.json` of the server does not hold. `tools/sacks.mjs` takes pictures of them in the web build
-(`game/tests/sack_wall.gd` puts them there).
+The module `works` (`game/works/`) shows the walls of the server: `welcome.works`, `bnew`, `bhp`, `bgone` (README of `kalkune-16-server`, "Sandbag walls").
+
+- `works.gd` has the list `pieces: Dictionary[int, Piece]`, a `StaticBody3D` for each piece (layer 1, metas `surface` = "sandbag" and `work` = its number) and the levels of
+  detail. For the others: `piece_at(at) -> int` (0 = none), `near(at, radius) -> Array[Piece]`, `top_at(at) -> float` (NAN = no wall), the signals `changed(id)` and `gone(id)`,
+  `on` (the server has walls), `walls` (`data/prices.json` of the server), `demo(rows)` for walls without a server.
+- `layout.gd` computes the sacks and the boxes of a piece. Its functions are pure and the numbers come from the number of the piece, so each page sees the same wall. A change
+  there changes the walls of all players: a page with the old rule and one with the new rule see other sacks, but the same boxes.
+- `heap.gd` draws a cell of 32 m: one MultiMesh for each mesh and level. Boxes inside the sacks (`WorksLayout.shade_of`) cast the shadow, the sacks do not. `Occlusion` has one box for each cell.
+- **Pipelines.** Chrome on a Mac keeps 96 (program, vertex form, blending and target). All of a wall has `sack.gdshader` and one vertex form: 2 pipelines (depth, colour), also with sites. The shadow comes from a mesh of corners without a material, and its pipeline is there for the houses too. Make
+  a new part with `Sacks.alike(points)`, in a MultiMesh with custom data. The outline has 1 more while the build mode is on.
+- `builder.gd` is the build mode of the own player (#125): `mode` (off, wheel, outline), `aim(eye, way, feet, yaw, snap)` gives the place of the outline, `plan()` sends `bplan`,
+  `begin_work(id, apart)` sends `bwork` or `bfree` while the use key is down. The server decides: a site shows only after `bnew`, and `bno` gives the reason.
+- `ground.gd`: `check(kind, pose, feet, money) -> StringName`, `&""` = a piece can stand there, else the text `works.why.<reason>`. A new thing with a foot on the ground
+  can use the same function with its own row in `walls.kinds`. The places where players come (`YARD`) are a copy of the list in `src/game.rs` of the server.
+- `work_view.gd` moves the own hands over `ThrowView`. `weapons.lend(view)` gives the hands away: no shot, no aim and no grenade until `view.active` is false.
+- A change of the stage makes new shape resources: `WayFinder` compares the resource and not its size.
+- `sacks.gd` loads `sacks.glb` when the first piece comes; the file is not in `EARLY`. `sack(shape, level)` is one of `SHAPES`, `piece(kind, stage)` a whole piece for more than
+  40 m (`stage` 0 whole, 1 torn, 2 half, 3 stump, 4 heap). In a MultiMesh `INSTANCE_CUSTOM` of `sack.gdshader` is tone (−1..1), dirt, sag and wear (0..1).
+- `blender/build_sacks.py` of `kalkune-16` makes the models. `tools/sacks.mjs` takes pictures of the models, `tools/works.mjs` pictures of walls, and with `--frames` the time of a frame.
+
+## The squads of the strongpoints
+
+The people of a squad are survivors of the module `folk` with a sector (`Survivor.sec`). The server decides where they stand, what they do and whom they hit (README of
+`kalkune-16-server`, "The squads"); the page draws them and answers what only a page can know.
+
+- `game/folk/squads.gd` has what belongs to a whole squad: `of(sec) -> Array[Survivor]`, `points[sec]` (the crate, the yaw of the front), `stores`, `rounds`, `orders`, `watch`,
+  the lines over the heads, `card(n)` and `rank(battles)`. `strongpoints.json` and `menu/lang/barks.json` are copies: after a change of the server run
+  `bun tools/squad_data.mjs ../kalkune-16-server`.
+- `watch.gd` answers `fwatch` with `fsee` two times a second. Without this answer a squad does not shoot. Houses, doors and vehicles stop a ray, the wall before a person does not, and a
+  player within 0.6 m closes the line. At most 6 rays in a frame.
+- `survivor.gd` makes the state of the body from `fpose` (`_act`): `State.cover` (1 = hidden), `mounted` and `sill` (the gun rests on the wall), `task` (a clip for the whole body),
+  `low` (a bent run), `calm` (the gun on the back), `wall` (the feet keep this yaw), `face` (the head turns to a place).
+- `cover_clips.gd` makes the clips `CoverIdle`, `CoverRise`, `CoverRun`, `SackLift`, `SackCarry`, `SackPut0..2`, `LiftKneel` from the clips of the body, with key poses and inverse
+  kinematics, when the first squad comes. A bone of these poses is up to half a turn from its rest: `Actor` goes to them and from them with `_melt`, and not with the mix of the engine.
+- `store.gd` draws the cart, the crate and all loose sacks of a strongpoint in 2 draw calls, with the meshes, the materials and the vertex form of the walls.
+- `orders.gd`: `look()` = the order for what the player looks at, `press()` sends `forder`. `hud.offer(action, icon, class, text)` shows a key with words for one frame.
+- `tools/squads.mjs` takes pictures of all poses, measures the time of a frame, and plays an assault on a private server with real keys.
 
 ## Rules of the shaders
 
@@ -189,7 +221,7 @@ the models and fails when a number of issue #123 or of `data/prices.json` of the
   gives no throttle in these frames. `inside` 0..1, `map_marks()`.
 - **The bank** is in `env_fog_at` (`world/bank.gdshaderinc`, `environment.set_bank(at, radius, color, density)`), so each surface with
   `ENV_OUTPUT` has it, and the sky, the city and the particles too. A shader with its own fog code needs `env_bank_at(at, eye)`.
-- **`folk`** (`folk.js`): `all: Dictionary[int, Survivor]`, `prey(id)`, `name_of(id)`, `usable(feet)` (for `people`), `wounded()`. A survivor has the body of
+- **`folk`** (`folk.js`): `all: Dictionary[int, Survivor]`, `prey(id)`, `name_of(id)`, `use_at(feet)` (for `people`), `wounded() -> Array[Survivor]`, `left()` of each one = the s to his death. A survivor has the body of
   `players.body(look)`; numbers from 60000 are survivors, also in the seats of cars. `people.quests.leads(id)` and `needs_bag(id)` tell it what
   the use key does.
 
