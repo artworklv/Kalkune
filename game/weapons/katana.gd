@@ -296,9 +296,8 @@ func sweep(o: Vector3, d: Vector3, a: float, rule: Dictionary) -> Dictionary:
 	for i in RAYS:
 		var turn := lerpf(-rule.half, rule.half, i / float(RAYS - 1))
 		var ray := (d * cos(turn) + way * sin(turn)).normalized()
-		var end: Vector3 = o + ray * rule.reach
-		var hit := combat.world.ray(o, end, Site.LAYER_WORLD | Site.LAYER_DOORS | Chassis.LAYER)
-		var far: float = o.distance_to(hit.position) if hit else rule.reach
+		var hit := combat.trace.reach(o, ray, rule.reach)
+		var far: float = hit.dist if hit else rule.reach
 		var plants := combat.world.module(&"plants")
 		if plants and out.tree.is_empty():
 			var trunk: Array = plants.trees.through(o, o + ray * far)
