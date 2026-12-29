@@ -15,6 +15,6 @@ function unknown(known, patterns) {
 }
 
 test('each pictogram that a script names has a drawing', async () => {
-  const known = new Set(Object.keys(await json('hud/glyphs.json')));
+  const known = new Set(Object.keys(await json('hud/art/icons.json')));
   expect(unknown(known, [/"icon": "(\w+)"/g, /"parts": \[&"(\w+)"/g, /\b(?:note|_note|feed|dead)\([^\n]*?[[ ]&"(\w+)"(?=[,\]])/g])).toEqual([]);
 });

@@ -175,6 +175,7 @@ func _add_key(code: String, acts: Dictionary, x: float, y: float, width: float, 
 	if act:
 		var pic := _picture(act[0], 45)
 		pic.tint = ink
+		pic.moves = false            # one icon moves, that of the chosen key
 		Stage.put(n, pic, width - 10 - pic.size.x, KEY - 8 - pic.size.y, pic.size.x, pic.size.y)
 
 
@@ -220,7 +221,7 @@ func _render_row(acts: Dictionary) -> void:
 	_row.add_child(Glyphs.label("keys.%s" % act[1], 50, 800, Glyphs.CREAM))
 	var change: WordButton = null
 	if _mouse_at >= 0:
-		_row.add_child(_mouse_pic([0, 2, 1][_mouse_at], Vector2(40, 52)))
+		_row.add_child(_mouse_pic([0, 2, 1][_mouse_at], 56))
 	elif capture:
 		_row.add_child(Glyphs.keycap("…", 40, Glyphs.BRASS))
 		_row.add_child(Glyphs.label("keys.press", 40, 600, Glyphs.BRASS))
@@ -273,12 +274,9 @@ func _swap(option: String) -> Control:
 	return box
 
 
-static func _mouse_pic(button: int, side: Vector2) -> TextureRect:
-	var part: String = ["<path d=\"M4 22V18A16 16 0 0 1 19 3V22z\" fill=\"#f1ecdd\"/>", "<rect x=\"17\" y=\"9\" width=\"8\" height=\"16\" rx=\"4\" fill=\"#f1ecdd\"/>", "<path d=\"M38 22V18A16 16 0 0 0 23 3V22z\" fill=\"#f1ecdd\"/>"][button]
-	var n := Stage.picture(Glyphs.svg("<rect x=\"3\" y=\"2\" width=\"36\" height=\"50\" rx=\"18\" fill=\"none\" stroke=\"#f1ecdd\" stroke-width=\"3.5\"/>" + part, Vector2(42, 54)))
-	n.custom_minimum_size = side
-	n.size_flags_vertical = SIZE_SHRINK_CENTER
-	return n
+## The mouse with its left button, its wheel or its right button lit.
+static func _mouse_pic(button: int, side: float) -> Pict:
+	return Glyphs.icon(["click", "mouse", "clickR"][button], side)
 
 
 func _combo(steps: String, key: String) -> Control:
@@ -288,19 +286,16 @@ func _combo(steps: String, key: String) -> Control:
 		var held := step.begins_with("H:") or step.begins_with("hm")
 		var n: Control
 		if step == ">":
-			n = Stage.picture(Glyphs.svg("<path d=\"M0 0l15 10L0 20z\" fill=\"#f1ecdd\" fill-opacity=\"0.7\"/>", Vector2(15, 20)))
-			n.custom_minimum_size = Vector2(15, 20)
-			n.size_flags_vertical = SIZE_SHRINK_CENTER
+			n = Glyphs.icon("nav.next", 22)
 		elif step == "+":
 			n = Glyphs.label("+", 24, 600, Color(Glyphs.CREAM, 0.75))
 		elif step.contains(":"):
 			var slot := step.get_slice(":", 1)
 			n = Glyphs.keycap(Binds.label(slot), 24, Glyphs.CREAM)
 		elif step.trim_prefix("h") in ["m0", "m1", "m2"]:
-			n = _mouse_pic(int(step.right(1)), Vector2(26, 34))
+			n = _mouse_pic(int(step.right(1)), 36)
 		else:
 			n = Glyphs.icon(step, 34)
-			(n as Pict).tint = Glyphs.CREAM
 		if held:
 			n.draw.connect(func() -> void: n.draw_rect(Rect2(2, n.size.y + 4, n.size.x - 4, 5), Glyphs.CREAM))
 		box.add_child(n)

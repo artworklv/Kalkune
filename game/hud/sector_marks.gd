@@ -55,7 +55,7 @@ func _draw() -> void:
 			continue
 		var box := Rect2(d[1] - Vector2(SIDE, SIDE) / 2.0, Vector2(SIDE, SIDE))
 		draw_circle(d[1], SIDE * 0.78, Color(FrontSigns.DARK, 0.72 * d[2]), true, -1.0, true)
-		draw_texture_rect(Glyphs.texture(ICONS[d[0]]), box, false, Color(Glyphs.CREAM, d[2]))
+		draw_texture_rect(Glyphs.texture("ink." + ICONS[d[0]]), box, false, Color(Glyphs.CREAM, d[2]))
 		var from: Vector2 = d[1] + Vector2(-font.get_string_size(d[3], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x / 2.0, 38)
 		draw_string_outline(font, from, d[3], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.7 * d[2]))
 		draw_string(font, from, d[3], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(Glyphs.CREAM, d[2]))

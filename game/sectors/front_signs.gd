@@ -3,7 +3,7 @@ extends RefCounted
 ## The signs of the sectors: each state has its own outline and pictogram, so it can be read without its colour. All signs lie in one
 ## picture: many of them are few draw calls. The colours come from the palette of the options.
 
-const CELL := 56.0                 ## a cell of the picture: 48 with a free edge
+const CELL := 112                  ## px of a cell of the picture: a plate of 48 real px twice as large, with a free edge
 const DARK := Color("0e1512")
 const PALETTES: Array[Dictionary] = [
 	{"free": Color("0072b2", 0.22), "threatened": Color("f0e442", 0.3), "assault": Color("e69f00", 0.35), "held": Color("d55e00", 0.3)},
@@ -11,15 +11,15 @@ const PALETTES: Array[Dictionary] = [
 ]
 const OWN: Array[Color] = [Color("0072b2"), Color("56b4e9"), Color("009e73"), Color("cc79a7"), Color("d55e00"), Color("8b2e16"), Color("f1ecdd")]      ## the player's choice
 const OWN_AREA := 0.34
-## state -> [the outline, the pictogram, its colour, the scale of the pictogram, its middle]
+## state -> [its pictogram, the colour of that, px of the sheet for one of its px, its middle]. The plate `plate.<state>` is its outline.
 const SHAPES: Dictionary[String, Array] = {
-	"free": ["M24 2L43 8v14c0 12-8 20-19 24C13 42 5 34 5 22V8z", "", Glyphs.CREAM, 1.0, Vector2(24, 24)],
-	"threatened": ["M24 3L47 44H1z", "warning", DARK, 1.0, Vector2(24, 24)],
-	"assault": ["M24 3a21 21 0 1 1 0 42 21 21 0 0 1 0-42z", "bones", DARK, 0.72, Vector2(24, 24)],
-	"held": ["M8 4h32a4 4 0 0 1 4 4v32a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z", "skull", Glyphs.CREAM, 0.74, Vector2(24, 24)],
-	"contested": ["M24 0L48 24 24 48 0 24z", "flag", Glyphs.CREAM, 0.58, Vector2(24, 24)],
+	"free": ["", Glyphs.CREAM, 0, Vector2i.ZERO],
+	"threatened": ["warning", DARK, 3, Vector2i(56, 66)],
+	"assault": ["bones", DARK, 3, Vector2i(56, 56)],
+	"held": ["skull", Glyphs.CREAM, 3, Vector2i(56, 56)],
+	"contested": ["flag", Glyphs.CREAM, 2, Vector2i(58, 56)],
 }
-const BARS: Array[String] = ["M14 32h20v5H14z", "M13 23h22v5H13z", "M13 14h22v5H13z"]      ## of the shield: the defence
+const BARS: Array[Rect2i] = [Rect2i(36, 72, 40, 10), Rect2i(34, 54, 44, 10), Rect2i(34, 36, 44, 10)]      ## of the shield: the defence
 ## The final operation, the command post, and what the commander of the horde did at a sector -> its pictogram, at the corner of the sign.
 const MARKS: Dictionary[String, String] = {"last": "flare", "post": "post", "nest": "nest", "strong": "stronger", "left": "exit", "probe": "eye", "feint": "feint"}
 const LEAST_MARK := 9.0           ## px: half of the side of such a mark
@@ -31,26 +31,34 @@ static var _cells: Dictionary[String, int] = {}
 static func sheet() -> Texture2D:
 	if _sheet:
 		return _sheet
-	var body := ""
-	var parts: Array[Array] = []
+	var parts: Array[Array] = []      # [cell, picture, px for one of its px, its middle]
+	var middle := Vector2i(CELL, CELL) / 2
 	for st in SHAPES:
-		var shape: Array = SHAPES[st]
-		parts.append(["back." + st, "<path d=\"%s\" fill=\"#fff\" stroke=\"#fff\" stroke-width=\"7\" stroke-linejoin=\"round\"/>" % shape[0]])
-		parts.append(["plate." + st, "<path d=\"%s\" fill=\"#fff\"/>" % shape[0]])
-		if shape[1]:
-			var k: float = shape[3]
-			var at: Vector2 = shape[4]
-			parts.append(["sign." + st, "<g transform=\"translate(%s %s) scale(%s)\">%s</g>" % [at.x - 24.0 * k, at.y - 24.0 * k, k, Glyphs._shapes[shape[1]]]])
-	parts.append(["safe", "<circle cx=\"24\" cy=\"24\" r=\"24\" fill=\"%s\"/><path d=\"M12 25l9 9 16-19\" fill=\"none\" stroke=\"#fff\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" % ("#" + DARK.to_html(false))])
+		parts.append(["back." + st, "plate.%s.back" % st, 2, middle])
+		parts.append(["plate." + st, "plate." + st, 2, middle])
+		if SHAPES[st][0]:
+			parts.append(["sign." + st, "ink." + SHAPES[st][0], SHAPES[st][2], SHAPES[st][3]])
+	parts.append(["safe", "sign.safe", 2, middle])
 	for mark in MARKS:
-		parts.append(["mark." + mark, "<circle cx=\"24\" cy=\"24\" r=\"24\" fill=\"%s\"/><circle cx=\"24\" cy=\"24\" r=\"21.5\" fill=\"none\" stroke=\"%s\" stroke-width=\"3\"/><g transform=\"translate(9 9) scale(0.625)\">%s</g>" % ["#" + DARK.to_html(false), "#" + Glyphs.CREAM.to_html(false), Glyphs._shapes[MARKS[mark]]]])
-	for i in 3:
-		parts.append(["bar.%d" % i, "<path d=\"%s\" fill=\"#fff\"/>" % BARS[i]])
+		parts.append(["mark." + mark, "sign.mark", 2, middle])
+	var image := Image.create_empty(CELL * (parts.size() + BARS.size()), CELL, false, Image.FORMAT_RGBA8)
 	for i in parts.size():
 		_cells[parts[i][0]] = i
-		body += "<g transform=\"translate(%s 4)\">%s</g>" % [i * CELL + 4.0, parts[i][1]]
-	_sheet = Glyphs.svg(body, Vector2(CELL * parts.size(), CELL), 2.0)
+		_blend(image, i, parts[i][1], parts[i][2], parts[i][3])
+	for mark in MARKS:
+		_blend(image, _cells["mark." + mark], "ink." + MARKS[mark], 2, middle)
+	for i in BARS.size():
+		_cells["bar.%d" % i] = parts.size() + i
+		image.fill_rect(Rect2i(BARS[i].position + Vector2i(CELL * (parts.size() + i), 0), BARS[i].size), Color.WHITE)
+	image.generate_mipmaps()
+	_sheet = ImageTexture.create_from_image(image)
 	return _sheet
+
+
+static func _blend(image: Image, cell: int, name: String, k: int, middle: Vector2i) -> void:
+	var part := Glyphs.picture(name)
+	part.resize(part.get_width() * k, part.get_height() * k, Image.INTERPOLATE_NEAREST)
+	image.blend_rect(part, Rect2i(Vector2i.ZERO, part.get_size()), Vector2i(CELL * cell, 0) + middle - part.get_size() / 2)
 
 
 ## The colour of a state; its strength over the ground is the alpha.
@@ -74,8 +82,8 @@ static func ink() -> float:
 
 
 static func _put(on: CanvasItem, cell: String, at: Vector2, r: float, tint: Color) -> void:
-	var side := CELL / 48.0 * r
-	on.draw_texture_rect_region(sheet(), Rect2(at - Vector2(side, side), Vector2(side, side) * 2.0), Rect2(_cells[cell] * CELL * 2.0, 0, CELL * 2.0, CELL * 2.0), tint)
+	var side := CELL / 96.0 * r
+	on.draw_texture_rect_region(sheet(), Rect2(at - Vector2(side, side), Vector2(side, side) * 2.0), Rect2(_cells[cell] * CELL, 0, CELL, CELL), tint)
 
 
 ## The sign of a state, `r` = half of its side. `defence` 0..100 gives the bars of a shield and the ring of an assault. Safe land has a
@@ -90,7 +98,7 @@ static func sign(on: CanvasItem, st: String, at: Vector2, r: float, defence := 1
 		for i in bars(defence):
 			_put(on, "bar.%d" % i, at, r, Glyphs.CREAM)
 	else:
-		_put(on, "sign." + st, at, r, SHAPES[st][2])
+		_put(on, "sign." + st, at, r, SHAPES[st][1])
 	if st == "assault":
 		ring(on, at, r, defence)
 	if safe:

@@ -98,7 +98,6 @@ func _fill(card: String) -> void:
 	_picture = Guide.image_rect(card, Vector2(WIDE, HIGH))
 	all.add_child(_picture)
 	_hook = Glyphs.icon("check", 96, "", true)
-	_hook.tint = Color("8fdc8f")
 	_hook.visible = false
 	_picture.add_child(_hook)
 	_hook.position = (Vector2(WIDE, HIGH) - _hook.size) / 2.0

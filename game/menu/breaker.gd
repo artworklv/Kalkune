@@ -20,7 +20,7 @@ static func make(key: String, pic: String) -> Breaker:
 		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("focus", Stage.focus_box())
 	b._pic = Glyphs.icon(pic, 56)
-	b._pic.tint = Color("23261f")
+	b._pic.moves = false
 	b.add_child(b._pic)
 	b._pic.position = Vector2(46, 14)
 	var title := Glyphs.label(key, 28, 600, Color("fbf6e4"))

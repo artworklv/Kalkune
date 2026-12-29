@@ -17,6 +17,7 @@ var _clock := 0.0
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_preset(PRESET_FULL_RECT)
 	visible = false
 
@@ -61,13 +62,7 @@ func _arrow(middle: Vector2, turn: float, left: float) -> void:
 	elif fmod(_clock, 0.3) < 0.17:                         # it blinks: a gun fires from there
 		draw_arc(middle, R - 26.0, mid - 0.5, mid + 0.5, 32, Glyphs.CREAM, 6.0, true)
 	var big := 1.35 if fires else 1.0
-	var shape := PackedVector2Array()
-	for p: Vector2 in [Vector2(0, -26), Vector2(23, 14), Vector2(0, 4), Vector2(-23, 14)]:
-		shape.append(at + (p * big).rotated(-turn))
-	var line := shape.duplicate()
-	line.append_array([shape[0], shape[1]])
-	draw_polyline(line, Color(0, 0, 0, 0.85), 10.0, true)
-	draw_colored_polygon(shape, Glyphs.CREAM)
+	Glyphs.stamp(self, "aim.turret", at, 56.0 * big, -turn)
 
 
 func _plate(at: Vector2, r: Dictionary) -> void:
@@ -79,6 +74,6 @@ func _plate(at: Vector2, r: Dictionary) -> void:
 	var ink := Color("14180f") if fires else Glyphs.CREAM
 	draw_rect(box, Glyphs.CREAM if fires else Color(0.04, 0.06, 0.04, 0.82))
 	draw_rect(box, Color(0, 0, 0, 0.9) if fires else Glyphs.CREAM, false, 3.0)
-	draw_texture_rect(Glyphs.texture("warning"), Rect2(box.position + Vector2(10, 5), Vector2(36, 36)), false, ink)
-	draw_texture_rect(Glyphs.texture(["tur_sg", "tur_mg", "tur_mk"][r.k]), Rect2(box.position + Vector2(52, 5), Vector2(36, 36)), false, ink)
+	draw_texture_rect(Glyphs.texture("warning"), Rect2(box.position + Vector2(10, 5), Vector2(36, 36)), false)
+	draw_texture_rect(Glyphs.texture(["tur_sg", "tur_mg", "tur_mk"][r.k]), Rect2(box.position + Vector2(52, 5), Vector2(36, 36)), false)
 	draw_string(font, box.position + Vector2(100, 34), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, ink)

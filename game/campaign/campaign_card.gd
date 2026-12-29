@@ -54,7 +54,7 @@ func show_campaign(from: Node, number: int, silent: bool) -> bool:
 func _fill(from: Node, words: Array) -> void:
 	var head := PeopleUi.row(10)
 	_box.add_child(head)
-	head.add_child(PeopleUi.icon("shield" if from.st in ["war", "won"] else "flare", 30, Glyphs.BRASS))
+	head.add_child(PeopleUi.icon("shield" if from.st in ["war", "won"] else "flare", 30))
 	var title := _line(words[0], 26, Color("f2cf7a") if words[2] else Glyphs.CREAM, head, 0.0)
 	PeopleUi.bold(title)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL

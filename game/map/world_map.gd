@@ -369,26 +369,18 @@ static func blip(on: CanvasItem, kind: String, at: Vector2, r: float, hot := fal
 	var k: Array = KINDS[kind]
 	if hot:
 		r *= 1.2
-	on.draw_circle(at + Vector2(0, 0.12 * r), r + 1.5, Color(0, 0, 0, 0.45), true, -1.0, true)
-	on.draw_circle(at, r, k[2], true, -1.0, true)
-	on.draw_arc(at, r, 0, TAU, 40, Color.WHITE if hot else Glyphs.CREAM, maxf(1.2, 0.12 * r), true)
-	on.draw_texture_rect(Glyphs.texture(more.get("icon", k[0])), Rect2(at - Vector2(0.68, 0.68) * r, Vector2(1.36, 1.36) * r), false, k[1])
+	Glyphs.stamp(on, "plate.round.back", at + Vector2(0, 0.08 * r), 2.36 * r, 0.0, Color.WHITE if hot else Color(0, 0, 0, 0.5))
+	Glyphs.stamp(on, "plate.round", at, 2.16 * r, 0.0, k[2])
+	var name: String = more.get("icon", k[0])
+	Glyphs.stamp(on, "ink." + name, at, 1.36 * r, 0.0, k[1])
 	match more.get("sign", ""):
 		"empty":
-			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.42 * r, Color(0, 0, 0, 0.6), true, -1.0, true)
-			on.draw_circle(at + Vector2(0.8, -0.8) * r, 0.32 * r, RED, true, -1.0, true)
+			Glyphs.stamp(on, "plate.round.back", at + Vector2(0.8, -0.8) * r, 1.0 * r, 0.0, Color(0, 0, 0, 0.7))
+			Glyphs.stamp(on, "plate.round.back", at + Vector2(0.8, -0.8) * r, 0.72 * r, 0.0, RED)
 		"armed":                                       # a triangle with a stroke: it fires at strangers
-			var c := at + Vector2(0.85, -0.85) * r
-			var shape := PackedVector2Array([c + Vector2(0, -0.62) * r, c + Vector2(0.62, 0.46) * r, c + Vector2(-0.62, 0.46) * r])
-			on.draw_colored_polygon(shape, Glyphs.CREAM)
-			shape.append_array([shape[0], shape[1]])
-			on.draw_polyline(shape, Color(0, 0, 0, 0.9), maxf(1.2, 0.12 * r), true)
-			on.draw_line(c + Vector2(0, -0.28) * r, c + Vector2(0, 0.12) * r, Color.BLACK, maxf(1.4, 0.16 * r), true)
-			on.draw_circle(c + Vector2(0, 0.3) * r, maxf(0.8, 0.09 * r), Color.BLACK, true, -1.0, true)
+			Glyphs.stamp(on, "sign.armed", at + Vector2(0.85, -0.85) * r, 1.4 * r)
 		"wreck":
-			for d: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
-				on.draw_line(at - d * 0.8 * r, at + d * 0.8 * r, Color(0, 0, 0, 0.6), 0.36 * r, true)
-				on.draw_line(at - d * 0.8 * r, at + d * 0.8 * r, RED, 0.2 * r, true)
+			Glyphs.stamp(on, "sign.wreck", at, 2.1 * r)
 
 
 ## The arc and the range of a turret, thin; `s` px for a metre.
@@ -417,15 +409,7 @@ static func track(on: CanvasItem, points: PackedVector2Array, color: Color, wide
 
 
 static func arrow(on: CanvasItem, at: Vector2, yaw: float, side: float) -> void:
-	var shape := PackedVector2Array()
-	for p: Vector2 in [Vector2(0, -1.05), Vector2(0.72, 0.86), Vector2(0, 0.44), Vector2(-0.72, 0.86)]:
-		shape.append(at + (p * side).rotated(-yaw))
-	var line := shape.duplicate()
-	line.append(shape[0])
-	line.append(shape[1])
-	on.draw_polyline(line, Color(0, 0, 0, 0.4), 0.52 * side, true)
-	on.draw_polyline(line, Color.WHITE, 0.3 * side, true)
-	on.draw_colored_polygon(shape, RED)
+	Glyphs.stamp(on, "map.you", at, 2.5 * side, -yaw)
 
 
 static func cone(on: CanvasItem, at: Vector2, yaw: float, r: float) -> void:
@@ -442,9 +426,7 @@ static func cone(on: CanvasItem, at: Vector2, yaw: float, r: float) -> void:
 
 ## The way point: a brass drop with its point at `at`.
 static func pin(on: CanvasItem, at: Vector2, r: float) -> void:
-	var t := Glyphs.svg("<path d=\"M16 32C12.700 23.200 5 20.450 5 11.100a11 11 0 0 1 22 0C27 20.450 19.300 23.200 16 32z\" fill=\"#e0b45a\" stroke=\"#080c09\" stroke-opacity=\"0.8\" stroke-width=\"2.2\"/><circle cx=\"16\" cy=\"11.100\" r=\"4.6\" fill=\"#101a13\"/>", Vector2(32, 34), 3.0)
-	var k := r / 11.0
-	on.draw_texture_rect(t, Rect2(at - Vector2(16, 32) * k, Vector2(32, 34) * k), false)
+	Glyphs.stamp(on, "map.way", at + Vector2(0, -16.0 * r / 11.0), 34.0 * r / 11.0)
 
 
 func _plate(on: CanvasItem, at: Vector2, name: String, note: String) -> void:
@@ -872,13 +854,7 @@ func draw_mini_signs(on: CanvasItem, side: float, half: float) -> void:
 	if way:
 		var by := (Vector2(way.x, way.z) - own) * s
 		if by.length() > edge:
-			var shape := PackedVector2Array()
-			for p: Vector2 in [Vector2(12, 0), Vector2(-5, 9), Vector2(-1, 0), Vector2(-5, -9)]:
-				shape.append(middle + by.limit_length(edge) + (p * u).rotated(by.angle()))
-			var line := shape.duplicate()
-			line.append(shape[0])
-			on.draw_polyline(line, Color(8 / 255.0, 12 / 255.0, 9 / 255.0, 0.85), 4.0 * u, true)
-			on.draw_colored_polygon(shape, Glyphs.BRASS)
+			Glyphs.stamp(on, "map.far", middle + by.limit_length(edge), 22.0 * u, by.angle())
 		else:
 			pin(on, middle + by, 7.0 * u)
 	arrow(on, middle, me.y, 9.5 * u)

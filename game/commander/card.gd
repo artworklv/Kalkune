@@ -50,7 +50,7 @@ static func _names(sectors: Sectors, at: Array[String]) -> String:
 
 func _fill(from: Node, sectors: Sectors) -> void:
 	var head := PeopleUi.row(14)
-	head.add_child(PeopleUi.icon(from.emblem(), 54, Glyphs.BRASS))
+	head.add_child(PeopleUi.icon(from.emblem(), 54))
 	var names := PeopleUi.column(0)
 	names.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(names)
@@ -88,7 +88,7 @@ func _line(words: String, px: int, color: Color, into: Control = _box, wide := W
 
 func _part(icon: String, words: String, color: Color) -> void:
 	var row := PeopleUi.row(9)
-	var sign := PeopleUi.icon(icon, 22, color)
+	var sign := PeopleUi.icon(icon, 24)
 	sign.size_flags_vertical = SIZE_SHRINK_BEGIN
 	row.add_child(sign)
 	_box.add_child(row)

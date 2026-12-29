@@ -37,6 +37,7 @@ func _init(game: World) -> void:
 	add_child(_view)
 	_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marks.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_marks.draw.connect(_draw_marks)
 	_view.add_child(_marks)
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -185,7 +186,7 @@ func show_event(card: Dictionary) -> void:
 		return
 	var box := PeopleUi.column(3)
 	var head := PeopleUi.row(10)
-	head.add_child(PeopleUi.icon(card.icon, 30, EVENT))
+	head.add_child(PeopleUi.icon(card.icon, 30))
 	head.add_child(PeopleUi.bold(PeopleUi.lines(card.title, 25, 330.0, PeopleUi.TEXT, true)))
 	box.add_child(head)
 	box.add_child(PeopleUi.lines(card.text, 22, 370.0, PeopleUi.TEXT, true))
@@ -223,9 +224,9 @@ func speaks() -> bool:
 func show_line(who: String, text: String, radio: bool, sign := "") -> void:
 	PeopleUi.empty(_say)
 	if radio:
-		_say.add_child(PeopleUi.icon("radio", 34, PeopleUi.CREAM))
+		_say.add_child(PeopleUi.icon("radio", 34))
 	if sign:
-		_say.add_child(PeopleUi.icon(sign, 34, PeopleUi.CREAM))
+		_say.add_child(PeopleUi.icon(sign, 34))
 	var name_ := PeopleUi.bold(PeopleUi.label(who + ":", 27, 800, Color("e8d9ae"), true))
 	_say.add_child(name_)
 	var words := keyed(text)
@@ -323,9 +324,7 @@ func _draw_marks() -> void:
 		at[0] = MarkPlace.clear_of(at[0], box, parts, _marks.size)
 		if at[1]:
 			parts.append(Rect2(at[0] + box.position, box.size))      # two goals behind the player: two marks side by side
-		_marks.draw_set_transform(at[0], PI / 4.0, Vector2(px, px))
-		_marks.draw_rect(Rect2(-9, -9, 18, 18), PeopleUi.INK)
-		_marks.draw_rect(Rect2(-7, -7, 14, 14), PeopleUi.CREAM if at[1] else m[1])
+		Glyphs.stamp(_marks, "plate.contested", at[0], 28.0 * px, 0.0, PeopleUi.CREAM if at[1] else m[1])
 		_marks.draw_set_transform(at[0], 0.0, Vector2(px, px))
 		if m[4] > 0.0:                      # a ring that runs out, and the time beside it
 			_marks.draw_arc(Vector2.ZERO, 17.0, 0.0, TAU, 40, Color(0, 0, 0, 0.55), 6.0, true)
