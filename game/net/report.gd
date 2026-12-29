@@ -40,6 +40,10 @@ class Ear extends Logger:
 		_lock.unlock()
 		return out
 
+## The stages of the loading (main.gd): ms at the end of each, and what each module took.
+static var stages := {}
+static var modules := {}
+
 var tell := Callable()           ## (kind, text, count); a test sets it
 var chosen := 0                  ## ms: the player chose to play, the load of the world begins
 
@@ -68,9 +72,29 @@ func _exit_tree() -> void:
 func open(yes: bool) -> void:
 	if yes and not _loaded:
 		_loaded = true
-		_tell("load", "play=%.1f s" % ((Time.get_ticks_msec() - chosen) / 1000.0))
+		_tell("load", load_of(chosen, Time.get_ticks_msec(), stages, modules))
 	if _page:
 		_page.open(yes)
+
+
+static func mark(stage: StringName) -> void:
+	stages[stage] = Time.get_ticks_msec()
+
+
+## "play=30.1 s file=0.2 site=3.0 modules=10.1(players 2.0 plants 1.7 glass 1.2) shaders=11.0 calm=0.4 join=0.5": the seconds after Play,
+## one after the other. The page adds its own (web/src/stages.js): both are 300 letters at most.
+static func load_of(from: int, now: int, at: Dictionary, took: Dictionary) -> String:
+	var out := "play=%.1f s" % ((now - from) / 1000.0)
+	var last := from
+	for stage: StringName in [&"file", &"site", &"modules", &"shaders", &"calm"]:
+		if at.has(stage):
+			out += " %s=%.1f" % [stage, maxi(at[stage] - last, 0) / 1000.0]
+			last = at[stage]
+			if stage == &"modules":
+				var names := took.keys()
+				names.sort_custom(func(a: StringName, b: StringName) -> bool: return took[a] > took[b])
+				out += "(%s)" % " ".join(names.slice(0, 3).map(func(n: StringName) -> String: return "%s %.1f" % [n, took[n] / 1000.0]))
+	return out + " join=%.1f" % ((now - last) / 1000.0)
 
 
 ## `world` = null before the game runs: then the frames do not count.

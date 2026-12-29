@@ -162,6 +162,12 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   samplers with different hints change it at each draw call, and each change costs a Mac time: 3 to 4 ms in a frame.
 - `web/src/passes.js` makes one program of the variants that the engine has for each light pass, for the shadow and for a MultiMesh.
   It edits the text of the shader of Godot 4.7; when a place in the text is missing (another engine version) the variant stays alone.
+- **The page keeps its files by their content** (`web/src/kept.js`). GitHub Pages gives each file a new ETag at each release, so a visit after a release loaded all files again. `files.json` of the build
+  (`tools/hashes.mjs`, the last step of `tools/build.sh`) has the hash of each file, and the page takes a file with a known hash from the Cache API. It keeps a file only when the hash of the bytes is right,
+  and 20 s after the first picture it takes out what the list does not have. A file of the build that changes after `files.json` is loaded again at each visit. A worker that reads files gives `kept` to `createGet`.
+- **The line `load` of the event log** tells where the time of a visit goes. `game/net/report.gd` (`load_of`) has the seconds after Play, one after the other: `file` (waits for the site), `site` (builds it), `modules` with the
+  three longest, `shaders` (programs and first draw calls), `calm`, `join`. `web/src/stages.js` has the page: `engine` (runs after), `net` (MB that the page asked for, with the tiles of the town and what the cache of the browser gave, and seconds), `kept` (MB of an earlier visit), `unpack` (the site),
+  `programs` (number and the seconds of the page between which the driver made them) and `hidden` (nobody saw the tab, so the loading stood). Both parts are 300 letters at most.
 - `programs.bin` in the web build has the texts of the programs that the first picture needs. The driver makes them while the world is
   built. It is a head start and no more: a program that is not in it, or has another text, compiles as before, and nothing waits for
   a text that no draw call uses. `tools/programs.mjs` makes it (it opens the build with `?collect`, SwiftShader is enough), and

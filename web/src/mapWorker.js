@@ -6,6 +6,7 @@
 // Tile (L, i, k) has n px and 2^L px for a metre; its corner is the game point (i, k) * n / 2^L. `ratio` = device
 // px of a CSS px. The axes are those of the minimap: game +x to the right, +z down. The light comes from the top left.
 import { createGet } from './again.js';
+import { createKept } from './kept.js';
 
 const PAD = 512;                                 // m: the relief goes on so far outside its data, under the fog
 const FOG_CELL = 16, FOG_M = 460;                // m of a pixel of the fog; from the fence to the full fog
@@ -272,7 +273,7 @@ function sweep(g, p, dx, dz) {
 }
 
 // ---------------------------------------------------------------- init
-const get = createGet(), json = async (url) => JSON.parse(new TextDecoder().decode(await get(url)));
+const get = createGet({ kept: createKept({ base: self.location.href, fetch: (...a) => fetch(...a) }), seen: (file) => self.postMessage({ seen: file }) }), json = async (url) => JSON.parse(new TextDecoder().decode(await get(url)));
 
 /** Where the name of a street stands: the middle of each long piece, with its direction. */
 function streetNames(list) {
