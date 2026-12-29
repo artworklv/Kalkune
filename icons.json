@@ -1,0 +1,1442 @@
+[
+ {
+  "name": "glyph.stand",
+  "group": "Body and movement",
+  "draw": "Person stands",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.stand.webp"
+ },
+ {
+  "name": "glyph.run",
+  "group": "Body and movement",
+  "draw": "Person runs",
+  "animation": "8@12 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.run.webp"
+ },
+ {
+  "name": "glyph.crouch",
+  "group": "Body and movement",
+  "draw": "Person crouches, one knee down",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.crouch.webp"
+ },
+ {
+  "name": "glyph.prone",
+  "group": "Body and movement",
+  "draw": "Person lies on his belly",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.prone.webp"
+ },
+ {
+  "name": "glyph.jump",
+  "group": "Body and movement",
+  "draw": "Person jumps",
+  "animation": "6@12 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.jump.webp"
+ },
+ {
+  "name": "glyph.window",
+  "group": "Body and movement",
+  "draw": "Person climbs out of a window",
+  "animation": "6@10 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.window.webp"
+ },
+ {
+  "name": "glyph.peekL",
+  "group": "Body and movement",
+  "draw": "Lean out to the left of a corner",
+  "animation": "4@10 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.peekL.webp"
+ },
+ {
+  "name": "glyph.peekR",
+  "group": "Body and movement",
+  "draw": "Lean out to the right of a corner",
+  "animation": "4@10 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.peekR.webp"
+ },
+ {
+  "name": "glyph.ladder",
+  "group": "Body and movement",
+  "draw": "Ladder",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.ladder.webp"
+ },
+ {
+  "name": "glyph.lungs",
+  "group": "Body and movement",
+  "draw": "Lungs: breath under water",
+  "animation": "4@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.lungs.webp"
+ },
+ {
+  "name": "glyph.eye",
+  "group": "Body and movement",
+  "draw": "Eye: look, scouts, lookout, show the code word",
+  "animation": "4@8 once (blink)",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.eye.webp"
+ },
+ {
+  "name": "glyph.people",
+  "group": "Body and movement",
+  "draw": "Two people: players, squad, survivors",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.people.webp"
+ },
+ {
+  "name": "glyph.back",
+  "group": "Body and movement",
+  "draw": "Return to life at a sector",
+  "animation": "6@10 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.back.webp"
+ },
+ {
+  "name": "glyph.gr0",
+  "group": "Weapons and equipment",
+  "draw": "Grenade F-1, ribbed body",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.gr0.webp"
+ },
+ {
+  "name": "glyph.gr1",
+  "group": "Weapons and equipment",
+  "draw": "Grenade RGD-5, smooth body",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.gr1.webp"
+ },
+ {
+  "name": "glyph.gr2",
+  "group": "Weapons and equipment",
+  "draw": "Smoke grenade RDG-2, a cardboard tube with smoke",
+  "animation": "6@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.gr2.webp"
+ },
+ {
+  "name": "glyph.flare",
+  "group": "Weapons and equipment",
+  "draw": "Signal flare that burns red in a hand tube",
+  "animation": "6@12 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.flare.webp"
+ },
+ {
+  "name": "glyph.c4",
+  "group": "Weapons and equipment",
+  "draw": "C4 charge with wires and a detonator",
+  "animation": "2@2 loop (lamp)",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.c4.webp"
+ },
+ {
+  "name": "glyph.radio",
+  "group": "Weapons and equipment",
+  "draw": "Hand radio: detonator, call for help",
+  "animation": "4@6 loop (waves)",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.radio.webp"
+ },
+ {
+  "name": "glyph.timer",
+  "group": "Weapons and equipment",
+  "draw": "Stopwatch: C4 fuse",
+  "animation": "8@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.timer.webp"
+ },
+ {
+  "name": "glyph.torch",
+  "group": "Weapons and equipment",
+  "draw": "Flashlight with its beam",
+  "animation": "2@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.torch.webp"
+ },
+ {
+  "name": "glyph.bullet1",
+  "group": "Weapons and equipment",
+  "draw": "One cartridge",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.bullet1.webp"
+ },
+ {
+  "name": "glyph.reload",
+  "group": "Weapons and equipment",
+  "draw": "Reload, turn: round arrow",
+  "animation": "8@12 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.reload.webp"
+ },
+ {
+  "name": "glyph.aim",
+  "group": "Weapons and equipment",
+  "draw": "Crosshair: aim, shoot order",
+  "animation": "4@8 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.aim.webp"
+ },
+ {
+  "name": "glyph.fire",
+  "group": "Weapons and equipment",
+  "draw": "Bullet in flight: shoot",
+  "animation": "4@12 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.fire.webp"
+ },
+ {
+  "name": "glyph.semi",
+  "group": "Weapons and equipment",
+  "draw": "Fire mode: one shot",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.semi.webp"
+ },
+ {
+  "name": "glyph.burst",
+  "group": "Weapons and equipment",
+  "draw": "Fire mode: burst of three",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.burst.webp"
+ },
+ {
+  "name": "glyph.mode",
+  "group": "Weapons and equipment",
+  "draw": "Fire mode: automatic",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.mode.webp"
+ },
+ {
+  "name": "glyph.bipod",
+  "group": "Weapons and equipment",
+  "draw": "Gun on an open bipod",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.bipod.webp"
+ },
+ {
+  "name": "glyph.rest",
+  "group": "Weapons and equipment",
+  "draw": "Gun rests on a sill",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.rest.webp"
+ },
+ {
+  "name": "glyph.kpvt",
+  "group": "Weapons and equipment",
+  "draw": "KPVT, the heavy gun of the BTR",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.kpvt.webp"
+ },
+ {
+  "name": "glyph.pkt",
+  "group": "Weapons and equipment",
+  "draw": "PKT, the machine gun of the BTR",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.pkt.webp"
+ },
+ {
+  "name": "glyph.vest",
+  "group": "Weapons and equipment",
+  "draw": "Armor vest",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.vest.webp"
+ },
+ {
+  "name": "glyph.bag",
+  "group": "Weapons and equipment",
+  "draw": "Backpack: loadout",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.bag.webp"
+ },
+ {
+  "name": "glyph.flame",
+  "group": "Weapons and equipment",
+  "draw": "Flamethrower and its flame",
+  "animation": "6@12 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.flame.webp"
+ },
+ {
+  "name": "glyph.boom",
+  "group": "Weapons and equipment",
+  "draw": "Explosion",
+  "animation": "8@16 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.boom.webp"
+ },
+ {
+  "name": "glyph.fix",
+  "group": "Weapons and equipment",
+  "draw": "Wrench: repair",
+  "animation": "4@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.fix.webp"
+ },
+ {
+  "name": "glyph.money",
+  "group": "Weapons and equipment",
+  "draw": "Banknote: roubles",
+  "animation": "6@10 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.money.webp"
+ },
+ {
+  "name": "glyph.shop",
+  "group": "Weapons and equipment",
+  "draw": "Stall of the arms dealer",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.shop.webp"
+ },
+ {
+  "name": "glyph.car",
+  "group": "Vehicles",
+  "draw": "Moskvich 2140, from the side as in the menu picture",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.car.webp"
+ },
+ {
+  "name": "glyph.btr",
+  "group": "Vehicles",
+  "draw": "BTR-80, 8 wheels, turret",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.btr.webp"
+ },
+ {
+  "name": "glyph.wheel",
+  "group": "Vehicles",
+  "draw": "Steering wheel",
+  "animation": "4@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.wheel.webp"
+ },
+ {
+  "name": "glyph.gas",
+  "group": "Vehicles",
+  "draw": "Road ahead: throttle",
+  "animation": "4@10 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.gas.webp"
+ },
+ {
+  "name": "glyph.brake",
+  "group": "Vehicles",
+  "draw": "Brake warning lamp",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.brake.webp"
+ },
+ {
+  "name": "glyph.park",
+  "group": "Vehicles",
+  "draw": "Handbrake lamp, letter P",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.park.webp"
+ },
+ {
+  "name": "glyph.beam",
+  "group": "Vehicles",
+  "draw": "Headlight with its beam",
+  "animation": "2@6 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.beam.webp"
+ },
+ {
+  "name": "glyph.horn",
+  "group": "Vehicles",
+  "draw": "Horn",
+  "animation": "3@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.horn.webp"
+ },
+ {
+  "name": "glyph.cam",
+  "group": "Vehicles",
+  "draw": "Camera: change the view",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.cam.webp"
+ },
+ {
+  "name": "glyph.lean",
+  "group": "Vehicles",
+  "draw": "Lean out of a car window",
+  "animation": "4@10 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.lean.webp"
+ },
+ {
+  "name": "glyph.port",
+  "group": "Vehicles",
+  "draw": "Firing port of the BTR with a barrel",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.port.webp"
+ },
+ {
+  "name": "glyph.exit",
+  "group": "Vehicles",
+  "draw": "Get out; sector given up",
+  "animation": "4@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.exit.webp"
+ },
+ {
+  "name": "glyph.closed",
+  "group": "Vehicles",
+  "draw": "Closed vehicle door",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.closed.webp"
+ },
+ {
+  "name": "glyph.fire2",
+  "group": "Vehicles",
+  "draw": "Burning vehicle",
+  "animation": "6@12 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.fire2.webp"
+ },
+ {
+  "name": "glyph.gauge",
+  "group": "Vehicles",
+  "draw": "Gauge with needle: engine, hold 60 fps",
+  "animation": "4@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.gauge.webp"
+ },
+ {
+  "name": "glyph.door",
+  "group": "Doors, house and things",
+  "draw": "Flat door, half open",
+  "animation": "4@10 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.door.webp"
+ },
+ {
+  "name": "glyph.gate",
+  "group": "Doors, house and things",
+  "draw": "Garage gate",
+  "animation": "4@10 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.gate.webp"
+ },
+ {
+  "name": "glyph.hatch",
+  "group": "Doors, house and things",
+  "draw": "Hatch with an open lid",
+  "animation": "4@10 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.hatch.webp"
+ },
+ {
+  "name": "glyph.curtain",
+  "group": "Doors, house and things",
+  "draw": "Curtains on a rail",
+  "animation": "4@8 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.curtain.webp"
+ },
+ {
+  "name": "glyph.panel",
+  "group": "Doors, house and things",
+  "draw": "Electrical panel; also the pump task",
+  "animation": "2@4 loop (spark)",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.panel.webp"
+ },
+ {
+  "name": "glyph.lamp",
+  "group": "Doors, house and things",
+  "draw": "Bare bulb, warm light",
+  "animation": "2@4 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.lamp.webp"
+ },
+ {
+  "name": "glyph.house",
+  "group": "Doors, house and things",
+  "draw": "House: home yard, panel block of flats",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.house.webp"
+ },
+ {
+  "name": "glyph.wall",
+  "group": "Doors, house and things",
+  "draw": "Sandbag wall",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.wall.webp"
+ },
+ {
+  "name": "glyph.up",
+  "group": "Mouse, arrows and system",
+  "draw": "Arrow up",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.up.webp"
+ },
+ {
+  "name": "glyph.down",
+  "group": "Mouse, arrows and system",
+  "draw": "Arrow down",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.down.webp"
+ },
+ {
+  "name": "glyph.left",
+  "group": "Mouse, arrows and system",
+  "draw": "Arrow left",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.left.webp"
+ },
+ {
+  "name": "glyph.right",
+  "group": "Mouse, arrows and system",
+  "draw": "Arrow right",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.right.webp"
+ },
+ {
+  "name": "glyph.pause",
+  "group": "Mouse, arrows and system",
+  "draw": "Pause",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.pause.webp"
+ },
+ {
+  "name": "glyph.mouse",
+  "group": "Mouse, arrows and system",
+  "draw": "Mouse wheel: turn it",
+  "animation": "4@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.mouse.webp"
+ },
+ {
+  "name": "glyph.click",
+  "group": "Mouse, arrows and system",
+  "draw": "Mouse, left button",
+  "animation": "2@3 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.click.webp"
+ },
+ {
+  "name": "glyph.clickR",
+  "group": "Mouse, arrows and system",
+  "draw": "Mouse, right button",
+  "animation": "2@3 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.clickR.webp"
+ },
+ {
+  "name": "glyph.check",
+  "group": "Mouse, arrows and system",
+  "draw": "Tick: done, safe",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.check.webp"
+ },
+ {
+  "name": "glyph.wait",
+  "group": "Mouse, arrows and system",
+  "draw": "Hourglass: work or loading",
+  "animation": "8@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.wait.webp"
+ },
+ {
+  "name": "glyph.net",
+  "group": "Mouse, arrows and system",
+  "draw": "Signal bars: the link is lost",
+  "animation": "4@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.net.webp"
+ },
+ {
+  "name": "glyph.map",
+  "group": "Mouse, arrows and system",
+  "draw": "Folded paper map",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.map.webp"
+ },
+ {
+  "name": "glyph.shield",
+  "group": "Mouse, arrows and system",
+  "draw": "Shield: safe land",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.shield.webp"
+ },
+ {
+  "name": "glyph.warning",
+  "group": "Mouse, arrows and system",
+  "draw": "Exclamation mark on a plate",
+  "animation": "2@3 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.warning.webp"
+ },
+ {
+  "name": "glyph.lock",
+  "group": "Mouse, arrows and system",
+  "draw": "Padlock. NOT USED in the code: do not draw it",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.lock.webp"
+ },
+ {
+  "name": "glyph.clear",
+  "group": "Weather and time of day",
+  "draw": "Sun",
+  "animation": "4@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.clear.webp"
+ },
+ {
+  "name": "glyph.sun",
+  "group": "Weather and time of day",
+  "draw": "Sun behind a cloud",
+  "animation": "4@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.sun.webp"
+ },
+ {
+  "name": "glyph.cloud",
+  "group": "Weather and time of day",
+  "draw": "Cloud",
+  "animation": "4@3 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.cloud.webp"
+ },
+ {
+  "name": "glyph.drizzle",
+  "group": "Weather and time of day",
+  "draw": "Cloud with a few drops",
+  "animation": "4@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.drizzle.webp"
+ },
+ {
+  "name": "glyph.rain",
+  "group": "Weather and time of day",
+  "draw": "Cloud with heavy rain",
+  "animation": "4@12 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.rain.webp"
+ },
+ {
+  "name": "glyph.fog",
+  "group": "Weather and time of day",
+  "draw": "Fog banks",
+  "animation": "4@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.fog.webp"
+ },
+ {
+  "name": "glyph.snow",
+  "group": "Weather and time of day",
+  "draw": "Cloud with sleet",
+  "animation": "4@6 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.snow.webp"
+ },
+ {
+  "name": "glyph.dawn",
+  "group": "Weather and time of day",
+  "draw": "Sun rises over the horizon",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.dawn.webp"
+ },
+ {
+  "name": "glyph.dusk",
+  "group": "Weather and time of day",
+  "draw": "Sun sets, red sky as in the menu",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.dusk.webp"
+ },
+ {
+  "name": "glyph.moon",
+  "group": "Weather and time of day",
+  "draw": "Crescent moon",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.moon.webp"
+ },
+ {
+  "name": "glyph.skull",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Skull: death, the horde",
+  "animation": "4@6 once",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.skull.webp"
+ },
+ {
+  "name": "glyph.bones",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Crossed bones: an attack",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.bones.webp"
+ },
+ {
+  "name": "glyph.flag",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Flag: strongpoint",
+  "animation": "4@6 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.flag.webp"
+ },
+ {
+  "name": "glyph.hole",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Open hole of the dead, earth moves",
+  "animation": "4@6 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.hole.webp"
+ },
+ {
+  "name": "glyph.holeShut",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Hole that is closed",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.holeShut.webp"
+ },
+ {
+  "name": "glyph.nest",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Nest of the horde",
+  "animation": "4@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.nest.webp"
+ },
+ {
+  "name": "glyph.roadblock",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Road block with a lamp",
+  "animation": "2@2 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.roadblock.webp"
+ },
+ {
+  "name": "glyph.march",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Group of the dead on its way",
+  "animation": "6@8 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.march.webp"
+ },
+ {
+  "name": "glyph.post",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Command post with a flag",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.post.webp"
+ },
+ {
+  "name": "glyph.stronger",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "The horde is stronger here",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.stronger.webp"
+ },
+ {
+  "name": "glyph.feint",
+  "group": "The war: sectors, horde, tasks",
+  "draw": "Mask: a feint",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.feint.webp"
+ },
+ {
+  "name": "glyph.tur_sg",
+  "group": "Turrets",
+  "draw": "Broom: shotgun turret, short wide barrel",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.tur_sg.webp"
+ },
+ {
+  "name": "glyph.tur_mg",
+  "group": "Turrets",
+  "draw": "Machine gun turret on a tripod, as in the menu picture",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.tur_mg.webp"
+ },
+ {
+  "name": "glyph.tur_mk",
+  "group": "Turrets",
+  "draw": "Marksman turret, long thin barrel",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.tur_mk.webp"
+ },
+ {
+  "name": "glyph.rank1",
+  "group": "Ranks of the squad",
+  "draw": "Fighter: 1 stripe",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.rank1.webp"
+ },
+ {
+  "name": "glyph.rank2",
+  "group": "Ranks of the squad",
+  "draw": "Guard: 2 stripes",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.rank2.webp"
+ },
+ {
+  "name": "glyph.rank3",
+  "group": "Ranks of the squad",
+  "draw": "Veteran: 3 stripes",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.rank3.webp"
+ },
+ {
+  "name": "glyph.rank4",
+  "group": "Ranks of the squad",
+  "draw": "Legend: 4 stripes",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.rank4.webp"
+ },
+ {
+  "name": "glyph.cmd_dispatcher",
+  "group": "Commanders of the horde",
+  "draw": "The Dispatcher: headset, cuts roads",
+  "animation": "2@3 loop (talks)",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.cmd_dispatcher.webp"
+ },
+ {
+  "name": "glyph.cmd_stationmaster",
+  "group": "Commanders of the horde",
+  "draw": "The Stationmaster: railway cap, attacks by the clock",
+  "animation": "2@3 loop (talks)",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.cmd_stationmaster.webp"
+ },
+ {
+  "name": "glyph.cmd_forester",
+  "group": "Commanders of the horde",
+  "draw": "The Forester: hood, fir trees, comes from where nobody listens",
+  "animation": "2@3 loop (talks)",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.cmd_forester.webp"
+ },
+ {
+  "name": "glyph.cmd_foreman",
+  "group": "Commanders of the horde",
+  "draw": "The Foreman: spade, digs nests",
+  "animation": "2@3 loop (talks)",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.cmd_foreman.webp"
+ },
+ {
+  "name": "glyph.edge",
+  "group": "Graphics options",
+  "draw": "Smooth edges (MSAA, FXAA)",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.edge.webp"
+ },
+ {
+  "name": "glyph.ao",
+  "group": "Graphics options",
+  "draw": "Shadows in corners",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.ao.webp"
+ },
+ {
+  "name": "glyph.shadow",
+  "group": "Graphics options",
+  "draw": "Live shadows",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.shadow.webp"
+ },
+ {
+  "name": "glyph.bump",
+  "group": "Graphics options",
+  "draw": "Relief of a wall",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.bump.webp"
+ },
+ {
+  "name": "glyph.far",
+  "group": "Graphics options",
+  "draw": "Simpler far away",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.far.webp"
+ },
+ {
+  "name": "glyph.grass",
+  "group": "Graphics options",
+  "draw": "Grass",
+  "animation": "4@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.grass.webp"
+ },
+ {
+  "name": "glyph.tree",
+  "group": "Graphics options",
+  "draw": "3D trees; also the front",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.tree.webp"
+ },
+ {
+  "name": "glyph.puddle",
+  "group": "Graphics options",
+  "draw": "Reflections in puddles",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.puddle.webp"
+ },
+ {
+  "name": "glyph.glow",
+  "group": "Graphics options",
+  "draw": "Glow",
+  "animation": "4@4 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.glow.webp"
+ },
+ {
+  "name": "glyph.rays",
+  "group": "Graphics options",
+  "draw": "Light shafts",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.rays.webp"
+ },
+ {
+  "name": "glyph.blur",
+  "group": "Graphics options",
+  "draw": "Blur round the sights",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.blur.webp"
+ },
+ {
+  "name": "glyph.pixels",
+  "group": "Graphics options",
+  "draw": "Retro of the 90s",
+  "animation": null,
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.pixels.webp"
+ },
+ {
+  "name": "glyph.water",
+  "group": "Graphics options",
+  "draw": "Water, drowned",
+  "animation": "4@6 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.water.webp"
+ },
+ {
+  "name": "glyph.sound",
+  "group": "Graphics options",
+  "draw": "Loudspeaker: sound",
+  "animation": "3@6 loop",
+  "source": "game/hud/glyphs.json",
+  "image": "i/glyph.sound.webp"
+ },
+ {
+  "name": "body.stand",
+  "group": "Own body and vehicle in the HUD",
+  "draw": "Body stands; health fills it from below, armor fills the vest",
+  "animation": "4@3 loop (breath)",
+  "source": "code",
+  "image": "i/body.stand.webp"
+ },
+ {
+  "name": "body.crouch",
+  "group": "Own body and vehicle in the HUD",
+  "draw": "Body crouches",
+  "animation": "4@3 loop (breath)",
+  "source": "code",
+  "image": "i/body.crouch.webp"
+ },
+ {
+  "name": "body.prone",
+  "group": "Own body and vehicle in the HUD",
+  "draw": "Body lies",
+  "animation": "4@3 loop (breath)",
+  "source": "code",
+  "image": "i/body.prone.webp"
+ },
+ {
+  "name": "plan.car",
+  "group": "Own body and vehicle in the HUD",
+  "draw": "Moskvich from above: 4 tyres, engine, 5 seats",
+  "animation": null,
+  "source": "code",
+  "image": "i/plan.car.webp"
+ },
+ {
+  "name": "plan.btr",
+  "group": "Own body and vehicle in the HUD",
+  "draw": "BTR from above: 8 tyres, 8 seats, a turret that turns",
+  "animation": null,
+  "source": "code",
+  "image": "i/plan.btr.webp"
+ },
+ {
+  "name": "seat.car",
+  "group": "Own body and vehicle in the HUD",
+  "draw": "Seat wheel: car from above, front to the right, one seat red",
+  "animation": null,
+  "source": "code",
+  "image": "i/seat.car.webp"
+ },
+ {
+  "name": "seat.btr",
+  "group": "Own body and vehicle in the HUD",
+  "draw": "Seat wheel: BTR from above, front to the right, one seat red",
+  "animation": null,
+  "source": "code",
+  "image": "i/seat.btr.webp"
+ },
+ {
+  "name": "wall.a",
+  "group": "Wall pieces and rounds",
+  "draw": "Straight sandbag wall",
+  "animation": null,
+  "source": "code",
+  "image": "i/wall.a.webp"
+ },
+ {
+  "name": "wall.b",
+  "group": "Wall pieces and rounds",
+  "draw": "Corner",
+  "animation": null,
+  "source": "code",
+  "image": "i/wall.b.webp"
+ },
+ {
+  "name": "wall.c",
+  "group": "Wall pieces and rounds",
+  "draw": "Low wall",
+  "animation": null,
+  "source": "code",
+  "image": "i/wall.c.webp"
+ },
+ {
+  "name": "wall.d",
+  "group": "Wall pieces and rounds",
+  "draw": "Wall with a loophole",
+  "animation": null,
+  "source": "code",
+  "image": "i/wall.d.webp"
+ },
+ {
+  "name": "rounds.full",
+  "group": "Wall pieces and rounds",
+  "draw": "Round in the magazine",
+  "animation": null,
+  "source": "code",
+  "image": "i/rounds.full.webp"
+ },
+ {
+  "name": "rounds.empty",
+  "group": "Wall pieces and rounds",
+  "draw": "Empty place in the magazine",
+  "animation": null,
+  "source": "code",
+  "image": "i/rounds.empty.webp"
+ },
+ {
+  "name": "rounds.low",
+  "group": "Wall pieces and rounds",
+  "draw": "Magazine almost empty",
+  "animation": null,
+  "source": "code",
+  "image": "i/rounds.low.webp"
+ },
+ {
+  "name": "sector.free",
+  "group": "Signs of the sectors",
+  "draw": "Free: shield, 1 to 3 bars of defence",
+  "animation": null,
+  "source": "code",
+  "image": "i/sector.free.webp"
+ },
+ {
+  "name": "sector.threatened",
+  "group": "Signs of the sectors",
+  "draw": "They are coming: triangle",
+  "animation": "2@3 loop",
+  "source": "code",
+  "image": "i/sector.threatened.webp"
+ },
+ {
+  "name": "sector.assault",
+  "group": "Signs of the sectors",
+  "draw": "Under attack: circle, the ring is drawn by code",
+  "animation": "2@4 loop",
+  "source": "code",
+  "image": "i/sector.assault.webp"
+ },
+ {
+  "name": "sector.held",
+  "group": "Signs of the sectors",
+  "draw": "Held by the dead: square",
+  "animation": null,
+  "source": "code",
+  "image": "i/sector.held.webp"
+ },
+ {
+  "name": "sector.contested",
+  "group": "Signs of the sectors",
+  "draw": "Players take it back: rhombus",
+  "animation": null,
+  "source": "code",
+  "image": "i/sector.contested.webp"
+ },
+ {
+  "name": "sector.safe",
+  "group": "Signs of the sectors",
+  "draw": "Safe land: small tick at the corner",
+  "animation": null,
+  "source": "code",
+  "image": "i/sector.safe.webp"
+ },
+ {
+  "name": "mark.last",
+  "group": "Small marks at a sector",
+  "draw": "Final operation",
+  "animation": null,
+  "source": "code",
+  "image": "i/mark.last.webp"
+ },
+ {
+  "name": "mark.post",
+  "group": "Small marks at a sector",
+  "draw": "Command post",
+  "animation": null,
+  "source": "code",
+  "image": "i/mark.post.webp"
+ },
+ {
+  "name": "mark.nest",
+  "group": "Small marks at a sector",
+  "draw": "Nest",
+  "animation": null,
+  "source": "code",
+  "image": "i/mark.nest.webp"
+ },
+ {
+  "name": "mark.strong",
+  "group": "Small marks at a sector",
+  "draw": "Stronger horde",
+  "animation": null,
+  "source": "code",
+  "image": "i/mark.strong.webp"
+ },
+ {
+  "name": "mark.left",
+  "group": "Small marks at a sector",
+  "draw": "Given up",
+  "animation": null,
+  "source": "code",
+  "image": "i/mark.left.webp"
+ },
+ {
+  "name": "mark.probe",
+  "group": "Small marks at a sector",
+  "draw": "Scouts",
+  "animation": null,
+  "source": "code",
+  "image": "i/mark.probe.webp"
+ },
+ {
+  "name": "mark.feint",
+  "group": "Small marks at a sector",
+  "draw": "Feint",
+  "animation": null,
+  "source": "code",
+  "image": "i/mark.feint.webp"
+ },
+ {
+  "name": "blip.shop",
+  "group": "Plates on the map",
+  "draw": "Arms dealer",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.shop.webp"
+ },
+ {
+  "name": "blip.btr",
+  "group": "Plates on the map",
+  "draw": "BTR",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.btr.webp"
+ },
+ {
+  "name": "blip.car",
+  "group": "Plates on the map",
+  "draw": "Car",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.car.webp"
+ },
+ {
+  "name": "blip.sos",
+  "group": "Plates on the map",
+  "draw": "Call for help",
+  "animation": "2@3 loop",
+  "source": "code",
+  "image": "i/blip.sos.webp"
+ },
+ {
+  "name": "blip.goal",
+  "group": "Plates on the map",
+  "draw": "Mission",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.goal.webp"
+ },
+ {
+  "name": "blip.turret",
+  "group": "Plates on the map",
+  "draw": "Your turret",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.turret.webp"
+ },
+ {
+  "name": "blip.turret_other",
+  "group": "Plates on the map",
+  "draw": "Turret of another player",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.turret_other.webp"
+ },
+ {
+  "name": "blip.fog",
+  "group": "Plates on the map",
+  "draw": "Bad fog",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.fog.webp"
+ },
+ {
+  "name": "blip.cut",
+  "group": "Plates on the map",
+  "draw": "Cut road",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.cut.webp"
+ },
+ {
+  "name": "blip.march",
+  "group": "Plates on the map",
+  "draw": "Group on its way",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.march.webp"
+ },
+ {
+  "name": "blip.rounds",
+  "group": "Plates on the map",
+  "draw": "A squad needs rounds",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.rounds.webp"
+ },
+ {
+  "name": "blip.convoy",
+  "group": "Plates on the map",
+  "draw": "Convoy at a road block",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.convoy.webp"
+ },
+ {
+  "name": "blip.supply",
+  "group": "Plates on the map",
+  "draw": "Car with supplies",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.supply.webp"
+ },
+ {
+  "name": "blip.turret.empty",
+  "group": "Plates on the map",
+  "draw": "Mark: turret without rounds",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.turret.empty.webp"
+ },
+ {
+  "name": "blip.turret.armed",
+  "group": "Plates on the map",
+  "draw": "Mark: turret fires at strangers",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.turret.armed.webp"
+ },
+ {
+  "name": "blip.turret.wreck",
+  "group": "Plates on the map",
+  "draw": "Mark: broken turret",
+  "animation": null,
+  "source": "code",
+  "image": "i/blip.turret.wreck.webp"
+ },
+ {
+  "name": "map.you",
+  "group": "Pointers and small signs",
+  "draw": "You on the map (turns)",
+  "animation": "16 directions",
+  "source": "code",
+  "image": "i/map.you.webp"
+ },
+ {
+  "name": "map.way",
+  "group": "Pointers and small signs",
+  "draw": "Waypoint pin",
+  "animation": "4@6 loop",
+  "source": "code",
+  "image": "i/map.way.webp"
+ },
+ {
+  "name": "map.wayFar",
+  "group": "Pointers and small signs",
+  "draw": "Waypoint outside the minimap (turns)",
+  "animation": "16 directions",
+  "source": "code",
+  "image": "i/map.wayFar.webp"
+ },
+ {
+  "name": "map.flats",
+  "group": "Pointers and small signs",
+  "draw": "House with flats inside",
+  "animation": null,
+  "source": "code",
+  "image": "i/map.flats.webp"
+ },
+ {
+  "name": "quest.mark",
+  "group": "Pointers and small signs",
+  "draw": "Mission mark in the world",
+  "animation": null,
+  "source": "code",
+  "image": "i/quest.mark.webp"
+ },
+ {
+  "name": "aim.turret",
+  "group": "Pointers and small signs",
+  "draw": "A turret aims at you (turns)",
+  "animation": "16 directions",
+  "source": "code",
+  "image": "i/aim.turret.webp"
+ },
+ {
+  "name": "aim.siege",
+  "group": "Pointers and small signs",
+  "draw": "The horde comes from there (turns)",
+  "animation": "16 directions",
+  "source": "code",
+  "image": "i/aim.siege.webp"
+ },
+ {
+  "name": "aim.sector",
+  "group": "Pointers and small signs",
+  "draw": "Way to the sector (turns)",
+  "animation": "16 directions",
+  "source": "code",
+  "image": "i/aim.sector.webp"
+ },
+ {
+  "name": "nav.prev",
+  "group": "Pointers and small signs",
+  "draw": "Previous face on the first page",
+  "animation": null,
+  "source": "code",
+  "image": "i/nav.prev.webp"
+ },
+ {
+  "name": "nav.next",
+  "group": "Pointers and small signs",
+  "draw": "Next face on the first page",
+  "animation": null,
+  "source": "code",
+  "image": "i/nav.next.webp"
+ },
+ {
+  "name": "nav.pick",
+  "group": "Pointers and small signs",
+  "draw": "Pointer at the chosen line of the menu",
+  "animation": "2@3 loop",
+  "source": "code",
+  "image": "i/nav.pick.webp"
+ },
+ {
+  "name": "mouse.left",
+  "group": "Pointers and small signs",
+  "draw": "Mouse, left button: Controls and map",
+  "animation": null,
+  "source": "code",
+  "image": "i/mouse.left.webp"
+ },
+ {
+  "name": "mouse.wheel",
+  "group": "Pointers and small signs",
+  "draw": "Mouse, wheel: Controls and map",
+  "animation": null,
+  "source": "code",
+  "image": "i/mouse.wheel.webp"
+ },
+ {
+  "name": "mouse.right",
+  "group": "Pointers and small signs",
+  "draw": "Mouse, right button: Controls and map",
+  "animation": null,
+  "source": "code",
+  "image": "i/mouse.right.webp"
+ }
+]
