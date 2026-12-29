@@ -107,7 +107,7 @@ varying vec3 lit_face;      // the normal without the relief, for light()
 
 void fragment() {
 #ifdef MASK
-	if (one_side && !FRONT_FACING) discard;
+	if (one_side && !FRONT_FACING && !IN_SHADOW_PASS) discard;      // in a shadow map the sides of a card are one
 	if (leaves && !IN_SHADOW_PASS && dither(FRAGCOORD.xy) < veil(VERTEX)) discard;
 #endif
 	float soot = 1.0, cover = 0.0;
