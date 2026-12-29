@@ -35,6 +35,7 @@ const HIT_STEPS := 3
 const CRASH_GAP := 0.5
 const CRASH_MIN := 6.0
 const CRASH_MAX := 90.0
+const THROWN_M := 5.0                     ## m: farther a thrown vehicle does not roll freely
 const TOUCH := 0.12                       ## m: a contact this near counts
 # the water at the engine that stalls it; it starts again after DRY_S s with less than DRY water
 const STALL_WATER := 0.30
@@ -106,6 +107,7 @@ var shove := {}                           ## the push of a car that rammed it, f
 var crash_at := -INF
 var off_until := -INF                    ## a blow threw it: until then the wheels have no hold
 var flies_until := -INF                  ## … and until then who is in its way does not stop it
+var thrown_from := Vector3.INF            ## the place of its middle at the blow
 var calm_until := -INF                    ## a Brute threw it, or hands put it up: until then a hit is no crash
 var time := 0.0
 var has_prev := false
@@ -334,6 +336,11 @@ func step(dt: float) -> void:
 	_look_for_crash(dt)
 	_water(dt)
 	_drive(dt)
+	if time < calm_until and thrown_from.is_finite() and Vector2(_c.x - thrown_from.x, _c.z - thrown_from.z).length() > THROWN_M:
+		# it rolls on over its roof or over the dead: here it comes to rest
+		var brake := exp(-6.0 * dt)
+		_v = Vector3(_v.x * brake, _v.y, _v.z * brake)
+		_w *= exp(-3.0 * dt)
 	linear_velocity = _v
 	angular_velocity = _w
 	# on its springs it never sleeps by itself
