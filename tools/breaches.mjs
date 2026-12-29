@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 // The dead break into a flat of house 16 (#190): a page with real keys on a private server. LOOK at the pictures.
 //   breaches.mjs --server <dir of the server repository, built> --profile <dir of agent_queue.py> [--tiles <dir>] [--out <dir>]
-//     [--door 92] [--hour 13] [--hold] [--room 1.9] [--side -1] [--time 150]
+//     [--door 92] [--hour 13] [--hold] [--late] [--room 1.9] [--side -1] [--time 150]
 // The player stands `room` m behind the flat door --door and waits for a siege. --hold: he holds the leaf with the use key.
+// --late: a second page comes when the first door is broken. The first page, which moves the dead, goes away after blow 2 on the next door.
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -12,7 +13,7 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { server: { type: 'string' }, profile: { type: 'string' }, tiles: { type: 'string' }, out: { type: 'string', default: 'build/breaches' }, port: { type: 'string', default: '8961' },
-  door: { type: 'string', default: '92' }, hour: { type: 'string', default: '13' }, hold: { type: 'boolean' }, room: { type: 'string', default: '1.9' }, side: { type: 'string', default: '-1' }, time: { type: 'string', default: '150' }, web: { type: 'string', default: join(ROOT, 'build/web') } } });
+  door: { type: 'string', default: '92' }, hour: { type: 'string', default: '13' }, hold: { type: 'boolean' }, late: { type: 'boolean' }, room: { type: 'string', default: '1.9' }, side: { type: 'string', default: '-1' }, time: { type: 'string', default: '150' }, web: { type: 'string', default: join(ROOT, 'build/web') } } });
 mkdirSync(o.out, { recursive: true });
 const PORT = +o.port + 100, WS = `ws://127.0.0.1:${o.port}/ws`, dir = resolve(o.server), t0 = performance.now(), log = (text) => console.log(`${((performance.now() - t0) / 1000).toFixed(1).padStart(6)} s  ${text}`);
 const [x, y, z, ax, az] = JSON.parse(readFileSync(join(dir, 'data/doors.json'), 'utf8')).site[+o.door];
@@ -38,11 +39,28 @@ try {
   await Bun.sleep(1500);
   await page.shot(join(o.out, 'before.png'));
   await ask('module("net").send({"t":"siege","on":true})');
-  let was = '', n = 0, held = false;
+  let was = '', n = 0, held = false, late = null;
   for (const end = Date.now() + 1000 * o.time; Date.now() < end; await Bun.sleep(15)) {
     const list = await doors(), own = list.find((d) => d[0] === +o.door), text = JSON.stringify(list.map((d) => d.slice(0, 8)));
     if (text !== was) { log(text); was = text; if (own) await page.shot(join(o.out, `${String(n++).padStart(2, '0')}-${own[2]}${own[7] ? '-broken' : ''}.png`)); }
     if (own?.[4].length && o.hold && !held) { held = true; await page.key('KeyF', true); await Bun.sleep(500); await page.shot(join(o.out, 'hold.png')); }
+    if (o.late && !late && list.some((d) => d[7])) {
+      late = await open(`http://127.0.0.1:${PORT}/?debug&join=Boris&server=${WS}${o.tiles ? `&tiles=http://127.0.0.1:${PORT}/town` : ''}`, { profile: join(o.profile, 'late'), size: [960, 540] });
+      const look = async () => JSON.parse(await late.eval(`(kalkune.debug('{}'), kalkune.answer)`)).stats.zombies.doors.map((d) => d.slice(0, 8));
+      await late.until(async () => late.log.some(([, t]) => /site: ready/.test(t)) && (await late.eval(`k16('module("net").mode')`)) === 'play', 240000);
+      await Bun.sleep(1500);
+      log(`the late page: ${JSON.stringify(await look())}`);
+      log(`the first one: ${JSON.stringify((await doors()).map((d) => d.slice(0, 8)))}`);
+      await late.eval(`k16('player.place(Vector3(${px},${y + 0.05},${pz}),${yaw})')`);
+      await ask('module("net").send({"t":"rebuild","h":0})');
+      for (const until = Date.now() + 90000; Date.now() < until; await Bun.sleep(20)) if ((await look()).some((d) => !d[7] && d[2] === 2)) break;
+      log(`before the first page goes: ${JSON.stringify(await look())}`);
+      page.close();
+      let seen = '';
+      for (const until = Date.now() + 20000; Date.now() < until; await Bun.sleep(20)) { const t = JSON.stringify(await look()); if (t !== seen) log(`alone: ${t}`); seen = t; }
+      late.close();
+      process.exit(0);
+    }
     if (own?.[7]) { for (const s of [100, 200, 200, 300, 500, 700]) { await Bun.sleep(s); await page.shot(join(o.out, `${String(n++).padStart(2, '0')}-fall.png`)); } break; }
   }
   if (held) await page.key('KeyF', false);

@@ -138,6 +138,9 @@ func _furnish(pack: Pack) -> void:
 			normals[i] = normals[i].normalized()
 		a[Mesh.ARRAY_NORMAL] = normals
 		a[Mesh.ARRAY_COLOR] = pack.colors(s.col)
+		var uv := PackedVector2Array()      # it has no picture, but the vertices of the vehicles: another form is one more pipeline
+		uv.resize(normals.size())
+		a[Mesh.ARRAY_TEX_UV] = uv
 		a[Mesh.ARRAY_INDEX] = pack.ints(s.idx)
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
