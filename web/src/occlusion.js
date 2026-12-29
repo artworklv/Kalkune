@@ -163,7 +163,8 @@ export function createOcclusion(gl) {
   let due = null, program = null, array = null, places = null;
   const counts = { asked: 0, hidden: 0 };
 
-  function make(c) {
+  // the driver begins with it; nobody waits for it here
+  function prepare(c) {
     program = gl.createProgram.call(c);
     for (const [kind, text] of [[c.VERTEX_SHADER, VERTEX], [c.FRAGMENT_SHADER, FRAGMENT]]) {
       const s = gl.createShader.call(c, kind);
@@ -173,6 +174,10 @@ export function createOcclusion(gl) {
     }
     gl.bindAttribLocation.call(c, program, 0, 'corner');
     gl.linkProgram.call(c, program);
+  }
+
+  function make(c) {
+    if (!program) prepare(c);
     places = ['see', 'lo', 'hi'].map((n) => gl.getUniformLocation.call(c, program, n));
     array = gl.createVertexArray.call(c);
     gl.bindVertexArray.call(c, array);
@@ -185,7 +190,7 @@ export function createOcclusion(gl) {
   }
 
   return {
-    counts, cells,
+    counts, cells, prepare,
     /** Of the size of the picture whose depth the boxes wait for. */
     due: (w, h) => due !== null && due.w === w && due.h === h,
     /**
@@ -212,7 +217,7 @@ export function createOcclusion(gl) {
     draw(c, state) {
       const { ask, see } = due;
       due = null;
-      if (!program) make(c);
+      if (!array) make(c);
       gl.useProgram.call(c, program);
       gl.bindVertexArray.call(c, array);
       gl.uniformMatrix4fv.call(c, places[0], false, see);
