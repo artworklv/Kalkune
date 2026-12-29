@@ -2,20 +2,28 @@
 // loads and builds the world. Without this file, or with an old one, the programs come later: nothing else changes.
 // A cache for programs in the browser has some MB, ours need more: a second visit is as the first one.
 
-/** [[vertex, fragment], …] */
+/** [[vertex, fragment, feedback], …] */
 export async function recall() {
   try {
     const file = await fetch(new URL('programs.bin', document.baseURI));
     if (!file.ok) return [];
-    const { lines, texts, programs } = await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).json();
-    const text = texts.map((parts) => {
-      const out = [];
-      for (let i = 0; i < parts.length; i += 2) for (let k = 0; k < parts[i + 1]; k++) out.push(lines[parts[i] + k]);
-      return out.join('\n');
-    });
-    return programs.map(([v, f]) => [text[v], text[f]]);
+    return await unpack(file.body);
   } catch { return []; }
 }
+
+/** What `pack` made, from a stream. */
+export async function unpack(stream) {
+  const { lines, texts, programs } = await new Response(stream.pipeThrough(new DecompressionStream('gzip'))).json();
+  const text = texts.map((parts) => {
+    const out = [];
+    for (let i = 0; i < parts.length; i += 2) for (let k = 0; k < parts[i + 1]; k++) out.push(lines[parts[i] + k]);
+    return out.join('\n');
+  });
+  return programs.map(([v, f, ...feedback]) => [text[v], text[f], ...feedback]);
+}
+
+/** The text for a card whose uniform blocks have `most` bytes. The engine writes the size of its canvas lights by it: a Mac has 16 KB, the SwiftShader that makes the file 64. */
+export const fit = (text, most) => (most < 65536 ? text.replace('#define MAX_LIGHTS 256\n', '#define MAX_LIGHTS 64\n') : text);
 
 /** The file for `programs`: 40 MB of text with few different lines. Each line is there once; a text = [first line, how many, …]. */
 export async function pack(programs) {
@@ -34,6 +42,6 @@ export async function pack(programs) {
     known.set(text, texts.length - 1);
     return texts.length - 1;
   };
-  const list = programs.map(([v, f]) => [id(v), id(f)]);
+  const list = programs.map(([v, f, ...feedback]) => [id(v), id(f), ...feedback]);
   return new Response(new Blob([JSON.stringify({ lines, texts, programs: list })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 }
