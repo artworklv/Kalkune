@@ -86,6 +86,7 @@ chances of `win` and `takes` stand for.
 
 - x times the zombies of stage 4 give x² times the odds to lose an attempt (`hold_power`). This is an assumption: no war with people measured it.
 - A live assault has the attackers of the numbers times its zombies against those of the reference. This holds only while players are there.
+- `assault.base` is a table by the number of players at the sector. The players of the simulation go in groups of at most four, so it never uses the row for eight players.
 
 ## The commander of the horde
 
