@@ -8,6 +8,7 @@
 
 export const CELL = 0.5;
 const RANGE = 55;             // m of way: farther zombies walk straight (zombies.js)
+const FAR = 110, ENOUGH = 20000;      // … but round a player on an upper floor there are few places up to there: the search goes on to the street
 const JUMP = 12;              // m: the player cannot walk this far while a field is in the making
 const REACH = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const key = (i, k, y) => ((i + 8192) * 16384 + (k + 8192)) * 512 + Math.round(y * 2) + 200;
@@ -89,7 +90,7 @@ export function createNav(probe) {
   // A field uses one of 2 slots of each place (`g`, `d`, `to`, `door`, `set`): the old one serves until the new one is done.
   function begin(x, y, z) {
     const slot = front ? 1 - front.slot : 0;
-    const f = { slot, gen: ++gen, heap: [], done: false, x, y, z };
+    const f = { slot, gen: ++gen, heap: [], done: false, n: 0, x, y, z };
     const i0 = Math.floor(x / CELL), k0 = Math.floor(z / CELL);
     for (let r = 0; r <= 2 && !f.heap.length; r++) {
       for (let i = i0 - r; i <= i0 + r; i++) for (let k = k0 - r; k <= k0 + r; k++) {
@@ -115,7 +116,8 @@ export function createNav(probe) {
       const [d, p] = pop(f.heap);
       if (d > p.d[s] || p.set[s] === f.gen) continue;
       p.set[s] = f.gen;
-      if (d > RANGE) continue;
+      f.n++;
+      if (d > (f.n < ENOUGH ? FAR : RANGE)) continue;
       for (const [q, len, door] of links(p)) offer(f, q, d + len + (door && probe.shut(door) ? probe.cost(door) : 0), p, door);
       if (now() >= until) return;
     }
