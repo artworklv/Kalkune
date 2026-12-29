@@ -543,6 +543,15 @@ class Commander(unittest.TestCase):
             w.mind["last"] = ["assault", sid("strad")]
             self.assertAlmostEqual(w._weight(order, active), before * part)
 
+    def test_by_night_he_spares_the_prepared_places(self):
+        w = self.led()
+        strad, birk, ring = sid("strad"), sid("birk"), sid("sidings")
+        orders = [["assault", i, None, 60.0, False] for i in (strad, ring, birk)]
+        for (a, b, c), want in (((100, 60, 50), {ring, birk}), ((100, 65, 45), {birk}), ((100, 90, 80), {ring, birk}), ((100, 100, 80), {birk})):
+            for i, d in zip((strad, ring, birk), (a, b, c)):
+                w.rows[i].st, w.rows[i].people, w.rows[i].wall, w.rows[i].turrets = "free", min(60.0, d), max(0.0, d - 60.0), []
+            self.assertEqual({o[1] for o in w._spare_the_prepared(orders)}, want)
+
     def test_a_nest_grows_only_while_somebody_plays(self):
         w = self.led()
         i = sid("birk")

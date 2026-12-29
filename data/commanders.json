@@ -4,7 +4,7 @@
  "time": {"events_s": 20, "small_s": 300, "feint_before_s": 360, "feint_s": 60, "calm_s": 300, "boss_s": 2400, "picture_s": 1200, "block_s": 480, "help_s": 300, "regroup_s": 1800, "rule_h": 72, "falls_h": 6, "change_s": 600},
  "help": 15, "help_below": 70, "nest": 1, "nest_most": 80, "retreat_below": 15, "falls": 5, "feint_after": 3, "regroup": 0.5,
  "seen": {"none": 1.0, "weak": 0.9, "unknown": 0.6, "firm": 0.4, "strong": 0.08}, "seen_from": [10, 40, 70],
- "heard": {"nobody": 0.7, "few": 1.0, "many": 0.6}, "same_sector": 0.3, "same_kind": 0.6, "cut": 0.25, "wait": 0.1,
+ "heard": {"nobody": 0.7, "few": 1.0, "many": 0.6}, "same_sector": 0.3, "same_kind": 0.6, "cut": 0.25, "night_margin": 15, "wait": 0.1,
  "commanders": [
   {"id": "dispatcher", "likes": {"cut_road": 1.8, "reinforce": 1.4, "feint": 0.5}, "roads": 1.5,
    "name": {"en": "The Dispatcher", "lv": "Dispečers", "ru": "Диспетчер"},

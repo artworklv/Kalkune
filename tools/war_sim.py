@@ -1089,7 +1089,20 @@ class Led(War):
             special = 1 - self.rows[i].S / 100
         return met * value * way * heard * again * left * special * likes.get(act, 1)
 
+    def _spare_the_prepared(self, orders):
+        """By night: a strong place only when there is no other one. Then the places where the defence is weakest against his people."""
+        attacks = [o for o in orders if o[0] == "assault"]
+        if not attacks:
+            return orders
+        attacks = [o for o in attacks if self._look(o[1]) != "strong"] or attacks
+        send = self.plan_of("send") or self.rules.data["front"]["send"]
+        margins = [o[3] * send - self.rows[o[1]].D - self.firepower(self.rows[o[1]]) for o in attacks]
+        least = max(margins) - self.data["night_margin"]
+        return [o for o in orders if o[0] != "assault"] + [o for o, m in zip(attacks, margins) if m >= least]
+
     def _choose(self, orders, active):
+        if not active:
+            orders = self._spare_the_prepared(orders)
         if any(o[0] == "retreat" for o in orders):             # a chance that goes away soon comes first
             orders = [o for o in orders if o[0] == "retreat"]
         found = [(w, o) for w, o in ((self._weight(o, active), o) for o in orders) if w > 0]
