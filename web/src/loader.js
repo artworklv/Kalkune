@@ -100,6 +100,10 @@ const pipelines = !plain && new URLSearchParams(location.search).has('pipelines'
 if (!plain) filter(WebGL2RenderingContext.prototype);
 const collect = new URLSearchParams(location.search).has('collect');
 const programs = plain ? null : install(WebGL2RenderingContext.prototype, collect ? { collect } : { early: recall() });
+if (programs) {
+  const frame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => frame((t) => { programs.card.start(); f(t); });
+}
 
 window.kalkune = {
   // of game/audio/audio.gd
@@ -112,6 +116,10 @@ window.kalkune = {
   due: () => programs?.due() ?? false,
   /** True = the graphics process has no program to end now, and gets none for 0.2 s: the moment to read a picture. */
   quiet: () => programs?.quiet() ?? true,
+  /** The ms of the graphics card for a frame; 0 = no new answer, -1 = the browser does not tell it (cardTime.js). */
+  card: () => programs?.card.ms() ?? -1,
+  /** The ms that the page itself works in a frame. */
+  work: () => programs?.card.page() ?? 0,
   /** With ?collect: the file programs.bin as base64. */
   async collected() { let s = ''; for (const b of new Uint8Array(await pack(programs.used))) s += String.fromCharCode(b); return btoa(s); },
   programs, pipelines,
