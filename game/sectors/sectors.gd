@@ -8,6 +8,8 @@ extends Node
 ## why, rows, stand}. A row is [id, st, S, D, left, src, by]: S = the horde of a held sector, of an attacked one those who attack; left (s) =
 ## to the assault, to the end of the calm of a free sector, or to the time limit of an assault. An eighth number tells of safe land, which
 ## nobody attacks while no player is there: 0 = safe, more = s until then, −1 = it cannot become safe now.
+## `welcome.war.routes`, `route` = {s, ok, by, via}: a free sector without a road to Home, and the sectors that open one again (#157).
+## `report` = {hours, lost, held, freed, cut, weak, line}: what a player missed (#113).
 
 signal changed(id: String)
 signal war_changed                 ## all rows are new: the join, a new war, another language
@@ -52,6 +54,8 @@ class Sector:
 	var fight := {}                  ## the event `siege` of its live assault: st, wave, waves, left, total, lives, from
 	var fight_until := 0
 	var feint := false               ## its last attack was one: no title says that it holds
+	var via: Array[String] = []      ## without a road to Home: the held sectors that open the shortest one
+	var weak := false                ## few of them hold it: it was so when this player came back
 	var alone := false               ## the players here lost its live fight: the defence goes on without them, as numbers
 
 	func ours() -> bool:
@@ -126,6 +130,13 @@ func take(ev: Dictionary) -> void:
 				_news = true
 				_take_stage(s, ev.get("stage"))
 				changed.emit(s.id)
+		"route":
+			_take_route(ev)
+		"report":
+			var s: Sector = rows.get(str(ev.get("weak", "")))
+			if s:
+				s.weak = s.st == "held"
+				changed.emit(s.id)
 		"siege", "assault_end":
 			var s := _take_fight(ev)
 			if s:
@@ -191,6 +202,12 @@ func _take_list(data: Dictionary) -> void:
 func _take_war(war: Dictionary) -> void:
 	number = int(war.get("n", 0))
 	peace_until = _end(war.get("peace"))
+	if war.has("rows"):
+		for id in rows:
+			rows[id].via.clear()
+			rows[id].weak = false
+	for r: Dictionary in war.get("routes", []):
+		_take_route(r)
 	stand_until = _end(war.get("stand"))
 	var stages := {}
 	for a: Array in war.get("stages", []):
@@ -203,6 +220,13 @@ func _take_war(war: Dictionary) -> void:
 		var s := _take_row(row)
 		if s:
 			_take_stage(s, stages.get(s.id), true)
+
+
+func _take_route(ev: Dictionary) -> void:
+	var s: Sector = rows.get(str(ev.get("s", "")))
+	if s:
+		s.via.assign([] if ev.ok else ev.get("via", []))
+		changed.emit(s.id)
 
 
 func _server_time() -> float:
@@ -221,6 +245,7 @@ func _take_row(row: Array) -> Sector:
 	if s == null:
 		return null
 	s.st = row[1]
+	s.weak = s.weak and s.st == "held"
 	s.alone = s.alone and s.st == "assault"
 	s.feint = s.feint and s.st != "threatened"
 	s.strength = int(row[2])
