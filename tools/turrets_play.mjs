@@ -4,6 +4,7 @@
 //   turrets_play.mjs --binary <k16-server> --profile <dir of agent_queue.py> [--second <another dir>] [--sector manor] [--size 0.3 (0 to 1, with :boss)] [--boss brute] [--lang lv] [--small] [--out build/turrets-play]
 //   turrets_play.mjs … --second <dir> --strangers      two pages: Anna's turret fires at Bruno, then he is her friend (#143)
 //   turrets_play.mjs … --held --sector sidings      a turret on held land: the residents near it are its targets (#222)
+//   turrets_play.mjs … --page <url>      the published page with the private server of this computer
 //   turrets_play.mjs … --old        a server without turrets: no event of the turrets goes out, and no fault shows
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,8 +16,9 @@ import { open, serve } from './page.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values: o } = parseArgs({ options: { binary: { type: 'string' }, profile: { type: 'string' }, second: { type: 'string' }, root: { type: 'string', default: join(ROOT, 'build/web') }, out: { type: 'string', default: join(ROOT, 'build/turrets-play') },
-  sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, boss: { type: 'string' }, lang: { type: 'string', default: 'en' }, small: { type: 'boolean' }, old: { type: 'boolean' }, strangers: { type: 'boolean' }, held: { type: 'boolean' } } });
+  sector: { type: 'string', default: 'manor' }, size: { type: 'string', default: '0.3' }, fight: { type: 'string', default: '170' }, boss: { type: 'string' }, lang: { type: 'string', default: 'en' }, small: { type: 'boolean' }, old: { type: 'boolean' }, strangers: { type: 'boolean' }, held: { type: 'boolean' }, page: { type: 'string' } } });
 const PORT = 5197, GAME = 8797, WS = `ws://127.0.0.1:${GAME}/ws`, WORD = 'berzs-4711', SIZE = o.small ? [1280, 720] : [1600, 900];
+const HOME = o.page ?? `http://127.0.0.1:${PORT}/`;      // --page: the published page, with a server of this computer
 const { sectors } = JSON.parse(readFileSync(join(ROOT, 'data/sectors.json'), 'utf8')), sector = sectors.find((s) => s.id === o.sector);
 const shops = JSON.parse(readFileSync(join(ROOT, 'game/people/shops.json'), 'utf8'));
 mkdirSync(o.out, { recursive: true });
@@ -25,7 +27,7 @@ let srv, bad = 0, page, two;
 const say = (...a) => console.log(...a);
 const fail = (words) => { bad++; say('FAULT', words); };
 async function up(more = {}) {
-  srv = spawn(o.binary, [], { env: { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: `127.0.0.1:${GAME}`, K16_ORIGINS: `http://127.0.0.1:${PORT}`, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_DATA_DIR: data, ...more }, stdio: ['ignore', log, log] });
+  srv = spawn(o.binary, [], { env: { PATH: process.env.PATH, HOME: process.env.HOME, K16_ADDR: `127.0.0.1:${GAME}`, K16_ORIGINS: new URL(HOME).origin, K16_AI_DIRECTOR_MODEL: 'off', K16_COMMANDER_MODEL: 'off', K16_DATA_DIR: data, ...more }, stdio: ['ignore', log, log] });
   await Bun.sleep(1200);
 }
 const down = async () => { const gone = new Promise((ok) => srv.on('exit', ok)); srv.kill('SIGTERM'); await Promise.race([gone, Bun.sleep(6000)]); };
@@ -95,7 +97,7 @@ async function run() {
   await up({ K16_FRONT: '1' });
   const server = serve(o.root, { port: PORT });
   try {
-    page = await open(`http://127.0.0.1:${PORT}/?debug&server=${WS}`, { profile: o.profile, size: SIZE });
+    page = await open(`${HOME}?debug&server=${WS}`, { profile: o.profile, size: SIZE });
     ask = await enter(page, 'Anna', { pass: WORD });
     await Bun.sleep(2500);
     await down();
@@ -257,7 +259,7 @@ async function run() {
 
     // the second page
     if (o.second) {
-      two = await open(`http://127.0.0.1:${PORT}/?debug&server=${WS}`, { profile: o.second, size: SIZE });
+      two = await open(`${HOME}?debug&server=${WS}`, { profile: o.second, size: SIZE });
       const ask2 = await enter(two, 'Bruno', {});
       const t = await it();
       await ask2(`player.place(Vector3(${t.p[0] + 2}, ${t.p[1] + 0.1}, ${t.p[2] + 2.5}), 0.6)`);
@@ -336,7 +338,7 @@ async function run() {
 /** A profile with money: a first visit makes it, then the file of the server gets the money. */
 async function rich() {
   await up();
-  page = await open(`http://127.0.0.1:${PORT}/?debug&server=${WS}`, { profile: o.profile, size: SIZE });
+  page = await open(`${HOME}?debug&server=${WS}`, { profile: o.profile, size: SIZE });
   ask = await enter(page, 'Anna', { pass: WORD });
   await Bun.sleep(2500);
   await down();
@@ -479,7 +481,7 @@ async function strangers() {
     await press('Escape');
 
     // Bruno
-    two = await open(`http://127.0.0.1:${PORT}/?debug&server=${WS}`, { profile: o.second, size: SIZE });
+    two = await open(`${HOME}?debug&server=${WS}`, { profile: o.second, size: SIZE });
     const b = await enter(two, 'Bruno', { pass: WORD }), life = async () => Number(await b('module("turrets").warns._clock - module("turrets").warns._born'));
     const spot = async (far, side = 0) => {
       const s = Math.sin(t.yaw), c = Math.cos(t.yaw), x = t.p[0] - s * far + c * side, z = t.p[2] - c * far - s * side;
@@ -557,7 +559,7 @@ async function old() {
   await up({ K16_ASSAULT: `${o.sector}:0.1` });
   const server = serve(o.root, { port: PORT });
   try {
-    page = await open(`http://127.0.0.1:${PORT}/?debug&server=${WS}`, { profile: o.profile, size: SIZE });
+    page = await open(`${HOME}?debug&server=${WS}`, { profile: o.profile, size: SIZE });
     await page.until(() => page.log.some(([, t]) => /site: ready/.test(t)), 240000);
     ask = await enter(page, 'Anna', {});
     const { p: sp } = sector.sp;
