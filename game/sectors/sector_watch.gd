@@ -23,6 +23,7 @@ const STEPS: Dictionary[String, Array] = {
 }
 const BELL := {"sound": "heavy_hit_metal", "level": 0.7, "rate": 0.45}
 const TICK := {"sound": "light_click", "level": 0.5, "rate": 0.8}
+const HOWL := {"sound": "boss_siren_scream", "level": 0.3, "rate": 0.75}
 
 var here := ""                   ## the sector under the feet; it changes a little behind the border
 var said: Array[Dictionary] = []
@@ -33,6 +34,7 @@ var _named := -ENTER
 var _was: Dictionary[String, String] = {}      ## id -> state at the last look
 var _steps: Dictionary[String, String] = {}    ## id -> the step of an attempt at the last look
 var _told: Dictionary[String, bool] = {}       ## warnings that had their line
+var _chiefs: Dictionary[String, bool] = {}     ## warnings that told of their boss
 var _far := ""
 var _far_from := -FAR_GAP
 var _new_at := 0
@@ -47,6 +49,10 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 	var own := Vector2(feet.x, feet.z)
 	var focus := _focus(s, own)
 	_compare(s, own, focus, awake, t)
+	if focus and focus.st == "threatened" and focus.fight.get("chief", false) and not _chiefs.has(focus.id):
+		_chiefs[focus.id] = true
+		said.append(HOWL)
+		said.append({"title": "war.chief", "mood": "bad", "id": focus.id})
 	var far := _far_line(s, own, focus, option, awake, t)
 	if great:
 		return {}
@@ -56,7 +62,7 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 				return _assault(s, focus)
 			"contested":
 				return _stage(s, focus, feet)
-		return {"kind": "warn", "id": focus.id, "name": focus.name, "left": ceili(s.left(focus.until)), "from": focus.breach}
+		return {"kind": "warn", "id": focus.id, "name": focus.name, "left": ceili(s.left(focus.until)), "from": focus.breach, "chief": focus.fight.get("chief", false)}
 	if far:
 		var way := Sectors.travel(own, far)
 		return {"kind": "far", "id": far.id, "name": far.name, "metres": WorldMap.metres(way.far), "walk": way.walk, "drive": way.drive, "left": ceili(s.left(far.until))}
@@ -64,9 +70,9 @@ func look(s: Sectors, feet: Vector3, great := false, option := ALL) -> Dictionar
 		return {"kind": "stand", "left": ceili(s.left(s.stand_until))}
 	var at := s.row(here)
 	if at and at.st == "held":
-		return {"kind": "held", "id": at.id, "name": at.name, "level": at.level, "barred": s.barred(at), "points": _holes(at, feet).points}
+		return {"kind": "held", "id": at.id, "name": at.name, "level": at.level, "barred": s.barred(at), "points": _holes(at, feet).points, "nest": at.nest, "sign": at.sign}
 	if at and t - _named < ENTER:
-		return {"kind": "enter", "id": at.id, "name": at.name, "st": at.st, "defence": at.defence, "gives": at.gives}
+		return {"kind": "enter", "id": at.id, "name": at.name, "st": at.st, "defence": at.defence, "gives": at.gives, "sign": at.sign}
 	return {}
 
 
@@ -121,6 +127,7 @@ func _compare(s: Sectors, own: Vector2, focus: Sectors.Sector, awake: bool, t: i
 			continue
 		if x.st != "threatened":
 			_told.erase(id)
+			_chiefs.erase(id)
 		else:
 			_new_at = t
 		if was == "" or not awake or not takes_part(x, own):

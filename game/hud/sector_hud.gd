@@ -200,10 +200,14 @@ static func _what_now(s: Dictionary) -> String:
 ## The second line, as parts of Glyphs.controls.
 static func _parts(s: Dictionary) -> Array:
 	match s.kind:
+		"warn":
+			return [&"skull", I18n.text("war.chief")] if s.get("chief", false) else []
 		"enter":
-			return [FrontCard.gives(s.gives)] if s.gives else []
+			return _sign_of(s) if s.get("sign") else [FrontCard.gives(s.gives)] if s.gives else []
 		"held":
-			return [I18n.text("war.%s" % (s.barred if s.barred else "find"))]
+			if s.get("nest", false):
+				return [&"nest", I18n.text("war.nest")]
+			return [I18n.text("war.%s" % (s.barred if s.barred else "find"))] + _sign_of(s)
 		"assault":
 			var out := [I18n.text("war.defence"), {"defence": s.defence}]
 			var people: int = s.get("people", -1)
@@ -231,6 +235,11 @@ static func _parts(s: Dictionary) -> Array:
 				return [I18n.text("war.brace")] + ([&"check", I18n.text("war.waits")] if s.ready else [])
 			return [I18n.text("siege.lives", {"n": s.lives})] + more
 	return []
+
+
+## What the horde did here last.
+static func _sign_of(s: Dictionary) -> Array:
+	return [StringName(FrontSigns.MARKS[s.sign]), I18n.text("war.sign.%s" % s.sign)] if s.get("sign") else []
 
 
 func _defence(value: int) -> Control:
