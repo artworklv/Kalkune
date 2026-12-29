@@ -180,6 +180,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("use") and thrown.is_empty() and not player.flies and _alive():
 			var c := in_reach()
 			if c >= 0 and not _asked_elsewhere():
+				if not vehicles.work.begin(c):
+					open_wheel(c)
+				_take()
+		elif event.is_action_released("use"):
+			var c: int = vehicles.work.release()
+			if c >= 0:
 				open_wheel(c)
 				_take()
 		return
@@ -257,7 +263,9 @@ func open_wheel(c: int) -> void:
 	elif to.st == 2:
 		vehicles.note([{"icon": picture, "cls": "ban"}])
 	elif to.over > 0.0:
-		vehicles.note([{"icon": "car", "cls": "over"}, {"icon": "boom", "cls": "bad"}])
+		var hud: Node = vehicles.world.module(&"hud")
+		if hud:
+			hud.note([{"icon": picture, "cls": "over"}], I18n.text("work.right"))
 	elif to.flood > vehicles.FULL:
 		vehicles.note([{"icon": "car"}, {"icon": "water"}])
 	else:
