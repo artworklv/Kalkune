@@ -13,6 +13,7 @@ test -s build/web/index.pck
 tools/engine.mjs build/web/index.js
 mkdir build/web/models
 tar -C models --exclude=data.tar.gz -cf - . | tar -C build/web/models -xf -
+cp data/ui/guide.webp build/web/models/ui/
 tools/textures.mjs build/web/models
 tools/sounds.mjs build/web/models/sfx
 # The texts of the shaders for a short first visit, from this same build and never from another one: the directory is new. The build
