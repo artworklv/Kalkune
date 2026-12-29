@@ -39,14 +39,10 @@ var _forget_ask: Control
 func _init() -> void:
 	size = Stage.SIZE
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 56)
-	Stage.put(self, head, 80, 75)
-	var back := Stage.back()
-	back.name = "Back"
-	head.add_child(back)
+	Stage.sheet(self)
+	var head := Stage.head(self)
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 58)
+	tabs.add_theme_constant_override("separation", 44)
 	head.add_child(tabs)
 	for t: Array in TABS:
 		var page: Control = Control.new() if t[0] == "gfx" else VBoxContainer.new()

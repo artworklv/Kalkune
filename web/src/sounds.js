@@ -4,7 +4,8 @@
 export function createSounds({ dir, get }) {
   const packs = new Map();
   let list = null;
-  return async function read(name) {
+  /** `again` = the caller is not the last one who reads it (the first page): its pack stays. */
+  return async function read(name, again = false) {
     list ??= get(`${dir}/packs.json`).then((b) => JSON.parse(new TextDecoder().decode(b))).catch((e) => { list = null; throw e; });
     const { packs: files, files: where } = await list, at = where[name];
     if (!at) throw new Error(`${name}: not in the packs`);
@@ -13,7 +14,7 @@ export function createSounds({ dir, get }) {
     const pack = packs.get(n);
     try {
       const out = (await pack.bytes).slice(from, from + size);
-      pack.left.delete(name);
+      if (!again) pack.left.delete(name);
       if (!pack.left.size) packs.delete(n);
       return out;
     } catch (e) {

@@ -58,9 +58,10 @@ func test_plural_numbers_and_names_follow_the_language() -> bool:
 func test_the_font_has_each_letter_of_the_texts() -> bool:
 	var font := Glyphs.font()
 	var missing := {}
+	var tabs := (ControlsPage.TABS + SettingsPage.TABS + CreditsPage.TABS).map(func(row: Array) -> String: return row[2])
 	for l: Array in I18n.LANGS:
 		for key: String in I18n._texts[l[0]]:
-			if key.begins_with("menu.") or key.begins_with("siege.st"):      # the first page and the pause
+			if key.begins_with("menu.") or key.begins_with("siege.st") or key in tabs:      # the first page, the pause and the tops of the pages
 				for c: String in I18n._texts[l[0]][key] + l[1]:
 					if not Glyphs.pixel_font().has_char(c.unicode_at(0)):
 						missing[c] = true
@@ -182,4 +183,81 @@ func test_the_right_shift_is_the_left_one_until_it_has_its_own_slot() -> bool:
 	Binds.bind("KeyG", "ShiftRight")
 	t.check(not right.is_action(&"sprint") and right.is_action(&"grenade"), "the right one has the grenade")
 	Binds.reset()
+	return true
+
+
+func test_the_first_visit_marks_the_language_of_the_browser() -> bool:
+	for row: Array in [["lv-LV,en", "lv"], ["de-DE,ru-RU,en-US", "ru"], ["EN-gb", "en"], ["de,fr", "en"], ["", "en"]]:
+		t.equal(I18n.first_of(row[0]), row[1], row[0])
+	return true
+
+
+## The words of the page before the engine are the same as those of the menu.
+func test_the_page_before_the_engine_has_the_same_words() -> bool:
+	var shell := FileAccess.get_file_as_string("res://shell.html")
+	for l: Array in I18n.LANGS:
+		I18n.language = l[0]
+		t.check("title: ['%s', '%s']" % [I18n.text("menu.title"), I18n.text("menu.place")] in shell, "%s: the title" % l[0])
+		for key: String in ["load.gpuLost", "menu.reload", "load.failedReload", "menu.needKeys"]:
+			t.check("'%s'" % I18n.text(key) in shell, "%s: %s" % [l[0], key])
+	I18n.language = "en"
+	return true
+
+
+const AUTHORS := {"works": [{"what": "First-person arms (hands and jacket sleeves of the Mixamo character Ch08)", "title": "AK74U | FREE ANIMATION.", "by": "Alexander_Ovelar", "licence": "CC BY 4.0", "url": "https://sketchfab.com/c"}],
+	"sounds": [{"title": "Naurua, ryhmä / Laughter, group of people laughing, increasing, interior", "by": "YleArkisto", "licence": "CC BY-NC 4.0", "url": "https://freesound.org/s/2/"}], "thanks": ["Ben", "Kenney"], "notes": ["Changes: scaled to real size."]}
+
+
+func _words(page: Control) -> String:
+	return " | ".join(page.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Label or n is Button).map(func(n: Node) -> String: return n.text))
+
+
+func test_the_credits_name_each_author() -> bool:
+	var page := CreditsPage.new()
+	(t as SceneTree).root.add_child(page)
+	page.fill(AUTHORS)
+	for l: Array in I18n.LANGS:
+		I18n.language = l[0]
+		for tab: Array in [["game", ["Godot Engine", "OpenStreetMap", "Fira Sans", "Press Start 2P", I18n.text("credits.aiWhat"), "Permission is hereby granted"]], ["models", ["Alexander_Ovelar", "CC BY 4.0", "scaled to real size"]], ["sounds", ["YleArkisto", "CC BY-NC 4.0", "Ben · Kenney"]]]:
+			page._set_tab.call(tab[0])
+			await (t as SceneTree).process_frame
+			for word: String in tab[1]:
+				t.check(word in _words(page), "%s, %s: %s" % [l[0], tab[0], word])
+			t.check(page._list.get_combined_minimum_size().x <= CreditsPage.WIDE + 1.0, "%s, %s: as wide as the sheet: %.0f" % [l[0], tab[0], page._list.get_combined_minimum_size().x])
+	page.fill({"works": [], "sounds": [], "thanks": [], "notes": []})
+	page._set_tab.call("models")
+	t.check("credits.failed" in _words(page), "without the list it says so")
+	I18n.language = "en"
+	page.free()
+	return true
+
+
+func test_the_combinations_fit_on_the_page() -> bool:
+	var page := ControlsPage.new()
+	(t as SceneTree).root.add_child(page)
+	for l: Array in I18n.LANGS:
+		I18n.language = l[0]
+		for row in ControlsPage.TABS:
+			page._set_tab.call(row[0])
+			await (t as SceneTree).process_frame
+			var end := page._combos.position + page._combos.get_combined_minimum_size()
+			t.check(end.x <= 1850.0 and end.y <= 1064.0, "%s, %s: to %s" % [l[0], row[0], end])
+	I18n.language = "en"
+	page.free()
+	return true
+
+
+## The letters of the first page are wide: the top of each page has room for them in each language.
+func test_the_tops_of_the_pages_fit() -> bool:
+	for page: Control in [ControlsPage.new(), SettingsPage.new(), CreditsPage.new(), GuidePage.new(), WarsPage.new()]:
+		(t as SceneTree).root.add_child(page)
+		if page is SettingsPage:
+			page.show_front(true)
+		for l: Array in I18n.LANGS:
+			I18n.language = l[0]
+			await (t as SceneTree).process_frame
+			var wide := (page.find_child("Back", true, false).get_parent() as Control).get_combined_minimum_size().x
+			t.check(wide <= 1760.0, "%s in %s: %.0f px" % [page.get_script().get_global_name(), l[0], wide])
+		page.free()
+	I18n.language = "en"
 	return true

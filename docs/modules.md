@@ -337,6 +337,18 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `titles` are drawn again only after a change: a new thing in them must be part of what they compare.
 - Texts: `game/menu/lang/war.json`. Made events for a test: `game/tests/front_ground.gd`.
 
+## The pages of the menu
+
+- One look: the picture of the first page behind a dark sheet (`Stage.sheet`), the title or the tabs in the letters of the first page (`Stage.head`, `Stage.tabs`). A new page
+  begins with these two, and `menu.gd` gets it in `_pages` and in the list of `fit`. A key in the top of a page needs letters that Press Start 2P has: `test_menu.gd` looks.
+- **Credits** (`credits_page.gd`): the engine, the letters and the land are a table in the file. The models and the sounds come from the `LICENSE*.txt` of the model archive:
+  `tools/credits.mjs` writes `models/ui/credits.json` in each build. A new model needs a line `What: "Title" by Author` with its address below it. Other text shows as a paragraph.
+- **Before the engine**: `shell.html` has the picture `front.webp`, its letters `front.woff2` and its words in three languages. `tools/front.py` makes both files and `share.png`
+  (the picture of a shared link). Run it after a change of `menu/art` or of these words. `loader.js` takes the words from `FRONT_WORDS`.
+- **The language of a first visit** is the first one of the browser that the game has (`I18n.first_of`). The player still says yes to it.
+- **The sound behind the first page** is `web/src/menuSound.js`, with a sound graph of its own. It begins after a click or a key and ends when the game starts.
+- `tools/menu.mjs` takes pictures of all these pages in three languages and two sizes.
+
 ## The commander of the horde
 
 - `commander` (`game/commander/commander.gd`) hears `horde`, `roadblock`, `raid`, `war` and `welcome`, after `sectors`, and looks at the rows of `sectors`. Its first
