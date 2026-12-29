@@ -817,6 +817,62 @@ func test_no_kind_misses_a_clip() -> bool:
 	return true
 
 
+## Most bodies are written without a transform: the same numbers as with it.
+func test_an_upright_body_is_drawn_at_its_place() -> bool:
+	await _start()
+	var body: ZombieBody = _zombies.horde.create(0, 3)
+	body.position = Vector3(12.5, -3.25, 40.0)
+	body.sunk = 0.3
+	var worst := 0.0
+	for yaw: float in [0.0, 0.7, 2.9, -1.6, PI]:
+		body.yaw = yaw
+		var one := ZombieHorde.Crowd.new()
+		var two := ZombieHorde.Crowd.new()
+		_zombies.horde._put_upright(one, body)
+		_zombies.horde._put_in(two, body.transform(), body.row, body.soil, body.shine)
+		for i in 15:
+			worst = maxf(worst, absf(one.data[i] - two.data[i]))
+	t.check(worst < 1e-5, "the largest difference is %f" % worst)
+	_zombies.horde.dispose(body)
+	return true
+
+
+## Each kind in each mode, and at rest in each act, has a clip: a missing one is a script error in each frame.
+func test_each_kind_has_a_clip_for_all_that_it_does() -> bool:
+	await _start()
+	_reset()
+	var missing := {}
+	var cases := 0
+	var modes := Mode.values().filter(func(m: int) -> bool: return m != Mode.RISE)      # a climb has its own clips
+	for k in ZombieKinds.KINDS.size():
+		for look in [0, 1, 2, 3, 5, 9]:
+			for act: int in [ZombieKinds.Act.NONE] + ZombieKinds.Act.values():
+				for how: int in [ZombieKinds.How.FIELD, ZombieKinds.How.DEAD, ZombieKinds.How.HIDE, ZombieKinds.How.STAND]:
+					for mode: int in modes if act == ZombieKinds.Act.NONE and how == ZombieKinds.How.FIELD else [Mode.HIDDEN]:
+						for legs: int in [0, ZombieKinds.LEGS] if k < ZombieKinds.BRUTE else [0]:
+							var z := Zombie.new({"id": 1.0 + look, "k": k, "v": look, "p": [20.0, 0.0, 20.0], "yaw": 0.0, "hp": 10.0, "max": 10.0, "lost": legs, "how": how, "own": 0})
+							z.body = _zombies.horde.create(k, look)
+							z.mode = mode
+							z.shown = mode
+							z.act = act
+							z.goal = z.draw
+							for speed: float in [0.0, 1.0]:
+								z.velocity = Vector3(speed, 0, 0)
+								var clip: String = _zombies._rest(z) if act >= ZombieKinds.Act.WANDER else "Idle1"
+								cases += 1
+								if not z.body.has(clip):
+									missing["%s: %s" % [z.kind.id, clip]] = true
+									continue
+								_zombies._animate(z, 0.05)
+								if z.body.base == null and z.body.shot == null or z.body.base and not z.body.has(z.body.base.clip):
+									missing["%s, mode %d, how %d, act %d, lost %d" % [z.kind.id, mode, how, act, legs]] = true
+							_zombies.horde.dispose(z.body)
+	t.check(missing.is_empty(), "no clip for: %s" % ", ".join(missing.keys()))
+	t.check(cases > 1000, "%d cases" % cases)
+	_reset()
+	return true
+
+
 ## A group that feeds can have a fat one or a boss in it: they stand there.
 func test_each_kind_can_stand_at_the_food() -> bool:
 	await _start()

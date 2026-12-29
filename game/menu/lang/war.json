@@ -118,7 +118,8 @@
   "war.voice": "Voice of the horde",
   "war.voice.0": "On",
   "war.voice.1": "Text only",
-  "war.voice.2": "Off"
+  "war.voice.2": "Off",
+  "war.post": "The command post of the horde: take the sector, and the commander falls"
  },
  "lv": {
   "war.tab": "Fronte",
@@ -239,7 +240,8 @@
   "war.voice": "Ordas balss",
   "war.voice.0": "Ieslēgta",
   "war.voice.1": "Tikai teksts",
-  "war.voice.2": "Izslēgta"
+  "war.voice.2": "Izslēgta",
+  "war.post": "Ordas komandpunkts: ieņemiet sektoru, un komandieris kritīs"
  },
  "ru": {
   "war.tab": "Фронт",
@@ -360,6 +362,7 @@
   "war.voice": "Голос орды",
   "war.voice.0": "Включён",
   "war.voice.1": "Только текст",
-  "war.voice.2": "Выключен"
+  "war.voice.2": "Выключен",
+  "war.post": "Командный пункт орды: займите сектор, и командир падёт"
  }
 }

@@ -15,7 +15,6 @@ const SEND := 1.0 / 30.0
 const NEAR_CAR := 6.0                    ## m: a player this near can touch it
 const NEAR_BTR := 6.2
 const RUN_MIN := 4.2                     ## m/s
-const FLIES_OVER := 0.1                    ## the part of its speed that a thrown vehicle loses at a zombie
 const RUN_GAP := 1.0                     ## s between two runs over one player
 const WHEEL_NEAR := 0.55                 ## m: a body on the ground so near to a wheel goes under it
 const CROWD := 5                         ## hits in CROWD_S s stop a car that is slower than CROWD_STOPS m/s, for CHOKE_S s
@@ -588,7 +587,7 @@ func _crush(v: Vehicle, z: Dictionary, hit: Dictionary, zombies: Node, dt: float
 		return
 	var frame := v.body.global_transform
 	var at := Vector3(hit.point.x, (frame * k.com).y, hit.point.z)
-	var flies := v.body.time < v.body.flies_until      # a Brute threw it into them
+	var flies := v.body.time < v.body.flies_until      # a Brute threw it: who is in its way does not brake it
 	if speed <= VehicleKind.FALL_MIN:
 		if not k.armour and not flies:
 			v.body.yields(out * -minf(BRACE * z.kg * dt, into * k.mass), at)
@@ -603,7 +602,7 @@ func _crush(v: Vehicle, z: Dictionary, hit: Dictionary, zombies: Node, dt: float
 	_tell({"t": "zrun", "z": z.id, "c": v.c, "v": snappedf(speed, 0.01), "s": snappedf(side, 0.01), "w": int(under)})
 	var loss := minf(into, k.body_loss(speed, z.heavy))
 	if flies:
-		loss *= FLIES_OVER
+		loss = 0.0
 	elif speed > VehicleKind.RUN_MIN and ahead and not k.armour:
 		v.crowd = v.crowd.filter(func(t: float) -> bool: return v.body.time - t < CROWD_S)
 		v.crowd.append(v.body.time)
