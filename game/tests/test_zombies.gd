@@ -17,6 +17,7 @@ class Net extends Node:
 	var connected := true
 	var time := INF
 	var clock := INF             ## of the server
+	var ping := 0.0
 	var sent: Array[Dictionary] = []
 	var frames: Array[PackedByteArray] = []
 	var parts: Array = []
