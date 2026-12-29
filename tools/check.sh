@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 python3 tools/test_sectors.py
 python3 tools/test_war_sim.py
 (cd web && bun install --frozen-lockfile && bun test --timeout 60000 test/)
+(cd tools/mcp && bun install --frozen-lockfile && bun test --timeout 60000 test/)
 mkdir -p build
 godot --headless --path game --import > build/import.log 2>&1 || { cat build/import.log; exit 1; }
 godot --headless --path game --script res://tests/run.gd 2>&1 | tee build/test.log
