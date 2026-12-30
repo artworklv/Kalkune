@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Frame times of the game without a page (the app) at the places of speed.mjs: the editor of Godot runs the checkout in a window.
-//   app_speed.mjs [--runs 3] [--only "yard noon"] [--compare ao] [--shots <dir>] [--fresh] [--walk 300] [--method forward_plus] [--godot <program>] [--size 1280x720]
+//   app_speed.mjs [--runs 3] [--only "yard noon"] [--compare ao] [--shots <dir>] [--fresh] [--walk 300] [--method forward_plus] [--display wayland] [--godot <program>] [--size 1280x720]
 // --compare: a part that is switched off in turn at each place (`COMPARE`). --fresh: the first start, without the shader caches of the engine and of the driver
 // (on a Mac the driver keeps its own: there only the very first start of the app is one).
 // --walk: seconds of a walk through all places before the measurement; the answer has each frame over 33 ms.
@@ -21,7 +21,7 @@ export const COMPARE = {
   same: [{ name: 'app' }, { name: 'app again' }],      // how much two measurements and two pictures of the same things differ (the wind moves the leaves)
 };
 const { values: o } = parseArgs({ options: { runs: { type: 'string', default: '3' }, only: { type: 'string', multiple: true, default: [] }, compare: { type: 'string' }, shots: { type: 'string' },
-  fresh: { type: 'boolean' }, walk: { type: 'string' }, method: { type: 'string' }, godot: { type: 'string', default: 'godot' }, size: { type: 'string', default: '1280x720' }, frames: { type: 'string', default: '250' } } });
+  fresh: { type: 'boolean' }, walk: { type: 'string' }, method: { type: 'string' }, display: { type: 'string' }, godot: { type: 'string', default: 'godot' }, size: { type: 'string', default: '1280x720' }, frames: { type: 'string', default: '250' } } });
 if (o.compare && !COMPARE[o.compare]) throw new Error(`--compare: one of ${Object.keys(COMPARE)}`);
 const dir = mkdtempSync(join(tmpdir(), 'k16-speed-')), job = join(dir, 'job.json'), out = join(dir, 'answer.json');
 const places = Object.fromEntries(Object.entries(PLACES).filter(([n]) => !o.only.length || o.only.includes(n)));
@@ -34,7 +34,7 @@ const home = join(ROOT, 'build/speed');
 if (o.fresh) rmSync(home, { recursive: true, force: true });
 mkdirSync(join(home, 'driver'), { recursive: true });
 const env = { ...process.env, XDG_DATA_HOME: home, __GL_SHADER_DISK_CACHE_PATH: join(home, 'driver'), MESA_SHADER_CACHE_DIR: join(home, 'driver') };
-const args = ['--path', join(ROOT, 'game'), '--disable-vsync', '--resolution', o.size, ...(o.method ? ['--rendering-method', o.method] : []), '--script', 'res://tests/app_speed.gd', '--', job, out];
+const args = ['--path', join(ROOT, 'game'), '--disable-vsync', '--resolution', o.size, ...(o.method ? ['--rendering-method', o.method] : []), ...(o.display ? ['--display-driver', o.display] : []), '--script', 'res://tests/app_speed.gd', '--', job, out];
 const child = Bun.spawn([o.godot, ...args], { env, stdout: 'pipe', stderr: 'pipe' });
 const BAD = /^\s*(SCRIPT ERROR:|ERROR:|WARNING:|USER ERROR:|USER WARNING:)/, faults = new Map();
 async function read(stream) {

@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 // Frame times and pictures of the same places in this game and in the old one, with the same way of measuring:
-//   speed.mjs --profile <dir of agent_queue.py> [--old <web/dist of the old game>] [--runs 3] [--only "yard noon"] [--shots <dir>] [--keep-pictures]
+//   speed.mjs --profile <dir of agent_queue.py> [--old <web/dist of the old game>] [--runs 3] [--only "yard noon"] [--shots <dir>] [--keep-pictures] [--binary <browser>]
+// --binary: the browser of another computer (a Mac: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", with ANGLE=metal in the environment).
+// The same places in the game without a page: app_speed.mjs.
 // A place without its world in the picture gives no number and the tool fails (picture.mjs).
 // The time is between two frames of the page, without a limit of the display rate. It has the work of all programs of the machine in it.
 import { mkdirSync } from 'node:fs';
@@ -13,13 +15,13 @@ import { check } from './picture.mjs';
 import { NEW, OLD, PLACES } from './places.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, runs: { type: 'string', default: '3' }, only: { type: 'string', multiple: true, default: [] }, shots: { type: 'string' }, 'keep-pictures': { type: 'boolean' } } });
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, old: { type: 'string' }, runs: { type: 'string', default: '3' }, only: { type: 'string', multiple: true, default: [] }, shots: { type: 'string' }, 'keep-pictures': { type: 'boolean' }, binary: { type: 'string' } } });
 const rows = {}, bad = [];
 if (o.shots) mkdirSync(o.shots, { recursive: true });
 // in turn, so that both games meet the same load of the machine
 for (let run = 0; run < +o.runs; run++) {
   for (const [name, game, root] of [['new', NEW, join(ROOT, 'build/web')], ...(o.old ? [['old', OLD, o.old]] : [])]) {
-    const server = serve(root), began = Date.now(), page = await open(game.url(server.port), { profile: o.profile });
+    const server = serve(root), began = Date.now(), page = await open(game.url(server.port), { profile: o.profile, ...(o.binary && { binary: o.binary }) });
     try {
       await page.until(() => game.ready(page), 600000);
       console.log(name, 'run', run + 1, 'ready after', ((Date.now() - began) / 1000).toFixed(1), 's, load', loadavg()[0].toFixed(1), page.log.find(([, t]) => t?.startsWith?.('programs:'))?.[1] ?? '');

@@ -14,4 +14,7 @@ static func open(tree: SceneTree) -> World:
 	menu.chosen.emit()
 	while not menu.get("_running"):
 		await tree.process_frame
+	var net := world.module(&"net")
+	if net.mode == "menu":      # as `Kalkune -- join=<name>`: he plays, alone, with his gun and his HUD
+		net.play("Speed", 0, {})
 	return world
