@@ -143,6 +143,7 @@ async function assault(hour) {
       const id = (await gd(`module("plants").trees.near(${x}, ${z}, 60.0)[${i}].id`)).value;
       if (i) await emit({ t: 'trees', f: [+id, 58, 8, 9] });
       await gd(`module("plants").falls.${act.replace('ID', id)}`);
+      if (i) await emit({ t: 'logs', f: [+id, 30, 150, 36] });      // and that one lies in parts
     }
     await Bun.sleep(1200);
     await gd('module("weapons").saw.press(true)');
@@ -154,8 +155,8 @@ async function assault(hour) {
       if (i === 12) await emit({ t: 'zdie', z: 50000 + first, by: 99, w: 16, part: 0, p: [0, 0, 0], gib: false, b: { o: [x, y + 1.6, z], d: [0, -0.1, -1], a: 1.4 } });
       if (i % 12 === 5) await climb();
     });
-    const wood = (await gd('[module("plants").falls._wedges.visible_instance_count, module("plants").falls._own.size()]')).value;
-    console.log(`           the engine came to the state ${bites} (3 = full revs, 4 = it cuts), notches and cut trees: ${wood}`);
+    const wood = (await gd('[module("plants").falls._wedges.visible_instance_count, module("plants").falls._own.size(), module("plants").logs._ends.visible_instance_count]')).value;
+    console.log(`           the engine came to the state ${bites} (3 = full revs, 4 = it cuts), notches, cut trees, ends of parts: ${wood}`);
     if (bites < 4) { console.error('The chainsaw cut nobody: this count says nothing about it.'); process.exitCode = 1; }
     await gd('module("weapons").saw.press(false)');
     await gd('module("weapons").saw.stop()');

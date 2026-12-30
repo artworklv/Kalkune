@@ -276,6 +276,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `tree_fall.gd`: `notch`, `crack`, `lying`, `saw_part`. `Trees.bark_at` = where the crooked trunk really is. `Trees.saw_cuts` tells `bark.gdshader` what to leave out (4 trees),
   `Trees.ring_at` gives the mesh of a kind a ring at the cut. `tools/chainsaw.py` makes the model,
   `tools/chainsaw_sounds.py` the sounds in `data/sfx/`: sounds of our own that `build.sh` puts beside those of the model archive.
+- **The trunks that lie** (`plants/logs.gd`): the page measures a trunk for the server (`logs`) and gives it bodies: a round one in `LAYER_WORLD` for people, the
+  dead, their ways and bullets, and an upright side in `LAYER_STOPS` for vehicles. `parts()` says what the cuts leave; the server has the same rule.
+  A part draws with the bark of its tree (`Trees.bark_parts`), so it needs no pipeline of its own.
 - **Holes** (`burrows.gd`): `welcome.burrows`, `welcome.scars` and `burrow` give the holes of an assault and of a held sector. The page puts them on its
   own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. One material
   (`burrow.gdshader`) draws the cracks, the mound, the plates, the soil and the crows of the signs, near the eye with a fine mesh, else with a coarse one. The hole in the ground is a matter

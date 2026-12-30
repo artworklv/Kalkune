@@ -10,9 +10,9 @@ uniform sampler2D bark_n : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int kind = 0;
 uniform vec3 tint = vec3(1.0);
 uniform float trunk = 0.2;                // m, the radius
-uniform int saw_n = 0;                    // the cuts of chainsaws, the nearest 4 (tree_fall.gd)
-uniform vec4 saw_tree[4];                 // the foot (x, z), the height of the cut, the radius there
-uniform vec4 saw_cut[4];                  // the middle of the trunk there, the direction of the notch, > 0 = sawn through: this many m are gone
+uniform int saw_n = 0;                    // the cuts of chainsaws, the nearest ones (tree_fall.gd)
+uniform vec4 saw_tree[8];                 // the foot (x, z), the height of the cut, the radius there
+uniform vec4 saw_cut[8];                  // the middle of the trunk there, the direction of the notch, > 0 = sawn through: this many m are gone
 varying vec2 gone;                        // in a notch: how deep, how high over its floor, in parts of the radius
 varying vec3 n_game;
 varying vec3 t_game;

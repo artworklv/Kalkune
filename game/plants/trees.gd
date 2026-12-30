@@ -6,6 +6,7 @@ extends Node3D
 const CELL := 8.0                         ## m: the grid of the trunks
 const CHUNK := 128.0
 const REACH := 48.0                       ## m: the end of the near trees (SWAP_CLOSE of leaf.gdshaderinc)
+const SAWS := 8                           ## cuts that bark.gdshader knows at one time
 const RINGS := 24                         ## at most so many of `ring_at` for each kind
 const LEVEL_0 := 18.0                     ## m: from here fewer cards and a simpler bark
 const MOVED := 1.5                        ## m: a new near list
@@ -426,26 +427,60 @@ func _split(mesh: ArrayMesh, at: float) -> ArrayMesh:
 	return out
 
 
-## The bark leaves out the cuts of the saws at the nearest 4 trees: {t, y, bark, d (rad), gap (m)}.
+## The bark leaves out the cuts of the saws at the nearest trees: {t, y, bark, d (rad), gap (m)}.
 func saw_cuts(list: Array[Dictionary]) -> void:
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.t.at.distance_squared_to(_eye) < b.t.at.distance_squared_to(_eye))
 	var tree := PackedVector4Array()
 	var cut := PackedVector4Array()
-	for c in list.slice(0, 4):
+	for c in list.slice(0, SAWS):
 		var t: Plant = c.t
 		tree.append(Vector4(t.at.x, t.at.z, c.y, c.bark.y))
 		cut.append(Vector4(c.bark.x + t.lean.x * c.y, c.bark.z + t.lean.y * c.y, c.d, c.gap))
-	tree.resize(4)
-	cut.resize(4)
+	tree.resize(SAWS)
+	cut.resize(SAWS)
 	if tree == _saw_tree and cut == _saw_cut:
 		return
 	_saw_tree = tree
 	_saw_cut = cut
 	for m in _materials:
 		if m.shader == _bark_shader:
-			m.set_shader_parameter("saw_n", mini(list.size(), 4))
+			m.set_shader_parameter("saw_n", mini(list.size(), SAWS))
 			m.set_shader_parameter("saw_tree", tree)
 			m.set_shader_parameter("saw_cut", cut)
+
+
+## The bark of round parts of trunks: a drum of the length and the radius `unit` along x, in the format of the trees, so it needs no pipeline of its own.
+func bark_parts(kind: int, count: int, unit: float) -> MultiMesh:
+	var wood: Material = (_near[kind][0].mesh as ArrayMesh).surface_get_material(0)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c0 := PackedFloat32Array()
+	var c1 := PackedFloat32Array()
+	var index := PackedInt32Array()
+	for k in 2:
+		for i in 13:
+			var out := Vector3(0, cos(TAU * i / 12.0), sin(TAU * i / 12.0))
+			v.append(Vector3((k - 0.5) * unit, out.y * unit, out.z * unit))
+			n.append(out)
+			c0.append_array([i / 12.0, k * 0.45, 0.0, 1.0])
+			c1.append_array([1.0, 0.0, 0.0, 0.0])
+			if k and i:
+				index.append_array([i - 1, i, 12 + i, i, 13 + i, 12 + i])
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_NORMAL] = n
+	a[Mesh.ARRAY_CUSTOM0] = c0
+	a[Mesh.ARRAY_CUSTOM1] = c1
+	a[Mesh.ARRAY_INDEX] = index
+	var wide := Mesh.ARRAY_CUSTOM_RGBA_FLOAT
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, wide << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | wide << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	mesh.surface_set_material(0, wood)
+	var multi := _multi(mesh, count, false)
+	multi.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
+	multi.visible_instance_count = 0
+	return multi
 
 
 ## The trunk that is seen, `y` m over the foot of an upright tree: x, z = how far its middle is from the straight line, y = its radius. The meshes are
