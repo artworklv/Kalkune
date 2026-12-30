@@ -20,7 +20,7 @@ Chromium used to replace the gallery when it followed a local download link. **O
 
 ## In the yard
 
-Each pair uses the same camera at 1.5 m. The existing outfit is on the left. The specialist is on the right. The full gallery on the [review draft](https://github.com/edgarMeinart/kalkune-16/releases/tag/untagged-dcc21398e7f54d70357d) also has 3, 9, 15, 24 and 60 m, the two detail transitions, darkness, the flashlight and the five cuts. Draft downloads require repository write access.
+Each pair uses the same camera at 1.5 m. The existing outfit is on the left. The specialist is on the right. The full gallery on the [review draft for #274](https://github.com/edgarMeinart/kalkune-16/releases) also has 3, 9, 15, 24 and 60 m, the two detail transitions, darkness, the flashlight and the five cuts. Draft downloads require repository write access.
 
 | Sprinter | Jumper |
 |---|---|

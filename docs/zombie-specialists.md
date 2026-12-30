@@ -10,7 +10,14 @@ Open [samples/zombies/index.html](../samples/zombies/index.html) directly in a b
 ## Play on this computer
 
 Use the [matching server](https://github.com/edgarMeinart/kalkune-16-server/pull/70) and the [Blender assets](https://github.com/edgarMeinart/kalkune-16/pull/103).
-The review models are on the [owner's draft release](https://github.com/edgarMeinart/kalkune-16/releases/tag/untagged-dcc21398e7f54d70357d). The draft needs collaborator access. You can also build the model pack from source. The [ordinary build instructions](../README.md) give the required engine and web templates.
+The review models are on the [owner's draft release](https://github.com/edgarMeinart/kalkune-16/releases). The draft needs repository write access. You can also build the model pack from source. The [ordinary build instructions](../README.md) give the required engine and web templates.
+
+On the releases page choose **Zombie realism · local owner review for Kalkune #274**. With the GitHub CLI you can also download the files by name. The first is required when using the prebuilt expansion. The other two give the optional 17 replacements and the offline gallery.
+
+```sh
+gh release download zombie-realism-review-274 -R edgarMeinart/kalkune-16 \
+  -p specialists-pack.zip -p zombie-set-274.zip -p zombies-avif.zip
+```
 
 1. Unzip `specialists-pack.zip` to an empty folder, for example `../local-siege`. It contains `specialists.json` and eleven packed GLBs. For a build from Blender use the folder `data/glb/specialists/pack` in the authoring checkout instead.
 2. Run these commands in the **client** checkout.
