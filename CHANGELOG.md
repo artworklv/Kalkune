@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- On a Mac the first look through the scope of the SVD stopped the game for 3 to 4 seconds. Now it does not. [Details](changelog/2026-12-30-scope.md)
 - A tree that lies is a real thing now. Cars stop at it and get damage, a BTR goes only over a thin one, the dead go round it, and you can stand on it. The chainsaw, the katana, the BTR gun and C4 cut it, and short parts roll aside. [Details](changelog/2026-12-30-trunks.md)
 - The dealers sell a chainsaw for 1600 Ls. Pull the cord, hold the bar in a body, a wooden door, a fence or a tree, and it goes through. A tree falls towards its notch and hits all under it. The dead hear the engine from 65 m. [Details](changelog/2026-12-30-chainsaw.md)
 - The app for the Mac tells the server its faults and its speed, as the page does: one message in 5 s at most, 40 in a visit, without addresses and secrets. It says that it is the app, with its version and its graphics card. [Details](changelog/2026-12-30-app-faults.md)
