@@ -11,7 +11,7 @@ const BUILDS := "https://github.com/edgarMeinart/Kalkune/actions/workflows/mac-a
 const WAIT := 6.0                ## s for the answer
 
 
-## `version.json` of this app: {run, ref, repo}; {} = a build of a developer, it has none.
+## `version.json` of this app: {run, ref, repo, sha}; {} = a build of a developer, it has none.
 static func build() -> Dictionary:
 	var path := Helper.root().path_join("version.json")
 	if not OS.has_feature("template") or not FileAccess.file_exists(path):
