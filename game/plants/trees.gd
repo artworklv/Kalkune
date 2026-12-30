@@ -480,6 +480,7 @@ func bark_at(t: Plant, y: float) -> Vector3:
 			var other: int = of.get(e, n)
 			if other != n:                     # two parts of one outline meet
 				rings[n] = rings[n].merge(rings[other])
+				rings[other] = Rect2()
 				for at_: Vector2i in of:
 					if of[at_] == other:
 						of[at_] = n
