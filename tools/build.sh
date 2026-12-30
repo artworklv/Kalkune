@@ -18,6 +18,7 @@ cp data/ui/guide.webp data/ui/evening.webp data/ui/wars.webp build/web/models/ui
 cp data/ui/front.webp data/ui/front.woff2 data/ui/share.png build/web/
 tools/credits.mjs models build/web/models/ui/credits.json
 tools/textures.mjs build/web/models
+tools/later.mjs build/web/models      # what the first picture does not wait for
 cp data/sfx/*.ogg build/web/models/sfx/      # those that a script of ours makes
 tools/sounds.mjs build/web/models/sfx
 # The texts of the shaders for a short first visit, from this same build and never from another one: the directory is new. The build

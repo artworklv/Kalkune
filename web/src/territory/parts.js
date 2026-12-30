@@ -1,5 +1,6 @@
 // The parts and the materials of the tiles (town_parts.glb, detail_parts.glb): the meshes of the fences, posts, signs and things of the yards, the
 // leaves of the doors, and the textures. A part is one mesh for each shader.
+import { picture } from '../basis.js';
 import { breakLeaf } from '../destruction/leaf.js';
 import { createPack } from '../pack.js';
 import { layerOf, numberOf, OPAQUE } from './materials.js';
@@ -52,7 +53,8 @@ export async function buildParts(msg, get) {
     const view = new DataView(buf), length = view.getUint32(12, true), doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, length))), first = images.length;
     for (const { bufferView } of doc.images) {
       const v = doc.bufferViews[bufferView];
-      images.push(pack.add(new Uint8Array(buf, 28 + length + (v.byteOffset ?? 0), v.byteLength)));
+      const { bytes, raw } = picture(new Uint8Array(buf, 28 + length + (v.byteOffset ?? 0), v.byteLength));
+      images.push({ type: 'image/ktx2', run: pack.add(bytes), raw });
     }
     const texture = (t) => (t ? first + (doc.textures[t.index].extensions?.KHR_texture_basisu ?? doc.textures[t.index]).source : -1);
     for (const m of doc.materials) {

@@ -104,6 +104,24 @@ func test_the_door_answers_as_the_page_and_only_to_this_computer() -> bool:
 	return true
 
 
+const END := "probe: the run ends"
+
+## What the run wrote in `path`: each fault of it is a fault of this suite. After the words `END` the engine puts away a game that still loads, and tells
+## of objects that wait: up to 98 under load on GitHub, and it calls that an error. They say nothing of the door. So after `END` only a fault of a
+## script counts, and the rest is shown here with the names of the objects.
+func _faults(path: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var ends := false
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		var words := line.strip_edges()
+		ends = ends or words == END
+		if words.begins_with("SCRIPT ERROR:") or words.begins_with("Parse Error:") or not ends and words.begins_with("ERROR:"):
+			out.append(words)
+		elif ends and words != END:
+			print("the run at its end: ", words)
+	return out
+
+
 ## A real run of the game without a page and without a window, as a tool starts it; it ends by a command.
 func test_a_debug_run_of_the_game_answers_k16_over_its_port() -> bool:
 	var free := TCPServer.new()
@@ -113,7 +131,10 @@ func test_a_debug_run_of_the_game_answers_k16_over_its_port() -> bool:
 	# the run takes them from this process; the address of the server is of this computer and nothing listens there
 	OS.set_environment(Probe.PORT, str(port))
 	OS.set_environment("KALKUNE_SERVER", "ws://127.0.0.1:9")
-	var pid := OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://")])
+	# its words go to a file of its own: a process of the engine writes to the output of this one
+	var log := OS.get_user_data_dir().path_join("probe_run.log")
+	DirAccess.make_dir_recursive_absolute(log.get_base_dir())
+	var pid := OS.create_process("/bin/sh", ["-c", "exec \"$0\" --headless --verbose --path \"$1\" > \"$2\" 2>&1", OS.get_executable_path(), ProjectSettings.globalize_path("res://"), log])
 	OS.unset_environment(Probe.PORT)
 	OS.unset_environment("KALKUNE_SERVER")
 	t.check(pid > 0, "the run starts")
@@ -138,6 +159,7 @@ func test_a_debug_run_of_the_game_answers_k16_over_its_port() -> bool:
 		t.check(state is Dictionary and state.get("at") is Array and state.has("stats"), "kalkune.debug gives the state of the game")
 		var town: Variant = JSON.parse_string(str(JSON.parse_string(await _ask(link, _command("town", "{\"do\": \"state\"}"))).get("answer", "")))
 		t.check(town is Dictionary and town.has("ground") and town.has("ready"), "kalkune.town gives the state of the territory")
+		await _ask(link, _command("k16", "print(\"%s\")" % END))
 		await _ask(link, _command("k16", "get_tree().quit()"), 500)
 	var end := Time.get_ticks_msec() + 20000
 	while OS.is_process_running(pid) and Time.get_ticks_msec() < end:
@@ -145,4 +167,16 @@ func test_a_debug_run_of_the_game_answers_k16_over_its_port() -> bool:
 	t.check(not OS.is_process_running(pid), "the run ends by a command")
 	if OS.is_process_running(pid):
 		OS.kill(pid)
+	t.equal(_faults(log), PackedStringArray(), "and it has no fault")
+	DirAccess.remove_absolute(log)
+	return true
+
+
+func test_a_fault_of_the_run_counts_and_what_waits_at_its_end_does_not() -> bool:
+	var log := OS.get_user_data_dir().path_join("probe_faults.log")
+	var file := FileAccess.open(log, FileAccess.WRITE)
+	file.store_string("site: ready\nERROR: No such file.\n%s\nERROR: 2 resources still in use at exit.\nSCRIPT ERROR: Invalid call.\n   at: x (res://main.gd:1)\n" % END)
+	file.close()
+	t.equal(_faults(log), PackedStringArray(["ERROR: No such file.", "SCRIPT ERROR: Invalid call."]), "the faults of a run")
+	DirAccess.remove_absolute(log)
 	return true

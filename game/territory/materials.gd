@@ -139,11 +139,7 @@ func _image(m: Dictionary, normal: bool) -> Image:
 	if index < 0:
 		return null
 	if not _images.has(index):
-		var image := Image.new()
-		var err := Pack.load_ktx(image, _pack.bytes(_pack.doc.images[index]))
-		if err != OK:
-			push_error("territory: the texture of %s: %s" % [m.name, error_string(err)])
-		_images[index] = image
+		_images[index] = _pack.image(_pack.doc.images[index])
 	return _images[index]
 
 
