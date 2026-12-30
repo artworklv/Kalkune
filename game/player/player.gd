@@ -87,6 +87,8 @@ var sill := NAN              ## … this high above the feet
 var window := {}             ## the window or the sandbag wall before him (`Ledge.at`), {} = none
 var punch := Vector2.ZERO    ## the view after a hit (yaw, pitch), only visual
 var seat: Object             ## who moves him and his view in place of this script: the module `vehicles` in a seat (seats.gd)
+const LOOK_EVERY := 0.1     ## s between two looks for a window, a wall or a fence before him
+var _look_in := 0.0
 ## The keys, so that a test can press them without a keyboard.
 var keys: Dictionary[StringName, bool] = {}
 
@@ -311,7 +313,10 @@ func _physics_process(delta: float) -> void:
 	if position.y < LOWEST and world:
 		var spawn: Dictionary = world.meta.spawn
 		place(Vector3(spawn.x, spawn.y + 0.05, spawn.z), PI)
-	_see_window()
+	_look_in -= delta
+	if _look_in <= 0.0:                    # for the hint of the HUD; who jumps or lays his gun down looks again
+		_look_in = LOOK_EVERY
+		_see_window()
 	if _vault:
 		_move_vault(delta)
 		return

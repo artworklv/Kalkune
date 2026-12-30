@@ -117,7 +117,7 @@ func floor_at(at: Vector3, up := 1.0, down := 0.75) -> float:
 
 ## A closed door between two places, 1.1 m over the feet.
 func _door_between(a: Vector3, b: Vector3) -> bool:
-	if ways.no_doors(a) and ways.no_doors(b):
+	if ways.no_doors(a) and ways.no_doors(b) or a.distance_squared_to(b) < WayFinder.STEP_REACH ** 2 and ways.no_door_near(a):
 		return false
 	_ray.from = a + Vector3(0, 1.1, 0)
 	_ray.to = Vector3(b.x, a.y + 1.1, b.z)

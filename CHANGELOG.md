@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- A fight on foot against 40 to 60 zombies is faster: those behind the first ones think less often, and come as fast as before. [Details](changelog/2026-12-30-fight-on-foot.md)
 - The shadow meshes of the houses need 42 MB less memory. The shadows are the same. [Details](changelog/2026-12-30-shadow-corners.md)
 - In the first fight after a start the zombies come straight at the player. Before, a slow computer gave them no way for up to 16 s. [Details](changelog/2026-12-30-first-ways.md)
 - The brick works at Ķieģeļu iela stand where the map had blocks of flats: the ruin of 2 halls, the bins with stairs to their deck, a kiln, the trestle and 2 water towers. A player can go into each part. [Details](changelog/2026-12-30-brick-works.md)
