@@ -24,6 +24,7 @@ class Weapons extends Node:
 	var wheel_open := false
 	var aim_held := false
 	var aimed := 0.0
+	var binoculars := {"up": false}
 	var aiming := false
 	var gun := {"w": 1, "n": 30, "max": 30, "mode": "auto", "reload": null, "c4": false}
 
