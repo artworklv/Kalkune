@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-30
 
 - The dealers sell a chainsaw for 1600 Ls. Pull the cord, hold the bar in a body, a wooden door, a fence or a tree, and it goes through. A tree falls towards its notch and hits all under it. The dead hear the engine from 65 m. [Details](changelog/2026-12-30-chainsaw.md)
+- On some Linux computers the houses and the ground outside the yard were missing. They are back. [Details](changelog/2026-12-30-tile-ground.md)
 - The app for the Mac shows its own steps in the loading bar, tells of a missing file and of a part that stopped, tries a tile again, shows the numbers of the war and has the line "Quit" in the menu. [Details](changelog/2026-12-30-app-start.md)
 - For developers: a run of the game without a page takes the commands of the tests (`k16`, `kalkune.debug`, `kalkune.town`) through a port of this computer, only in a debug build. `tools/tour.mjs --native` visits the tiles without a browser. [Details](changelog/2026-12-30-app-tools.md)
 - The guns are pixel pictures in colour too: on the HUD, in the wheel, the inventory and the shop. In the inventory they show your modules and finish. The pale line round the icons is gone. [Details](changelog/2026-12-30-pixel-guns.md)
