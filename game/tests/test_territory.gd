@@ -241,10 +241,21 @@ func test_hole_goes_through_the_wall_of_a_house() -> bool:
 	var hit := _world.ray(Vector3(middle.x, house.y0 + 0.3, house.box.end.z + 2.0), Vector3(middle.x, house.y0 + 0.3, middle.z))
 	t.check(not hit.is_empty() and hit.collider.has_meta("house_cut"), "a wall: %s" % hit)
 	t.check(_land.add_hole(hit.position, 1.2), "the hole reaches a detailed house")
+	await _until(_land.houses.is_cut)
 	await _run(0.1)
 	var after := _world.ray(Vector3(middle.x, house.y0 + 0.3, house.box.end.z + 2.0), hit.position - hit.normal * 0.4)
 	t.check(after.is_empty(), "nothing is left of the wall in the hole: %s" % after)
+	# a look at the triangles of each body of the town at each shell stopped the game
+	var h := Vector4(hit.position.x, hit.position.y, hit.position.z, 1.2)
+	var read := 0
+	for tile: TownTile in _land.tiles.values():
+		for body in tile.bodies:
+			if body.has_meta("whole"):
+				read += 1
+				t.check(TownHouses._reached(body.get_meta("house_cut"), [h] as Array[Vector4]), "only bodies that the hole reaches are read")
+	t.check(read > 0, "%d bodies" % read)
 	_land.houses.heal(1)
+	await _until(_land.houses.is_cut)
 	await _run(0.1)
 	t.check(not _world.ray(Vector3(middle.x, house.y0 + 0.3, house.box.end.z + 2.0), hit.position - hit.normal * 0.4).is_empty(), "the server mends the wall")
 	return true

@@ -116,17 +116,6 @@ static func settle(tree: SceneTree, progress := Callable(), calm := false) -> vo
 	_ask(-1)
 
 
-## Waits in the game until the programs that something new in the view asked for are ready: the picture goes on. 30 s at most.
-static func ready_beside(tree: SceneTree) -> void:
-	_ask(1)
-	var quiet := 0
-	var end := Time.get_ticks_msec() + 30000
-	while quiet < 4 and Time.get_ticks_msec() < end:
-		await tree.process_frame
-		quiet = 0 if waiting() else quiet + 1
-	_ask(-1)
-
-
 static func _ask(by: int) -> void:
 	asks += by
 	_tell()

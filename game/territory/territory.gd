@@ -111,7 +111,6 @@ func setup(world: World) -> void:
 		push_error("territory: the parts did not load")
 		return
 	_time("parts file")
-	materials.compile = compile
 	await materials.build(pack, world.site.shared_images, breathe)
 	_time("materials")
 	world.site.shared_images.clear()
@@ -151,12 +150,12 @@ func setup(world: World) -> void:
 ## before the eye, as a mesh and as an instance (these are two programs).
 func warm_up() -> void:
 	var list: Array[ShaderMaterial] = []
-	list.assign(materials.samples.values() + [_falls.material])
-	await compile(list, false)
+	list.assign(materials.samples.values() + [_falls.material] + materials.cut_samples())
+	await _compile(list)
+	materials.cut_ready = true
 
 
-## `playing`: the game goes on, else the picture rests until all is ready.
-func compile(list: Array[ShaderMaterial], playing: bool) -> void:
+func _compile(list: Array[ShaderMaterial]) -> void:
 	var camera := _world.player.camera
 	var at := camera.global_position - camera.global_basis.z
 	var lamp := OmniLight3D.new()
@@ -200,10 +199,7 @@ func compile(list: Array[ShaderMaterial], playing: bool) -> void:
 			add_child(node)
 			node.global_position = at
 			nodes.append(node)
-	if playing:
-		await Shaders.ready_beside(get_tree())
-	else:
-		await Shaders.settle(get_tree())
+	await Shaders.settle(get_tree())
 	for node in nodes:
 		node.queue_free()
 

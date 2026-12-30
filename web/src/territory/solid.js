@@ -28,7 +28,14 @@ function halves(faces) {
   });
 }
 
-/** @returns {object[]} { x, z (the middle), surface, ground, shore, cut, faces } */
+/** The lowest and the highest corner of the triangles: [x, y, z, x, y, z]. */
+function boxOf(faces) {
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < faces.length; k++) { const a = k % 3, v = faces[k]; if (v < box[a]) box[a] = v; if (v > box[a + 3]) box[a + 3] = v; }
+  return box;
+}
+
+/** @returns {object[]} { x, z (the middle), surface, ground, shore, cut, faces }; with `cut` also `box`: the game looks there for the bodies that a hole meets */
 export function solids(pack, meshes, tile) {
   const n = Math.max(1, Math.round(tile.size / CELL)), cells = new Map();
   const col = (v) => Math.min(n - 1, Math.max(0, Math.floor(v)));
@@ -46,5 +53,5 @@ export function solids(pack, meshes, tile) {
       cell.list.push(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], pos[c], pos[c + 1], pos[c + 2]);
     }
   }
-  return [...cells.values()].flatMap(({ list, ...cell }) => halves(Float32Array.from(list)).map((faces) => ({ ...cell, faces: pack.add(faces) })));
+  return [...cells.values()].flatMap(({ list, ...cell }) => halves(Float32Array.from(list)).map((faces) => ({ ...cell, ...(cell.cut && { box: boxOf(faces) }), faces: pack.add(faces) })));
 }

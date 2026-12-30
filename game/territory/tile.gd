@@ -213,7 +213,8 @@ func build(c: Dictionary) -> void:
 	if int(c.ground) >= 0:
 		body.set_meta("ground", int(c.ground))
 	if c.cut:
-		body.set_meta("house_cut", true)
+		var lo := Vector3(c.box[0], c.box[1], c.box[2])
+		body.set_meta("house_cut", AABB(lo, Vector3(c.box[3], c.box[4], c.box[5]) - lo))
 	body.add_child(node)
 	add_child(body)
 	bodies.append(body)
