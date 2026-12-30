@@ -159,6 +159,7 @@ var _files: TownFiles
 var _materials: TownMaterials
 var _meta: Dictionary[int, Dictionary]
 var _pause: Callable
+var _rect_of: Dictionary[String, Rect2] = {}      ## the ground that the houses of a tile stand on, for `_houses_on`
 var _of_tile: Dictionary[String, Array] = {}
 var _pools: Dictionary[String, Array] = {}         ## style of a leaf -> its MultiMeshes
 var _fixtures: Dictionary[String, Array] = {}      ## kind of a lamp, "switch" -> [[part, MultiMesh, place in the fixture], …]
@@ -300,6 +301,7 @@ func add(key: String, made: Array[House], doc: Dictionary, pack: Pack, pause := 
 	var rows := pack.floats(doc.houses.doors)
 	var now := hour()
 	_of_tile[key] = made
+	_rect_of.erase(key)
 	for house in made:
 		if pause.is_valid():
 			await pause.call("houses")
@@ -408,6 +410,7 @@ func remove(key: String) -> void:
 		house.rooms.clear()      # they know their house: a ring of references is never freed
 		house.interiors.clear()
 	_of_tile.erase(key)
+	_rect_of.erase(key)
 	_queue.clear()
 	_doors_dirty = true
 	_fixtures_dirty = true
@@ -781,14 +784,35 @@ func mend_parts(g: Array, l: Array) -> void:
 
 
 ## The whole panes and lamps on a way, the nearest first: [[distance, "g" or "l", key], …].
+## The houses of the tiles that the way touches: a bullet asks in each frame, and hundreds of houses are loaded.
+func _houses_on(from: Vector3, to: Vector3) -> Array[House]:
+	var out: Array[House] = []
+	for key: String in _of_tile:
+		if not _rect_of.has(key):
+			var round_all := Rect2()
+			for house: House in _of_tile[key]:
+				var one := Rect2(house.box.position.x, house.box.position.z, house.box.size.x, house.box.size.z).abs().grow(0.51)
+				round_all = one if round_all.size == Vector2.ZERO else round_all.merge(one)
+			_rect_of[key] = round_all
+		var r := _rect_of[key]
+		if minf(from.x, to.x) <= r.end.x and maxf(from.x, to.x) >= r.position.x and minf(from.z, to.z) <= r.end.y and maxf(from.z, to.z) >= r.position.y:
+			for house: House in _of_tile[key]:
+				if houses.has(house.id):
+					out.append(house)
+	return out
+
+
 func ray_parts(from: Vector3, to: Vector3) -> Array[Array]:
 	var out: Array[Array] = []
 	var length := from.distance_to(to)
-	for house: House in houses.values():
+	var way := (to - from) / maxf(length, 1e-6)
+	for house: House in _houses_on(from, to):
 		if house.box.grow(0.5).intersects_segment(from, to) == null:
 			continue
-		for k in house.panes.size() / 8:
-			if broken_panes.has(house.id * 1024 + k):
+		var p8 := house.panes
+		for k in p8.size() / 8:
+			var o := k * 8
+			if World.off_the_way(Vector3(p8[o], p8[o + 1], p8[o + 2]), from, way, length) > ((p8[o + 5] + p8[o + 6]) / 2.0 + 0.01) ** 2 or broken_panes.has(house.id * 1024 + k):
 				continue
 			var at := pane_place(house.panes, k)
 			var hit: Variant = Plane(at.basis.z, at.origin).intersects_segment(from, to)
@@ -798,7 +822,7 @@ func ray_parts(from: Vector3, to: Vector3) -> Array[Array]:
 			if absf(p.x) < house.panes[k * 8 + 5] / 2.0 and absf(p.y) < house.panes[k * 8 + 6] / 2.0 and sdf(hit) >= 0.0:
 				out.append([from.distance_to(hit), "g", house.id * 1024 + k])
 		for r in house.rooms:
-			if r.shown and not broken_lamps.has(r.key):
+			if r.shown and World.off_the_way(r.light, from, way, length) < (r.def.hit + 0.01) ** 2 and not broken_lamps.has(r.key):
 				var p := Geometry3D.get_closest_point_to_segment(r.light, from, to)
 				if p.distance_to(r.light) < r.def.hit and length > 0.0:
 					out.append([from.distance_to(p), "l", r.key])

@@ -15,4 +15,4 @@ The city on the other bank is a picture of a second camera, and the river has a 
 
 The page ran at half speed in Chrome on Linux. At the arrival at the lake road the longest frame was 176 and 229 ms before. Now it is 94 ms, and the city is in none of the long frames.
 
-In a fight with the BTR against 26 zombies there is no clear change: 38.5 and 32.9 ms for a frame before, 35.5 and 31.2 ms now.
+In a fight with the BTR against 26 zombies there is no clear change. A frame took 38.5 and 32.9 ms before, and 35.5 and 31.2 ms now.

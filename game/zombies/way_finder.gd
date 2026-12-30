@@ -21,6 +21,7 @@ class Leaf:
 	var town: Object = null       ## a door of the module territory
 	var middle: Vector3
 	var told := []
+	var base := -1.0              ## what a shut leaf costs that nobody worked at
 	var row := []                 ## what the worker gets of it once
 
 	## Its angle, that to which it turns, it is gone.
@@ -29,6 +30,13 @@ class Leaf:
 			return [town.angle, town.target, town.broken]
 		var d := site.doors[index]
 		return [d.angle, d.target, d.gone]
+
+	## It is as the worker knows it. Two hundred of them are near in the town, so no new list for each.
+	func stands(site: Site) -> bool:
+		if town:
+			return told[0] == town.angle and told[1] == town.target and told[2] == town.broken
+		var d := site.doors[index]
+		return told[0] == d.angle and told[1] == d.target and told[2] == d.gone
 
 class Solid:
 	var id: int
@@ -353,8 +361,13 @@ func _look_at_doors(eye: Vector3) -> void:
 		var leaf := leaves[id]
 		if absf(leaf.middle.x - eye.x) > RADIUS or absf(leaf.middle.z - eye.z) > RADIUS:
 			continue
+		if doors.all.is_empty() and leaf.base < 0.0:
+			leaf.base = doors.cost(leaf)
+		var cost := leaf.base if doors.all.is_empty() else doors.cost(leaf)
+		if leaf.told.size() == 4 and leaf.told[3] == cost and leaf.stands(_world.site):
+			continue
 		var now := leaf.state(_world.site)
-		now.append(doors.cost(leaf))
+		now.append(cost)
 		if now != leaf.told:
 			leaf.told = now
 			_turned.append([id] + now)

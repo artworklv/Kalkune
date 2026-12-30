@@ -231,3 +231,36 @@ func test_a_street_lamp_stands_at_each_distance() -> bool:
 	var half: float = _l._halo_part(250.0, _l.STREET_HALO_FAR)
 	t.check(_l._halo_part(150.0, _l.STREET_HALO_FAR) == 1.0 and half > 0.0 and half < 1.0 and _l._halo_part(301.0, _l.STREET_HALO_FAR) == 0.0, "its halo comes up on the way")
 	return true
+
+
+## The tests of a shot leave most lamps out with a quick look: each hit must be there that the exact test of all lamps finds. Fixed dice.
+func test_a_quick_look_loses_no_hit() -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 16
+	var hits := 0
+	var wrong := 0
+	for i in 3000:
+		var goal: Vector3 = _l.lamps[rng.randi() % _l.lamps.size()].pos if i % 2 else _l.meters[rng.randi() % _l.meters.size()].pos
+		goal += Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * [0.0, 0.05, 0.2][i % 3]
+		var way := Vector3(rng.randfn(), 0.3 * rng.randfn(), rng.randfn()).normalized()
+		var from := goal - way * rng.randf_range(0.1, 40.0)
+		var to := goal + way * rng.randf_range(0.0, 10.0)
+		var all: Array[int] = []
+		for h: int in _l._units_of.size():
+			if not _l._boxes[h].grow(1.0).intersects_segment(from, to):      # the shot misses the house
+				continue
+			for u: Object in _l._units_of[h]:
+				for n: int in u.lamps:
+					var l: Object = _l.lamps[n]
+					var half: float = l.def.half
+					var near := Geometry3D.get_closest_points_between_segments(from, to, l.pos - l.axis * half, l.pos + l.axis * half) if half > 0.0 else PackedVector3Array([Geometry3D.get_closest_point_to_segment(l.pos, from, to), l.pos])
+					if not (l.broken or l.dead or l.gone) and near[0].distance_to(near[1]) <= l.def.hit:
+						all.append(l.i)
+		var found: Array = _l.ray_lamps(from, to).map(func(x: Dictionary) -> int: return x.i)
+		hits += found.size()
+		wrong += int(found.size() != mini(all.size(), 4) or found.any(func(n: int) -> bool: return n not in all))
+		var meters: Array = _l.meters.filter(func(m: Object) -> bool: return not m.broken and not m.panel.gone and _l._boxes[m.panel.h].grow(1.0).intersects_segment(from, to) != null and Geometry3D.get_closest_point_to_segment(m.pos, from, to).distance_to(m.pos) <= _l.METER_R)
+		wrong += int(_l.ray_meters(from, to).size() != mini(meters.size(), 2))
+	t.check(hits > 500, "enough shots hit a lamp: %d" % hits)
+	t.equal(wrong, 0, "shots with another result than the test of all lamps")
+	return true
