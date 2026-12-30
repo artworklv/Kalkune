@@ -8,10 +8,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { fit, unpack } from '../web/src/shaderStore.js';
+import { fit, pack, unpack } from '../web/src/shaderStore.js';
 import { MAC } from './card.mjs';
 import { slowMath } from './fastMath.mjs';
 import { open, serve } from './page.mjs';
+import { mark } from './rare.mjs';
 
 const ROOT = join(dirname(dirname(fileURLToPath(import.meta.url))), 'build/web');
 const SMALL = 16384;      // bytes in a block of uniforms with the limits of card.mjs
@@ -31,8 +32,23 @@ async function look(before) {
 }
 try {
   const page = await look(before);
+  // what shows for the first time in a fight and on the pages over the game: small programs that a frame waits for
+  const ask = (c) => page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`), gd = (code) => ask({ run: code });
+  for (const ev of [{ t: 'hurt', by: 1, dmg: 20 }, { t: 'siege', sec: 'home', kind: 'assault', st: 'prep', wave: 0, waves: 3, left: 0, total: 0, lives: 3, next: 90 }]) await gd(`module("net").event.emit(${JSON.stringify(ev)})`);
+  for (const key of ['KeyM', 'KeyM']) { await page.key(key, true); await page.key(key, false); await Bun.sleep(2000); }
+  await gd('module("menu").open_over_game("settings")');
+  await Bun.sleep(3000);
+  // the far town comes some seconds after the start, and its picture has other programs: once by day and once by night, over the roofs and to each side
+  const town = async () => (await gd('module("territory").city != null')).includes('true');
+  for (let i = 0; i < 30 && !await town(); i++) await Bun.sleep(1000);
+  if (await town()) {
+    for (const hour of [13, 23]) {
+      await gd(`module("environment").set_env({"hour":${hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
+      for (let i = 0; i < 4; i++) { await ask({ place: [-36, 60, -44, i * Math.PI / 2, -0.1] }); await Bun.sleep(1500); }
+    }
+  } else console.log('programs.mjs: the far town did not come, so its programs are not in the file');
   const n = await page.eval('kalkune.programs.used.length');
-  const file = Buffer.from(await page.eval('kalkune.collected()'), 'base64');
+  const programs = mark(JSON.parse(await page.eval('JSON.stringify(kalkune.programs.used)'))), file = Buffer.from(await pack(programs));
   const bad = [...new Set(page.faults)];      // a world with a hole has not all programs
   if (bad.length) throw new Error(`the page has ${bad.length} faults: ${bad.slice(0, 5).map((t) => t.slice(0, 200)).join('; ')}`);
   if (n < 150) throw new Error(`only ${n} programs, about 200 are normal: the page ended before the whole world was in its picture`);
@@ -40,13 +56,13 @@ try {
   if (slow.length) throw new Error(`${slow.length} shaders call isnan() or isinf() (tools/fastMath.mjs says why not): ${slow[0]}`);
   await Bun.write(join(ROOT, 'programs.bin'), file);
   await page.quit();
-  const has = new Set((await unpack(new Blob([file]).stream())).map(([v, f, ...writes]) => JSON.stringify([fit(v, SMALL), fit(f, SMALL), ...writes]))), other = await look(MAC);
-  const asked = await other.eval('kalkune.programs.used.map((p) => JSON.stringify(p))'), missing = asked.filter((p) => !has.has(p));
+  const has = new Set((await unpack(new Blob([file]).stream())).map(([v, f, writes]) => JSON.stringify([fit(v, SMALL), fit(f, SMALL), writes ?? null]))), other = await look(MAC);
+  const asked = await other.eval('kalkune.programs.used.map(([v, f, writes]) => JSON.stringify([v, f, writes ?? null]))'), missing = asked.filter((p) => !has.has(p));
   // the names of its own uniforms and what it is for
   const titleOf = (p) => { const [v, f] = JSON.parse(p); return `[${[...new Set([...`${v}${f}`.matchAll(/^uniform[^;\n]* m_(\w+)/gm)].map((m) => m[1]))].join(' ')}] ${f.split('\n', 40).filter((l) => /^#define [A-Z_0-9]+ *$/.test(l)).map((l) => l.slice(8)).join(' ')}`; };
   if (missing.length) throw new Error(`the first picture of a card with other limits asks for ${missing.length} programs that are not in the file: ${missing.map(titleOf).join('; ')}`);
   console.log(`a card with other limits: ${asked.length} programs, all are in the file`);
-  console.log(`programs.bin: ${n} programs, ${texts} texts without slow mathematics, ${(file.length / 1024).toFixed(0)} KB`);
+  console.log(`programs.bin: ${n} programs, ${programs.filter((p) => p[3]).length} of them rare, ${texts} texts without slow mathematics, ${(file.length / 1024).toFixed(0)} KB`);
 } finally {
   for (const page of pages) page.close();
   server.stop(true);

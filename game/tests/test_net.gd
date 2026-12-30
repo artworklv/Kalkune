@@ -768,6 +768,8 @@ func test_the_load_line_tells_each_stage() -> bool:
 	var took := {&"net": 0, &"players": 2040, &"plants": 1700, &"territory": 1400, &"map": 400}
 	t.equal(Report.load_of(1000, 58000, at, took),
 		"play=57.0 s file=2.0 site=3.1 modules=9.9(players 2.0 plants 1.7 territory 1.4) shaders=41.0 calm=0.4 join=0.6", "the seconds after Play")
+	at[&"click"] = 57700
+	t.check(Report.load_of(1000, 58000, at, took).ends_with(" calm=0.4 click=0.3 join=0.3"), "the time until he clicks is not that of the server")
 	t.equal(Report.load_of(1000, 3000, {}, {}), "play=2.0 s join=2.0", "a stage that did not come has no number")
 	return true
 
