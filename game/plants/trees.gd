@@ -112,6 +112,16 @@ var _bodies: Dictionary[Plant, StaticBody3D] = {}
 var _bodies_wait := 0.0
 
 
+## The pictures come with half of their size: the whole ones take their place before he meets others, one in a frame.
+func _sharpen(glb: Glb) -> void:
+	await Files.turn(&"trees")
+	var pack := Pack.open(await Files.fetch("models/trees.glb", Files.SHARP))
+	for entry: Dictionary in pack.doc.images if pack else []:
+		await get_tree().process_frame
+		glb.set_picture(int(entry.image), pack.image(entry))
+	Files.over(&"trees")
+
+
 func setup(world: World, pack: Pack) -> void:
 	_world = world
 	kinds = pack.doc.kinds
@@ -122,6 +132,8 @@ func setup(world: World, pack: Pack) -> void:
 		var m := glb.material(i)
 		maps[m.resource_name] = m.albedo_texture
 		maps[m.resource_name + "_n"] = m.normal_texture
+	if Files.waits:
+		_sharpen(glb)
 	var h := PackedFloat32Array()
 	var r := PackedFloat32Array()
 	var trans := PackedFloat32Array()
