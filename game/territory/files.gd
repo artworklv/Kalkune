@@ -50,7 +50,7 @@ func _ask_helper(name: String) -> void:
 		var args: PackedStringArray = ["--serve"]
 		if OS.has_feature("template"):      # the app is read-only; its models have the small textures already
 			args.append_array([ProjectSettings.globalize_path("user://tiles"), Helper.root().path_join("models")])
-		_helper = Helper.new("tools/tiles.mjs", args)
+		_helper = Helper.new("tools/tiles.mjs", args, "tiles", true)
 	var bytes := await _helper.ask({"name": name})
 	var answer: Dictionary = {"fault": "no process"} if bytes.is_empty() else JSON.parse_string(bytes.get_string_from_utf8())
 	if answer.has("fault"):

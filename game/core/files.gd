@@ -14,6 +14,8 @@ const RAW := "raw"
 
 static var started := false     ## the game runs: a file that does not come stops it no more
 
+var sign: AppSign               ## without a page: the stop screen and the lines about a part that stopped; null = nothing to tell
+
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
 var _next := 0
 
@@ -47,19 +49,39 @@ func fetch(path: String, how := RAW) -> PackedByteArray:
 func _load(path: String, how := RAW) -> PackedByteArray:
 	if not OS.has_feature("web"):
 		var local := Helper.root().path_join("build/%s" % how).path_join(path.trim_prefix("models/"))
-		if not FileAccess.file_exists(local):
-			push_error("files: no %s (tools/models.mjs pull)" % local)
-		return FileAccess.get_file_as_bytes(local)
+		var has := FileAccess.file_exists(local)
+		var read := FileAccess.get_file_as_bytes(local) if has else PackedByteArray()
+		if read.is_empty():
+			push_error("files: %s %s (tools/models.mjs pull)" % ["nothing in" if has else "no", local])
+			if not started and how != SITE:      # as in the page below
+				stop(path.get_file())
+		return read
 	var bytes := await _wait_for(func(done: JavaScriptObject) -> void: JavaScriptBridge.get_interface("kalkune").load(path, how, done))
 	if bytes.is_empty() and not started and how != SITE:      # the first page tells of the site by itself and asks again
 		stop(path.get_file())
 	return bytes
 
 
-## The start is not possible without `file`: the page says so, with a button that loads it again.
+## The start is not possible without `file`: the page says so, with a button that loads it again. Without a page nothing can be
+## loaded again: the button ends the app.
 func stop(file: String) -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.get_interface("kalkune").stop(I18n.text("load.failedReload", {"why": file}))
+	else:
+		_sign().stop(I18n.text("load.failed", {"why": file}))
+
+
+## A part of the game stopped for good (Helper): a line with the text `key` stays on the screen. Only without a page.
+func warn(key: String) -> void:
+	_sign().warn(key)
+
+
+func _sign() -> AppSign:
+	if sign == null:
+		sign = AppSign.new()
+		sign.ended.connect(get_tree().quit)
+		add_child(sign)
+	return sign
 
 
 ## The files of the start as "how path" or "tile name", in the order in which the modules take them with `fetch`: they come and are

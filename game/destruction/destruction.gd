@@ -98,6 +98,7 @@ func setup(given: World) -> void:
 	var pack := await _cutter.ask({"op": "init"})
 	if pack == null:
 		return
+	_cutter.again.connect(_tell_again)
 	_make_maps()
 	_map.update_layer(Image.create_from_data(PAGE, PAGE, false, Image.FORMAT_RGBAH, pack.bytes(pack.doc.noise)), LAYERS - 1)
 	for i in HOUSES:
@@ -117,10 +118,49 @@ func setup(given: World) -> void:
 func meet(town: Node) -> void:
 	town.tile_loaded.connect(_on_tile)
 	town.tile_unloaded.connect(_forget_tile)
+	await _tell_blocks(town)
+
+
+func _tell_blocks(town: Node) -> void:
 	var rings: Array[String] = []
 	for ring: PackedFloat32Array in town.blocks():
 		rings.append(Cutter.packed(ring.to_byte_array()))
 	await _cutter.ask({"op": "blocks", "rings": rings})
+
+
+## The process of the cutter is new (Helper): it gets the ground that it had, then all holes, craters and burrows again. The answer
+## cuts the houses and the ground anew, as after the `welcome` of a server.
+func _tell_again() -> void:
+	var town := world.module(&"territory")
+	if town:
+		_tell_blocks(town)
+		var ground := {"op": "ground", "grids": [], "bodies": []}
+		for key: String in _tile_grids:
+			var at := key.split(",")
+			var grid: Dictionary = town.ground_grid(float(at[0]) + 128.0, float(at[1]) + 128.0)
+			if not grid.is_empty():
+				ground.grids.append({"key": key, "x0": grid.x0, "z0": grid.z0, "cell": grid.cell, "nx": grid.nx, "nz": grid.nz, "h": Cutter.packed(grid.h.to_byte_array())})
+		for id: String in _tile_shapes:
+			var node := _tile_shapes[id]
+			var faces: PackedVector3Array = node.global_transform * (node.shape as ConcavePolygonShape3D).get_faces()
+			ground.bodies.append({"id": id, "ground": int(node.get_parent().get_meta("ground")), "faces": Cutter.packed(faces.to_byte_array())})
+		_gone.clear()
+		if ground.grids.size() + ground.bodies.size() > 0:
+			_run(ground, false)
+	var holes := []
+	for h in _holes:
+		holes.append([h.x, h.y, h.z, h.w])
+	var craters := []
+	for c in _craters:
+		craters.append([c.at.x, c.at.y, c.at.z, c.radius])
+	_run({"op": "state", "holes": holes, "craters": craters}, false)
+	for id: int in _burrows:
+		var c := _burrows[id]
+		if not (_held.get(id, Callable()) as Callable).is_valid():      # it is open: the new answer does not wait for `open_burrow`
+			_held[id] = Callable()
+		else:
+			_held.erase(id)
+		_run({"op": "burrow", "id": id, "at": [c.x, c.y, c.z], "r": c.w}, false)
 
 
 # ---------------------------------------------------------------- for the other modules

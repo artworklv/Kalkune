@@ -22,6 +22,7 @@ class Leaf:
 	var town: Object = null       ## a door of the module territory
 	var middle: Vector3
 	var told := []
+	var row := []                 ## what the worker gets of it once
 
 	## Its angle, that to which it turns, it is gone.
 	func state(site: Site) -> Array:
@@ -77,7 +78,23 @@ func setup(world: World) -> void:
 	get_tree().node_added.connect(_on_added)
 	get_tree().node_removed.connect(_on_removed)
 	if not OS.has_feature("web"):
-		_helper = Helper.new("web/src/ways/native.js")
+		_helper = Helper.new("web/src/ways/native.js", [], "ways")
+		_helper.again.connect(_tell_again)
+
+
+## The process is new and knows nothing (Helper): it gets all that is near once more. No way comes before the next look at all bodies.
+func _tell_again() -> void:
+	for s in _solids:
+		s.pieces = 0
+	for list: Array in [_queue, _dropped, _turned, _away, _built, _fell]:
+		list.clear()
+	_walls.clear()
+	_doors.clear()
+	for id in leaves:
+		leaves[id].told = []
+		_doors[id] = leaves[id].row
+	_rounds = 0
+	_at = 0
 
 
 func _collect(node: Node) -> void:
@@ -151,7 +168,8 @@ func _add_leaf(body: StaticBody3D, node: CollisionShape3D) -> void:
 	leaves[leaf.id] = leaf
 	_leaf_of[node.get_instance_id()] = leaf.id
 	var b := pose.basis
-	_doors[leaf.id] = [leaf.id, [b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z], _list(pose.origin), _list(box.position), _list(box.end)]
+	leaf.row = [leaf.id, [b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z], _list(pose.origin), _list(box.position), _list(box.end)]
+	_doors[leaf.id] = leaf.row
 
 
 static func _list(v: Vector3) -> Array:
