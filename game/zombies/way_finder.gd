@@ -7,10 +7,9 @@ const RADIUS := 62.0             ## m round the player: the search ends at 55 m 
 const LEAVE := 90.0              ## m: farther away a body leaves the memory of the worker
 const PIECE := 27000             ## corners of one message: 0.3 MB
 const SCAN := 0.002              ## s of a frame for the look at the bodies, at most
-const ROUND := 30                ## frames for a look at all of them, after the first one
-const AWAY := 40.0               ## m more than LEAVE to the nearest one: a look takes AWAY_ROUND frames
-const AWAY_ROUND := 240
-const WIDE := 300.0
+const ROUND := 30                ## frames for a look at the near ones, and for one at all of them after the first one
+const MARGIN := 20.0             ## m more than RADIUS: such a body is a near one
+const MOVED := 10.0              ## m that he goes before the next look at all of them: 12 000 stand in the town that is loaded
 const DOORS := 15.0              ## m that he goes before the doors round him are collected again
 const EACH := 0.15               ## s between two questions for the ways
 const WORKER := "waysWorker.js"
@@ -34,11 +33,13 @@ class Leaf:
 class Solid:
 	var id: int
 	var at: int                   ## its place in `_solids`
+	var near := -1                ## … and in `_near`
 	var node: CollisionShape3D
 	var shape: Shape3D
 	var box: AABB                 ## in the world
 	var pieces := 0               ## that the worker has
 	var known := false            ## the box is there
+	var waits := false            ## it is in `_queue`
 
 var leaves: Dictionary[int, Leaf] = {}
 var doors: ZombieDoors            ## what a shut leaf costs
@@ -46,20 +47,20 @@ var places := 0                   ## for the tests: ways that came
 
 var _world: World
 var _solids: Array[Solid] = []
+var _near: Array[Solid] = []
 var _of_node: Dictionary[int, Solid] = {}
 var _leaf_of: Dictionary[int, int] = {}      ## the shape of a door -> its leaf
 var _dropped: Array[String] = []
 var _queue: Array[Solid] = []
 var _next := 0
-var _at := 0                      ## the solid that the scan looks at
+var _at := 0                      ## the solid that the look at all of them comes to: at the end it rests
+var _near_at := 0
 var _rounds := 0
-var _eye := Vector3.INF
+var _from := Vector3.INF         ## where he was when the last look at all of them began
 var _by: Array = []              ## the ids of the leaves within RADIUS + DOORS of `_by_at`
 var _by_at := Vector3.INF
 var _by_of := 0                  ## leaves when they were collected
 var _look_in := 0.0
-var _nearest := INF              ## m to the nearest body in this round
-var _round := ROUND              ## frames of a round now
 var _wait := 0.0
 var _asking := false
 var _busy := 0                    ## messages without an answer
@@ -86,6 +87,7 @@ func setup(world: World) -> void:
 func _tell_again() -> void:
 	for s in _solids:
 		s.pieces = 0
+		s.waits = false
 	for list: Array in [_queue, _dropped, _turned, _away, _built, _fell]:
 		list.clear()
 	_walls.clear()
@@ -139,11 +141,15 @@ func _on_removed(node: Node) -> void:
 	var s: Solid = _of_node.get(node.get_instance_id())
 	if s:
 		_forget(s)
+		_leave(s)
 		# at once: without zombies there is no scan, and the list would grow with each tile
 		var end: Solid = _solids.pop_back()
 		if end != s:
+			if s.at < _at and _at <= end.at:
+				_keep(end)              # its new place is behind the look: that one would not come to it
 			_solids[s.at] = end
 			end.at = s.at
+		_at = mini(_at, _solids.size())
 		_of_node.erase(node.get_instance_id())
 
 
@@ -180,7 +186,9 @@ func _forget(s: Solid) -> void:
 	for i in s.pieces:
 		_dropped.append("%d:%d" % [s.id, i])
 	s.pieces = 0
-	_queue.erase(s)
+	if s.waits:
+		s.waits = false
+		_queue.erase(s)
 
 
 ## A box and a round thing of 1 m. The triangles of a new mesh are a question to the graphics card, and the page waited 70 ms for the answer in a
@@ -231,35 +239,58 @@ static func _box(faces: PackedVector3Array) -> AABB:
 
 ## Looks at some of the bodies: new ones, those that changed, those that came near or are far now.
 func _scan(eye: Vector3) -> void:
-	if eye.distance_squared_to(_eye) > 400.0:      # a new life or a jump: look at all of them soon
-		_round = ROUND
-	_eye = eye
+	if _at >= _solids.size() and eye.distance_squared_to(_from) > MOVED * MOVED:
+		_at = 0
+	if _at == 0:
+		_from = eye
 	var until := Time.get_ticks_usec() + int(SCAN * 1e6)
-	var most := _solids.size() if _rounds == 0 else _solids.size() / _round + 1
-	while most > 0 and Time.get_ticks_usec() < until:
+	var most := _solids.size() if _rounds == 0 else _solids.size() / ROUND + 1
+	while _at < _solids.size() and most > 0 and Time.get_ticks_usec() < until:
 		most -= 1
-		if _at >= _solids.size():
-			_at = 0
-			_rounds += 1
-			_round = AWAY_ROUND if _nearest > LEAVE + AWAY else ROUND
-			_nearest = INF
-			if _solids.is_empty():
-				return
-		var s := _solids[_at]
 		_at += 1
-		var on: bool = not s.node.disabled and s.node.get_parent().collision_layer & Site.LAYER_WORLD != 0
-		if s.node.shape != s.shape or not s.known:
-			_forget(s)
-			s.shape = s.node.shape
-			s.known = true
-			s.box = _box(_faces(s)) if s.shape else AABB()
-		var d := Vector2(maxf(maxf(s.box.position.x - eye.x, eye.x - s.box.end.x), 0.0), maxf(maxf(s.box.position.z - eye.z, eye.z - s.box.end.z), 0.0)).length()
-		if s.box.size.x < WIDE and s.box.size.z < WIDE:      # not the ground
-			_nearest = minf(_nearest, d)
-		if s.pieces and (not on or d > LEAVE):
-			_forget(s)
-		elif on and s.shape and s.pieces == 0 and d < RADIUS and not s in _queue:
-			_queue.append(s)
+		_look(_solids[_at - 1], eye)
+	if _at >= _solids.size() and _rounds == 0:
+		_rounds = 1
+	most = _near.size() / ROUND + 1
+	while _near and most > 0 and Time.get_ticks_usec() < until:
+		most -= 1
+		_near_at = (_near_at + 1) % _near.size()
+		_look(_near[_near_at], eye)
+
+
+func _look(s: Solid, eye: Vector3) -> void:
+	var on: bool = not s.node.disabled and s.node.get_parent().collision_layer & Site.LAYER_WORLD != 0
+	if s.node.shape != s.shape or not s.known:
+		_forget(s)
+		s.shape = s.node.shape
+		s.known = true
+		s.box = _box(_faces(s)) if s.shape else AABB()
+	var d := Vector2(maxf(maxf(s.box.position.x - eye.x, eye.x - s.box.end.x), 0.0), maxf(maxf(s.box.position.z - eye.z, eye.z - s.box.end.z), 0.0)).length()
+	if s.pieces and (not on or d > LEAVE):
+		_forget(s)
+	elif on and s.shape and s.pieces == 0 and d < RADIUS and not s.waits:
+		s.waits = true
+		_queue.append(s)
+	if d < RADIUS + MARGIN or s.pieces or s.shape == null:
+		_keep(s)
+	else:
+		_leave(s)
+
+
+func _keep(s: Solid) -> void:
+	if s.near < 0:
+		s.near = _near.size()
+		_near.append(s)
+
+
+func _leave(s: Solid) -> void:
+	if s.near < 0:
+		return
+	var end: Solid = _near.pop_back()
+	if end != s:
+		_near[s.near] = end
+		end.near = s.near
+	s.near = -1
 
 
 ## One message with what is new.
@@ -268,6 +299,7 @@ func _tell() -> void:
 	var size := 0
 	while _queue and size < PIECE:
 		var s: Solid = _queue.pop_front()
+		s.waits = false
 		var faces := _faces(s)
 		size += faces.size()
 		for i in ceili(faces.size() / float(PIECE)):
