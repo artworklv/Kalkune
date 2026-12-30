@@ -185,7 +185,8 @@ func setup(world: World, files: TownFiles, materials: TownMaterials, parts: Dict
 	_meta = meta
 	_pause = pause
 	files.arrived.connect(_arrived)
-	var leaf := materials.variant(&"inside", ["ROOM_OF_INSTANCE"])
+	var leaf := materials.variant(&"inside")
+	leaf.set_shader_parameter("leaf", true)
 	for title in parts:
 		if not (title.begins_with("leaf_") or title.begins_with("piece_")):
 			continue
