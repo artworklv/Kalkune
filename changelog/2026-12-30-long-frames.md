@@ -18,7 +18,7 @@ In an assault the picture stopped for 60 to 140 ms about 10 times in 3 minutes, 
 
 ## Checks
 
-A real assault on a private server, 200 s by day with one player, on a Mac (M1 Pro, Metal, 2790 x 2064). Two visits of each version in turn:
+A real assault on a private server, 200 s by day with one player, on a Mac (M1 Pro, Metal, 2790 x 2064). Two visits of each version in turn, with the letters and the guns repaired, but not yet the way finder:
 
 | | Before | Now |
 | --- | --- | --- |
@@ -26,6 +26,11 @@ A real assault on a private server, 200 s by day with one player, on a Mac (M1 P
 | Longest frame | 134 and 140 ms | 101 and 98 ms |
 | All of them together | 932 and 971 ms | 302 and 405 ms |
 
-- Most of the time that is left is for new programs of the graphics card, at the first burrow and the first hit.
+With the way finder repaired there is **one** visit only: 1 frame over 60 ms (102 ms). The two visits before it had 3 and 5. The second pair of visits did not take place, so this last step has a proven cause, but no proven number.
+
+- The frame that is left waits for two new programs of the graphics card, at the first burrow. In other visits also the first hit had such a wait.
 - `web/test/letters.test.mjs`: the card has the same picture as the engine after new letters, after a letter that goes, and after a larger sheet.
 - `test_players.gd`: for each long gun the end of the stock is the same as from all its vertices.
+- Letters in a real browser, on Linux with NVIDIA and on a Mac with Metal: each sheet was read back from the card. It was compared with the picture of the engine, in Russian and Latvian. The HUD, the map, the menu and three window sizes were part of it. Up to 80 sheets and 21 million texels, 0 wrong.
+- The copies of the sheets take up to 42 MB of memory.
+- `test_zombies.gd`: the triangles of a box and of a cylinder are the same as those of a mesh of that size.
