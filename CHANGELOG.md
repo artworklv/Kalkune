@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-30
 
 - The shadow meshes of the houses need 42 MB less memory. The shadows are the same. [Details](changelog/2026-12-30-shadow-corners.md)
+- In the first fight after a start the zombies come straight at the player. Before, a slow computer gave them no way for up to 16 s. [Details](changelog/2026-12-30-first-ways.md)
 - The brick works at Ķieģeļu iela stand where the map had blocks of flats: the ruin of 2 halls, the bins with stairs to their deck, a kiln, the trestle and 2 water towers. A player can go into each part. [Details](changelog/2026-12-30-brick-works.md)
 - The way finder of the zombies needs half the time for the bodies that are far away, and less for the doors. [Details](changelog/2026-12-30-way-finder-short-look.md)
 - The way finder of the zombies looks only at the bodies near the player when he drives, and a shot tests only the zombies that it can reach. The hits are the same. [Details](changelog/2026-12-30-way-finder-short-look.md)
