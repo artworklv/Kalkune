@@ -21,9 +21,12 @@
 
 #ifdef MASK
 #include "res://plants/veil.gdshaderinc"
-uniform bool leaves = false;         // of the willows at the pond (pond.js of the old game): cards with a face for each side and the normals of a round crown
+uniform bool leaves = false;         // of the willows at the pond (pond.js of the old game): cards with one face and the normals of a round crown
 uniform bool one_side = false;       // each cut-out thing has the same render state: this is `cull_back`
 #define LIGHT_WRAP (leaves ? 0.2 : 0.0)
+#define BOTH_SAME leaves
+#else
+#define BOTH_SAME false
 #endif
 
 const int STATIC = 0, PART = 1, PROP = 2, LOOSE = 3, SHARDS = 4, FALLEN = 5;      // Site.Role
@@ -153,6 +156,9 @@ void fragment() {
 	if (cover > 0.0) color = mix(color, thrown(game_at, crater_tone), cover);
 	color *= soot;
 	vec3 n = NORMAL;
+#ifdef MASK
+	if (BOTH_SAME && !FRONT_FACING) n = -n;      // the engine turned it: both sides of a leaf card have the light of the crown
+#endif
 	if (waves) {
 		// far away a pixel has more than one wave: each took the light of a random side, and the roof had rows of white dashes
 		vec2 across = normalize(face.xz + vec2(1e-5, 0.0));
@@ -166,7 +172,7 @@ void fragment() {
 	NORMAL = n;
 	float sky;
 	mat3 to_game = mat3(INV_VIEW_MATRIX);
-	vec3 lamp = lamp_surface(game_at, FRONT_FACING || waves ? face : -face, to_game * n, to_game * VIEW, color, roughness, metallic, sky) + glow;
+	vec3 lamp = lamp_surface(game_at, FRONT_FACING || waves || BOTH_SAME ? face : -face, to_game * n, to_game * VIEW, color, roughness, metallic, sky) + glow;
 	ENV_OUTPUT(game_at, color, roughness, metallic, sky, lamp)
 #ifdef MIRROR
 	if (!ONLY_DEPTH && puddle > 0.02) {

@@ -32,6 +32,13 @@ test('from afar the small things are gone and the large ones stay', () => {
   for (let k = 0; k < 8; k++) expect(used.has(large + k)).toBe(true);
 });
 
+test('of a mesh with small things only nothing is left', () => {
+  const mesh = { pos: [], idx: [] };
+  for (let k = 0; k < 20; k++) box(mesh, 0.08, k, 1, 15);
+  expect(far(mesh).length).toBe(0);
+  expect(far({ pos: mesh.pos.slice(0, 24), idx: mesh.idx.slice(0, 36) }).length).toBe(0);      // a few triangles too
+});
+
 test('the edge of the ground stays where it is, and no wave higher than the error goes', () => {
   const mesh = ground(24, 1.5), index = far(mesh);
   const at = (v) => mesh.pos.slice(3 * v, 3 * v + 3), used = [...new Set(index ?? mesh.idx)].map(at);
@@ -50,4 +57,6 @@ test.skipIf(!existsSync(`${DIR}k16.glb`))('the walls of the yard have a far form
   expect(ground.length).toBeGreaterThan(20);
   expect(ground.filter((b) => b.lods)).toEqual([]);
   expect(batches.filter((b) => b.lods?.[0][0] === FAR).length).toBeGreaterThan(50);
+  expect(batches.filter((b) => b.small).length).toBeGreaterThan(50);
+  expect(ground.filter((b) => b.small)).toEqual([]);
 }, 60000);

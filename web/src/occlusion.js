@@ -8,13 +8,14 @@
 // What keeps the picture right, as in the old game:
 // - An answer tells only about the part of a box that was in the view of its frame. When the whole box was in that view, the answer is
 //   true for each direction from that place. Else the box stays hidden only while its part in the view of now was in that view too.
-// - A hidden house or tile is asked in each frame, a hidden part of a house in each second one, and the box is `PAD` larger than its things (more when it is far away).
+// - A hidden house or tile is asked in each frame, a hidden part of a house in each second one, and the box is `PAD` larger than its things (more when it is far away, and when the camera moves).
 // - The camera in a box or near it, a fast camera, `hold`: nothing is hidden.
 //
 // In Firefox each question for an answer waits for the graphics process: 133 of them took 6 ms of a frame. The page finds this by the time they take. Then a
 // fence tells when all answers of a frame are there, each is asked once, and the boxes are asked half as often. So an answer comes some frames later: the
 // boxes get larger by the way that the camera goes in this time.
-const PAD = 0.25, FAR_PAD = 0.02;      // m, and m for each m to the box
+const PAD = 0.25, FAR_PAD = 0.02;      // m, and m for each m to the box: who runs past a corner 13 m away does not see a far house come late
+const STILL = 0.004, SIDE = 0.19;      // … for a camera that stands: 2 to 4 pixels (with 0.02 the yard behind a hill was drawn from 630 m), and more for each m that it goes in a frame
 const NEAR = 0.6;                      // m: the camera is nearer than this
 const HIDE_AFTER = 2;
 const STALE = 8;                       // frames: an older answer hides nothing
@@ -147,6 +148,7 @@ export function createCells() {
     Object.assign(now, { frame, eye, turn, tx, ty, near, seen: -1, ok: false });
     const way = Math.hypot(eye[0] - (was.eye?.[0] ?? 1e9), eye[1] - was.eye?.[1], eye[2] - was.eye?.[2]), later = half > 1 ? LATER * Math.min(way, FAST) : 0;
     held = hold || way > FAST;
+    const aside = Math.min(FAR_PAD, STILL + SIDE * way);
     if (held) { gen++; for (const o of cells.values()) o.zero = 0; }
     const changes = [], ask = [];
     const look = (o) => {
@@ -162,7 +164,7 @@ export function createCells() {
           o.rect = rectOf(o);
           hidden = hides(o);
           if (o.rect && !o.pending && ((hidden && (frame + o.id) % (half * (o.parent < 0 ? 1 : HIDDEN_EVERY)) === 0) || (!hidden && o.zero > 0 && o.zero < HIDE_AFTER) || (!hidden && (frame + o.id) % (half * VISIBLE_EVERY) === 0))) {
-            const pad = Math.max(PAD, FAR_PAD * far) + later, b = o.box;
+            const pad = Math.max(PAD, aside * far) + later, b = o.box;
             ask.push([o, [b[0] - pad, b[1] - pad, b[2] - pad], [b[3] + pad, b[4] + pad, b[5] + pad]]);
           }
         }

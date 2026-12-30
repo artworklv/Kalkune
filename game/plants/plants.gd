@@ -113,7 +113,7 @@ func _dress_pond() -> void:
 			"k16_pond_willow":
 				var leaves: ShaderMaterial = node.material_override
 				leaves.set_shader_parameter("leaves", true)
-				leaves.set_shader_parameter("one_side", true)      # a card has a face for each side
+				leaves.set_shader_parameter("one_side", false)      # a card has one face for both sides (web/src/site.js, `strands`)
 				leaves.set_shader_parameter("role", Site.Role.LOOSE)      # no hole cuts it
 				for map in ["texels", "relief_on"]:
 					leaves.set_shader_parameter(map, false)
@@ -209,8 +209,8 @@ func set_graphics(options: Dictionary) -> void:
 		reeds.set_enabled(options.grass)
 
 
-func add_trees(key: String, rows: Variant) -> void:
-	trees.add_set(key, rows)
+func add_trees(key: String, rows: Variant, pause := Callable()) -> void:
+	await trees.add_set(key, rows, pause)
 
 
 func remove_trees(key: String) -> void:
