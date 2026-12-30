@@ -11,13 +11,15 @@
 // The KTX2 loader of the engine takes ASTC for a texture with alpha where the card has it (a Mac, a phone) and calls the format "HDR",
 // because its texels are linear. Without the HDR extension the engine then unpacks it to half floats: 8 bytes a texel in place of 1.
 // The blocks are plain LDR blocks with the same GL format, so a card with ASTC can take them: the engine hears that it has HDR too.
+import { createLetters } from './letters.js';
+
 const COMPLETE = 0x8CD5, TEXTURE = 0x84C0, SCISSOR = 0x0C11, FRAMEBUFFER = 0x8D40, DRAW = 0x8CA9, BOUND = 0x8CA6, CUBE = 0x8513, MAX_UNITS = 0x8872, ARRAY = 0x8892, ARRAY_BOUND = 0x8894, FEEDBACK = 0x8C8E;
 /** The units that the engine divides. */
 export const UNITS = 32;
 
 /** Puts the filter into the WebGL functions of `P` (WebGL2RenderingContext.prototype) for the first context that uses them. */
 export function install(P) {
-  const gl = {}, units = [], blank = new WeakSet();
+  const gl = {}, units = [], blank = new WeakSet(), letters = createLetters(gl);
   let unit = 0, real = 0, scissor = false, target = null, home = null;
   // the page has one context for the game; another one (a small canvas of a tool) goes past this filter
   const mine = (c) => (home ??= c) === c;
@@ -42,7 +44,15 @@ export function install(P) {
   });
   for (const name of Object.getOwnPropertyNames(P)) {
     if (!/^(tex(Image|SubImage|Storage|Parameter)|compressedTex|copyTex|generateMipmap|getTexParameter)/.test(name)) continue;
-    wrap(name, (f) => function (...a) { if (mine(this)) reach(this); return f.apply(this, a); });
+    const whole = name === 'texImage2D', part = /^(tex(SubImage|Storage)2D|copyTex|compressedTex|generateMipmap)/.test(name);
+    wrap(name, (f) => function (...a) {
+      if (!mine(this)) return f.apply(this, a);
+      reach(this);
+      const texture = whole || part ? units[unit]?.get(a[0]) : null;
+      if (whole && letters.send(this, texture, ...a)) return;
+      if (part) letters.forget(texture);
+      return f.apply(this, a);
+    });
   }
   wrap('deleteTexture', (f) => function (texture) {
     if (mine(this)) for (const now of units) if (now) for (const [kind, t] of now) if (t === texture) now.set(kind, null);
