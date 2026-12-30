@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // tools/build.sh, then tools/specialists.mjs <unpacked review pack> [--base <models>].
 // The output is a sibling of the normal build. Pages only deploys build/web.
-import { cpSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { rigFiles, sources as roles } from '../web/src/specialists.js';
 import { buildRig } from '../web/src/zombieRig.js';
+import { tight } from './geometry.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -160,6 +161,14 @@ export function addSounds(out) {
   writeFileSync(file, JSON.stringify(index));
 }
 
+// Match the normal export's vertex precision. The review archive and its
+// checksums stay intact. The preview index describes the files sent to the browser.
+export function writePreviewModel(input, output) {
+  const data = tight(readFileSync(input));
+  writeFileSync(output, data);
+  return createHash('sha256').update(data).digest('hex');
+}
+
 if (import.meta.main) {
   if (process.argv.length !== 3 && !(process.argv.length === 5 && process.argv[3] === '--base'))
     throw Error('Use tools/specialists.mjs <directory containing specialists.json> [--base <ordinary models directory>]');
@@ -170,21 +179,33 @@ if (import.meta.main) {
   }
   const ordinary = extra ? ordinaryFiles(extra, join(web, 'models')) : [];
   const meta = checkPack(pack);
-  await checkBakes(pack, join(web, 'models'));
   const html = readFileSync(join(web, 'index.html'), 'utf8');
   if (!html.includes('<head>') || html.includes('k16-specialists')) throw Error('Expected an ordinary web build');
-  rmSync(out, { recursive: true, force: true });
-  cpSync(web, out, { recursive: true });
-  for (const file of ordinary) copyFileSync(join(extra, file), join(out, 'models', file));
-  addSounds(out);
-  const dir = join(out, 'models/specialists');
-  mkdirSync(dir);
-  writeFileSync(join(dir, 'specialists.json'), JSON.stringify(meta));
-  for (const id of Object.keys(roles)) {
-    const body = 'zombies_' + id + '.glb';
-    copyFileSync(join(pack, body), join(dir, body));
+  const stage = mkdtempSync(out + '-');
+  try {
+    cpSync(web, stage, { recursive: true });
+    const models = join(stage, 'models'), dir = join(models, 'specialists');
+    for (const file of ordinary) {
+      const input = join(extra, file), output = join(models, file);
+      if (file.endsWith('.glb')) writePreviewModel(input, output);
+      else copyFileSync(input, output);
+    }
+    if (extra) ordinaryFiles(models, join(web, 'models'));
+    mkdirSync(dir);
+    for (const look of meta.looks) {
+      const body = 'zombies_' + look.id + '.glb';
+      look.sha256 = writePreviewModel(join(pack, body), join(dir, body));
+    }
+    writeFileSync(join(dir, 'specialists.json'), JSON.stringify(meta));
+    checkPack(dir, models);
+    await checkBakes(dir, models);
+    addSounds(stage);
+    writeFileSync(join(stage, 'index.html'), html.replace('<head>', '<head>\n\t\t<meta name="k16-specialists" content="1">'));
+    execFileSync('bun', [join(root, 'tools/hashes.mjs'), stage], { stdio: 'inherit' });
+    rmSync(out, { recursive: true, force: true });
+    renameSync(stage, out);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
   }
-  writeFileSync(join(out, 'index.html'), html.replace('<head>', '<head>\n\t\t<meta name="k16-specialists" content="1">'));
-  execFileSync('bun', [join(root, 'tools/hashes.mjs'), out], { stdio: 'inherit' });
   console.log('Local siege ready in build/specialists. Use a loopback server and ?specialists=1.');
 }

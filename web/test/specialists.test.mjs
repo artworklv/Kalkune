@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addSounds, checkPack, ordinaryFiles } from '../../tools/specialists.mjs';
+import { addSounds, checkPack, ordinaryFiles, writePreviewModel } from '../../tools/specialists.mjs';
 import { rigFiles, sources } from '../src/specialists.js';
 import { pieces } from '../src/specialistPieces.js';
 import { buildRig, MOST_ROWS } from '../src/zombieRig.js';
@@ -79,6 +79,18 @@ test('reject a correct hash with wrong joints, triangle counts or hit times', ()
   expect(() => check(meta)).toThrow(/timing/);
 });
 
+test('preview hashes describe the web geometry and leave the source alone', () => {
+  const input = join(import.meta.dir, '../../models/zombies_thin.glb');
+  if (!existsSync(input)) return;
+  const path = join(dir, 'preview.glb'), again = join(dir, 'again.glb');
+  const hash = data => createHash('sha256').update(data).digest('hex');
+  const original = readFileSync(input), digest = hash(original);
+  const shipped = writePreviewModel(input, path);
+  expect(hash(readFileSync(input))).toBe(digest);
+  expect(hash(readFileSync(path))).toBe(shipped);
+  expect(readFileSync(path).length).toBeLessThanOrEqual(original.length);
+  expect(writePreviewModel(path, again)).toBe(shipped);
+});
 
 test('ordinary rigs keep the default file names and clip selection', () => {
   expect(rigFiles('models/zombies_fat.glb')).toEqual({ binary: 'models/clips_fat.bin', keep: [] });
