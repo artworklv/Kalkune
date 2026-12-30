@@ -46,21 +46,40 @@ func of(look: int) -> Body:
 	return _bodies[looks[look].body]
 
 
-## Reads all files. The work on the thread of the game is cut into pieces of one frame.
-func load_all(tree: SceneTree) -> void:
+func has(look: int) -> bool:
+	return _bodies.has(looks[look].body)
+
+
+## Reads all files. The work on the thread of the game is cut into pieces of one frame. In a page the women come after the first picture, but not
+## when `own`, the look of the player, is a woman: he sees her arms.
+func load_all(tree: SceneTree, own := 0) -> void:
 	var meta: Dictionary = await Files.json("models/chars_meta.json")
 	more = await Files.json("models/anims_meta.json")
 	looks = meta.looks
 	folk = meta.folk
-	for body: String in ["m", "f"]:
-		var pack := Pack.open(await Files.fetch("models/chars_%s.glb" % body, Files.BODY))
-		if pack == null:
-			push_error("bodies: chars_%s.glb did not load" % body)
-			return
-		await _read(tree, body, pack, meta)
+	await _load(tree, "m", meta)
+	if Files.waits and looks[clampi(own, 0, looks.size() - 1)].body == "m":
+		_load_later(tree, "f", meta)
+	else:
+		await _load(tree, "f", meta)
+		Files.over(&"bodies")
 	for title: String in meta.clips:
 		speeds[title] = meta.clips[title]
 	speeds.merge(more.speeds, true)
+
+
+func _load_later(tree: SceneTree, body: String, meta: Dictionary) -> void:
+	await Files.turn(&"bodies")
+	await _load(tree, body, meta)
+	Files.over(&"bodies")
+
+
+func _load(tree: SceneTree, body: String, meta: Dictionary) -> void:
+	var pack := Pack.open(await Files.fetch("models/chars_%s.glb" % body, Files.BODY))
+	if pack == null:
+		push_error("bodies: chars_%s.glb did not load" % body)
+		return
+	await _read(tree, body, pack, meta)
 
 
 func _read(tree: SceneTree, key: String, pack: Pack, meta: Dictionary) -> void:

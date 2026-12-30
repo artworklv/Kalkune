@@ -4,11 +4,12 @@ extends Node3D
 const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", &"fx", &"territory", &"plants", &"destruction", &"glass",
 	&"players", &"weapons", &"gear", &"vehicles", &"garages", &"works", &"turrets", &"zombies", &"fire", &"folk", &"people", &"ambush", &"sectors", &"commander", &"campaign", &"local", &"battles", &"hud", &"map", &"menu"]
 
-## The files of the start in the order in which the modules take them (Files.prepare).
-const EARLY: Array[String] = ["raw models/fx/decals.png", "raw models/fx/decals_n.png", "raw models/fx/particles.png", "raw models/fx/volumes.png", "raw models/fx/pits.webp", "raw models/fx/pits_n.webp",
+## The files of the start in the order in which the modules take them (Files.prepare). What the first picture does not show waits in the line
+## of `Files.turn`.
+const EARLY: Array[String] = ["raw models/fx/decals.png", "raw models/fx/decals_n.png", "raw models/fx/particles.png", "raw models/fx/pits.webp", "raw models/fx/pits_n.webp",
 	"raw models/drive-wear.webp", "flat models/lights.glb", "raw models/town_meta.json", "raw models/detail.json", "tile parts", "tile far", "tile site",
-	"flat models/trees.glb", "raw models/anims_meta.json", "body models/chars_m.glb", "body models/chars_f.glb", "flat models/weapons.glb", "flat models/attachments.glb",
-	"flat models/arsenal.glb", "flat models/c4.glb", "raw models/weapon_anims.json", "flat models/car.glb"]
+	"flat models/trees.glb", "raw models/anims_meta.json", "body models/chars_m.glb", "flat models/weapons.glb", "flat models/attachments.glb",
+	"flat models/c4.glb", "raw models/weapon_anims.json", "flat models/car.glb"]
 
 ## The loading bar without a page. In a page its first 0.6 are the download (menu.gd asks the page). The files of the app are on
 ## its disk, so the same bar shows the steps of the start: the files are read, the site is built, then the modules up to 0.8.
@@ -110,6 +111,7 @@ func _ready() -> void:
 ## `warm_up()` shows a grain of each of its materials until `Shaders.settle`.
 func _warm_up(menu: Node) -> void:
 	get_tree().root.disable_3d = world.module(&"environment") != null      # it has its own view
+	Files.open_line()
 	Shaders.hold()
 	for node: Node in world.modules.values():
 		if node.has_method("warm_up"):

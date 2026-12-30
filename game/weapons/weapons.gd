@@ -142,10 +142,14 @@ func setup(game: World) -> void:
 	_pref = kit.k[0]
 	trace = ShotTrace.new(world)
 	_hip_fov = world.player.camera.fov
-	for file: String in ["weapons", "attachments", "arsenal", "c4"]:
+	for file: String in ["weapons", "attachments", "c4"]:
 		if not models.add_file(file, await Files.fetch("models/%s.glb" % file, Files.FLAT)):
 			push_error("weapons: no %s.glb" % file)
 			return
+	if Files.waits:
+		_load_more()
+	else:
+		await _load_more()
 	_meta = await Files.json("models/chars_meta.json")
 	_gun_anims = await Files.json("models/weapon_anims.json")
 	_throw_data = (await Files.json("models/anims_meta.json")).throw
@@ -267,8 +271,18 @@ static func is_debug() -> bool:
 
 ## The grenades come after the start of the game, as in the old one.
 func _load_gear() -> void:
+	await Files.turn(&"gear")
 	models.add_file("gear", await Files.fetch("models/gear.glb", Files.FLAT))
 	models.add_file("field_kit", await Files.fetch("models/field_kit.glb", Files.FLAT))
+	Files.over(&"gear")
+
+
+## The other guns. The server tells which of them are his, and the page joins it when they are here.
+func _load_more() -> void:
+	await Files.turn(&"guns")
+	if not models.add_file("arsenal", await Files.fetch("models/arsenal.glb", Files.FLAT)):
+		push_error("weapons: no arsenal.glb")
+	Files.over(&"guns")
 
 
 # ---------------------------------------------------------------- the other modules

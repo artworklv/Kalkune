@@ -7,8 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url))), dir = process.argv[2], SIZE = 1.5e6;
 const { takes } = JSON.parse(readFileSync(join(ROOT, 'game/audio/mix.json'), 'utf8'));
-const late = new RegExp(/^const LATE := "(.+?)"/m.exec(readFileSync(join(ROOT, 'game/audio/audio.gd'), 'utf8'))[1]);
-const names = [false, true].map((x) => Object.keys(takes).filter((t) => late.test(t) === x).flatMap((t) => Array.from({ length: takes[t] }, (_, i) => `${t}${takes[t] > 1 ? `_${i + 1}` : ''}.ogg`)));
+const code = readFileSync(join(ROOT, 'game/audio/audio.gd'), 'utf8'), [first, late] = ['FIRST', 'LATE'].map((n) => new RegExp(new RegExp(`^const ${n} := "(.+?)"`, 'm').exec(code)[1]));
+const group = (t) => (late.test(t) ? 2 : first.test(t) ? 0 : 1);
+const names = [0, 1, 2].map((x) => Object.keys(takes).filter((t) => group(t) === x).flatMap((t) => Array.from({ length: takes[t] }, (_, i) => `${t}${takes[t] > 1 ? `_${i + 1}` : ''}.ogg`)));
 const packs = [], files = {};
 for (const group of names) {
   let parts = [], size = 0;
