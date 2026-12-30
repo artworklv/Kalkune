@@ -17,10 +17,11 @@ const REPEAT := 1
 const NEAREST := 2
 const MIPMAPS := 1
 
-var failed := false          ## no Bun, or it gave no answer
+var failed := false          ## no Bun: no tile comes any more
 
 var _helper: Helper
 var _room := ""              ## the directory of the files with the records
+var _init_question := {}
 var _drawing := SubViewport.new()
 var _sheet := Node2D.new()
 var _pictures: Dictionary[int, Texture2D] = {}       ## what the records name by a number
@@ -37,7 +38,9 @@ signal _next
 func _init() -> void:
 	_room = OS.get_cache_dir().path_join("kalkune-map-%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(_room)
-	_helper = Helper.new("web/src/map/native.js", [Helper.root().path_join("build/raw"), _room])
+	_helper = Helper.new("web/src/map/native.js", [Helper.root().path_join("build/raw"), _room], "map")
+	# a new process knows nothing: it gets the question `init` again, and each picture comes again with the first tile that uses it
+	_helper.again.connect(func() -> void: _helper.ask(_init_question))
 	# The sheet jumps from part to part. The project has the interpolation of the physics: between two steps of the physics
 	# the engine would draw the sheet on its way, and a tile would have a part of its things at a wrong place.
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
@@ -99,6 +102,7 @@ func paints() -> bool:
 
 ## The answer of the worker to `init`: the names and the fence as JSON. Empty after a fault.
 func names(question: Dictionary) -> PackedByteArray:
+	_init_question = question
 	var bytes := await _helper.ask(question)
 	failed = bytes.is_empty()
 	return bytes
@@ -109,7 +113,8 @@ func records(question: Dictionary) -> PackedByteArray:
 	return (await _records(await _helper.ask(question)))[0]
 
 
-## The viewport with the tile of `question` ({op, L, i, k, n, ratio}); free it with the tile. Null after a fault.
+## The viewport with the tile of `question` ({op, L, i, k, n, ratio}); free it with the tile. Null when the process ended
+## before its answer: ask again, if not `failed`.
 func tile(question: Dictionary) -> SubViewport:
 	var answer := await _helper.ask(question)
 	# the order of the answers stays: a picture comes with the first tile that uses it
@@ -122,7 +127,7 @@ func tile(question: Dictionary) -> SubViewport:
 		await _next
 	var page: SubViewport = null
 	if bytes.is_empty() or not paints():
-		failed = failed or bytes.is_empty()
+		failed = not _helper.alive()
 	else:
 		# first the pictures that this tile needs and that are new
 		var at := 0

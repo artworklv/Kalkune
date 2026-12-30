@@ -481,6 +481,8 @@ has all rules of the look: colours, widths, the levels from which a thing shows.
   needs 2 MB there (the page: 1 MB). The records come as a file that a `Thread` reads: megabytes through the pipe of `Helper` were up
   to 20 ms of a frame. A run without a window (the tests) has the names of the map and asks for no tile.
 - `init` is `names` (places, streets, waters, the fence: no canvas) and `pictures` (the relief, the fog). The app has the names at once.
+- A process that `Helper` started again knows nothing: `MapGround` gives it `init` again, and the pen sends each picture again with the
+  first tile that uses it. `tile()` gives null for a question of the old process; `WorldMap` asks again while `MapGround.failed` is false.
 - `tools/map_ground.mjs` draws 12 places at 7 levels with both and fails when a tile differs by more than its limits. Run it after a
   change of `ground.js`, `pen.js` or `ground.gd`: `app` needs a window on a graphics card, `page` a place `chrome` of the queue.
   `tools/map_ground.gd -- play` measures the frames while the map opens, moves and zooms, and the minimap in a fast car.

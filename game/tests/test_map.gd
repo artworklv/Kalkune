@@ -86,6 +86,19 @@ func test_the_map_without_a_page_has_its_names_and_the_records_of_a_tile() -> bo
 	t.check(count[MapGround.PIXELS] >= 4 and count[MapGround.DRAWING] >= 1, "the relief, its light, the fog, the paper; the crowns of the wood: %s" % [count])
 	t.check(count[MapGround.MESH] >= 5 and vertices > 5000, "the triangles of the tile: %s, %d vertices" % [count, vertices])
 	t.check(DirAccess.get_files_at(map._ground._room).is_empty(), "the file of the answer is gone")
+	# the process ends with a question in it: a new one gets `init` again by itself, and the pictures come again with the next tile
+	var news := [0]
+	map._ground._helper.again.connect(func() -> void: news[0] += 1)
+	var question := {"op": "tile", "L": 1, "i": 0, "k": 0, "n": WorldMap.TILE, "ratio": 1.0}
+	var lost: Array = []
+	var ask := func() -> void: lost.append(await map._ground.records(question))
+	ask.call()
+	OS.execute("kill", ["-9", str(map._ground._helper._pipe.pid)])
+	while lost.is_empty():
+		await t.process_frame
+	t.check(lost[0].is_empty() and news[0] == 1 and map._ground._helper.alive(), "the question of the old process has no answer, a new process runs: %d bytes, %d" % [lost[0].size(), news[0]])
+	var again := await map._ground.records(question)
+	t.check(again.size() == bytes.size() and again.decode_u32(0) == MapGround.PIXELS, "it gives the same tile with its pictures: %d and %d bytes" % [again.size(), bytes.size()])
 	var room: String = map._ground._room
 	map.free()
 	t.check(not DirAccess.dir_exists_absolute(room), "and its directory goes with the map")

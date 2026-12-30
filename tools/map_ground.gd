@@ -125,6 +125,11 @@ func _play(out: String, without: bool, shots: String) -> void:
 	map.show_map(true)
 	result.opens = await _frames(3.0, func(_t: float) -> void: pass)
 	await _shot(shots, "map")
+	# … and a second time: what the first opening makes only once (panels, programs of the graphics card) is there
+	map.show_map(false)
+	await _frames(0.5, func(_t: float) -> void: pass)
+	map.show_map(true)
+	result.opens_again = await _frames(3.0, func(_t: float) -> void: pass)
 	# the wheel: to the nearest view and back, the cursor not on the player
 	view.move(Vector2(260, -140))
 	result.zooms = await _frames(8.0, func(t: float) -> void: view.zoom(1.035 if t < 0.5 else 1.0 / 1.035))

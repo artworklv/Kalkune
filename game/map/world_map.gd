@@ -241,7 +241,7 @@ func _ask(key: Vector3i) -> void:
 		return      # made for another pixel ratio
 	_asked.erase(key)
 	if tile.texture == null:
-		failed = true
+		failed = _ground == null or _ground.failed      # a process that started again draws the tile at the next question
 		return
 	tile.at = Time.get_ticks_msec()
 	_tiles[key] = tile
