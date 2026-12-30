@@ -225,6 +225,7 @@ func test_the_barrel_of_a_survivor_is_on_the_way_of_his_round() -> bool:
 			places.append(Vector3(0, up * far, -far).rotated(Vector3.UP, places.size() * 1.3))
 	places.append_array([Vector3(0, -30, -100), Vector3(-200, 20, 0), Vector3(0, 0, 200)])
 	for id: int in [60001, 60002]:         # one kneels, one stands
+		seed(id)                           # the same chances in each run
 		var n: Survivor = _folk.all[id]
 		for i in places.size():
 			_zombies.all.clear()
@@ -249,7 +250,8 @@ func test_the_barrel_of_a_survivor_is_on_the_way_of_his_round() -> bool:
 				_tell({"t": "fshot", "f": id, "z": 5, "hit": round})
 				var line: Array = _folk._tracers[0]
 				var off := rad_to_deg(barrel.angle_to(line[0].direction_to(line[1])))
-				t.check(off < 5.0, "%s, round %d: the barrel is %.1f° beside it" % [title, round, off])
+				# he aims at the chest and hits a point of chance in the body: from 5 m this is more than 5°
+				t.check(off < maxf(5.0, rad_to_deg(atan(0.5 / places[i].length())) + 1.5), "%s, round %d: the barrel is %.3f° beside it" % [title, round, off])
 				_run(0.6)
 	_zombies.all.clear()
 	return true
