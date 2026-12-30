@@ -118,7 +118,7 @@ async function approach(ask, found, group, target, dist) {
 async function observe(ask, page, found, group) {
   const num = found.get(role), actor = group + '.all[' + num + ']';
   const dist = { sprinter: 24, jumper: 11, frog: 7.5, gas: 3, vomit: 12, pinhead: 14, witch: 15,
-    incubus: 14, chainsawhead: 6, sharkhead: fire ? 22 : 5, succubus: fire ? 13 : 5 }[role];
+    incubus: 14, chainsawhead: 6, sharkhead: fire ? 16 : 5, succubus: fire ? 13 : 5 }[role];
   // Only keep action numbers and timings from the local test socket.
   const sent = [], events = [], frames = [], shots = new Set();
   page.onSend = (data, time) => {
@@ -149,7 +149,10 @@ async function observe(ask, page, found, group) {
   const weapon = 'module("weapons")';
   // This browser has no pointer lock. Use the same trigger and projectile
   // as the player. The server must report real damage before we count it.
-  if (fire) await ask(weapon + '.set("always_active",true)');
+  if (fire) {
+    await ask(weapon + '.set("always_active",true)');
+    await ask(weapon + '.hold_aim(true)');
+  }
   const start = performance.now();
   let last = -1, rounds = 0;
   let first = Infinity, motor = null, landed = false;
@@ -166,7 +169,7 @@ async function observe(ask, page, found, group) {
       const ability = role === 'sharkhead' ? speed > 5.9 && hp <= threshold :
         events.some(e => e.t === 'zmend' && e.source === num);
       if (wounded && ability) first = Math.min(first, time);
-      if (!wounded && hp > threshold && distance > 2 && time > .43 && time - last > .22 && rounds < 10) {
+      if (!wounded && hp > threshold && distance > 2 && time > .43 && time - last > .22 && rounds < 18) {
         const to = '(' + actor + '.body.joint("spine_03")-' + weapon + '.view.origin)';
         const [x, y, z] = (await ask(to)).slice(1, -1).split(',').map(Number);
         await ask(`player.set("yaw",${Math.atan2(-x, -z)})`);
@@ -207,6 +210,7 @@ async function observe(ask, page, found, group) {
   await Bun.write(join(out, 'field.json'), JSON.stringify({ role, dist, rounds, scheduled, total, shots: [...shots], events, sent, frames, motor }, null, 1));
   assert.ok(Number.isFinite(first), 'no action by ' + role);
   if (fire) {
+    await ask(weapon + '.hold_aim(false)');
     await ask(weapon + '.set("always_active",false)');
     assert.ok(rounds > 0, 'expected a shot from this player');
     return;
