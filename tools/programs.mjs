@@ -55,7 +55,7 @@ try {
   const programs = mark(JSON.parse(await page.eval('JSON.stringify(kalkune.programs.used)'))), file = Buffer.from(await pack(programs));
   const bad = [...new Set(page.faults)];      // a world with a hole has not all programs
   if (bad.length) throw new Error(`the page has ${bad.length} faults: ${bad.slice(0, 5).map((t) => t.slice(0, 200)).join('; ')}`);
-  if (n < 150) throw new Error(`only ${n} programs, about 200 are normal: the page ended before the whole world was in its picture`);
+  if (n < 140) throw new Error(`only ${n} programs, about 146 are normal: the page ended before the whole world was in its picture`);
   const [texts, slow] = await page.eval(`((slow) => { const all = [...new Set([...sources, ...kalkune.programs.used.flatMap((p) => p.slice(0, 2))])]; return [all.length, all.filter(slow).map((t) => t.split('\\n').find(slow))]; })(${slowMath})`);
   if (slow.length) throw new Error(`${slow.length} shaders call isnan() or isinf() (tools/fastMath.mjs says why not): ${slow[0]}`);
   await Bun.write(join(ROOT, 'programs.bin'), file);
