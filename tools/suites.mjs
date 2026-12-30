@@ -3,7 +3,7 @@
 // all parts need about the same time. A suite without a time here is a short one.
 import { readdirSync } from 'node:fs';
 const SECONDS = { zombies: 125, vehicles: 104, dead_at_walls: 82, destruction: 68, movement: 49, site: 49, weapons: 46, fences: 39, loose: 31,
-  territory: 30, works: 25, aim_marks: 25, folk_lines: 25, interface: 24, turrets: 20, way: 19, app_start: 30, plants: 18, doors: 17, net: 27, probe: 11, squads: 10, players: 10, garages: 9 };
+  territory: 30, works: 25, aim_marks: 25, binoculars: 32, folk_lines: 25, interface: 24, turrets: 20, way: 19, app_start: 30, plants: 18, doors: 17, net: 27, probe: 11, squads: 10, players: 10, garages: 9 };
 export function parts(names, n) {
   const all = Array.from({ length: n }, () => ({ s: 0, names: [] })), time = (x) => SECONDS[x] ?? 4;
   for (const x of [...names].sort((a, b) => time(b) - time(a) || (a < b ? -1 : 1))) {

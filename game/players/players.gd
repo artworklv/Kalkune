@@ -419,6 +419,10 @@ func _on_event(ev: Dictionary) -> void:
 						list[id].actor.do_act(Actor.ACTS[a]))
 		"spawn":
 			_on_spawn(int(ev.id), Vector3(ev.p[0], ev.p[1], ev.p[2]), float(ev.yaw))
+		"travel":
+			_on_travel(int(ev.id), Vector3(ev.p[0], ev.p[1], ev.p[2]), float(ev.yaw))
+		"arrive":
+			_on_arrive(int(ev.id), Vector3(ev.p[0], ev.p[1], ev.p[2]), float(ev.yaw))
 		"next":
 			_next = ev
 			var wish := back.take(ev, _is_new())
@@ -482,6 +486,59 @@ func _on_spawn(id: int, at: Vector3, turn: float) -> void:
 	if p.actor:
 		_fallen.erase(p.actor)
 		p.actor.respawn()
+
+
+## The fast travel (#283): the own view goes the way of a death, over the roofs to the new place. Nobody falls: the body is gone for the others.
+func _on_travel(id: int, at: Vector3, turn: float) -> void:
+	var p: RemotePlayer = list.get(id)
+	if p:
+		p.alive = false
+		p.tag.visible = false
+		p.title.visible = false
+		if p.actor:
+			p.actor.visible = false
+		return
+	if id != _net.my_id:
+		return
+	_start_flight(0, 0, false)
+	_flight.aim(at, turn)
+	_net.alive = false
+	_world.player.active = false
+	var weapons := _world.module(&"weapons")
+	if weapons:
+		weapons.leave_for()
+	var audio := _world.module(&"audio")
+	if audio:
+		audio.play("cloth")
+
+
+func _on_arrive(id: int, at: Vector3, turn: float) -> void:
+	var p: RemotePlayer = list.get(id)
+	if p:
+		p.alive = true
+		p.put(at, turn)
+		return
+	if id != _net.my_id:
+		return
+	_end_flight()
+	_net.alive = true
+	_world.player.revive(_grounded(at), turn)
+	var weapons := _world.module(&"weapons")
+	if weapons:
+		weapons.arrive()
+	_land(at)
+
+
+## The tile of a far place can come after the player: the map knew its ground only to a metre, so he stands on it now.
+func _land(at: Vector3) -> void:
+	var territory := _world.module(&"territory")
+	while territory and not territory.ready_at(at.x, at.z, _world.player.position.y):
+		await get_tree().process_frame
+		if not _net.alive or Vector2(_world.player.position.x - at.x, _world.player.position.z - at.z).length() > 1.0:
+			return
+	var hit := _world.ray(Vector3(at.x, at.y + 12.0, at.z), Vector3(at.x, at.y - 14.0, at.z), Site.LAYER_WORLD)
+	if hit and absf(hit.position.y - _world.player.position.y) > 0.3:
+		_world.player.place(hit.position + Vector3(0, 0.05, 0), _world.player.yaw)
 
 
 func _on_seat(c: int, s: int, id: int) -> void:
@@ -604,7 +661,8 @@ func _on_hurt(by: int, damage: float) -> void:
 
 # ---------------------------------------------------------------- the own death
 
-func _start_flight(by: int, w: int) -> void:
+## `falls`: he dies. Else his body stands there until the camera is at the new place.
+func _start_flight(by: int, w: int, falls := true) -> void:
 	_end_flight()
 	var player := _world.player
 	var eye := player.camera.global_position
@@ -627,7 +685,7 @@ func _start_flight(by: int, w: int) -> void:
 	if _own_seat:
 		st.seat_dead = true
 	_corpse.update(0.25, st, _view)            # the pose of the moment, past the fade from Idle
-	if _own_seat.is_empty():
+	if falls and _own_seat.is_empty():
 		var shooter: RemotePlayer = list.get(by)
 		var last := {}
 		if shooter and w < Guns.list.size() and Guns.list[w].has("v0"):
