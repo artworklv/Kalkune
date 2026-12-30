@@ -9,6 +9,9 @@ const GL = process.env.ANGLE ?? (process.platform === 'darwin' ? 'metal' : proce
 const FLAGS = ['--headless=new', `--use-angle=${GL}`, '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required', '--mute-audio'];      // a test plays nothing aloud; the page measures its sounds as before
 
+const MAC = process.platform === 'darwin', CHROME = MAC ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/sbin/chromium';
+if (MAC) FLAGS.push('--use-mock-keychain', '--no-default-browser-check');
+
 const CODES = { ShiftLeft: 16, ControlLeft: 17, AltLeft: 18, Space: 32, Escape: 27, Enter: 13, Backspace: 8, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
 /** The name, the number and the text of a key by its code (`KeyW`, `Digit1`, `Enter`): a menu takes a key by its name. */
 function keyOf(code) {
@@ -30,9 +33,10 @@ export function serve(root, { tiles, port = 0, headers = {} } = {}) {
 
 /** `ratio` = the real pixels of a point of the page (a Retina display has 2); `before` = a script that runs before those of the page;
  *  `expected` = a pattern of the faults that the run makes itself. */
-export async function open(url, { profile, size = [1280, 720], ratio = 1, before = '', binary = '/usr/sbin/chromium', flags = [], env = {}, network = false, expected = null }) {
+export async function open(url, { profile, size = [1280, 720], ratio = 1, before = '', binary = CHROME, flags = [], env = {}, network = false, expected = null }) {
   const child = spawn(binary, [...FLAGS, ...flags, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
   const at = await new Promise((ok, fail) => {
+    child.on('error', fail);
     let text = '';
     child.stderr.on('data', (d) => { text += d; const m = /DevTools listening on (ws:\S+)/.exec(text); if (m) ok(m[1]); });
     child.on('exit', () => fail(new Error(text)));
