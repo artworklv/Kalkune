@@ -4,8 +4,22 @@ extends RefCounted
 
 var t: Object
 
+class Vapor extends RefCounted:
+	var stopped := false
+
+	func stop(_fade: float) -> void:
+		stopped = true
+
+
 class Effects extends ZombieEffects:
 	var emitted: Array[Dictionary] = []
+	var played: Array[String] = []
+	var hiss: Vapor
+
+	func voice(title: String, _at: Variant, _options: Dictionary) -> Object:
+		played.append(title)
+		hiss = Vapor.new()
+		return hiss
 
 	func particles(spec: Dictionary) -> void:
 		emitted.append(spec)
@@ -37,6 +51,27 @@ func test_opt_in() -> bool:
 		t.equal(local.kind.family, local.k, role + " belongs to its wire family")
 		t.equal(_spawn(role, true, (local.k + 1) % 10).specialist, "", role + " cannot change families")
 	t.equal(_spawn("unknown", true, 1).specialist, "", "an unknown revision is an ordinary runner")
+	return true
+
+
+func test_boss_caption() -> bool:
+	var group = load("res://zombies/zombies.gd").new()
+	var wave := {"st": "wave", "boss": [13.0]}
+	var previous := I18n.language
+	for choice: Array in I18n.LANGS:
+		I18n.language = choice[0]
+		for role: String in ZombieSpecialists.ROLES:
+			t.check(I18n._texts[choice[0]].has(_spawn(role).title_key()), choice[0] + " " + role)
+		group.all[13] = _spawn("pinhead")
+		var title := I18n.text("z.special.pinhead")
+		t.equal(group.bosses(wave)[0].name, title, "the giant has its own bar")
+		group.all.erase(13)
+		t.equal(group.bosses(wave)[0].name, title, "its name stays on the empty bar")
+		group.all[13] = _spawn("pinhead", false)
+		t.equal(group.bosses(wave)[0].name, I18n.text("z.brute"), "ordinary siege")
+	I18n.language = previous
+	group.ways.free()
+	group.free()
 	return true
 
 
@@ -92,6 +127,26 @@ func test_takeoff() -> bool:
 	return true
 
 
+func test_flight_clock() -> bool:
+	var rig := ZombieRig.new()
+	rig.clips = {"Leap": [0, 25, 0.8, 30]}
+	for role: String in ["frog", "jumper"]:
+		var z := _spawn(role)
+		z.body = ZombieBody.new(z.k, {"h": 1.75}, rig)
+		ZombieSpecialists.fly(z, 0.025)
+		t.equal(z.body.base.time, 0.0, role + " starts at takeoff")
+		var half := sqrt(2.0 * float(z.kind.apex) / ZombieBrain.GRAVITY)
+		ZombieSpecialists.fly(z, half)
+		z.body.advance(half)
+		t.check(is_equal_approx(z.body.base.time, 0.4), role + " apex of a remote leap")
+		ZombieSpecialists.fly(z, half * 1.2)
+		t.check(z.body.base.time > 0.79 and z.body.base.time < 0.8, role + " waits for the landing packet")
+		z.hop = {"t": 0.25}
+		ZombieSpecialists.fly(z, half)
+		t.check(is_equal_approx(z.body.base.time, 0.2), role + " owner follows the actual flight")
+	return true
+
+
 func test_special_attacks() -> bool:
 	var world := World.new()
 	(t as SceneTree).root.add_child(world)
@@ -121,10 +176,18 @@ func test_special_attacks() -> bool:
 	visuals.fumes(Vector3.ZERO, 3.6, 5.0)
 	visuals.step(0.1, effects)
 	t.equal(effects.emitted.size(), 7, "the cloud has a visible outline")
+	t.equal(effects.played, ["smoke_loop"], "a nearby cloud has a warning hiss")
 	for puff: Dictionary in effects.emitted:
 		t.check(puff.p.length() <= 3.6, "each puff starts inside the danger zone")
 	visuals.step(5.0, effects)
 	t.check(visuals.clouds.is_empty(), "the cloud ends on time")
+	t.check(effects.hiss.stopped, "the hiss stops when the cloud expires")
+	visuals.fumes(Vector3.ZERO, 3.6, 5.0)
+	visuals.step(0.1, effects)
+	visuals.step(0.2, effects)
+	t.equal(effects.played.size(), 2, "one loop per cloud")
+	visuals.clear()
+	t.check(effects.hiss.stopped, "leaving the siege stops a live loop")
 	var wounded := _spawn("succubus")
 	ZombieSpecialists.mend(wounded, 95, effects)
 	t.equal(wounded.hp, 95.0, "healing follows server HP")

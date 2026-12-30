@@ -1,9 +1,12 @@
 import { test, expect, afterAll } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkPack } from '../../tools/specialists.mjs';
+import { addSounds, checkPack, ordinaryFiles } from '../../tools/specialists.mjs';
+import { rigFiles, sources } from '../src/specialists.js';
+import { buildRig, MOST_ROWS } from '../src/zombieRig.js';
+import { createSounds } from '../src/sounds.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'k16-specialists-'));
 afterAll(() => rmSync(dir, { recursive: true }));
@@ -75,8 +78,6 @@ test('reject a correct hash with wrong joints, triangle counts or hit times', ()
   expect(() => check(meta)).toThrow(/timing/);
 });
 
-import { rigFiles, sources } from '../src/specialists.js';
-import { buildRig, MOST_ROWS } from '../src/zombieRig.js';
 
 test('ordinary rigs keep the default file names and clip selection', () => {
   expect(rigFiles('models/zombies_fat.glb')).toEqual({ binary: 'models/clips_fat.bin', keep: [] });
@@ -101,4 +102,56 @@ test.skipIf(!existsSync(models + 'clips_avg.bin'))('the packed GPU clips include
       expect(doc.clips.DigOut).toBeUndefined();
     }
   }
+});
+
+test('the preview appends a single late pack and keeps the ordinary sound offsets', async () => {
+  const sfx = join(dir, 'models/sfx');
+  mkdirSync(sfx, { recursive: true });
+  const original = { packs: ['pack_0.bin'], files: { 'old.ogg': [0, 0, 4] } };
+  writeFileSync(join(sfx, 'packs.json'), JSON.stringify(original));
+  writeFileSync(join(sfx, 'pack_0.bin'), 'OggS');
+  addSounds(dir);
+  const index = JSON.parse(readFileSync(join(sfx, 'packs.json'), 'utf8'));
+  expect(index.packs).toEqual(['pack_0.bin', 'specialists.bin']);
+  expect(index.files['old.ogg']).toEqual([0, 0, 4]);
+  const reads = [];
+  const sound = createSounds({ dir: sfx, get: async path => {
+    reads.push(path);
+    return Bun.file(path).arrayBuffer();
+  } });
+  await sound('old.ogg');
+  expect(reads).not.toContain(join(sfx, 'specialists.bin'));
+  const titles = Object.keys(index.files).filter(n => n.startsWith('z_sp_'));
+  expect(titles).toHaveLength(9);
+  for (const name of titles) {
+    const data = await sound(name);
+    expect(new TextDecoder().decode(new Uint8Array(data, 0, 4))).toBe('OggS');
+    expect(Buffer.compare(Buffer.from(data), readFileSync(new URL('../../data/specialists/' + name, import.meta.url)))).toBe(0);
+  }
+  expect(reads.filter(r => r.endsWith('specialists.bin'))).toHaveLength(1);
+  expect(() => addSounds(dir)).toThrow(/new Ogg/);
+});
+
+
+test('the optional 274 overlay only replaces matching ordinary models and their mesh counts', () => {
+  const base = join(dir, 'original');
+  mkdirSync(base);
+  const name = 'zombies_meta.json';
+  const first = { id: 'avg', rig: 'avg', kinds: ['walker'], h: 1.7, r: .3, tris: [83, 42, 18] };
+  const meta = { looks: [first], clips: { avg: { Bite: { dur: 1.27, hit: .5, loop: false } } } };
+  model('avg');
+  writeFileSync(join(base, name), JSON.stringify(meta));
+  writeFileSync(join(base, 'zombies_avg.glb'), readFileSync(join(dir, 'zombies_avg.glb')));
+  const check = () => {
+    writeFileSync(join(dir, name), JSON.stringify(meta));
+    return ordinaryFiles(dir, base);
+  };
+  expect(check).toThrow(/mesh/);
+  first.tris = [100, 50, 20];
+  expect(check()).toEqual([name, 'zombies_avg.glb']);
+  first.h = 1.85;
+  expect(check).toThrow(/capsules/);
+  first.h = 1.7;
+  model('avg', true);
+  expect(check).toThrow(/rig/);
 });

@@ -417,8 +417,9 @@ func bosses(siege_: Dictionary) -> Array[Dictionary]:
 		for id: float in siege_.get("boss", []):
 			var z: Zombie = all.get(int(id))
 			if z:
-				_seen_bosses[z.id] = "z." + z.kind.id
-				out.append({"id": z.id, "name": I18n.text("z." + z.kind.id), "hp": z.hp, "max": z.most, "shut": BossEntrance.shut(z, _now())})
+				var key := z.title_key()
+				_seen_bosses[z.id] = key
+				out.append({"id": z.id, "name": I18n.text(key), "hp": z.hp, "max": z.most, "shut": BossEntrance.shut(z, _now())})
 			elif _seen_bosses.has(int(id)):          # dead: an empty bar until the server says who is left
 				out.append({"id": int(id), "name": I18n.text(_seen_bosses[int(id)]), "hp": 0.0, "max": 1.0})
 	return out
@@ -449,7 +450,7 @@ func clear() -> void:
 	heaves.take_all([])
 	acid.clear()
 	if _specialists:
-		_specialists.clouds.clear()
+		_specialists.clear()
 	dodges.clear()
 	burrows.clear()
 	doors.clear()
@@ -475,7 +476,7 @@ func add(e: Dictionary) -> void:
 		return
 	var z := Zombie.new(e, _specialists != null)
 	if z.specialist:
-		z.name = I18n.text("z.special." + z.specialist)
+		z.name = I18n.text(z.title_key())
 	all[z.id] = z
 	if e.get("dg"):
 		dodges.start(z, e.dg)
@@ -684,7 +685,10 @@ func _show(z: Zombie, a: int) -> void:
 	match a:
 		Attack.SCREAM:
 			var siren := z.k == ZombieKinds.SIREN
-			_effects.sound("boss_siren_scream" if siren else "z_scream", at)
+			var cry := "boss_siren_scream" if siren else "z_scream"
+			if z.specialist in ["incubus", "witch"]:
+				cry = "z_sp_" + z.specialist
+			_effects.sound(cry, at)
 			var near := maxf(0.0, 1.0 - d / 22.0)
 			if near > 0.0:
 				_effects.deafen(near * (0.7 if siren else 0.35))
@@ -693,11 +697,18 @@ func _show(z: Zombie, a: int) -> void:
 			_voices.roar(at)
 			daze(maxf(0.0, 0.4 - d / 60.0))
 		Attack.SPIT:
-			_effects.sound("boss_glutton_spit", at)
+			_effects.sound("z_sp_gas" if z.specialist == "gas" else "boss_glutton_spit", at)
 		Attack.LEAP:
-			_effects.sound("z_leap", at)
+			_effects.sound("z_sp_" + z.specialist if z.specialist in ["frog", "jumper"] else "z_leap", at)
 		_:
-			_effects.sound("z_bite" if a == Attack.BITE else z.kind.cry, at)
+			var cry: String = "z_bite" if a == Attack.BITE else z.kind.cry
+			if a == Attack.BITE and z.specialist == "chainsawhead":
+				cry = "z_sp_saw"
+			elif a == Attack.BITE and z.specialist == "succubus":
+				cry = "z_sp_succubus"
+			elif a == Attack.SLAM and z.specialist == "pinhead":
+				cry = "z_sp_pinhead"
+			_effects.sound(cry, at)
 			var contact: float = brain.clip_info(z, title).hit / rate
 			_effects.sound("z_swing", at, 1.0, maxf(0.0, contact - 0.1))
 			if a == Attack.SLAM:
@@ -768,7 +779,10 @@ func _animate(z: Zombie, delta: float) -> void:
 				_beat_car(z, delta)
 		Mode.AIR:
 			if not brain.walls.pose(z, delta, _mine(z)):
-				body.loop("Leap", 1.0, 0.08)
+				if z.specialist in ["frog", "jumper"] and not z.hop.get("falls", false):
+					ZombieSpecialists.fly(z, delta)
+				else:
+					body.loop("Leap", 1.0, 0.08)
 		Mode.CHARGE:
 			_go(z, "Charge", speed)
 		Mode.EAT:
@@ -1000,6 +1014,8 @@ func _drawn(z: Zombie, delta: float, speed: float) -> void:
 
 func _go(z: Zombie, title: String, speed: float) -> void:
 	if title != z.gait or z.body != z.gait_body or z.crawls() != z.gait_low:
+		if z.specialist == "sprinter" and title == "Run2" and z.gait != title:
+			_effects.sound("z_sp_sprinter", z.draw + Vector3.UP * 1.4)
 		z.gait = title
 		z.gait_body = z.body
 		z.gait_low = z.crawls()
@@ -1015,7 +1031,10 @@ func _enter(z: Zombie) -> void:
 	z.blow = 0
 	z.seen = null
 	if was == Mode.AIR and z.mode in [Mode.RUN, Mode.WALK] and z.specialist in ["frog", "jumper"]:
-		ZombieSpecialists.land(z, _effects)
+		if z.body.base and z.body.base.clip == "Leap":
+			if not _mine(z) and z.body.has("LeapLand"):
+				z.body.play("LeapLand", 1.0, 0.05)
+			ZombieSpecialists.land(z, _effects)
 	if was == Mode.BASH or was == Mode.AIR and z.body.shot and z.body.shot.clip in ZombieWalls.CLIPS:
 		z.body.stop(0.15)
 	match z.mode:
@@ -1135,7 +1154,7 @@ func _on_die(z: Zombie, ev: Dictionary) -> void:
 		_effects.sound(z.kind.get("die", "z_death_f" if body and body.look.rig == "fem" else "z_death"), at, 0.35 if head else 1.0)
 	if z.boss():
 		_effects.quake(at, 0.5)
-		_title(I18n.text("siege.down", {"name": I18n.text("z." + z.kind.id)}), "win")
+		_title(I18n.text("siege.down", {"name": I18n.text(z.title_key())}), "win")
 	_drop(z)
 
 
@@ -1190,7 +1209,7 @@ func _on_siege(ev: Dictionary, first := false) -> void:
 		_on_assault(ev, first)
 		return
 	if _specialists and ev.st != "wave":
-		_specialists.clouds.clear()
+		_specialists.clear()
 	var was := state
 	state = ev
 	siege_changed.emit(state)
@@ -1793,7 +1812,7 @@ func _show_name(z: Zombie, eye: Vector3) -> void:
 	z.tag.visible = z.mode != Mode.HIDDEN and not (z.climb and z.climb.phase == ZombieClimb.Phase.HAND) and z.draw.distance_squared_to(eye) < NAMED
 	z.tag.position = z.draw + Vector3(0, z.height() + 0.3, 0)
 	if z.specialist and z.tag.visible:
-		z.tag.text = I18n.text("z.special." + z.specialist)
+		z.tag.text = I18n.text(z.title_key())
 		var camera := get_viewport().get_camera_3d()
 		z.tag.visible = camera != null and -camera.global_basis.z.dot(eye.direction_to(z.draw + Vector3.UP)) > 0.982
 

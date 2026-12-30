@@ -183,6 +183,10 @@ func crawls() -> bool:
 	return kind.has("low") or lost & ZombieKinds.LEGS != 0
 
 
+func title_key() -> String:
+	return "z.special." + specialist if specialist else "z." + str(kind.id)
+
+
 func boss() -> bool:
 	return kind.has("boss")
 

@@ -41,12 +41,33 @@ static func stride(z: Zombie, speed_now: float) -> String:
 	return z.walk
 
 
+## A normal loop starts at a random frame to break up a crowd. The
+## outstretched legs of a jumper have to line up with the ascent instead.
+## Follow the simulated parabola, or the same clock from the first AIR
+## packet on a page that watches. Hold the final pose if a packet is late.
+static func fly(z: Zombie, delta: float) -> void:
+	var body := z.body
+	var start := body.base == null or body.base.clip != "Leap"
+	body.loop("Leap", 0.0, 0.08)
+	var clip := body.base
+	var duration := sqrt(8.0 * float(z.kind.apex) / ZombieBrain.GRAVITY)
+	var progress := 0.0 if start else clip.time / clip.length + delta / duration
+	clip.time = clampf(z.hop.get("t", progress), 0.0, 0.9999) * clip.length
+
+
 ## Clouds are visual only on this page. The server decides whom they hurt.
 var clouds: Array[Dictionary] = []
 
 
 func fumes(at: Vector3, radius: float, seconds: float) -> void:
-	clouds.append({"at": at, "r": radius, "left": seconds, "next": 0.0, "phase": 0.0})
+	clouds.append({"at": at, "r": radius, "left": seconds, "next": 0.0, "phase": 0.0, "hiss": null})
+
+
+func clear() -> void:
+	for c: Dictionary in clouds:
+		if c.hiss:
+			c.hiss.stop(0.18)
+	clouds.clear()
 
 
 func step(delta: float, fx: ZombieEffects) -> void:
@@ -54,12 +75,16 @@ func step(delta: float, fx: ZombieEffects) -> void:
 		var c := clouds[i]
 		c.left -= delta
 		if c.left <= 0.0:
+			if c.hiss:
+				c.hiss.stop(0.25)
 			clouds.remove_at(i)
 			continue
 		c.next -= delta
 		if c.next > 0.0:
 			continue
 		c.next = 0.13
+		if not c.hiss and fx.ears().distance_squared_to(c.at) < 28.0 * 28.0:
+			c.hiss = fx.voice("smoke_loop", c.at, {"loop": true, "rate": 0.78, "volume": 0.62, "fade": 0.25})
 		c.phase += 0.67
 		# A low rim outlines the dangerous area, with slower rising vapour inside it.
 		for j in 7:

@@ -84,6 +84,15 @@ func build(tree: SceneTree, pack: Pack, info: Dictionary, state: Texture2D) -> v
 		var look := title.trim_prefix("z_").left(-2 if level else 999)
 		if not looks.has(look):
 			looks[look] = [null, null, null]
+		if doc.meshes[title].has("motion"):
+			var skin := materials[int(doc.meshes[title].material)]
+			if look == "chainsawhead":
+				skin.set_shader_parameter("moving_chain", true)
+			elif look in ["frog", "sharkhead"]:
+				var bite: Array = clips.Bite
+				var fps: float = bite[3]
+				var jaw := Vector3(bite[0] + meta.Bite.hit * fps, 1.0 / fps, 0.218 if look == "frog" else 0.273)
+				skin.set_shader_parameter("jaw_motion", jaw)
 		looks[look][level] = _mesh(doc.meshes[title], materials)
 		await tree.process_frame
 	_pack = null
@@ -106,6 +115,8 @@ func _mesh(d: Dictionary, materials: Array[ShaderMaterial]) -> ArrayMesh:
 	a[Mesh.ARRAY_NORMAL] = _pack.vec3(d.nor)
 	a[Mesh.ARRAY_TANGENT] = _pack.floats(d.tan)
 	a[Mesh.ARRAY_TEX_UV] = _pack.vec2(d.uv)
+	if d.has("motion"):
+		a[Mesh.ARRAY_TEX_UV2] = _pack.vec2(d.motion)
 	a[Mesh.ARRAY_CUSTOM0] = _pack.floats(d.bones)
 	a[Mesh.ARRAY_CUSTOM1] = _pack.floats(d.weights)
 	a[Mesh.ARRAY_INDEX] = _pack.ints(d.idx)
