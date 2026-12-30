@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- A separate local siege adds eleven opponents to the existing wave, from a leaping frog to a giant that charges. The live game keeps its usual roster. [Details](changelog/2026-12-30-zombie-specialists.md)
 - Zombies time their jumps to the arc. The Siren’s dress follows her knees even at a distance. [Details](changelog/2026-12-30-zombie-cloth.md)
 - The first visit is 6 seconds shorter on a Mac: 46 seconds in place of 52. The game does not wait for shaders that no scene draws. [Details](changelog/2026-12-30-first-visit.md)
 - 229 houses of Grīva and Lower Kalkūni look more like their photos: roofs, storeys, walls, windows, chimneys and annexes. [Details](changelog/2026-12-30-town-photos.md)

@@ -27,6 +27,8 @@ K16_SPECIALISTS=1 K16_SIEGE_FAST=1 K16_ADDR=127.0.0.1:9000 \
 
 4. Open [the local preview](http://127.0.0.1:8080/?server=ws://127.0.0.1:9000/ws&specialists=1), enter as a player, and press Esc. Choose **Call the horde here**. Wait for the countdown. Look toward the fields. Aim at a nearby specialist to see its translated name. **Stop the horde** ends the siege.
 
+The optional siege works independently of [the chest and head correction in #296](https://github.com/edgarMeinart/Kalkune/pull/296). For the full 28-body shooting check, include #296 in your local build before exporting. Otherwise the Glutton’s chest can stop bullets aimed at its head. The eleven specialist targets already use their own skull measurements.
+
 To see the 17 replacement appearances and the 11 specialists together, unpack `zombie-set-274.zip` to `../ordinary-274`. Stop the local web server and use the following command in place of the installer in step 2. Serve the same preview folder again.
 
 ```sh
@@ -53,7 +55,7 @@ Squad orders, the boss bar and the cause of death name the attacker in English, 
 
 ## Isolation and checks
 
-The preview installer reads `build/web` and writes its sibling `build/specialists`. It verifies model hashes, the joint order, the three meshes, clip names, timings, secondary motion and the worker's GPU animation rows. Only the preview receives the extra models and sound pack. The optional base overlay checks the order, dimensions and animation contract and replaces only the seven ordinary models and their metadata. The existing interaction clips stay in place.
+The preview installer reads `build/web` and writes its sibling `build/specialists`. It verifies model hashes, the joint order, the three meshes, clip names, timings, secondary motion and the worker's GPU animation rows. Only the preview receives the extra models and sound pack. The optional base overlay checks the order, dimensions and animation contract and replaces only the seven ordinary models and their metadata. The existing interaction clips stay in place. The installer uses the same Meshopt compression as the web export, writes new checksums in the preview and verifies the result before replacing a previous preview. The review files stay unchanged.
 
 The page requires a preview marker, the explicit query, a local page and a local game server. Test rooms stay outside this mode. The server requires the build feature and setting, a loopback listener and local origins. Only the server assigns roles. The two sides agree on specialists revision 1 during the join. A mismatched client receives the usual stale-build response.
 
@@ -88,4 +90,4 @@ bun tools/specialist_looks.mjs --crowd
 bun tools/specialist_looks.mjs --crowd --wave
 ```
 
-The first shows the head in flight and on the ground. The second runs the same five shots on each of the 28 appearances. The third compares 128 ordinary attackers and 128 drawn from the entire roster on the same page. The last uses one of each specialist in the nearest 11 places and 117 regular attackers. Each comparison uses the same positions and camera, with a warm-up and seven sets of 500 frame times for each group. Add `--combined-first` to reverse the order. Use the optional base overlay for the combined run.
+The first shows the head in flight and on the ground. The second runs the same five shots on each of the 28 appearances. Use the combined build with #296 for that check. Omit `--ordinary` to check only the eleven specialists. The third compares 128 ordinary attackers and 128 drawn from the entire roster on the same page. The last uses one of each specialist in the nearest 11 places and 117 regular attackers. Each comparison uses the same positions and camera, with a warm-up and seven sets of 500 frame times for each group. Add `--combined-first` to reverse the order. Use the optional base overlay for the combined run.
