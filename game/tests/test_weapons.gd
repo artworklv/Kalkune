@@ -255,11 +255,15 @@ func test_the_sights_zoom_and_the_scope_draws() -> bool:
 	await _start()
 	await _stand(PI)
 	_take(2)
+	var main := _guns.scope.get_parent().get_viewport()
+	main.msaa_3d = Viewport.MSAA_4X
 	_guns.hold_aim(true)
 	await _wait(0.8)
 	t.check(_guns.aimed > 0.99, "the SVD is at the eye: %.2f" % _guns.aimed)
 	_near(_world.player.camera.fov, 55.0, 0.1, "field of view")
 	t.check(_guns.scope.active, "the scope draws")
+	t.equal(_guns.scope.msaa_3d, main.msaa_3d, "its target is like the one of the main view: no program is made anew")
+	main.msaa_3d = Viewport.MSAA_DISABLED
 	var axis := _guns.hands.transform * _guns.hands.gun.transform
 	var line := axis * Vector3(_guns.hands.places.x, _guns.hands.places.y, -5.0)
 	t.check(Vector2(line.x, line.y).length() < 0.05, "the line of the sights is the axis of the view: %s" % line)

@@ -159,6 +159,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - A view has at most 96 render pipelines. A pipeline is one program with one form of the vertices, one blending, one colour mask and one format of the target.
   Chrome on a Mac (ANGLE with Metal) has a list of them for each WebGL context: at 96 it drops all but the 64 that it used last. A frame uses its pipelines in the
   same order as the frame before. So a view with more than 96 finds none of them and makes all of them again in each frame: 10 ms on an M1 Pro.
+  A view that draws the world a second time (`Scope`) has the same samples as the main view (`msaa_3d`), else a Mac makes each program again at the first look: 3.4 s in one frame.
   A new shader costs 2 pipelines (depth and colours), and 1 more when it has a shadow. To have few:
   - Use a uniform in place of a `#define` when the render modes are the same. `cull_disabled` alone makes no other program (`join` in `passes.js`).
   - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
