@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The app for the Mac does not draw what walls hide, knows the time of its graphics card, and prepares its shaders in steps: the first start has no frame of 2 minutes. On the Linux computer of the developer the app is slower than the page; the table for the Mac of the owner is open. [Details](changelog/2026-12-30-app-speed.md)
 - The app for the Mac has sound. All sounds of the game play in the mixer of Godot, with the volumes, the distances, the walls and the echo of the browser version, and the first page has its wind and its shots far away. The browser version sounds as before. [Details](changelog/2026-12-30-app-sound.md)
 - The app for the Mac draws the ground of the world map and of the minimap, with the names of the places, the streets and the waters. It is the same code as in the page, and a tool compares both. [Details](changelog/2026-12-30-app-map.md)
 - A new player starts with an AK-74M, an SVD, one C4, four grenades, two Claymores and binoculars, and buys the rest. New: the Claymore mine, fast travel to a place on the map, an artillery strike on land of the dead, and health that comes back slowly. Old profiles keep what they bought, but the five guns that were free now have a price. [Details](changelog/2026-12-30-field-kit.md)

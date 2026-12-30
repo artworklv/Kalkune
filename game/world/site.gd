@@ -264,10 +264,11 @@ func adopt(material: ShaderMaterial, house: int) -> void:
 	_of_house[house].append(material)
 
 
-## The option `ssr`: the puddles of a material show what is near them.
+## The option `ssr`: the puddles of a material show what is near them. Only ground that stays where it is: the code of a mirror has
+## no picture `parts`, so it cannot turn a leaf or place a shard (site.gdshaderinc).
 func set_mirror(material: ShaderMaterial, on: bool) -> void:
 	var code := material.shader.code.replace("#define MIRROR\n", "").replace(", depth_draw_always;", ";")
-	if on:
+	if on and int(material.get_shader_parameter("role")) == Role.STATIC:
 		var end := code.find(";\n", code.find("render_mode"))
 		code = code.insert(end + 2, "#define MIRROR\n").insert(end, ", depth_draw_always")
 	var head := code.trim_suffix(_code)
@@ -310,6 +311,8 @@ func _solid(pack: Pack, c: Dictionary) -> void:
 	body.set_meta("house", int(c.house))
 	if c.get("veil", false):
 		body.set_meta("see_through", true)
+	if c.get("hides", false):
+		body.set_meta("hides", true)      # core/occluders.gd
 	if c.ground != null:
 		body.set_meta("ground", int(c.ground))
 	body.add_child(node)

@@ -9,7 +9,11 @@
 #include "res://world/holes.gdshaderinc"
 #include "res://world/texels.gdshaderinc"
 #include "res://world/lamplight.gdshaderinc"
+// A pane (BLEND) is no drive, and with this picture it would have 10 textures: on a card with 16 for a program its last one takes the unit of
+// the depth, and smoke behind the pane has straight cuts (tests/texture_units.gd).
+#ifndef BLEND
 #define DRIVE_WEAR
+#endif
 #include "res://world/weather.gdshaderinc"
 #ifdef MIRROR      // the puddles show what is near (option `ssr`)
 #include "res://world/mirror.gdshaderinc"
@@ -42,7 +46,10 @@ uniform float bump_on = 1.0;              // the option `bump` of the graphics
 uniform vec3 crater_tone = vec3(0.062, 0.044, 0.031);
 // PART: row 0: the hinge and the angle of each door; row 1: its axis, and 1 = the leaf is gone; row 2: x = 1: the pane is gone;
 // row 3: how far a leaf lies from its hinge (a blast tore it off). SHARDS: row 0: the place of a shard, its size; row 1: its turn.
+// A mirror is ground that stays where it is (site.gd, `set_mirror`). It is drawn after the opaque things, and without this picture it has 9 textures, as a pane.
+#ifndef MIRROR
 uniform sampler2D parts : filter_nearest, repeat_disable;
+#endif
 
 varying vec3 game_at;
 varying vec3 game_normal;
@@ -51,6 +58,7 @@ varying vec3 hole_normal;
 varying vec2 hole_cell;
 
 void vertex() {
+#ifndef MIRROR
 	if (role == PART) {
 		int leaf = int(CUSTOM1.y + 0.5), door = (leaf & 4095) - 1, pane = (leaf >> 12) - 1;
 		if (door >= 0) {
@@ -68,6 +76,7 @@ void vertex() {
 		VERTEX = place.xyz + place.w * (VERTEX + 2.0 * cross(q.xyz, cross(q.xyz, VERTEX) + q.w * VERTEX));
 		NORMAL += 2.0 * cross(q.xyz, cross(q.xyz, NORMAL) + q.w * NORMAL);
 	}
+#endif
 	if (role == PROP) {
 		if (crater_on > 0.5 && crater_at(CUSTOM1.xy).g > 0.5) VERTEX = vec3(0.0);
 	} else hole_cell = vec2(floor(CUSTOM1.x / 1000.0), mod(CUSTOM1.x, 1000.0) - 500.0);

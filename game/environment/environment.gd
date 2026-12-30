@@ -119,6 +119,7 @@ var _camera_rid := RID()
 var _aim := 0.0
 var _size := PictureSize.new()
 var _page: JavaScriptObject
+var _card: CardTime                       ## without a page
 var _dry := {}
 var _sun_mirror := Vector3.UP
 var _wear: Texture2D
@@ -146,7 +147,7 @@ func setup(world: World) -> void:
 ## picture stood still for seconds at the first lamp of the evening. So one mesh of each shader is drawn now, with a lamp.
 func warm_up() -> void:
 	Shaders.loading = true
-	Shaders.resting = false
+	Shaders.resting = Shaders.holds()
 	update_view()
 	var lamp := OmniLight3D.new()
 	lamp.shadow_enabled = true
@@ -450,6 +451,9 @@ func _build_view() -> void:
 	view.positional_shadow_atlas_quad_2 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1
 	view.size = Vector2i(16, 16)
 	add_child(view)
+	if not OS.has_feature("web"):
+		_card = CardTime.new()
+		_card.open(get_tree(), view.get_viewport_rid())
 	var layer := CanvasLayer.new()
 	layer.layer = -100
 	add_child(layer)
@@ -814,11 +818,12 @@ func _resolution(delta: float) -> void:
 		_size.step(delta, _scale_max(), Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, _needs)
 
 
-## The ms of the graphics card and of the page for a frame (web/src/cardTime.js); true while a program or a tile loads.
+## The ms of the graphics card and of the page for a frame (web/src/cardTime.js; without a page card_time.gd); true while a program or a tile loads.
 func _needs() -> Array:
+	var land := _world.module(&"territory")
+	var loads: bool = Shaders.waiting() > 0 or land != null and not land.settled()
 	if not OS.has_feature("web"):
-		return [-1.0, 0.0]
+		return [_card.ms(), _card.page(), loads]
 	if _page == null:
 		_page = JavaScriptBridge.get_interface("kalkune")
-	var land := _world.module(&"territory")
-	return [float(_page.card()), float(_page.work()), Shaders.waiting() > 0 or land != null and not land.settled()]
+	return [float(_page.card()), float(_page.work()), loads]
