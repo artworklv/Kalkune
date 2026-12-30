@@ -16,6 +16,7 @@ const HOP_H := 2.35
 const HOP_LEN := 2.4
 const SIGHT := 60.0
 const SIGHT_BTR := 95.0          ## m: from here a Brute sees the BTR of the own player, and charges at it
+const STAGGER_BRAKE := 4.0      ## decay of speed per second
 const CHARGE_FROM := 26.0        ## m
 const CHARGE_EACH := 5.0         ## s between two charges over the open ground
 ## m by day and by night: how far a resident sees the player who stands, crouches, lies: `horde.sees` of the server.
@@ -302,7 +303,7 @@ func think(z: Zombie, h: float) -> void:
 				set_mode(z, Mode.WALK)
 			return
 		Mode.STAGGER:
-			z.velocity *= exp(-4.0 * h)
+			z.velocity *= exp(-STAGGER_BRAKE * h)
 			_move(z, h)
 			if z.time <= 0.0:
 				set_mode(z, Mode.WALK)
@@ -1082,19 +1083,26 @@ func _charge(z: Zombie, h: float, hunted: bool, d: float) -> void:
 		_turn(z, _yaw_to(z.position, _hunt.feet), h, 0.45)
 	z.course = Vector3(-sin(z.yaw), 0, -cos(z.yaw))
 	z.velocity = z.course * z.kind.charge
-	if hunted and not z.hit_one and d < 1.9 and absf(_hunt.feet.y - z.position.y) < 1.8:
+	if hunted and not z.hit_one and d < 1.9 + z.kind.charge * h and absf(_hunt.feet.y - z.position.y) < 1.8:
 		# A direct shoulder hit takes the giant off balance. A player
 		# outside the shoulders can let him run past.
 		var giant := z.specialist == "pinhead" and _hunt == prey and wagon == null
 		var offset := _hunt.feet - z.position
-		if not giant or (offset.dot(z.course) >= 0.0 and absf(offset.cross(z.course).y) < 0.9 and sight(z, _hunt.feet)):
+		var direct := not giant or (offset.dot(z.course) >= 0.0 and absf(offset.cross(z.course).y) < 0.9 and sight(z, _hunt.feet))
+		if direct and d < 1.9:
 			z.hit_one = true
 			_say_hit(z, Attack.SLAM)
 			if giant:
-				z.velocity *= 0.55
 				stagger(z, 0.82)
+				# During the stagger the remaining travel is at most
+				# speed / STAGGER_BRAKE. Keep the arms out of the camera.
+				z.velocity = z.velocity.limit_length(maxf(0.0, d - z.kind.gap) * STAGGER_BRAKE)
 				z.cooldown = maxf(z.cooldown, 0.95)
 				return
+		elif direct and giant:
+			# Save part of the closing distance for the recoil even
+			# on a long step. A sidestep leaves the course clear.
+			z.velocity = z.velocity.limit_length((d - 1.8) / h)
 	if _door_between(z.position, z.position + z.course * 1.5):      # he goes through the door, not through the wall beside it
 		set_mode(z, Mode.WALK)
 		return

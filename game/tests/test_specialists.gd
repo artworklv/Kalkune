@@ -233,7 +233,30 @@ func test_shoulder() -> bool:
 	t.check(z.hit_one and z.velocity.length() < 1.7 and z.cooldown > z.time, "no pass through the eye or instant second hit")
 	for i in 23:
 		brain.think(z, 1.0 / 30.0)
-	t.check(z.position.distance_to(brain.prey.feet) > 1.3 and sent.size() == 1, "the giant slides to a stop before the player")
+	t.check(z.position.distance_to(brain.prey.feet) >= z.kind.gap and sent.size() == 1, "the giant slides to a stop before the player")
+	# From a little beyond contact it used to cover almost another metre
+	# in one long step, then slide a third of a metre while staggering.
+	for h: float in [1.0 / 60.0, 1.0 / 30.0, 0.1]:
+		var dodge := _spawn("pinhead")
+		brain.prey.feet = Vector3(1.2, 0, -1.6)
+		brain._ram(dodge, Vector3.FORWARD, 2.6)
+		brain._charge(dodge, h, true, brain.prey.feet.length())
+		t.check(not dodge.hit_one and is_equal_approx(dodge.velocity.length(), 9.4), "a sidestep leaves the course clear")
+		for distance: float in [1.901, 2.14, 2.55, 2.83, 4.12]:
+			brain.prey.feet = Vector3.FORWARD * distance
+			var ram := _spawn("pinhead")
+			brain._ram(ram, Vector3.FORWARD, 2.6)
+			sent.clear()
+			for i in 30:
+				brain._charge(ram, h, true, ram.position.distance_to(brain.prey.feet))
+				if ram.hit_one:
+					break
+			t.check(ram.hit_one and sent.size() == 1, "one hit from %.3f m at %.0f Hz" % [distance, 1.0 / h])
+			for i in int(0.82 / h):
+				brain.think(ram, h)
+			var gap := ram.position.distance_to(brain.prey.feet)
+			t.check(gap >= ram.kind.gap - 0.001 and gap < 1.9, "giant stops at %.3f m at %.0f Hz" % [gap, 1.0 / h])
+	brain.prey.feet = Vector3.FORWARD * 1.72
 	var ordinary := _spawn("pinhead", false)
 	brain._ram(ordinary, Vector3.FORWARD, 2.6)
 	brain._charge(ordinary, 1.0 / 30.0, true, 1.72)
