@@ -1,17 +1,18 @@
 class_name Voice
 extends RefCounted
-## One sound that stays: a loop that moves (`Audio.loop`) or a voice of the place (`Audio.voice`). web/src/audio.js has its nodes.
+## One sound that stays: a loop that moves (`Audio.loop`) or a voice of the place (`Audio.voice`). web/src/audio.js has its nodes,
+## game/audio/godot_sound.gd its player and bus in the app.
 
 const LOOK := 0.2                ## s: the next look for a wall between a moving loop and the ears
 
-var id := 0                      ## of the page; 0 = without a page
+var id := 0                      ## of the page or of `GodotSound`; 0 = no sound
 var title: String
 var stopped := false
 var moves := false               ## a loop of an engine or a rocket: a wall can come between it and the ears
 var wall := false
 
 var _audio: Node
-var _page: JavaScriptObject
+var _page: Object                ## web/src/audio.js, or `GodotSound`
 var _look_at := 0
 var _rate := NAN
 var _volume := NAN
@@ -19,7 +20,7 @@ var _mixed := 1.0
 var part := 1.0                  ## of the volume: the place is hushed
 
 
-func _init(audio: Node, page: JavaScriptObject, name: String) -> void:
+func _init(audio: Node, page: Object, name: String) -> void:
 	_audio = audio
 	_page = page
 	title = name

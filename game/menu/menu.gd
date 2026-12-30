@@ -52,6 +52,7 @@ var _frames_from := 0
 var _part := 0.0
 var _by_key := true
 var _heard: JavaScriptObject        ## takes the numbers of the server
+var _sounds: Object                 ## has `front(volume)`: the page, or `MenuSound`
 
 
 func _init() -> void:
@@ -647,10 +648,17 @@ func _apply_opts() -> void:
 	options_changed.emit()
 
 
-## The wind and the far shots behind the first page (web/src/menuSound.js); 0 = they end.
+## The wind and the far shots behind the first page (web/src/menuSound.js, or `MenuSound` without a page); 0 = they end.
 func _sound(volume: float) -> void:
-	if OS.has_feature("web") and not debug:
-		JavaScriptBridge.get_interface("kalkune").front(0.0 if _running else volume)
+	if debug:
+		return
+	if _sounds == null:
+		if OS.has_feature("web"):
+			_sounds = JavaScriptBridge.get_interface("kalkune")
+		else:
+			_sounds = MenuSound.new()
+			add_child(_sounds)
+	_sounds.front(0.0 if _running else volume)
 
 
 func _store_gfx() -> void:

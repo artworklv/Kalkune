@@ -352,6 +352,95 @@ func test_a_blast_of_others_dulls_the_ears_and_they_recover() -> bool:
 	return true
 
 
+## The players of the app (game/audio/godot_sound.gd) that play the sound `title` now.
+func _sounding(title: String) -> Array[AudioStreamPlayer]:
+	var s: GodotSound = _audio._page
+	var takes: Array = s._streams.get(title, [])
+	var out: Array[AudioStreamPlayer] = []
+	for p in s.get_children():
+		if p is AudioStreamPlayer and p.playing and (p.stream in takes or takes.any(func(take: AudioStream) -> bool: return s._loops.get(take) == p.stream)):
+			out.append(p)
+	return out
+
+
+## The way of the sound `title` that plays at a place.
+func _way_of(title: String) -> GodotSound.Way:
+	var s: GodotSound = _audio._page
+	var players := _sounding(title)
+	for w in s._busy:
+		if w.player in players:
+			return w
+	return null
+
+
+## The game says what sounds, and the app makes it heard: steps, a shot, a car that passes, a door behind a wall, a blast near the
+## ears, a dive and rain in a house. The mixer of the engine runs (the driver Dummy), and the output is recorded.
+func test_the_app_makes_heard_what_the_game_says() -> bool:
+	await _start()
+	var s: GodotSound = _audio._page
+	t.check(s != null and s.echo != null, "without a page the game holds the player of the app, with the echo of the places")
+	_world.player.place(Vector3(24, -0.9, -9), PI)
+	await _run(0.5)
+	_audio.deaf = 0.0
+	var ears: Vector3 = _audio.ears()
+	var eye: Basis = _world.player.get_node("Camera").global_transform.basis
+	var right := eye.x
+	var ahead := -eye.z
+	s.tape(true)
+	_audio.step("wood")
+	var own := _sounding("step_wood")
+	t.check(own.size() == 1 and own[0].bus == s._own, "an own step plays at once, on the bus with its part for the echo")
+	_audio.step("wood", ears + ahead * 5.0 + right * 5.0)
+	await _run(0.1)
+	var way := _way_of("step_wood")
+	t.check(way != null and way.placed and way.pan.pan > 0.2 and way.cut.cutoff_hz > 19000.0, "a step of another player, 7 m away on the right: the panner turns %.2f" % (way.pan.pan if way else 0.0))
+	_audio.shot(1, ears - right * 30.0 + ahead * 2.0)
+	await _run(0.15)
+	var near := _way_of("ak")
+	var mid := _way_of("ak_mid")
+	t.check(near != null and mid != null and near.pan.pan < -0.5 and near.sent > 0.0, "a shot 30 m away on the left: the near and the middle recording, with the echo of the yard")
+	var car: Voice = _audio.voice("car_pass", ears - right * 40.0 + ahead * 15.0, {"to": ears + right * 40.0 + ahead * 15.0, "outdoor": true, "rate": 4.0})
+	var road: GodotSound.Way = s._held[car.id].way
+	var seconds: float = s._streams.car_pass[0].get_length() / 4.0
+	await _run(0.1 * seconds)
+	var first := road.pan.pan
+	await _run(0.75 * seconds)
+	t.check(road.open and first < -0.3 and road.pan.pan > 0.3 and road.busy, "a car passes from the left to the right in %.1f s: the panner turns from %.2f to %.2f" % [seconds, first, road.pan.pan])
+	var door := Vector3(8.0, 3.8, 4.2)
+	t.check(_audio.behind_wall(door, ears.distance_to(door)), "a wall between the yard and the landing")
+	_audio.play("door_open", door)
+	await _run(0.2)
+	way = _way_of("door_open")
+	t.check(way != null and is_equal_approx(way.wall.cutoff_hz, s.numbers.wall[1]) and is_equal_approx(way.gain, _audio._t.mix.door_open[0] * s.numbers.wall[0]),
+		"a door behind a wall: %.0f Hz, %.2f of its volume" % [way.wall.cutoff_hz if way else 0.0, s.numbers.wall[0]])
+	var hear := AudioServer.get_bus_index(s._hear)
+	_audio.blast("c4", ears + ahead * 3.0)
+	await _run(0.3)
+	t.check(_way_of("c4_blast") != null and _audio.deaf > 0.3 and s._hear_cut.cutoff_hz < 6000.0 and AudioServer.get_bus_volume_linear(hear) < 0.9 * s.numbers.master and not s._rings.is_empty(),
+		"a blast 3 m from the ears: the hearing is dull (%.0f Hz, %.2f of the volume), the ears ring" % [s._hear_cut.cutoff_hz, AudioServer.get_bus_volume_linear(hear) / s.numbers.master])
+	_audio.deaf = 0.0
+	_audio._inside_at = 1e9      # the place of the ears stays as this test says
+	_audio.submerge(true)
+	await _run(0.5)
+	t.check(s._hum.playing and absf(s._hear_cut.cutoff_hz - _audio.UNDER[0]) < 5.0, "a dive: the hum of the water, the world above at %.0f Hz" % s._hear_cut.cutoff_hz)
+	_audio.submerge(false)
+	s.indoors(true)
+	s.rain(0.8)
+	await _run(3.0)
+	var rain: float = (s.numbers.rain + 0.8) * s.numbers.rainIndoors[0] * _audio._t.mix.rain_loop[0]
+	t.check(s._rain.playing and absf(s._rain.volume_linear / rain - 1.0) < 0.02 and absf(s._rain_cut.cutoff_hz / s.numbers.rainIndoors[1] - 1.0) < 0.02 and not s._hum.playing and s._hear_cut.cutoff_hz > 19000.0,
+		"rain in a house: %.3f of the volume, %.0f Hz" % [s._rain.volume_linear, s._rain_cut.cutoff_hz])
+	s.rain(0.0)
+	s.indoors(false)
+	_audio._inside_at = 0.0
+	await _run(0.5)
+	var peak := 0.0
+	for frame in s.tape(false):
+		peak = maxf(peak, maxf(absf(frame.x), absf(frame.y)))
+	t.check(peak > 0.1 and peak <= db_to_linear(GodotSound.CEILING) + 1e-5, "the record of all that has sound and no sample above the limit: %.3f" % peak)
+	return true
+
+
 func test_the_map_shows_the_plan_in_a_house_and_the_world_outside() -> bool:
 	await _start()
 	_world.player.active = true

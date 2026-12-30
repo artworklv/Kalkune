@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-30
+
+- The app for the Mac has sound. All sounds of the game play in the mixer of Godot, with the volumes, the distances, the walls and the echo of the browser version, and the first page has its wind and its shots far away. The browser version sounds as before. [Details](changelog/2026-12-30-app-sound.md)
+
 ## 2026-12-29
 
 - All icons are pixel pictures in the style of the main menu: the HUD, the maps, Controls, Settings, the weather, the shop and the turrets. 40 of them move. "Less motion" stops them. [Details](changelog/2026-12-29-pixel-icons.md)

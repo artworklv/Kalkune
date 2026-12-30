@@ -1,6 +1,7 @@
 extends Node
 ## The sounds: what sounds, where and when. The page makes it heard (web/src/audio.js: the sound graph of the old game in Web
-## Audio, with its reverb of a room and of the yard); without a page (tests) nothing is heard, but all is counted.
+## Audio, with its reverb of a room and of the yard); without a page (the app, the tests) `GodotSound` does it in the mixer of
+## the engine. Both have the same functions, and this file does not ask which one it holds.
 ## mix.json has the tables: for each sound [volume, distance with the full volume (m), distance where it is not played (m)], its
 ## number of takes, the layers of the shots and blasts, the sounds of the hands.
 ##
@@ -46,8 +47,8 @@ var ambience: Ambience
 
 var _t: Dictionary = (load("res://audio/mix.json") as JSON).data
 var _late := RegEx.create_from_string(LATE)
-var _page: JavaScriptObject             ## web/src/audio.js; null without a page
-var _came: JavaScriptObject             ## its callback: a sound is there
+var _page: Object                       ## web/src/audio.js, or `GodotSound` without a page
+var _came: Variant                      ## its callback: a sound is there
 var _takes: Dictionary[String, int] = {}      ## the takes that are there
 var _waiting := 0
 var _siege_asked := false
@@ -78,10 +79,16 @@ class Hiss:
 func setup(at: World) -> void:
 	world = at
 	_own_steps = Walker.new(self, true)
+	var came := func(args: Array) -> void: _on_sound.call_deferred(args[0], int(args[1]), str(args[2]))
 	if OS.has_feature("web"):
 		_page = JavaScriptBridge.get_interface("kalkune").audio
-		_came = JavaScriptBridge.create_callback(func(args: Array) -> void: _on_sound.call_deferred(args[0], int(args[1]), str(args[2])))
-		_page.open(JSON.stringify(_t.mix))
+		_came = JavaScriptBridge.create_callback(came)
+	else:
+		_page = GodotSound.new()
+		_page.name = "Sound"
+		add_child(_page)
+		_came = came
+	_page.open(JSON.stringify(_t.mix))
 	volume = Options.opts.volume / 100.0
 	for title: String in _t.takes:
 		if not _late.search(title):
@@ -98,12 +105,7 @@ func setup(at: World) -> void:
 func _load(title: String) -> void:
 	var takes := int(_t.takes[title])
 	_waiting += 1
-	if _page:
-		_page.load(title, takes, _came)
-		return
-	var here := range(takes).filter(func(i: int) -> bool:
-		return FileAccess.file_exists(Helper.root().path_join("build/raw/sfx/%s%s.ogg") % [title, "_%d" % (i + 1) if takes > 1 else ""]))
-	_on_sound(title, here.size(), "" if here.size() == takes else "%s: no file" % title)
+	_page.load(title, takes, _came)
 
 
 func _on_sound(title: String, takes: int, fault: String) -> void:
