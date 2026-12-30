@@ -1,6 +1,6 @@
 # The BTR rolls over who crawls and who stands behind it, and a strike does not stop the game
 
-Date: 2026-12-30. Reports of the owner: crawling zombies are not crushed; in reverse the BTR crushes nobody; the game stops for 1 to 4 s when the shells of the artillery land. Needs the new server for its full effect (the protocol stays 19).
+Date: 2026-12-30. Pull requests: [302](https://github.com/edgarMeinart/Kalkune/pull/302), server [77](https://github.com/edgarMeinart/kalkune-16-server/pull/77). Reports of the owner: crawling zombies are not crushed; in reverse the BTR crushes nobody; the game stops for 1 to 4 s when the shells of the artillery land. Needs the new server for its full effect (the protocol stays 19).
 
 ## What a player sees
 
@@ -40,6 +40,7 @@ The computer had more other work in the second run: a calm frame took 15 ms, bef
 
 - `game/tests/test_crush.gd`: a zombie that stands before the hull as the real ones do, crawling and standing, forward and back, at three places of the bumper. With the old code 11 of these checks fail.
 - `game/tests/test_territory.gd`: a hole reads only the bodies that it reaches.
+- The web build with the real zombies: a crawler and a walker, before and behind the BTR, all die at about 1.6 m/s, in reverse too.
 - The tests of the server: a shell on a roof, at the foot of a wall and in a field; the BTR at 1.4, 1.6 and 3 m/s.
 
 ## Known limits
