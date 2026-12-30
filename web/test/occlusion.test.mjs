@@ -105,3 +105,16 @@ test('dear answers: a moving camera asks with larger boxes', () => {
   });
   expect(sizes[1] - sizes[0]).toBeCloseTo(1, 1);      // 5 frames of 0.1 m on both sides
 });
+
+test('a far box is a little larger than its things for a camera that stands, and as large as before for one that runs', () => {
+  const margin = (way) => {
+    const cells = createCells();
+    let out;
+    cells.set(0, -1, -5, -5, -305, 5, 5, -300);
+    for (let i = 0; i < 12; i++) out = cells.step([i * way, 0, 0], [1, 0, 0, 0, 1, 0, 0, 0, 1], 0.8, 0.5, 0.05).ask[0] ?? out;
+    return -5 - out[1][0];
+  };
+  expect(margin(0)).toBeCloseTo(1.2, 1);
+  expect(margin(0.085)).toBeCloseTo(6, 1);       // 5 m in a second at 60 pictures in a second
+  expect(margin(0.5)).toBeCloseTo(6, 1);
+});
