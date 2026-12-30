@@ -156,6 +156,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - A loop with a constant end in a shader stays a loop (`steady` in `passes.js`): the driver of NVIDIA copied its body before. The same function
   called 4 times in a row is 4 copies too: write a loop.
 - Each new shader costs about 4 programs at the first visit: use a uniform in place of a new shader when the render modes are the same.
+- A loop over a table for each pixel needs a cheap test before it, so most pixels leave it out (`lamp_cell`: a box round all zones, then one round each building).
+  The loop over its 30 zones took 23 of 27 ms at the lake road, where no zone is.
 - A view has at most 96 render pipelines. A pipeline is one program with one form of the vertices, one blending, one colour mask and one format of the target.
   Chrome on a Mac (ANGLE with Metal) has a list of them for each WebGL context: at 96 it drops all but the 64 that it used last. A frame uses its pipelines in the
   same order as the frame before. So a view with more than 96 finds none of them and makes all of them again in each frame: 10 ms on an M1 Pro.
@@ -217,6 +219,10 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - Without a page the driver makes the programs of a shader in the frame that draws it first. So `Shaders.waiting()` is there the number of shaders that `reveal` did
   not show yet, the picture rests until `reveal` (`Shaders.holds()`), and `reveal` shows one shader in a frame. The engine keeps the programs in `user://shader_cache`.
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
+- **The files after the first picture stand in one line** (`turn`, `over` and `pass_on` of `game/core/files.gd`). `EARLY` has only what the first picture shows. All else has a name in `JOIN`, `HORDE` or `REST`, and
+  comes in that order from the moment when all modules are there: the driver then makes programs for some seconds, and the line is free. The page joins the server only when all of `JOIN` is over
+  (`Files.is_whole`), so nobody is invisible and no gun is missing. `REST` comes while he plays, never in a fight, and not more than one picture or mesh in a frame. A new file that can wait: `await Files.turn(&"name")`,
+  read and build it, then `Files.over(&"name")`, also after a fault: without it the page never joins. Without a page `turn` does not wait.
 - A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
 - The web build and `tools/models.mjs native` pack the vertices of all models anew (`tools/geometry.mjs`): positions to 0.12 mm in the yard and 0.008 mm in a small model,

@@ -16,6 +16,9 @@ const HITS := 512                   ## of one query of the physics
 const KINDS := {"earth": 0, "asphalt": 1, "sett": 2, "paver": 3, "concrete": 4, "gravel": 5, "sand": 6}
 const PIT := 7                    ## a blast in a crater: the cover is gone
 const NONE := -1
+const SOIL: Array[String] = ["farm_soil", "excavated_soil_wall", "dense_sand", "red_mud_stones"]
+const SOIL_MAPS: Dictionary[String, StringName] = {"diff": &"soil_color", "nor_gl": &"soil_normal"}
+const SOIL_SIDE := 1024           ## px
 const HOUSES := 8
 const GARAGES := 6
 const LAYERS := 256               ## of the crater map (web/src/destruction/index.js)
@@ -75,6 +78,7 @@ var _pages: Dictionary[Vector2i, PackedByteArray] = {}
 var _soil: Dictionary[String, StaticBody3D] = {}
 var _surfaces: Dictionary[String, MeshInstance3D] = {}
 var _soil_material: ShaderMaterial
+var _soil_maps: Dictionary[String, Texture2DArray] = {}
 var _tile_shapes: Dictionary[String, CollisionShape3D] = {}      ## bodies of the territory that the worker knows
 var _tile_grids: Dictionary[String, bool] = {}
 var _gone: Array[String] = []
@@ -966,26 +970,34 @@ func _make_maps() -> void:
 	_soil_material = ShaderMaterial.new()
 	_soil_material.shader = preload("res://destruction/soil.gdshader")
 	_soil_material.set_shader_parameter("kinds", _kinds)
+	for kind in SOIL_MAPS:
+		var none: Array[Image] = []
+		for i in SOIL.size():
+			none.append(Image.create_empty(SOIL_SIDE, SOIL_SIDE, true, Image.FORMAT_RGB8))
+		_soil_maps[kind] = Texture2DArray.new()
+		_soil_maps[kind].create_from_images(none)
+		_soil_material.set_shader_parameter(SOIL_MAPS[kind], _soil_maps[kind])
 	_load_soil()
 
 
-# the pictures of the layers of the soil come later; flat colours until then
+# The pictures of the layers of the soil come later, one layer in a frame; flat colours until then. All at once stopped the picture for 130 ms.
 func _load_soil() -> void:
-	for kind: String in ["diff", "nor_gl"]:
-		var images: Array[Image] = []
-		for title: String in ["farm_soil", "excavated_soil_wall", "dense_sand", "red_mud_stones"]:
+	await Files.turn(&"soil")
+	await _read_soil()
+	Files.over(&"soil")
+
+
+func _read_soil() -> void:
+	for kind: String in SOIL_MAPS:
+		for i in SOIL.size():
 			var image := Image.new()
-			if image.load_jpg_from_buffer(await Files.fetch("models/soil/%s_%s_1k.jpg" % [title, kind])) != OK:
+			if image.load_jpg_from_buffer(await Files.fetch("models/soil/%s_%s_1k.jpg" % [SOIL[i], kind])) != OK:
 				return
+			await get_tree().process_frame
 			image.convert(Image.FORMAT_RGB8)
 			image.generate_mipmaps()
-			images.append(image)
-		var texture := Texture2DArray.new()
-		texture.create_from_images(images)
-		_soil_material.set_shader_parameter("soil_color" if kind == "diff" else "soil_normal", texture)
-		for h in houses:
-			if h.earth_mesh.material_override:
-				h.earth_mesh.material_override.set_shader_parameter("soil_color" if kind == "diff" else "soil_normal", texture)
+			await get_tree().process_frame
+			_soil_maps[kind].update_layer(image, i)
 	for m: ShaderMaterial in [_soil_material] + houses.map(func(h: House) -> Material: return h.earth_mesh.material_override):
 		if m:
 			m.set_shader_parameter("textured", true)

@@ -14,6 +14,27 @@ const RAW := "raw"
 
 static var started := false     ## the game runs: a file that does not come stops it no more
 
+## What the first picture does not need, one after the other in this order (`turn`). The page joins the server when it has all of JOIN: nobody is
+## invisible, no gun is missing, no fight is silent, and what stops the picture for a moment is over. REST comes while he plays, and rests while he fights.
+const JOIN: Array[StringName] = [&"sounds", &"zombies", &"bodies", &"guns", &"smoke", &"btr", &"gear", &"city"]
+## The files of JOIN, as in `prepare`: they come while the ones before them are built. Without the sounds: their packs come from the page.
+const JOIN_FILES: Dictionary[StringName, Array] = {
+	&"zombies": ["flat models/zombies_gore.glb", "rig models/zombies_thin.glb"], &"bodies": ["body models/chars_f.glb"],
+	&"guns": ["flat models/arsenal.glb"], &"smoke": ["raw models/fx/volumes.png"], &"btr": ["flat models/btr.glb"],
+	&"gear": ["flat models/gear.glb", "flat models/field_kit.glb"], &"city": ["tile city"]}
+const HORDE: Array[StringName] = [&"voices", &"rigs"]      ## also in a fight
+const REST: Array[StringName] = [&"soil"]
+const LOOK_AGAIN := 0.5         ## s
+
+static var waits := OS.has_feature("web")      ## without a page the files are on the disk: each module takes them in its `setup`
+var fights := Callable()        ## -> bool: he fights now (module `zombies`)
+var _line: Array[StringName] = []
+var _whose := &""               ## the turn that runs
+var _missing := JOIN.duplicate()
+var _look_in := 0.0
+var _is_open := false
+signal _moved
+
 var sign: AppSign               ## without a page: the stop screen and the lines about a part that stopped; null = nothing to tell
 
 var _callbacks: Dictionary[int, JavaScriptObject] = {}
@@ -22,6 +43,59 @@ var _next := 0
 var _early := {}
 signal _came(key: String)
 signal _arrived(id: int, bytes: PackedByteArray)
+
+
+## All modules are there: the line begins, beside the driver, which makes the programs of the first picture for some seconds.
+func open_line() -> void:
+	_is_open = true
+	var next: Array[String] = []
+	for title: StringName in JOIN:
+		if title in _missing:
+			next.append_array(JOIN_FILES.get(title, []))
+	prepare(next)
+	_moved.emit.call_deferred()
+
+
+## Waits until the files of the first picture are there and all before `title` are done. The caller ends its turn with `over`, also after a fault.
+func turn(title: StringName) -> void:
+	if not waits:
+		return
+	_line.append(title)
+	while _whose or not _may(title):
+		await _moved
+	_line.erase(title)
+	_whose = title
+
+
+func over(title: StringName) -> void:
+	_missing.erase(title)
+	pass_on(title)
+
+
+## The next one begins, and `title` goes on beside it. The join still waits for its `over`.
+func pass_on(title: StringName) -> void:
+	if _whose == title:
+		_whose = &""
+		_moved.emit.call_deferred()
+
+
+## All that a player must have before he meets others.
+func is_whole() -> bool:
+	return not waits or _missing.is_empty()
+
+
+func _may(title: StringName) -> bool:
+	var order := JOIN + HORDE + REST
+	if not _is_open or _line.any(func(t: StringName) -> bool: return order.find(t) < order.find(title)):
+		return false
+	return not title in REST or not fights.is_valid() or not fights.call()
+
+
+func _process(delta: float) -> void:
+	_look_in -= delta
+	if _look_in <= 0.0 and _line and not _whose:      # the end of a fight has no signal
+		_look_in = LOOK_AGAIN
+		_moved.emit()
 
 
 ## The page begins with a file that `fetch` takes later: the workers and the network work while the game builds.

@@ -27,6 +27,7 @@ const AIR_MIN := 500.0
 const WALL: Array[float] = [0.45, 700.0]     ## a sound behind a wall: volume, cut-off
 const HIDDEN := 0.6                     ## the volume of a far battle behind a hill or a house
 const INSIDE_RPM := 700.0
+const FIRST := "^(step|door|wind|bird|tree|traffic|weapon|dry_fire|shell)"      ## the sounds of the first picture; all others before he meets somebody
 const LATE := "^(z|boss|siege|amb|call|dig)_"      ## the sounds of the siege, the ambushes and the calls: they load when the first one starts
 const IMPACTS: Dictionary[String, String] = {"flesh": "hit_flesh", "armor": "hit_armor", "wood": "hit_wood", "glass": "hit_glass", "metal": "hit_metal"}
 
@@ -81,9 +82,17 @@ func setup(at: World) -> void:
 	_own_steps = Walker.new(self, true)
 	open()
 	volume = Options.opts.volume / 100.0
+	var first := RegEx.create_from_string(FIRST)
+	var more: Array[String] = []
 	for title: String in _t.takes:
-		if not _late.search(title):
+		if _late.search(title):
+			continue
+		if Files.waits and not first.search(title):
+			more.append(title)
+		else:
 			_load(title)
+	if Files.waits:
+		_load_more(more)
 	ambience = Ambience.new()
 	ambience.name = "Ambience"
 	add_child(ambience)
@@ -119,6 +128,19 @@ func _on_sound(title: String, takes: int, fault: String) -> void:
 		push_error("audio: %s" % fault)
 	if takes:
 		_takes[title] = takes
+
+
+func _load_more(titles: Array[String]) -> void:
+	for part: StringName in [&"sounds", &"voices"]:
+		await Files.turn(part)
+		if part == &"voices":
+			load_siege()
+		for title in titles if part == &"sounds" else []:
+			_load(title)
+		Files.pass_on(part)            # the browser decodes them beside all else
+		while _waiting > 0:
+			await get_tree().process_frame
+		Files.over(part)
 
 
 ## The sounds of LATE.
