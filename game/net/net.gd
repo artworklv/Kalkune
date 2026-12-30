@@ -1,5 +1,5 @@
 extends Node
-## The link to the game server (kalkune-16-server, protocol 18). Text frames carry JSON events; binary frames (little
+## The link to the game server (kalkune-16-server, protocol 19). Text frames carry JSON events; binary frames (little
 ## endian, byte 0 = type): 1 = the own state (out), 2 = the snapshot of the players that moved (in), 3 / 4 / 5 = `shot`,
 ## `land`, `rico` of the bullets of the others (in, they come as `event`), 6 = the state of a car that this page drives
 ## (out), 7 = the cars that changed (in), 8 = the zombies (in), 9 = the zombies that this page moves (out).
