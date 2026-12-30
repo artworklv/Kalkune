@@ -420,7 +420,7 @@ func show_page(id: String, tab := "") -> void:
 		"controls":
 			var weapons := world.module(&"weapons") if world else null
 			if weapons:
-				_controls.guns = PackedInt32Array(weapons.carried)
+				_controls.guns = PackedInt32Array(Arsenal.places(weapons.kit, weapons.own))
 			_controls.render()
 		"settings":
 			_settings.sync()
@@ -555,6 +555,8 @@ func _on_play(name: String, code: String) -> void:
 
 func _choose(choice: Dictionary) -> void:
 	_choice = choice
+	if _net():
+		_net().look = int(choice.get("look", 0))      # `players` loads his body first
 	_start.say("", {}, true)
 	if _ready_to_enter:
 		_enter()

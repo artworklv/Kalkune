@@ -84,6 +84,7 @@ func load_models() -> void:
 		return
 	_loading = true
 	var meta: Dictionary = await Files.json("models/zombies_meta.json")
+	await Files.turn(&"zombies")
 	var extra: Array = []
 	if specialists:
 		var extension: Dictionary = await Files.json("models/specialists/specialists.json")
@@ -94,6 +95,7 @@ func load_models() -> void:
 	var gore := Glb.open(await Files.fetch("models/zombies_gore.glb", Files.FLAT))
 	if gore == null:
 		push_error("zombies: zombies_gore.glb did not load")
+		_finish_turn(&"zombies")
 		return
 	var flesh := _flesh(gore)
 	for n: Dictionary in gore.nodes:
@@ -103,11 +105,16 @@ func load_models() -> void:
 	for l: Dictionary in meta.looks:
 		if not l.rig in names:
 			names.append(l.rig)
+	var turn := &"zombies"
 	for title in names:
+		if title != names[0]:
+			turn = &"rigs"
+			await Files.turn(turn)
 		var dir := "models/specialists/" if title in extra else "models/"
 		var pack := Pack.open(await Files.fetch(dir + "zombies_%s.glb" % title, Files.RIG))
 		if pack == null:
 			push_error("zombies: zombies_%s.glb did not load" % title)
+			_finish_turn(turn)
 			return
 		var rig := ZombieRig.new()
 		await rig.build(get_tree(), pack, meta.clips[title], _texture)
@@ -115,15 +122,45 @@ func load_models() -> void:
 			rig.stumps.set_shader_parameter(p, flesh.get_shader_parameter(p))
 		_rigs[title] = rig
 		await _warm_up(title, meta.looks)
-	for l: Dictionary in meta.looks:
-		for k: String in l.kinds:
-			if not _by_kind.has(k):
-				_by_kind[k] = []
-			_by_kind[k].append(l)
+		if Files.waits:
+			_dress(meta.looks)
+		_finish_turn(turn)
+	_dress(meta.looks)
 	for k in ZombieKinds.KINDS:
 		if not _by_kind.has(k.id):
 			push_error("zombies: no look for %s" % k.id)
 			return
+	if specialists and ready_to_draw:
+		Files.over(&"zombies")
+
+
+## The ordinary game can join with just the first rig. In the local preview
+## the role is also its ability, so let other loads run but wait to join.
+func _finish_turn(turn: StringName) -> void:
+	if specialists and turn == &"zombies":
+		Files.pass_on(turn)
+	else:
+		Files.over(turn)
+
+
+## The looks of each kind with a rig that is there. While some are on their way, a kind without one has the looks of the others: nobody is invisible.
+func _dress(looks: Array) -> void:
+	var there := looks.filter(func(l: Dictionary) -> bool: return _rigs.has(l.rig))
+	if specialists and there.size() < looks.size():
+		return
+	_by_kind.clear()
+	for l: Dictionary in there:
+		for k: String in l.kinds:
+			_by_kind.get_or_add(k, []).append(l)
+	if there.size() < looks.size():
+		for k in ZombieKinds.KINDS:
+			if not _by_kind.has(k.id):
+				_by_kind[k.id] = there
+	if specialists:
+		for role: String in ZombieSpecialists.ROLES:
+			if not _by_kind.has(role):
+				push_error("zombies: no look for %s" % role)
+				return
 	ready_to_draw = true
 
 

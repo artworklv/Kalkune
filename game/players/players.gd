@@ -51,13 +51,13 @@ func setup(world: World) -> void:
 	_fov = world.player.camera.fov
 	set_process(false)
 	var began := Time.get_ticks_msec()
-	await bodies.load_all(get_tree())
+	_net = world.module(&"net")
+	await bodies.load_all(get_tree(), _net.look if _net else 0)
 	await guns.load_clips(bodies.more)
 	await Wounds.load_decals()
 	print("players: bodies ready in %d ms, %d ms of them on the thread of the game" % [Time.get_ticks_msec() - began, bodies.load_ms])
 	await _warm_up()
 	set_process(true)
-	_net = world.module(&"net")
 	if _net:
 		_net.event.connect(_on_event)
 		_net.snapshot.connect(_on_snapshot)
@@ -72,6 +72,8 @@ func _warm_up() -> void:
 	var eye := _world.player.camera.global_transform
 	var there: Array[Actor] = []
 	for look: int in [0, looks.size() - 1]:
+		if not bodies.has(look):
+			continue                       # the other body has the same shaders
 		var a := Actor.new(_world, bodies, guns, look)
 		add_child(a)
 		a.position = eye * Vector3(0.5 * there.size(), 0, -40)

@@ -24,6 +24,7 @@ const NO_BODY := 240.0            ## m / zoom: farther away a zombie needs no bo
 const KATANA := Arsenal.KATANA
 const FRESH := 0.6                ## s: a hit or a blast this long before a death pushes the body
 const NAMED := 200.0              ## m²: nearer than this the name of a zombie shows
+const NEAR_FIGHT := 40.0          ## m: with a zombie so near no file comes that can wait (Files.turn)
 const HERE := 250.0               ## m from the middle of a siege, as the server counts who takes part
 const EYES := 14.0                ## at night the eyes of one that climbs shine so much more: they show at 15 m without a lamp
 const SOIL := Vector2(0.9, 0.35)  ## on a body that climbs, and for the rest of its life
@@ -134,7 +135,11 @@ func setup(world: World) -> void:
 		lamps.dipped.connect(territory.set.bind(&"_lamp_time", 0.0))
 	# the models come once the game runs
 	if world.has_signal(&"built"):
-		world.built.connect(func() -> void: horde.load_models())
+		if Files.waits:
+			horde.load_models()      # it waits for its turn
+		else:
+			world.built.connect(func() -> void: horde.load_models())
+		Files.fights = func() -> bool: return fight() != IDLE or all.values().any(func(z: Zombie) -> bool: return z.body and z.body.position.distance_to(_effects.ears()) < NEAR_FIGHT)
 
 
 ## Their models come later, but their programs compile behind the loading page.

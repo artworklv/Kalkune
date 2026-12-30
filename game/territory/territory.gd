@@ -298,8 +298,10 @@ func _make_site_roads(pack: Pack) -> void:
 
 
 func _start_city() -> void:
+	await Files.turn(&"city")
 	var pack := await _files.fetch("city")
 	if pack == null:
+		Files.over(&"city")
 		return      # the game goes on without it
 	var made := TownCity.new()
 	add_child(made)
@@ -308,6 +310,7 @@ func _start_city() -> void:
 	if environment:
 		environment.feed(made.get_node("Picture"))
 	city = made
+	Files.over(&"city")
 
 
 func _part(title: String) -> Array:

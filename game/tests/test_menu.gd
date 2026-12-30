@@ -248,6 +248,22 @@ func test_the_combinations_fit_on_the_page() -> bool:
 	return true
 
 
+## Each number key shows its own gun. A missing gun does not move the next one to its key.
+func test_a_number_key_shows_its_gun() -> bool:
+	var page := ControlsPage.new()
+	for row: Array in [
+		[Arsenal.START + [Arsenal.NONE, Arsenal.C4, Arsenal.NONE], [1, 2, 0, 3, 4], [3, 4]],
+		[[5, 2, 6, Arsenal.NONE, Arsenal.C4, Arsenal.KATANA], [5, 2, 6, 3, 4, 15], [4]],
+		[[1, 2, 0, 3, 4, Arsenal.NONE], [1, 2, 0, 3, 4], []],
+	]:
+		page.guns = PackedInt32Array(row[0])
+		var keys := range(1, 10).filter(func(n: int) -> bool: return page.slots().has("Digit%d" % n))
+		t.equal(keys.map(func(n: int) -> Variant: return page.slots()["Digit%d" % n][0]), row[1], "the pictures of %s" % [row[0]])
+		t.equal(keys.filter(func(n: int) -> bool: return page._lacks("Digit%d" % n)), row[2], "the pale keys of %s" % [row[0]])
+	page.free()
+	return true
+
+
 ## The letters of the first page are wide: the top of each page has room for them in each language.
 func test_the_tops_of_the_pages_fit() -> bool:
 	for page: Control in [ControlsPage.new(), SettingsPage.new(), CreditsPage.new(), GuidePage.new(), WarsPage.new()]:

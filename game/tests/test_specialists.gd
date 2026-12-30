@@ -84,6 +84,32 @@ func test_opt_in() -> bool:
 	return true
 
 
+func test_partial_load() -> bool:
+	var ordinary := ZombieHorde.new(null)
+	var looks := [{"kinds": ["walker"], "rig": "avg"}, {"kinds": ["runner"], "rig": "thin"}]
+	ordinary._rigs["avg"] = ZombieRig.new()
+	ordinary._dress(looks)
+	t.check(ordinary.ready_to_draw, "an ordinary game joins after one rig")
+	t.equal(ordinary._by_kind["runner"], [looks[0]], "a runner has a temporary body")
+	ordinary.free()
+	var preview := ZombieHorde.new(null)
+	preview.specialists = true
+	preview._rigs["avg"] = ZombieRig.new()
+	preview._rigs["thin"] = ZombieRig.new()
+	for role: String in ZombieSpecialists.ROLES:
+		looks.append({"kinds": [role], "rig": role})
+	for role: String in ZombieSpecialists.ROLES:
+		preview._dress(looks)
+		t.check(not preview.ready_to_draw, "wait for " + role + " before the local siege")
+		preview._rigs[role] = ZombieRig.new()
+	preview._dress(looks)
+	t.check(preview.ready_to_draw, "the preview has the whole roster")
+	for role: String in ZombieSpecialists.ROLES:
+		t.equal(preview._by_kind[role][0].rig, role, "the right body for " + role)
+	preview.free()
+	return true
+
+
 func test_one_role_label() -> bool:
 	var roles := ZombieSpecialists.new()
 	var a := _spawn("gas")

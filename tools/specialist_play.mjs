@@ -243,10 +243,16 @@ try {
   assert.equal(await ask('module("net").specialists'), String(enabled));
   assert.equal(await ask(horde + '.specialists'), String(enabled));
   await page.until(async () => Number(await ask('module("net").my_id')) > 0, 90000);
-  log('joined local server');
+  const atJoin = Number(await ask(horde + '._rigs.size()'));
+  if (enabled) {
+    assert.equal(atJoin, 18, 'the first wave must have all the specialist rigs');
+    assert.equal(await ask(horde + '.ready_to_draw'), 'true');
+  } else assert.ok(atJoin >= 1 && atJoin <= 7);
+  log('joined local server with', atJoin, 'rigs ready');
   await page.click();
   await ask('module("audio").load_siege()');
   await ask(horde + '.load_models()');
+  await page.until(async () => Number(await ask(horde + '._rigs.size()')) === (enabled ? 18 : 7), 240000);
   await page.until(async () => await ask(horde + '.ready_to_draw') === 'true', 240000);
   await page.until(async () => await ask('module("audio")._waiting') === '0', 90000);
   const loaded = page.net().filter(r => r.url.includes('/models/specialists/'));
