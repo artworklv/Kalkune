@@ -1,6 +1,6 @@
 # Keep the pose of a jumping zombie at every distance
 
-[Issue #274](https://github.com/edgarMeinart/Kalkune/issues/274) · [Earlier change to distant crowds](2026-12-30-crowd.md) · [Replacement cast in Blender](https://github.com/edgarMeinart/kalkune-16/pull/102)
+[Client PR #305](https://github.com/edgarMeinart/Kalkune/pull/305) · [Issue #274](https://github.com/edgarMeinart/Kalkune/issues/274) · [Earlier change to distant crowds](2026-12-30-crowd.md) · [Replacement cast in Blender](https://github.com/edgarMeinart/kalkune-16/pull/102)
 
 When the Siren crouched, the hem of her dress stretched into long spikes behind her. This happened with both the current and replacement models. At a distance, the shader kept only the strongest bone at each vertex. Cloth near the pelvis could lose almost half of its connection to the moving leg.
 
