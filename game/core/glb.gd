@@ -151,6 +151,12 @@ func texture(index: int) -> ImageTexture:
 	return _textures[source]
 
 
+## Another picture in the place of picture `source`: all materials that have it show the new one.
+func set_picture(source: int, image: Image) -> void:
+	if _textures.has(source):
+		_textures[source].set_image(image)
+
+
 func _filter(index: int) -> BaseMaterial3D.TextureFilter:
 	var s: Dictionary = doc.samplers[int(doc.textures[index].get("sampler", 0))] if doc.has("samplers") else {}
 	if int(s.get("minFilter", LINEAR_MIPMAP)) == LINEAR_MIPMAP:
