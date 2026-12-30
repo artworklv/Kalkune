@@ -934,11 +934,17 @@ func test_an_upright_body_is_drawn_at_its_place() -> bool:
 		body.yaw = yaw
 		var one := ZombieHorde.Crowd.new()
 		var two := ZombieHorde.Crowd.new()
+		one.level = 2.0
+		two.level = 2.0
 		_zombies.horde._put_upright(one, body)
 		_zombies.horde._put_in(two, body.transform(), body.row, body.soil, body.shine)
-		for i in 15:
+		for i in 16:
 			worst = maxf(worst, absf(one.data[i] - two.data[i]))
 	t.check(worst < 1e-5, "the largest difference is %f" % worst)
+	_zombies.horde._draw()
+	for key: String in _zombies.horde._crowds:
+		var level := 2.0 if key.ends_with("_2") else 1.0 if key.ends_with("_1") else 0.0
+		t.check(_zombies.horde._crowds[key].level == level, "%s tells the shader its level" % key)
 	_zombies.horde.dispose(body)
 	return true
 
