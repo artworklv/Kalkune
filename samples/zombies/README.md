@@ -1,6 +1,6 @@
 # Infected · Kalkūnes iela 16
 
-Open [index.html](index.html) from a checkout or an extracted copy of the gallery. The viewer runs offline. Select a portrait or use the arrow keys to change characters. **Four views** shows a still sheet. Click a view or press 1–4 to enlarge it. The same angle stays selected as you change characters. Click again or press Escape to return. Devices set to reduce motion start on the still sheet. **Motion** returns to the animation.
+Open [index.html](index.html) from a checkout or an extracted copy of the gallery. The viewer runs offline. **Open AVIF** opens the selected animation in a new tab and keeps your place in the gallery. If a web server hosts the gallery, **Save AVIF** downloads the file. Select a portrait or use the arrow keys to change characters. **Four views** shows a still sheet. Click a view or press 1–4 to enlarge it. The same angle stays selected as you change characters. Click again or press Escape to return. Devices set to reduce motion start on the still sheet. **Motion** returns to the animation.
 
 ![All 28 appearances in the order listed below, from the worker to the swamp witch](portraits.webp)
 

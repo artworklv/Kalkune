@@ -16,6 +16,8 @@ Choose **Four views** and click a still or press 1–4 to enlarge it. The arrow 
 
 The [64 shots](../samples/zombies/cameras.json) contain 6,318 distinct frames at 1080 × 1350 and 30 fps. The looping animations total 210.6 seconds and 99,950,189 bytes. `tools/zombie_gallery.mjs` checks the hashes, timing and controls. Both Chromium and Firefox played all 28 files in an offline copy extracted from the ZIP. I checked the layout from 320 to 1920 pixels wide. The game export includes none of these files.
 
+Chromium used to replace the gallery when it followed a local download link. **Open AVIF** now opens a separate tab when reading from disk. Touch, mouse and keyboard tests kept the same actor selected in both browsers. When the gallery runs on a web server, **Save AVIF** downloads the animation. In both browsers the saved file matched the original byte for byte.
+
 ## In the yard
 
 Each pair uses the same camera at 1.5 m. The existing outfit is on the left. The specialist is on the right. The full gallery on the [review draft](https://github.com/edgarMeinart/kalkune-16/releases/tag/untagged-dcc21398e7f54d70357d) also has 3, 9, 15, 24 and 60 m, the two detail transitions, darkness, the flashlight and the five cuts. Draft downloads require repository write access.
@@ -91,6 +93,10 @@ The server sends the radius, remaining lifetime and expiry on its clock. Two ove
 ![Poison in daylight and darkness](img/2026-12-30-zombie-specialists/cloud.webp)
 ![A rally in daylight and darkness](img/2026-12-30-zombie-specialists/rally.webp)
 
+In this encounter the player stayed in the cloud while other attackers closed in. The first poison tick took five HP. The fourth arrived at 2.47 s and finished the player. The kill feed and respawn screen both identified the fumes.
+
+![The carrier after the first poison tick, then the poison message during respawn](img/2026-12-30-zombie-specialists/poison.webp)
+
 ## A late spectator
 
 Two browsers joined a local wave as a player and a late spectator. The spectator received all eleven roles in the greeting. Both clients drew the corresponding meshes. The jump rose 1.66 m on the player’s screen and 1.68 m on the spectator’s. Both went forward through the leap and into the landing. In a separate wave the spectator received 4.28 s of a five-second cloud. The two clocks read 3.494 s and 3.512 s when sampled together. Both clouds cleared.
@@ -131,7 +137,7 @@ The model list in `models.lock.json` stays unchanged. `tools/specialists.mjs` bu
 
 ## Checks on this computer
 
-- On main at `db614d25`, `tools/check.sh` passed 30,137 assertions in 77 Godot suites, including 490 in the new suite, plus 219 web tests, 13 MCP tests and 67 Python tests. Debug and release web exports passed.
+- On main at `c59b958e`, `tools/check.sh` passed 30,101 assertions in 77 Godot suites, including 490 in the new suite, plus 220 web tests, 13 MCP tests and 67 Python tests. Debug and release web exports passed.
 - Two installs from the review ZIP files passed. One used the original seventeen bodies and one used the new models. The 148 files in the standard web build and the model lock kept their SHA-256 digests.
 - The Rust tests passed 1,004 cases in each build, with 22 ignored. The WebSocket test confirmed both join modes and a late spectator. The local browser recorded 336 views and 22 detached heads in flight or at rest. The game applied six five-point poison ticks over five seconds and stopped on expiry.
 - The web test fired at the head, both forearms and both calves, checked the outgoing part, applied the corresponding wound and verified the next ray. The specialist run covered 55 hits. The joint build with [#296](https://github.com/edgarMeinart/Kalkune/pull/296) and all 28 appearances covered 140. This separate correction lets headshots reach the Glutton above its chest.

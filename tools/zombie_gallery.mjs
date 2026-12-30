@@ -83,6 +83,8 @@ async function playback() {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await page.send('Page.navigate', { url: new URL('index.html', root).href + '#witch' });
     await wait('witch.webp');
+    assert.equal(await page.eval('document.querySelector("#download").target'), '_blank');
+    assert.equal(await page.eval('document.querySelector("#download").hasAttribute("download")'), false);
     assert.deepEqual(await page.eval('cast.map(item => item[0])'), ids);
     await page.key('Digit3', true);
     await page.key('Digit3', false);
@@ -95,6 +97,7 @@ async function playback() {
     await page.key('ArrowRight', true);
     await page.key('ArrowRight', false);
     await wait('avg_worker.avif');
+    assert.equal(await page.eval('document.querySelector("#download").getAttribute("href")'), 'avg_worker.avif');
     assert.deepEqual(page.net(), []);
     assert.deepEqual(page.sockets(), []);
 

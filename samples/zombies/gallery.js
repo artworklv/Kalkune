@@ -32,6 +32,17 @@ const cast = [
 ];
 
 const byId = id => document.getElementById(id);
+// A file: link can replace the viewer when the browser ignores download.
+// Keep the roster open and show the local original in a separate tab.
+const fileLink = byId('download');
+const fromDisk = location.protocol === 'file:';
+if (fromDisk) {
+  fileLink.removeAttribute('download');
+  fileLink.target = '_blank';
+  fileLink.rel = 'noopener';
+  fileLink.querySelector('span').textContent = 'Open AVIF';
+  fileLink.querySelector('path').setAttribute('d', 'M14 4h6v6M20 4l-10 10M10 5H4v15h15v-6');
+}
 const group = index => index < 14 ? 'Common' : index < 17 ? 'Bosses' : 'Specialists';
 const num = n => String(n).padStart(2, '0');
 const deepLink = () => cast.findIndex(([id]) => '#' + id === location.hash);
@@ -79,9 +90,9 @@ function select(n, address = true) {
   byId('name').textContent = name;
   byId('story').textContent = story;
   byId('counter').innerHTML = num(visible.indexOf(n) + 1) + ' <small>/ ' + num(visible.length) + '</small>';
-  byId('download').href = id + '.avif';
-  byId('download').download = id + '.avif';
-  byId('download').setAttribute('aria-label', 'Save AVIF – ' + name);
+  fileLink.href = id + '.avif';
+  if (!fromDisk) fileLink.download = id + '.avif';
+  fileLink.setAttribute('aria-label', fromDisk ? 'Open AVIF in a new tab – ' + name : 'Save AVIF – ' + name);
   byId('angles').hidden = true;
   byId('motion').setAttribute('aria-pressed', String(!plate));
   byId('plate').setAttribute('aria-pressed', String(plate));
