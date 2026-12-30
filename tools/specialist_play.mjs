@@ -111,13 +111,13 @@ async function approach(ask, found, group, target, dist) {
   }
   assert.ok(place, 'no clear path to ' + target);
   await ask(place);
-  const pitch = { jumper: .14, frog: .019, pinhead: -.03, gas: -.12 }[target] ?? -.07;
+  const pitch = { jumper: .14, frog: -.14, sharkhead: -.28, pinhead: -.03, gas: -.12 }[target] ?? -.07;
   await ask(`player.set("pitch",${pitch})`);
 }
 
 async function observe(ask, page, found, group) {
   const num = found.get(role), actor = group + '.all[' + num + ']';
-  const dist = { sprinter: 24, jumper: 9.1, frog: 5.2, gas: 3, vomit: 12, pinhead: 14, witch: 15,
+  const dist = { sprinter: 24, jumper: 11, frog: 7.5, gas: 3, vomit: 12, pinhead: 14, witch: 15,
     incubus: 14, chainsawhead: 6, sharkhead: fire ? 22 : 5, succubus: fire ? 13 : 5 }[role];
   // Only keep action numbers and timings from the local test socket.
   const sent = [], events = [], frames = [], shots = new Set();
@@ -141,6 +141,8 @@ async function observe(ask, page, found, group) {
   const pattern = ['mode', 'velocity.length()', 'draw.y', 'hp', 'hop.get("t",-1.0)', 'attack.get("a",-1)',
     'attack.get("t",-1.0)', 'attack.get("hit",-1.0)', 'special', 'sees', 'draw.distance_to(player.position)'];
   const query = '[' + pattern.map(p => actor + '.' + p).join(',') + ']';
+  const roster = () => ask(group + '.state.total').then(Number);
+  const scheduled = await roster();
   await approach(ask, found, group, role, dist);
   log('approached', role, 'at', dist, 'm', num);
   const most = Number(await ask(actor + '.most'));
@@ -150,7 +152,7 @@ async function observe(ask, page, found, group) {
   if (fire) await ask(weapon + '.set("always_active",true)');
   const start = performance.now();
   let last = -1, rounds = 0;
-  let first = Infinity, motor = null;
+  let first = Infinity, motor = null, landed = false;
   while (performance.now() - start < 21000) {
     const time = (performance.now() - start) / 1000;
     const [mode, speed, height, hp, hop, attack, clock, hit, special, sees, distance] = JSON.parse(await ask(query));
@@ -177,8 +179,14 @@ async function observe(ask, page, found, group) {
         await once('aim');
       }
     } else if (active) first = Math.min(first, time);
-    if (!shots.size) await once('view');
-    if (hop > .27 && hop < .7) await once('sky');
+    // A PNG readback can take nearly as long as a whole hop. Keep the
+    // camera free for the apex once the actor starts to leave the ground.
+    if (!shots.size && hop < 0) await once('view');
+    if (hop > .46 && hop < .8) await once('sky');
+    if (hop < 0 && shots.has('sky') && !landed) {
+      landed = true;
+      await ask('player.set("pitch",' + (role === 'frog' ? -.44 : -.16) + ')');
+    }
     if (attack >= 0) await once(clock < .72 * hit ? 'windup' : 'contact');
     if (attack >= 0 && clock >= hit * .94 && hit > 0) await once('impact');
     if (speed > 6.1) await once('fast');
@@ -194,14 +202,20 @@ async function observe(ask, page, found, group) {
   log('end', role, 'peak', peak.toFixed(2), 'm/s, rise', rise.toFixed(2), 'm, closest', nearest.toFixed(2), 'm', [...shots].join(' '));
   log('actions', sent.map(e => e.t + '/' + (e.a ?? '')).join(' '));
   log('received', events.filter(e => e.t !== 'zspawn' || e.n > 1).slice(0, 8).map(e => e.t + '/' + (e.dmg ?? e.hp ?? e.n ?? '')).join(' '));
-  await Bun.write(join(out, 'field.json'), JSON.stringify({ role, dist, rounds, shots: [...shots], events, sent, frames, motor }, null, 1));
+  const total = await roster();
+  log('wave', scheduled, 'to', total);
+  await Bun.write(join(out, 'field.json'), JSON.stringify({ role, dist, rounds, scheduled, total, shots: [...shots], events, sent, frames, motor }, null, 1));
   assert.ok(Number.isFinite(first), 'no action by ' + role);
   if (fire) {
     await ask(weapon + '.set("always_active",false)');
     assert.ok(rounds > 0, 'expected a shot from this player');
     return;
   }
-  if (role !== 'sprinter') assert.ok(sent.some(e => e.t === 'zatk' && e.a === what), 'missing attack');
+  // A warm start can catch the giant in full charge after its roar.
+  // We still need the shoulder hit, stagger and server damage below.
+  const charging = role === 'pinhead' && frames[0].mode === 9;
+  if (role !== 'sprinter' && !charging)
+    assert.ok(sent.some(e => e.t === 'zatk' && e.a === what), 'missing attack');
   if (role === 'chainsawhead') assert.equal(motor, 'saw_idle_loop');
   if (role === 'pinhead') {
     assert.ok(sent.some(e => e.t === 'zhit' && e.a === 4), 'no charge contact');
@@ -210,6 +224,8 @@ async function observe(ask, page, found, group) {
   }
   if (role === 'vomit') assert.ok(sent.some(e => e.t === 'zspit'), 'no spit release');
   if (role === 'gas') assert.ok(events.some(e => e.t === 'zfumes'), 'no cloud received');
+  // Another screamer may answer at about the same time.
+  if (role === 'witch') assert.ok(total >= scheduled + 6, 'no reinforcements after the call');
 }
 
 let page;
