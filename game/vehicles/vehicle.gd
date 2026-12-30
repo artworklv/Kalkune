@@ -815,6 +815,11 @@ func _rock_it(dt: float) -> void:
 
 
 ## In a shut box of the garages, and the eye is not in it.
+## Nobody is in it and nothing moves: `update` found that for some time.
+func rests() -> bool:
+	return _idle > 1.5 and asleep and seats.max() == 0 and not is_mine()
+
+
 func is_shut_in(garages: Node, eye: Vector3) -> bool:
 	if garages == null:
 		return false

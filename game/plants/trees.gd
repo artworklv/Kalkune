@@ -85,6 +85,7 @@ class Plant:
 var kinds: Array = []
 var by_id: Dictionary[int, Plant] = {}
 var volume := true                        ## the option `trees3d`
+var _coming: Dictionary[String, Array] = {}      ## sets whose records are not all there
 var on_set := Callable()                  ## tree_fall.gd: the trees of a tile are there
 
 var _world: World
@@ -188,6 +189,7 @@ func setup(world: World, pack: Pack) -> void:
 	var chunks: Dictionary[Vector2i, Array] = {}
 	for row: Array in pack.doc.list:
 		var t := _record(row)
+		_enter(t)
 		var c := Vector2i((Vector2(t.at.x, t.at.z) / CHUNK).floor())
 		if not chunks.has(c):
 			chunks[c] = []
@@ -291,16 +293,21 @@ func _record(row: Array) -> Plant:
 	t.r = kinds[t.kind].trunk * t.scale * t.width
 	var a: float = sin(row[1] * 12.9898 + row[3] * 78.233) * 43758.5453
 	t.hash = a - floorf(a)
+	return t
+
+
+## From now on the game finds it.
+func _enter(t: Plant) -> void:
 	var cell := Vector2i(floori(t.at.x / CELL), floori(t.at.z / CELL))
 	if not _grid.has(cell):
 		_grid[cell] = []
 	_grid[cell].append(t)
 	by_id[t.id] = t
-	return t
 
 
 ## The trees of a tile of the territory: rows of 10 numbers one after the other, or each row in its array.
-func add_set(key: String, rows: Variant) -> void:
+## `pause` = the work of more frames: the trees are there all at one time, after the last one.
+func add_set(key: String, rows: Variant, pause := Callable()) -> void:
 	remove_set(key)
 	if rows.is_empty():
 		return
@@ -310,8 +317,16 @@ func add_set(key: String, rows: Variant) -> void:
 			list.append(_record(row))
 	else:
 		var flat := Array(rows)
+		_coming[key] = list
 		for i in range(0, flat.size(), 10):
 			list.append(_record(flat.slice(i, i + 10)))
+			if pause.is_valid() and i % 400 == 390:
+				await pause.call("trees")
+				if not is_same(_coming.get(key), list):
+					return
+		_coming.erase(key)
+	for t in list:
+		_enter(t)
 	_sets[key] = {"multi": _chunk(list), "trees": list}
 	_look.append_array(list)
 	_eye = Vector3.INF
@@ -320,6 +335,7 @@ func add_set(key: String, rows: Variant) -> void:
 
 
 func remove_set(key: String) -> void:
+	_coming.erase(key)
 	if not _sets.has(key):
 		return
 	var gone: Dictionary = _sets[key]

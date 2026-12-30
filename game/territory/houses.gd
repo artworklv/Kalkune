@@ -295,10 +295,16 @@ func prepare(doc: Dictionary, pack: Pack) -> Array[House]:
 	return made
 
 
-func add(key: String, made: Array[House], doc: Dictionary, pack: Pack) -> void:
+## `pause` = the work of more frames; a tile that goes away meanwhile takes with it what is there.
+func add(key: String, made: Array[House], doc: Dictionary, pack: Pack, pause := Callable()) -> void:
 	var rows := pack.floats(doc.houses.doors)
 	var now := hour()
+	_of_tile[key] = made
 	for house in made:
+		if pause.is_valid():
+			await pause.call("houses")
+			if not is_same(_of_tile.get(key), made):
+				return
 		for k in house.doors.y:
 			_door(house, k, rows, (house.doors.x + k) * 15, doc.houses.words)
 		for k in house.panes.size() / 8:
@@ -308,7 +314,6 @@ func add(key: String, made: Array[House], doc: Dictionary, pack: Pack) -> void:
 		for r in house.rooms:
 			_relight(r, now)
 			_write(r)
-	_of_tile[key] = made
 	_doors_dirty = true
 	_timers.erase(&"dry")
 
@@ -383,13 +388,15 @@ func _solid_door(d: Door) -> void:
 func remove(key: String) -> void:
 	if not _of_tile.has(key):
 		return
-	for k: int in doors.keys():
-		if doors[k].house in _of_tile[key]:
-			if doors[k].body:
-				doors[k].body.queue_free()
-			_moving.erase(doors[k])
-			doors.erase(k)
 	for house: House in _of_tile.get(key, []):
+		for k in house.doors.y:
+			var d: Door = doors.get(house.id * 1024 + k)
+			if d == null:
+				continue
+			if d.body:
+				d.body.queue_free()
+			_moving.erase(d)
+			doors.erase(d.key)
 		for part in house.interiors:
 			_drop(part)
 		if house.pane_body:
@@ -1117,7 +1124,7 @@ func set_server(town: Dictionary) -> void:
 ## True once in `every` seconds.
 func _due(title: StringName, every: float) -> bool:
 	var now := Time.get_ticks_msec() / 1000.0
-	if now < _timers.get(title, 0.0):
+	if now < _timers.get(title, 0.0) or not Pace.turn():
 		return false
 	_timers[title] = now + every
 	return true
@@ -1162,7 +1169,7 @@ func update(delta: float, eye: Vector3) -> void:
 	if _fixtures_dirty:
 		_fixtures_dirty = false
 		_draw_fixtures(eye)
-	if _doors_dirty:
+	elif _doors_dirty:
 		_doors_dirty = false
 		_draw_doors(eye)
 	if _due(&"dry", 1.0):

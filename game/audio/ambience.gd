@@ -81,6 +81,7 @@ class Grove:
 	var trees: Array[Vector3] = []
 	var on := false
 
+var _works: Array[Callable] = []      ## of the look at the place: one of them in a frame
 var heard := {"flats": 0, "windows": 0, "groups": 0}
 var events: Dictionary[String, int] = {}
 var flats: Dictionary[String, Flat] = {}
@@ -565,7 +566,9 @@ func _process(delta: float) -> void:
 			hush(0.0)
 	_clock += delta
 	_wait -= delta
-	if _wait > 0.0 or _world == null:
+	if _works and _world and Pace.turn():
+		(_works.pop_front() as Callable).call()
+	if _wait > 0.0 or _world == null or _works or not Pace.turn():
 		return
 	_wait = TICK
 	var map := _world.module(&"map")
@@ -589,10 +592,7 @@ func _process(delta: float) -> void:
 	_second -= TICK
 	if _second <= 0.0:
 		_second = 1.0
-		_update_trees(ears)
-		_update_roads(ears, level)
-		_update_shore(ears)
-		_update_stream(ears)
+		_works = [_update_trees.bind(ears), _update_roads.bind(ears, level), _update_shore.bind(ears), _update_stream.bind(ears)]
 	_next_car -= TICK
 	if _next_car <= 0.0:
 		_next_car = -log(1.0 - randf()) * CAR_EVERY / maxf(0.05, level)

@@ -12,6 +12,7 @@ const BODY := "body"      ## a character: skeleton and meshes for GLTFDocument, 
 const RIG := "rig"        ## a skeleton of the zombies: skins, clips as a texture of bone matrices (web/src/zombieRig.js)
 const SHARP := "sharp"    ## the whole pictures of a model of tools/later.mjs as a Pack
 const RAW := "raw"
+const PICTURE := "picture"  ## a square JPG as RGB bytes with all mip levels; only in a page
 
 static var started := false     ## the game runs: a file that does not come stops it no more
 

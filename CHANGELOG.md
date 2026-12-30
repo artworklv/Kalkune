@@ -4,6 +4,17 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The first look at the far city, and the first look at the river, do not stop the game for 0.2 s. [Details](changelog/2026-12-30-far-city-ready.md)
+- In the sight of the BTR and in the binoculars the graphics card no longer draws what the black ring covers: 13 to 17 % less work in the BTR, 7 % in the binoculars. [Details](changelog/2026-12-30-sight-mask.md)
+- The first minute has fewer long frames: works that come again and again do not meet in one frame, and a new tile comes in small parts. [Details](changelog/2026-12-30-first-minute.md)
+- The first lake on a drive does not stop the picture for 0.4 s. [Details](changelog/2026-12-30-first-lake.md)
+- The way finder of the zombies looks at the near bodies only, not at all 11 500 of the town. [Details](changelog/2026-12-30-way-finder-near.md)
+- The page makes five times less garbage in each frame. [Details](changelog/2026-12-30-less-garbage.md)
+- The first drive into a street of the town does not stop the picture for 1 s. [Details](changelog/2026-12-30-new-streets.md)
+- The yard of house 16 is no longer drawn behind a hill or a house far away, and its smallest things end at 300 m. [Details](changelog/2026-12-30-far-boxes.md)
+- The willows at the pond and behind house 16 take less work of the graphics card. They look the same. [Details](changelog/2026-12-30-willow.md)
+- `tools/check.sh` stops at once when `build/` is older than the code or the models that make it, and names the command that repairs it. `tools/models.mjs native` then also removes the old tiles. [Details](changelog/2026-12-30-old-data.md)
+- Firefox: at house 16 the game waits less for answers about what walls hide: 63 frames in a second and not 54 on our Linux computer. [Details](changelog/2026-12-30-dear-answers.md)
 - The log of the server says why the frames of a player are slow: the time of the page, the time of the graphics card, and if a smaller picture helped. [Details](changelog/2026-12-30-log-of-the-speed.md)
 - The BTR rolls over zombies that crawl and those behind it. The shells of the artillery do not stop the game for 1 to 4 s any more, and a shell on a house opens its roof and the storey below it. [Details](changelog/2026-12-30-shells-crush.md)
 - Who leaves the game stays on the map for 10 seconds more, and the dead and the players can still kill him. The others see the words "left" and the seconds above him. A new card of the guide tells this rule. [Details](changelog/2026-12-30-leave-body.md)

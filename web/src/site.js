@@ -27,13 +27,13 @@ const EDGE = 0.0017, PRUNE_ABOVE = 0.6;
 // The walls and the fittings from afar: no point moves more than `FAR` m, and what is smaller is gone. The engine takes this form where `FAR` is less
 // than a pixel, for each camera by its own field: at 270 m, in a sight much farther. The yard was 1.35 million triangles for a strip on the horizon.
 export const FAR = 0.25;      // m
+const LIGHTS = new Set(['k16_wt_beacon']);      // the red lamp of the water tower: small, but seen from the whole territory by night
 const FAR_FROM = 200, FAR_GAIN = 0.8;      // triangles: fewer stay as they are; the part that may be left
 
-/** The triangles of the far form, or null when it is not worth it. `MeshoptSimplifier` is ready. */
+/** The triangles of the far form, none when all of it is smaller, or null when it is not worth it. `MeshoptSimplifier` is ready. */
 export function farForm(idx, pos) {
-  if (idx.length < 3 * FAR_FROM) return null;
   const [far] = MeshoptSimplifier.simplify(idx, pos, 3, 3, FAR, ['Prune', 'ErrorAbsolute']);
-  return far.length >= 3 && far.length < FAR_GAIN * idx.length ? far : null;
+  return far.length === 0 || (idx.length >= 3 * FAR_FROM && far.length < FAR_GAIN * idx.length) ? far : null;
 }
 const propLevels = new Map();
 function levelsOf(key, name, { pos, idx }) {
@@ -50,28 +50,43 @@ function levelsOf(key, name, { pos, idx }) {
   return propLevels.get(key);
 }
 
-// A far willow strand is straight (pond.js of the old game): each of its 8 triangles per card has one of the 4 corners at v = 0
-// or 1. null = the packer mixed the cards: they stay as they are.
-function farWillow({ uv, pos, idx }) {
-  if (idx.length % 24) return null;
-  const out = new Uint32Array(idx.length / 2), U = (k) => uv[2 * k], same = (p, q) => U(p) === U(q) && [0, 1, 2].every((e) => pos[3 * p + e] === pos[3 * q + e]);
-  let n = 0;
-  for (let i = 0; i < idx.length; i += 24) {
-    const c = [-1, -1, -1, -1];      // the 2 corners at the top, the 2 at the bottom
-    for (let j = i; j < i + 24; j++) {
-      const k = idx[j], v = uv[2 * k + 1];
-      if (v !== 0 && v !== 1) continue;
-      const first = c[2 * v] < 0 || U(k) === U(c[2 * v]), slot = 2 * v + (first ? 0 : 1);
-      if (c[slot] >= 0 && c[slot] !== k && !same(k, c[slot])) return null;
-      c[slot] = k;
+// The part of a willow strand in its picture of 1024 x 1024: left, top, right, bottom. 4 strands of 256 texels side by side; outside of it no
+// mip level has a leaf (tests/test_site.gd looks at the picture).
+export const STRANDS = [[32, 28, 234, 984], [46, 22, 241, 940], [78, 22, 247, 970], [62, 4, 171, 876]];
+
+/**
+ * The strands of a willow (pond.js of the old game), as few pixels as they need. A card of the file has 8 triangles: 2 parts, one above the
+ * other, with a face for each side. Only 13 % of its picture is a leaf, and the willow at the pond took 7 ms of a frame of a Mac. So a card
+ * ends where its strand ends, and has one face: the shader gives its other side the same light. `far` = the same strands, straight.
+ * null = the packer mixed the cards: they stay as they are.
+ */
+export function strands(p) {
+  if (p.idx.length % 24) return null;
+  const n = p.pos.length / 3, cards = p.idx.length / 24, out = { ...p, idx: new Uint32Array(12 * cards) }, far = new Uint32Array(6 * cards), width = {};
+  for (const k of ['pos', 'nor', 'uv', 'col']) if (p[k]) { width[k] = p[k].length / n; out[k] = new Float32Array(6 * cards * width[k]); }
+  for (let c = 0; c < cards; c++) {
+    const at = new Map();
+    let left = Infinity, right = -Infinity;
+    for (let j = 24 * c; j < 24 * c + 24; j++) {
+      const k = p.idx[j], u = p.uv[2 * k], v = p.uv[2 * k + 1];
+      at.set(`${u} ${v}`, k);
+      left = Math.min(left, u); right = Math.max(right, u);
     }
-    if (c.includes(-1)) return null;
-    if (U(c[0]) !== U(c[2])) [c[2], c[3]] = [c[3], c[2]];
-    if (U(c[0]) !== U(c[2]) || U(c[1]) !== U(c[3])) return null;
-    out.set([c[0], c[1], c[2], c[1], c[3], c[2], c[0], c[2], c[1], c[1], c[2], c[3]], n);
-    n += 12;
+    const rows = [...new Set([...at.values()].map((k) => p.uv[2 * k + 1]))].sort((a, b) => a - b), strand = Math.round(left * 4);
+    if (at.size !== 6 || rows.length !== 3 || rows[0] !== 0 || rows[2] !== 1 || !STRANDS[strand] || Math.abs(right - left - 0.25) > 1e-3) return null;
+    const [x0, y0, x1, y1] = STRANDS[strand], across = [x0 / 256, x1 / 256], down = [y0 / 1024 / rows[1], 1, (y1 / 1024 - rows[1]) / (1 - rows[1])];
+    for (let row = 0; row < 3; row++) for (let side = 0; side < 2; side++) {
+      const above = row === 2 ? 1 : 0, [a, b, d, e] = [`${left} ${rows[above]}`, `${right} ${rows[above]}`, `${left} ${rows[above + 1]}`, `${right} ${rows[above + 1]}`].map((k) => at.get(k)), s = across[side], t = down[row];
+      if (a === undefined || b === undefined || d === undefined || e === undefined) return null;
+      for (const [k, w] of Object.entries(width)) for (let q = 0; q < w; q++) {
+        out[k][w * (6 * c + 2 * row + side) + q] = (p[k][w * a + q] * (1 - s) + p[k][w * b + q] * s) * (1 - t) + (p[k][w * d + q] * (1 - s) + p[k][w * e + q] * s) * t;
+      }
+    }
+    const v = 6 * c;
+    out.idx.set([v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4, v + 3, v + 5, v + 4], 12 * c);
+    far.set([v, v + 1, v + 4, v + 1, v + 5, v + 4], 6 * c);
   }
-  return out;
+  return { mesh: out, far };
 }
 
 // Where grass grows (game/plants/grass.gd): the lawn of the site and what stands on it. Not the willows: their boughs hang over it.
@@ -289,7 +304,8 @@ class Batch {
       });
     } else {
       const far = whole ? null : farForm(idx, pos);
-      if (far) out.lods = [[FAR, pack.add(far)]];
+      if (far?.length) out.lods = [[FAR, pack.add(far)]];
+      else if (far) out.small = true;      // nothing of it is as large as `FAR`
     }
     return out;
   }
@@ -444,7 +460,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
       // the models of one entrance are one mesh with levels of detail
       const own = prop ? `${base}${house}_${/_(\d+)_\d+$/.exec(name)?.[1]}` : section + (willow ? name : '');
       visit(root, IDENTITY, (mesh, m, mat) => {
-        const p = SHEETS.test(materials[mat].name) ? hemmed(mesh) : mesh, far = willow && farWillow(p);
+        const slim = willow ? strands(mesh) : null, p = slim?.mesh ?? (SHEETS.test(materials[mat].name) ? hemmed(mesh) : mesh), far = slim?.far;
         const lod = prop ? levelsOf(`${f}|${node.mesh}|${p.idx.length}`, materials[mat].name, p) : far ? { edges: [110 * EDGE], levels: [far] } : null;
         batch(own, prop ? 'prop' : 'static', mat, { house }).add(p, m, null, prop ? middle : codes(p, m, house, name), lod);
       });
@@ -513,7 +529,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     return pack.add(colors);
   };
   const written = joinSmall([...batches.values()], materials).map(({ batch: b, of, ...rest }) => {
-    const out = { ...rest, ...b.write(pack, materials[rest.material].ground !== null) };
+    const out = { ...rest, ...b.write(pack, materials[rest.material].ground !== null || LIGHTS.has(materials[rest.material].name)) };
     let v = 0, t = 0;
     for (const { batch } of of ?? []) { b.give(batch, v, t); v += batch.n; t += batch.i; }      // for the casters: they stay in their sections
     return out;
