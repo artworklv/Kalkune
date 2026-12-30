@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-30
 
 - The game is faster while the big gun of the BTR fires: a bullet looks only at the lamps, panes and fences near its way. The hits are the same. [Details](changelog/2026-12-30-shots-look-near.md)
+- Smoke, dust and fire take about half of the work of the graphics card, and the sky up to a quarter less. They look the same. [Details](changelog/2026-12-30-smoke-and-sky.md)
 - The first look at the far city, and the first look at the river, do not stop the game for 0.2 s. [Details](changelog/2026-12-30-far-city-ready.md)
 - In the sight of the BTR and in the binoculars the graphics card no longer draws what the black ring covers: 13 to 17 % less work in the BTR, 7 % in the binoculars. [Details](changelog/2026-12-30-sight-mask.md)
 - The first minute has fewer long frames: works that come again and again do not meet in one frame, and a new tile comes in small parts. [Details](changelog/2026-12-30-first-minute.md)
