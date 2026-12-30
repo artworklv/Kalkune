@@ -307,8 +307,14 @@ func _start_city() -> void:
 	var environment := _world.module(&"environment")
 	if environment:
 		environment.feed(made.get_node("Picture"))
+	await made.prepare(_picture_size(), get_tree().process_frame)
 	city = made
 	Files.over(&"city")
+
+
+func _picture_size() -> Vector2i:
+	var size := get_viewport().get_visible_rect().size
+	return Vector2i(size) if size.x > 16.0 else Vector2i(1280, 720)
 
 
 func _part(title: String) -> Array:
@@ -621,8 +627,7 @@ func _process(delta: float) -> void:
 		_mark("lamps")
 	if city:
 		var fog := _fog()
-		var size := get_viewport().get_visible_rect().size
-		city.update(player.camera, fposmod(clock(), 24.0), floorf(clock() / 24.0), night(), fog, Vector2i(size) if size.x > 16.0 else Vector2i(1280, 720))
+		city.update(player.camera, fposmod(clock(), 24.0), floorf(clock() / 24.0), night(), fog, _picture_size())
 		_mark("city")
 	longest = maxi(longest, Time.get_ticks_usec() - began)
 

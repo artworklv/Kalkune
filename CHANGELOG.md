@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The first look at the far city, and the first look at the river, do not stop the game for 0.2 s. [Details](changelog/2026-12-30-far-city-ready.md)
 - The first minute has fewer long frames: works that come again and again do not meet in one frame, and a new tile comes in small parts. [Details](changelog/2026-12-30-first-minute.md)
 - The first lake on a drive does not stop the picture for 0.4 s. [Details](changelog/2026-12-30-first-lake.md)
 - The way finder of the zombies looks at the near bodies only, not at all 11 500 of the town. [Details](changelog/2026-12-30-way-finder-near.md)
