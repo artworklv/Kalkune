@@ -188,6 +188,34 @@ func test_skeleton() -> bool:
 	return true
 
 
+func test_a_wide_chest_does_not_cover_the_head() -> bool:
+	await _start()
+	for k: int in [ZombieKinds.FAT, ZombieKinds.BRUTE, ZombieKinds.GLUTTON]:
+		var body: ZombieBody = _zombies.horde.create(k, 0)
+		body.pose("Idle1", 0.0)
+		var head := body.capsule(body.parts[2])
+		var chest := body.capsule(body.parts[1])
+		var centre := head[0].lerp(head[1], 0.45)
+		var name: String = body.look.id
+		for d: float in [1.5, 3.5, 9.0, 15.0]:
+			var from := Vector3(0, 1.6, -d)
+			var hit := body.raycast(from, from.direction_to(centre), d + 2.0)
+			t.equal(hit.get("part"), "head", "%s at %.1f m" % [name, d])
+		var eye := Vector3(0, 1.6, -3.5)
+		var way := eye.direction_to(centre)
+		var to_ribs := eye.direction_to(chest[0].lerp(chest[1], 0.43))
+		t.equal(body.raycast(eye, to_ribs, 5.0).get("part"), "chest", name + " still takes a chest shot")
+		t.check(body.raycast(eye, way, 1.0).is_empty(), name + " out of range")
+		var seen := {"to": body.transform(), "mix": body.mix(), "lost": body.lost}
+		_zombies.horde.set_lost(body, ZombieKinds.HEAD)
+		t.check(body.raycast(eye, way, 5.0).get("part") != "head", name + " lost its head")
+		body.position.x += 8.0
+		t.equal(body.raycast(eye, way, 5.0, seen).get("part"), "head", name + " in the saved pose")
+		t.check(body.capsule(body.parts[1])[1].is_equal_approx(chest[1] + Vector3.RIGHT * 8.0), name + " keeps its neck joint")
+		_zombies.horde.dispose(body)
+	return true
+
+
 ## From the yard through the street door into the stairs of house 16, to the player on the 1st floor.
 func test_way_into_the_house() -> bool:
 	await _start()
