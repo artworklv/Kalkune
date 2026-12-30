@@ -148,11 +148,13 @@ func test_the_key_raises_and_lowers_them() -> bool:
 	t.check(_glass.up and not _guns.hands.visible, "the key is down: at the eyes, the gun is away")
 	var m := tan(deg_to_rad(36.0)) / tan(deg_to_rad(_world.player.camera.fov / 2.0))
 	t.check(absf(m - 8.0) < 0.05, "8 times larger: %.2f" % m)
+	t.check(_glass.open_fields().is_equal_approx(Binoculars.fields(_glass._scale.size) / _glass._scale.size.y), "what is outside of the fields need not be drawn: %s" % _glass.open_fields())
 	t.check(absf(_guns.sensitivity * 8.0 - 1.0) < 0.02, "the mouse is as much slower: %.3f" % _guns.sensitivity)
 	t.check(_guns.aiming and _guns.move_factor < 0.6, "no sprint")
 	_key(false)
 	await _wait(0.6)
 	t.check(not _glass.busy and not _glass.visible and _guns.hands.visible, "the key is up: the gun is back")
+	t.equal(_glass.open_fields(), Vector2.ZERO, "and all is drawn")
 	t.check(absf(_world.player.camera.fov - 72.0) < 0.01, "the usual field: %.2f" % _world.player.camera.fov)
 	Options.opts.aimToggle = true
 	_key(true)

@@ -245,6 +245,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   graphics process), `counts.dear` is true: a fence, one call for each answer, half the questions, and larger boxes for a camera that moves. A hidden thing has only the visual layer
   `Occlusion.HIDDEN`: no camera sees it, and its shadow stays. A box is larger than its things by 0.4 % of its distance when the camera stands, and by up to 2 % when it moves (who runs past a corner must not
   see a far house come late). So `node.layers` of such a thing is not always its own: a copy asks `Occlusion.layers_of(node)`.
+  A sight with a black ring (the BTR, the binoculars) tells its round fields (`hud.sight_field()`, `binoculars.open_fields()`). The page puts the nearest depth on the rest after the questions and
+  before the colours (`mask`), so nothing is made there. A new sight that is fully black outside of a circle belongs into `_fields` of `occlusion.gd`.
   A new way to look through a wall at once (a door, a hole) must hold it: `_opens` and `_hold`. `Occlusion.enabled = false` draws all.
 - Without a page the engine does this itself (`game/core/occluders.gd`, occlusion culling; a web build does not have it). The occluders are the bodies of the
   collision of the houses that `web/src/site.js` marks with `hides`: drawn and opaque. One occluder for each house (never more than 120: with more, the

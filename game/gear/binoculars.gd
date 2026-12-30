@@ -270,6 +270,11 @@ static func fields(view: Vector2) -> Vector2:
 	return Vector2(r, r * APART)
 
 
+## The fields in heights of the view when the binoculars are at the eyes: all outside of them is black. ZERO = they are not.
+func open_fields() -> Vector2:
+	return fields(_scale.size) / _scale.size.y if _near == 1.0 and _glass.is_visible_in_tree() else Vector2.ZERO
+
+
 func _show(dt: float) -> void:
 	visible = _near > 0.0 or _warm > 0
 	if _near == 0.0:

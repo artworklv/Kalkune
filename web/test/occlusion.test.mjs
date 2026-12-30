@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createCells, createOcclusion } from '../src/occlusion.js';
+import { createCells, createOcclusion, ringOf } from '../src/occlusion.js';
 
 // a camera at `eye` that looks along −z, turned by `yaw`
 const view = (cells, eye, yaw = 0) => cells.step(eye, [Math.cos(yaw), 0, -Math.sin(yaw), 0, 1, 0, Math.sin(yaw), 0, Math.cos(yaw)], 0.8, 0.5, 0.05);
@@ -63,7 +63,7 @@ function card(ms, late = 2) {
     if (boxes.due(100, 50)) boxes.draw(c, { colors: [], array: null });
     return changes;
   };
-  return { boxes, calls, picture, seen, asked: () => asked };
+  return { boxes, calls, picture, seen, asked: () => asked, c };
 }
 const HOUSES = 12, street = (boxes) => { for (let i = 0; i < HOUSES; i++) boxes.cells.set(i, -1, -6 + i, -1, -21, -5.2 + i, 1, -20); };
 
@@ -117,4 +117,39 @@ test('a far box is a little larger than its things for a camera that stands, and
   expect(margin(0)).toBeCloseTo(1.2, 1);
   expect(margin(0.085)).toBeCloseTo(6, 1);       // 5 m in a second at 60 pictures in a second
   expect(margin(0.5)).toBeCloseTo(6, 1);
+});
+
+test('the mask of a sight covers no point of a round field, and all but a thin edge of the rest', () => {
+  for (const [r, side, aspect] of [[0.47, 0, 1.35], [0.47, 0, 1.78], [0.35, 0, 0.7], [0.51, 0, 1], [0.37, 0.288, 1.35], [0.464, 0.359, 1.78]]) {
+    const t = ringOf(r, side, aspect), covered = new Uint8Array(200 * 200);
+    for (let i = 0; i < t.length; i += 18) {      // two triangles = one rectangle
+      const [x0, y0, x1, y1] = [t[i], t[i + 1], t[i + 6], t[i + 7]];
+      for (let y = 0; y < 200; y++) for (let x = 0; x < 200; x++) { const u = (x + 0.5) / 100 - 1, v = (y + 0.5) / 100 - 1; if (u > x0 && u < x1 && v > y0 && v < y1) covered[200 * y + x] = 1; }
+    }
+    let black = 0, area = 0;
+    for (let i = 0; i < t.length; i += 18) area += (t[i + 6] - t[i]) * (t[i + 7] - t[i + 1]) / 4;
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 200; x++) {
+      const u = ((x + 0.5) / 100 - 1) * aspect / 2, v = ((y + 0.5) / 100 - 1) / 2, free = Math.hypot(Math.abs(u) - side, v) < r;
+      if (free) expect(covered[200 * y + x]).toBe(0); else black++;
+    }
+    expect(area).toBeGreaterThan(0.15);
+    expect(Math.abs(black / 40000 - area)).toBeLessThan(0.006);
+  }
+});
+
+test('a mask is drawn once in a frame, in the picture of the game only, and the boxes know nothing of it', () => {
+  const { boxes, c, picture } = card(0), state = { colors: [], array: null };
+  street(boxes);
+  for (let i = 0; i < 40; i++) picture();
+  expect(boxes.rings(100, 50)).toBe(false);
+  boxes.mask(0.47, 0);
+  picture();
+  expect([boxes.rings(512, 512), boxes.rings(100, 50)]).toEqual([false, true]);
+  boxes.cover(c, state);
+  expect(boxes.rings(100, 50)).toBe(false);
+  for (let i = 0; i < 40; i++) picture();
+  expect([...boxes.cells.cells.values()].every((o) => o.hidden)).toBe(true);
+  boxes.mask(0, 0);
+  picture();
+  expect(boxes.rings(100, 50)).toBe(false);
 });
