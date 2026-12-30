@@ -69,6 +69,7 @@ var _faces := MultiMesh.new()        ## the smooth faces of the cuts, at the stu
 var _heaps := MultiMesh.new()        ## the sawdust
 var _wood := MultiMesh.new()
 var _wood_due := false
+var logs: Logs                      ## plants.gd sets it
 var _own: Dictionary[int, MultiMeshInstance3D] = {}      ## tree -> its 2 faces of `_own_face`
 var _paint: Material
 
@@ -195,8 +196,24 @@ func _own_face(edge: PackedVector2Array) -> ArrayMesh:
 	return st.commit()
 
 
-## The two faces of a level cut at `t`, or false: too many, or no outline.
-func _show_own(t: Trees.Plant) -> bool:
+## The faces of `n` round parts of trunks (logs.gd), drawn as the other cut faces.
+func end_faces(n: int) -> MultiMesh:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = _faces.mesh
+	multi.instance_count = n
+	multi.visible_instance_count = 0
+	multi.custom_aabb = _wood.custom_aabb
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multi
+	node.material_override = _paint
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return multi
+
+
+## The two faces of a level cut at `t`, that of the trunk `off` m farther up; false: too many, or no outline.
+func _show_own(t: Trees.Plant, off := 0.0) -> bool:
 	if not _own.has(t.id):
 		var edge := _trees.outline(t, t.fall.z)
 		if edge.size() < 3 or _own.size() >= OWN:
@@ -214,8 +231,12 @@ func _show_own(t: Trees.Plant) -> bool:
 		_own[t.id] = node
 	var to := Vector2(t.fall.x, t.fall.y)
 	var over := Basis(Vector3.UP.cross(Vector3(to.x, 0, to.y)).normalized(), to.length()) if to.length() > 1e-3 else Basis.IDENTITY
-	_own[t.id].multimesh.set_instance_transform(0, Transform3D(Basis.IDENTITY, t.over(t.fall.z)))
-	_own[t.id].multimesh.set_instance_transform(1, Transform3D(over * Basis.from_scale(Vector3(1, -1, 1)), t.point(t.fall.z + 0.7 * t.fall.w)))
+	_own[t.id].multimesh.set_instance_transform(0, Transform3D(Basis.IDENTITY if cuts.has(t.id) else Basis.from_scale(Vector3.ZERO), t.over(t.fall.z)))      # (a trunk that broke has splinters)
+	var low := _trees.bark_at(t, t.fall.z)
+	var high := _trees.bark_at(t, t.fall.z + t.fall.w + off) if off > 0.0 else low
+	var k := high.y / low.y                  # a trunk is thinner farther up
+	var end := t.point(t.fall.z + t.fall.w + off if off > 0.0 else t.fall.z + 0.7 * t.fall.w)
+	_own[t.id].multimesh.set_instance_transform(1, Transform3D(over * Basis.from_scale(Vector3(k, -1, k)), end + over * Vector3(high.x - k * low.x, 0.0, high.z - k * low.z)))
 	return true
 
 
@@ -381,14 +402,20 @@ func _show_wood() -> void:
 	var faces := 0
 	var heaps := 0
 	for id: int in _own.keys():
-		if not cuts.has(id) or not _trees.by_id.has(id) or not _trees.by_id[id].shown:
+		if not (cuts.has(id) or logs.off(id)) or not _trees.by_id.has(id) or not _trees.by_id[id].shown:
 			_own[id].queue_free()
 			_own.erase(id)
 	var cut: Array[Dictionary] = []      # what the bark must leave out
 	for t: Trees.Plant in _broken.keys().slice(-256):
 		if not t.shown:
 			continue
-		if cuts.has(t.id) and faces < _faces.instance_count - 1:
+		var off: int = logs.off(t.id)            # the parts of the trunk that lie by themselves
+		if off:
+			_trees.ring_at(t, t.fall.z, t.fall.w + off)
+			cut.append({"t": t, "y": t.fall.z, "bark": _trees.bark_at(t, t.fall.z), "d": 0.0, "gap": t.fall.w + off})
+			if _show_own(t, off) and cuts.has(t.id):
+				continue
+		elif cuts.has(t.id) and faces < _faces.instance_count - 1:
 			_trees.ring_at(t, t.fall.z, t.fall.w)
 			var level := absf(cuts[t.id]) < 3.0      # the cut of a saw, or a flat stroke
 			var own := level and _show_own(t)
@@ -434,6 +461,8 @@ func _rest(t: Trees.Plant, a: int, d: Vector3, y0: float) -> float:
 	var crown := _trees.crown(t)
 	var slope := atan2(_trees.floor_at(t.at + d * reach) - t.at.y, reach)
 	var prop := atan2(minf(1.2, 0.3 * crown.x) * (0.3 if a >= FLAT else 1.0), crown.y)
+	if 2.0 * t.r >= Logs.LEAST:              # its weight breaks the boughs under it: the trunk comes down to the ground at its far end
+		prop = atan2(maxf(t.r, 0.2 if a >= FLAT else 0.4) - y0, 0.55 * t.h)
 	var lies := clampf(PI / 2.0 - slope - prop, 0.7, 2.0)
 	var from := t.at + Vector3(0, y0 + 0.6, 0)
 	var k := 0.2
@@ -732,11 +761,12 @@ func _press(id: int, kind: int, own: bool, at: Vector3, side: Vector2, velocity:
 					var a := mini(FELLED - 1, pressed(kind, s.x))
 					if a > s.x:
 						_tell(t, a, dir_of(way.x, way.y), 0, speed, push.arm)
-		elif own and t.down and s.x == FELLED and not falls:
+		elif own and t.down and s.x == FELLED and not falls and (wide < Logs.LEAST or kind == 1 and wide < Logs.THIN and logs.off(t.id) == 0):
 			var d := Vector2(t.fall.x, t.fall.y).normalized()
-			for i in 6:
-				var p := r + d * (0.3 + 0.11 * i) * t.h
-				if absf(p.dot(side)) <= half.x and absf(p.x * side.y - p.y * side.x) <= half.y:
+			var more := 0.0 if wide < Logs.LEAST else 0.4      # its bow is at the trunk, not over it
+			for i in 18:
+				var p := r + d * (0.04 + 0.045 * i) * t.h
+				if absf(p.dot(side)) <= half.x + more and absf(p.x * side.y - p.y * side.x) <= half.y + more:
 					_tell(t, FLAT, s.y, s.z, speed, push.arm)
 					break
 
@@ -758,6 +788,8 @@ func _give_bodies() -> void:
 		var reach: float = 8.0 + 0.5 * v[1]
 		for t in _trees.near(v[0].x, v[0].z, reach + 16.0):
 			if 2.0 * t.r < STOPS or (_moving.has(t) and _moving[t].falls):
+				continue
+			if t.down and state.get(t.id, Vector3i.ZERO).x < FLAT:      # logs.gd
 				continue
 			if t.down or Vector2(t.at.x - v[0].x, t.at.z - v[0].z).length() < reach:
 				wanted[t] = wanted.get(t, 0) | Trees.LAYER_STOPS
@@ -830,8 +862,9 @@ func wall(from: Vector3, to: Vector3) -> float:
 
 # ---------------------------------------------------------------- the server
 ## The list of the server: [number, angle, direction, height, ...]. All other trees stand.
-func set_server(list: Array, clean_ones: Array = []) -> void:
+func set_server(list: Array, clean_ones: Array = [], trunks: Array = []) -> void:
 	cuts.clear()
+	logs.set_server(trunks)
 	for k in range(0, clean_ones.size(), 2):
 		cuts[int(clean_ones[k])] = int(clean_ones[k + 1])
 	var next: Dictionary[int, Vector3i] = {}
@@ -868,6 +901,7 @@ func put(list: Array) -> void:
 		else:
 			state.erase(id)
 			cuts.erase(id)
+			logs.forget(id)
 		if _trees.by_id.has(id):
 			_snap(_trees.by_id[id], int(list[k + 1]), true)
 
