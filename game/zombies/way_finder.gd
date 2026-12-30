@@ -183,25 +183,37 @@ func _forget(s: Solid) -> void:
 	_queue.erase(s)
 
 
+## A box and a round thing of 1 m. The triangles of a new mesh are a question to the graphics card, and the page waited 70 ms for the answer in a
+## fight, for each few boxes that came near: these are asked once, and all others are the same ones, only larger.
+static var _unit_box: PackedVector3Array
+static var _unit_round: PackedVector3Array
+
+
 static func _faces(s: Solid) -> PackedVector3Array:
 	var faces := PackedVector3Array()
+	var to := s.node.global_transform
 	if s.shape is ConcavePolygonShape3D:
 		faces = s.shape.get_faces()
 	elif s.shape is BoxShape3D:
-		var mesh := BoxMesh.new()
-		mesh.size = s.shape.size
-		faces = mesh.get_faces()
+		if _unit_box.is_empty():
+			_unit_box = BoxMesh.new().get_faces()
+		faces = Transform3D(Basis.from_scale(s.shape.size), Vector3.ZERO) * _unit_box
 	elif s.shape is CylinderShape3D or s.shape is CapsuleShape3D:
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = s.shape.radius
-		mesh.bottom_radius = s.shape.radius
-		mesh.height = s.shape.height
-		mesh.radial_segments = 8
-		mesh.rings = 0
-		faces = mesh.get_faces()
+		if _unit_round.is_empty():
+			var mesh := CylinderMesh.new()
+			mesh.top_radius = 1.0
+			mesh.bottom_radius = 1.0
+			mesh.height = 1.0
+			mesh.radial_segments = 8
+			mesh.rings = 0
+			_unit_round = mesh.get_faces()
+		faces = Transform3D(Basis.from_scale(Vector3(s.shape.radius, s.shape.height, s.shape.radius)), Vector3.ZERO) * _unit_round
 	elif s.shape is ConvexPolygonShape3D:
-		faces = s.shape.get_debug_mesh().get_faces()
-	var to := s.node.global_transform
+		var kept: Array = s.shape.get_meta(&"faces", [])      # a vehicle changes the points of its hull
+		if kept.is_empty() or kept[0] != s.shape.points:
+			kept = [s.shape.points, s.shape.get_debug_mesh().get_faces()]
+			s.shape.set_meta(&"faces", kept)
+		faces = kept[1]
 	return faces if to == Transform3D.IDENTITY else to * faces
 
 
