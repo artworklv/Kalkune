@@ -7,7 +7,7 @@ const ROWS := 6
 const SIDE := 256      ## px of each texture (CAPS in tools/textures.mjs)
 ## Layers without a shadow. The ground has one: a bank darkens its ditch.
 const NO_SHADOW: Array[StringName] = [&"glass", &"window", &"decal", &"film", &"lakefilm", &"veil", &"wire", &"cable", &"river", &"lake", &"flow", &"treeline"]
-const SOLID: Array[StringName] = [&"inside", &"ground", &"town"]      ## one shader; the place is its uniform `solid`
+const SOLID: Array[StringName] = [&"inside", &"ground", &"town"]      ## one code; the place is `solid`: a uniform, for the ground a constant (GROUND)
 const PANES: Array[StringName] = [&"glass", &"window", &"lakefilm"]      ## one shader; its uniform `pane_kind`
 ## Layers outside the houses. Each light with a shadow draws a thing a second time and needs 2 more programs of each shader.
 const OUTSIDE: Array[StringName] = [&"town", &"cable", &"far", &"film", &"lakefilm", &"veil", &"mesh", &"shrub", &"window", &"wire", &"treeline", &"river", &"lake", &"flow"]
@@ -204,8 +204,10 @@ func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 		&"cable":
 			heads.append_array(["USES_MAPS", "BLENDS"])
 			modes.append("depth_draw_never")
-		&"inside", &"ground", &"town":
+		&"inside", &"town":
 			heads.append_array(["USES_MAPS", "USES_ROOMS"])
+		&"ground":
+			heads.append_array(["GROUND", "USES_MAPS"])
 		&"decal":
 			heads.append_array(["HAS_MAP", "BLENDS"])
 			modes.append("depth_draw_never")
@@ -268,7 +270,7 @@ func _make(layer: StringName, extra: Array = []) -> ShaderMaterial:
 			out.set_shader_parameter("color", Vector4(color.r, color.g, color.b, 1.0))
 	if "USES_ROOMS" in heads:
 		out.set_shader_parameter("rooms", rooms)
-	if layer in SOLID:
+	if layer in SOLID and layer != &"ground":
 		out.set_shader_parameter("solid", SOLID.find(layer))
 	if layer in PANES:
 		out.set_shader_parameter("panes", panes)
