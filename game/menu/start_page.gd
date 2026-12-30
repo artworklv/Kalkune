@@ -5,7 +5,7 @@ extends Control
 
 signal play(name: String, code: String)
 signal spectate
-signal pressed(what: String)      ## resume, kit, siege, restore, page:<id>, sign_out, page:settings:profile
+signal pressed(what: String)      ## resume, kit, siege, restore, page:<id>, sign_out, page:settings:profile, quit
 signal look_changed
 signal language_chosen
 
@@ -57,7 +57,8 @@ var _part := 0.0                  ## of the load
 var _refused := 0.0               ## s: the plate of the name still shakes
 
 
-func _init() -> void:
+## `page` = the game runs in a page of a browser: the tab ends it, so the list has no line for that.
+func _init(page := OS.has_feature("web")) -> void:
 	size = Stage.SIZE
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_scene.mouse_filter = MOUSE_FILTER_IGNORE
@@ -86,6 +87,8 @@ func _init() -> void:
 	_bar = Stage.rect(_title, Glyphs.BRASS, 0, 446, 0, 6)
 	_build_card()
 	_build_list()
+	if not page:
+		_add("quit", "menu.quit", false, _list)
 	_build_languages()
 
 
@@ -395,6 +398,10 @@ func first() -> Control:
 
 func button(id: String) -> WordButton:
 	return _buttons[id]
+
+
+func has_button(id: String) -> bool:
+	return _buttons.has(id)
 
 
 func _notification(what: int) -> void:

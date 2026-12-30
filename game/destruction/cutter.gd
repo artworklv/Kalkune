@@ -3,6 +3,8 @@ extends Node
 ## The worker that cuts the world (web/src/destruction/index.js): in the page the worker that built the site, else a process of
 ## Bun with the same code. The answers come in the order of the questions.
 
+signal again                     ## without a page: the process is new and knows only the file of the site (Helper)
+
 var _helper: Helper              ## without a page
 var _next := 0
 var _open := 0
@@ -13,7 +15,8 @@ signal _arrived(id: int, bytes: PackedByteArray)
 
 func _ready() -> void:
 	if not OS.has_feature("web"):
-		_helper = Helper.new("web/src/destruction/native.js", [Helper.root().path_join("build")])
+		_helper = Helper.new("web/src/destruction/native.js", [Helper.root().path_join("build")], "holes")
+		_helper.again.connect(again.emit)
 
 
 ## The answer to `question` ({op: …}), null after a fault.
