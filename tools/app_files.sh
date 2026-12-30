@@ -9,7 +9,7 @@ cp build/tile/{parts,far,city,site} "$root/build/tile/"
 cp data/ui/{guide,evening,wars}.webp "$root/data/ui/"
 tools/credits.mjs models "$root/build/raw/ui/credits.json"
 cp models/*.json build/models/{k16,kvartal,town_parts,detail_parts}.glb "$root/models/"
-for script in web/src/destruction/native.js web/src/ways/native.js tools/tiles.mjs; do
+for script in web/src/destruction/native.js web/src/ways/native.js web/src/map/native.js tools/tiles.mjs; do
 	bun build $script --target=bun --outfile="$root/$script"
 done
 cp "$(bun -e 'console.log(process.execPath)')" "$1/MacOS/bun"

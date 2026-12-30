@@ -52,3 +52,54 @@ func test_minimap_keeps_the_tiles_that_it_shows() -> bool:
 	map.free()
 	ground.free()
 	return true
+
+
+## Without a page the names of the map come from the code of the page in a process of Bun, and a tile comes as records of
+## triangles (web/src/map/pen.js). A run without a window draws none of them.
+func test_the_map_without_a_page_has_its_names_and_the_records_of_a_tile() -> bool:
+	var map := WorldMap.new()
+	map.visible = false
+	t.root.add_child(map)
+	await map.setup(places())
+	t.check(map.ready_to_draw and not map.failed, "the answer to `init` came")
+	t.equal((map._data.fence as Array).size(), 6, "the corners of the fence")
+	var names: Array = (map._data.places as Array).map(func(p: Dictionary) -> String: return p.name)
+	t.check(names.has("Randene") and names.has("Kalkūni") and not names.has("Celtnieks"), "the places inside the fence: %s" % [names])
+	t.check((map._data.streets as Array).size() > 100, "the names of the streets: %d" % (map._data.streets as Array).size())
+	t.check((map._data.waters as Array).any(func(w: Dictionary) -> bool: return w.name == "Mičurinieša ezers" and w.room > 50.0), "the lake has its name at a wide place")
+	t.equal((map._data.spots as Array).size(), 1, "the sands")
+	t.check(map.houses.size() >= 7, "the houses of the game: %d" % map.houses.size())
+	t.check(map._tiles.is_empty() and map._asked.is_empty(), "without a graphics card no tile is asked")
+	# the tile of the site, 2 px for a metre
+	var bytes := await map._ground.records({"op": "tile", "L": 1, "i": 0, "k": 0, "n": WorldMap.TILE, "ratio": 1.0})
+	var count := {MapGround.PIXELS: 0, MapGround.DRAWING: 0, MapGround.MESH: 0, MapGround.GROUP: 0}
+	var vertices := 0
+	var at := 0
+	while at + 24 <= bytes.size() and count.has(bytes.decode_u32(at)):
+		var kind := bytes.decode_u32(at)
+		count[kind] += 1
+		if kind in [MapGround.MESH, MapGround.GROUP]:
+			vertices += bytes.decode_u32(at + 16)
+			t.check(count[MapGround.MESH] + count[MapGround.GROUP] > 1 or count[MapGround.PIXELS] >= 4, "the pictures come before the first triangle")
+		at += 8 + bytes.decode_u32(at + 4)
+	t.equal(at, bytes.size(), "the records fill the answer")
+	t.check(count[MapGround.PIXELS] >= 4 and count[MapGround.DRAWING] >= 1, "the relief, its light, the fog, the paper; the crowns of the wood: %s" % [count])
+	t.check(count[MapGround.MESH] >= 5 and vertices > 5000, "the triangles of the tile: %s, %d vertices" % [count, vertices])
+	t.check(DirAccess.get_files_at(map._ground._room).is_empty(), "the file of the answer is gone")
+	# the process ends with a question in it: a new one gets `init` again by itself, and the pictures come again with the next tile
+	var news := [0]
+	map._ground._helper.again.connect(func() -> void: news[0] += 1)
+	var question := {"op": "tile", "L": 1, "i": 0, "k": 0, "n": WorldMap.TILE, "ratio": 1.0}
+	var lost: Array = []
+	var ask := func() -> void: lost.append(await map._ground.records(question))
+	ask.call()
+	OS.execute("kill", ["-9", str(map._ground._helper._pipe.pid)])
+	while lost.is_empty():
+		await t.process_frame
+	t.check(lost[0].is_empty() and news[0] == 1 and map._ground._helper.alive(), "the question of the old process has no answer, a new process runs: %d bytes, %d" % [lost[0].size(), news[0]])
+	var again := await map._ground.records(question)
+	t.check(again.size() == bytes.size() and again.decode_u32(0) == MapGround.PIXELS, "it gives the same tile with its pictures: %d and %d bytes" % [again.size(), bytes.size()])
+	var room: String = map._ground._room
+	map.free()
+	t.check(not DirAccess.dir_exists_absolute(room), "and its directory goes with the map")
+	return true
