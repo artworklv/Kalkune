@@ -242,11 +242,47 @@ func test_shoulder() -> bool:
 	return true
 
 
+func test_contact_distance() -> bool:
+	var world := World.new()
+	(t as SceneTree).root.add_child(world)
+	var effects := Effects.new(world)
+	var brain := Arena.new(world, null, effects)
+	brain.doors = ZombieDoors.new(world, effects)
+	var sent: Array[Dictionary] = []
+	brain.says.connect(func(event: Dictionary) -> void: sent.append(event))
+	# Run the final approach and the entire wind-up at several tick rates.
+	for role: String in ZombieSpecialists.ROLES:
+		for h: float in [1.0 / 60.0, 1.0 / 30.0, 0.1]:
+			var z := _spawn(role)
+			z.sees = true
+			z.velocity = Vector3.FORWARD * 9.2
+			var reach: float = z.kind.reach
+			var gap: float = z.kind.gap
+			brain.prey.feet = Vector3.FORWARD * (reach - 0.02)
+			brain._walk(z, h, brain.prey.feet, reach - 0.02, 0.0, reach)
+			t.check(z.position.distance_to(brain.prey.feet) >= gap - 0.001, role + " brakes before the lens")
+			sent.clear()
+			brain.attack(z)
+			for i in 120:
+				if z.attack.is_empty() or z.attack.done:
+					break
+				brain._strike(z, h, true, z.position.distance_to(brain.prey.feet), 0.0)
+			var away := z.position.distance_to(brain.prey.feet)
+			t.check(away >= gap - 0.001 and away <= reach, role + " stops at the body")
+			t.check(sent.size() == 2 and sent.back().t == "zhit", role + " hits once")
+	brain.doors.free()
+	world.free()
+	return true
+
+
 func test_takeoff() -> bool:
 	var world := World.new()
 	(t as SceneTree).root.add_child(world)
 	var brain := Arena.new(world, null, Effects.new(world))
 	var target := Vector3(0, 0, -4)
+	brain.prey.feet = target
+	var sent: Array[Dictionary] = []
+	brain.says.connect(func(event: Dictionary) -> void: sent.append(event))
 	var torn := _spawn("frog")
 	torn.sees = true
 	torn.special = 0.0
@@ -267,8 +303,10 @@ func test_takeoff() -> bool:
 		var half: float = z.hop.dur / 2.0
 		brain._fly(z, half, false, 4.0)
 		t.check(is_equal_approx(z.position.y, 0.89 if role == "frog" else 1.85), role + " at the apex")
-		brain._fly(z, half, false, 2.0)
-		t.check(z.position.is_equal_approx(Vector3(0, 0, -3.3)), role + " lands in reach")
+		sent.clear()
+		brain._fly(z, half, true, 2.0)
+		t.check(is_equal_approx(z.position.distance_to(target), z.kind.gap), role + " lands in reach")
+		t.check(sent.size() == 1 and sent.back().a == ZombieKinds.Attack.LEAP, role + " lands a hit on the last step")
 		t.check(not brain._special(z, target, 4.0, true), role + " cannot jump twice at once")
 		t.check(z.landing >= 0.25, role + " settles before chasing")
 		z.landed = true

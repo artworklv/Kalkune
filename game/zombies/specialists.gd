@@ -3,18 +3,21 @@ extends RefCounted
 ## Local siege revision 1. The server chooses a role. Keep the ten wire
 ## families and the original dictionaries intact for ordinary arrivals.
 
+## gap is the distance from the root to the player at contact, in metres.
+## Allow for the muzzle, teeth or fingertips at full extension and the
+## front of the player's capsule. The server still uses reach.
 const ROLES := {
-	"sprinter": {"family": 1, "speed": 4.6, "burst": 9.2, "reach": 1.4, "cd": 0.9, "rate": 1.24, "walk": ["Run1"]},
-	"jumper": {"family": 5, "speed": 4.3, "reach": 1.8, "cd": 1.6, "from": 3.2, "to": 9.5, "apex": 1.85, "jump_gap": 4.7},
-	"frog": {"family": 5, "speed": 3.3, "reach": 1.6, "cd": 1.1, "from": 1.85, "to": 5.4, "apex": 0.89, "jump_gap": 1.75, "walk": ["Run1"], "attacks": ["Bite"]},
-	"vomit": {"family": 2, "speed": 1.65, "reach": 1.7, "cd": 2.0, "rate": 1.0, "spit": 5.0, "from": 3.0, "to": 18.0},
-	"gas": {"family": 2, "speed": 1.9, "reach": 1.7, "cd": 2.1, "rate": 1.0, "spit": 8.3, "from": 0.0, "to": 4.7},
-	"sharkhead": {"family": 1, "speed": 3.9, "frenzy": 6.8, "reach": 1.95, "cd": 1.55, "walk": ["Run1"], "attacks": ["Bite"]},
-	"chainsawhead": {"family": 0, "speed": 2.65, "reach": 2.05, "cd": 1.2, "walk": ["Walk2"], "attacks": ["Bite"]},
-	"pinhead": {"family": 7, "speed": 2.6, "charge": 9.4, "reach": 2.45, "cd": 2.3, "attacks": ["Slam"]},
-	"succubus": {"family": 1, "speed": 4.45, "reach": 1.65, "cd": 1.65, "walk": ["Run2"], "attacks": ["Bite"]},
-	"incubus": {"family": 0, "speed": 2.9, "reach": 1.75, "cd": 1.8, "walk": ["Walk3"], "scream": 12.5},
-	"witch": {"family": 6, "speed": 2.25, "reach": 1.6, "cd": 1.8, "walk": ["Walk1"], "scream": 16.0},
+	"sprinter": {"family": 1, "speed": 4.6, "burst": 9.2, "reach": 1.4, "gap": 1.33, "cd": 0.9, "rate": 1.24, "walk": ["Run1"]},
+	"jumper": {"family": 5, "speed": 4.3, "reach": 1.8, "gap": 1.33, "cd": 1.6, "from": 3.2, "to": 9.5, "apex": 1.85, "jump_gap": 4.7},
+	"frog": {"family": 5, "speed": 3.3, "reach": 1.6, "gap": 1.19, "cd": 1.1, "from": 1.85, "to": 5.4, "apex": 0.89, "jump_gap": 1.75, "walk": ["Run1"], "attacks": ["Bite"]},
+	"vomit": {"family": 2, "speed": 1.65, "reach": 1.7, "gap": 1.31, "cd": 2.0, "rate": 1.0, "spit": 5.0, "from": 3.0, "to": 18.0},
+	"gas": {"family": 2, "speed": 1.9, "reach": 1.7, "gap": 1.31, "cd": 2.1, "rate": 1.0, "spit": 8.3, "from": 0.0, "to": 4.7},
+	"sharkhead": {"family": 1, "speed": 3.9, "frenzy": 6.8, "reach": 1.95, "gap": 1.31, "cd": 1.55, "walk": ["Run1"], "attacks": ["Bite"]},
+	"chainsawhead": {"family": 0, "speed": 2.65, "reach": 2.05, "gap": 1.66, "cd": 1.2, "walk": ["Walk2"], "attacks": ["Bite"]},
+	"pinhead": {"family": 7, "speed": 2.6, "charge": 9.4, "reach": 2.45, "gap": 1.6, "cd": 2.3, "attacks": ["Slam"]},
+	"succubus": {"family": 1, "speed": 4.45, "reach": 1.65, "gap": 1.13, "cd": 1.65, "walk": ["Run2"], "attacks": ["Bite"]},
+	"incubus": {"family": 0, "speed": 2.9, "reach": 1.75, "gap": 1.36, "cd": 1.8, "walk": ["Walk3"], "scream": 12.5},
+	"witch": {"family": 6, "speed": 2.25, "reach": 1.6, "gap": 1.21, "cd": 1.8, "walk": ["Walk1"], "scream": 16.0},
 }
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Run once per mode through agent_queue.py run chrome. Build the matching
 // server with cargo build --locked --features specialists first.
-// bun tools/specialist_play.mjs <server checkout> normal|unselected|preview|encounter [role]
+// bun tools/specialist_play.mjs <server checkout> normal|unselected|preview|encounter [role [--fire]]
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -12,14 +12,16 @@ import { fileURLToPath } from 'node:url';
 import { open, serve } from './page.mjs';
 import { sources } from '../web/src/specialists.js';
 
-const [server, mode, role] = process.argv.slice(2);
+const [server, mode, role, fire] = process.argv.slice(2);
 const profile = process.env.AQ_PROFILE;
 if (!server || !profile || !['normal', 'unselected', 'preview', 'encounter'].includes(mode))
   throw Error('Run under agent_queue.py run chrome with server directory and normal|unselected|preview|encounter');
 if (role && (mode !== 'encounter' || !Object.hasOwn(sources, role))) throw Error('Expected encounter and a known role');
+if (fire && (fire !== '--fire' || !['sharkhead', 'succubus'].includes(role)))
+  throw Error('Use --fire with a sharkhead or succubus encounter');
 const build = fileURLToPath(new URL('../build/', import.meta.url));
 const enabled = mode === 'preview' || mode === 'encounter';
-const out = join(build, 'siege-check', role ? join('field', role) : mode);
+const out = join(build, 'siege-check', role ? join(fire ? 'wounded' : 'field', role) : mode);
 mkdirSync(out, { recursive: true });
 
 const free = createServer().listen(0, '127.0.0.1');
@@ -116,7 +118,7 @@ async function approach(ask, found, group, target, dist) {
 async function observe(ask, page, found, group) {
   const num = found.get(role), actor = group + '.all[' + num + ']';
   const dist = { sprinter: 24, jumper: 9.1, frog: 5.2, gas: 3, vomit: 12, pinhead: 14, witch: 15,
-    incubus: 14, chainsawhead: 6, sharkhead: 5, succubus: 5 }[role];
+    incubus: 14, chainsawhead: 6, sharkhead: fire ? 22 : 5, succubus: fire ? 13 : 5 }[role];
   // Only keep action numbers and timings from the local test socket.
   const sent = [], events = [], frames = [], shots = new Set();
   page.onSend = (data, time) => {
@@ -124,8 +126,9 @@ async function observe(ask, page, found, group) {
     if (z === num && ['zatk', 'zhit', 'zspit'].includes(t)) sent.push({ t, a, time });
   };
   page.onText = (data, time) => {
-    const { t, w, dmg, source, z } = JSON.parse(data);
-    if (['hurt', 'zfumes', 'zmend', 'zspawn', 'kill'].includes(t))
+    const { t, w, dmg, source, z, hp } = JSON.parse(data);
+    if ((t === 'zhurt' || t === 'zmend') && z === num) events.push({ t, hp, source, time });
+    if (['hurt', 'zfumes', 'zspawn', 'kill'].includes(t))
       events.push({ t, w, dmg, source, n: t === 'zspawn' ? z.length : undefined, time });
   };
   const once = async name => {
@@ -136,36 +139,68 @@ async function observe(ask, page, found, group) {
   const what = { sprinter: 3, jumper: 7, frog: 7, vomit: 5, gas: 5, chainsawhead: 3, sharkhead: 3,
     succubus: 3, incubus: 6, witch: 6, pinhead: 8 }[role];
   const pattern = ['mode', 'velocity.length()', 'draw.y', 'hp', 'hop.get("t",-1.0)', 'attack.get("a",-1)',
-    'attack.get("t",-1.0)', 'attack.get("hit",-1.0)', 'special', 'sees'];
+    'attack.get("t",-1.0)', 'attack.get("hit",-1.0)', 'special', 'sees', 'draw.distance_to(player.position)'];
   const query = '[' + pattern.map(p => actor + '.' + p).join(',') + ']';
   await approach(ask, found, group, role, dist);
   log('approached', role, 'at', dist, 'm', num);
+  const most = Number(await ask(actor + '.most'));
+  const weapon = 'module("weapons")';
+  // This browser has no pointer lock. Use the same trigger and projectile
+  // as the player. The server must report real damage before we count it.
+  if (fire) await ask(weapon + '.set("always_active",true)');
   const start = performance.now();
+  let last = -1, rounds = 0;
   let first = Infinity, motor = null;
   while (performance.now() - start < 21000) {
     const time = (performance.now() - start) / 1000;
-    const [mode, speed, height, hp, hop, attack, clock, hit, special, sees] = JSON.parse(await ask(query));
-    frames.push({ time, mode, speed, height, hp, hop, attack, clock, hit, special, sees });
+    const [mode, speed, height, hp, hop, attack, clock, hit, special, sees, distance] = JSON.parse(await ask(query));
+    frames.push({ time, mode, speed, height, hp, hop, attack, clock, hit, special, sees, distance });
     if (role === 'chainsawhead' && !motor && await ask(group + '._specialists._saw != null') === 'true')
       motor = await ask(group + '._specialists._saw.title');
     const active = role === 'pinhead' ? mode === 9 : role === 'sprinter' ? speed > 6.1 : what === 7 ? hop > 0 : attack === what;
-    if (active) first = Math.min(first, time);
+    if (fire) {
+      const threshold = role === 'sharkhead' ? most / 2 : most - 1;
+      const wounded = events.some(e => e.t === 'zhurt' && e.hp <= threshold);
+      const ability = role === 'sharkhead' ? speed > 5.9 && hp <= threshold :
+        events.some(e => e.t === 'zmend' && e.source === num);
+      if (wounded && ability) first = Math.min(first, time);
+      if (!wounded && hp > threshold && distance > 2 && time > .43 && time - last > .22 && rounds < 10) {
+        const to = '(' + actor + '.body.joint("spine_03")-' + weapon + '.view.origin)';
+        const [x, y, z] = (await ask(to)).slice(1, -1).split(',').map(Number);
+        await ask(`player.set("yaw",${Math.atan2(-x, -z)})`);
+        await ask(`player.set("pitch",${Math.atan2(y, Math.hypot(x, z))})`);
+        await Bun.sleep(46);
+        await ask(weapon + '.trigger(true)');
+        await ask(weapon + '.trigger(false)');
+        last = time;
+        rounds++;
+        await once('aim');
+      }
+    } else if (active) first = Math.min(first, time);
     if (!shots.size) await once('view');
     if (hop > .27 && hop < .7) await once('sky');
     if (attack >= 0) await once(clock < .72 * hit ? 'windup' : 'contact');
+    if (attack >= 0 && clock >= hit * .94 && hit > 0) await once('impact');
     if (speed > 6.1) await once('fast');
     if (role === 'pinhead' && mode === 11) await once('recoil');
-    if (time - first > 3.1) break;
+    if (fire && time >= first) await once('skill');
+    if (time - first > (fire ? 1.3 : 3.1)) break;
     await Bun.sleep(16);
   }
   delete page.onText;
   delete page.onSend;
   const peak = Math.max(...frames.map(f => f.speed)), rise = Math.max(...frames.map(f => f.height)) - frames[0].height;
-  log('end', role, 'peak', peak.toFixed(2), 'm/s, rise', rise.toFixed(2), 'm', [...shots].join(' '));
+  const nearest = Math.min(...frames.map(f => f.distance));
+  log('end', role, 'peak', peak.toFixed(2), 'm/s, rise', rise.toFixed(2), 'm, closest', nearest.toFixed(2), 'm', [...shots].join(' '));
   log('actions', sent.map(e => e.t + '/' + (e.a ?? '')).join(' '));
-  log('received', events.filter(e => e.t !== 'zspawn' || e.n > 1).slice(0, 8).map(e => e.t + '/' + (e.dmg ?? e.n ?? '')).join(' '));
-  await Bun.write(join(out, 'field.json'), JSON.stringify({ role, dist, shots: [...shots], events, sent, frames, motor }, null, 1));
+  log('received', events.filter(e => e.t !== 'zspawn' || e.n > 1).slice(0, 8).map(e => e.t + '/' + (e.dmg ?? e.hp ?? e.n ?? '')).join(' '));
+  await Bun.write(join(out, 'field.json'), JSON.stringify({ role, dist, rounds, shots: [...shots], events, sent, frames, motor }, null, 1));
   assert.ok(Number.isFinite(first), 'no action by ' + role);
+  if (fire) {
+    await ask(weapon + '.set("always_active",false)');
+    assert.ok(rounds > 0, 'expected a shot from this player');
+    return;
+  }
   if (role !== 'sprinter') assert.ok(sent.some(e => e.t === 'zatk' && e.a === what), 'missing attack');
   if (role === 'chainsawhead') assert.equal(motor, 'saw_idle_loop');
   if (role === 'pinhead') {

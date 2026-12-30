@@ -75,6 +75,8 @@ The play test launches a fresh local server with memory-only state. The first pa
 
 After `encounter` you can supply any of `sprinter`, `jumper`, `frog`, `vomit`, `gas`, `sharkhead`, `chainsawhead`, `pinhead`, `succubus`, `incubus` or `witch`. The client places the player near a real arrival. It records actions, motion and pictures under `build/siege-check/field/<role>/`. Terrain and other enemies can interrupt the encounter. Check the pictures and `field.json` if it fails.
 
+Two more encounters use the player's gun. The test aims at the chest and uses the weapon trigger until it sees damage from the server. With `encounter sharkhead --fire` it waits for the acceleration at half health. With `encounter succubus --fire` it waits for the wounded attacker to regain health after a bite. Results go to `build/siege-check/wounded/<role>/`. Run each under a separate Chrome lease.
+
 To check the detached parts with the installed meshes, run `bun tools/specialist_drops.mjs` after the Godot import. It bakes the same five fragments per actor as the unpack worker. It tries 48 throws on level ground and 48 on slopes with eight frame intervals. Each part must stop within 20 seconds. At rest every vertex must clear the plane, with the lowest point within 0.1 mm of it.
 
 Four more checks use the browser. Run each command under a separate Chrome lease. The measurements need an exclusive lease.
