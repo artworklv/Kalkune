@@ -7,9 +7,15 @@ const RADIUS := 62.0             ## m round the player: the search ends at 55 m 
 const LEAVE := 90.0              ## m: farther away a body leaves the memory of the worker
 const PIECE := 6000              ## corners of one message: a frame with 27 000 was 13 ms longer
 const SCAN := 0.002              ## s of a frame for the look at the bodies, at most
-const ROUND := 30                ## frames for a look at the near ones, and for one at all of them after the first one
+const REST_SCAN := 0.0003        ## s of a frame without a zombie for the boxes of the bodies: the town needs 0.3 s for all
+const ROUND := 30                ## frames for a look at the near ones, and for one at all new ones after the first join
+const SLOW_ROUND := 600          ## … and for one at all of them: a far one can get another shape
+const REACH := RADIUS + MARGIN
+const SQUARES := 4               ## squares round him that get a look in one frame
+const CELL := 32.0               ## m of a square of `_cells`
+const WIDE := 64                 ## a body on more squares is in `_wide`
 const MARGIN := 20.0             ## m more than RADIUS: such a body is a near one
-const MOVED := 10.0              ## m that he goes before the next look at all of them: 12 000 stand in the town that is loaded
+const MOVED := 10.0              ## m that he goes before the next look at the squares round him: 12 000 bodies stand in the town that is loaded
 const DOORS := 15.0              ## m that he goes before the doors round him are collected again
 const EACH := 0.15               ## s between two questions for the ways
 const WORKER := "waysWorker.js"
@@ -21,6 +27,8 @@ class Leaf:
 	var town: Object = null       ## a door of the module territory
 	var middle: Vector3
 	var told := []
+	var key := 0                  ## in `ZombieDoors.all`
+	var base := -1.0              ## what it costs while nobody works at it: that never changes
 	var row := []                 ## what the worker gets of it once
 
 	## Its angle, that to which it turns, it is gone.
@@ -30,13 +38,22 @@ class Leaf:
 		var d := site.doors[index]
 		return [d.angle, d.target, d.gone]
 
+	## It is as the worker knows it. Two hundred of them are near in the town, so no new list for each.
+	func stands(site: Site) -> bool:
+		if town:
+			return told[0] == town.angle and told[1] == town.target and told[2] == town.broken
+		var d := site.doors[index]
+		return told[0] == d.angle and told[1] == d.target and told[2] == d.gone
+
 class Solid:
 	var id: int
-	var at: int                   ## its place in `_solids`
+	var at: int                   ## its place in `_solids`, −1 = it is gone
+	var squares := Rect2i()       ## of `_cells`, without a size = none
 	var near := -1                ## … and in `_near`
 	var node: CollisionShape3D
 	var shape: Shape3D
-	var box: AABB                 ## in the world
+	var low: Vector3              ## its box in the world …
+	var high: Vector3
 	var pieces := 0               ## that the worker has
 	var known := false            ## the box is there
 	var waits := false            ## it is in `_queue`
@@ -53,10 +70,14 @@ var _leaf_of: Dictionary[int, int] = {}      ## the shape of a door -> its leaf
 var _dropped: Array[String] = []
 var _queue: Array[Solid] = []
 var _next := 0
-var _at := 0                      ## the solid that the look at all of them comes to: at the end it rests
+var _at := 0                      ## the solid that the slow look at all of them comes to
+var _fresh: Array[Solid] = []     ## nobody measured them yet
+var _cells: Dictionary[Vector2i, Array] = {}      ## square of CELL m -> the solids whose box touches it
+var _wide: Array[Solid] = []
+var _due: Array[Array] = []       ## the lists of the squares round him that still need a look
 var _near_at := 0
 var _rounds := 0
-var _from := Vector3.INF         ## where he was when the last look at all of them began
+var _from := Vector3.INF         ## where he was at the last look at the squares
 var _by: Array = []              ## the ids of the leaves within RADIUS + DOORS of `_by_at`
 var _by_at := Vector3.INF
 var _by_of := 0                  ## leaves when they were collected
@@ -95,8 +116,9 @@ func _tell_again() -> void:
 	for id in leaves:
 		leaves[id].told = []
 		_doors[id] = leaves[id].row
+	_fresh = _solids.duplicate()
+	_from = Vector3.INF
 	_rounds = 0
-	_at = 0
 
 
 func _collect(node: Node) -> void:
@@ -124,6 +146,7 @@ func _on_added(node: Node) -> void:
 	s.at = _solids.size()
 	s.node = node
 	_solids.append(s)
+	_fresh.append(s)
 	_of_node[node.get_instance_id()] = s
 
 
@@ -142,14 +165,13 @@ func _on_removed(node: Node) -> void:
 	if s:
 		_forget(s)
 		_leave(s)
+		_lift(s)
 		# at once: without zombies there is no scan, and the list would grow with each tile
 		var end: Solid = _solids.pop_back()
 		if end != s:
-			if s.at < _at and _at <= end.at:
-				_keep(end)              # its new place is behind the look: that one would not come to it
 			_solids[s.at] = end
 			end.at = s.at
-		_at = mini(_at, _solids.size())
+		s.at = -1
 		_of_node.erase(node.get_instance_id())
 
 
@@ -237,35 +259,106 @@ static func _box(faces: PackedVector3Array) -> AABB:
 	return tool.get_aabb()
 
 
-## Looks at some of the bodies: new ones, those that changed, those that came near or are far now.
+## Each frame without a zombie: measures the new bodies. Else the first zombie starts it for the whole town, 2 ms of each frame, and no zombie
+## has a way before the end.
+func rest() -> void:
+	var until := Time.get_ticks_usec() + int(REST_SCAN * 1e6)
+	while _fresh and Time.get_ticks_usec() < until:
+		_measure(_fresh.pop_back())
+
+
+func _measure(s: Solid) -> void:
+	if s.at < 0:
+		return
+	s.shape = s.node.shape
+	s.known = true
+	var box := _box(_faces(s)) if s.shape else AABB()
+	s.low = box.position
+	s.high = box.end
+	_lay(s)
+	if s.shape == null:
+		_keep(s)              # it gets one later
+
+
+## Looks at some of the bodies: new ones, those that changed, those that came near or are far now. The way of the player leads over squares, and
+## only the bodies on those near him get a look: in a drive the look at all 12 000 took 2 ms of each frame.
 func _scan(eye: Vector3) -> void:
-	if _at >= _solids.size() and eye.distance_squared_to(_from) > MOVED * MOVED:
-		_at = 0
-	if _at == 0:
-		_from = eye
 	var until := Time.get_ticks_usec() + int(SCAN * 1e6)
-	var most := _solids.size() if _rounds == 0 else _solids.size() / ROUND + 1
-	while _at < _solids.size() and most > 0 and Time.get_ticks_usec() < until:
+	var most := _fresh.size() if _rounds == 0 else _solids.size() / ROUND + 1
+	while _fresh and most > 0 and Time.get_ticks_usec() < until:
 		most -= 1
-		_at += 1
-		_look(_solids[_at - 1], eye)
-	if _at >= _solids.size() and _rounds == 0:
+		var s: Solid = _fresh.pop_back()
+		if s.at >= 0:
+			_look(s, eye)
+	if eye.distance_squared_to(_from) > MOVED * MOVED:
+		_from = eye
+		_due = _round(eye)
+	most = SQUARES
+	while _due and most > 0:
+		most -= 1
+		for s: Solid in _due.pop_back():
+			if s.near < 0 and s.low.x - eye.x < REACH and eye.x - s.high.x < REACH and s.low.z - eye.z < REACH and eye.z - s.high.z < REACH:
+				_look(s, eye)
+	if _fresh.is_empty() and _due.is_empty() and _rounds == 0:
 		_rounds = 1
+	most = mini(_solids.size(), _solids.size() / SLOW_ROUND + 1)
+	while most > 0:
+		most -= 1
+		_at = (_at + 1) % _solids.size()
+		if _solids[_at].known:
+			_look(_solids[_at], eye)
 	most = _near.size() / ROUND + 1
 	while _near and most > 0 and Time.get_ticks_usec() < until:
 		most -= 1
-		_near_at = (_near_at + 1) % _near.size()
-		_look(_near[_near_at], eye)
+		_near_at = _near_at % _near.size()
+		var s := _near[_near_at]
+		_look(s, eye)
+		if s.near >= 0:                 # else the last one of the list is at its place now, and it is the next one
+			_near_at += 1
+
+
+## The bodies on the squares round him, by square.
+func _round(eye: Vector3) -> Array[Array]:
+	var lists: Array[Array] = [_wide]
+	for x in range(floori((eye.x - REACH) / CELL), floori((eye.x + REACH) / CELL) + 1):
+		for z in range(floori((eye.z - REACH) / CELL), floori((eye.z + REACH) / CELL) + 1):
+			if _cells.has(Vector2i(x, z)):
+				lists.append(_cells[Vector2i(x, z)])
+	return lists
+
+
+## Its box is new: puts it on its squares.
+func _lay(s: Solid) -> void:
+	_lift(s)
+	var from := Vector2i(floori(s.low.x / CELL), floori(s.low.z / CELL))
+	s.squares = Rect2i(from, Vector2i(floori(s.high.x / CELL), floori(s.high.z / CELL)) - from + Vector2i.ONE)
+	if s.squares.get_area() > WIDE:
+		_wide.append(s)
+		return
+	for x in range(s.squares.position.x, s.squares.end.x):
+		for z in range(s.squares.position.y, s.squares.end.y):
+			_cells.get_or_add(Vector2i(x, z), []).append(s)
+
+
+func _lift(s: Solid) -> void:
+	if s.squares.get_area() > WIDE:
+		_wide.erase(s)
+	else:
+		for x in range(s.squares.position.x, s.squares.end.x):
+			for z in range(s.squares.position.y, s.squares.end.y):
+				var list: Array = _cells[Vector2i(x, z)]
+				list.erase(s)
+				if list.is_empty():
+					_cells.erase(Vector2i(x, z))
+	s.squares = Rect2i()
 
 
 func _look(s: Solid, eye: Vector3) -> void:
 	var on: bool = not s.node.disabled and s.node.get_parent().collision_layer & Site.LAYER_WORLD != 0
 	if s.node.shape != s.shape or not s.known:
 		_forget(s)
-		s.shape = s.node.shape
-		s.known = true
-		s.box = _box(_faces(s)) if s.shape else AABB()
-	var d := Vector2(maxf(maxf(s.box.position.x - eye.x, eye.x - s.box.end.x), 0.0), maxf(maxf(s.box.position.z - eye.z, eye.z - s.box.end.z), 0.0)).length()
+		_measure(s)
+	var d := Vector2(maxf(maxf(s.low.x - eye.x, eye.x - s.high.x), 0.0), maxf(maxf(s.low.z - eye.z, eye.z - s.high.z), 0.0)).length()
 	if s.pieces and (not on or d > LEAVE):
 		_forget(s)
 	elif on and s.shape and s.pieces == 0 and d < RADIUS and not s.waits:
@@ -300,6 +393,8 @@ func _tell() -> void:
 	while _queue and size < PIECE:
 		var s: Solid = _queue.pop_front()
 		s.waits = false
+		if s.near < 0:                  # he drove on: it is far now
+			continue
 		var faces := _faces(s)
 		size += faces.size()
 		for i in ceili(faces.size() / float(PIECE)):
@@ -353,8 +448,15 @@ func _look_at_doors(eye: Vector3) -> void:
 		var leaf := leaves[id]
 		if absf(leaf.middle.x - eye.x) > RADIUS or absf(leaf.middle.z - eye.z) > RADIUS:
 			continue
+		if leaf.base < 0.0:
+			leaf.key = ZombieDoors.key_of(leaf)
+			leaf.base = doors.cost_of(leaf, null)
+		var worked: ZombieDoors.Breach = doors.all.get(leaf.key)
+		var cost := doors.cost_of(leaf, worked) if worked else leaf.base
+		if leaf.told.size() == 4 and leaf.told[3] == cost and leaf.stands(_world.site):
+			continue
 		var now := leaf.state(_world.site)
-		now.append(doors.cost(leaf))
+		now.append(cost)
 		if now != leaf.told:
 			leaf.told = now
 			_turned.append([id] + now)

@@ -262,10 +262,20 @@ func boxes(l: Layer, n: int) -> Array[Array]:
 	return out
 
 
-## The things whose squares the circle touches: [[layer, place], …], each once.
-func near(x: float, z: float, r: float) -> Array[Array]:
-	var out: Array[Array] = []
+## The layers that a way comes nearer to than `pad` m, in their order.
+func _layers_on(from: Vector3, to: Vector3, pad: float) -> Array[Layer]:
+	var out: Array[Layer] = []
+	var flat := Rect2(Vector2(from.x, from.z), Vector2.ZERO).expand(Vector2(to.x, to.z)).grow(pad)
 	for l: Layer in layers.values():
+		if not l.ids.is_empty() and flat.intersects(l.rect):
+			out.append(l)
+	return out
+
+
+## The things whose squares the circle touches: [[layer, place], …], each once.
+func near(x: float, z: float, r: float, among: Array = layers.values()) -> Array[Array]:
+	var out: Array[Array] = []
+	for l: Layer in among:
 		if l.ids.is_empty() or not l.rect.grow(r + 3.0).has_point(Vector2(x, z)):
 			continue
 		var seen: Dictionary[int, bool] = {}
@@ -856,9 +866,10 @@ func thru(from: Vector3, to: Vector3) -> Array:
 	var length := from.distance_to(to)
 	var way := (to - from) / maxf(length, 1e-6)
 	var s := 0.0
-	while true:
+	var among := _layers_on(from, to, 4.0)
+	while among:
 		var p := from + way * minf(s, length)
-		for t in near(p.x, p.z, 0.5):
+		for t in near(p.x, p.z, 0.5, among):
 			var l: Layer = t[0]
 			var n: int = t[1]
 			var id := int(l.ids[n])

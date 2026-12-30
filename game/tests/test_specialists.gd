@@ -153,6 +153,11 @@ func test_aim() -> bool:
 			rig.poses.append_array(PackedFloat32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, by]))
 	var look := {"id": "sharkhead", "source": "thin", "h": 1.8}
 	var body := ZombieBody.new(_spawn("sharkhead").k, look, rig)
+	# Warm the cache with the human head of the same size first.
+	var normal := ZombieBody.new(body.kind, {"id": "thin_jaw", "h": 1.8}, rig)
+	t.check(normal._span(1) < 0.72, "the usual head falls short of the end of the jaw")
+	t.check(body._span(1) > 0.74, "the reach includes the tip of the muzzle and its radius")
+	t.check(normal._span(1) < 0.72, "the usual head keeps its smaller reach")
 	body.yaw = 0.0
 	var from := Vector3(3.0, 1.64, -0.43)
 	body.pose("Idle1", 0.0)
@@ -161,6 +166,8 @@ func test_aim() -> bool:
 	var seen := {"to": body.transform(), "mix": body.mix(), "lost": 0}
 	t.equal(body.raycast(from, Vector3.LEFT, 5.0).get("part"), "head", "at the muzzle")
 	t.check(body.raycast(from, Vector3.LEFT, 2.0).is_empty(), "out of range")
+	var end := {"to": seen.to, "mix": PackedFloat32Array([1, 1, 0, 0]), "lost": 0}
+	t.equal(body.raycast(Vector3(3.0, 1.61, -0.72), Vector3.LEFT, 5.0, end).get("part"), "head", "on the far edge of the muzzle")
 	body.lost = ZombieKinds.HEAD
 	t.check(body.raycast(from, Vector3.LEFT, 5.0).is_empty(), "after the cut")
 	t.equal(body.raycast(from, Vector3.LEFT, 5.0, seen).get("part"), "head", "at the earlier pose")

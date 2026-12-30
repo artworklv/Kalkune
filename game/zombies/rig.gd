@@ -27,6 +27,7 @@ const PIECE := 2
 
 var pieces: Array[SpecialistPiece] = []
 var stumps: ShaderMaterial
+var spans: Dictionary[Vector2, Dictionary] = {}      ## for the bodies: size and width -> ZombieBody._spans
 var _pack: Pack
 
 

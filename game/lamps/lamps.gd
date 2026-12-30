@@ -130,6 +130,8 @@ class Meter:
 ## A switch with its lamps, or a lamp without a switch.
 class Unit:
 	var id: int
+	var middle: Vector3         ## a ball round its lamps (they never move), for the shots …
+	var reach := -1.0           ## … −1 = not known yet
 	var sw: int
 	var h: int
 	var lamps: PackedInt32Array
@@ -184,6 +186,7 @@ var _grid: PackedByteArray
 var _houses: Array[Transform3D] = []
 var _boxes: Array[AABB] = []              # of the fixtures of each house, in the game axes
 var _units_of: Array[Array] = []
+var _meters_of: Dictionary[int, Array] = {}      ## house -> its meters
 var _next: Array[float] = []
 var _seen: Array[float] = []
 var _data := PackedFloat32Array()
@@ -1016,17 +1019,26 @@ func flare(at: Vector3, n: Vector3, strength := 1.0) -> void:
 
 # ---------------------------------------------------------------- shots and blasts
 ## The whole lamps on the way of a bullet, the nearest first: [{i, dist, position}], at most 4.
+## A bullet comes here in each frame of its flight: most lamps are far from its way, and plain numbers find that ten times faster than `Geometry3D`.
 func ray_lamps(from: Vector3, to: Vector3) -> Array:
 	var hits: Array = []
+	var length := from.distance_to(to)
+	var way := (to - from) / maxf(length, 1e-6)
 	for h in _houses.size():
 		if not _boxes[h].grow(1.0).intersects_segment(from, to):
 			continue
 		for u: Unit in _units_of[h]:
+			if u.reach < 0.0:
+				_measure(u)
+			if u.lamps.is_empty() or World.off_the_way(u.middle, from, way, length) > u.reach * u.reach:
+				continue
 			for i in u.lamps:
 				var l := lamps[i]
 				if l.broken or l.dead or l.gone:
 					continue
 				var half: float = l.def.half
+				if World.off_the_way(l.pos, from, way, length) > (half + l.def.hit + 0.01) ** 2:
+					continue
 				var near := Geometry3D.get_closest_points_between_segments(from, to, l.pos - l.axis * half, l.pos + l.axis * half) if half > 0.0 else PackedVector3Array([Geometry3D.get_closest_point_to_segment(l.pos, from, to), l.pos])
 				var gap := near[0].distance_squared_to(near[1])
 				var r: float = l.def.hit
@@ -1037,16 +1049,32 @@ func ray_lamps(from: Vector3, to: Vector3) -> Array:
 	return hits.slice(0, 4)
 
 
+func _measure(u: Unit) -> void:
+	u.reach = 0.0
+	for i in u.lamps:
+		u.middle += lamps[i].pos / u.lamps.size()
+	for i in u.lamps:
+		u.reach = maxf(u.reach, u.middle.distance_to(lamps[i].pos) + lamps[i].def.half + lamps[i].def.hit + 0.01)
+
+
 func ray_meters(from: Vector3, to: Vector3) -> Array:
 	var hits: Array = []
-	for m in meters:
-		if m.broken or m.panel.gone or not _boxes[m.panel.h].grow(1.0).intersects_segment(from, to):
+	var length := from.distance_to(to)
+	var way := (to - from) / maxf(length, 1e-6)
+	if _meters_of.is_empty():
+		for m in meters:
+			_meters_of.get_or_add(m.panel.h, []).append(m)
+	for h: int in _meters_of:
+		if not _boxes[h].grow(1.0).intersects_segment(from, to):
 			continue
-		var p := Geometry3D.get_closest_point_to_segment(m.pos, from, to)
-		var gap := p.distance_squared_to(m.pos)
-		if gap <= METER_R * METER_R:
-			var dist := maxf(0.0, from.distance_to(p) - sqrt(METER_R * METER_R - gap))
-			hits.append({"i": m.i, "dist": dist, "position": from + (to - from).normalized() * dist})
+		for m: Meter in _meters_of[h]:
+			if m.broken or m.panel.gone or World.off_the_way(m.pos, from, way, length) > (METER_R + 0.01) ** 2:
+				continue
+			var p := Geometry3D.get_closest_point_to_segment(m.pos, from, to)
+			var gap := p.distance_squared_to(m.pos)
+			if gap <= METER_R * METER_R:
+				var dist := maxf(0.0, from.distance_to(p) - sqrt(METER_R * METER_R - gap))
+				hits.append({"i": m.i, "dist": dist, "position": from + (to - from).normalized() * dist})
 	hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.dist < b.dist)
 	return hits.slice(0, 2)
 

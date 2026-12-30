@@ -279,6 +279,49 @@ func test_attack() -> bool:
 	return true
 
 
+## A ray past the reach of a pose does not test its parts: it must find each hit that the test of all parts finds. Fixed dice.
+func test_a_quick_look_at_a_body_loses_no_hit() -> bool:
+	await _start()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 16
+	var hits := 0
+	var wrong := 0
+	for k in 12:
+		var body: ZombieBody = _zombies.horde.create([0, 1, 2, 4, 5, ZombieKinds.BRUTE][k % 6], k)
+		if body == null:
+			continue
+		var clips: Array = body.rig.clips.keys()
+		body.position = Vector3(rng.randf_range(-9, 9), 0.4, rng.randf_range(-9, 9))
+		for i in 250:
+			body.yaw = rng.randf_range(-PI, PI)
+			body.lean = Basis(Vector3(rng.randfn(), 0, rng.randfn()).normalized(), rng.randf() * 0.5) if i % 3 == 0 else Basis.IDENTITY
+			if i % 2:
+				body.play(clips[rng.randi() % clips.size()], 1.0, 0.2)
+			else:
+				body.loop(clips[rng.randi() % clips.size()])
+			body.advance(rng.randf() * 0.4)
+			var goal := body.position + Vector3(rng.randfn() * 0.5, rng.randf_range(0.0, 1.8), rng.randfn() * 0.5)
+			var way := Vector3(rng.randfn(), rng.randfn() * (3.0 if i % 10 == 0 else 0.2), rng.randfn()).normalized()
+			var from := goal - way * rng.randf_range(0.5, 40.0)
+			var best := INF
+			var middle := body.position + Vector3(0, float(body.look.h) / 2.0, 0)
+			if (from + way * clampf((middle - from).dot(way), 0.0, 60.0)).distance_squared_to(middle) <= float(body.look.h) ** 2:
+				for p in body.parts:
+					var ends := body._capsule(p, body.mix(), body.transform())
+					if body._chest_trim > 0.0 and p.part == "chest":
+						ends[1] = ends[1].move_toward(ends[0], body._chest_trim)
+					var s := Actor.ray_capsule(from, way, ends[0], ends[1], p.r)
+					if s >= 0.0 and s <= 60.0:
+						best = minf(best, s)
+			var found: float = body.raycast(from, way, 60.0).get("dist", INF)
+			hits += int(best < INF)
+			wrong += int(found != best)
+		_zombies.horde.dispose(body)
+	t.check(hits > 500, "enough rays hit a body: %d" % hits)
+	t.equal(wrong, 0, "rays with another result than the test of all parts")
+	return true
+
+
 func test_hits() -> bool:
 	await _start()
 	_reset()

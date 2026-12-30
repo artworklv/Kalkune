@@ -179,3 +179,46 @@ func test_the_look_finds_each_body_that_comes_near() -> bool:
 	ways.free()
 	root.free()
 	return true
+
+
+## The way finder looks only at the squares round the player: on a drive with fixed dice it must know each near body, and forget each far one,
+## as after a look at all of them.
+func test_the_squares_lose_no_body() -> bool:
+	var root := Node3D.new()
+	(t as SceneTree).root.add_child(root)
+	var ways := WayFinder.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 16
+	for i in 1500:
+		var body := StaticBody3D.new()
+		body.collision_layer = Site.LAYER_WORLD
+		var node := CollisionShape3D.new()
+		node.shape = BoxShape3D.new()
+		node.shape.size = Vector3(rng.randf_range(0.5, 20.0), 2.0, rng.randf_range(0.5, 20.0)) if i % 50 else Vector3(400, 1, 400)
+		body.add_child(node)
+		root.add_child(body)
+		body.position = Vector3(rng.randf_range(-500, 500), 0, rng.randf_range(-500, 500))
+		ways._on_added(node)
+	var eye := Vector3(-300, 0, 0)
+	var missing := 0
+	var kept := 0
+	var known := 0
+	for step in 120:
+		eye += Vector3(rng.randf_range(0.0, 9.0), 0, rng.randfn() * 4.0)
+		for frame in 60:
+			ways._scan(eye)
+			for s: WayFinder.Solid in ways._queue:      # as `_tell`
+				s.waits = false
+				s.pieces = int(s.near >= 0)
+			ways._queue.clear()
+			ways._dropped.clear()
+		for s in ways._solids:
+			var d := Vector2(maxf(maxf(s.low.x - eye.x, eye.x - s.high.x), 0.0), maxf(maxf(s.low.z - eye.z, eye.z - s.high.z), 0.0)).length()
+			missing += int(d < WayFinder.RADIUS and s.pieces == 0)
+			kept += int(d > WayFinder.LEAVE and s.pieces > 0)
+			known += int(s.pieces > 0)
+	t.check(known > 2000, "the worker has bodies on the way: %d" % known)
+	t.equal([missing, kept], [0, 0], "near bodies that it does not know, far ones that it still has")
+	ways.free()
+	root.free()
+	return true
