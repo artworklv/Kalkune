@@ -775,6 +775,7 @@ func test_the_load_line_tells_each_stage() -> bool:
 func test_the_page_reports_what_the_engine_tells() -> bool:
 	var report: Report = _net.report
 	var told := []
+	var own := report.tell
 	report.take_all()
 	report.tell = func(kind: String, text: String, n: int) -> void: told.append([kind, text, n])
 	for i in 3:
@@ -804,7 +805,60 @@ func test_the_page_reports_what_the_engine_tells() -> bool:
 	t.check(each < 10.0, "it costs nothing in a frame: %.2f µs" % each)
 	print("report: %.2f µs in a frame" % each)
 	_net.leave()
-	report.tell = Callable()
+	report.tell = own
+	return true
+
+
+## A game without a page sends what the page sends (`clog`, game/net/faults.gd), and only through a link to a server that knows the message.
+func test_the_app_sends_its_reports_only_through_a_link() -> bool:
+	var report: Report = _net.report
+	var visit := report.faults
+	report.take_all()
+	var clock := [1000000.0]
+	report.faults = Faults.new()         # a new visit, with a clock of the test
+	report.faults.clock = func() -> float: return clock[0]
+	report.faults.send = _net._send_report
+	report._loaded = false
+	_server.texts.clear()
+	var clogs := func() -> Array: return _server.texts.filter(func(ev: Dictionary) -> bool: return ev.t == "clog")
+	var pass_time := func(ms: float) -> void:
+		clock[0] += ms
+		await _until(func() -> bool: return false, 0.3)
+
+	push_warning("net: a report of the test")
+	report.take_all()
+	await pass_time.call(60000.0)
+	t.equal([_net.connected, clogs.call(), report.faults._kept.size()], [false, [], 1], "no link: nothing goes out, and the report waits")
+
+	_server.joins = 0
+	_net.play("Anna", 0, {})
+	await _until(func() -> bool: return _server.joins == 1)
+	_server.tell(WELCOME)
+	await _until(func() -> bool: return _net.my_id == 5)
+	await pass_time.call(60000.0)
+	t.equal([_net.connected, clogs.call()], [true, []], "a link to a server that does not know the message: nothing")
+	_net.leave()
+
+	_server.joins = 0
+	_net.play("Anna", 0, {})
+	await _until(func() -> bool: return _server.joins == 1)
+	_server.tell(WELCOME.merged({"clog": true}))
+	t.check(await _until(func() -> bool: return clogs.call().size() == 1), "a server that knows it gets the first report")
+	var first: Dictionary = clogs.call()[0]
+	t.equal([first.k, first.n], ["load", 1.0], "the load comes first")
+	t.check(first.m.begins_with("play=") and first.m.contains(" version=dev on app / %s" % OS.get_name()) and first.m.length() <= Faults.LONG, "it says that it is the app, with its version, the system and the card: %s" % first.m)
+	await pass_time.call(4800.0)
+	t.equal(clogs.call().size(), 1, "the next one waits 5 s")
+	await pass_time.call(300.0)
+	t.check(await _until(func() -> bool: return clogs.call().size() == 2), "then it goes out")
+	t.equal(clogs.call()[1], {"t": "clog", "k": "warn", "m": "net: a report of the test", "n": 1.0}, "the warning that waited for the link")
+
+	_net.leave()
+	push_warning("net: a report of the test after the link")
+	report.take_all()
+	await pass_time.call(600000.0)
+	t.equal([_net.connected, clogs.call().size(), report.faults._kept.size()], [false, 2, 1], "after the link: nothing more")
+	report.faults = visit
 	return true
 
 

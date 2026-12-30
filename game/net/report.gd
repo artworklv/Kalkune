@@ -2,7 +2,8 @@ class_name Report
 extends Node
 ## What the page tells the server about itself (the message `clog`): the errors and warnings of the engine, the speed in each minute, and
 ## once the load. web/src/faults.js sums, bounds and sends them; nothing goes out before `welcome.clog` says that the server knows the
-## message, because an older one ends the link at an unknown event.
+## message, because an older one ends the link at an unknown event. A game without a page (the app) has `Faults` (faults.gd) for the same
+## work, and its load says that it is the app, with its version and its graphics card.
 ##
 ## A release build tells `push_error`, `push_warning` and the checks inside the engine. The errors of the script machine itself (a call on
 ## nothing, an index past the end) are not compiled into it: only a debug build tells those (tools/build.sh --debug).
@@ -45,6 +46,7 @@ static var stages := {}
 static var modules := {}
 
 var tell := Callable()           ## (kind, text, count); a test sets it
+var faults: Faults               ## without a page: what web/src/faults.js is for the page
 var chosen := 0                  ## ms: the player chose to play, the load of the world begins
 
 var _ear := Ear.new()
@@ -61,6 +63,9 @@ func _init() -> void:
 	if OS.has_feature("web"):
 		_page = JavaScriptBridge.get_interface("kalkune").faults
 		tell = func(kind: String, text: String, n: int) -> void: _page.note(kind, text, n)
+	else:
+		faults = Faults.new()
+		tell = func(kind: String, text: String, n: int) -> void: faults.note(kind, text + (app_words() if kind == "load" else ""), n)
 	OS.add_logger(_ear)
 
 
@@ -75,10 +80,25 @@ func open(yes: bool) -> void:
 		_tell("load", load_of(chosen, Time.get_ticks_msec(), stages, modules))
 	if _page:
 		_page.open(yes)
+	else:
+		faults.open(yes)
 
 
 static func mark(stage: StringName) -> void:
 	stages[stage] = Time.get_ticks_msec()
+
+
+## " version=947aedd77b4f on app run 52617138586 / macOS 15.2 / Apple M2, 4.1 Metal - 89.3": the end of the load line of a game without a
+## page, where the page has " version=<commit> on Chrome 143 / mac / webgl2". `build` = `version.json` of the app (AppUpdate.build).
+static func app_of(build: Dictionary, system: String, card: String) -> String:
+	return " version=%s on app%s / %s / %s" % [str(build.sha).left(12) if build.has("sha") else "dev", " run %d" % int(build.run) if build.has("run") else "", system, card if card else "no card"]
+
+
+static func app_words() -> String:
+	var card := RenderingServer.get_video_adapter_name()
+	var driver := RenderingServer.get_video_adapter_api_version()
+	var version := OS.get_version().get_slice(" ", 0)      # macOS: "15.2"; a Linux without a number gives the build line of its kernel
+	return app_of(AppUpdate.build(), OS.get_name() + (" " + version if version.left(1).is_valid_int() else ""), ", ".join([card, driver].filter(func(word: String) -> bool: return word != "")))
 
 
 ## "play=30.1 s file=0.2 site=3.0 modules=10.1(players 2.0 plants 1.7 glass 1.2) shaders=11.0 calm=0.4 join=0.5": the seconds after Play,
@@ -99,6 +119,8 @@ static func load_of(from: int, now: int, at: Dictionary, took: Dictionary) -> St
 
 ## `world` = null before the game runs: then the frames do not count.
 func step(delta: float, world: World) -> void:
+	if faults:
+		faults.step()
 	_in -= delta
 	if _in <= 0.0:
 		_in = WAIT

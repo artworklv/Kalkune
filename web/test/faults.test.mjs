@@ -1,6 +1,7 @@
 // The reports of the page: few messages, none lost by an error loop, nothing private.
 import { expect, test } from 'bun:test';
 import { browser, clean, createFaults, listen } from '../src/faults.js';
+import cases from './faults.cases.json';
 
 function stage() {
   const s = { now: 0, sent: [], up: true, timers: [] };
@@ -102,4 +103,32 @@ test('the errors of the scripts, of files and of promises', () => {
   say('unhandledrejection', { reason: Object.assign(new Error('gone'), { stack: '' }) });
   say('unhandledrejection', { reason: Object.assign(new Error('x'), { name: 'AbortError' }) });
   expect(heard).toEqual([['error', 'js: RangeError: too deep (loader.js:3:44)'], ['error', 'js: Error: gone']]);
+});
+
+// The app has the same rules in GDScript (game/net/faults.gd). Both must pass these cases; game/tests/test_faults.gd is the other half.
+// FAULTS_WRITE=1 bun test test/faults.test.mjs writes the answers of the page into the file again, after a rule changed here.
+const letters = (j) => String.fromCharCode(97 + (j % 26), 97 + ((j / 26) | 0) % 26);
+function play({ steps, until }) {
+  const s = stage();
+  s.run(until, () => {
+    for (const step of steps) {
+      const j = 'at' in step ? (step.at === s.now ? 0 : -1) : s.now >= step.from && s.now < step.to && (s.now - step.from) % step.each === 0 ? (s.now - step.from) / step.each : -1;
+      if (j < 0) continue;
+      if (step.do === 'open') s.faults.open(step.yes);
+      else if (step.do === 'link') s.up = step.up;
+      else s.faults.note(step.k, step.m.replace('{i}', j + 1).replace('{w}', letters(j)), step.n ?? 1);
+    }
+  });
+  return s.sent.map(({ at, k, m, n }) => [at, k, m, n]);
+}
+
+test('the cases that the app must pass too', async () => {
+  if (process.env.FAULTS_WRITE) {
+    const again = { ...cases, clean: cases.clean.map(([text]) => [text, clean(text)]), plays: cases.plays.map((p) => ({ ...p, sent: play(p) })) };
+    await Bun.write(new URL('./faults.cases.json', import.meta.url), `${JSON.stringify(again, null, 1)}\n`);
+  }
+  expect(cases.clean.length).toBeGreaterThanOrEqual(19);
+  for (const [text, cleaned] of cases.clean) expect(clean(text)).toBe(cleaned);
+  expect(cases.plays.length).toBeGreaterThanOrEqual(6);
+  for (const p of cases.plays) expect([p.title, play(p)]).toEqual([p.title, p.sent]);
 });
