@@ -62,6 +62,80 @@ func test_a_gap_in_the_answers_changes_nothing() -> bool:
 	return true
 
 
+# ---------------------------------------------------------------- without a page: card_time.gd
+
+## Plays `seconds` without a page, with the display at 60 Hz: the engine measures `told` ms for a picture that needs `card` ms on the whole canvas
+## (`told` < 0: the same as `card`), the game works `own` ms. Gives the size at the end.
+func _play_app(size: PictureSize, time: CardTime, seconds: float, card: float, own: float, told := -1.0) -> float:
+	var end := seconds
+	while end > 0.0:
+		var need := card * size.scale * size.scale
+		var frame := maxf(1000.0 / 60.0, maxf(need, own))
+		time.step(need if told < 0.0 else told, own, frame)
+		size.step(frame / 1000.0, 1.0, true, func() -> Array: return [time.ms(), time.page()])
+		end -= frame / 1000.0
+	return size.scale
+
+
+func test_the_app_has_the_numbers_of_the_page() -> bool:
+	var found := RegEx.create_from_string("NEW = ([\\d.]+), MOST = ([\\d.]+)").search(FileAccess.get_file_as_string("res://../web/src/cardTime.js"))
+	t.check(found != null, "cardTime.js has its numbers")
+	if found:
+		t.equal(CardTime.NEW, found.get_string(1).to_float(), "the part of a new answer")
+		t.equal(CardTime.MOST, found.get_string(2).to_float(), "the longest frame that counts")
+	return true
+
+
+## The same cases as web/test/cardTime.test.mjs.
+func test_the_time_of_the_card_is_smooth_and_only_a_new_answer_counts() -> bool:
+	var time := CardTime.new()
+	time.step(0.0, 5.0, 16.0)
+	t.equal(time.ms(), 0.0, "no answer yet")
+	time.step(10.0, 5.0, 16.0)
+	t.equal(time.ms(), 10.0, "the first answer")
+	t.equal(time.ms(), 0.0, "it counts once")
+	time.step(20.0, 5.0, 16.0)
+	t.check(is_equal_approx(time.ms(), 12.0), "a new answer is a fifth")
+	time.step(900.0, 5.0, 900.0)
+	t.check(is_equal_approx(time.ms(), 12.0 + 0.2 * (100.0 - 12.0)), "one very long frame counts as 100 ms")
+	t.check(time.page() > 0.0 and time.page() < 5.0, "the work of the game is smooth too: %.2f" % time.page())
+	return true
+
+
+func test_an_engine_that_does_not_tell_and_one_that_tells_wrong() -> bool:
+	var time := CardTime.new()
+	time.step(8.0, 5.0, 16.0)
+	for i in CardTime.SILENT - 1:
+		time.step(0.0, 5.0, 16.0)
+	t.equal(time.ms(), 8.0, "a gap in the answers is no end of them")
+	time.step(0.0, 5.0, 16.0)
+	t.equal(time.ms(), -1.0, "OpenGL ES: no time stamps of the card")
+	time.step(8.0, 5.0, 16.0)
+	t.equal(time.ms(), 8.0, "the answers are there again")
+	time = CardTime.new()
+	for i in 60:
+		time.step(90.0, 5.0, 16.7)
+	t.equal(time.ms(), -1.0, "90 ms in a frame of 16.7 ms cannot be")
+	return true
+
+
+func test_the_app_follows_the_card_and_not_the_processor() -> bool:
+	var size := PictureSize.new()
+	var time := CardTime.new()
+	t.equal(_play_app(size, time, 10.0, 8.0, 8.0), 1.0, "a fast card")
+	var slow := _play_app(size, time, 60.0, 25.0, 8.0)
+	t.check(slow < 0.9 and 25.0 * slow * slow < PictureSize.LATE, "a slow card: %.2f" % slow)
+	t.equal(_play_app(size, time, 120.0, 8.0, 8.0), 1.0, "the card has time again")
+	t.equal(_play_app(PictureSize.new(), CardTime.new(), 60.0, 12.0, 50.0), 1.0, "only the processor is slow")
+	t.equal(_play_app(PictureSize.new(), CardTime.new(), 60.0, 25.0, 50.0), 1.0, "the game holds the frames, a smaller picture helps nobody")
+	# an engine without an answer, and one with a wrong answer: the trial finds the cause (as Chrome on a Mac)
+	for told: float in [0.0, 90.0]:
+		var blind := _play_app(PictureSize.new(), CardTime.new(), 120.0, 25.0, 8.0, told)
+		t.check(blind < 0.9, "a slow card that tells %.0f ms: %.2f" % [told, blind])
+		t.equal(_play_app(PictureSize.new(), CardTime.new(), 120.0, 8.0, 8.0, told), 1.0, "a fast card that tells %.0f ms" % told)
+	return true
+
+
 func test_the_size_stays_in_a_menu_and_keeps_the_option() -> bool:
 	var size := PictureSize.new()
 	for i in 600:
