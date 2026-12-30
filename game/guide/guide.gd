@@ -9,8 +9,9 @@ const COLUMNS := 5
 const SHARP := 4
 const AGAIN := 30000              ## ms after a fault of the network
 
-## keys: actions, or a pictogram as a String. basic: a player who is not new knows it. calm: only without a zombie near. life: at once, large
-## and also in a fight. wait: s that it must be useful before it comes. In the order of the pictures.
+## keys: actions, a key that nobody can change (`Binds.FIXED`) or a pictogram as a String. basic: a player who is not new knows it. calm: only
+## without a zombie near. life: at once, large and also in a fight. wait: s that it must be useful before it comes. told: it tells a rule and
+## there is nothing to do: he knows it when it showed for its full time. In the order of the pictures.
 const CARDS: Dictionary[String, Dictionary] = {
 	"walk": {"keys": [&"forward", &"left", &"back", &"right"], "basic": true, "calm": true, "wait": 5.0},
 	"shoot": {"keys": ["click"], "page": true},
@@ -31,9 +32,10 @@ const CARDS: Dictionary[String, Dictionary] = {
 	"door": {"keys": [&"use"], "life": true, "wait": 0.0},
 	"throw": {"keys": [&"use"], "life": true, "wait": 0.0},
 	"back": {"keys": [&"left", &"right"], "calm": true, "wait": 3.0},
+	"leave": {"keys": ["Escape"], "told": true, "wait": 2.0},
 }
 ## Who has the first right to the screen.
-const ORDER: Array[String] = ["throw", "door", "port", "c4", "squad", "sector", "grenade", "back", "buy", "turret", "build", "lamp", "flare", "btr", "car", "map", "walk", "kit"]
+const ORDER: Array[String] = ["throw", "door", "port", "c4", "squad", "sector", "grenade", "back", "buy", "turret", "build", "lamp", "flare", "btr", "car", "map", "walk", "kit", "leave"]
 ## The steps of the first evening (`Evening.STEPS`), 4 x 2 pictures in this order. Their words are `evening.<id>`.
 const EVENING := "evening.webp"
 const EVENING_COLUMNS := 4
@@ -118,6 +120,8 @@ static func keycaps(id: String, px: int, shadow := false) -> Array[Control]:
 	for key: Variant in row(id).keys:
 		if key is StringName:
 			out.append(Glyphs.keycap(Binds.action_label(key), px, Glyphs.BRASS, shadow))
+		elif Binds.FIXED.has(key):
+			out.append(Glyphs.keycap(Binds.key_name(key), px, Glyphs.BRASS, shadow))
 		else:
 			out.append(Glyphs.icon(key, px * 1.5))
 	return out

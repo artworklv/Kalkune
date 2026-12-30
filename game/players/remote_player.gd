@@ -25,6 +25,9 @@ var pitch := 0.0
 var actor: Actor                ## null while he is far away
 var tag: Label3D
 var title: Label3D
+var gone: Label3D               ## the mark of who left the game (`linger`), null = he plays
+var gone_until := 0             ## ms of the clock of the page: his body goes then
+var gone_s := -1                ## the seconds that the mark shows
 var ride: Ride
 var last_hit := {}              ## {part, point, way, w, t}: the push of the ragdoll
 var walker: Object              ## his steps (`audio`)
