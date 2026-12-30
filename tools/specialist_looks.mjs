@@ -367,11 +367,19 @@ async function crowd(mixed) {
   }
   console.log(name, 'levels', levels, 'distinct looks', seen.size, 'specialists', specialists);
   await shot('crowd-' + name);
+  // The HUD can stay at 1280 × 720 while the game lowers the 3D resolution.
+  // Read the actual world viewport outside each timed interval.
+  const fullSize = async () => {
+    const size = await gd('module("environment").view.size');
+    if (size !== '(1280, 720)') throw Error('Crowd rendered at ' + size);
+  };
+  await fullSize();
   for (let run = 0; run < 7; run++) {
     const times = await page.frames(500);
     await Bun.write(join(out, `${name}-${run}.json`), JSON.stringify(times));
     console.log(name, run, 'median', times[250].toFixed(2), 'p95', times[475].toFixed(2),
       'draws', await gd('RenderingServer.get_rendering_info(2)'));
+    await fullSize();
   }
   return levels;
 }
