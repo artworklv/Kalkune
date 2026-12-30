@@ -97,6 +97,27 @@ func build(pack: Pack, pause: Callable) -> void:
 	_put(_water, 1)
 
 
+## Draws the whole city once into each of its two pictures, before anybody plays: the first look at it, and the first look at the river, stopped the
+## game for 0.1 s. The world does not show it: `size` = the pixels of the picture.
+func prepare(size: Vector2i, frame: Signal) -> void:
+	var middle := box.get_center()
+	visible = true
+	_quad.visible = false
+	_water.visible = false
+	for i in _parts.size():
+		_parts[i][0].visible = true
+	for pair: Array in [[_view, _eye, size], [_mirror, _eye_under, (size + Vector2i.ONE) / 2]]:
+		pair[0].size = pair[2]
+		pair[1].fov = 100.0
+		pair[1].global_transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), middle + Vector3.UP * minf(FAR * 0.9, box.size.length() * 0.45))
+		pair[0].render_target_update_mode = SubViewport.UPDATE_ONCE
+		await frame
+		await frame
+	_quad.visible = true
+	visible = false
+	_looked = Vector3.INF
+
+
 func _open(view: SubViewport, eye: Camera3D, near: float) -> void:
 	view.transparent_bg = true
 	view.positional_shadow_atlas_size = 0

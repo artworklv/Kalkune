@@ -8,6 +8,7 @@ import { buildCurtains } from './curtains.js';
 import { buildLamps } from './lamps.js';
 import { buildPlants } from './plants.js';
 import { createDestruction } from './destruction/index.js';
+import { levels } from './levels.js';
 import { sharp } from './sharp.js';
 import { buildSite } from './site.js';
 import { unpackGlb } from './unpackGlb.js';
@@ -31,6 +32,12 @@ const MAKE = {
     return buildRig(data, more, keep);
   },
   raw: buffer,
+  picture: async (url) => {
+    const image = await createImageBitmap(new Blob([await buffer(url)]), { colorSpaceConversion: 'none' }), side = image.width;
+    const c = new OffscreenCanvas(side, side).getContext('2d', { willReadFrequently: true });
+    c.drawImage(image, 0, 0);
+    return levels(c.getImageData(0, 0, side, side).data, side).buffer;
+  },
   // `url` = trees.glb: the largest levels of its pictures are in trees_top.bin
   sharp: async (url) => sharp(...await Promise.all([buffer(url), buffer(url.replace('.glb', '_top.bin'))])),
   noise: async () => weatherNoise(),

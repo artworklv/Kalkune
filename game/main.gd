@@ -16,12 +16,15 @@ const EARLY: Array[String] = ["raw models/fx/decals.png", "raw models/fx/decals_
 const APP_FILES := 0.05
 const APP_SITE := 0.35
 
+const AIM_EVERY := 0.1             ## s: the search for a thing that he can use asks 13 modules, 2.5 ms of a frame
+
 @onready var player: Player = $Player
 @onready var hint: Label = $Hud/Hint
 
 var world: World
 var _aimed := -1                    ## the door on the view
 var _other := {}                    ## another thing on the view (`usable` of a module)
+var _aim_in := 0.0
 var _file := PackedByteArray()      ## the site, as the worker made it
 var _downloading := false
 var _scripts: Array[Script] = []       ## the modules, read before they are needed
@@ -171,12 +174,17 @@ func _site_file() -> PackedByteArray:
 	return _file
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if world == null or world.site == null or not player.active:
 		return
+	_aim_in -= delta
 	if player.can_act() and player.on_foot():
-		_aim()
+		if _aim_in <= 0.0:
+			_aim_in = AIM_EVERY
+			_aim()
+		_show_aim()
 	else:
+		_aim_in = 0.0
 		_aimed = -1
 		_other = {}
 
@@ -198,6 +206,10 @@ func _aim() -> void:
 	_other = UseKey.choose(list, from.distance_to(hit.position) if hit else Player.REACH, _aimed >= 0)
 	if _other:
 		_aimed = -1
+
+
+## The HUD forgets the hint after each frame.
+func _show_aim() -> void:
 	var hud := world.module(&"hud")
 	if hud == null:
 		hint.text = "F" if _aimed >= 0 or _other else ""
@@ -215,6 +227,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and world.module(&"menu") == null:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif player.can_act() and event.is_action_pressed("use"):
+		if player.on_foot():
+			_aim()      # what is on the view now, not 0.1 s ago
 		var eye := player.camera.global_position
 		if _aimed >= 0:
 			world.site.use(_aimed, eye)

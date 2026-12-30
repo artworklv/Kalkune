@@ -835,6 +835,13 @@ func sight(zoom: int) -> void:
 
 
 ## Which marks the picture has: the dot in its middle, the ring where the guns of a BTR point now, the X of a hit.
+## The radius of the picture of the sight in heights of the view; all outside of it is black (sight.gdshader). 0 = there is no sight.
+func sight_field() -> float:
+	if not _sight.is_visible_in_tree():
+		return 0.0
+	return (0.465 if _sight.material.get_shader_parameter("far") else 0.47) * minf(_view.size.x, _view.size.y) / _view.size.y
+
+
 ## `s`: {seat (−1 = on foot), view ("fp", "tp", "drone"), btr, lean, works (he works the guns of the BTR), zoom (0 = the sight is
 ## closed), since (s after the last use of his gun), moves (the eye goes in or out, or he flies out of the car), aims (the key is
 ## held), sights (the gun is at his eye), alive, flies (a spectator), away (a wheel or the world map is open)}.

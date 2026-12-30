@@ -150,7 +150,9 @@ func setup(world: World) -> void:
 ## before the eye, as a mesh and as an instance (these are two programs).
 func warm_up() -> void:
 	var list: Array[ShaderMaterial] = []
-	list.assign(materials.samples.values() + [_falls.material] + materials.cut_samples())
+	# the waters too: the first lake on the way stopped the picture for 0.4 s
+	var waters: Array = [&"river", &"lake", &"flow"].map(func(kind: StringName) -> ShaderMaterial: return materials.made[kind])
+	list.assign(materials.samples.values() + waters + [_falls.material] + materials.cut_samples())
 	await _compile(list)
 	materials.cut_ready = true
 
@@ -305,8 +307,14 @@ func _start_city() -> void:
 	var environment := _world.module(&"environment")
 	if environment:
 		environment.feed(made.get_node("Picture"))
+	await made.prepare(_picture_size(), get_tree().process_frame)
 	city = made
 	Files.over(&"city")
+
+
+func _picture_size() -> Vector2i:
+	var size := get_viewport().get_visible_rect().size
+	return Vector2i(size) if size.x > 16.0 else Vector2i(1280, 720)
 
 
 func _part(title: String) -> Array:
@@ -472,7 +480,7 @@ func _fill(tile: TownTile, key: String, pack: Pack) -> void:
 		_old[key] = old
 	tiles[key] = tile
 	if not same:
-		houses.add(key, made, tile.doc, pack)
+		await houses.add(key, made, tile.doc, pack, breathe if old == null else Callable())
 	if old == null:
 		await breathe("houses")
 		if tile.dead:
@@ -521,7 +529,7 @@ func _plant(tile: TownTile, pauses := true) -> void:
 		return
 	_planted_of[tile.key] = true
 	var plants := _world.module(&"plants")
-	plants.add_trees(tile.key, tile.trees)
+	await plants.add_trees(tile.key, tile.trees, breathe if pauses else Callable())
 	if pauses:
 		await breathe("trees")
 	if _planted_of.has(tile.key):
@@ -606,20 +614,20 @@ func _process(delta: float) -> void:
 		_mark("unload")
 		_grass(eye)
 		_mark("grass")
+	if _live:      # before the new things: all of it has one budget
+		houses.update(delta, eye)
+		_mark("rooms")
 	_turn.emit()
 	_step = Time.get_ticks_usec()
 	_build_solids(eye)
 	_mark("solids")
 	if _live:
-		houses.update(delta, eye)
-		_mark("rooms")
 		_light_lamps(delta, eye)
 		_clock_out()
 		_mark("lamps")
 	if city:
 		var fog := _fog()
-		var size := get_viewport().get_visible_rect().size
-		city.update(player.camera, fposmod(clock(), 24.0), floorf(clock() / 24.0), night(), fog, Vector2i(size) if size.x > 16.0 else Vector2i(1280, 720))
+		city.update(player.camera, fposmod(clock(), 24.0), floorf(clock() / 24.0), night(), fog, _picture_size())
 		_mark("city")
 	longest = maxi(longest, Time.get_ticks_usec() - began)
 

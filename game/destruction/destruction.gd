@@ -987,15 +987,25 @@ func _load_soil() -> void:
 	Files.over(&"soil")
 
 
+## In a page a worker opens the picture: here it was 20 ms of one frame, and the levels 5 ms of another one.
+func _soil_picture(path: String) -> Image:
+	if OS.has_feature("web"):
+		var bytes := await Files.fetch(path, Files.PICTURE)
+		return Image.create_from_data(SOIL_SIDE, SOIL_SIDE, true, Image.FORMAT_RGB8, bytes) if bytes else null
+	var image := Image.new()
+	if image.load_jpg_from_buffer(await Files.fetch(path)) != OK:
+		return null
+	image.convert(Image.FORMAT_RGB8)
+	image.generate_mipmaps()
+	return image
+
+
 func _read_soil() -> void:
 	for kind: String in SOIL_MAPS:
 		for i in SOIL.size():
-			var image := Image.new()
-			if image.load_jpg_from_buffer(await Files.fetch("models/soil/%s_%s_1k.jpg" % [SOIL[i], kind])) != OK:
+			var image := await _soil_picture("models/soil/%s_%s_1k.jpg" % [SOIL[i], kind])
+			if image == null:
 				return
-			await get_tree().process_frame
-			image.convert(Image.FORMAT_RGB8)
-			image.generate_mipmaps()
 			await get_tree().process_frame
 			_soil_maps[kind].update_layer(image, i)
 	for m: ShaderMaterial in [_soil_material] + houses.map(func(h: House) -> Material: return h.earth_mesh.material_override):

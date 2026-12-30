@@ -592,7 +592,7 @@ func _place(delta: float) -> void:
 		var up := _ear.basis.y
 		_page.ears(at.x, at.y, at.z, way.x, way.y, way.z, up.x, up.y, up.z)
 	_inside_at -= delta
-	if _inside_at > 0.0:
+	if _inside_at > 0.0 or not Pace.turn():
 		return
 	_inside_at = 0.1
 	var was := inside

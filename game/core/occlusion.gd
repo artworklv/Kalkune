@@ -6,6 +6,7 @@ extends Node
 const HIDDEN := 1 << 20              ## visual layer: in no mask of a camera, in each mask of a light
 const LOOK := 1.0                    ## s: tiles and vehicles that came or went
 const LOOSE := 0.4                   ## m: a vehicle moves so far in its box
+const RING := 0.004                  ## heights of the view: so far behind the edge of the black ring of a sight begins what is not drawn
 const DOOR_NEAR := 30.0              ## m: while a leaf turns nearer than this nothing is hidden
 
 class Part:
@@ -27,6 +28,7 @@ var _city := -1
 var _last := -1
 var _wait := 0.0
 var _hold := 0
+var _ring := Vector2.ZERO                        ## the round fields that the page knows (`mask` of web/src/occlusion.js)
 
 
 static func open(world: World) -> void:
@@ -284,6 +286,16 @@ func _opens(eye: Vector3) -> bool:
 	return false
 
 
+## The round fields that a sight leaves of the picture: their radius and their distance from the middle, in heights of the view. ZERO = it shows all.
+func _fields(weapons: Node) -> Vector2:
+	var hud := _world.module(&"hud")
+	var r: float = hud.sight_field() if hud else 0.0
+	if r > 0.0:
+		return Vector2(r + RING, 0.0)
+	var f: Vector2 = weapons.binoculars.open_fields() if weapons else Vector2.ZERO
+	return f + Vector2(RING, 0.0) if f.x > 0.0 else f
+
+
 func _before_draw() -> void:
 	var environment := _world.module(&"environment")
 	var camera := get_tree().root.get_camera_3d()
@@ -299,6 +311,10 @@ func _before_draw() -> void:
 	_hold = maxi(0, _hold - 1)
 	var held := not enabled or _hold > 0 or (scope and scope.active) or _opens(camera.global_position)
 	var size: Vector2i = environment.view.size
+	var f := _fields(weapons)
+	if f != _ring:
+		_ring = f
+		_page.mask(f.x, f.y)
 	var at := camera.get_camera_transform()
 	var ty := tan(deg_to_rad(camera.fov) / 2.0)
 	var x := at.basis.x.normalized()
