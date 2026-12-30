@@ -202,7 +202,11 @@
   "name.look11": "Grandfather · quilted jacket",
   "name.look12": "Grandfather · beard",
   "name.look13": "Man · quilted jacket",
-  "name.look14": "Man · white T-shirt"
+  "name.look14": "Man · white T-shirt",
+  "name.charge": "C4",
+  "name.claymore": "Claymore M18A1",
+  "name.travel": "Fast travel",
+  "name.strike": "Artillery strike"
  },
  "lv": {
   "name.room": "Istaba",
@@ -407,7 +411,11 @@
   "name.look11": "Vectēvs · vatenis",
   "name.look12": "Vectēvs · bārda",
   "name.look13": "Vīrietis · vatenis",
-  "name.look14": "Vīrietis · balts T-krekls"
+  "name.look14": "Vīrietis · balts T-krekls",
+  "name.charge": "C4",
+  "name.claymore": "Claymore M18A1",
+  "name.travel": "Ātrā pārvietošanās",
+  "name.strike": "Artilērijas trieciens"
  },
  "ru": {
   "name.room": "Комната",
@@ -612,6 +620,10 @@
   "name.look11": "Дед · ватник",
   "name.look12": "Дед · борода",
   "name.look13": "Мужчина · ватник",
-  "name.look14": "Мужчина · белая футболка"
+  "name.look14": "Мужчина · белая футболка",
+  "name.charge": "C4",
+  "name.claymore": "Claymore M18A1",
+  "name.travel": "Быстрое перемещение",
+  "name.strike": "Артудар"
  }
 }

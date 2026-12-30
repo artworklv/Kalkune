@@ -76,7 +76,7 @@ func walk() -> float:
 
 func _may() -> bool:
 	var player := combat.world.player
-	return holds() and combat._is_active() and not combat.page_open and not combat.wheel.open and not combat.throw_view.active and combat.lent == null and combat._reload.is_empty() \
+	return holds() and combat._is_active() and not combat.page_open and not combat.wheel.open and not combat.throw_view.active and combat.lent == null and not combat.binoculars.busy and combat._reload.is_empty() \
 		and combat.seat().is_empty() and player._vault.is_empty() and not player.on_ladder and not player.swims
 
 

@@ -7,6 +7,8 @@ const C4 := 4
 const NONE := 255
 const FLAMER := 14
 const CHAINSAW := 16
+## The first places of a new kit: AK-74M, SVD, no pistol (NONE).
+const START: Array[int] = [1, 2, NONE]
 const KATANA := 15              ## its place is beside the five others: it takes no place of a gun
 enum { SIGHT, MUZZLE, UNDER, SIDE, MAG, AMMO, SKIN }
 ## A kit that is stored: the page keeps it (localStorage), as in the old game.
@@ -141,7 +143,7 @@ static func default_kit() -> Dictionary:
 	var m := []
 	for w in guns.size():
 		m.append(default_mods(w))
-	return {"k": [1, 2, 0], "m": m}
+	return {"k": START.duplicate(), "m": m}
 
 
 ## The row of the module in slot `s`.
@@ -213,9 +215,13 @@ static func sanitize(kit: Variant, own := -1) -> Dictionary:
 	if not kit is Dictionary:
 		return out
 	var k: Variant = kit.get("k")
-	if k is Array and k.size() == 3 and k.all(func(w: Variant) -> bool: return (w is int or w is float) and is_held(int(w)) and owns(own, int(w))):
-		if int(k[0]) != int(k[1]) and is_main(int(k[0])) and is_main(int(k[1])) and is_pistol(int(k[2])):
-			out.k = [int(k[0]), int(k[1]), int(k[2])]
+	if k is Array and k.size() == 3 and k.all(func(w: Variant) -> bool: return w is int or w is float):
+		var c := int(k[2])
+		if int(k[0]) != int(k[1]) and is_main(int(k[0])) and is_main(int(k[1])) and (c == NONE or is_pistol(c)):
+			if owns(own, int(k[0])) and owns(own, int(k[1])):
+				out.k = [int(k[0]), int(k[1]), NONE]
+			if c != NONE and owns(own, c):
+				out.k[2] = c
 	var m: Variant = kit.get("m")
 	if m is Array:
 		for w in mini(m.size(), guns.size()):
@@ -228,11 +234,16 @@ static func sanitize(kit: Variant, own := -1) -> Dictionary:
 	return out
 
 
-## The carried weapons: the keys 1 to 6, the sectors of the wheel. The katana is there when it is his.
-static func carried(kit: Dictionary, own := 0) -> Array[int]:
+## The gun of each of the keys 1 to 6, NONE = he does not have it: two main guns, the pistol, the RPG-7, C4, the katana.
+static func places(kit: Dictionary, own := 0) -> Array[int]:
 	var out: Array[int] = []
-	out.assign(kit.k + [RPG, C4] + ([KATANA] if owns(own, KATANA) else []))
+	out.assign(kit.k + [RPG if owns(own, RPG) else NONE, C4, KATANA if owns(own, KATANA) else NONE])
 	return out
+
+
+## The carried weapons: the sectors of the wheel.
+static func carried(kit: Dictionary, own := 0) -> Array[int]:
+	return places(kit, own).filter(func(w: int) -> bool: return w != NONE)
 
 
 static func load_kit() -> Dictionary:

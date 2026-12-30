@@ -100,7 +100,7 @@ func test_the_gun_is_built_of_the_materials_that_the_page_has() -> bool:
 	fan.node.free()
 	t.equal([Arsenal.poses(W), Guns.poses(W), Guns.id(W)], ["pkp", "pkp", "flamer"], "it has the poses of the PKP")
 	t.equal(Arsenal.sanitize({"k": [W, 1, 0]}, -1).k, [W, 1, 0], "a main weapon")
-	t.equal(Arsenal.sanitize({"k": [W, 1, 0]}, Arsenal.free_guns()).k, [1, 2, 0], "only for who owns it")
+	t.equal(Arsenal.sanitize({"k": [W, 1, 0]}, Arsenal.free_guns()).k, [1, 2, Arsenal.NONE], "only for who owns it")
 	t.check(Shops.goods("heavy").has("flamer") and Shops.item("flamer").price == 2400, "at the dealer")
 	return true
 

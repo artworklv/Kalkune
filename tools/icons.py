@@ -254,6 +254,23 @@ for name in ("katana", "chainsaw"):
     on = pic[..., 3] > 0
     pic[on, :3] = colours[((lab(pic[on, :3])[:, None] - means[None]) ** 2).sum(-1).argmin(1)]
 
+# the field kit (#287), in the finished palette too: two renders of our models (blender/build_field_kit.py of kalkune-16) and two drawings
+# (tools/draw_field_icons.py there)
+for name, source in (("claymore", "own_claymore"), ("glass", "own_binoculars"), ("travel", "own_travel"), ("strike", "own_strike")):
+    add(name, [sheet(source)])
+    pic = frames[name][0]
+    rim = (grow(pic, 1)[1:-1, 1:-1, 3] > 0) & (pic[..., 3] == 0)
+    inside = (pic[..., 3] > 0) & (pic[..., :3].max(-1) > 34)
+    if name in ("claymore", "glass"):      # as the others: lighter than the thing itself
+        pic[inside, :3] = 255.0 * (pic[inside, :3] / 255.0) ** 0.66
+    pic[rim] = (18, 18, 26, 255)
+    on = pic[..., 3] > 0
+    pic[on, :3] = colours[((lab(pic[on, :3])[:, None] - means[None]) ** 2).sum(-1).argmin(1)]
+    if name in ("claymore", "strike"):      # a mark of the map: its outline
+        add(f"ink.{name}", [np.kron(pic, np.ones((2, 2, 1), np.float32))], 24, 24)
+        white = frames[f"ink.{name}"][0]
+        white[white[..., 3] > 0] = 255
+
 # the atlas: rows of equal height, 1 px free round each frame
 out, x, y, row = {}, 0, 0, 0
 order = sorted(frames, key=lambda n: (-frames[n][0].shape[0], n))

@@ -275,7 +275,16 @@
   "call_pain_f": [0.6,3,60],
   "call_bandage": [0.7,1.5,20],
   "call_relief_m": [0.6,2,25],
-  "call_relief_f": [0.6,2,25]
+  "call_relief_f": [0.6,2,25],
+  "arty_far": [0.45,120,8000],
+  "arty_in_far": [0.7,120,1600],
+  "arty_in_mid": [0.8,60,600],
+  "arty_in_near": [1,60,300],
+  "arty_blast_near": [1,60,3000],
+  "arty_blast_far": [1,70,5000],
+  "claymore_set": [0.5,2,25],
+  "claymore_arm": [0.5,1.5,15],
+  "claymore_blast": [1,24,2000]
 },
 "shots": {
   "pm": {"near":"pistol","mid":"pistol_mid","far":"shot_far","rate":1,"farGain":0.55,"farRate":1.15,"expose":0.05},
@@ -313,7 +322,9 @@
 "blasts": {
   "rocket": {"near":"explosion","far":"explosion_far","farGain":0.75,"R":14},
   "c4": {"near":"explosion","far":"explosion_far","farGain":1,"R":30,"over":"c4_blast"},
-  "grenade": {"near":"nade_blast","far":"nade_blast_far","farGain":0.8,"R":10,"dirt":true}
+  "grenade": {"near":"nade_blast","far":"nade_blast_far","farGain":0.8,"R":10,"dirt":true},
+  "arty": {"near":"arty_blast_near","far":"arty_blast_far","farGain":1,"R":26},
+  "claymore": {"near":"claymore_blast","far":"nade_blast_far","farGain":0.8,"R":10,"dirt":true}
 },
 "throw": {
   "gun_down": ["cloth",1],
@@ -635,6 +646,15 @@
   "shop_no": 1,
   "tree_crack": 3,
   "tree_fall": 3,
-  "tree_snap": 3
+  "tree_snap": 3,
+  "arty_far": 4,
+  "arty_in_far": 3,
+  "arty_in_mid": 3,
+  "arty_in_near": 3,
+  "arty_blast_near": 3,
+  "arty_blast_far": 3,
+  "claymore_set": 1,
+  "claymore_arm": 1,
+  "claymore_blast": 2
 }
 }

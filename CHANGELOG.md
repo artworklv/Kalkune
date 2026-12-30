@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-30
 
 - The dealers sell a chainsaw for 1600 Ls. Pull the cord, hold the bar in a body, a wooden door, a fence or a tree, and it goes through. A tree falls towards its notch and hits all under it. The dead hear the engine from 65 m. [Details](changelog/2026-12-30-chainsaw.md)
+- A new player starts with an AK-74M, an SVD, one C4, four grenades, two Claymores and binoculars, and buys the rest. New: the Claymore mine, fast travel to a place on the map, an artillery strike on land of the dead, and health that comes back slowly. Old profiles keep what they bought, but the five guns that were free now have a price. [Details](changelog/2026-12-30-field-kit.md)
 - On some Linux computers the houses and the ground outside the yard were missing. They are back. [Details](changelog/2026-12-30-tile-ground.md)
 - The app for the Mac shows its own steps in the loading bar, tells of a missing file and of a part that stopped, tries a tile again, shows the numbers of the war and has the line "Quit" in the menu. [Details](changelog/2026-12-30-app-start.md)
 - For developers: a run of the game without a page takes the commands of the tests (`k16`, `kalkune.debug`, `kalkune.town`) through a port of this computer, only in a debug build. `tools/tour.mjs --native` visits the tiles without a browser. [Details](changelog/2026-12-30-app-tools.md)
