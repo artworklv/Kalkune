@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PART=${PART:-1/1}
+tools/models.mjs fresh
 if [ "${PART%/*}" = 1 ]; then
   python3 tools/test_sectors.py
   python3 tools/test_war_sim.py
