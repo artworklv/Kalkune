@@ -162,6 +162,52 @@ func test_kinds() -> bool:
 	return true
 
 
+func test_poses_follow_the_jump() -> bool:
+	await _start()
+	_reset()
+	for kind: int in [0, 5]:
+		var z := _add(kind, Vector3(24, -0.96, -12))
+		z.body = _zombies._body(z)
+		var body := z.body
+		t.check(body.has("Leap") and body.has("LeapLand"), "both jump clips are retained")
+		z.mode = Mode.AIR
+		for seconds: float in [0.49, 0.58, 0.675, 0.95]:
+			for hz: int in [10, 30, 60]:
+				var frames := ceili(hz * seconds)
+				for i in frames:
+					var progress := i / (seconds * hz)
+					z.hop = {"t": progress, "dur": seconds}
+					_zombies._animate(z, 1.0 / hz)
+					t.check(is_equal_approx(body.base.time, body.base.length * progress), "the owner follows the arc at %d Hz" % hz)
+				body.play("LeapLand", 1.0, 0.05)
+				z.mode = Mode.WALK
+				z.velocity = Vector3(3, 0, 0)
+				var landing := body.shot
+				_zombies._animate(z, 0.12)
+				t.check(body.shot == landing, "let the knees take the impact")
+				_zombies._animate(z, 0.06)
+				_zombies._animate(z, FRAME)
+				t.check(body.shot == null, "pass the weight to the next stride")
+				z.mode = Mode.AIR
+		# The network has no takeoff timestamp. A new owner can still
+		# have an old hop dictionary when a different page takes over.
+		z.own = 2
+		z.hop = {"t": 0.67}
+		_zombies._animate(z, FRAME)
+		t.equal(body.base.time, 0.0, "a remote jump starts at takeoff")
+		_zombies._animate(z, 0.29 if kind == 5 else 0.475)
+		t.check(is_equal_approx(body.base.time, body.base.length * 0.5), "the observer sees the apex")
+		_zombies._animate(z, 1.0)
+		t.check(body.base.time / body.base.length > 0.999, "a late packet does not replay the jump")
+		z.mode = Mode.WALK
+		z.velocity = Vector3.ZERO
+		_zombies._animate(z, 0.23)
+		_zombies._animate(z, FRAME)
+		t.check(body.shot and body.shot.clip == "LeapLand", "the observer sees a landing at rest")
+	_reset()
+	return true
+
+
 func test_skeleton() -> bool:
 	await _start()
 	var body: ZombieBody = _zombies.horde.create(0, 0)

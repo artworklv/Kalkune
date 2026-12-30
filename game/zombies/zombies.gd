@@ -821,9 +821,12 @@ func _animate(z: Zombie, delta: float) -> void:
 		Mode.AIR:
 			if not brain.walls.pose(z, delta, _mine(z)):
 				if z.specialist in ["frog", "jumper"] and not z.hop.get("falls", false):
-					ZombieSpecialists.fly(z, delta)
+					ZombieSpecialists.fly(z, delta, _mine(z))
 				else:
-					body.loop("Leap", 1.0, 0.08)
+					# Lurkers can jump at a target in 0.49 to 0.675 s. A hop
+					# over an obstacle takes 0.95 s. Only observers need an estimate.
+					var duration := 0.58 if z.kind.has("leap") else 0.95
+					body.flight(z.hop.get("t", -1.0) if _mine(z) else -1.0, delta, duration)
 		Mode.CHARGE:
 			_go(z, "Charge", speed)
 		Mode.EAT:
@@ -1069,6 +1072,7 @@ func _go(z: Zombie, title: String, speed: float) -> void:
 	if z.specialist:
 		ZombieSpecialists.gait(z.body, z.gait_clip, rate)
 	else:
+		z.body.leave_landing(rate)
 		z.body.loop(z.gait_clip, rate)
 
 
@@ -1078,10 +1082,11 @@ func _enter(z: Zombie) -> void:
 	z.wall_t = -1.0
 	z.blow = 0
 	z.seen = null
-	if was == Mode.AIR and z.mode in [Mode.RUN, Mode.WALK] and z.specialist in ["frog", "jumper"]:
-		if z.body.base and z.body.base.clip == "Leap":
-			if not _mine(z) and z.body.has("LeapLand"):
-				z.body.play("LeapLand", 1.0, 0.05)
+	if was == Mode.AIR and z.mode in [Mode.RUN, Mode.WALK] and z.body.base and z.body.base.clip == "Leap":
+		# The owner already starts the landing in ZombieBrain._fly().
+		if not _mine(z) and z.body.shot == null and z.body.has("LeapLand"):
+			z.body.play("LeapLand", 1.0, 0.05)
+		if z.specialist in ["frog", "jumper"]:
 			ZombieSpecialists.land(z, _effects)
 	if was == Mode.BASH or was == Mode.AIR and z.body.shot and z.body.shot.clip in ZombieWalls.CLIPS:
 		z.body.stop(0.15)

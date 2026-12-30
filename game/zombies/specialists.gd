@@ -109,10 +109,7 @@ static func stride(z: Zombie, speed_now: float) -> String:
 ## The left foot lands at zero on every upright gait. Match the planted
 ## foot across a speed change and keep the two clocks together in the fade.
 static func gait(body: ZombieBody, clip: String, rate: float) -> void:
-	# A landing settles for a full second if the target stays still.
-	# Let the next stride take over as soon as the actor moves away.
-	if body.shot and body.shot.clip == "LeapLand" and body.shot.time >= 0.16 and rate > 0.35:
-		body.stop(0.11)
+	body.leave_landing(rate)
 	var old := body.base
 	if old and old.clip != clip and clip != "Crawl" and old.clip != "Crawl" and body.info(old.clip).has("speed"):
 		body.loop(clip, rate, 0.11)
@@ -122,18 +119,10 @@ static func gait(body: ZombieBody, clip: String, rate: float) -> void:
 		body.loop(clip, rate)
 
 
-## A normal loop starts at a random frame to break up a crowd. The
-## outstretched legs of a jumper have to line up with the ascent instead.
-## Follow the simulated parabola, or the same clock from the first AIR
-## packet on a page that watches. Hold the final pose if a packet is late.
-static func fly(z: Zombie, delta: float) -> void:
-	var body := z.body
-	var start := body.base == null or body.base.clip != "Leap"
-	body.loop("Leap", 0.0, 0.08)
-	var clip := body.base
+## The apex fixes the flight time even on a page that receives only snapshots.
+static func fly(z: Zombie, delta: float, owner: bool) -> void:
 	var duration := sqrt(8.0 * float(z.kind.apex) / ZombieBrain.GRAVITY)
-	var progress := 0.0 if start else clip.time / clip.length + delta / duration
-	clip.time = clampf(z.hop.get("t", progress), 0.0, 0.9999) * clip.length
+	z.body.flight(z.hop.get("t", -1.0) if owner else -1.0, delta, duration)
 
 
 ## A crowd has one role label. Keep the current one through small
