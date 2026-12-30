@@ -258,6 +258,10 @@ func look() -> Dictionary:
 	if hit:
 		far = hit.dist
 		out = _solid(hit)
+		if hit.body.has_meta("log"):
+			var t: Object = world.module(&"plants").trees.by_id.get(hit.body.get_meta("log"))
+			if t and t.down:
+				out = {"kind": "tr", "id": t.id, "at": hit.position, "normal": hit.normal, "wide": clampi(roundi(200.0 * t.r), 1, 200), "y": 5, "long": roundi(t.h * 10.0), "plant": t}
 	var plants := world.module(&"plants")
 	if plants:
 		var trunk: Array = plants.trees.through(o, o + d * far)

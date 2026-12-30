@@ -13,6 +13,7 @@ var trees := Trees.new()
 var falls := Falls.new()
 var grass := Grass.new()
 var reeds := Reeds.new()
+var logs := Logs.new()                ## the trunks that lie
 
 var _world: World
 var _ring := PackedVector2Array()
@@ -27,11 +28,13 @@ func setup(world: World) -> void:
 	if pack == null:
 		push_error("plants: no data")
 		return
-	for part: Node in [trees, falls, grass, reeds]:
+	falls.logs = logs
+	for part: Node in [trees, falls, logs, grass, reeds]:
 		part.name = part.get_script().resource_path.get_file().get_basename()
 		add_child(part)
 	await trees.setup(world, pack)
 	falls.setup(world, trees)
+	logs.setup(world, trees, falls)
 	await get_tree().process_frame      # the loading page moves between the long steps
 	grass.setup(world, pack)
 	await get_tree().process_frame
@@ -48,12 +51,16 @@ func setup(world: World) -> void:
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(_on_event)
-		net.welcomed.connect(func() -> void: falls.set_server(net.welcome.get("town", {}).get("trees", []), net.welcome.get("town", {}).get("tcuts", [])))
+		net.welcomed.connect(func() -> void: _welcome(net.welcome.get("town", {})))
 		if not net.welcome.is_empty():
-			falls.set_server(net.welcome.get("town", {}).get("trees", []), net.welcome.get("town", {}).get("tcuts", []))
+			_welcome(net.welcome.get("town", {}))
 	var territory := world.module(&"territory")      # it started before: the tiles that are there already
 	if territory and territory.has_method("plants_ready"):
 		territory.plants_ready()
+
+
+func _welcome(town: Dictionary) -> void:
+	falls.set_server(town.get("trees", []), town.get("tcuts", []), town.get("logs", []))
 
 
 ## `destruction` starts after this module.
@@ -75,6 +82,8 @@ func _on_event(ev: Dictionary) -> void:
 	match ev.get("t", ""):
 		"trees":
 			falls.lean(ev.f, ev.get("v", 0.0))
+		"logs":
+			logs.take(ev.f)
 		"tcut":
 			falls.clean(ev.f)
 		"notch":

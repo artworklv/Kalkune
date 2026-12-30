@@ -408,3 +408,74 @@ func test_trees_and_craters() -> bool:
 	holes.free()
 	Stage.close()
 	return true
+
+
+## A tree with a trunk of 20 to 60 cm lies, and nothing moves any more.
+func _lying() -> Object:
+	await _start()
+	var tree := _tree(0.2, 0.6)
+	_world.player.place(tree.at + Vector3(-6, 1, 0), 0.0)
+	_p._on_event({"t": "trees", "f": [float(tree.id), float(Falls.FELLED), 0.0, 5.0]})
+	await _frames(5.0)
+	return tree
+
+
+func test_a_trunk_that_lies_has_a_body_and_the_server_gets_its_measure() -> bool:
+	var tree: Object = await _lying()
+	var told := Stage.net.sent.filter(func(e: Dictionary) -> bool: return e.t == "logs")
+	t.check(told.size() >= 1 and told[0].f == [tree.id, roundi(200.0 * tree.r), roundi(10.0 * tree.h)], "the measure: %s" % [told])
+	var at: Vector3 = _p.logs.point(tree, 2.0)
+	var hit := _world.ray(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0, Site.LAYER_WORLD)
+	t.check(hit and hit.collider.has_meta("log") and absf(hit.position.y - at.y - tree.r) < 0.15, "he stands on it: %s" % [hit.get("position")])
+	var side: Vector3 = Vector3(-tree.fall.y, 0, tree.fall.x).normalized()
+	for high: float in [0.5, 1.5]:           # the bumper of a car, the bow of a BTR
+		var low := Vector3(at.x, _p.trees.floor_at(at + side * 1.5) + high, at.z)
+		hit = _world.ray(low + side * 3.0, low - side * 3.0, Chassis.LAYER_STOPS)
+		t.check(hit and absf(hit.normal.y) < 0.1, "a vehicle meets an upright side %.1f m over the ground" % high)
+	_p._on_event({"t": "treeset", "f": [float(tree.id), 0.0, 0.0, 0.0]})
+	await _frames(0.6)
+	t.check(_p.logs._bodies.is_empty() and _p.logs.rows.is_empty(), "it stands again: nothing lies there")
+	return true
+
+
+func test_cuts_open_a_trunk_and_a_short_part_rolls_aside() -> bool:
+	var tree: Object = await _lying()
+	var long: int = roundi(10.0 * tree.h)
+	t.equal(Logs.parts(8, 1 << 3 | 1 << 7), [[0, 3, true], [3, 7, false], [7, 8, false]], "4 m do not roll")
+	_p._on_event({"t": "logs", "f": [float(tree.id), 40.0, float(long), 4.0]})
+	await _frames(1.6)
+	var at: Vector3 = _p.logs.point(tree, 1.0)
+	var hit := _world.ray(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0, Site.LAYER_WORLD)
+	t.check(hit.is_empty() or not hit.collider.has_meta("log"), "the first 2 m are free")
+	t.check(_p.logs.point(tree, Logs.metres(long)).y < tree.at.y + 1.2, "its far end is at the ground, so no car goes under it: %.2f m" % (_p.logs.point(tree, Logs.metres(long)).y - tree.at.y))
+	at = _p.logs.point(tree, 3.0)
+	hit = _world.ray(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0, Site.LAYER_WORLD)
+	t.check(hit and hit.collider.has_meta("log"), "the rest lies there")
+	t.equal(_p.logs._drawn[tree.kind].visible_instance_count, 1, "one part is drawn")
+	t.check(_p.trees._saw_cut[0].w > 2.0, "and the tree leaves out its bark there: %.2f m" % _p.trees._saw_cut[0].w)
+	_p.falls.set_server([])
+	await _frames(0.6)
+	t.equal(_p.logs._drawn[tree.kind].visible_instance_count, 0, "a new map has no parts")
+	_p._welcome({"trees": [float(tree.id), float(Falls.FELLED), 0.0, 5.0], "logs": [float(tree.id), 40.0, float(long), 4.0]})
+	await _frames(1.0)
+	t.check(_p.logs._drawn[tree.kind].visible_instance_count == 1 and _p.logs._bodies.has(tree.id), "a late player sees the same trunk")
+	_p.falls.set_server([])
+	return true
+
+
+func test_only_a_btr_presses_a_thin_trunk_flat() -> bool:
+	for row: Array in [[0.14, 0.28, 0, false], [0.14, 0.28, 1, true], [0.32, 0.8, 1, false]]:
+		await _start()
+		var tree := _tree(row[0], row[1])
+		_world.player.place(tree.at + Vector3(-9, 1, 0), 0.0)
+		_p._on_event({"t": "trees", "f": [float(tree.id), float(Falls.FELLED), 0.0, 5.0]})
+		await _frames(5.0)
+		var at: Vector3 = _p.logs.point(tree, 3.0)
+		for i in 30:                     # it stands across the trunk, with its bow at it
+			_p.falls.vehicle(3, row[2], true, 14000.0, Transform3D(Basis.IDENTITY, Vector3(at.x, tree.at.y + 0.5, at.z + 4.0)), Vector3(0, 0, -2), 1.0 / 60.0)
+			await _frames(0.02)
+		var flat: bool = _p.falls.state[tree.id].x == Falls.FLAT
+		t.equal(flat, row[3], "vehicle of the kind %d at %.0f cm" % [row[2], 200.0 * tree.r])
+		_p.falls.set_server([])
+	return true
+
