@@ -144,6 +144,11 @@ void fragment() {
 		colored = false;
 	}
 #endif
+#ifdef MASK
+	// the engine asks this only at the end: the clear part of each card took the weather and the lamps first, and the willow at the pond has many cards
+	// one behind the other. All pictures that need the mip level are read before.
+	if (alpha < cutoff) discard;
+#endif
 	float puddle = env_surface(game_at, face, COLOR, colored, color, roughness, metallic, bump);
 	if (cover > 0.0) color = mix(color, thrown(game_at, crater_tone), cover);
 	color *= soot;
