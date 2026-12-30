@@ -445,6 +445,27 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - The survivors of a call for help fire by `clock()` while its step is `reach`: the server lets them fight only from 110 m on.
 - `tools/figures.mjs` draws `figures.webp` from the rigs of the zombies.
 
+## The ground of the map
+
+`web/src/map/ground.js` draws the ground of the world map and of the minimap as tiles of 512 px, with the calls of a 2D canvas. It
+has all rules of the look: colours, widths, the levels from which a thing shows. A change of the look goes there and nowhere else.
+
+- **The page:** `web/src/mapWorker.js` gives it an `OffscreenCanvas` and sends the pixels of a tile.
+- **Without a page** (`MapGround`, `game/map/ground.gd`): a process of Bun (`web/src/map/native.js`) gives it a pen (`web/src/map/pen.js`)
+  in the place of a canvas. The pen makes triangles of the calls: `libtess` cuts a path with holes or one that crosses itself, and a
+  transparent line becomes one area or a group with a mask, so that it covers itself once. `pen.js` describes the records. It throws at
+  a call that it does not know: a new call in `ground.js` needs its part in `pen.js`.
+- `MapGround` draws the records 4 times larger in one viewport, at most 24 000 vertices and 6 groups in a frame, and brings the result
+  to 512 px in the viewport of the tile. The texture of that viewport is the tile: no pixel comes back from the graphics card. A tile
+  needs 2 MB there (the page: 1 MB). The records come as a file that a `Thread` reads: megabytes through the pipe of `Helper` were up
+  to 20 ms of a frame. A run without a window (the tests) has the names of the map and asks for no tile.
+- `init` is `names` (places, streets, waters, the fence: no canvas) and `pictures` (the relief, the fog). The app has the names at once.
+- `tools/map_ground.mjs` draws 12 places at 7 levels with both and fails when a tile differs by more than its limits. Run it after a
+  change of `ground.js`, `pen.js` or `ground.gd`: `app` needs a window on a graphics card, `page` a place `chrome` of the queue.
+  `tools/map_ground.gd -- play` measures the frames while the map opens, moves and zooms, and the minimap in a fast car.
+- The project has the interpolation of the physics. A canvas item that jumps (the sheet of `MapGround`) must have it off, by the
+  `RenderingServer` too: else the engine draws it on its way, and a part of a tile lies at a wrong place.
+
 ## Holes, craters, glass
 
 The rules and the geometry are in the worker that built the site (`web/src/destruction/`; without a page: the same code in a

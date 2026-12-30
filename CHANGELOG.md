@@ -2,6 +2,10 @@
 
 The newest entry is at the top. Each entry links to a page in [`changelog/`](changelog/) with the details and the screenshots.
 
+## 2026-12-30
+
+- The app for the Mac draws the ground of the world map and of the minimap, with the names of the places, the streets and the waters. It is the same code as in the page, and a tool compares both. [Details](changelog/2026-12-30-app-map.md)
+
 ## 2026-12-29
 
 - All icons are pixel pictures in the style of the main menu: the HUD, the maps, Controls, Settings, the weather, the shop and the turrets. 40 of them move. "Less motion" stops them. [Details](changelog/2026-12-29-pixel-icons.md)
