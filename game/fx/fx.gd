@@ -38,10 +38,12 @@ var _clock := 0.0
 func setup(game: World) -> void:
 	world = game
 	var images: Dictionary[String, Texture2D] = {}
-	for file: String in ["decals.png", "decals_n.png", "particles.png", "volumes.png", "pits.webp", "pits_n.webp"]:
+	for file: String in ["decals.png", "decals_n.png", "particles.png", "pits.webp", "pits_n.webp"]:
 		images[file] = await picture("models/fx/" + file)
 		if images[file] == null:
 			return
+	var none := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)      # until the smoke is there
+	images["volumes.png"] = ImageTexture.create_from_image(none)
 	_mix = FxParticles.new(2200, FxParticles.Look.MIX, images["particles.png"], images["volumes.png"])
 	_add = FxParticles.new(2000, FxParticles.Look.ADD, images["particles.png"], images["volumes.png"])
 	_smoke = FxParticles.new(3200, FxParticles.Look.SMOKE, images["particles.png"], images["volumes.png"])
@@ -53,6 +55,10 @@ func setup(game: World) -> void:
 	flashes = MuzzleFlash.new(false, 32)
 	for node: Node in [marks, soot, rubble, flashes, _smoke, _mix, _add, _fire, _flame]:
 		add_child(node)
+	if Files.waits:
+		_load_smoke()
+	else:
+		await _load_smoke()
 	# `destruction` starts after this module
 	_listen.call_deferred()
 
@@ -72,6 +78,15 @@ func _listen() -> void:
 			destruction.connect(title, marks.recheck)
 			destruction.connect(title, soot.changed)
 			destruction.connect(title, rubble.changed)
+
+
+## The flipbooks of fire and smoke.
+func _load_smoke() -> void:
+	await Files.turn(&"smoke")
+	var volumes := await picture("models/fx/volumes.png")
+	Files.over(&"smoke")
+	for set_: FxParticles in [_mix, _add, _smoke, _fire] if volumes else []:
+		set_.material.set_shader_parameter("volumes", volumes)
 
 
 ## A picture of the page with its mipmaps.

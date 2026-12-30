@@ -20,8 +20,33 @@ vec2 lamp_ids(ivec2 at) {
 vec2 lamp_cell(vec3 p, vec3 n, out bool yard) {
 	yard = true;
 	p += n * 0.005;      // a door or a ceiling lies exactly on the border of 2 cells: without it each pixel took another room
-	if (lamp_places > 0 && p.z < 80.0 && p.z > -483.1) {
-		for (int i = 0; i < 30; i++) {
+	// First the box round all of them, then the box round each building, then only its zones: the loop over all
+	// 30 for each pixel took 50 of 70 ms in the open country in Firefox, where a table with a changing index is slow (NVIDIA).
+	int from = 30, to = 0;
+	if (lamp_places > 0 && p.x > -40.01339 && p.x < 290.16885 && p.z > -401.69214 && p.z < -17.89745 && p.y < 7.565) {
+		if (p.x > 77.78606 && p.x < 96.51394 && p.z > -188.38441 && p.z < -169.01559 && p.y < 2.935) { from = min(from, 0); to = max(to, 1); }
+		if (p.x > 52.00606 && p.x < 70.73394 && p.z > -218.90441 && p.z < -199.53559 && p.y < 2.135) { from = min(from, 1); to = max(to, 2); }
+		if (p.x > 24.87606 && p.x < 43.60394 && p.z > -250.83441 && p.z < -231.46559 && p.y < 2.035) { from = min(from, 2); to = max(to, 3); }
+		if (p.x > 80.96072 && p.x < 105.93928 && p.z > -249.44219 && p.z < -225.75781 && p.y < 2.465) { from = min(from, 3); to = max(to, 4); }
+		if (p.x > 10.04304 && p.x < 42.17696 && p.z > -214.19104 && p.z < -179.62896 && p.y < 1.215) { from = min(from, 4); to = max(to, 5); }
+		if (p.x > 207.11015 && p.x < 290.16885 && p.z > -269.76598 && p.z < -196.82648 && p.y < 7.015) { from = min(from, 5); to = max(to, 11); }
+		if (p.x > -0.80323 && p.x < 3.20323 && p.z > -401.69214 && p.z < -396.90786 && p.y < -8.535) { from = min(from, 11); to = max(to, 12); }
+		if (p.x > 37.915 && p.x < 69.085 && p.z > -354.985 && p.z < -341.615 && p.y < -4.335) { from = min(from, 12); to = max(to, 13); }
+		if (p.x > 149.31949 && p.x < 176.93166 && p.z > -237.05699 && p.z < -221.95713 && p.y < -1.085) { from = min(from, 13); to = max(to, 14); }
+		if (p.x > 68.46364 && p.x < 87.29636 && p.z > -233.51508 && p.z < -213.26492 && p.y < -2.135) { from = min(from, 14); to = max(to, 15); }
+		if (p.x > 101.92601 && p.x < 120.81399 && p.z > -193.92817 && p.z < -176.69183 && p.y < -1.035) { from = min(from, 15); to = max(to, 16); }
+		if (p.x > 35.52952 && p.x < 56.09048 && p.z > -273.7214 && p.z < -255.0586 && p.y < -2.615) { from = min(from, 16); to = max(to, 17); }
+		if (p.x > 93.84063 && p.x < 104.89084 && p.z > -37.30438 && p.z < -17.89745 && p.y < 6.635) { from = min(from, 17); to = max(to, 18); }
+		if (p.x > 61.32169 && p.x < 92.0841 && p.z > -47.02727 && p.z < -33.76293 && p.y < 4.955) { from = min(from, 18); to = max(to, 21); }
+		if (p.x > 65.15587 && p.x < 86.90915 && p.z > -70.13577 && p.z < -52.74334 && p.y < 2.535) { from = min(from, 21); to = max(to, 23); }
+		if (p.x > 98.64062 && p.x < 108.15938 && p.z > -61.27887 && p.z < -50.52113 && p.y < 4.135) { from = min(from, 23); to = max(to, 24); }
+		if (p.x > -1.88665 && p.x < 31.65269 && p.z > -108.07221 && p.z < -77.17057 && p.y < 7.565) { from = min(from, 24); to = max(to, 25); }
+		if (p.x > -40.01339 && p.x < -31.78775 && p.z > -35.72373 && p.z < -28.42629 && p.y < 2.545) { from = min(from, 25); to = max(to, 26); }
+		if (p.x > 154.54207 && p.x < 187.65793 && p.z > -105.07773 && p.z < -68.92227 && p.y < 4.835) { from = min(from, 26); to = max(to, 27); }
+		if (p.x > 169.09974 && p.x < 177.917 && p.z > -65.48909 && p.z < -55.85133 && p.y < 2.385) { from = min(from, 27); to = max(to, 28); }
+		if (p.x > 123.7554 && p.x < 147.98786 && p.z > -144.91012 && p.z < -120.0276 && p.y < 1.215) { from = min(from, 28); to = max(to, 29); }
+		if (p.x > 131.29075 && p.x < 140.90925 && p.z > -118.38845 && p.z < -109.01155 && p.y < 0.815) { from = min(from, 29); to = max(to, 30); }
+		for (int i = from; i < to; i++) {
 			vec2 d = p.xz + n.xz * ZONE_B[i].w - ZONE_A[i].xy, a = ZONE_A[i].zw;
 			vec2 q = vec2(d.x * a.x + d.y * a.y, d.y * a.x - d.x * a.y);
 			if (q.x < 0.0 || q.y < 0.0 || q.x >= ZONE_B[i].x || q.y >= ZONE_B[i].y || p.y > ZONE_C[i].z) continue;

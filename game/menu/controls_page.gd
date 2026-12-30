@@ -13,6 +13,7 @@ const FOOT := {
 	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyL": ["flare", "flare"], "KeyY": ["wall", "build"], "KeyU": ["people", "squad"], "KeyJ": ["claymore", "mine"], "KeyO": ["eye", "glass", "aimToggle"],
 }
 const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4", "blade"]
+const EMPTY: Array[int] = [1, 2, 0, 3, 4]      ## the pale picture of a key without its gun; the key of the blade then has none
 const CAR := {
 	"KeyW": ["gas", "gas"], "KeyS": ["brake", "reverse"], "KeyA": ["wheel", "steerL"], "KeyD": ["wheel", "steerR"], "Space": ["brake", "brake"],
 	"ShiftLeft": ["park", "park"], "KeyE": ["exit", "exit"], "KeyV": ["cam", "cam"], "KeyQ": ["lean", "lean"], "KeyL": ["beam", "beam"], "KeyH": ["horn", "horn"], "KeyR": ["reload", "reload"],
@@ -49,7 +50,7 @@ signal changed                    ## an option of `Options.opts`
 var tab := "foot"
 var selected := "KeyE"
 var capture := ""                 ## the slot that waits for its new key
-var guns := PackedInt32Array([1, 2, 0, 3, 4])      ## the carried guns (module weapons)
+var guns := PackedInt32Array([1, 2, 0, 3, 4, Arsenal.NONE])      ## the gun of each key (`Arsenal.places`), NONE = he does not have it
 
 var _set_tab: Callable
 var _board := Control.new()
@@ -93,8 +94,9 @@ func slots() -> Dictionary:
 	match tab:
 		"foot":
 			var out := MOVE.merged(COMMON).merged(FOOT)
-			for i in GUN_KEYS.size() if guns.size() > 5 else 5:
-				out["Digit%d" % (i + 1)] = [guns[i] if i < guns.size() else i, GUN_KEYS[i]]
+			for i in GUN_KEYS.size():
+				if guns[i] != Arsenal.NONE or i < EMPTY.size():
+					out["Digit%d" % (i + 1)] = [EMPTY[i] if guns[i] == Arsenal.NONE else guns[i], GUN_KEYS[i]]
 			return out
 		"car":
 			return CAR.merged(COMMON)
@@ -103,6 +105,12 @@ func slots() -> Dictionary:
 		"c4":
 			return CHARGE
 	return MOVE.merged(WATER)
+
+
+## True: the key takes a gun that the player does not have.
+func _lacks(slot: String) -> bool:
+	var i := int(slot.trim_prefix("Digit")) - 1 if tab == "foot" and slot.begins_with("Digit") else -1
+	return i >= 0 and i < guns.size() and guns[i] == Arsenal.NONE
 
 
 func _picture(what: Variant, side: float) -> Pict:
@@ -174,6 +182,7 @@ func _add_key(code: String, acts: Dictionary, x: float, y: float, width: float, 
 	if act:
 		var pic := _picture(act[0], 45)
 		pic.moves = false            # one icon moves, that of the chosen key
+		pic.modulate.a = 0.5 if _lacks(slot) else 1.0
 		Stage.put(n, pic, width - 10 - pic.size.x, KEY - 8 - pic.size.y, pic.size.x, pic.size.y)
 
 
@@ -213,6 +222,7 @@ func _render_row(acts: Dictionary) -> void:
 		n.queue_free()
 	var act: Array = MOUSE[_mouse_at] if _mouse_at >= 0 else acts[selected]
 	var pic := _picture(act[0], 62)
+	pic.modulate.a = 0.5 if _mouse_at < 0 and _lacks(selected) else 1.0
 	_row.add_child(pic)
 	_row.add_child(Glyphs.label("keys.%s" % act[1], 50, 800, Glyphs.CREAM))
 	var change: WordButton = null

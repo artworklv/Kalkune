@@ -142,9 +142,11 @@ func warm_up() -> void:
 
 # the start does not wait for the picture of the BTR
 func _dress_btrs() -> void:
+	await Files.turn(&"btr")
 	var file := await Files.fetch("models/btr.glb", Files.FLAT)
 	var glb := Glb.open(file)
 	if glb == null:
+		Files.over(&"btr")
 		push_error("vehicles: btr.glb did not load")
 		return
 	await glb.unpack(get_tree())
@@ -155,6 +157,7 @@ func _dress_btrs() -> void:
 			v.dress_btr()
 	if _is_built:                             # too late for `warm_up`
 		Shaders.grains(self, world.player.camera, models.btr_looks(), [])
+	Files.over(&"btr")
 
 
 func create(homes: Array[Dictionary]) -> void:

@@ -560,6 +560,27 @@ export function lampPlan(siteMeta, kv) {
 const gl = (v) => { const s = String(+(+v).toFixed(5)); return /[.e]/.test(s) ? s : `${s}.0`; };
 const vec4s = (name, rects) => `const vec4 ${name}[${rects.length}] = {${rects.map((r) => `vec4(${r.map(gl).join(', ')})`).join(', ')}};`;
 
+/**
+ * The zones of one building stand one after the other in the list: { from, to, x0, z0, x1, z1, top }, a box round the zones `from` to `to` − 1. A point
+ * out of a box is in none of them, also when it moves by `FACE_K` and `out` along its normal.
+ */
+export function zoneBoxes(list) {
+  const out = [];
+  list.forEach((Z, i) => {
+    let b = out.at(-1);
+    if (b?.part !== Z.part) out.push(b = { part: Z.part, from: i, to: i, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, top: -Infinity });
+    const more = Z.out + FACE_K + 0.01;
+    b.to = i + 1;
+    b.top = Math.max(b.top, Z.top + 0.01);
+    for (const [u, v] of [[0, 0], [Z.w, 0], [0, Z.l], [Z.w, Z.l]]) {
+      const x = Z.ox + u * Z.c - v * Z.s, z = Z.oz + u * Z.s + v * Z.c;
+      b.x0 = Math.min(b.x0, x - more); b.x1 = Math.max(b.x1, x + more);
+      b.z0 = Math.min(b.z0, z - more); b.z1 = Math.max(b.z1, z + more);
+    }
+  });
+  return out;
+}
+
 /** world/lamp_rules.gdshaderinc: which lamps shine on a point (the twin of `cellAt`), what the bodies of the houses hide. */
 export function rules({ houses, grids, gar, zones, off20 }) {
   const k20 = houses[2], in16 = `(g.x >= 0.0 && g.x < ${GRID_W}.0 && g.y >= 0.0 && g.y < ${GRID_H}.0)`;
@@ -597,7 +618,8 @@ export function rules({ houses, grids, gar, zones, off20 }) {
 		if (into) return true;
 	}`;
   };
-  const Z = zones.list;
+  const Z = zones.list, boxes = zoneBoxes(Z), isIn = (b) => `p.x > ${gl(b.x0)} && p.x < ${gl(b.x1)} && p.z > ${gl(b.z0)} && p.z < ${gl(b.z1)} && p.y < ${gl(b.top)}`;
+  const whole = { top: Math.max(...boxes.map((b) => b.top)), ...Object.fromEntries(['x0', 'z0'].map((k) => [k, Math.min(...boxes.map((b) => b[k]))])), ...Object.fromEntries(['x1', 'z1'].map((k) => [k, Math.max(...boxes.map((b) => b[k]))])) };
   return `// Made by tools/lamp_rules.mjs from k16_meta.json and kvartal.json. Do not edit.
 const float OFF20 = ${gl(off20)};
 ${grids.map((G) => vec4s(`STAIRS${G.key}`, G.rules)).join('\n')}
@@ -618,8 +640,12 @@ vec2 lamp_ids(ivec2 at) {
 vec2 lamp_cell(vec3 p, vec3 n, out bool yard) {
 	yard = true;
 	p += n * ${gl(FACE_K)};      // a door or a ceiling lies exactly on the border of 2 cells: without it each pixel took another room
-	if (lamp_places > 0 && p.z < ${gl(zones.max)} && p.z > ${gl(zones.min)}) {
-		for (int i = 0; i < ${Z.length}; i++) {
+	// First the box round all of them, then the box round each building, then only its zones: the loop over all
+	// ${Z.length} for each pixel took 50 of 70 ms in the open country in Firefox, where a table with a changing index is slow (NVIDIA).
+	int from = ${Z.length}, to = 0;
+	if (lamp_places > 0 && ${isIn(whole)}) {
+${boxes.map((b) => `		if (${isIn(b)}) { from = min(from, ${b.from}); to = max(to, ${b.to}); }`).join('\n')}
+		for (int i = from; i < to; i++) {
 			vec2 d = p.xz + n.xz * ZONE_B[i].w - ZONE_A[i].xy, a = ZONE_A[i].zw;
 			vec2 q = vec2(d.x * a.x + d.y * a.y, d.y * a.x - d.x * a.y);
 			if (q.x < 0.0 || q.y < 0.0 || q.x >= ZONE_B[i].x || q.y >= ZONE_B[i].y || p.y > ZONE_C[i].z) continue;
