@@ -423,3 +423,55 @@ func test_waters_have_a_depth() -> bool:
 	t.check(_land.water_depth(on) > 0.05, "a point under its surface is wet: %.2f" % _land.water_depth(on))
 	t.check(_land.water_depth(Vector3(790, 40, -760)) == 0.0, "the air is dry")
 	return true
+
+
+## The depth by all waters of the map, without the list of the square.
+func _depth_of_all(at: Vector3) -> float:
+	var tile: TownTile = _land.tiles.get(_land.key_at(at.x, at.z))
+	var wet := tile != null and tile.has_water()
+	var d := maxf(0.0, tile.water_level(at.x, at.z) - at.y) if wet else 0.0
+	var p := Vector2(at.x, at.z)
+	for w in _land._waters:
+		if w.level - at.y > d and not (wet and _land._replaced.has(w.body)) and w.box.has_point(p) and Geometry2D.is_point_in_polygon(p, w.ring):
+			d = w.level - at.y
+	return d
+
+
+## The waters are asked for by squares: at each shore, on dry streets and for all points of a car that rolls into the water the depth is that of all
+## waters. The function does not know if somebody sits in the car. Fixed dice.
+func test_the_squares_of_the_waters_change_no_depth() -> bool:
+	await _start()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 16
+	var wet := 0
+	var wrong := 0
+	for i in 6000:
+		var ring: PackedVector2Array = _land._waters[rng.randi() % _land._waters.size()].ring
+		var far: float = [0.0, 1.0, 30.0][i % 3]
+		var q := ring[rng.randi() % ring.size()] + Vector2(rng.randfn(), rng.randfn()) * far
+		if i % 4 == 0:
+			q = Vector2(rng.randf_range(-3000, 3000), rng.randf_range(-3000, 3000))
+		var at := Vector3(q.x, rng.randf_range(-12.0, 4.0), q.y)
+		var d := _depth_of_all(at)
+		wet += int(d > 0.0)
+		wrong += int(d != _land.water_depth(at))
+	t.check(wet > 500, "wet places: %d" % wet)
+	t.equal(wrong, 0, "places with another depth")
+	var rolled := 0
+	for w in _land._waters:
+		var ring: PackedVector2Array = w.ring
+		var from: Vector2 = ring[0] + (ring[0] - (w.box as Rect2).get_center()).normalized() * 20.0
+		for half: Vector2 in [Vector2(0.6, 1.5), Vector2(1.2, 3.4)]:      # the car, the BTR
+			for step in 60:
+				var p := from.move_toward((w.box as Rect2).get_center(), step * 1.0)
+				var pose := Transform3D(Basis(Vector3(rng.randfn(), 0, rng.randfn()).normalized(), rng.randf() * 0.4) * Basis(Vector3.UP, rng.randf() * TAU), Vector3(p.x, float(w.level) + 1.0 - step * 0.05, p.y))
+				var points: Array[Vector3] = [pose.origin, pose * Vector3(0, 0, -half.y)]
+				for f: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+					points.append(pose * Vector3(f.x * half.x, 0, f.y * half.y))
+				for at in points:
+					var d := _depth_of_all(at)
+					rolled += int(d > 0.0)
+					wrong += int(d != _land.water_depth(at))
+	t.check(rolled > 1000, "points of a car in the water: %d" % rolled)
+	t.equal(wrong, 0, "points of a car with another depth")
+	return true
