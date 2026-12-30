@@ -11,6 +11,7 @@ At the first visit a Mac makes all shaders of the game before the first picture.
 - The list `data/rare.json` has the programs that no scene of the game draws. The loading does not wait for them any more (`web/src/shaders.js`).
 - If something needs one of them after all, the game makes it at once. That frame is long, and the thing shows a moment later.
 - Small programs of the first hit on you, the start of a siege, the map and the settings are now ready before the game starts. Before, a frame waited for them.
+- The 4 programs of the far town are ready too. On a Mac the game stopped for 0.2 s when the town came, some 4 s after the start.
 - `tools/rare.mjs` makes the list again after new scenes. A new shader is not in it, so the loading waits for that one.
 
 ## Checks
@@ -27,3 +28,4 @@ Computer: Mac (M1 Pro, Metal, 2790 x 2064), its screen saver on. First visit = w
 
 - An old page with the new `programs.bin`, and the new page with an old one, start without a fault (Linux).
 - The new page with the list of this version ran on Linux only, not on the Mac.
+- After the start, a fight, a night, the map and the settings the page makes no more programs (before: 4, Linux). We did not measure the far town on a Mac again.

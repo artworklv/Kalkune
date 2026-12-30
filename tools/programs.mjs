@@ -33,11 +33,20 @@ async function look(before) {
 try {
   const page = await look(before);
   // what shows for the first time in a fight and on the pages over the game: small programs that a frame waits for
-  const gd = (code) => page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify({ run: code }))}), kalkune.answer)`);
+  const ask = (c) => page.eval(`(kalkune.debug(${JSON.stringify(JSON.stringify(c))}), kalkune.answer)`), gd = (code) => ask({ run: code });
   for (const ev of [{ t: 'hurt', by: 1, dmg: 20 }, { t: 'siege', sec: 'home', kind: 'assault', st: 'prep', wave: 0, waves: 3, left: 0, total: 0, lives: 3, next: 90 }]) await gd(`module("net").event.emit(${JSON.stringify(ev)})`);
   for (const key of ['KeyM', 'KeyM']) { await page.key(key, true); await page.key(key, false); await Bun.sleep(2000); }
   await gd('module("menu").open_over_game("settings")');
   await Bun.sleep(3000);
+  // the far town comes some seconds after the start, and its picture has other programs: once by day and once by night, over the roofs and to each side
+  const town = async () => (await gd('module("territory").city != null')).includes('true');
+  for (let i = 0; i < 30 && !await town(); i++) await Bun.sleep(1000);
+  if (await town()) {
+    for (const hour of [13, 23]) {
+      await gd(`module("environment").set_env({"hour":${hour}.0,"rate":0.0,"weather":"clear"}, true, false)`);
+      for (let i = 0; i < 4; i++) { await ask({ place: [-36, 60, -44, i * Math.PI / 2, -0.1] }); await Bun.sleep(1500); }
+    }
+  } else console.log('programs.mjs: the far town did not come, so its programs are not in the file');
   const n = await page.eval('kalkune.programs.used.length');
   const programs = mark(JSON.parse(await page.eval('JSON.stringify(kalkune.programs.used)'))), file = Buffer.from(await pack(programs));
   const bad = [...new Set(page.faults)];      // a world with a hole has not all programs
