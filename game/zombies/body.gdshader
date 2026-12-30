@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_occlusion_disabled;
-// BODY: a zombie of the MultiMesh of its look: INSTANCE_CUSTOM.x = its row of `state`, y = the earth on it 0..1, z = the eyes shine so much more.
+// BODY: a zombie of the MultiMesh of its look: INSTANCE_CUSTOM.x = its row of `state`, y = the earth on it 0..1, z = the eyes shine so much more,
+// w = the level of its detail.
 // STUMP: the end of a torn limb: INSTANCE_CUSTOM = the row of the body, the number of the cut, the radius. PIECE: a torn part that flies or lies.
 // One shader for the three: another one is three render pipelines more (docs/modules.md, "Rules of the shaders").
 #include "res://zombies/light.gdshaderinc"
@@ -32,7 +33,11 @@ void vertex() {
 	if (form == BODY) {
 		Body body = body_of(int(INSTANCE_CUSTOM.x + 0.5));
 		ivec4 bone = ivec4(CUSTOM0 + 0.5);
-		vec4 weight = CUSTOM1 / max(dot(CUSTOM1, vec4(1.0)), 0.001);
+		vec4 weight = CUSTOM1;
+		// a bone is up to 12 reads of a picture for each vertex, in 3 passes. From 9 m on a small part of one more bone does not show, from 24 m on one bone is enough
+		float top = max(max(weight.x, weight.y), max(weight.z, weight.w));
+		if (INSTANCE_CUSTOM.w > 0.5) weight *= step(vec4(INSTANCE_CUSTOM.w > 1.5 ? top : min(0.2, top)), weight);
+		weight /= max(dot(weight, vec4(1.0)), 0.001);
 		mat4 m = mat4(0.0), posed = mat4(0.0);
 		int part = 0;
 		float most = 0.0;
