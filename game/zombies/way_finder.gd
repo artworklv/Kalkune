@@ -21,7 +21,8 @@ class Leaf:
 	var town: Object = null       ## a door of the module territory
 	var middle: Vector3
 	var told := []
-	var base := -1.0              ## what a shut leaf costs that nobody worked at
+	var key := 0                  ## in `ZombieDoors.all`
+	var base := -1.0              ## what it costs while nobody works at it: that never changes
 	var row := []                 ## what the worker gets of it once
 
 	## Its angle, that to which it turns, it is gone.
@@ -44,7 +45,8 @@ class Solid:
 	var near := -1                ## … and in `_near`
 	var node: CollisionShape3D
 	var shape: Shape3D
-	var box: AABB                 ## in the world
+	var low: Vector3              ## its box in the world …
+	var high: Vector3
 	var pieces := 0               ## that the worker has
 	var known := false            ## the box is there
 	var waits := false            ## it is in `_queue`
@@ -253,10 +255,15 @@ func _scan(eye: Vector3) -> void:
 		_from = eye
 	var until := Time.get_ticks_usec() + int(SCAN * 1e6)
 	var most := _solids.size() if _rounds == 0 else _solids.size() / ROUND + 1
+	var near := RADIUS + MARGIN + 0.01
 	while _at < _solids.size() and most > 0 and Time.get_ticks_usec() < until:
 		most -= 1
+		var s := _solids[_at]
 		_at += 1
-		_look(_solids[_at - 1], eye)
+		# most of them are far, as before, and the worker does not have them: nothing to do
+		if s.near < 0 and s.known and s.pieces == 0 and s.shape and (s.low.x - eye.x > near or eye.x - s.high.x > near or s.low.z - eye.z > near or eye.z - s.high.z > near) and s.node.shape == s.shape:
+			continue
+		_look(s, eye)
 	if _at >= _solids.size() and _rounds == 0:
 		_rounds = 1
 	most = _near.size() / ROUND + 1
@@ -272,8 +279,10 @@ func _look(s: Solid, eye: Vector3) -> void:
 		_forget(s)
 		s.shape = s.node.shape
 		s.known = true
-		s.box = _box(_faces(s)) if s.shape else AABB()
-	var d := Vector2(maxf(maxf(s.box.position.x - eye.x, eye.x - s.box.end.x), 0.0), maxf(maxf(s.box.position.z - eye.z, eye.z - s.box.end.z), 0.0)).length()
+		var box := _box(_faces(s)) if s.shape else AABB()
+		s.low = box.position
+		s.high = box.end
+	var d := Vector2(maxf(maxf(s.low.x - eye.x, eye.x - s.high.x), 0.0), maxf(maxf(s.low.z - eye.z, eye.z - s.high.z), 0.0)).length()
 	if s.pieces and (not on or d > LEAVE):
 		_forget(s)
 	elif on and s.shape and s.pieces == 0 and d < RADIUS and not s.waits:
@@ -361,9 +370,11 @@ func _look_at_doors(eye: Vector3) -> void:
 		var leaf := leaves[id]
 		if absf(leaf.middle.x - eye.x) > RADIUS or absf(leaf.middle.z - eye.z) > RADIUS:
 			continue
-		if doors.all.is_empty() and leaf.base < 0.0:
-			leaf.base = doors.cost(leaf)
-		var cost := leaf.base if doors.all.is_empty() else doors.cost(leaf)
+		if leaf.base < 0.0:
+			leaf.key = ZombieDoors.key_of(leaf)
+			leaf.base = doors.cost_of(leaf, null)
+		var worked: ZombieDoors.Breach = doors.all.get(leaf.key)
+		var cost := doors.cost_of(leaf, worked) if worked else leaf.base
 		if leaf.told.size() == 4 and leaf.told[3] == cost and leaf.stands(_world.site):
 			continue
 		var now := leaf.state(_world.site)
