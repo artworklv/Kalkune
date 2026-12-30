@@ -526,7 +526,7 @@ func _plant(tile: TownTile, pauses := true) -> void:
 	if pauses:
 		await breathe("trees")
 	if _planted_of.has(tile.key):
-		plants.add_reeds(tile.key, tile.reeds)
+		plants.add_reeds(tile.key, tile.reeds, not pauses)
 		if pauses:
 			await breathe("reeds")
 

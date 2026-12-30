@@ -303,7 +303,7 @@ func _settle(t: Trees.Plant, a: int) -> void:
 	var down := a >= FELLED
 	if down != t.down:
 		t.down = down
-		_trees.recheck()
+		_trees.look_at_ground(t)
 	if down and 2.0 * t.r >= BREAKS:
 		_broken[t] = true
 	else:

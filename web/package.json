@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "jpeg-js": "^0.4.4",
+    "libtess": "^1.2.2",
     "meshoptimizer": "^0.25.0"
   },
   "devDependencies": {
