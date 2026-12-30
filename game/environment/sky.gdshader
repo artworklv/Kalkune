@@ -37,7 +37,7 @@ void sky() {
 	else {
 		// single clouds in a clear sky, a closed deck in an overcast sky
 		vec2 uv = d.xz / (h + 0.12) * 1.6 + vec2(env_sky.w * 0.012, env_sky.w * 0.004);
-		float c = fbm(uv), c2 = fbm(uv * 2.7 + 11.0), lo = 0.75 - 0.49 * cover;
+		float c = fbm(uv), lo = 0.75 - 0.49 * cover;
 		float cloud = smoothstep(lo, lo + 0.45, c) * smoothstep(0.0, 0.12, h), clear = 1.0 - cloud;
 		vec3 lit = mix(env_horizon * 1.7 + 0.01, vec3(0.96, 0.95, 0.93), 1.0 - night);
 		// the noise of the clouds leaves gaps, the deck of a rain cloud has none: no star and no moon in them
@@ -56,7 +56,7 @@ void sky() {
 			col += vec3(0.95, 0.96, 1.0) * mix(1.0, 0.5, seas) * face * night * clear * deck;
 		}
 		col = mix(col, mix(lit, col * vec3(0.80, 0.82, 0.85), cover), cloud);
-		col = mix(col, col * 1.12, smoothstep(0.55, 0.9, c2) * cloud * 0.6);
+		if (cloud > 0.0) col = mix(col, col * 1.12, smoothstep(0.55, 0.9, fbm(uv * 2.7 + 11.0)) * cloud * 0.6);      // the second noise only where a cloud is
 		// the sun: a brighter patch through thin cloud, a disc in a clear sky
 		float s = max(dot(d, env_sun_dir), 0.0), thin = 1.0 - 0.85 * smoothstep(lo + 0.05, lo + 0.5, c);
 		col += vec3(1.0, 0.86, 0.66) * (pow(s, 6.0) * 0.18 + pow(s, 64.0) * 0.35 + pow(s, 900.0) * 1.5 * thin) * thin * (1.0 - night);
