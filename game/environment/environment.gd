@@ -539,6 +539,8 @@ func _follow_camera() -> void:
 ## Down the sights: `a` 0..1; `scoped` = a magnifying sight with the lens radius `radius` (a part of the height).
 func set_aim(a: float, scoped := false, radius := 0.0) -> void:
 	_aim = a
+	if _world.site:
+		_world.site.set_sight(scoped)
 	var plants := _world.module(&"plants")      # the trees in the field of the sight are near ones
 	if plants:
 		var weapons := _world.module(&"weapons")

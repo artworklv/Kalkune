@@ -10,6 +10,7 @@ class Net extends Node:
 	signal event(ev: Dictionary)
 	signal zombies(data: PackedByteArray)
 	signal closed(reason: String)
+	var signed := false
 	var my_id := 1
 	var mode := "play"
 	var alive := true

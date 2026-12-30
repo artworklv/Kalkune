@@ -33,6 +33,7 @@ var grenades: Grenades
 var devices: Devices
 var throw_view: ThrowView
 var blade: Katana
+var saw: Chainsaw
 var binoculars: Binoculars
 var wheel: WeaponWheel
 var inventory: Inventory
@@ -165,9 +166,10 @@ func setup(game: World) -> void:
 	grenades = Grenades.new(self)
 	devices = Devices.new(self)
 	blade = Katana.new(self)
+	saw = Chainsaw.new(self)
 	binoculars = Binoculars.new(self)
 	icons = GunIcons.new(models)
-	for node: Node in [shots, rockets, charges, grenades, devices, icons, blade, binoculars]:
+	for node: Node in [shots, rockets, charges, grenades, devices, icons, blade, saw, binoculars]:
 		add_child(node)
 	_make_bag()
 	_make_arc()
@@ -405,7 +407,7 @@ func gun_stats(w := -1) -> Arsenal.Stats:
 func fire_mode(w := -1) -> String:
 	if w < 0:
 		w = current
-	if Arsenal.is_blade(w):
+	if Arsenal.is_blade(w) or Arsenal.is_saw(w):
 		return ""
 	var modes := gun_stats(w).modes
 	return modes[_mode_at[w]] if _mode_at[w] < modes.size() else "semi"
@@ -506,6 +508,7 @@ func _reset() -> void:
 	throw_view.cancel(true)
 	if blade:
 		blade.cancel()
+		saw.cancel()
 	if lent:
 		lent.cancel(true)
 		lent = null
@@ -568,6 +571,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif Arsenal.is_blade(current):
 			if event.is_pressed():
 				blade.block()
+		elif Arsenal.is_saw(current):
+			_aim_held = event.is_pressed()
+			saw.aim(_aim_held)
 		elif Options.opts.aimToggle:
 			if event.is_pressed():
 				_aim_held = not _aim_held
@@ -636,6 +642,10 @@ func trigger(down: bool) -> void:
 		_firing = false
 		blade.press(down)
 		return
+	if Arsenal.is_saw(current):
+		_firing = false
+		saw.press(down)
+		return
 	_firing = down
 	if not down or _burst > 0 or not alive or current == Arsenal.NONE:         # a burst runs to its end
 		return
@@ -701,13 +711,15 @@ func _process(delta: float) -> void:
 	move.sway = stance.sway
 	move.legs = _legs_open
 	var free: bool = not throw_view.active and not (lent != null and lent.active)
-	var cuts := free and blade.holds() and hands.gun != null and hands.visible
+	var cuts := free and (blade.holds() or saw.holds()) and hands.gun != null and hands.visible
 	hands.restore_bones(not free or cuts)
 	if cuts:
 		hands.keep_bones()
 	hands.update(dt, move, _eased)
-	if cuts:
+	if cuts and blade.holds():
 		blade.show_hands(dt)
+	elif cuts:
+		saw.show_hands(dt)
 	# both arms push against a door (zombies/doors.gd): the gun is low
 	var zombies := world.module(&"zombies")
 	_push = move_toward(_push, 1.0 if zombies and zombies.doors and zombies.doors.holds() else 0.0, dt / 0.22)
@@ -788,7 +800,7 @@ func _move_bipod(dt: float, move: FirstPerson.Motion) -> void:
 
 func _aim_gun() -> int:
 	var s := seat()
-	if not alive or not _is_active() or page_open or throw_view.active or lent or binoculars.busy or not Arsenal.is_held(current) or Arsenal.is_blade(current) or s and (s.view != "fp" or _crew(s)):
+	if not alive or not _is_active() or page_open or throw_view.active or lent or binoculars.busy or not Arsenal.is_held(current) or Arsenal.is_blade(current) or Arsenal.is_saw(current) or s and (s.view != "fp" or _crew(s)):
 		return -1
 	return current
 
@@ -811,7 +823,7 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 	aiming = _aim_held and _ads > 0.0
 	var scoped := w >= 0 and hands.lens != null and _eased > 0.01
 	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(Options.opts.adsSens if aiming else Options.opts.sens) / 100.0 * blade.slow()
-	move_factor = ((0.65 if Arsenal.is_flamer(w) else 0.55) if _aim_held and w >= 0 else 1.0) * (gun_stats().move if alive and current != Arsenal.NONE else 1.0) * blade.walk()
+	move_factor = ((0.65 if Arsenal.is_flamer(w) else 0.55) if _aim_held and w >= 0 else 1.0) * (gun_stats().move if alive and current != Arsenal.NONE else 1.0) * blade.walk() * saw.walk()
 	var environment := world.module(&"environment")
 	if environment:
 		environment.set_aim(_eased, scoped, scope.radius)
@@ -881,7 +893,7 @@ func _try_fire() -> void:
 	if not alive or not _is_active() or page_open or current == Arsenal.NONE or _reload or wheel.open or throw_view.active or lent or binoculars.busy or world.player._vault:
 		_burst = 0
 		return
-	if Arsenal.is_blade(current):
+	if Arsenal.is_blade(current) or Arsenal.is_saw(current):
 		return
 	if Arsenal.is_flamer(current):        # `_move_jet`
 		if ammo[current] <= 0:
@@ -1154,6 +1166,8 @@ func break_glass(from: Vector3, to: Vector3, way: Vector3) -> bool:
 # ---------------------------------------------------------------- magazines
 
 func start_reload(w: int) -> void:
+	if alive and Arsenal.is_saw(w) and w == current and _reload.is_empty() and not binoculars.up and saw.reload():
+		return
 	if not alive or w == Arsenal.NONE or w == Arsenal.C4 or Arsenal.is_blade(w) or _reload or throw_view.active or binoculars.up or _in_hull(seat()) or ammo[w] < 0 or ammo[w] >= gun_stats(w).mag:
 		return
 	var time := gun_stats(w).reload
@@ -1195,6 +1209,7 @@ func select(w: int) -> void:
 		return
 	if current != w:
 		blade.cancel()
+		saw.cancel()
 		_burst = 0
 		_slots = {"list": carried, "w": w, "time": _now}
 		sound(&"play", ["weapon_switch"])
@@ -1861,6 +1876,7 @@ func _on_event(ev: Dictionary) -> void:
 			_clear_world()
 			_welcomed = true
 			blade.take(ev)
+			saw.take(ev)
 			if ev.has("rocket"):
 				rockets.rule = ev.rocket
 			if ev.has("c4"):
@@ -1882,6 +1898,8 @@ func _on_event(ev: Dictionary) -> void:
 			_set_purse(ev)
 		"blade", "parry":
 			blade.take(ev)
+		"sawst", "tcut", "crack", "zdie":
+			saw.take(ev)
 		"heal":
 			hp = int(ev.hp)
 		"kill":

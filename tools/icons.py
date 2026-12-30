@@ -220,7 +220,7 @@ for n in own:
         on = p[..., 3] > 0
         p[on, :3] = colours[((lab(p[on, :3])[:, None] - means[None]) ** 2).sum(-1).argmin(1)]
 
-# the katana, drawn here and in the finished palette: the other pictures keep their colours
+# the katana and the chainsaw, drawn here and in the finished palette: the other pictures keep their colours
 big = Image.new("RGBA", (480, 480))
 pen = ImageDraw.Draw(big)
 edge = [(180 + 270 * t + 62 * t * (1 - t), 300 - 270 * t + 62 * t * (1 - t)) for t in np.linspace(0, 1, 24)]
@@ -233,11 +233,26 @@ pen.polygon(edge + back[::-1], fill=(206, 214, 220, 255))
 pen.polygon(back + [((a + c) / 2 - 3, (b + d) / 2 - 3) for (a, b), (c, d) in zip(edge, back)][::-1], fill=(120, 132, 146, 255))
 pen.line([(130, 262), (208, 340)], fill=(196, 152, 62, 255), width=30)
 add("katana", [np.asarray(big).astype(np.float32)])
-pic = frames["katana"][0]
-rim = (grow(pic, 1)[1:-1, 1:-1, 3] > 0) & (pic[..., 3] == 0)
-pic[rim] = (18, 18, 26, 255)
-on = pic[..., 3] > 0
-pic[on, :3] = colours[((lab(pic[on, :3])[:, None] - means[None]) ** 2).sum(-1).argmin(1)]
+# … and the chainsaw
+big = Image.new("RGBA", (480, 480))
+pen = ImageDraw.Draw(big)
+pen.line([(118, 296), (52, 250), (40, 330), (96, 392), (190, 392)], fill=(40, 42, 50, 255), width=34, joint="curve")
+pen.line([(196, 300), (206, 196), (286, 196), (296, 292)], fill=(40, 42, 50, 255), width=30, joint="curve")
+pen.rounded_rectangle((250, 292, 456, 362), 34, fill=(52, 56, 66, 255))
+pen.rounded_rectangle((250, 304, 444, 350), 23, fill=(196, 204, 212, 255))
+for x in range(262, 440, 30):
+    pen.rectangle((x, 280, x + 14, 296), fill=(150, 158, 170, 255))
+    pen.rectangle((x + 8, 358, x + 22, 374), fill=(150, 158, 170, 255))
+pen.rounded_rectangle((104, 268, 284, 398), 22, fill=(222, 104, 34, 255))
+pen.rectangle((120, 346, 268, 366), fill=(150, 62, 24, 255))
+pen.ellipse((150, 288, 214, 352), fill=(58, 60, 70, 255))
+add("chainsaw", [np.asarray(big).astype(np.float32)])
+for name in ("katana", "chainsaw"):
+    pic = frames[name][0]
+    rim = (grow(pic, 1)[1:-1, 1:-1, 3] > 0) & (pic[..., 3] == 0)
+    pic[rim] = (18, 18, 26, 255)
+    on = pic[..., 3] > 0
+    pic[on, :3] = colours[((lab(pic[on, :3])[:, None] - means[None]) ** 2).sum(-1).argmin(1)]
 
 # the field kit (#287), in the finished palette too: two renders of our models (blender/build_field_kit.py of kalkune-16) and two drawings
 # (tools/draw_field_icons.py there)

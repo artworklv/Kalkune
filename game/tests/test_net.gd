@@ -133,6 +133,317 @@ func test_an_unfinished_page_stays_alone() -> bool:
 	return true
 
 
+## A link that only writes down what it was asked for: the test can use the address of the players.
+class Spy extends NetLink:
+	var opened: Array[String] = []
+
+	func open(url: String) -> void:
+		opened.append(url)
+		state = CONNECTING
+
+
+## The app may join the players (owner, 2026-12-30), but only a build of mac-app.yml from `main`, and only after the gate is open.
+func test_only_the_app_of_the_owner_joins_the_players() -> bool:
+	var tree: SceneTree = t
+	var script: GDScript = load("res://net/net.gd")
+	t.check(not script.APP_PLAYS, "the gate is shut: the 30 minutes of the app and a browser together are not played yet")
+	t.equal(script.page_of(["net", "join=Anna", "room=r7", "look=3"]), {"join": "Anna", "room": "r7", "look": "3"}, "the parameters of the app, without the name of a suite")
+	for mark: Array in [[{"run": 52617138586.0, "ref": "main", "repo": "edgarMeinart/Kalkune"}, true], [{"run": 52617138586.0, "ref": "feat/app-players", "repo": "edgarMeinart/Kalkune"}, false],
+			[{"run": 52617138586.0, "ref": "main", "repo": "somebody/Kalkune"}, false], [{"run": 52617138586.0}, false], [{"ref": "main", "repo": "edgarMeinart/Kalkune"}, false], [{}, false]]:
+		t.equal(AppUpdate.is_official(mark[0]), mark[1], "the mark %s" % [mark[0]])
+	t.equal(AppUpdate.build(), {}, "a test has no mark")
+	var kept := {}
+	for title: String in ["CI", "GITHUB_ACTIONS"]:
+		kept[title] = OS.get_environment(title) if OS.has_environment(title) else null
+		OS.unset_environment(title)
+	t.check(not script.in_check(), "no check runs this build")
+	for title: String in kept:
+		OS.set_environment(title, "true")
+		t.check(script.in_check(), "%s: a workflow runs it" % title)
+		OS.unset_environment(title)
+	for title: String in kept:
+		if kept[title] != null:
+			OS.set_environment(title, kept[title])
+
+	var net: Node = script.new()
+	var spy := Spy.new()
+	net._link = spy
+	net.modules = [&"net"] as Array[StringName]
+	net._url = net.PRODUCTION
+	tree.root.add_child(net)
+	t.equal([net.official, net.published, net.app_plays, spy.origin], [false, false, false, NetLink.DEVELOPER], "a test is no app of the owner and no published page")
+	# a build of a developer, a test and the CI: nothing asks the link for the address of the players
+	net.play("Anna", 0, {})
+	net.spectate()
+	net._retry = 0.01
+	for i in 40:
+		await tree.process_frame
+	t.equal([spy.opened, net.alone, net.mode], [[], true, "spec"], "alone: no socket to the players")
+	net.leave()
+	# the decision for the app
+	net.official = true
+	t.check(net.is_alone(), "the app of the owner before the gate opens: alone")
+	net.tests = true
+	t.check(not net.is_alone(), "… but it joins a test room")
+	net.tests = false
+	net.official = false
+	net.app_plays = true
+	net.tests = true
+	t.check(net.is_alone(), "another build stays alone after the gate opens, also with a room")
+	net.tests = false
+	net.official = true
+	t.check(not net.is_alone(), "the app of the owner after the gate opens: it joins")
+	net.modules = [&"net", &"not_written_yet"] as Array[StringName]
+	t.check(net.is_alone(), "… not without all modules")
+	net.modules = [&"net"] as Array[StringName]
+	net.accepted = false
+	t.check(net.is_alone(), "… and not without the acceptance")
+	net.accepted = true
+	# the spy shows that `play` asks the link when the decision says so
+	net.play("Anna", 0, {})
+	t.check(await _until(func() -> bool: return not spy.opened.is_empty()), "then the link is asked")
+	t.equal(spy.opened, [net.PRODUCTION], "for the server of the players")
+	net.free()
+	return true
+
+
+## The other end of a link on a thread of its own, strict as the server of the players: it ends a link that is silent for `SILENT` ms.
+class Strict:
+	const SILENT := 1000
+	var tcp := TCPServer.new()
+	var thread := Thread.new()
+	var lock := Mutex.new()
+	var secure: TLSOptions       ## the link is `wss`
+	var ends := false
+	var silent := false          ## it ended the link
+	var poses := 0               ## that it sent
+	var words := 0
+	var got: Array[String] = []
+
+	func _init(options: TLSOptions = null) -> void:
+		secure = options
+		tcp.listen(0, "127.0.0.1")
+		thread.start(_run)
+
+	func _run() -> void:
+		var peer: WebSocketPeer
+		var heard := 0
+		var told := 0
+		while true:
+			lock.lock()
+			var stop := ends
+			lock.unlock()
+			if stop:
+				return
+			OS.delay_msec(2)
+			if tcp.is_connection_available():
+				peer = WebSocketPeer.new()
+				var stream: StreamPeer = tcp.take_connection()
+				if secure:
+					var safe := StreamPeerTLS.new()
+					safe.accept_stream(stream, secure)
+					stream = safe
+				peer.accept_stream(stream)
+				heard = Time.get_ticks_msec()
+			if peer == null:
+				continue
+			peer.poll()
+			if peer.get_ready_state() != WebSocketPeer.STATE_OPEN:
+				continue
+			var now := Time.get_ticks_msec()
+			while peer.get_available_packet_count() > 0:
+				var text := peer.get_packet().get_string_from_utf8()
+				heard = now
+				var ev: Dictionary = JSON.parse_string(text)
+				if ev.t == "ping":
+					peer.send_text(JSON.stringify({"t": "pong", "c": ev.c}, "", false, true))
+				else:
+					lock.lock()
+					got.append(text)
+					lock.unlock()
+			if now - heard > SILENT:
+				peer.close(4000, "silent")
+				lock.lock()
+				silent = true
+				lock.unlock()
+			elif now - told >= 100:
+				told = now
+				var pose := PackedByteArray([2, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+				peer.send(pose)
+				peer.send_text(JSON.stringify({"t": "set", "k": "door", "i": 0, "v": 0}))
+				lock.lock()
+				poses += 1
+				words += 1
+				lock.unlock()
+
+	func end() -> void:
+		lock.lock()
+		ends = true
+		lock.unlock()
+		thread.wait_to_finish()
+
+
+## The link of the app lives on a thread (web/src/link.js in the page): the thread of the game can stand still for longer than the
+## server waits. Here the server waits 1 s and the game stands 4 s; the server of the players waits 30 s.
+func test_the_link_lives_while_the_game_stands_still() -> bool:
+	var server := Strict.new()
+	var url := "ws://127.0.0.1:%d/ws" % server.tcp.get_local_port()
+	var link := NetLink.new()
+	link.ping_each = 0.2
+	link.open(url)
+	t.check(await _until(func() -> bool:
+		link.frames()
+		return link.state == NetLink.OPEN), "the link opens")
+	link.send_text(JSON.stringify({"t": "join"}))
+	await _until(func() -> bool:
+		link.frames()
+		return link.ping >= 0.0)
+	t.check(link.ping >= 0.0 and link.ping < 100.0, "the round trip is measured on the thread of the link: %.1f ms" % link.ping)
+	server.lock.lock()
+	var before := server.words
+	server.lock.unlock()
+	OS.delay_msec(4 * Strict.SILENT)
+	var stood := Time.get_ticks_msec()
+	var came := link.frames()
+	server.lock.lock()
+	var state := [server.silent, server.got]
+	var sent := [server.poses, server.words - before]
+	server.lock.unlock()
+	t.equal([link.state, state], [NetLink.OPEN, [false, ["{\"t\":\"join\"}"]]], "after 4 times the patience of the server the link is open")
+	var texts := came.filter(func(f: NetLink.Frame) -> bool: return f.text)
+	var poses := came.filter(func(f: NetLink.Frame) -> bool: return not f.text)
+	t.check(texts.size() >= sent[1] - 2 and sent[1] >= 20, "no event is lost in that time: %d of %d" % [texts.size(), sent[1]])
+	t.check(poses.size() >= 15 and poses.size() <= 32 and poses.all(func(f: NetLink.Frame) -> bool: return f.at >= stood - NetLink.Wire.OLD),
+		"of the poses only the last 3 s are left: %d" % poses.size())
+	# the game goes on: what it says reaches the server
+	link.send_text(JSON.stringify({"t": "lang"}))
+	t.check(await _until(func() -> bool:
+		server.lock.lock()
+		var n := server.got.size()
+		server.lock.unlock()
+		return n == 2), "and the game talks to the server again")
+	link.close()
+	# without the pings the same server ends the link: so the test above sees more than a link that only looks alive
+	link.ping_each = 3600.0
+	link.open(url)
+	t.check(await _until(func() -> bool:
+		link.frames()
+		return link.state == NetLink.OPEN), "a second link opens")
+	t.check(await _until(func() -> bool:
+		link.frames()
+		return link.state == NetLink.CLOSED, 4.0), "a silent link ends")
+	t.equal([link.why, link._thread], ["4000 silent", null], "with the words of the server, and its thread is gone")
+	server.end()
+	return true
+
+
+## The server of the players has `wss`: the same talk through TLS, with a certificate that this test made.
+func test_the_link_through_tls() -> bool:
+	var crypto := Crypto.new()
+	var key := crypto.generate_rsa(2048)
+	var paper := crypto.generate_self_signed_certificate(key, "CN=localhost,O=Kalkune,C=LV")
+	var server := Strict.new(TLSOptions.server(key, paper))
+	var link := NetLink.new()
+	link.ping_each = 0.2
+	link.tls = TLSOptions.client(paper)
+	link.open("wss://localhost:%d/ws" % server.tcp.get_local_port())
+	t.check(await _until(func() -> bool:
+		link.frames()
+		return link.state == NetLink.OPEN), "the link opens: %s" % link.why)
+	link.send_text(JSON.stringify({"t": "join"}))
+	var texts := [0]
+	t.check(await _until(func() -> bool:
+		for f in link.frames():
+			texts[0] += int(f.text and JSON.parse_string(f.data.get_string_from_utf8()) == {"t": "set", "k": "door", "i": 0.0, "v": 0.0})
+		server.lock.lock()
+		var heard := server.got.size()
+		server.lock.unlock()
+		return heard == 1 and texts[0] >= 3 and link.ping >= 0.0), "both ends read each other, and the round trip has its answer")
+	link.close()
+	server.end()
+	return true
+
+
+## What the server can send, as bytes (RFC 6455): lengths of 7, 16 and 64 bits, a message in pieces, pieces of a frame.
+func test_the_frames_of_the_protocol() -> bool:
+	var wire := NetLink.Wire.new()
+	var long := PackedByteArray()
+	long.resize(70000)
+	long.fill(7)
+	var middle := "é".repeat(150).to_utf8_buffer()
+	var bytes := PackedByteArray([0x81, 2, 0x68, 0x69])                   # the text "hi"
+	bytes.append_array([0x82, 126, 300 >> 8, 300 & 0xff])                 # 300 bytes
+	bytes.append_array(middle)
+	bytes.append_array([0x01, 3, 0x7b, 0x22, 0x74])                       # a text in three pieces …
+	bytes.append_array([0x8a, 0])                                         # … with a pong of the protocol between them
+	bytes.append_array([0x00, 2, 0x22, 0x3a])
+	bytes.append_array([0x80, 2, 0x31, 0x7d])
+	bytes.append_array([0x82, 127, 0, 0, 0, 0, 0, 1, 0x11, 0x70])        # 70000 bytes
+	bytes.append_array(long)
+	var got: Array[NetLink.Frame] = []
+	var fed := 0
+	for cut: int in [1, 3, 5, 200, 311, 318, 330, 5000, bytes.size()]:   # the socket gives them in any pieces
+		wire._in.append_array(bytes.slice(fed, cut))
+		fed = cut
+		t.equal(wire._frames(got, 5), "", "the link goes on at byte %d" % cut)
+	t.equal(got.map(func(f: NetLink.Frame) -> Array: return [f.text, f.data.size(), f.at]), [[true, 2, 5], [false, 300, 5], [true, 7, 5], [false, 70000, 5]], "four messages")
+	t.equal([got[0].data.get_string_from_utf8(), got[1].data == middle, got[2].data.get_string_from_utf8(), got[3].data == long], ["hi", true, "{\"t\":1}", true], "with their bytes")
+	t.check(wire._in.is_empty(), "nothing is left")
+	# the mask of a client
+	for n in 21:
+		var data := PackedByteArray()
+		for i in n:
+			data.append(i * 13 + 1)
+		var key := PackedByteArray([0x9c, 0x01, 0xff, 0x40])
+		var hidden := data.duplicate()
+		NetLink.Wire._mask(hidden, key)
+		var right := true
+		for i in n:
+			right = right and hidden[i] == data[i] ^ key[i & 3]
+		NetLink.Wire._mask(hidden, key)
+		t.check(right and hidden == data, "the mask over %d bytes" % n)
+	return true
+
+
+## The app does not say that it is the page of a developer.
+func test_the_app_has_its_own_origin() -> bool:
+	var tcp := TCPServer.new()
+	tcp.listen(0, "127.0.0.1")
+	var heads: Array[String] = []
+	for origin: String in [NetLink.DEVELOPER, NetLink.APP]:
+		var link := NetLink.new()
+		link.origin = origin
+		link.open("ws://127.0.0.1:%d/ws" % tcp.get_local_port())
+		await _until(func() -> bool: return tcp.is_connection_available())
+		var stream := tcp.take_connection()
+		heads.append("")
+		await _until(func() -> bool:      # a lambda keeps a copy of a text, so the list holds it
+			stream.poll()
+			if stream.get_available_bytes() > 0:
+				heads[-1] += stream.get_utf8_string(stream.get_available_bytes())
+			return heads[-1].contains("\r\n\r\n"))
+		link.close()
+		t.equal([link.state, link._thread], [NetLink.CLOSED, null], "the link closes with its thread")
+	t.check(heads[0].contains("\r\nOrigin: http://127.0.0.1:5173\r\n"), "the editor and the tests: the page of a developer")
+	t.check(heads[1].contains("\r\nOrigin: app://io.github.edgarmeinart.kalkune\r\n"), "the app: its own name")
+	return true
+
+
+## The zombies and the cars that the server gave this app go on while its window is hidden: the engine must not sleep then.
+func test_a_hidden_window_does_not_stop_the_game() -> bool:
+	t.check(not ProjectSettings.get_setting("application/run/low_processor_mode"), "no mode that waits for an input or a change of the picture")
+	t.check(not OS.low_processor_usage_mode, "… and nothing switched it on")
+	t.check(not (t as SceneTree).paused, "the tree is not paused")
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	var mac := ""
+	for section in presets.get_sections():
+		if presets.get_value(section, "platform", "") == "macOS":
+			mac = section
+	t.check(str(presets.get_value(mac + ".options", "application/additional_plist_content", "")).contains("<key>NSAppSleepDisabled</key><true/>"), "macOS does not put the hidden app to sleep (App Nap)")
+	return true
+
+
 func test_the_players_are_100_ms_behind() -> bool:
 	var shown := _play(4.0, 3)
 	var last := shown[-1]
@@ -404,7 +715,9 @@ func test_a_page_that_stands_still_does_not_join() -> bool:
 
 
 func test_a_server_that_refuses() -> bool:
-	for answer: Array in [[{"t": "stale", "v": 18}, "net.stale"], [{"t": "full"}, "net.full"], [{"t": "auth", "ok": false, "why": "taken"}, ""]]:
+	var asked := []
+	_net.newer = func() -> void: asked.append(_net.mode)
+	for answer: Array in [[{"t": "stale", "v": 19}, "net.staleApp"], [{"t": "full"}, "net.full"], [{"t": "auth", "ok": false, "why": "taken"}, ""]]:
 		_server.joins = 0
 		var reasons := []
 		var note := func(reason: String) -> void: reasons.append(reason)
@@ -412,10 +725,16 @@ func test_a_server_that_refuses() -> bool:
 		_net.play("Anna", 0, {})
 		await _until(func() -> bool: return _server.joins == 1)
 		_server.tell(answer[0])
+		if answer[0].t != "auth":       # the server of the players ends the link at once then: the words must not be lost with it
+			_server.peer.close(1000)
 		await _until(func() -> bool: return not reasons.is_empty())
+		await _until(func() -> bool: return false, 0.3)
 		t.equal([reasons, _net.mode, _net.connected], [[answer[1]], "menu", false], answer[0].t)
 		_net.closed.disconnect(note)
 	t.equal(_net.profile.problem, "taken", "the profile knows why")
+	t.equal(asked, ["play"], "an old app opens the page of the new build, once and only for `stale`")
+	t.equal(I18n.text("net.staleApp"), "Your version of the game is old. Download the new version.", "and says it")
+	_net.newer = Callable()
 	return true
 
 
@@ -456,6 +775,7 @@ func test_the_load_line_tells_each_stage() -> bool:
 func test_the_page_reports_what_the_engine_tells() -> bool:
 	var report: Report = _net.report
 	var told := []
+	var own := report.tell
 	report.take_all()
 	report.tell = func(kind: String, text: String, n: int) -> void: told.append([kind, text, n])
 	for i in 3:
@@ -485,7 +805,60 @@ func test_the_page_reports_what_the_engine_tells() -> bool:
 	t.check(each < 10.0, "it costs nothing in a frame: %.2f µs" % each)
 	print("report: %.2f µs in a frame" % each)
 	_net.leave()
-	report.tell = Callable()
+	report.tell = own
+	return true
+
+
+## A game without a page sends what the page sends (`clog`, game/net/faults.gd), and only through a link to a server that knows the message.
+func test_the_app_sends_its_reports_only_through_a_link() -> bool:
+	var report: Report = _net.report
+	var visit := report.faults
+	report.take_all()
+	var clock := [1000000.0]
+	report.faults = Faults.new()         # a new visit, with a clock of the test
+	report.faults.clock = func() -> float: return clock[0]
+	report.faults.send = _net._send_report
+	report._loaded = false
+	_server.texts.clear()
+	var clogs := func() -> Array: return _server.texts.filter(func(ev: Dictionary) -> bool: return ev.t == "clog")
+	var pass_time := func(ms: float) -> void:
+		clock[0] += ms
+		await _until(func() -> bool: return false, 0.3)
+
+	push_warning("net: a report of the test")
+	report.take_all()
+	await pass_time.call(60000.0)
+	t.equal([_net.connected, clogs.call(), report.faults._kept.size()], [false, [], 1], "no link: nothing goes out, and the report waits")
+
+	_server.joins = 0
+	_net.play("Anna", 0, {})
+	await _until(func() -> bool: return _server.joins == 1)
+	_server.tell(WELCOME)
+	await _until(func() -> bool: return _net.my_id == 5)
+	await pass_time.call(60000.0)
+	t.equal([_net.connected, clogs.call()], [true, []], "a link to a server that does not know the message: nothing")
+	_net.leave()
+
+	_server.joins = 0
+	_net.play("Anna", 0, {})
+	await _until(func() -> bool: return _server.joins == 1)
+	_server.tell(WELCOME.merged({"clog": true}))
+	t.check(await _until(func() -> bool: return clogs.call().size() == 1), "a server that knows it gets the first report")
+	var first: Dictionary = clogs.call()[0]
+	t.equal([first.k, first.n], ["load", 1.0], "the load comes first")
+	t.check(first.m.begins_with("play=") and first.m.contains(" version=dev on app / %s" % OS.get_name()) and first.m.length() <= Faults.LONG, "it says that it is the app, with its version, the system and the card: %s" % first.m)
+	await pass_time.call(4800.0)
+	t.equal(clogs.call().size(), 1, "the next one waits 5 s")
+	await pass_time.call(300.0)
+	t.check(await _until(func() -> bool: return clogs.call().size() == 2), "then it goes out")
+	t.equal(clogs.call()[1], {"t": "clog", "k": "warn", "m": "net: a report of the test", "n": 1.0}, "the warning that waited for the link")
+
+	_net.leave()
+	push_warning("net: a report of the test after the link")
+	report.take_all()
+	await pass_time.call(600000.0)
+	t.equal([_net.connected, clogs.call().size(), report.faults._kept.size()], [false, 2, 1], "after the link: nothing more")
+	report.faults = visit
 	return true
 
 

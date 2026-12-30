@@ -5,6 +5,8 @@ class_name Arsenal
 const RPG := 3
 const C4 := 4
 const NONE := 255
+const FLAMER := 14
+const CHAINSAW := 16
 ## The first places of a new kit: AK-74M, SVD, no pistol (NONE).
 const START: Array[int] = [1, 2, NONE]
 const KATANA := 15              ## its place is beside the five others: it takes no place of a gun
@@ -67,7 +69,11 @@ static func is_bullet(w: int) -> bool:
 
 ## The flamethrower: a stream of fuel, no rounds.
 static func is_flamer(w: int) -> bool:
-	return w >= 0 and w < guns.size() and guns[w].has("fuel")
+	return w == FLAMER
+
+
+static func is_saw(w: int) -> bool:
+	return w == CHAINSAW
 
 
 static func is_blade(w: int) -> bool:
@@ -76,7 +82,7 @@ static func is_blade(w: int) -> bool:
 
 ## A gun that the player chooses for a main place.
 static func is_main(w: int) -> bool:
-	return is_bullet(w) and not is_pistol(w) or is_flamer(w)
+	return is_bullet(w) and not is_pistol(w) or is_flamer(w) or is_saw(w)
 
 
 ## The gun whose poses and clips the hands use for gun `w`.

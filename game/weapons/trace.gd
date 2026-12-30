@@ -12,7 +12,7 @@ func _init(game: World) -> void:
 	world = game
 
 
-## The first surface on the way: {position, normal, dist, surface, door, thing, work (a piece of a sandbag wall, −1 = none), node (what a mark moves with, or null)}, or {}.
+## The first surface on the way: {position, normal, dist, surface, door, thing, work (a piece of a sandbag wall, −1 = none), node (what a mark moves with, or null), body}, or {}.
 ## The wire of a fence and the glass in a leaf let a shot through.
 func reach(from: Vector3, way: Vector3, length: float, cars := true) -> Dictionary:
 	var state := world.get_world_3d().direct_space_state
@@ -35,7 +35,7 @@ func reach(from: Vector3, way: Vector3, length: float, cars := true) -> Dictiona
 		if normal == Vector3.ZERO:
 			normal = -way
 		return {"position": hit.position, "normal": normal, "dist": from.distance_to(hit.position), "door": door, "thing": _thing(hit), "work": body.get_meta("work", -1),
-			"surface": "metal" if car else _door_surface(door) if door >= 0 else body.get_meta("surface", "plaster"), "node": body if car or door >= 0 or body.has_meta("gate") else null}
+			"surface": "metal" if car else _door_surface(door) if door >= 0 else body.get_meta("surface", "plaster"), "node": body if car or door >= 0 or body.has_meta("gate") else null, "body": body}
 	return {}
 
 

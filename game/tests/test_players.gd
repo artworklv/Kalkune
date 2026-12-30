@@ -362,6 +362,54 @@ func test_the_stroke_of_a_blade() -> bool:
 	return true
 
 
+class Ears:
+	extends Node
+	var played: Array[String] = []
+	var loops: Array[Dictionary] = []
+	func play(title: String, _at: Variant = null, _level := 1.0, _delay := 0.0, _to: Variant = null, _rate := 1.0) -> void:
+		played.append(title)
+	func loop(title: String, _at: Vector3) -> Hum:
+		var h := Hum.new()
+		h.title = title
+		loops.append({"title": title, "hum": h})
+		return h
+
+class Hum:
+	extends RefCounted
+	var title := ""
+	var stopped := false
+	func move(_to: Vector3, _s := 1.0) -> void:
+		pass
+	func stop(_fade := 0.5) -> void:
+		stopped = true
+
+
+## Others hear his chainsaw: the cord, then one loop at a time, and nothing after he stops or leaves.
+func test_the_chainsaw_of_another_player() -> bool:
+	await _start()
+	var ears := Ears.new()
+	var was: Variant = _world.modules.get(&"audio")
+	_world.modules[&"audio"] = ears
+	_players._add({"id": 7, "name": "Peteris", "look": 0, "k": [16, 1, 0], "m": [], "p": [2.0, 0.0, 0.0], "yaw": 0.0, "hp": 100, "alive": true})
+	var p: RemotePlayer = _players.list[7]
+	p.alive = true
+	for st: int in [1, 2, 3, 4, 2]:
+		_players._saw(7, st)
+		_players._move_saws(0.1)
+	t.equal(ears.loops.map(func(l: Dictionary) -> String: return l.title), ["saw_idle_loop", "saw_revs_loop", "saw_flesh_loop", "saw_idle_loop"], "one loop for each state")
+	t.check(ears.loops.slice(0, 3).all(func(l: Dictionary) -> bool: return l.hum.stopped) and not ears.loops[3].hum.stopped, "only the last one sounds")
+	t.equal(ears.played, ["saw_cord", "saw_catch", "saw_brake"], "the cord, the start, the brake")
+	_players._on_event({"t": "left", "id": 7.0})
+	_players._move_saws(0.1)
+	t.check(ears.loops[3].hum.stopped and _players._saws.is_empty(), "he left: silence")
+	if was:
+		_world.modules[&"audio"] = was
+	else:
+		_world.modules.erase(&"audio")
+	ears.free()
+	return true
+
+
 func test_the_climber_keeps_his_hands_on_the_rungs() -> bool:
 	var a: Actor = await _actor(0, 1)
 	var st := Actor.State.new()
