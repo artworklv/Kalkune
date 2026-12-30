@@ -150,7 +150,9 @@ func setup(world: World) -> void:
 ## before the eye, as a mesh and as an instance (these are two programs).
 func warm_up() -> void:
 	var list: Array[ShaderMaterial] = []
-	list.assign(materials.samples.values() + [_falls.material] + materials.cut_samples())
+	# the waters too: the first lake on the way stopped the picture for 0.4 s
+	var waters: Array = [&"river", &"lake", &"flow"].map(func(kind: StringName) -> ShaderMaterial: return materials.made[kind])
+	list.assign(materials.samples.values() + waters + [_falls.material] + materials.cut_samples())
 	await _compile(list)
 	materials.cut_ready = true
 
