@@ -1,7 +1,7 @@
 class_name Occlusion
 extends Node
 ## What walls hide is not drawn: the page asks the graphics card for boxes (web/src/occlusion.js), and here each box has its things.
-## A hidden thing leaves only the pictures of the cameras: its shadow stays. Without the page all is drawn.
+## A hidden thing leaves only the pictures of the cameras: its shadow stays. Without the page the engine does it (core/occluders.gd).
 
 const HIDDEN := 1 << 20              ## visual layer: in no mask of a camera, in each mask of a light
 const LOOK := 1.0                    ## s: tiles and vehicles that came or went
@@ -31,6 +31,7 @@ var _hold := 0
 
 static func open(world: World) -> void:
 	if not OS.has_feature("web"):
+		Occluders.open(world)
 		return
 	var page := JavaScriptBridge.get_interface("kalkune")
 	if page.occlusion == null:

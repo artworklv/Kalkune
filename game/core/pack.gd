@@ -60,4 +60,17 @@ static func load_ktx(out: Image, data: PackedByteArray) -> Error:
 		var transfer := data.decode_u32(48) + 14
 		if transfer < data.size() and data[transfer] == 2:
 			data[transfer] = 1
-	return out.load_ktx_from_buffer(data)
+	var err := out.load_ktx_from_buffer(data)
+	if err == OK and not OS.has_feature("web"):
+		name_astc(out)
+	return err
+
+
+## On a card with ASTC (a Mac, a phone) the loader takes ASTC for a `linear` texture with alpha and calls the format "HDR". The blocks are
+## plain LDR blocks. A card without the HDR extension then unpacks them to half floats, 8 bytes a texel in place of 1, and the log says
+## "ASTC_4x4_HDR not supported by hardware, converting to RGBAHalf". The page tells the engine that the card has HDR (web/src/glState.js).
+## Without a page the picture gets the name of what it is: the same bytes.
+static func name_astc(image: Image) -> void:
+	var plain: Variant = {Image.FORMAT_ASTC_4x4_HDR: Image.FORMAT_ASTC_4x4, Image.FORMAT_ASTC_8x8_HDR: Image.FORMAT_ASTC_8x8}.get(image.get_format())
+	if plain != null:
+		image.set_data(image.get_width(), image.get_height(), image.has_mipmaps(), plain, image.get_data())

@@ -165,3 +165,21 @@ func test_the_meshes_know_their_house() -> bool:
 	houses.sort()
 	t.equal(houses, [-1, 0, 1, 2, 3, 4, 5, 6, 7], "the houses of the keys")
 	return true
+
+
+## A Mac gives a program 16 textures, and the engine has the depth of the picture in unit 9. A pane with 10 textures took that unit, and the
+## smoke behind it had straight cuts (tests/texture_units.gd; the page hides the fault, a run without a page cannot).
+func test_a_pane_leaves_the_unit_of_the_depth() -> bool:
+	await _start()
+	var units: Script = load("res://tests/texture_units.gd")
+	var most := {true: 0, false: 0}      # of the materials that are drawn after the opaque things, and of the others
+	for m in _site.materials():
+		var row: Dictionary = units.count(m.shader.code)
+		most[row.transparent] = maxi(most[row.transparent], row.textures)
+		if row.transparent and row.textures > units.MOST:
+			t.check(false, "%s has %d textures" % [m.resource_name, row.textures])
+	t.check(most[true] > 4 and most[true] <= units.MOST, "the panes: %d textures at most" % most[true])
+	t.equal(most[false], 10, "the count sees the textures of the included files: a wall has 10")
+	var code := "shader_type spatial;\n#define A\n#ifdef A\nuniform sampler2D a;\n#else\nuniform sampler2D b;\nuniform sampler2D c;\n#endif\n#if defined(B) || !defined(A)\nuniform sampler2D d[4];\n#elif defined(A)\nglobal uniform sampler2DArray e; // uniform sampler2D f;\n#endif\nuniform sampler2D g : hint_depth_texture;\nvoid fragment() { ALBEDO = vec3(1.0); }\n"
+	t.equal(units.count(code), {"spatial": true, "textures": 2, "depth": true, "transparent": true}, "the lines of #if, a comment, and a picture of the engine")
+	return true
