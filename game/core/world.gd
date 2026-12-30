@@ -35,3 +35,8 @@ func touch(from: Vector3, to: Vector3) -> Dictionary:
 		var at: Vector3 = hit.position + from.direction_to(to) * 0.01
 		hit = ray(at, to) if at.distance_to(from) < to.distance_to(from) else {}
 	return hit
+
+
+## The square of the distance (m²) from `at` to the way from `from` along `way` (length 1) for `length` m.
+static func off_the_way(at: Vector3, from: Vector3, way: Vector3, length: float) -> float:
+	return at.distance_squared_to(from + way * clampf((at - from).dot(way), 0.0, length))
