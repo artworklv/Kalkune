@@ -38,6 +38,10 @@ try {
   for (const key of ['KeyM', 'KeyM']) { await page.key(key, true); await page.key(key, false); await Bun.sleep(2000); }
   await gd('module("menu").open_over_game("settings")');
   await Bun.sleep(3000);
+  // the BTR, the other bodies and the far town come after the first picture (game/core/files.gd), and here a frame takes seconds
+  const whole = async () => (await gd('world.get_node("/root/Files").is_whole()')).includes('true');
+  for (let i = 0; i < 300 && !await whole(); i++) await Bun.sleep(1000);
+  if (!await whole()) throw new Error('the files after the first picture did not come in 5 minutes');
   // the far town comes some seconds after the start, and its picture has other programs: once by day and once by night, over the roofs and to each side
   const town = async () => (await gd('module("territory").city != null')).includes('true');
   for (let i = 0; i < 30 && !await town(); i++) await Bun.sleep(1000);

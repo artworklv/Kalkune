@@ -156,6 +156,7 @@ func setup(world: World) -> void:
 		add_child(debug)
 	# for tests: `?join=<name>&look=<n>` enters without the menu
 	if _page.has("join"):
+		look = int(_page.get("look", 0))      # `players` loads his body first
 		world.built.connect(func() -> void: play(_page.join, int(_page.get("look", 0)), {}))
 
 
@@ -389,7 +390,7 @@ func _process(delta: float) -> void:
 		if _played > EARLY:
 			_access = {}             # for the new try only: the code word does not stay in the memory
 	report.step(delta, _world if my_id else null)
-	if _wants_link and _is_even():
+	if _wants_link and Files.is_whole() and _is_even():
 		_wants_link = false
 		_link.open(_url)
 		if _link.state == NetLink.CLOSED:
