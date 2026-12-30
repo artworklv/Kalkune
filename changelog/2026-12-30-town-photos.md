@@ -1,6 +1,6 @@
 # 229 houses closer to their photos
 
-Date: 2026-12-30. Pull request: PR_LINK. The models and their sources: [kalkune-16 #104](https://github.com/edgarMeinart/kalkune-16/pull/104). The data of the server: kalkune-16-server #74.
+Date: 2026-12-30. Pull request: [#299](https://github.com/edgarMeinart/Kalkune/pull/299). The models and their sources: [kalkune-16 #104](https://github.com/edgarMeinart/kalkune-16/pull/104). The data of the server: kalkune-16-server #74.
 
 ## What changes for the player
 
