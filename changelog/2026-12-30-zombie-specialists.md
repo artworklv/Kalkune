@@ -1,6 +1,6 @@
 # Eleven specialists for a local siege
 
-[Jump timing and clothing](https://github.com/edgarMeinart/Kalkune/pull/305) · [Issue #274](https://github.com/edgarMeinart/Kalkune/issues/274) · [Blender models](https://github.com/edgarMeinart/kalkune-16/pull/103) · [Companion server](https://github.com/edgarMeinart/kalkune-16-server/pull/70) · [Play and test locally](../docs/zombie-specialists.md)
+[Client PR #306](https://github.com/edgarMeinart/Kalkune/pull/306) · [Jump timing and clothing](https://github.com/edgarMeinart/Kalkune/pull/305) · [Issue #274](https://github.com/edgarMeinart/Kalkune/issues/274) · [Blender models](https://github.com/edgarMeinart/kalkune-16/pull/103) · [Companion server](https://github.com/edgarMeinart/kalkune-16-server/pull/70) · [Play and test locally](../docs/zombie-specialists.md)
 
 Play as a survivor. Call a great siege from the pause menu and watch the fields. Up to eleven of the scheduled arrivals have new abilities. A full first wave includes all eleven and keeps the usual number of enemies. The regular [17 replacement appearances](https://github.com/edgarMeinart/kalkune-16/pull/102) work independently.
 
