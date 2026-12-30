@@ -7,9 +7,18 @@ class Horde extends Node:
 	var dead := PackedVector3Array()
 	var hits: Array[Array] = []
 	var all := {}
+	var vehicles: Node                 ## with it, those with `hull` stand before the hulls, as `_keep_out` of the real zombies
+	var hulls := ZombieHulls.new()
+
+	func _process(_delta: float) -> void:
+		if vehicles:
+			hulls.begin(vehicles, Vector3.ZERO)
+			for z in stand:
+				if z.get("hull", false):
+					z.feet = hulls.out(z.feet, 0.7 if z.crouched else 1.7)
 
 	func put(at: Vector3, kg := 75.0, heavy := 1.0, low := false) -> void:
-		stand.append({"id": stand.size() + 1, "feet": at, "velocity": Vector3.ZERO, "crouched": low, "kg": kg, "heavy": heavy})
+		stand.append({"id": stand.size() + 1, "feet": at, "velocity": Vector3.ZERO, "crouched": low, "kg": kg, "r": 0.3, "heavy": heavy})
 
 	func car_bodies(at: Vector3, reach: float) -> Array[Dictionary]:
 		return stand.filter(func(z: Dictionary) -> bool: return z.feet.distance_to(at) <= reach)
@@ -148,8 +157,42 @@ func test_the_rules_are_those_of_the_server() -> bool:
 	var btr: VehicleKind = Ground.btr_kind()
 	t.check(car.crush(4.0, false, false) == 0.0 and absf(car.crush(12.0, false, false) - 105.3) < 0.1 and car.crush(40.0, false, false) == 225.0, "a car")
 	t.check(car.crush(7.0, false, true) == 120.0 and absf(car.crush(7.0, true, true) - 37.8) < 0.1, "under a wheel; a boss")
-	t.check(btr.crush(3.0, false, false) == 120.0 and btr.crush(5.0, false, false) == 350.0 and absf(btr.crush(5.0, true, false) - 10.8) < 0.1, "a BTR")
+	t.check(btr.crush(1.4, false, false) == 0.0 and btr.crush(1.5, false, false) == 350.0 and btr.crush(3.0, true, false) == 0.0 and btr.crush(5.0, false, false) == 350.0 and absf(btr.crush(5.0, true, false) - 10.8) < 0.1, "a BTR")
 	var falls: Array[int] = [VehicleKind.fall_of(3, 0, false), VehicleKind.fall_of(7, 0.2, false), VehicleKind.fall_of(12, -0.5, false), VehicleKind.fall_of(12, -0.9, false), VehicleKind.fall_of(7, 0.7, true), VehicleKind.fall_of(20, 0, false)]
 	t.equal(falls, [0, 1, 2, 3, 4, 5] as Array[int], "what the body does, as `impact.k`")
 	t.check(VehicleKind.launch(VehicleKind.Fall.SPIN, Vector3(0, 0, -10), 0.9).x > 2.0, "hit at the right corner it flies to the right")
+	return true
+
+
+## The real zombies never touch the plates of the BTR: `ZombieHulls` keeps them before its box in each frame.
+func test_the_btr_rolls_over_who_crawls_and_who_stands_behind_it() -> bool:
+	for way: float in [1.0, -1.0]:
+		for low: bool in [true, false]:
+			for x: float in [0.0, -1.0, 1.25]:
+				var v := await _drive(2, 0.0)
+				_horde.vehicles = _v
+				_horde.put(Vector3(x, 0, -4.6 * way), 75.0, 1.0, low)
+				_horde.stand[0].hull = true
+				v.body.throttle = 1.0 if way > 0.0 else 0.0
+				v.body.back = 1.0 if way < 0.0 else 0.0
+				await _pass(3.0)
+				var what := "%s, %s at x %.2f" % ["forward" if way > 0.0 else "back", "crawling" if low else "standing", x]
+				t.check(v.body.linear_velocity.length() > 1.5, "%s: the BTR goes" % what)
+				t.equal(_horde.hits.size(), 1, "%s: one hit" % what)
+				if _horde.hits:
+					t.equal(_horde.hits[0][2], 350.0, "%s: it dies" % what)
+	return true
+
+
+func test_a_btr_that_stands_or_passes_by_hurts_nobody() -> bool:
+	var v := await _drive(2, 0.0)
+	_horde.put(Vector3(0, 0, -4.4), 75.0, 1.0, true)
+	_horde.stand[0].velocity = Vector3(0, 0, 5.0)
+	await _pass(1.0)
+	t.equal(_horde.hits.size(), 0, "a runner at a BTR that stands")
+	v = await _drive(2, 8.0)
+	_horde.put(Vector3(2.4, 0, -9.0))
+	await _pass(1.5)
+	t.check(v.position.z < -8.0, "it went by")
+	t.equal(_horde.hits.size(), 0, "1 m beside its side")
 	return true

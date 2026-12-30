@@ -203,4 +203,5 @@ These requirements come from the owner. Do not change them without an instructio
 104. Each player has binoculars from the start (owner, 2026-12-30, #285).
 105. An artillery strike comes on call. How a shell sounds depends on the distance from the listener to the impact. **A strike is possible only on infected or partly freed land, never on free land** (owner, 2026-12-30, #286).
 106. All icons have one style: the pixel pictures of `tools/icons.py` with one palette (owner, 2026-12-30, #287). A new thing gets its icon there.
+107. A shell of the artillery that hits a house breaks it where it hits (owner, 2026-12-30): one on the roof opens the roof and the storey below it, one beside a wall opens that wall. The BTR rolls over all zombies but the bosses, also those that crawl, forward and back.
 

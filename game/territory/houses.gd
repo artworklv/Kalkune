@@ -18,6 +18,7 @@ const DOOR_FAR := 60.0
 const LAMP_FAR := 40.0
 const HOLE_FAR := 150.0
 const HOLE_MAX := 32
+const HOLE_PAD := 80.0            ## m: a house stands so far over the border of its tile at most
 const SLAB_CUT := 0.35            ## a floor is cut only so far inside the sphere
 const REACH := 14.0               ## m: a real light
 const REAL := 1                   ## with a shadow: without one its light goes through the walls. The other lamps shine in the shader
@@ -171,6 +172,8 @@ var _fixtures_dirty := false
 var _doors_dirty := false
 var _timers: Dictionary[StringName, float] = {}
 var _queue: Array[Room] = []
+var _uncut: Array[StaticBody3D] = []               ## the bodies that wait for their new holes
+var _cutting := false                               ## one of them is with the worker
 
 
 ## `parts`: name -> [[layer, mesh], …]; `meta`: house id -> its row of town_meta.json.
@@ -552,7 +555,7 @@ func _show(c: Interior, pack: Pack) -> void:
 		await _pause.call("interior")
 	if not tile.done():
 		return
-	_cut_bodies(tile)
+	_cut_bodies(tile, holes)
 	for d: Door in doors.values():
 		if d.house == c.house and not d.outside and d.chunk == c.number and d.body == null:
 			_solid_door(d)
@@ -851,62 +854,98 @@ func add_hole(at: Vector3, r: float) -> bool:
 	# what was in the hole is gone; the server does not count it as broken
 	var parts := blast_parts(at, r, r)
 	break_parts(parts.g, parts.l, Vector3.ZERO, true)
-	_holes_changed()
+	_holes_changed([h])
 	return true
 
 
 func heal(count: int) -> void:
+	var gone := holes.slice(0, count)
 	holes = holes.slice(count)
-	_holes_changed()
+	_holes_changed(gone)
 
 
-func _holes_changed() -> void:
+## `changed`: the holes that came or went. Only what they reach changes: to look at each body of each tile stopped the game for 0.2 s at each shell.
+func _holes_changed(changed: Array[Vector4]) -> void:
 	_timers.erase(&"holes")
 	_fixtures_dirty = true
 	_doors_dirty = true
 	var now := hour()
 	for house: House in houses.values():
+		if not _reached(house.box, changed):
+			continue
 		for r in house.rooms:
 			_relight(r, now)
 		for c in house.interiors:
 			if c.ready:
-				_cut_bodies(c.tile)
+				_cut_bodies(c.tile, changed)
 	for tile: TownTile in _world.module(&"territory").tiles.values():
-		cut_tile(tile)
+		_cut_bodies(tile, changed)
+
+
+static func _reached(box: AABB, by: Array[Vector4]) -> bool:
+	for h in by:
+		if _far(box, Vector3(h.x, h.y, h.z)) < h.w:
+			return true
+	return false
 
 
 ## The bodies of the detailed houses without what the holes took.
 func cut_tile(tile: TownTile) -> void:
-	_cut_bodies(tile)
+	_cut_bodies(tile, holes)
 
 
-func _cut_bodies(tile: TownTile) -> void:
+## The bodies of the tile that the holes `by` reach get new faces, one after the other a frame each.
+func _cut_bodies(tile: TownTile, by: Array[Vector4]) -> void:
+	var near: Array[Vector4] = []
+	for h in by:
+		if tile.rect.grow(HOLE_PAD + h.w).has_point(Vector2(h.x, h.z)):
+			near.append(h)
+	if near.is_empty():
+		return
 	for body in tile.bodies:
-		if not body.has_meta("house_cut"):
+		if body.has_meta("house_cut") and _reached(body.get_meta("house_cut"), near) and not body in _uncut:
+			_uncut.append(body)
+	if not _cutting:
+		_cut_next()
+
+
+## Nothing waits: all holes are in the bodies.
+func is_cut() -> bool:
+	return not _cutting
+
+
+func _cut_next() -> void:
+	_cutting = true
+	while not _uncut.is_empty():
+		var body: Variant = _uncut.pop_front()
+		if not is_instance_valid(body):
 			continue
-		var shape: ConcavePolygonShape3D = (body.get_child(0) as CollisionShape3D).shape
-		if not body.has_meta("whole"):
-			if holes.is_empty():
-				continue
-			body.set_meta("whole", shape.get_faces())
-			body.set_meta("cut_by", 0)
-		var whole: PackedVector3Array = body.get_meta("whole")
-		var box := AABB(whole[0], Vector3.ZERO)
-		for v in whole:
-			box = box.expand(v)
-		var near: Array[Vector4] = []
-		for h in holes:
-			if _far(box, Vector3(h.x, h.y, h.z)) < h.w:
-				near.append(h)
-		if near.hash() == body.get_meta("cut_by"):
-			continue
-		body.set_meta("cut_by", near.hash())
-		var destruction := _world.module(&"destruction")
-		if near and destruction and destruction.has_method("cut"):
-			shape.set_faces(await destruction.cut(whole, PackedVector4Array(near), SLAB_CUT))
-		else:
-			shape.set_faces(cut_faces(whole, near))
-		cut_done.emit()
+		if await _cut_body(body):
+			cut_done.emit()
+			await get_tree().process_frame
+	_cutting = false
+
+
+## False: the body has these holes already.
+func _cut_body(body: StaticBody3D) -> bool:
+	var shape: ConcavePolygonShape3D = (body.get_child(0) as CollisionShape3D).shape
+	if not body.has_meta("whole"):
+		body.set_meta("whole", shape.get_faces())
+		body.set_meta("cut_by", [].hash())
+	var whole: PackedVector3Array = body.get_meta("whole")
+	var near: Array[Vector4] = []
+	for h in holes:
+		if _far(body.get_meta("house_cut"), Vector3(h.x, h.y, h.z)) < h.w:
+			near.append(h)
+	if near.hash() == body.get_meta("cut_by"):
+		return false
+	body.set_meta("cut_by", near.hash())
+	var destruction := _world.module(&"destruction")
+	if near and destruction and destruction.has_method("cut"):
+		shape.set_faces(await destruction.cut(whole, PackedVector4Array(near), SLAB_CUT))
+	else:
+		shape.set_faces(cut_faces(whole, near))
+	return true
 
 
 ## The parts of the triangles outside the spheres, in pieces of 0.15 m at the edge.
@@ -1061,10 +1100,16 @@ func set_server(town: Dictionary) -> void:
 		d.target = door_state.get(d.key, 0.0)
 		if d.angle != d.target and d not in _moving:
 			_moving.append(d)
+	var changed := holes.duplicate()
 	holes.clear()
 	for h: Array in town.get("holes", []):
 		holes.append(Vector4(h[0], h[1], h[2], h[3]))
-	_holes_changed()
+	changed.append_array(holes)
+	_holes_changed(changed)
+	var now := hour()
+	for house: House in houses.values():
+		for r in house.rooms:
+			_relight(r, now)
 
 
 # ---------------------------------------------------------------- each frame

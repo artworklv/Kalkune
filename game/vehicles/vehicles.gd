@@ -18,6 +18,7 @@ const RUN_MIN := 4.2                     ## m/s
 const BLOW := 0.2                          ## of its health in one hit: a Brute hit the BTR
 const RUN_GAP := 1.0                     ## s between two runs over one player
 const WHEEL_NEAR := 0.55                 ## m: a body on the ground so near to a wheel goes under it
+const BOX_GAP := 0.08                     ## m: a zombie that stands at the hull of the BTR is no farther from its box (CarRing.OFF)
 const CROWD := 5                         ## hits in CROWD_S s stop a car that is slower than CROWD_STOPS m/s, for CHOKE_S s
 const CROWD_S := 0.9
 const CROWD_STOPS := 9.0
@@ -611,7 +612,7 @@ func _run_over(dt: float) -> void:
 		if zombies and zombies.has_method("car_bodies"):
 			v.body.corpses = zombies.lying(v.position, reach)
 			for z: Dictionary in zombies.car_bodies(v.position, reach):
-				var hit := _touches(v, z)
+				var hit := _meets_box(v, z, dt) if v.kind.armour else _touches(v, z)
 				if hit:
 					_crush(v, z, hit, zombies, dt)
 		for other in list:
@@ -644,12 +645,15 @@ func _crush(v: Vehicle, z: Dictionary, hit: Dictionary, zombies: Node, dt: float
 	out = out.normalized() if out.length_squared() > 0.1 else Vector3(goes.x, 0, goes.z).normalized()
 	var into := goes.dot(out)
 	var speed := minf(into - z.velocity.dot(out), goes.length() + RUN_SLACK)
+	var rolls: bool = k.armour and z.heavy != ZombieKinds.HEAVY_BOSS
+	if rolls:
+		speed = maxf(speed, into)             # who walks away from its wheels does not make it lighter
 	if into <= 0.0 or speed <= 0.0:
 		return
 	var frame := v.body.global_transform
 	var at := Vector3(hit.point.x, (frame * k.com).y, hit.point.z)
 	var flies := v.body.time < v.body.flies_until      # a Brute threw it: who is in its way does not brake it
-	if speed <= VehicleKind.FALL_MIN:
+	if into < VehicleKind.ROLL_MIN if rolls else speed <= VehicleKind.FALL_MIN:
 		if not k.armour and not flies:
 			v.body.yields(out * -minf(BRACE * z.kg * dt, into * k.mass), at)
 		return
@@ -720,6 +724,30 @@ func _touches(v: Vehicle, p: Dictionary) -> Dictionary:
 	_stands.exclude = others
 	var hit := get_world_3d().direct_space_state.get_rest_info(_stands)
 	return {"normal": hit.normal, "point": hit.point} if hit else {}
+
+
+# The contact of a zombie with the box of the BTR: {normal (out of the vehicle), point} or {}. The zombies stand before this box, not before the
+# plates (`ZombieHulls.out`). The plates of the nose and the tail go back below it: a crawling body never touches them, and at the speed
+# of a walk nobody does.
+func _meets_box(v: Vehicle, z: Dictionary, dt: float) -> Dictionary:
+	var frame := v.body.global_transform
+	var at: Vector3 = frame.affine_inverse() * (z.feet as Vector3)
+	var b := ZombieHulls.box(v.kind)
+	var tall: float = _crouched.height if z.crouched else _standing.height
+	if at.y > b.end.y - ZombieHulls.DECK or at.y + tall < b.position.y:
+		return {}
+	var room: float = maxf(ZombieHulls.ROOM, z.r) + BOX_GAP + v.body.linear_velocity.length() * dt
+	var face := Vector3(clampf(at.x, b.position.x, b.end.x), at.y, clampf(at.z, b.position.z, b.end.z))
+	var off := at - face
+	if absf(off.x) >= room or absf(off.z) >= room:
+		return {}
+	# before an end when it is not beside the vehicle; under the hull: the way that the vehicle goes
+	var normal := Vector3(0, 0, signf(off.z)) if off.z else Vector3(signf(off.x), 0, 0)
+	if off == Vector3.ZERO:
+		normal = (frame.basis.inverse() * v.body.linear_velocity) * Vector3(1, 0, 1)
+		if normal.length_squared() < 1e-6:
+			return {}
+	return {"normal": (frame.basis * normal).normalized(), "point": frame * (face + Vector3(0, tall / 2.0, 0))}
 
 
 # the boxes of two vehicles, the first one `grown` m larger (the separating axis test)
