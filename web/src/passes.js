@@ -140,10 +140,15 @@ const sided = (text) => { const out = text.replace(SIDES, ''), at = out.indexOf(
 
 const SPACE = /^#define MODE_RENDER_DEPTH +$/m, tidy = (text) => text.replace(SPACE, '#define MODE_RENDER_DEPTH');      // the engine writes both, and each text is a program
 
+// A lamp near a thing without light (the flash of a gun, smoke, a tracer) is another text for the engine, but no line that it runs is different. Such a program was
+// made at the first shot under a lamp, and the picture stood for 0.1 s.
+const NO_SUN = '#define DISABLE_LIGHT_DIRECTIONAL\n', NO_LAMP = '#define DISABLE_LIGHT_OMNI\n';
+const unlit = (text) => { const top = text.slice(0, 3000); return top.includes('#define MODE_UNSHADED\n') && !top.includes(NO_LAMP) ? text.replace(NO_SUN, NO_SUN + NO_LAMP) : text; };
+
 /** { vertex, fragment, flags } of the joined program for these texts of the engine, or null: this one stays alone. */
 export function join(vertex, fragment) {
-  vertex = tidy(vertex);
-  fragment = tidy(fragment);
+  vertex = unlit(tidy(vertex));
+  fragment = unlit(tidy(fragment));
   vertex = sided(single(vertex));
   fragment = sided(single(fragment));
   const head = headOf(fragment), other = headOf(vertex);

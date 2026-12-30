@@ -81,3 +81,13 @@ test('the engine writes a space after some names: the depth of the picture and t
   expect([picture.vertex, picture.fragment]).toEqual([sun.vertex, sun.fragment]);
   expect([picture.vertex, picture.fragment]).toEqual([plain.vertex, plain.fragment]);
 });
+
+test('a thing without light has one program, with and without a lamp near it', () => {
+  const far = '#define DISABLE_LIGHT_DIRECTIONAL\n#define DISABLE_LIGHT_OMNI\n#define DISABLE_LIGHT_SPOT\n', near = far.replace('#define DISABLE_LIGHT_OMNI\n', '');
+  const text = (lights, defines) => join(...depth({ defines }).map((t) => t.replace('#define DISABLE_FOG\n', `${lights}#define DISABLE_FOG\n`).replace('#define MODE_RENDER_DEPTH\n', '')));
+  const [a, b] = [far, near].map((l) => text(l, ['MODE_UNSHADED']));
+  expect([b.vertex, b.fragment]).toEqual([a.vertex, a.fragment]);
+  expect(b.fragment.split('#define DISABLE_LIGHT_OMNI\n')).toHaveLength(2);
+  // with light a lamp is another text
+  expect(text(near, []).fragment).not.toBe(text(far, []).fragment);
+});
