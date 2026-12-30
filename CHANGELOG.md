@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- Firefox: at house 16 the game waits less for answers about what walls hide: 63 frames in a second and not 54 on our Linux computer. [Details](changelog/2026-12-30-dear-answers.md)
 - The log of the server says why the frames of a player are slow: the time of the page, the time of the graphics card, and if a smaller picture helped. [Details](changelog/2026-12-30-log-of-the-speed.md)
 - The BTR rolls over zombies that crawl and those behind it. The shells of the artillery do not stop the game for 1 to 4 s any more, and a shell on a house opens its roof and the storey below it. [Details](changelog/2026-12-30-shells-crush.md)
 - Who leaves the game stays on the map for 10 seconds more, and the dead and the players can still kill him. The others see the words "left" and the seconds above him. A new card of the guide tells this rule. [Details](changelog/2026-12-30-leave-body.md)
