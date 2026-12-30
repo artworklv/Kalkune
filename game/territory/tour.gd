@@ -1,7 +1,8 @@
 class_name TownTour
 extends Node
 ## Visits every built tile: it loads, and a falling player meets the ground or a water at some points. For the page with `?debug`
-## (`kalkune.town(command)`, tools/tour.mjs) and for the tests without a window.
+## (`kalkune.town(command)`, tools/tour.mjs), for a run without a page with its door for the tests (core/probe.gd; tools/tour.mjs
+## --native) and for the tests without a window.
 
 const POINTS: Array[Vector2] = [Vector2(0.5, 0.5), Vector2(0.17, 0.21), Vector2(0.83, 0.19), Vector2(0.21, 0.81), Vector2(0.79, 0.77)]
 
@@ -18,8 +19,13 @@ func _init(land: Territory, world: World) -> void:
 	_world = world
 
 
-## The page: `kalkune.town('{"do": "view", …}')` leaves its answer in `kalkune.answer`.
+## The page: `kalkune.town('{"do": "view", …}')` leaves its answer in `kalkune.answer`. Without a page the door gives the same answer.
 func serve() -> void:
+	if not OS.has_feature("web"):
+		var door := Probe.door(_world)
+		if door:
+			door.commands["town"] = func(text: String) -> String: return JSON.stringify(_do(JSON.parse_string(text)))
+		return
 	_call = JavaScriptBridge.create_callback(func(args: Array) -> void:
 		JavaScriptBridge.get_interface("kalkune").answer = JSON.stringify(_do(JSON.parse_string(args[0]))))
 	JavaScriptBridge.get_interface("kalkune").town = _call

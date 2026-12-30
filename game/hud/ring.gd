@@ -22,7 +22,7 @@ static func make(side: float, icon := "", cls := "", text_px := 0) -> Ring:
 	n.size_flags_vertical = SIZE_SHRINK_CENTER
 	n.color = Glyphs.RED if "bad" in cls else Glyphs.CREAM
 	if icon:
-		n.inner = Glyphs.icon(icon, side * 0.5, cls, true)
+		n.inner = Glyphs.icon(icon, side * 0.5, cls)
 	elif text_px:
 		n.inner = Glyphs.label("", text_px, 800, n.color, true)
 		n.inner.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED

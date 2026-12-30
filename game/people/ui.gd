@@ -37,9 +37,9 @@ static func icon(title: String, side: float, alpha := 1.0) -> Control:
 	return n
 
 
-static func gun(w: int, height: float, color := TEXT) -> Control:
+static func gun(w: int, height: float, alpha := 1.0) -> Control:
 	var n := Glyphs.gun(w, height)
-	n.modulate = color
+	n.modulate.a = alpha
 	return n
 
 

@@ -147,7 +147,7 @@ func setup(world: World) -> void:
 			if Time.get_ticks_msec() - _seen > 900:
 				_poll(1.0))
 		JavaScriptBridge.get_interface("window").setInterval(_keep, 1000)
-	if _page.has("debug"):
+	if _page.has("debug") or Probe.wanted():
 		var debug: Node = load("res://net/debug.gd").new()
 		debug.world = world
 		debug.may_change = is_local(_url)
