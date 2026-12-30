@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 import { PLACES, createAudio, impulse } from '../src/audio.js';
 import { bandDecay, lines } from '../../tools/echo.mjs';
+import { stored, text } from '../../tools/sound_ways.mjs';
 
 const RATE = 48000;
 const ctx = { sampleRate: RATE, createBuffer: (n, size) => { const all = Array.from({ length: n }, () => new Float32Array(size)); return { getChannelData: (i) => all[i] }; } };
@@ -44,4 +45,8 @@ test('a battle far away: the sound comes after its light, and the 8 loudest stay
     expect(made.length).toBe(9);
     expect(made.map((s) => s.end !== undefined)).toEqual([true, ...Array(8).fill(false)]);      // the weakest gave its place
   } finally { Object.assign(globalThis, was); }
+});
+
+test('the numbers of the page that the player of the app is compared with are those of today', async () => {
+  expect(await stored()).toBe(await text());      // else: tools/sound_ways.mjs
 });

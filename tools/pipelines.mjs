@@ -132,24 +132,35 @@ async function assault(hour) {
   };
   await strokes('the katana', 4000 + 10 * hour);
   // the chainsaw: its smoke, the chain, the wedge in a tree; those that it cut lie there already
+  let bites = 0;
   const saws = async (what, first) => {
+    await gd('module("weapons").set("always_active", true)');      // no hand holds the mouse here, and an engine stops without it
     await gd('module("weapons").set("own", -1)');
     await gd('module("weapons").set_kit({"k": [16, 1, 0], "m": module("weapons").kit.m}, false)');
     await gd('module("weapons").select(16)');
-    await emit({ t: 'zspawn', z: [0, 1].map((i) => dead(first + i, [x - 1 + 2 * i, y, z - 1.2], { k: i })) });
+    await emit({ t: 'zspawn', z: [0, 1].map((i) => dead(first + i, [x - 0.1 + 0.2 * i, y, z - 1.1 - 0.5 * i], { k: 2 * i })) });      // one behind the other before the bar
+    for (const [i, act] of [[0, 'notch(ID, 8, 9, 60.0)'], [1, 'clean([ID.0, 0.0])']]) {      // an open notch in one tree, another one sawn through
+      const id = (await gd(`module("plants").trees.near(${x}, ${z}, 60.0)[${i}].id`)).value;
+      if (i) await emit({ t: 'trees', f: [+id, 58, 8, 9] });
+      await gd(`module("plants").falls.${act.replace('ID', id)}`);
+    }
     await Bun.sleep(1200);
     await gd('module("weapons").saw.press(true)');
+    await Bun.sleep(100);
     await emit({ t: 'sawst', st: 1, fuel: 100, ok: true, s: 0.9 });
     await Bun.sleep(1200);
     await watch({ name, hour, what, limit: LIMIT }, 5, async (i) => {
-      if (i === 6) await emit({ t: 'zdie', z: 50000 + first, by: 99, w: 16, part: 0, p: [0, 0, 0], gib: false, b: { o: [x, y + 1.6, z], d: [0, -0.1, -1], a: 1.4 } });
+      bites = Math.max(bites, +(await gd('module("weapons").saw.st')).value);
+      if (i === 12) await emit({ t: 'zdie', z: 50000 + first, by: 99, w: 16, part: 0, p: [0, 0, 0], gib: false, b: { o: [x, y + 1.6, z], d: [0, -0.1, -1], a: 1.4 } });
       if (i % 12 === 5) await climb();
     });
-    const state = (await gd('module("weapons").saw.st')).value;
-    console.log(`           the engine is in the state ${state} (3 = full revs, 4 = it cuts)`);
-    if (state < 3) { console.error('The chainsaw did not run: this count says nothing about it.'); process.exitCode = 1; }
+    const wood = (await gd('[module("plants").falls._wedges.visible_instance_count, module("plants").falls._own.size()]')).value;
+    console.log(`           the engine came to the state ${bites} (3 = full revs, 4 = it cuts), notches and cut trees: ${wood}`);
+    if (bites < 4) { console.error('The chainsaw cut nobody: this count says nothing about it.'); process.exitCode = 1; }
     await gd('module("weapons").saw.press(false)');
     await gd('module("weapons").saw.stop()');
+    await gd('module("weapons").set("always_active", false)');
+    bites = 0;
   };
   await saws('the chainsaw', 4100 + 10 * hour);
   await gd('module("weapons").select(4)');

@@ -1,6 +1,8 @@
 // The sound behind the first page: quiet wind, and a shot far away now and then. The sound graph of the game (audio.js) begins only with the
 // world, so this one is small and its own. A browser lets a page sound only after a click or a key, and nothing is made or read before that.
-const WIND = 0.16, SHOT = [0.05, 0.13], PAUSE = [5, 16], FADE = 1.5, SHOTS = ['shot_far_1', 'shot_far_2', 'shot_far_4', 'shot_far_6'];      // volume, s
+import GRAPH from '../../game/audio/graph.json';      // the app has the same sound (game/audio/godot_sound.gd)
+
+const { wind: WIND, shot: SHOT, pause: PAUSE, fade: FADE, shots: SHOTS, rate: RATE, pan: PAN } = GRAPH.menu;      // volume, s
 
 /** `read(file)` gives the bytes of a sound file. */
 export function createMenuSound({ read, page = globalThis, Context = globalThis.AudioContext, random = Math.random, later = (f, s) => setTimeout(f, s * 1000), stop = clearTimeout }) {
@@ -23,8 +25,8 @@ export function createMenuSound({ read, page = globalThis, Context = globalThis.
       const next = () => { timer = later(shoot, between(PAUSE)); };
       const shoot = () => {
         if (ctx !== own) return;
-        const shot = new AudioBufferSourceNode(own, { buffer: shots[Math.floor(random() * shots.length)], playbackRate: between([0.85, 1.05]) });
-        shot.connect(new GainNode(own, { gain: between(SHOT) })).connect(new StereoPannerNode(own, { pan: between([-0.8, 0.8]) })).connect(out);
+        const shot = new AudioBufferSourceNode(own, { buffer: shots[Math.floor(random() * shots.length)], playbackRate: between(RATE) });
+        shot.connect(new GainNode(own, { gain: between(SHOT) })).connect(new StereoPannerNode(own, { pan: between(PAN) })).connect(out);
         shot.start();
         next();
       };

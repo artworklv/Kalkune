@@ -46,7 +46,8 @@ jobs:
           key: models-${{ hashFiles('models.lock.json') }}
       - run: tools/models.mjs pull && tools/models.mjs native
       - run: tools/app.sh
-      # the app itself enters the game. A release build does not tell the faults of the scripts: the tests of pages.yml do
+      # the app itself enters the game. A release build does not tell the faults of the scripts: the tests of pages.yml do.
+      # It stays alone: a run of a workflow never joins the players (`in_check` in game/net/net.gd), also when it is a build of `main`
       - name: The app starts
         run: |
           build/app/Kalkune.app/Contents/MacOS/Kalkune --headless -- join=Test > build/app/start.log 2>&1 & pid=$!
@@ -55,6 +56,9 @@ jobs:
           cat build/app/start.log
           grep -q '^site: ready' build/app/start.log
           grep -q '^update: ' build/app/start.log
+          grep -q '^net: alone$' build/app/start.log
+          ! grep -q '^net: the server' build/app/start.log
+          grep -q '^sound: .* with the echo' build/app/start.log      # the library native/k16sound.c is built on this Mac and loads
           ! grep -E '^ *(SCRIPT ERROR|ERROR):' build/app/start.log
       # with a window: whether the runner's graphics card can draw it says little of a real Mac, so this only leaves a picture
       - name: A picture of the app
