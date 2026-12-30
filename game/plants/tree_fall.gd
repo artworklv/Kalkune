@@ -156,7 +156,7 @@ func _face() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bark := Color(0.26, 0.20, 0.15)
 	var rings: Array[Array] = [[0.0, 0.10, Color(0.62, 0.50, 0.38)], [0.10, 0.26, Color(1.12, 1.08, 1.0)], [0.26, 0.31, Color(0.80, 0.70, 0.56)], [0.31, 0.50, Color(1.16, 1.12, 1.04)],
-		[0.50, 0.54, Color(0.82, 0.72, 0.58)], [0.54, 0.70, Color(1.18, 1.14, 1.06)], [0.70, 0.735, Color(0.84, 0.74, 0.60)], [0.735, 0.90, Color(1.22, 1.18, 1.10)], [0.90, 1.0, bark]]
+		[0.50, 0.54, Color(0.82, 0.72, 0.58)], [0.54, 0.70, Color(1.18, 1.14, 1.06)], [0.70, 0.735, Color(0.84, 0.74, 0.60)], [0.735, 0.95, Color(1.22, 1.18, 1.10)], [0.95, 1.0, bark]]
 	for i in 20:
 		var p := Vector3.RIGHT.rotated(Vector3.UP, i / 20.0 * TAU)
 		var q := Vector3.RIGHT.rotated(Vector3.UP, (i + 1) / 20.0 * TAU)
@@ -167,7 +167,7 @@ func _face() -> ArrayMesh:
 				st.add_vertex(v)
 		st.set_color(bark)
 		var low := Vector3.DOWN * 0.12
-		for v: Vector3 in [p, p + low, q, q, p + low, q + low]:
+		for v: Vector3 in [p, 0.9 * p + low, q, q, 0.9 * p + low, 0.9 * q + low]:
 			st.set_normal(Vector3(v.x, 0, v.z).normalized())
 			st.add_vertex(v)
 	return st.commit()
@@ -320,7 +320,7 @@ func _splinters() -> ArrayMesh:
 func cut_faces(t: Trees.Plant) -> Array[Transform3D]:
 	var bark := _trees.bark_at(t, t.fall.z)
 	var aside := Vector3(bark.x, 0.0, bark.z)
-	var r := 0.99 * bark.y
+	var r := 0.95 * bark.y
 	var tilt := cuts[t.id] / 64.0 * PI
 	tilt = clampf(tilt if tilt < PI / 2.0 else tilt - PI, -0.8, 0.8)
 	var to := Vector2(t.fall.x, t.fall.y)
