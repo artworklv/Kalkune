@@ -5,6 +5,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 ## 2026-12-30
 
 - Zombies time their jumps to the arc. The Siren’s dress follows her knees even at a distance. [Details](changelog/2026-12-30-zombie-cloth.md)
+- The automatic size of the picture uses the free time of the graphics card: on a Mac it no longer stays at 60 % because of a few long frames. In Firefox it now gets smaller when the game is slow. [Details](changelog/2026-12-30-picture-size.md)
 - Controls shows the right gun on each number key. Without a pistol the key 3 showed C4; now a gun that you do not have is a pale picture on its own key. [Details](changelog/2026-12-30-gun-keys.md)
 - The open country is 5 to 7 times faster on the graphics card: for each pixel a shader looked through all lamps of the buildings at Jubilejas iela. Firefox has 89 frames in a second at the lake road in place of 18. [Details](changelog/2026-12-30-lamp-loop.md)
 - The first visit is 6 seconds shorter on a Mac: 46 seconds in place of 52. The game does not wait for shaders that no scene draws. [Details](changelog/2026-12-30-first-visit.md)

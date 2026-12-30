@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 // Which programs of the graphics card does no scene of the game draw? The loading does not wait for them (`rare` in web/src/shaders.js). The list is data/rare.json:
 // tools/programs.mjs puts it into programs.bin. A program of the list is no fault: the game makes it when something needs it, and that frame is long.
-//   rare.mjs --profile <dir of agent_queue.py> [--tiles build/town] [--part 0, 1, 2 or 3]      needs a graphics card and a build with programs.bin; each part 5 to 7 min
+//   rare.mjs --profile <dir of agent_queue.py> [--tiles build/town] [--part 0, 1, 2, 3 or 4]      needs a graphics card and a build with programs.bin; each part 5 to 7 min
 // The first part writes a new list, the others only take programs out of it. A new shader is not in the list, so the loading waits for it.
+// Only programs for the depth and for the shadows can be in the list. One that gives colours stops the game for 0.2 to 1.4 s at its first draw call, and the player sees it.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -141,7 +142,25 @@ const PARTS = [
     for (const k of ['KeyM', 'KeyM', 'KeyI', 'KeyI', 'KeyY', 'KeyY', 'KeyB', 'KeyB', 'KeyN', 'KeyN', 'KeyL', 'KeyL', 'KeyT', 'Tab']) { await page.key(k, true); await page.key(k, false); await nap(900); }
     await say('holes, menus and keys');
   },
-  () => walk(23), () => walk(13)];
+  () => walk(23), () => walk(13), () => drive()];
+/** A drive through the streets that come from the tiles, by day and by night: only there are houses of the town with rooms and signs. */
+async function drive() {
+  const way = ['lake_road', 'tirgonu', 'transporta', 'sidings', 'manor', 'home', 'brick_end', 'mill'].map((id) => of(id).sp.p), speed = 40;
+  for (const hour of [13, 23]) {
+    await env(hour);
+    await page.town({ do: 'view', x: way[0][0], z: way[0][2], yaw: -1.57 });
+    await nap(6000);
+    for (let i = 1; i < way.length; i++) {
+      const [[x, , z], [to_x, y, to_z]] = [way[i - 1], way[i]];
+      await page.town({ do: 'drive', x, z, to_x, to_z, speed });
+      await nap(Math.hypot(to_x - x, to_z - z) / speed * 1000 + 500);
+      await page.town({ do: 'view', x: to_x, z: to_z, yaw: 0 });
+      await nap(2500);
+      await turn([to_x, await floor(to_x, to_z), to_z], 6);
+    }
+    await say(`a drive at ${hour}`);
+  }
+}
 /** A walk through the yard and round each strongpoint, with the torch and shots. */
 async function walk(hour) {
   const spots = [];
@@ -168,7 +187,7 @@ try {
   await gd('module("weapons").set("always_active", true)');
   await PARTS[+o.part]();
   const world = known.filter((p) => !p[2] && `${p[0]}${p[1]}`.includes(WORLD)).map(nameOf), old = o.part === '0' ? world : JSON.parse(readFileSync(LIST, 'utf8'));
-  const list = [...new Set(old)].filter((name) => !drawn.has(name)).sort();
+  const list = [...new Set(old)].filter((name) => !drawn.has(name) && !/ BASE_PASS\b/.test(name)).sort();
   writeFileSync(LIST, `${JSON.stringify(list, null, 1)}\n`);
   console.log(`${LIST}: ${list.length} names, ${world.filter((n) => list.includes(n)).length} of the ${known.length} programs`);
 } finally {
