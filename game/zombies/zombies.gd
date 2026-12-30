@@ -1608,6 +1608,7 @@ func _process(delta: float) -> void:
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
 		if horde.shows() or horde.gibs:          # the picture of the last body goes with it, the torn parts still lie there
 			horde.finish()
+		ways.rest()
 		return
 	dodges.look(delta)
 	_see_player()

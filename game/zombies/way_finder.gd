@@ -7,6 +7,7 @@ const RADIUS := 62.0             ## m round the player: the search ends at 55 m 
 const LEAVE := 90.0              ## m: farther away a body leaves the memory of the worker
 const PIECE := 6000              ## corners of one message: a frame with 27 000 was 13 ms longer
 const SCAN := 0.002              ## s of a frame for the look at the bodies, at most
+const REST_SCAN := 0.0003        ## s of a frame without a zombie for the boxes of the bodies: the town needs 0.3 s for all
 const ROUND := 30                ## frames for a look at the near ones, and for one at all new ones after the first join
 const SLOW_ROUND := 600          ## … and for one at all of them: a far one can get another shape
 const REACH := RADIUS + MARGIN
@@ -258,6 +259,27 @@ static func _box(faces: PackedVector3Array) -> AABB:
 	return tool.get_aabb()
 
 
+## Each frame without a zombie: measures the new bodies. Else the first zombie starts it for the whole town, 2 ms of each frame, and no zombie
+## has a way before the end.
+func rest() -> void:
+	var until := Time.get_ticks_usec() + int(REST_SCAN * 1e6)
+	while _fresh and Time.get_ticks_usec() < until:
+		_measure(_fresh.pop_back())
+
+
+func _measure(s: Solid) -> void:
+	if s.at < 0:
+		return
+	s.shape = s.node.shape
+	s.known = true
+	var box := _box(_faces(s)) if s.shape else AABB()
+	s.low = box.position
+	s.high = box.end
+	_lay(s)
+	if s.shape == null:
+		_keep(s)              # it gets one later
+
+
 ## Looks at some of the bodies: new ones, those that changed, those that came near or are far now. The way of the player leads over squares, and
 ## only the bodies on those near him get a look: in a drive the look at all 12 000 took 2 ms of each frame.
 func _scan(eye: Vector3) -> void:
@@ -268,8 +290,6 @@ func _scan(eye: Vector3) -> void:
 		var s: Solid = _fresh.pop_back()
 		if s.at >= 0:
 			_look(s, eye)
-	if _fresh.is_empty() and _rounds == 0:
-		_rounds = 1
 	if eye.distance_squared_to(_from) > MOVED * MOVED:
 		_from = eye
 		_due = _round(eye)
@@ -279,6 +299,8 @@ func _scan(eye: Vector3) -> void:
 		for s: Solid in _due.pop_back():
 			if s.near < 0 and s.low.x - eye.x < REACH and eye.x - s.high.x < REACH and s.low.z - eye.z < REACH and eye.z - s.high.z < REACH:
 				_look(s, eye)
+	if _fresh.is_empty() and _due.is_empty() and _rounds == 0:
+		_rounds = 1
 	most = mini(_solids.size(), _solids.size() / SLOW_ROUND + 1)
 	while most > 0:
 		most -= 1
@@ -335,12 +357,7 @@ func _look(s: Solid, eye: Vector3) -> void:
 	var on: bool = not s.node.disabled and s.node.get_parent().collision_layer & Site.LAYER_WORLD != 0
 	if s.node.shape != s.shape or not s.known:
 		_forget(s)
-		s.shape = s.node.shape
-		s.known = true
-		var box := _box(_faces(s)) if s.shape else AABB()
-		s.low = box.position
-		s.high = box.end
-		_lay(s)
+		_measure(s)
 	var d := Vector2(maxf(maxf(s.low.x - eye.x, eye.x - s.high.x), 0.0), maxf(maxf(s.low.z - eye.z, eye.z - s.high.z), 0.0)).length()
 	if s.pieces and (not on or d > LEAVE):
 		_forget(s)
