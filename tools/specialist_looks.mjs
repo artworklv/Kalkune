@@ -354,7 +354,12 @@ async function crowd(mixed) {
   // The carrier and spewer straddle the crosshair in a full wave.
   // They share one label and do not leave it behind after a reset.
   const label = group + '._role_label';
-  if (!mixed) assert.equal(await gd(label + ' == null or not ' + label + '.visible'), 'true');
+  if (!mixed) {
+    // Godot Expression evaluates both operands of 'or', even with a null left side.
+    const empty = await gd(label + ' == null');
+    if (!combinedFirst) assert.equal(empty, 'true');
+    else if (empty !== 'true') assert.equal(await gd(label + '.visible'), 'false');
+  }
   if (mixed && wave) {
     assert.equal(await gd(label + '.visible'), 'true');
     assert.ok((await gd(label + '.text')).length > 0);
