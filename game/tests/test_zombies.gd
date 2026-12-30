@@ -1464,6 +1464,9 @@ func test_the_poses_of_a_large_horde() -> bool:
 func test_poses_follow_the_jump() -> bool:
 	await _start()
 	_reset()
+	# _animate normally runs after begin has read the camera for this frame.
+	# The previous siege can have ended kilometres from the test jump.
+	_zombies.horde.begin(0.0)
 	for kind: int in [0, 5]:
 		# A pose test needs no spawn event and must leave the siege's ID counter alone.
 		var z := Zombie.new({"id": 901 + kind, "k": kind, "v": 0, "p": [24, -0.96, -12],
