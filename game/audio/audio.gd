@@ -79,6 +79,19 @@ class Hiss:
 func setup(at: World) -> void:
 	world = at
 	_own_steps = Walker.new(self, true)
+	open()
+	volume = Options.opts.volume / 100.0
+	for title: String in _t.takes:
+		if not _late.search(title):
+			_load(title)
+	ambience = Ambience.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	ambience.setup(world, self)
+
+
+## The player that makes the sounds heard: the page, or `GodotSound` without a page. `setup` calls it; a test without a world too.
+func open() -> void:
 	var came := func(args: Array) -> void: _on_sound.call_deferred(args[0], int(args[1]), str(args[2]))
 	if OS.has_feature("web"):
 		_page = JavaScriptBridge.get_interface("kalkune").audio
@@ -89,14 +102,6 @@ func setup(at: World) -> void:
 		add_child(_page)
 		_came = came
 	_page.open(JSON.stringify(_t.mix))
-	volume = Options.opts.volume / 100.0
-	for title: String in _t.takes:
-		if not _late.search(title):
-			_load(title)
-	ambience = Ambience.new()
-	ambience.name = "Ambience"
-	add_child(ambience)
-	ambience.setup(world, self)
 
 
 # ---------------------------------------------------------------- the files

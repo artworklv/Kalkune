@@ -1,6 +1,7 @@
 // The sound graph of the game in Web Audio: the nodes and the numbers of audio.js of the old game. game/audio/audio.gd says what
-// sounds and where; this file makes it heard. The mixer of the engine cannot do it: it has no convolution (its reverb is a set of
-// combs, which rings like a metal room), no HRTF, and it stops when a frame is late.
+// sounds and where; this file makes it heard. The mixer of the engine cannot do it in a browser: it has no convolution (its reverb
+// is a set of combs, which rings like a metal room), no HRTF, and without threads it stops when a frame is late. The app has no
+// page: game/audio/godot_sound.gd has these functions there, with a library for the echo. A function here needs its twin there.
 //
 // The way of a sound with a place to the ears (`route`): it arrives distance / 343 m/s later; the air takes its high tones away
 // with the distance; a wall muffles it; a part goes into the reverb of the place of the ears (a room, or the yard between the
