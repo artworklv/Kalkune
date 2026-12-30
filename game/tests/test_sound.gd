@@ -325,13 +325,18 @@ func test_a_record_has_the_volume_and_the_cut_off_of_the_page() -> bool:
 		s.tape(true)
 		await _frames(1)
 		s.callv("play", row.args)
-		await _wait(row.delay + 0.7)
+		await _wait(row.delay + 1.0)
 		var sides := _sides(s.tape(false))
 		_quiet()
-		var from := int((row.delay + 0.3) * _rate)
+		# the sines begin where the record gets loud: a slow mixer is behind the clock of the game
+		var loud := 0.25 * _peak(sides[1])
+		var begins := 0
+		while begins < sides[1].size() and absf(sides[1][begins]) < loud:
+			begins += 1
+		var from := begins + int(0.3 * _rate)
 		var to := from + int(0.25 * _rate)
-		if sides[0].size() < to:
-			t.check(false, "%s: the record is too short" % row.name)
+		if sides[0].size() < to or loud <= 0.0:
+			t.check(false, "%s: the record has no sound or is too short" % row.name)
 			continue
 		var apart := 0.0
 		for hz in TONES:
