@@ -93,6 +93,8 @@ func _init() -> void:
 			_link.origin = NetLink.APP
 	_enter_room(_page)
 	add_child(report)
+	if report.faults:
+		report.faults.send = _send_report
 	_url = _page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
 	if not OS.has_feature("web"):
 		print("net: alone" if is_alone() else "net: the server %s" % _url.get_slice("://", 1).get_slice("/", 0))
@@ -339,6 +341,14 @@ func send(ev: Dictionary) -> void:
 		_link.send_text(JSON.stringify(ev, "", false))      # 14 digits: the full precision makes 2.8000000000000003 of 2.8
 	elif alone:
 		unsent.emit(ev)
+
+
+## A report of `Faults` goes out only through an open link. False = there is none.
+func _send_report(text: String) -> bool:
+	if not connected:
+		return false
+	_link.send_text(text)
+	return true
 
 
 ## A binary frame that the caller packed.

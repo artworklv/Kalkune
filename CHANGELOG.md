@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The app for the Mac tells the server its faults and its speed, as the page does: one message in 5 s at most, 40 in a visit, without addresses and secrets. It says that it is the app, with its version and its graphics card. [Details](changelog/2026-12-30-app-faults.md)
 - On some Linux computers the houses and the ground outside the yard were missing. They are back. [Details](changelog/2026-12-30-tile-ground.md)
 - The app for the Mac shows its own steps in the loading bar, tells of a missing file and of a part that stopped, tries a tile again, shows the numbers of the war and has the line "Quit" in the menu. [Details](changelog/2026-12-30-app-start.md)
 - For developers: a run of the game without a page takes the commands of the tests (`k16`, `kalkune.debug`, `kalkune.town`) through a port of this computer, only in a debug build. `tools/tour.mjs --native` visits the tiles without a browser. [Details](changelog/2026-12-30-app-tools.md)
