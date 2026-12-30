@@ -10,7 +10,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 
 | Module | Old files | Gives |
 | --- | --- | --- |
-| `net` | `net.js`, `remote.js`, `profile.js` | Protocol of the server. Signals `opened`, `closed(reason)`, `joining_again` (the link broke in the first 20 s of the game: one more try by itself, `mode` stays "play"), `mode_changed(mode, problem)` (text keys of the old game or ""), `welcomed`, `event(ev: Dictionary)`, `snapshot(data: PackedByteArray)`, `cars(data)`, `zombies(data)`; the frames of types 3, 4, 5 come as `event`. `send(ev: Dictionary)`, `send_bytes(data)`, `send_car(frame)`, `send_part(kind, index, value)` (tables `sw`, `panel`, `meter`, `curtain`), `my_id: int`, `welcome: Dictionary`, `mode: String` ("menu", "play", "spec"), `alive: bool`, `play(name, look, access)`, `settled()` (await: 30 frames in a row came in time; the link opens only then), `spectate()`, `leave()`, `forget()`, `profile: Profile`, `signed`, `ping: float` (ms, −1 = none), `time: float` = the server time to show in this frame (for `Track`, `PoseTrack`). The others set: `weapon`, `kit`, `device` (`weapons`), `language` (`menu`), `seated`, `lean` (`vehicles`). It sends the own state at 30 Hz. Doors: `set` of table `door` in both directions, `gates`. `alone`: he plays without a server and without `welcome`, because this build has not all modules (`is_alone()`), or because no server answered 2 calls of 10 s (`unreached`). |
+| `net` | `net.js`, `remote.js`, `profile.js` | Protocol of the server. Signals `opened`, `closed(reason)`, `joining_again` (the link broke in the first 20 s of the game: one more try by itself, `mode` stays "play"), `mode_changed(mode, problem)` (text keys of the old game or ""), `welcomed`, `event(ev: Dictionary)`, `snapshot(data: PackedByteArray)`, `cars(data)`, `zombies(data)`; the frames of types 3, 4, 5 come as `event`. `send(ev: Dictionary)`, `send_bytes(data)`, `send_car(frame)`, `send_part(kind, index, value)` (tables `sw`, `panel`, `meter`, `curtain`), `my_id: int`, `welcome: Dictionary`, `mode: String` ("menu", "play", "spec"), `alive: bool`, `play(name, look, access)`, `settled()` (await: 30 frames in a row came in time; the link opens only then), `spectate()`, `leave()`, `forget()`, `profile: Profile` (the name and the token: in `localStorage` of the page; in the app in the file `user://profile/profile.json`, for this user of the computer only; nothing stays in a test and in a test room), `signed`, `ping: float` (ms, −1 = none), `time: float` = the server time to show in this frame (for `Track`, `PoseTrack`). The others set: `weapon`, `kit`, `device` (`weapons`), `language` (`menu`), `seated`, `lean` (`vehicles`). It sends the own state at 30 Hz. Doors: `set` of table `door` in both directions, `gates`. `alone`: he plays without a server and without `welcome`, because this build has not all modules (`is_alone()`), or because no server answered 2 calls of 10 s (`unreached`). |
 | `environment` | `autumn.js`, `vertexLight.js`, `resolution.js` | The clock and the weather: `hour`, `abs` (hours since the first midnight), `goal`, `clock: String`, `rushing`, `night` (0..1), `wet`, `rain`, `fog`, `weather` (id), `wind: Vector3`, `light: Color` (linear, for smoke), `exposure`, `sun: DirectionalLight3D`. `set_env({hour, rate, weather}, now, run)`, `choose({hour, weather})` (a player: the clock runs there), `set_clock(hour, rate, weather)`, `set_graphics(options)`, `set_aim(a, scoped, lens_radius)`. The 3D picture is in its SubViewport `view`. Only `update_view()` switches it on and off: `cover(on)` = something opaque lies over the window, `rests()` = nothing is drawn now. A picture that the world shows goes through `feed(port)`: it rests with it. Shader globals `env_*`. Files `world/weather.gdshaderinc` (`env_surface`, `ENV_OUTPUT`), `world/light.gdshaderinc`, `world/mirror.gdshaderinc`. `Lit.from(material)` = a standard material in the light of the game; `EnvironmentWeather.row(name)`, `.dress(material, name)`. |
 | `lamps` | `lights.js`, `beacon.js`, `curtains.js` | Lamps, switches, panels, meters, `curtains`. `flash(at, kind, strength, also) -> Object` (`position`, `gain`, `end()`), `usable(from, to) -> {kind, i, parts, use, dist, on}`, `lamp_at(at) -> PackedInt32Array`, `lamps[i].lit`, `units`, `windows()`. Damage: `shot(from, to)`, `blast(at, radius, hole)` -> `{l, m}` for the server, `break_list({l, m}, way)`, `break_lamps(at, radius) -> Array`, `rebuild(house)`. File `world/lamplight.gdshaderinc` (`lamp_surface`, `lamp_yard`); `world/lamp_rules.gdshaderinc` comes from `tools/lamp_rules.mjs`. |
 | `audio` | `audio.js`, `ambience.js` | `play(sound: String, at: Variant = null, volume := 1.0)`, `step(surface, at)`; more below. |
@@ -143,9 +143,11 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - Use a uniform in place of a `#define` when the render modes are the same. `cull_disabled` alone makes no other program (`join` in `passes.js`).
   - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
   - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
-  - A shader with `unshaded` has no depth of its own: its colours write the depth.
+  - A shader with `unshaded` has no depth of its own: its colours write the depth. So does a shader with `const bool OWN_DEPTH = true` that uses this name (`game/territory/town.gdshaderinc`): for things that hide little behind them.
+    Its shadow keeps its holes: a ground without the hole of a crater in its shadow makes the bowl dark.
   - Words over a thing of the world are text of the HUD (`game/folk/squad_tags.gd`), not a `Label3D`.
-  - Interiors, ground and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`).
+  - Interiors and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`). The ground has its own (`GROUND`), and only it reads the crater map there:
+    with this read and the uniform in one program, the driver of NVIDIA drew none of the three with OpenGL ES, without an error. Do not put them together again.
   - The dead, the stumps of their limbs and the torn parts are one shader, by `form` (`game/zombies/body.gdshader`). The pieces that a blast throws have the shader of
     the holes of the dead, by `loose` (`game/zombies/burrow.gdshader`). Flames, smoke and sparks are one shader with a premultiplied colour, by `look` (`game/fx/particles.gd`).
     The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`.
@@ -189,6 +191,12 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - The web build and `tools/models.mjs native` use the small textures of `tools/textures.mjs` (table `CAPS`); `models/` keeps the full ones. A shader for a model of that table
   reads its textures with `NEAR_TEXELS(map, UV)` (`world/texels.gdshaderinc`): the texels show near the eye (requirement 80).
 - A long loop of the loading calls `await Pace.rest(get_tree())` (`game/core/pace.gd`) after each thing that it made: the page gets a frame each 0.12 s. Never inside the `setup` of a module: `_process`, `_draw` and signals would find it half made.
+- **A run without a page** (the app, the editor, the tests) gets from `game/core/` what the page gives a browser:
+  - The loading bar: `main.gd` tells `menu.progress` the steps of the start (`APP_FILES`, `APP_SITE`, the parts of `Site.STAGES`), because nothing is downloaded. `menu.progressed` has each value.
+  - `Files.stop(file)` shows the text `load.failed` and a button that ends the app (`core/app_sign.gd`). A page says `load.failedReload`: do not use that key without a page.
+  - `Helper` (`core/helper.gd`) runs a worker as a process of Bun. A process that ends is started again once. A process that keeps nothing (`plain`: the tiles) gets the questions that waited. Another one
+    gets empty answers for them, and its owner hears `again` and tells it all once more (`WayFinder._tell_again`, `Destruction._tell_again`). After the second end each answer is empty and the player reads `app.lost.<title>` (`Files.warn`).
+  - The list of the first page and of the pause has the line `menu.quit` (`StartPage.new(page)`).
 - `?plainshaders` in the address = the page without `shaders.js` and `glState.js`, to look for the cause of a fault in a browser.
 - What walls hide is not drawn: `game/core/occlusion.gd` gives the page a box for each house, section, tile, person and vehicle, and
   `web/src/occlusion.js` asks the graphics card between the depth and the colours of a frame. A hidden thing has only the visual layer
@@ -227,6 +235,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **Bodies** (`horde.gd`): all bodies of one look at one level are one MultiMesh. A body is a row of the texture `state`
   (`skin.gdshaderinc`): the frames of two clips, the swing after a hit, the lost parts, the wounds, the moves of a dead body.
   The clips are a texture of bone matrices (`web/src/zombieRig.js`, `Files.RIG`). There are no skeletons and no animation nodes.
+- **Cuts** (`slice.gd`): `horde.slice(body, plane, at, way) -> pieces` divides a dead body by a plane of the world. A piece is a body of the same mesh
+  with up to 4 planes (`Slice.PLANES`), in one of the 16 rows for cuts of `state`. `body.gdshader` drops what is behind a plane and draws the wet face. `[]` = the
+  plane does not go through it. Any tool with an edge can use it: `Zombies.blade` for a body that lives, `b` in `zhurt` and `zdie` for what the server says.
 - **Holes** (`burrows.gd`): `welcome.burrows`, `welcome.scars` and `burrow` give the holes of an assault and of a held sector. The page puts them on its
   own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. One material
   (`burrow.gdshader`) draws the cracks, the mound, the plates, the soil and the crows of the signs, near the eye with a fine mesh, else with a coarse one. The hole in the ground is a matter
@@ -325,7 +336,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `{gun, cls}`, `{key: action}`, `{text, cls}` or a Control. `cls` has the words `ban`, `bad`, `dim`, `off`.
 - **Icons** (`hud/art/`, made by `tools/icons.py`): `Glyphs.icon(name, side, cls)` is a Control that moves by itself, `Glyphs.stamp` draws a still one, `Glyphs.mask` is its white
   outline. An icon has its own colours: a tint changes only its alpha, and `bad` gives a red edge. For less than 26 px on a coloured plate take `ink.<name>`, 24 px in white. A new icon needs a
-  sheet on the branch `issue-assets/icon-art`, a row in `tools/icons.py` and a run of it. All icons share 48 colours.
+  sheet on the branch `issue-assets/icon-art`, a row in `tools/icons.py` and a run of it. All icons share 48 colours (`palette.json`).
+  The guns are the models of the game in these pixels: `GunIcons.of(w, mods)` draws one with its modules and its finish, `tools/guns.mjs` takes the plain ones for the atlas (`gun.<w>`). Run it after a change of a gun.
 - **HUD states**: `body`, `gun`, `nades`, `slots`, `purse`, `acts`, `car`, `crew`, `sight`, `breath`, `air`, `dead`, `title`,
   `tip` (one line of advice until the next call), `siege.show_state`, `siege.show_bosses`, `siege.show_raid`. The comment above each function in `game/hud/hud.gd` gives
   its fields. The HUD draws only when a value changes, so a module may call it each frame.
@@ -347,8 +359,16 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   are in `WorldMap.KINDS`).
 - The default keys: F uses, Q and E look round a corner, X fires the radio charges, E takes the other gun of a BTR. The slots keep
   their old names (`KeyE` = use; `Binds.MOVED`): the texts show `menu.key_label(action)`, never a letter.
+- `Access.less_motion()` (`game/core/access.gd`) = the system of the player asks for less motion: the page asks the browser, a run without a page asks
+  Godot (an answer only on macOS and Windows). A new motion that runs by itself asks it and the option `Options.opts.still`. `Access.say(words)` gives words to a
+  screen reader: the element of the page, or the line `Access.said()` without a page. `Hud.say` calls it.
 - `?debug` in the address starts without the menu, `?debug&menu` with it. A local server also gives the page
   `k16(code)` (`game/core/probe.gd`) and `kalkune.debug(command)` (`game/net/debug.gd`).
+- A run without a page (`godot --path game`, the app) has the same commands through a port: `KALKUNE_PORT=<port>` (0 = a free one; the log says
+  `probe: 127.0.0.1:<port>`) is its `?debug`. `game/core/probe_door.gd` listens only at 127.0.0.1 and only in a debug build (`Probe.port_of`); a release
+  export has no listener. A line of JSON `{"do": "k16" | "debug" | "town", "text": words}` gets `{"answer": words}`, the words of the page. `k16` needs a
+  server of this computer (`KALKUNE_SERVER`), as in the page. `tools/native.mjs` starts such a run or speaks to one; `tools/tour.mjs --native` uses it.
+  A module with a new command of the page gives it to the door too: `Probe.door(world).commands[name]`.
 
 ## The front
 
@@ -378,7 +398,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **The sound behind the first page** is `web/src/menuSound.js`, with a sound graph of its own. It begins after a click or a key and ends when the game starts. In the app it is
   `MenuSound` (`game/audio/menu_sound.gd`), which needs no click; `menu.gd` calls `front(volume)` of the one it holds.
 - **The line below the title** (`StartPage.tell_front`) comes from `/healthz` of the server: who plays, and how many sectors are free. The page asks once at the start and after
-  a game. It waits for 3 s at most, and nothing waits for it. An older server, no answer or a page that plays alone has no line.
+  a game. It waits for 3 s at most, and nothing waits for it. An older server, no answer or a page that plays alone has no line. Without a page the engine asks (`HTTPRequest`), with the same rule:
+  a build that may not join the players (`net.is_alone()`) asks nobody.
 - `tools/menu.mjs` takes pictures of all these pages in three languages and two sizes.
 
 ## The commander of the horde

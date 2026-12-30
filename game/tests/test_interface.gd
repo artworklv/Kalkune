@@ -668,6 +668,20 @@ func test_the_frames_of_the_icons_are_whole() -> bool:
 	return true
 
 
+## The game makes the picture of a gun with modules itself: whole px, the colours of the icons, a dark line round it, and nothing cut.
+func test_a_gun_gets_the_pixels_of_the_icons() -> bool:
+	var raw := Image.create_empty(GunIcons.SIZE.x, GunIcons.SIZE.y, false, Image.FORMAT_RGBA8)
+	raw.fill_rect(Rect2i(80, 80, 200, 60), Color(0.42, 0.31, 0.22))
+	raw.fill_rect(Rect2i(280, 100, 120, 20), Color(0.3, 0.3, 0.34))
+	var image := GunIcons.pixels(raw)
+	t.equal(image.get_size(), GunIcons.REAL, "its size")
+	t.equal([image.get_pixel(19, 25), image.get_pixel(18, 25).a], [GunIcons.outline, 0.0], "one px of outline")
+	t.check(image.get_pixel(30, 25) in Glyphs._palette and image.get_pixel(80, 27) in Glyphs._palette, "colours of the palette")
+	for w in Arsenal.guns.size():
+		t.check(Glyphs.SQUARE.has(w) or Glyphs.has("gun.%d" % w), "a picture of %s" % Arsenal.guns[w].id)
+	return true
+
+
 func test_an_icon_moves_and_rests() -> bool:
 	t.equal([Glyphs.frame_at("run", 0, 0), Glyphs.frame_at("run", 100, 0), Glyphs.frame_at("run", 8 * 1000 / 12 + 10, 0)], [0, 1, 0], "a loop has the clock of all")
 	t.equal([Glyphs.frame_at("jump", 5000, 0), Glyphs.frame_at("jump", 5000, 200), Glyphs.frame_at("jump", 5000, 9000)], [0, 2, Glyphs.rest("jump")], "once, then it rests")

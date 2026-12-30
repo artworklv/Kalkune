@@ -1,6 +1,9 @@
 // The end of `fragment()` of the bodies, the torn parts and the things of the quests: the weather and the light on `color` (PAINT of
-// a texture), `roughness`, `metallic`; `shine` = its own light; GRAIN = the texel of a normal map.
-	vec3 face = normalize(game_normal), bump = vec3(0.0);
+// a texture), `roughness`, `metallic`; `shine` = its own light; GRAIN = the texel of a normal map; FACE = the way of the surface in the game.
+#ifndef FACE
+#define FACE normalize(game_normal)
+#endif
+	vec3 face = FACE, bump = vec3(0.0);
 	env_surface(game_at, face, vec4(1.0), false, color, roughness, metallic, bump);
 #ifdef GRAIN
 	NORMAL = env_relief(NORMAL, VERTEX, UV, GRAIN.rg, 1.0);

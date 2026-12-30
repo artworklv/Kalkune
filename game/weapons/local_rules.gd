@@ -46,7 +46,7 @@ const HOUSE := Vector2(32.0, 4.9) ## a new player looks there
 
 signal event(ev: Dictionary)
 
-const ALL := (1 << 15) - 1        ## the developer has each gun
+const ALL := (1 << 16) - 1        ## the developer has each gun
 const PATCH_S := 5.0
 const PATCH_R := 0.65
 
@@ -64,6 +64,7 @@ var lives_alone := false          ## a visitor without a server, not the page of
 var next := {}                    ## {p, yaw}: where the dead player comes back
 
 var _loading := {}                ## {w, at}
+var _stroke := {}                 ## the last `slash`
 var _last: Array[float] = []
 var _shots: Dictionary[int, Dictionary] = {}
 var _rockets: Dictionary[int, Dictionary] = {}
@@ -183,7 +184,7 @@ func _settle() -> void:
 
 
 func _carries(w: int) -> bool:
-	return w == Arsenal.RPG or w == Arsenal.C4 or w in kit.k
+	return w == Arsenal.RPG or w == Arsenal.C4 or w in kit.k or Arsenal.is_blade(w) and Arsenal.owns(purse.own, w)
 
 
 func _number() -> int:
@@ -211,6 +212,13 @@ func send(ev: Dictionary) -> void:
 				_shots[ev.s] = {"w": ev.w, "e": _stats(ev.w), "rico": 0, "d": ev.d}
 		"jet":
 			_jet(ev)
+		"slash":
+			_stroke = ev
+		"cut":
+			if _stroke.get("n", -1) == ev.n and alive:
+				var heavy := int(float(_stroke.held) >= Katana.HEAVY)
+				_wear_down(ev, Katana.CUTS[heavy].wood, posmod(roundi(atan2(_stroke.d[2], _stroke.d[0]) / TAU * DIRS), DIRS), _stroke.a)
+				_stroke = {}
 		"beat":
 			_beats_at = now + 1.5 if ev.on else INF
 		"rico":
@@ -387,7 +395,7 @@ func _land(ev: Dictionary) -> void:
 
 
 ## The damage of the bullets adds up: a fence falls, a tree leans more and more and then falls.
-func _wear_down(ev: Dictionary, dmg: float, way: int) -> void:
+func _wear_down(ev: Dictionary, dmg: float, way: int, blade := NAN) -> void:
 	for row: Array in ev.get("th", []):
 		var id := int(row[0])
 		_wear[id] = _wear.get(id, 0.0) + dmg
@@ -407,6 +415,8 @@ func _wear_down(ev: Dictionary, dmg: float, way: int) -> void:
 		if angle > old[0]:
 			_lean[id] = [angle, old[1] if old[0] >= LEANS else way, old[2] if old[0] > 0 else int(row[2])]
 			event.emit({"t": "trees", "f": [id] + _lean[id], "v": SHOT_PUSH})
+			if angle >= FELLED and not is_nan(blade):
+				event.emit({"t": "tcut", "f": [id, int(fposmod(blade, PI) / PI * 64.0)]})
 
 
 func _blast(p: Array, seen: Array, centre: float, radius: float, w: int) -> void:

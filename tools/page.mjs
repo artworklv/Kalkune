@@ -4,8 +4,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-// without a desktop session only EGL finds the graphics card
-const GL = process.env.ANGLE ?? (process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? 'gl' : 'gl-egl');
+// a Mac draws with Metal, as the Chrome of a player; on Linux without a desktop session only EGL finds the graphics card
+const GL = process.env.ANGLE ?? (process.platform === 'darwin' ? 'metal' : process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? 'gl' : 'gl-egl');
 const FLAGS = ['--headless=new', `--use-angle=${GL}`, '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required', '--mute-audio'];      // a test plays nothing aloud; the page measures its sounds as before
 
