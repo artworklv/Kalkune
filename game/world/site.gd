@@ -6,6 +6,8 @@ extends Node3D
 ## The player used a door: its new target angle, for the server.
 signal used(index: int, angle: float)
 
+## The parts of `build` for the loading bar: where the pictures, the meshes, the shadow meshes, the bodies and the lawn end. From the times of a start.
+const STAGES: Array[float] = [0.0, 0.38, 0.68, 0.77, 0.99, 1.0]
 const TURN := 2.6            ## rad/s: a leaf
 const ROWS := 4              ## of `parts` (site.gdshaderinc)
 const WAVES: Array[String] = ["k16_gar_slate", "k16_gar_slate_dark", "k16_gar_slate_brown", "k16_gar_zinc", "k16_gar_white", "k16_gar_blue", "k16_gar_maroon"]      ## corrugated roofs
@@ -77,9 +79,13 @@ var _wardrobe: Dictionary[int, Array] = {}             ## house -> [mesh, materi
 var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 
 
-## `pack`: the answer of buildSite. Waits a frame now and then: the page must answer.
-func build(pack: Pack) -> void:
+## `pack`: the answer of buildSite. Waits a frame now and then: the page must answer. `told` gets the part 0..1 that is built.
+func build(pack: Pack, told := Callable()) -> void:
 	classes = pack.doc.classes
+	var doc := pack.doc
+	var step := func(stage: int, made: int, of: int) -> void:
+		if told.is_valid():
+			told.call(lerpf(STAGES[stage], STAGES[stage + 1], float(made) / maxi(1, of)))
 	await _build_doors(pack.doc.doors)
 	ground = pack.doc.ground
 	ground_heights = pack.floats(ground.h)
@@ -94,6 +100,7 @@ func build(pack: Pack) -> void:
 		if keep.has(_textures.size()):
 			keep[_textures.size()] = image
 		_textures.append(ImageTexture.create_from_image(image))
+		step.call(0, _textures.size(), doc.images.size())
 		await Pace.rest(get_tree())
 	for m: Dictionary in pack.doc.materials:
 		if m.name in SHARED:
@@ -126,8 +133,10 @@ func build(pack: Pack) -> void:
 		if m.alpha != "MASK":      # `casters` below
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
+		step.call(1, i + 1, doc.batches.size())
 		await Pace.rest(get_tree())
 	define("k16_shadow", Color.WHITE, 1.0)
+	var made := 0
 	for c: Dictionary in pack.doc.casters:
 		var node := MeshInstance3D.new()
 		node.name = "%s_%s_shadow" % [c.section, c.kind]
@@ -143,16 +152,24 @@ func build(pack: Pack) -> void:
 		if own.size() > 1:
 			_wardrobe.get_or_add(int(c.house), []).append([node, own[0], own[1]])
 		add_child(node)
+		made += 1
+		step.call(2, made, doc.casters.size())
 		await Pace.rest(get_tree())
+	made = 0
 	for c: Dictionary in pack.doc.collision:
 		_solid(pack, c)
+		made += 1
 		if solids.size() % 64 == 0:
+			step.call(3, made, doc.collision.size())
 			await Pace.rest(get_tree())
+	made = 0
 	for l: Dictionary in pack.doc.lawn:
 		l.faces = pack.vec3(l.faces)
 		if l.has("colors"):
 			l.colors = pack.colors(l.colors)
 		lawn.append(l)
+		made += 1
+		step.call(4, made, doc.lawn.size())
 		await Pace.rest(get_tree())
 
 func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
