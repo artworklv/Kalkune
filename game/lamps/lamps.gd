@@ -1482,7 +1482,7 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_position if camera else Vector3.ZERO
 	_slow -= delta
-	if _slow <= 0.0:
+	if _slow <= 0.0 and Pace.turn():
 		_slow = 0.5
 		for h in _houses.size():
 			_schedule(h)
@@ -1504,7 +1504,7 @@ func _process(delta: float) -> void:
 		if p.angle == target:
 			_swinging.erase(p)
 	_fast -= delta
-	if _fast <= 0.0:
+	if _fast <= 0.0 and Pace.turn():
 		_fast = 0.25
 		_assign(eye)
 		var waits := Shaders.waiting() > 0

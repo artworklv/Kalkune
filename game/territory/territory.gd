@@ -474,7 +474,7 @@ func _fill(tile: TownTile, key: String, pack: Pack) -> void:
 		_old[key] = old
 	tiles[key] = tile
 	if not same:
-		houses.add(key, made, tile.doc, pack)
+		await houses.add(key, made, tile.doc, pack, breathe if old == null else Callable())
 	if old == null:
 		await breathe("houses")
 		if tile.dead:
@@ -523,7 +523,7 @@ func _plant(tile: TownTile, pauses := true) -> void:
 		return
 	_planted_of[tile.key] = true
 	var plants := _world.module(&"plants")
-	plants.add_trees(tile.key, tile.trees)
+	await plants.add_trees(tile.key, tile.trees, breathe if pauses else Callable())
 	if pauses:
 		await breathe("trees")
 	if _planted_of.has(tile.key):
@@ -608,13 +608,14 @@ func _process(delta: float) -> void:
 		_mark("unload")
 		_grass(eye)
 		_mark("grass")
+	if _live:      # before the new things: all of it has one budget
+		houses.update(delta, eye)
+		_mark("rooms")
 	_turn.emit()
 	_step = Time.get_ticks_usec()
 	_build_solids(eye)
 	_mark("solids")
 	if _live:
-		houses.update(delta, eye)
-		_mark("rooms")
 		_light_lamps(delta, eye)
 		_clock_out()
 		_mark("lamps")
