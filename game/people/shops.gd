@@ -236,9 +236,7 @@ func _near(s: Shop, delta: float, view: Actor.View, players: Node) -> void:
 		_move_dealer(s, delta, view, players, d)
 	elif s.dealer:
 		s.dealer.visible = false
-	var weapons := _world.module(&"weapons")
-	var scope: Variant = weapons.get("scope") if weapons else null
-	var goods: bool = d < GOODS or scope != null and scope.active
+	var goods: bool = d < GOODS or _world.site != null and _world.site.sight
 	for rack in s.racks:
 		rack.visible = goods
 	var environment := _world.module(&"environment")

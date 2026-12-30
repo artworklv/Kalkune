@@ -85,6 +85,13 @@ func test_a_dealer_comes_and_leaves() -> bool:
 	_look_at(Vector3(Shops.GOODS + 40.0, 0, 8), Vector3.ZERO)
 	_pass(0.1)
 	t.check(not s.racks.any(func(r: Node3D) -> bool: return r.visible), "from afar nobody sees them")
+	var site: Object = _world.site
+	_world.site = Site.new()
+	_world.site.set_sight(true)
+	_pass(0.1)
+	t.check(s.racks.all(func(r: Node3D) -> bool: return r.visible), "a sight or the binoculars show them from afar")
+	_world.site.free()
+	_world.site = site
 	_look_at(s.counter, s.counter + Vector3(0, 0, 2))
 	_pass(0.1)
 	t.check(s.racks.all(func(r: Node3D) -> bool: return r.visible), "and near they are there again")

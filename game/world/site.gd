@@ -78,7 +78,7 @@ var _slots: Array[int] = []                            ## free places of `parts`
 var _pieces: Dictionary[String, ShaderMaterial] = {}   ## for the pieces of doors: name|house
 var _shaders: Dictionary[String, Shader] = {}
 var _inside: Array[MeshInstance3D] = []
-var _sight := false
+var sight := false             ## somebody looks through a sight that magnifies, or through the binoculars
 var _wardrobe: Dictionary[int, Array] = {}             ## house -> [mesh, material of all whole houses, material of this house]
 var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 
@@ -181,9 +181,9 @@ func build(pack: Pack, told := Callable()) -> void:
 
 ## `on` = somebody looks through a sight that magnifies.
 func set_sight(on: bool) -> void:
-	if on == _sight:
+	if on == sight:
 		return
-	_sight = on
+	sight = on
 	for node in _inside:
 		node.visibility_range_end = 0.0 if on else INSIDE_FAR
 
