@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The way finder of the zombies needs half the time for the bodies that are far away, and less for the doors. [Details](changelog/2026-12-30-way-finder-short-look.md)
 - The game is faster while the big gun of the BTR fires: a bullet looks only at the lamps, panes and fences near its way. The hits are the same. [Details](changelog/2026-12-30-shots-look-near.md)
 - The first look at the far city, and the first look at the river, do not stop the game for 0.2 s. [Details](changelog/2026-12-30-far-city-ready.md)
 - In the sight of the BTR and in the binoculars the graphics card no longer draws what the black ring covers: 13 to 17 % less work in the BTR, 7 % in the binoculars. [Details](changelog/2026-12-30-sight-mask.md)

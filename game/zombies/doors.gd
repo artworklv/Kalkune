@@ -147,13 +147,12 @@ func _houses() -> Node:
 	return territory.get("houses") if territory else null
 
 
-static func _of_leaf(leaf: WayFinder.Leaf) -> int:
+static func key_of(leaf: WayFinder.Leaf) -> int:
 	return _key(leaf.town != null, leaf.town.key if leaf.town else leaf.index)
 
 
-## m that a shut door is worth on the way: the time until it breaks.
-func cost(leaf: WayFinder.Leaf) -> float:
-	var b: Breach = all.get(_of_leaf(leaf))
+## m that a shut door is worth on the way: the time until it breaks. `b` = what the zombies did to it, null = nothing.
+func cost_of(leaf: WayFinder.Leaf, b: Breach) -> float:
 	var need: int = b.need if b else leaf.town.blows() if leaf.town else _world.site.doors[leaf.index].blows
 	return WALK * (FIRST_S + NEXT_S * maxi(0, need - 1 - (b.dmg if b else 0)))
 
