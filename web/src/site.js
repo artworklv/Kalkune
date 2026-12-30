@@ -27,13 +27,13 @@ const EDGE = 0.0017, PRUNE_ABOVE = 0.6;
 // The walls and the fittings from afar: no point moves more than `FAR` m, and what is smaller is gone. The engine takes this form where `FAR` is less
 // than a pixel, for each camera by its own field: at 270 m, in a sight much farther. The yard was 1.35 million triangles for a strip on the horizon.
 export const FAR = 0.25;      // m
+const LIGHTS = new Set(['k16_wt_beacon']);      // the red lamp of the water tower: small, but seen from the whole territory by night
 const FAR_FROM = 200, FAR_GAIN = 0.8;      // triangles: fewer stay as they are; the part that may be left
 
-/** The triangles of the far form, or null when it is not worth it. `MeshoptSimplifier` is ready. */
+/** The triangles of the far form, none when all of it is smaller, or null when it is not worth it. `MeshoptSimplifier` is ready. */
 export function farForm(idx, pos) {
-  if (idx.length < 3 * FAR_FROM) return null;
   const [far] = MeshoptSimplifier.simplify(idx, pos, 3, 3, FAR, ['Prune', 'ErrorAbsolute']);
-  return far.length >= 3 && far.length < FAR_GAIN * idx.length ? far : null;
+  return far.length === 0 || (idx.length >= 3 * FAR_FROM && far.length < FAR_GAIN * idx.length) ? far : null;
 }
 const propLevels = new Map();
 function levelsOf(key, name, { pos, idx }) {
@@ -304,7 +304,8 @@ class Batch {
       });
     } else {
       const far = whole ? null : farForm(idx, pos);
-      if (far) out.lods = [[FAR, pack.add(far)]];
+      if (far?.length) out.lods = [[FAR, pack.add(far)]];
+      else if (far) out.small = true;      // nothing of it is as large as `FAR`
     }
     return out;
   }
@@ -528,7 +529,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     return pack.add(colors);
   };
   const written = joinSmall([...batches.values()], materials).map(({ batch: b, of, ...rest }) => {
-    const out = { ...rest, ...b.write(pack, materials[rest.material].ground !== null) };
+    const out = { ...rest, ...b.write(pack, materials[rest.material].ground !== null || LIGHTS.has(materials[rest.material].name)) };
     let v = 0, t = 0;
     for (const { batch } of of ?? []) { b.give(batch, v, t); v += batch.n; t += batch.i; }      // for the casters: they stay in their sections
     return out;

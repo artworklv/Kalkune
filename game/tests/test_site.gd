@@ -219,3 +219,20 @@ func test_no_leaf_of_the_willow_is_outside_its_card() -> bool:
 			cards += a[Mesh.ARRAY_INDEX].size() / 12
 	t.equal(cards, 12478, "cards of the willows")
 	return true
+
+
+## What has no part as large as a pixel is not drawn from afar (`farForm` of web/src/site.js), but a sight shows it.
+func test_small_things_end_far_away_and_a_sight_shows_them() -> bool:
+	await _start()
+	var ends := {}
+	for node in _site.get_children():
+		if node is MeshInstance3D and node.visibility_range_end > 0.0:
+			ends[node] = node.visibility_range_end
+	var small := ends.keys().filter(func(n: MeshInstance3D) -> bool: return ends[n] == Site.SMALL_FAR)
+	t.check(small.size() > 50, "%d meshes of small things" % small.size())
+	t.check(small.all(func(n: MeshInstance3D) -> bool: return n.material_override.resource_name != "k16_wt_beacon"), "the red lamp of the water tower stays")
+	_site.set_sight(true)
+	t.check(ends.keys().all(func(n: MeshInstance3D) -> bool: return n.visibility_range_end == 0.0), "a sight that magnifies shows all")
+	_site.set_sight(false)
+	t.check(ends.keys().all(func(n: MeshInstance3D) -> bool: return n.visibility_range_end == ends[n]), "and then they end where they did")
+	return true
