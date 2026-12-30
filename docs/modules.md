@@ -196,7 +196,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   a text that no draw call uses. `tools/programs.mjs` makes it (it opens the build with `?collect`, SwiftShader is enough), and
   `tools/build.sh` calls it on GitHub from the same build, or stops. The tool opens the page a second time with the limits of a Mac (`tools/card.mjs`) and
   fails when that first picture asks for a program that is not in the file. A `#define` that the engine writes by a limit of the card goes into `fit` (`shaderStore.js`). On a computer of a developer: `tools/build.sh --programs <profile>`.
-  The tool also shows the first hit on the player, the start of a siege, the map and the settings, because their small programs have no warm-up.
+  The tool also shows the first hit on the player, the start of a siege, the map and the settings, because their small programs have no warm-up, and the far town by day and by night, which comes some seconds after the start.
 - **Rare programs.** The warm-ups show each material in each pass, so they ask for some 60 programs that no scene draws: 0.2 s for each at the first visit on a Mac.
   `data/rare.json` has their names (the values of the material and the switches of the engine). `tools/programs.mjs` marks them in `programs.bin`, and the loading does
   not wait for them (`rare` in `web/src/shaders.js`). The game makes such a program when a draw call needs it, with one long frame. A new shader is not in the list, so the loading waits for it.
