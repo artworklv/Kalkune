@@ -12,7 +12,7 @@ from flamer import DARK, METAL, Part, block, lathe, spot, tube
 
 OUT = Path(__file__).resolve().parent.parent / 'game/weapons/chainsaw.json'
 BAR = np.array([0.050, -0.155])            # x, y of the middle of the bar
-FROM, TO, HALF = -0.285, -0.860, 0.036     # z of its foot and of its end, half of its height
+FROM, TO, HALF = -0.285, -0.860, 0.043     # z of its foot and of its end, half of its height
 LINKS = 46
 
 
@@ -151,7 +151,7 @@ def dark():
     block(part, (-0.004, -0.122, 0.045), (0.014, -0.104, 0.080), METAL, 0.003)        # the trigger
     # the guard of the front hand
     guard = Part()
-    block(guard, (-0.085, -0.075, -0.004), (0.060, 0.030, 0.004), DARK, 0.003)
+    block(guard, (-0.085, -0.062, -0.004), (0.050, 0.008, 0.004), DARK, 0.003)
     c, s = np.cos(0.35), np.sin(0.35)
     part_at = len(part.p)
     part.p += [[x, c * y + s * z - 0.010, -s * y + c * z - 0.372] for x, y, z in guard.p]

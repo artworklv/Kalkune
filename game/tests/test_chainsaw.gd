@@ -323,7 +323,7 @@ func test_the_hold_of_the_saw() -> bool:
 		for fist: Vector3 in [ChainsawView.FRONT, ChainsawView.REAR]:
 			var p := view.saw * fist
 			var at := Vector2(p.x, p.y) / -p.z
-			t.check(at.y < -0.14 and at.y > -down and absf(at.x) < down * 16.0 / 9.0, "%s: the fist is low in the view: %s" % [title, at])
+			t.check(at.y < -0.10 and at.y > -down and absf(at.x) < down * 16.0 / 9.0, "%s: the fist is low in the view: %s" % [title, at])
 		var foot := view.saw * Vector3(0.05, -0.155, -0.30)
 		var tip := view.saw * Vector3(0.05, -0.155, -0.86)
 		var way := (tip - foot).normalized()

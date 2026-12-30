@@ -8,13 +8,15 @@ const REAR := Vector3(0.006, -0.094, 0.095)
 const CORD := Vector3(-0.092, -0.118, -0.108)
 const BAR := Vector3(0.05, -0.155, 0.0)             ## the line of the bar: the saw turns round it from an upright to a flat cut
 ## Where the right fist is, and pitch, yaw, roll. The saw goes from low right to the middle, so its side, both hands and what it cuts are in the view.
-const IDLE_AT := Vector3(0.36, -0.335, -0.47)
-const IDLE_TURN := Vector3(0.10, 0.62, -0.10)
-const CUT_AT := Vector3(0.40, -0.315, -0.46)
-const CUT_TURN := Vector3(0.285, 0.56, -0.04)
-const PULL_AT := Vector3(0.38, -0.36, -0.50)
-const PULL_TURN := Vector3(0.06, 0.78, -0.16)
-const LOW := 0.17                                   ## no fist comes higher than this: m down for each m ahead
+const IDLE_AT := Vector3(0.36, -0.285, -0.43)
+const IDLE_TURN := Vector3(0.07, 0.62, -0.10)
+const CUT_AT := Vector3(0.40, -0.275, -0.42)
+const CUT_TURN := Vector3(0.265, 0.56, -0.04)
+const PULL_AT := Vector3(0.38, -0.31, -0.46)
+const PULL_TURN := Vector3(0.03, 0.78, -0.16)
+const FILL_AT := Vector3(0.30, -0.40, -0.52)        ## while he fills the tank: it lies on its side, low
+const FILL_TURN := Vector3(-0.12, 0.95, 0.75)
+const LOW := 0.08                                   ## no fist comes higher than this: m down for each m ahead
 const FIST_R := 0.045
 
 var saw := Transform3D.IDENTITY      ## the model, in the axes of the camera
@@ -24,6 +26,7 @@ var _time := 0.0
 var _up := 0.0
 var _flat := 0.0
 var _at_cord := 0.0
+var _fill := 0.0
 var _jolt := Vector3.ZERO
 var _jolt_v := Vector3.ZERO
 
@@ -48,7 +51,8 @@ func jolt(v: Vector3) -> void:
 
 ## `cut` 0..1 = he works with it, `flat` 0..1 = the bar lies, `pull` -1 = no pull, else 0..1 of it, `shake` = how much the engine moves it, `press` = the
 ## bar is in something that brakes it.
-func show_saw(dt: float, cut: float, flat: float, pull: float, shake: float, press: float) -> void:
+func show_saw(dt: float, cut: float, flat: float, pull: float, shake: float, press: float, fills := false) -> void:
+	_fill = move_toward(_fill, 1.0 if fills else 0.0, dt / 0.45)
 	_time += dt
 	_up = lerpf(_up, cut, 1.0 - exp(-dt * 11.0))
 	_flat = lerpf(_flat, flat, 1.0 - exp(-dt * 14.0))
@@ -57,11 +61,13 @@ func show_saw(dt: float, cut: float, flat: float, pull: float, shake: float, pre
 	_jolt += _jolt_v * dt
 	var at := IDLE_AT.lerp(CUT_AT, _up).lerp(PULL_AT, smoothstep(0.0, 1.0, _at_cord))
 	var turn := IDLE_TURN.lerp(CUT_TURN, _up).lerp(PULL_TURN, smoothstep(0.0, 1.0, _at_cord))
+	at = at.lerp(FILL_AT, smoothstep(0.0, 1.0, _fill))
+	turn = turn.lerp(FILL_TURN, smoothstep(0.0, 1.0, _fill))
 	turn.x -= 0.055 * press
 	at += Vector3(sin(_time * 0.9) * 0.002, sin(_time * 1.7) * 0.003, 0.0) * (1.0 - _up)
 	at += Vector3(sin(_time * 151.0), cos(_time * 173.0), 0.6 * sin(_time * 131.0)) * 0.0038 * shake
 	turn += Vector3(sin(_time * 143.0), 0.4 * sin(_time * 167.0), cos(_time * 127.0)) * 0.009 * shake
-	at += Vector3(-0.05, 0.095, -0.02) * _flat
+	at += Vector3(-0.05, 0.08, -0.02) * _flat
 	at += _jolt + Vector3(-0.30, 0.10, -1.0) * thrust
 	turn.x += _jolt.y * 2.2
 	saw = low(pose(at, turn, _flat))

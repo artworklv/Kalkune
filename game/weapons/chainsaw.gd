@@ -380,7 +380,7 @@ func show_hands(dt: float) -> void:
 	var pull := clampf((_now - _pull.from) / _pull.s, 0.0, 1.0) if st == PULL else -1.0
 	var shake: float = [0.0, 0.0, 0.30, 0.55, 1.0, 0.35][st]
 	hands.thrust = lerpf(hands.thrust, clampf(combat.view.origin.distance_to(meets.at) - 0.98, 0.0, 0.30) if cuts() and meets.has("at") else 0.0, 1.0 - exp(-dt * 12.0))
-	hands.show_saw(dt, 1.0 if st in [REVS, CUTS] else 0.0, flat, pull, shake, 1.0 if cuts() else 0.0)
+	hands.show_saw(dt, 1.0 if st in [REVS, CUTS] else 0.0, flat, pull, shake, 1.0 if cuts() else 0.0, not combat._reload.is_empty())
 	var gun := combat.hands.gun
 	if gun == null:
 		return
