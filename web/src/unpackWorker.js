@@ -7,6 +7,7 @@ import { buildCurtains } from './curtains.js';
 import { buildLamps } from './lamps.js';
 import { buildPlants } from './plants.js';
 import { createDestruction } from './destruction/index.js';
+import { sharp } from './sharp.js';
 import { buildSite } from './site.js';
 import { unpackGlb } from './unpackGlb.js';
 import { buildRig } from './zombieRig.js';
@@ -25,6 +26,8 @@ const MAKE = {
   // `url` = zombies_<rig>.glb: the clips of clips_<rig>.bin belong to it
   rig: async (url) => buildRig(...await Promise.all([buffer(url), buffer(url.replace(/zombies_(\w+)\.glb/, 'clips_$1.bin'))])),
   raw: buffer,
+  // `url` = trees.glb: the largest levels of its pictures are in trees_top.bin
+  sharp: async (url) => sharp(...await Promise.all([buffer(url), buffer(url.replace('.glb', '_top.bin'))])),
   noise: async () => weatherNoise(),
   lamps: async (url) => buildLamps(await json(`${url}/k16_meta.json`), await json(`${url}/kvartal.json`)),
   curtains: async (url) => buildCurtains(await json(`${url}/k16_meta.json`), (name) => buffer(`${url}/curtains/${name}`)),
