@@ -169,6 +169,7 @@ async function walk(hour) {
   const spots = [];
   for (let x = -90; x <= 60; x += 22) for (let z = -90; z <= 60; z += 22) spots.push([x, z]);
   for (const { sp } of sectors) if (sp?.p) for (const [a, b] of [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]]) spots.push([sp.p[0] + a, sp.p[2] + b]);
+  spots.push([8, -44], [8, -30]);      // near a wall of house 16: at night a lamp gives the ground a shadow
   await gd('module("weapons").light_torch()');
   let last = [1e4, 0];
   await env(hour);
