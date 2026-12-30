@@ -1,19 +1,24 @@
 #!/usr/bin/env bun
 // Records what a player hears at the same places in this game and in the old one, and measures it: nobody has to trust an ear.
 //   hear.mjs --profile <dir of agent_queue.py> --out <dir> [--old <web/dist of the old game>] [--was <another web build>] [--now <web build>] [--only yard]
+//   hear.mjs --out <dir> --app      the app (the game without a page): no browser; Godot records its own output (game/tests/hear_app.gd)
 // One game takes about 6 minutes; a run adds its games to heard.json in <dir>. --binary: another browser; --port: of the page.
+// With the app, the last lines compare its echo with that of the page: a page of heard.json (now, else old), and `math`: the click through
+// the impulse response of web/src/audio.js, computed here. The limits of issue #276: 20 % of the seconds for 60 dB, no lines.
 // A click is served in place of two sounds: its answer is the sound of the place. The sounds of the ambience are silent then.
 // For each place: the seconds for 60 dB by octaves, the level of the echo against the direct sound, the lines in the tail (echo.mjs), the
 // levels of real sounds. It also asks both games at the same points whether they are indoors.
 // --ambience: with all sounds, 20 s of each place without an event: the levels by octaves.
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { PLACES as RESPONSES, REVERB, impulse } from '../web/src/audio.js';
 import { bandDecay, level, lines, octave } from './echo.mjs';
 import { open, serve } from './page.mjs';
 import { NEW, OLD } from './places.mjs';
+import { readWav, wav } from './wav.mjs';
 
-const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string' }, old: { type: 'string' }, was: { type: 'string' }, now: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, points: { type: 'string', default: '3000' }, binary: { type: 'string' }, port: { type: 'string', default: '0' }, ambience: { type: 'boolean' } } });
+const { values: o } = parseArgs({ options: { profile: { type: 'string' }, out: { type: 'string' }, old: { type: 'string' }, was: { type: 'string' }, now: { type: 'string' }, only: { type: 'string', multiple: true, default: [] }, app: { type: 'boolean' }, points: { type: 'string', default: '3000' }, binary: { type: 'string' }, port: { type: 'string', default: '0' }, ambience: { type: 'boolean' } } });
 const SILENT = /^(wind|shore|stream|traffic|car_pass|bird_|owl|dog_far|flat_|rain_loop|under_loop|z_horde)/, CLICKS = /^(body_fall|rocket_glance)/;
 const CLICK = 0.25, SECONDS = 3.4, BANDS = [250, 500, 1000, 2000, 4000];
 // the feet, yaw; `car` = in the seat of the driver; `dives` = the game takes the ears as under water; `late` = s after the first sound: the last single reflection is over
@@ -61,14 +66,6 @@ const TAP = `(() => {
   };
 })()`;
 
-/** A WAV file of 16 bits; `sides` = one or two Float32Array. */
-function wav(rate, sides) {
-  const n = sides[0].length, k = sides.length, out = Buffer.alloc(44 + 2 * n * k);
-  out.write('RIFF', 0); out.writeUInt32LE(36 + 2 * n * k, 4); out.write('WAVEfmt ', 8); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(k, 22);
-  out.writeUInt32LE(rate, 24); out.writeUInt32LE(rate * 2 * k, 28); out.writeUInt16LE(2 * k, 32); out.writeUInt16LE(16, 34); out.write('data', 36); out.writeUInt32LE(2 * n * k, 40);
-  for (let i = 0; i < n; i++) sides.forEach((s, c) => out.writeInt16LE(Math.round(Math.max(-1, Math.min(1, s[i])) * 32767), 44 + 2 * (i * k + c)));
-  return out;
-}
 const click = wav(44100, [Float32Array.from({ length: 4410 }, (_, i) => i === 10 ? CLICK : 0)]), silence = wav(44100, [new Float32Array(44100)]);
 const other = (name) => SILENT.test(name) ? silence : CLICKS.test(name) ? click : null;
 
@@ -192,6 +189,22 @@ for (const [name, game, root] of [...(o.old ? [['old', before, o.old]] : []), ..
     for (const [kind, text] of page.log) if (['error', 'exception'].includes(kind) && !/ASTC|_get_gl_image/.test(text)) console.log(name, kind, text.slice(0, 300));
   } finally { page.close(); server.stop(); await Bun.sleep(1500); }
 }
+if (o.app) {
+  // the places of issue #276; a car and the water need modules that the stage of hear_app.gd does not have
+  const places = Object.fromEntries(Object.entries(PLACES).filter(([where, w]) => !w.car && !w.dives && (!o.only.length || o.only.includes(where)))), job = join(o.out, 'job.json');
+  await Bun.write(job, JSON.stringify({ out: resolve(o.out), places, events: EVENTS, seconds: SECONDS, click: CLICK, silent: SILENT.source, clicks: CLICKS.source }));
+  const run = Bun.spawn(['godot', '--headless', '--path', join(import.meta.dir, '../game'), '--script', 'res://tests/hear_app.gd', '--', resolve(job)], { stdout: 'inherit', stderr: 'inherit' });
+  if (await run.exited) throw new Error('the app did not record');
+  for (const [where, row] of Object.entries(await Bun.file(join(o.out, 'places.json')).json())) {
+    (all[where] ??= {}).app = row;
+    for (const [event] of EVENTS) row[event] = measure(...readWav(await Bun.file(join(o.out, `${where}-${event.replaceAll(' ', '-')}-app.wav`)).bytes()), PLACES[where].late, event.startsWith('click'));
+    // the own click in the graph of the page: the click, and the part of it that the response of the place gives back
+    const rate = readWav(await Bun.file(join(o.out, `${where}-click-own-app.wav`)).bytes())[0], place = row.place.split(' ')[0];
+    const response = impulse({ sampleRate: rate, createBuffer: (n, size) => { const sides = Array.from({ length: n }, () => new Float32Array(size)); return { getChannelData: (i) => sides[i] }; } }, ...RESPONSES[place]);
+    const heard = [0, 1].map((side) => Float32Array.from({ length: Math.round(SECONDS * rate) }, (_, i) => (i === 0 ? CLICK : 0) + CLICK * REVERB[place].own * (response.getChannelData(side)[i] ?? 0)));
+    all[where].math = { place, 'click own': measure(rate, heard, PLACES[where].late, true) };
+  }
+}
 await Bun.write(file, JSON.stringify({ all, answers }));
 const f = (v) => v === undefined || v === null || Number.isNaN(v) ? '-' : v.toFixed(v < 10 && v > -10 ? 2 : 1);
 for (const [where, games] of Object.entries(all)) {
@@ -202,6 +215,20 @@ for (const [where, games] of Object.entries(all)) {
     console.log(where.padEnd(9), event.padEnd(11), name, m.silent ? 'silent' : `level ${f(m.level)} peak ${f(m.peak)}${m.rt60 ? `  wet ${f(m.wet)}  rt60 ${m.rt60.map(f).join(' ')}  lines ${f(m.lines)}` : ''}`);
   }
 }
+// the echo of the app against the page
+let far = false;
+for (const [where, games] of Object.entries(all)) {
+  const mine = games.app?.['click own'];
+  if (!mine?.rt60) continue;
+  for (const name of ['now', 'old', 'math']) {
+    const theirs = games[name]?.['click own'];
+    if (!theirs?.rt60) continue;
+    const apart = mine.rt60.map((v, i) => 100 * Math.abs(v / theirs.rt60[i] - 1)), most = Math.max(...apart), ok = most <= 20 && mine.lines < 10;
+    far ||= !ok;
+    console.log(`echo ${where.padEnd(9)} app against ${name.padEnd(4)}: 60 dB by octaves ${apart.map((v) => v.toFixed(1)).join(' ')} % apart (limit 20), lines ${f(mine.lines)} and ${f(theirs.lines)} (limit 10), echo against the direct sound ${f(mine.wet)} and ${f(theirs.wet)} dB: ${ok ? 'ok' : 'NOT OK'}`);
+  }
+}
+if (far) process.exitCode = 1;
 for (const [area, by] of Object.entries(answers)) {
   if (!by.old) continue;
   for (const name of Object.keys(by).filter((n) => n !== 'old')) {
