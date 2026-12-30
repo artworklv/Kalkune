@@ -150,7 +150,7 @@ func _fill(s: Sectors.Sector, rows: Array[Array]) -> void:
 		if r.size() > 4:
 			row.add_theme_constant_override("separation", 9)
 			var pic := Glyphs.icon(r[4], 24)
-			pic.tint.a = r[1].a
+			pic.alpha = r[1].a
 			row.add_child(pic)
 			var gift := _text(r[0], 18, 600, r[1])
 			gift.custom_minimum_size.x = WIDE - 33.0

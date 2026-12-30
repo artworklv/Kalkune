@@ -32,6 +32,8 @@ var charges: Charges
 var grenades: Grenades
 var devices: Devices
 var throw_view: ThrowView
+var blade: Katana
+var binoculars: Binoculars
 var wheel: WeaponWheel
 var inventory: Inventory
 var icons: GunIcons
@@ -43,10 +45,11 @@ var hp := 0
 var armor := 0
 var money := 0
 var own := Arsenal.free_guns()
-var grenade_count: Array[int] = [1, 1, 1]
+var grenade_count: Array[int] = [2, 2, 0]
+var bag := {}                         ## charge, claymore, travel, strike: how many; {} = this server does not know them
 var flares := -1                      ## hand flares; -1 = this server does not know them
 var kit: Dictionary = Arsenal.load_kit()
-var carried: Array[int] = Arsenal.carried(kit)
+var carried: Array[int] = Arsenal.carried(kit, own)
 var current := Arsenal.NONE         ## the gun in the hand; 255 = none
 var ammo: Array[int] = []           ## −1 = dead
 var always_active := false          ## for tests: there is no mouse to capture
@@ -161,8 +164,10 @@ func setup(game: World) -> void:
 	charges = Charges.new(self)
 	grenades = Grenades.new(self)
 	devices = Devices.new(self)
+	blade = Katana.new(self)
+	binoculars = Binoculars.new(self)
 	icons = GunIcons.new(models)
-	for node: Node in [shots, rockets, charges, grenades, devices, icons]:
+	for node: Node in [shots, rockets, charges, grenades, devices, icons, blade, binoculars]:
 		add_child(node)
 	_make_bag()
 	_make_arc()
@@ -261,6 +266,7 @@ static func is_debug() -> bool:
 ## The grenades come after the start of the game, as in the old one.
 func _load_gear() -> void:
 	models.add_file("gear", await Files.fetch("models/gear.glb", Files.FLAT))
+	models.add_file("field_kit", await Files.fetch("models/field_kit.glb", Files.FLAT))
 
 
 # ---------------------------------------------------------------- the other modules
@@ -399,6 +405,8 @@ func gun_stats(w := -1) -> Arsenal.Stats:
 func fire_mode(w := -1) -> String:
 	if w < 0:
 		w = current
+	if Arsenal.is_blade(w):
+		return ""
 	var modes := gun_stats(w).modes
 	return modes[_mode_at[w]] if _mode_at[w] < modes.size() else "semi"
 
@@ -421,7 +429,7 @@ func gun_state() -> Dictionary:
 
 
 func nades_state() -> Dictionary:
-	return {"counts": grenade_count, "k": _nade, "flares": flares, "lit": _flare_at < INF} if alive and seat().is_empty() else {}
+	return {"counts": grenade_count, "k": _nade, "flares": flares, "lit": _flare_at < INF, "mines": int(bag.get("claymore", -1))} if alive and seat().is_empty() else {}
 
 
 func breath_state() -> float:
@@ -467,6 +475,25 @@ func die() -> void:
 	_show_hands()
 
 
+## A journey begins: he is nowhere, but he keeps all that he has.
+func leave_for() -> void:
+	alive = false
+	_reset()
+	if wheel:
+		wheel.close()
+	if inventory.open:
+		inventory.close()
+	_show_hands()
+
+
+func arrive() -> void:
+	alive = true
+	_reset()
+	if current == Arsenal.NONE:
+		current = _pref
+	_show_hands()
+
+
 func _reset() -> void:
 	_reload = {}
 	_firing = false
@@ -477,6 +504,8 @@ func _reset() -> void:
 	_eased = 0.0
 	_gripping = false
 	throw_view.cancel(true)
+	if blade:
+		blade.cancel()
 	if lent:
 		lent.cancel(true)
 		lent = null
@@ -519,6 +548,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if inventory.open or not _is_active():
 		return
 	if event is InputEventMouseMotion:
+		blade.moved(event.screen_relative)
 		if wheel.open:
 			wheel.move(event.relative)
 			get_viewport().set_input_as_handled()
@@ -527,10 +557,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action("fire"):
 		trigger(event.is_pressed())
+	elif event.is_action("binoculars"):
+		binoculars.key(event.is_pressed())
 	elif event.is_action("aim"):
-		if wheel.open:
+		if binoculars.up:
+			pass
+		elif wheel.open:
 			if event.is_pressed():
 				wheel.close()
+		elif Arsenal.is_blade(current):
+			if event.is_pressed():
+				blade.block()
 		elif Options.opts.aimToggle:
 			if event.is_pressed():
 				_aim_held = not _aim_held
@@ -550,9 +587,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _press(event: InputEvent) -> void:
-	for i in 5:
+	if binoculars.up and binoculars.press(event):
+		return
+	for i in 6:
 		if event.is_action("weapon_%d" % (i + 1)):
-			select(carried[i])
+			select(Arsenal.places(kit, own)[i])
 			return
 	if event.is_action("reload"):
 		start_reload(current)
@@ -586,8 +625,16 @@ func _act(title: String) -> void:
 
 ## The left mouse button.
 func trigger(down: bool) -> void:
+	if binoculars.up:
+		if down:
+			binoculars.fire()
+		return
 	if down and wheel.open:
 		select(wheel.picked())
+		return
+	if Arsenal.is_blade(current):
+		_firing = false
+		blade.press(down)
 		return
 	_firing = down
 	if not down or _burst > 0 or not alive or current == Arsenal.NONE:         # a burst runs to its end
@@ -653,14 +700,21 @@ func _process(delta: float) -> void:
 	var stance := _stance()
 	move.sway = stance.sway
 	move.legs = _legs_open
-	hands.restore_bones(throw_view.active or lent != null and lent.active)
+	var free: bool = not throw_view.active and not (lent != null and lent.active)
+	var cuts := free and blade.holds() and hands.gun != null and hands.visible
+	hands.restore_bones(not free or cuts)
+	if cuts:
+		hands.keep_bones()
 	hands.update(dt, move, _eased)
+	if cuts:
+		blade.show_hands(dt)
 	# both arms push against a door (zombies/doors.gd): the gun is low
 	var zombies := world.module(&"zombies")
 	_push = move_toward(_push, 1.0 if zombies and zombies.doors and zombies.doors.holds() else 0.0, dt / 0.22)
 	if _push > 0.0 and hands.visible:
 		var low := smoothstep(0.0, 1.0, _push)
 		hands.transform = Transform3D(Basis.from_euler(Vector3(-0.55, 0.25, 0.2) * low), Vector3(0.0, -0.16, 0.05) * low) * hands.transform
+	binoculars.step(dt)
 	_cool_barrel(dt)
 	scope.update(view, world.player.camera)
 	_move_throw(dt)
@@ -734,7 +788,7 @@ func _move_bipod(dt: float, move: FirstPerson.Motion) -> void:
 
 func _aim_gun() -> int:
 	var s := seat()
-	if not alive or not _is_active() or page_open or throw_view.active or lent or not Arsenal.is_held(current) or s and (s.view != "fp" or _crew(s)):
+	if not alive or not _is_active() or page_open or throw_view.active or lent or binoculars.busy or not Arsenal.is_held(current) or Arsenal.is_blade(current) or s and (s.view != "fp" or _crew(s)):
 		return -1
 	return current
 
@@ -756,8 +810,8 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 			camera.fov = fov
 	aiming = _aim_held and _ads > 0.0
 	var scoped := w >= 0 and hands.lens != null and _eased > 0.01
-	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(Options.opts.adsSens if aiming else Options.opts.sens) / 100.0
-	move_factor = ((0.65 if Arsenal.is_flamer(w) else 0.55) if _aim_held and w >= 0 else 1.0) * (gun_stats().move if alive and current != Arsenal.NONE else 1.0)
+	sensitivity = tan(deg_to_rad(camera.fov / 2.0)) / tan(deg_to_rad(_hip_fov / 2.0)) * (0.6 if scoped else 1.0) * float(Options.opts.adsSens if aiming else Options.opts.sens) / 100.0 * blade.slow()
+	move_factor = ((0.65 if Arsenal.is_flamer(w) else 0.55) if _aim_held and w >= 0 else 1.0) * (gun_stats().move if alive and current != Arsenal.NONE else 1.0) * blade.walk()
 	var environment := world.module(&"environment")
 	if environment:
 		environment.set_aim(_eased, scoped, scope.radius)
@@ -771,7 +825,7 @@ func _move_aim(dt: float, move: FirstPerson.Motion) -> void:
 
 
 func _tell_players() -> void:
-	view_offset = Vector2(throw_view.view.y, throw_view.view.x)
+	view_offset = Vector2(throw_view.view.y, throw_view.view.x) + binoculars.sway
 	view_roll = throw_view.view.z
 	var net := world.module(&"net")
 	if net:
@@ -824,8 +878,10 @@ func _seat_allows(s: Dictionary) -> bool:
 
 
 func _try_fire() -> void:
-	if not alive or not _is_active() or page_open or current == Arsenal.NONE or _reload or wheel.open or throw_view.active or lent or world.player._vault:
+	if not alive or not _is_active() or page_open or current == Arsenal.NONE or _reload or wheel.open or throw_view.active or lent or binoculars.busy or world.player._vault:
 		_burst = 0
+		return
+	if Arsenal.is_blade(current):
 		return
 	if Arsenal.is_flamer(current):        # `_move_jet`
 		if ammo[current] <= 0:
@@ -841,6 +897,9 @@ func _try_fire() -> void:
 		return
 	if ammo[current] <= 0:
 		_burst = 0
+		if current == Arsenal.C4:
+			note([{"icon": "c4", "cls": "ban"}, {"icon": "shop"}], text("c4.none"))
+			_firing = false
 		start_reload(current)
 		return
 	var e := gun_stats()
@@ -1095,17 +1154,14 @@ func break_glass(from: Vector3, to: Vector3, way: Vector3) -> bool:
 # ---------------------------------------------------------------- magazines
 
 func start_reload(w: int) -> void:
-	if not alive or w == Arsenal.NONE or _reload or throw_view.active or _in_hull(seat()) or ammo[w] < 0 or ammo[w] >= gun_stats(w).mag:
+	if not alive or w == Arsenal.NONE or w == Arsenal.C4 or Arsenal.is_blade(w) or _reload or throw_view.active or binoculars.up or _in_hull(seat()) or ammo[w] < 0 or ammo[w] >= gun_stats(w).mag:
 		return
 	var time := gun_stats(w).reload
 	_burst = 0
 	_flush_kit()
 	_reload = {"w": w, "from": _now, "until": _now + time}
 	tell({"t": "reload", "w": w})
-	if w == Arsenal.C4:
-		sound(&"play", ["weapon_pickup"])          # a new charge out of the bag
-	else:
-		hands.reload(ammo[w] == 0, time)
+	hands.reload(ammo[w] == 0, time)
 	var players := world.module(&"players")
 	if players:
 		players.reloading(ammo[w] == 0, time)
@@ -1117,9 +1173,7 @@ func _end_reload() -> void:
 	var w: int = _reload.w
 	ammo[w] = gun_stats(w).mag
 	_reload = {}
-	if w == Arsenal.C4:
-		sound(&"play", ["weapon_switch"])
-	elif w == Arsenal.RPG:
+	if w == Arsenal.RPG:
 		hands.set_round(true)
 
 
@@ -1140,6 +1194,7 @@ func select(w: int) -> void:
 	if not alive or not w in carried or ammo[w] < 0:
 		return
 	if current != w:
+		blade.cancel()
 		_burst = 0
 		_slots = {"list": carried, "w": w, "time": _now}
 		sound(&"play", ["weapon_switch"])
@@ -1171,7 +1226,7 @@ func _open_wheel() -> void:
 
 ## The text of a magazine for the wheel.
 func mag_text(w: int) -> String:
-	if ammo[w] < 0:
+	if ammo[w] < 0 or Arsenal.is_blade(w):
 		return ""
 	return text("hud.reloading") if _reload.get("w", -1) == w else "%d / %d" % [ammo[w], gun_stats(w).mag]
 
@@ -1247,7 +1302,7 @@ func _show_hands() -> void:
 func set_kit(next: Dictionary, keep := true) -> void:
 	var old := kit
 	kit = Arsenal.sanitize(next, own)
-	carried = Arsenal.carried(kit)
+	carried = Arsenal.carried(kit, own)
 	if keep:
 		Arsenal.save_kit(kit)
 	for w in Arsenal.guns.size():
@@ -1295,8 +1350,12 @@ func _set_purse(ev: Dictionary) -> void:
 	own = int(ev.own)
 	grenade_count.assign(ev.gren)
 	flares = int(ev.get("flares", -1))
+	bag = ev.get("bag", {})
 	if Arsenal.sanitize(kit, own).k != kit.k:         # a gun that is not his leaves the kit
 		set_kit(kit, false)
+	carried = Arsenal.carried(kit, own)
+	if current != Arsenal.NONE and not current in carried:
+		select(kit.k[0])
 	var hud := world.module(&"hud")
 	if ev.get("gain", 0) and hud:
 		hud.purse(money, ev.gain)
@@ -1322,13 +1381,10 @@ func _move_bag(dt: float) -> void:
 	_detonator = maxf(0.0, _detonator - dt)
 	_kick = maxf(0.0, _kick - 0.4 * dt)
 	var s := seat()
-	var free: bool = alive and not page_open and not throw_view.active and not hands.throwing and (s.is_empty() or s.view == "fp" and not _crew(s))
-	_charge.visible = free and current == Arsenal.C4
+	var free: bool = alive and not page_open and not throw_view.active and not hands.throwing and not binoculars.busy and (s.is_empty() or s.view == "fp" and not _crew(s))
+	_charge.visible = free and current == Arsenal.C4 and ammo[Arsenal.C4] > 0
 	_remote.visible = free and (current == Arsenal.C4 or _detonator > 0.0)
-	var dip := 0.0        # a new charge comes out of the bag
-	if current == Arsenal.C4 and _reload:
-		dip = sin(PI * minf(1.0, (_now - _reload.from) / (_reload.until - _reload.from) * 1.15))
-	_bag.position = Vector3(0.22, -0.2 - 0.22 * dip, -0.45 + _kick)
+	_bag.position = Vector3(0.22, -0.2, -0.45 + _kick)
 	_remote.position.z = 0.10 if _detonator > 0.5 else 0.06      # the thumb on the button
 
 
@@ -1430,7 +1486,7 @@ func grip(down: bool) -> void:
 			_act("Under" if _soft else "Over")
 		return
 	var player := world.player
-	if not alive or not _is_active() or page_open or throw_view.active or lent or wheel.open or seat() or not models.has("gr_f1") or player.on_ladder or world.player.swims or world.player.mounted:
+	if not alive or not _is_active() or page_open or throw_view.active or lent or binoculars.busy or wheel.open or seat() or not models.has("gr_f1") or player.on_ladder or world.player.swims or world.player.mounted:
 		return
 	if grenade_count[_nade] == 0:
 		var other := grenade_count.find_custom(func(n: int) -> bool: return n > 0)
@@ -1472,7 +1528,7 @@ func flare_key(down: bool) -> void:
 			throw_view.release(_soft)
 		return
 	var player := world.player
-	if not down or flares < 0 or not alive or not _is_active() or page_open or throw_view.active or wheel.open or seat() or not models.has("gr_rdg2") or player.on_ladder or player.swims or player.mounted:
+	if not down or flares < 0 or not alive or not _is_active() or page_open or throw_view.active or binoculars.busy or wheel.open or seat() or not models.has("gr_rdg2") or player.on_ladder or player.swims or player.mounted:
 		return
 	if flares == 0:
 		note([{"icon": "flare", "cls": "ban"}, {"icon": "shop"}], text("hud.noFlares"))
@@ -1645,7 +1701,7 @@ func rocket_ends(rid: int, at: Vector3, way: Vector3) -> void:
 		"d": destruction.digs(at, rule.hole) if destruction else false})
 
 
-## The fire, the hole, the crater and the marks of a rocket ("heat") or of C4 ("c4") that went along `way`.
+## The fire, the hole, the crater and the marks of a rocket ("heat") or of C4 ("c4", "shell" = of the artillery) that went along `way`.
 func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 	var at := vec(ev.p)
 	var hit := trace.reach(at - way * 0.3, way, 0.8)       # what stood there before the blast
@@ -1655,11 +1711,13 @@ func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 		hole = 0.0
 	var jet := way if kind == "heat" else Vector3.ZERO
 	var destruction := world.module(&"destruction")
-	var ground: int = destruction.blast(at, hole, float(ev.get("crater", 0)), kind, jet) if destruction else _ground_of(hit) if float(ev.get("crater", 0)) > 0.0 else -1
+	var ground: int = destruction.blast(at, hole, float(ev.get("crater", 0)), "c4" if kind == "shell" else kind, jet) if destruction else _ground_of(hit) if float(ev.get("crater", 0)) > 0.0 else -1
 	var stands: bool = hit and hit.door < 0 and hit.node == null and hit.thing < 0
-	fx_call(&"blast", [at, StringName(kind), hit.surface if hit else "", hit.normal if stands else Vector3.ZERO, jet, ground, hole if destruction else 0.0])
-	flash(kind, at - way * 0.25, 1.0, [at + way * 0.7])
-	sound(&"blast", ["rocket" if kind == "heat" else "c4", at, mine and kind == "heat"])      # the own C4 deafens too
+	fx_call(&"blast", [at, &"c4" if kind == "shell" else StringName(kind), hit.surface if hit else "", hit.normal if stands else Vector3.ZERO, jet, ground, hole if destruction else 0.0])
+	if kind == "shell" and ground >= 0:
+		fx_call(&"column", [at, ground, 1.7])      # it went into the earth before it burst
+	flash("c4" if kind == "shell" else kind, at - way * 0.25, 1.0, [at + way * 0.7])
+	sound(&"blast", [{"heat": "rocket", "shell": "arty"}.get(kind, "c4"), at, mine and kind == "heat"])      # the own C4 deafens too
 	if hole > 0.0 or ground in Soil.HARD:
 		sound(&"play", ["wall_debris", at, 1.0, 0.3])
 	var radius: float = rockets.rule.radius if kind == "heat" else Arsenal.guns[Arsenal.C4].range
@@ -1802,6 +1860,7 @@ func _on_event(ev: Dictionary) -> void:
 		"welcome":
 			_clear_world()
 			_welcomed = true
+			blade.take(ev)
 			if ev.has("rocket"):
 				rockets.rule = ev.rocket
 			if ev.has("c4"):
@@ -1821,6 +1880,10 @@ func _on_event(ev: Dictionary) -> void:
 			_on_inv(ev)
 		"purse":
 			_set_purse(ev)
+		"blade", "parry":
+			blade.take(ev)
+		"heal":
+			hp = int(ev.hp)
 		"kill":
 			if int(ev.id) == my_id():
 				die()
@@ -1919,14 +1982,16 @@ func _on_inv(ev: Dictionary) -> void:
 	var spawned := ammo[0] < 0 and int(ev.ammo[0]) >= 0
 	# the own count wins while it is lower: the server has not seen the last shots. A magazine that reloads stays.
 	for i in mini(ammo.size(), ev.ammo.size()):          # an older server knows fewer guns
-		if _reload.get("w", -1) != i:
+		if i == Arsenal.C4:                # no magazine: the server counts the charges
+			ammo[i] = int(ev.ammo[i])
+		elif _reload.get("w", -1) != i:
 			ammo[i] = int(ev.ammo[i]) if ammo[i] < 0 or int(ev.ammo[i]) < 0 else mini(ammo[i], int(ev.ammo[i]))
 	if spawned:
 		current = _pref
 	if ammo[0] < 0:
 		current = Arsenal.NONE
-	if current == Arsenal.C4 and ammo[Arsenal.C4] == 0:       # the last charge is on the wall
-		start_reload(Arsenal.C4)
+	if current == Arsenal.C4 and ammo[Arsenal.C4] == 0 and charges.radio() == 0:       # nothing in the hand and nothing to set off
+		select(kit.k[0])
 	_show_hands()
 
 

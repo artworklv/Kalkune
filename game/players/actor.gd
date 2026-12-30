@@ -93,7 +93,7 @@ const BODY := [
 ]
 const PART_BONE := {"chest": "spine_02"}
 ## The actions that a player tells the others (`act {a}`: the index).
-const ACTS := ["Vault", "Use", "Take", "Pin0", "Pin1", "Pin2", "Over", "Under", "Unpin"]
+const ACTS := ["Vault", "Use", "Take", "Pin0", "Pin1", "Pin2", "Over", "Under", "Unpin", "Glass", "Unglass"]
 const THROWS := ["ThrowReady", "ThrowOver", "ThrowUnder"]
 const FLINCH := {"chest": [["spine_01", 0.3], ["spine_02", 0.4], ["spine_03", 0.3]], "head": [["neck_01", 0.64], ["head", 0.96]], "pelvis": [["pelvis", 0.5], ["spine_01", 0.3]]}
 const SPINE := ["spine_01", "spine_02", "spine_03"]
@@ -137,6 +137,14 @@ const UPRIGHT := 0.8                      ## the part of the lean of the hips th
 const OVER_FEET := 0.5                    ## … and of their way behind the feet
 const KICK := Vector2(0.022, 0.02)       ## m back and rad up of a round
 const LEGS_TIME := 0.25                 ## s: the legs of a bipod open or fold
+# the binoculars, in the axes of the look (`_look_through`)
+const GLASS := Vector3(0, 0.026, -0.176)      ## their middle against the head joint: the eyecups touch the brow
+const GLASS_TIME := 0.28                ## s: the hands bring them up, or go back
+## The hands on their housings against their middle: the place of the palm, wrist -> knuckles, out of the palm, the way of the elbow.
+const GLASS_HANDS := {
+	"r": [Vector3(0.093, -0.012, -0.002), Vector3(-0.22, 0.72, -0.66), Vector3(-0.96, -0.1, 0.2), Vector3(0.45, -1.0, 0.1)],
+	"l": [Vector3(-0.093, -0.012, -0.002), Vector3(0.22, 0.72, -0.66), Vector3(0.96, -0.1, 0.2), Vector3(-0.45, -1.0, 0.1)]}
+const GLASS_PALM := 0.075               ## m from the wrist to the middle of the palm
 
 var look: int
 var shadow_only: bool
@@ -189,10 +197,16 @@ var _held_k := 0.0
 var _held_away := 0.0                   ## s: the hand is empty
 var _held_stays := 0.0
 var _throw := {}
+var _glass: Node3D                      ## the binoculars at his eyes
+var _glass_on := false                  ## … and his pose is that of them
+static var _fingers: Dictionary[String, Dictionary] = {}      ## body -> `_bent_fingers`
+var _glass_rest := Transform3D.IDENTITY      ## in the space of the right hand
 var _sill: Act
 var _sill_name := ""
 var _sill_k := 0.0
 var _springs: Dictionary[int, Spring] = {}
+var _stroke := {}                     ## of the katana: {a, t, from, sweep, all, k}
+var _stroke_now := Vector2.ZERO
 var _hit_clip := ""
 var _hit_t := 0.0
 var _hit_weight := 0.0
@@ -345,6 +359,8 @@ func set_weapon(w: int, mods: Array = []) -> void:
 
 func _carry_node(node: Node3D) -> void:
 	skeleton.add_child(node)
+	if node is GeometryInstance3D:      # a model of one mesh
+		node.cast_shadow = _cast
 	for m: GeometryInstance3D in node.find_children("*", "GeometryInstance3D", true, false):
 		m.cast_shadow = _cast
 
@@ -467,7 +483,11 @@ func between_palms() -> Transform3D:
 
 ## An action of ACTS.
 func do_act(title: String) -> void:
-	if title.begins_with("Pin"):
+	if title == "Glass":
+		_take_glass()
+	elif title == "Unglass":
+		_drop_glass()
+	elif title.begins_with("Pin"):
 		_throw_start(int(title[3]))
 	elif title == "Unpin":
 		_throw_cancel()
@@ -477,6 +497,24 @@ func do_act(title: String) -> void:
 			_throw.want = 2 if title == "Under" else 1
 	else:
 		play_act(title)
+
+
+## Both hands hold the binoculars at his eyes, and the gun hangs on his back, until `_drop_glass`.
+func _take_glass() -> void:
+	if not alive or _seated or _glass:
+		return
+	_end_throw()
+	_stop_shot()
+	_glass = _model("binoculars")
+	if _glass == null:
+		_glass = Node3D.new()
+	_carry_node(_glass)
+
+
+func _drop_glass() -> void:
+	if _glass:
+		_glass.queue_free()
+		_glass = null
 
 
 ## A burning hand flare in the left hand: it takes it if it has none. null = the body cannot show it.
@@ -491,6 +529,7 @@ func _throw_start(kind: int) -> void:
 	if not alive or _seated:
 		return
 	_end_throw()
+	_drop_glass()
 	var node := _model(Grenades.KINDS[kind].id)
 	if node == null:
 		node = Node3D.new()
@@ -581,7 +620,7 @@ func _step_throw(delta: float) -> void:
 
 ## No clip runs but that of the stance.
 func rests() -> bool:
-	return _extras.is_empty() and _leaving.is_empty() and _throw.is_empty() and _shot == null
+	return _extras.is_empty() and _leaving.is_empty() and _throw.is_empty() and _shot == null and _glass_on == (_glass != null)
 
 
 func update(delta: float, st: State, view: View) -> void:
@@ -613,6 +652,7 @@ func _update_pulled(delta: float, st: State, far: float) -> void:
 	_set_sill(delta, NAN)
 	_step_held(delta, false)
 	_end_throw()
+	_drop_glass()
 	_reset_walk()
 	if _gun_node:
 		_gun_node.visible = false
@@ -658,6 +698,7 @@ func _update_seated(delta: float, st: State, far: float) -> void:
 	_set_sill(delta, NAN)
 	_step_held(delta, false)
 	_end_throw()
+	_drop_glass()
 	_riding = not st.ride.is_empty()
 	_feet_k = 1.0
 	_reset_walk()
@@ -854,23 +895,27 @@ func _update_walking(delta: float, st: State, far: float) -> void:
 		skeleton.rotation.y = st.ladder.yaw + PI
 		_twist = clampf(_offset, -0.6, 0.6)
 		pitch = clampf(pitch, -0.5, 0.5) * 0.6
+	if full or st.thrown:
+		_drop_glass()
 	var slung := _slung
-	_slung = full and st.task or st.calm and clip in ["Idle", "Walk", "Jog", "TurnL", "TurnR"]
+	var looked := _glass_on
+	_glass_on = _glass != null
+	_slung = full and st.task or st.calm and clip in ["Idle", "Walk", "Jog", "TurnL", "TurnR"] or _glass_on
 	full = full or _slung
 	_free = 0.0 if full or st.thrown else 1.0
 	_bent = move_toward(_bent, 1.0 if clip == "CoverRun" else 0.0, delta / 0.2)
 	if slung != _slung and _base and not st.task:
-		_melt(0.25)
+		_melt(GLASS_TIME if looked != _glass_on else 0.25)
 		_base_key = ""
 	if _gun_node:
-		_gun_node.visible = not full or _slung
+		_gun_node.visible = not full or _slung and not (_glass_on and _stock == Vector3.INF)      # a pistol goes into its holster
 	if clip == "Idle":
 		rate = st.pace
 	_swim_tilt(delta, st, full and st.swims, speed)
 	var at_sill := _set_sill(delta, NAN if clip != "Sill0" else SILL_USUAL if is_nan(st.sill) else st.sill)
 	if at_sill:
 		clip = at_sill
-	_step_held(delta, not st.swims and not ladder and st.thrown.is_empty() and not st.prone)
+	_step_held(delta, not st.swims and not ladder and st.thrown.is_empty() and not st.prone and not _glass_on)
 	if full or st.thrown:
 		_throw_cancel()
 	_step_throw(delta)
@@ -1194,6 +1239,7 @@ func _animate(delta: float, far: float, full: bool) -> void:
 		return
 	var step := _clock
 	_clock = 0.0
+	_stroke_now = _stroke_at(step)
 	var p := ease_in_out(_prone_t)
 	var w := 0.0 if full else _step_shot(step, p)
 	_fade_base(step)
@@ -1232,6 +1278,11 @@ func _place_gun(p: float) -> void:
 			var run: Array = _guns.prone.get("%s %s %s" % [body.key, gun, _shot.title], []) if _shot.prone and p > 0.5 else _shot.clip.way.get(body.key, [])
 			if run:
 				_gun_at = _gun_rest.interpolate_with(hand.affine_inverse() * _shot.clip.at(run, _shot.arms.time), _shot.w)
+		if _stroke and gun and _gun_places.has("muzzle"):      # the blade goes ahead of the hands
+			var a: float = _stroke.a
+			var k := _stroke_now.x * _stroke_now.y
+			var by := Basis(Vector3.BACK, 1.2 * _stroke_now.y) if is_nan(a) else Basis(Vector3.BACK, -1.3 * cos(a) * _stroke_now.y) * Basis(Vector3.RIGHT, 1.1 * k)
+			_gun_at = Transform3D(_gun_at.basis * by, _gun_at.origin)
 		_gun_node.transform = hand * _gun_at if not _slung else bone_pose(bones.spine_03) * skeleton.get_bone_global_rest(bones.spine_03).affine_inverse() * SLING
 		if _port and _seated:
 			_gun_node.transform = skeleton.global_transform.affine_inverse() * _in_port()
@@ -1239,6 +1290,8 @@ func _place_gun(p: float) -> void:
 		_held.transform = hand * _held_rest
 	if _throw:
 		_throw.node.transform = bone_pose(bones.hand_l) * _throw.rest
+	if _glass:
+		_glass.transform = hand * _glass_rest
 
 
 ## The gun in the world, its muzzle before the ball of the port.
@@ -1294,6 +1347,8 @@ func _post_pose(delta: float) -> void:
 	_kick *= exp(-delta / 0.09)
 	if gun and _gun_node and _part > 0.01:
 		_shoulder(hand)
+	if _glass_on and _glass:
+		_look_through()
 	if _seated and _feet_k > 0.0 and _ankles.size() == 2:
 		var into := skeleton.global_transform.affine_inverse()
 		_leg_to("l", bone_pose(bones.foot_l).origin.lerp(into * _ankles[0], _feet_k))
@@ -1339,7 +1394,12 @@ func _aim_chest() -> void:
 	# a third for each bone of the whole turn: the lean about the barrel, then up, then to the side
 	var nod := pitch * (1.0 - 0.5 * _prone_t * (1.0 - part))
 	var lean := Quaternion(Vector3.BACK, (0.57 + 0.16 * part) * aside)
-	var whole := Quaternion(Vector3.UP, _twist) * Quaternion(RIGHT, nod) * lean * hips
+	var turn_of := Quaternion.IDENTITY
+	if _stroke:
+		var k := _stroke_now.x * _stroke_now.y
+		var a: float = _stroke.a
+		turn_of = Quaternion(Vector3.UP, 0.5 * _stroke_now.y) if is_nan(a) else Quaternion(Vector3.UP, -1.15 * k * cos(a)) * Quaternion(RIGHT, 0.75 * k * sin(a))
+	var whole := Quaternion(Vector3.UP, _twist) * turn_of * Quaternion(RIGHT, nod) * lean * hips
 	var bend := Quaternion.IDENTITY.slerp(whole, 1.0 / 3.0)
 	for bone: String in SPINE:
 		turn(bones[bone], bend)
@@ -1378,6 +1438,41 @@ func _shoulder(hand: Transform3D) -> void:
 		_slid = clampf(from.z - ahead - hand.origin.z, _slid, SLIDE)
 		hand.origin.z += _slid * up
 	_arm_to("l", bone_pose(bones.hand_l).interpolate_with(bone_pose(bones.hand_r) * _gun_rest * hand, k), into_down())
+
+
+## The head goes to the look, the binoculars to the eyes, both hands to them.
+func _look_through() -> void:
+	var look := skeleton.global_basis.orthonormalized().inverse() * Basis.from_euler(Vector3(pitch, yaw, 0))
+	var face := look * Basis(Vector3.UP, PI) * skeleton.get_bone_global_rest(bones.head).basis
+	for share: Array in [["neck_01", 0.5], ["head", 1.0]]:
+		var by := (face * bone_pose(bones.head).basis.inverse()).get_rotation_quaternion()
+		turn(bones[share[0]], Quaternion.IDENTITY.slerp(by, share[1]))
+	var middle := Transform3D(look, bone_pose(bones.head).origin + look * GLASS)
+	var frames: Dictionary = _bodies.more.throw[body.key].frame
+	for side: String in GLASS_HANDS:
+		var h: Array = GLASS_HANDS[side]
+		var way: Vector3 = h[1].normalized()
+		var to := middle * Transform3D(ThrowView._frame(way, h[2]) * Basis(ThrowView._quat(frames[side])), h[0] - way * GLASS_PALM)
+		_arm_to(side, to, look * h[3])
+		if side == "r":
+			_glass_rest = to.affine_inverse() * middle
+	var bent := _bent_fingers()
+	for finger in bent:
+		skeleton.set_bone_pose_rotation(finger, bent[finger])
+
+
+## The fingers of a person who stands at ease lie well round a barrel; those of a crouch or a crawl are open. bone -> its rotation.
+func _bent_fingers() -> Dictionary[int, Quaternion]:
+	if not _fingers.has(body.key):
+		var out: Dictionary[int, Quaternion] = {}
+		var a := body.library.get_animation("Idle")
+		for title in ThrowView.FINGERS:
+			for side: String in ["_l", "_r"]:
+				var track := a.find_track(NodePath("S:" + title + side), Animation.TYPE_ROTATION_3D)
+				if track >= 0:
+					out[bones[title + side]] = a.rotation_track_interpolate(track, 0.0)
+		_fingers[body.key] = out
+	return _fingers[body.key]
 
 
 ## The elbow of the left arm hangs under the gun.
@@ -1552,6 +1647,7 @@ func _spring(bone: String) -> Spring:
 
 ## He changes the magazine; `empty` = the magazine had no round.
 func reload(empty: bool) -> void:
+	_drop_glass()
 	if _held:
 		_held_away = maxf(_held_away, 1.2)        # the next charge comes out of the bag
 	if gun.is_empty():
@@ -1575,6 +1671,7 @@ func set_round(on: bool) -> void:
 
 ## The recoil of a shot.
 func fire() -> void:
+	_drop_glass()
 	_busy = 1.0
 	_kick = 1.0
 	_play_shot("fire")
@@ -1584,6 +1681,24 @@ func fire() -> void:
 		var kick: float = Guns.list[_gun_number].recoil[1] / 0.08
 		_spring("spine_03").speed += RIGHT * 2.0 * kick
 		_spring("upperarm_r").speed += RIGHT * 1.5 * kick
+
+
+## A stroke of the katana along the line `angle` of his view (0 = to his right, a quarter = up); NAN = he holds the blade before him.
+func slash(angle: float, heavy: bool) -> void:
+	_stroke = {"a": angle, "t": 0.0, "from": 0.10 if heavy else 0.05, "sweep": 0.14 if heavy else 0.10, "all": 0.76 if heavy else 0.43, "k": 1.0 if heavy else 0.75}
+
+
+## Where the stroke has the chest and the arms: -1 = drawn back, 1 = through, and how much of it counts.
+func _stroke_at(delta: float) -> Vector2:
+	if _stroke.is_empty():
+		return Vector2.ZERO
+	_stroke.t += delta
+	var t: float = _stroke.t
+	if t >= _stroke.all:
+		_stroke = {}
+		return Vector2.ZERO
+	var on := clampf(t / 0.05, 0.0, 1.0) * clampf((_stroke.all - t) / 0.22, 0.0, 1.0)
+	return Vector2(lerpf(-1.0, 1.0, smoothstep(0.0, 1.0, (t - _stroke.from) / _stroke.sweep)), on * float(_stroke.k))
 
 
 func has_model() -> bool:
@@ -1629,6 +1744,7 @@ func die(cause := {}) -> void:
 		return
 	alive = false
 	_end_throw()
+	_drop_glass()
 	_stop_shot()                                 # a charge stays in the dead hand
 	_springs.clear()
 	stop_all()

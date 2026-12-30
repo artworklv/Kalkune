@@ -48,9 +48,9 @@ func setup(world: World) -> void:
 	var net := world.module(&"net")
 	if net:
 		net.event.connect(_on_event)
-		net.welcomed.connect(func() -> void: falls.set_server(net.welcome.get("town", {}).get("trees", [])))
+		net.welcomed.connect(func() -> void: falls.set_server(net.welcome.get("town", {}).get("trees", []), net.welcome.get("town", {}).get("tcuts", [])))
 		if not net.welcome.is_empty():
-			falls.set_server(net.welcome.get("town", {}).get("trees", []))
+			falls.set_server(net.welcome.get("town", {}).get("trees", []), net.welcome.get("town", {}).get("tcuts", []))
 	var territory := world.module(&"territory")      # it started before: the tiles that are there already
 	if territory and territory.has_method("plants_ready"):
 		territory.plants_ready()
@@ -62,8 +62,8 @@ func _listen() -> void:
 	if destruction == null:
 		return
 	destruction.hole_made.connect(func(_house: int, at: Vector3, radius: float) -> void: _look_at_pieces(at, radius + 1.5))
-	destruction.crater_made.connect(func(_at: Vector3, _radius: float, _bowl: float, _kind: int) -> void:
-		trees.ground_changed()
+	destruction.crater_made.connect(func(at: Vector3, radius: float, _bowl: float, _kind: int) -> void:
+		trees.ground_changed(at, radius)
 		grass.ground_changed())
 	destruction.restored.connect(func(_house: int) -> void:
 		_look_at_pieces(Vector3.ZERO, INF)
@@ -75,6 +75,8 @@ func _on_event(ev: Dictionary) -> void:
 	match ev.get("t", ""):
 		"trees":
 			falls.lean(ev.f, ev.get("v", 0.0))
+		"tcut":
+			falls.clean(ev.f)
 		"treeset":
 			falls.put(ev.f)
 		"treset":
@@ -198,8 +200,8 @@ func remove_trees(key: String) -> void:
 	trees.remove_set(key)
 
 
-func add_reeds(key: String, rows: PackedFloat32Array) -> void:
-	reeds.add(key, rows)
+func add_reeds(key: String, rows: PackedFloat32Array, at_once := true) -> void:
+	reeds.add(key, rows, at_once)
 
 
 func remove_reeds(key: String) -> void:

@@ -1,6 +1,6 @@
 class_name GunModels
 extends RefCounted
-## The guns with their modules (attachments.js): weapons.glb, arsenal.glb, attachments.glb, the charge and the grenades.
+## The guns with their modules (attachments.js): weapons.glb, arsenal.glb, attachments.glb, the charge, the grenades, the mine and the binoculars.
 ## A gun points along −z. The origin of a module is its mount: the nodes with the meta `role` mount_sight, mount_muzzle,
 ## mount_under and mount_side of the gun.
 
@@ -8,7 +8,8 @@ const LAYER_WORLD := 1
 const LAYER_OWN := 2         ## the own arms and gun: no scope and no shadow sees them
 ## Paints (linear colour): how much they cover. Paint is not a metal; gold is.
 const SKINS := {"black": [Vector4(0.016, 0.016, 0.018, 0.85), false], "sand": [Vector4(0.42, 0.3, 0.17, 0.85), false],
-	"olive": [Vector4(0.085, 0.1, 0.042, 0.85), false], "winter": [Vector4(0.6, 0.64, 0.68, 0.88), false], "gold": [Vector4(0.95, 0.6, 0.18, 0.95), true]}
+	"olive": [Vector4(0.085, 0.1, 0.042, 0.85), false], "winter": [Vector4(0.6, 0.64, 0.68, 0.88), false], "gold": [Vector4(0.95, 0.6, 0.18, 0.95), true],
+	"steel": [Vector4(0.62, 0.65, 0.70, 0.97), true], "gore": [Vector4(0.16, 0.004, 0.003, 1.0), false]}
 const WINDOWS: Array[String] = ["kobra", "okp7", "holo", "rmr"]
 var _reds: Dictionary[ShaderMaterial, ShaderMaterial] = {}
 const HELD: Dictionary[String, String] = {"f1": "gr_f1", "rgd5": "gr_rgd5", "rdg2": "gr_rdg2", "flare": "gr_rdg2"}
@@ -19,7 +20,7 @@ var _meshes: Dictionary[String, ArrayMesh] = {}
 var _materials: Dictionary[String, ShaderMaterial] = {}
 var _shaders: Dictionary[String, Shader] = {}
 var _lens_front: Dictionary[String, float] = {}
-var _kits: Dictionary = {}                     ## weapons/flamer.json
+var _kits: Dictionary = {}                     ## weapons/flamer.json, weapons/katana.json
 
 
 func add_file(title: String, data: PackedByteArray) -> bool:
@@ -50,7 +51,8 @@ static func part(root: Node, role: String) -> Node3D:
 ## A model of weapons/flamer.json (tools/flamer.py): new parts with the texture of the gun `like`.
 func _kit(root: String, own: bool, skin: String) -> Node3D:
 	if _kits.is_empty():
-		_kits = JSON.parse_string(FileAccess.get_file_as_string("res://weapons/flamer.json"))
+		for file: String in ["flamer", "katana"]:
+			_kits.merge(JSON.parse_string(FileAccess.get_file_as_string("res://weapons/%s.json" % file)))
 	if not _kits.has(root) or not _roots.has(_kits[root].like):
 		return null
 	var d: Dictionary = _kits[root]
@@ -75,9 +77,10 @@ func _kit(root: String, own: bool, skin: String) -> Node3D:
 		var shown := MeshInstance3D.new()
 		shown.name = "%s_%s" % [root, role]
 		shown.mesh = _meshes[key]
-		shown.set_surface_override_material(0, _material(glb, from[2], number, own, skin))
+		shown.set_surface_override_material(0, _material(glb, from[2], number, own, d.parts[role].get("skin", skin)))
 		shown.set_meta("role", role)
 		_dress(shown, own)
+		shown.visible = role != "blood"      # `Katana` shows it after a cut
 		out.add_child(shown)
 	for place: Dictionary in d.places:
 		var at := Node3D.new()
@@ -401,6 +404,8 @@ static func disc(r: float) -> MeshInstance3D:
 
 
 ## What a hand holds: "charge", "detonator", "f1", "rgd5", "rdg2", "flare" (the tube of the smoke grenade, thinner and red).
+## field_kit.glb (blender/build_field_kit.py of kalkune-16): "claymore" (origin on the ground, the front to −z), "claymore_far" for more than 8 m,
+## "binoculars" (origin between the barrels, the objectives to −z; the part `eye` is between the eyecups).
 func held(title: String, own := false) -> Node3D:
 	var node := model({"charge": "c4", "detonator": "detonator"}.get(title, HELD.get(title, title)), own)
 	if node and title == "flare":

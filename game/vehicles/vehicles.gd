@@ -685,7 +685,7 @@ func _show_hit(v: Vehicle, zombies: Node, id: int, way: Vector3, fall: VehicleKi
 		sound("body_fall", at, power, 0.3, randf_range(0.94, 1.06))
 	var fx := world.module(&"fx")
 	var here := v.transform.affine_inverse() * at
-	if fx and fx.get("marks") and v.stains < STAINS and here.y < STAIN_TOP:      # the windscreen stays clear
+	if fx and fx.get("marks") and not Options.opts.lessGore and v.stains < STAINS and here.y < STAIN_TOP:      # the windscreen stays clear
 		v.stains += 1
 		fx.marks.add(at, out, ZombieEffects.Mark.BLOOD_A if randf() < 0.5 else ZombieEffects.Mark.BLOOD_B, randf_range(0.12, 0.35), Vector3.ZERO, 1.0, v)
 	if seats.v == v:

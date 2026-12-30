@@ -340,6 +340,28 @@ func test_the_reload_moves_the_magazine() -> bool:
 	return true
 
 
+## Others see the stroke: the blade goes from one side to the other, and comes back.
+func test_the_stroke_of_a_blade() -> bool:
+	var a: Actor = await _actor(0, 15)
+	var st := Actor.State.new()
+	_run(a, st, 0.5)
+	t.check(a.has_model(), "the katana is in his hand")
+	var tip := func() -> Vector3: return (a._gun_node.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.6, 0))).origin
+	var rest: Vector3 = tip.call()
+	a.slash(0.0, true)
+	var left := INF
+	var right := -INF
+	for i in 45:
+		a.update(FRAME, st, _view)
+		left = minf(left, tip.call().x)
+		right = maxf(right, tip.call().x)
+	t.check(right - left > 0.7, "it goes %.2f m to the side" % (right - left))
+	_run(a, st, 1.0)
+	t.check(rest.distance_to(tip.call()) < 0.12, "and he holds it as before: %.2f m" % rest.distance_to(tip.call()))
+	a.queue_free()
+	return true
+
+
 func test_the_climber_keeps_his_hands_on_the_rungs() -> bool:
 	var a: Actor = await _actor(0, 1)
 	var st := Actor.State.new()
@@ -523,6 +545,39 @@ func test_the_own_death_flies_to_the_respawn() -> bool:
 	t.check(camera.position.distance_to(Vector3(40, 1.63, -30)) < 0.6, "down into the eyes of the new body: %s" % camera.position)
 	_net.event.emit({"t": "spawn", "id": 1.0, "p": [40.0, 0.0, -30.0], "yaw": 1.0})
 	t.check((t as SceneTree).root.get_camera_3d() == player.camera and player.active, "he lives again")
+	return true
+
+
+## #283: the same way of the camera as at a death, but nobody dies.
+func test_a_journey_looks_as_a_death_and_costs_no_life() -> bool:
+	await _start()
+	var player := _world.player
+	_net.event.emit({"t": "spawn", "id": 1.0, "p": [0.0, 0.0, 6.0], "yaw": 0.5})
+	var gone := []
+	_players.died.connect(func(by: int, w: int, _s: float) -> void: gone.append([by, w]))
+	player.camera.position.y = DeathFlight.EYE
+	_net.event.emit({"t": "travel", "id": 1.0, "p": [400.0, 2.0, -300.0], "yaw": 1.0})
+	var camera := (t as SceneTree).root.get_camera_3d()
+	t.check(camera != player.camera and not player.active and not _net.alive, "the view leaves the body, and the keys rest")
+	var top := 0.0
+	var gray := 0.0
+	for i in 49:
+		_players._process(0.1)
+		top = maxf(top, camera.position.y)
+		gray = maxf(gray, _players._flight.gray)
+	t.check(top > 100.0 and gray > 0.99, "over the roofs and grey as at a death: %.0f m, %.2f" % [top, gray])
+	t.check(_players._corpse.alive, "his body does not fall")
+	t.check(camera.position.distance_to(Vector3(400, 3.63, -300)) < 4.0, "down at the new place: %s" % camera.position)
+	_net.event.emit({"t": "arrive", "id": 1.0, "p": [400.0, 2.0, -300.0], "yaw": 1.0})
+	t.check((t as SceneTree).root.get_camera_3d() == player.camera and player.active and _net.alive, "he goes on")
+	t.check(Vector2(player.position.x - 400.0, player.position.z + 300.0).length() < 0.1 and gone.is_empty(), "there, and nobody died")
+	# somebody else is gone until he arrives
+	var p: RemotePlayer = _players.list.values()[0]
+	p.alive = true
+	_net.event.emit({"t": "travel", "id": float(p.id), "p": [50.0, 0.0, 50.0], "yaw": 0.0})
+	t.check(not p.alive and _players.living().all(func(l: Dictionary) -> bool: return int(l.id) != p.id), "nobody can hit him on the way")
+	_net.event.emit({"t": "arrive", "id": float(p.id), "p": [50.0, 0.0, 50.0], "yaw": 0.0})
+	t.check(p.alive and p.position.distance_to(Vector3(50, 0, 50)) < 0.1, "he is there")
 	return true
 
 

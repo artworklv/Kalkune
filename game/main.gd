@@ -2,13 +2,18 @@ extends Node3D
 ## The page: loads the site, then starts the modules in their order (docs/modules.md).
 
 const MODULES: Array[StringName] = [&"net", &"environment", &"lamps", &"audio", &"fx", &"territory", &"plants", &"destruction", &"glass",
-	&"players", &"weapons", &"vehicles", &"garages", &"works", &"turrets", &"zombies", &"fire", &"folk", &"people", &"ambush", &"sectors", &"commander", &"campaign", &"local", &"battles", &"hud", &"map", &"menu"]
+	&"players", &"weapons", &"gear", &"vehicles", &"garages", &"works", &"turrets", &"zombies", &"fire", &"folk", &"people", &"ambush", &"sectors", &"commander", &"campaign", &"local", &"battles", &"hud", &"map", &"menu"]
 
 ## The files of the start in the order in which the modules take them (Files.prepare).
 const EARLY: Array[String] = ["raw models/fx/decals.png", "raw models/fx/decals_n.png", "raw models/fx/particles.png", "raw models/fx/volumes.png", "raw models/fx/pits.webp", "raw models/fx/pits_n.webp",
 	"raw models/drive-wear.webp", "flat models/lights.glb", "raw models/town_meta.json", "raw models/detail.json", "tile parts", "tile far", "tile site",
 	"flat models/trees.glb", "raw models/anims_meta.json", "body models/chars_m.glb", "body models/chars_f.glb", "flat models/weapons.glb", "flat models/attachments.glb",
 	"flat models/arsenal.glb", "flat models/c4.glb", "raw models/weapon_anims.json", "flat models/car.glb"]
+
+## The loading bar without a page. In a page its first 0.6 are the download (menu.gd asks the page). The files of the app are on
+## its disk, so the same bar shows the steps of the start: the files are read, the site is built, then the modules up to 0.8.
+const APP_FILES := 0.05
+const APP_SITE := 0.35
 
 @onready var player: Player = $Player
 @onready var hint: Label = $Hud/Hint
@@ -49,6 +54,9 @@ func _ready() -> void:
 	var net := world.module(&"net")
 	if net:
 		net.report.chosen = Time.get_ticks_msec()
+	var app := menu != null and not OS.has_feature("web")
+	if app:
+		menu.progress(0.0, "load.files")
 	var pack := Pack.open(await _site_file())
 	while pack == null:
 		if menu == null:
@@ -59,11 +67,15 @@ func _ready() -> void:
 		pack = Pack.open(await _site_file())
 	Report.mark(&"file")
 	var began := Time.get_ticks_msec()
+	if app:
+		menu.progress(0.6 * APP_FILES, "load.files")
 	world.meta = await Files.json("models/k16_meta.json")
 	world.kv = await Files.json("models/kvartal.json")
 	world.site = Site.new()
 	world.add_child(world.site)
-	await world.site.build(pack)
+	if app:
+		menu.progress(APP_FILES, "load.world")
+	await world.site.build(pack, (func(part: float) -> void: menu.progress(lerpf(APP_FILES, APP_SITE, part), "load.world")) if app else Callable())
 	Report.mark(&"site")
 	world.floors = Floors.open(pack)
 	pack = null
@@ -80,8 +92,8 @@ func _ready() -> void:
 			await _warm_up(menu)
 		var node := _make(MODULES[i])
 		if node:
-			if menu:
-				menu.progress(0.6 + 0.2 * i / MODULES.size(), "load.world")
+			if menu and not (app and MODULES[i] == &"menu"):      # in the app the bar is full then; a page says its old text once more
+				menu.progress(lerpf(APP_SITE if app else 0.6, 0.8, float(i) / MODULES.size()), "load.world")
 			var from := Time.get_ticks_msec()
 			await node.setup(world)
 			Report.modules[MODULES[i]] = Time.get_ticks_msec() - from

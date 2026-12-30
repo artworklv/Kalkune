@@ -137,7 +137,7 @@ func setup(world: World) -> void:
 		add_child(light)
 		_lamp_lights.append(light)
 	_live = true
-	if OS.has_feature("web") and String(JavaScriptBridge.eval("location.search")).contains("debug"):
+	if Probe.wanted() or OS.has_feature("web") and String(JavaScriptBridge.eval("location.search")).contains("debug"):
 		var tour := TownTour.new(self, world)
 		var net := world.module(&"net")
 		tour.may_change = net == null or net.is_local(net._url)
@@ -526,7 +526,7 @@ func _plant(tile: TownTile, pauses := true) -> void:
 	if pauses:
 		await breathe("trees")
 	if _planted_of.has(tile.key):
-		plants.add_reeds(tile.key, tile.reeds)
+		plants.add_reeds(tile.key, tile.reeds, not pauses)
 		if pauses:
 			await breathe("reeds")
 

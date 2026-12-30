@@ -563,6 +563,34 @@ func test_craters_of_each_ground_in_the_territory() -> bool:
 	return true
 
 
+## Without a page the cutter is a process (Helper). A new one knows only the whole houses: it gets the holes again.
+func test_the_holes_stay_after_a_new_process_of_the_cutter() -> bool:
+	await _start()
+	await _restore()
+	var at := Vector3(28.0, 0.6, 0.0)
+	var whole: int = (await _home.faces_near(at, 3.0)).size()
+	_home.blast(at, 1.5, 0.0, &"heat", Vector3(0, 0, 1))
+	await _settle()
+	var cut: int = (await _home.faces_near(at, 3.0)).size()
+	t.check(cut != whole and cut > 0, "the process knows the hole: %d faces, %d of the whole wall" % [cut, whole])
+	var helper: Helper = _home._cutter._helper
+	var first: int = helper._pipe.pid
+	OS.execute("kill", ["-9", str(first)])      # as a fault of its own; `OS.kill` would take it out of the list of the engine
+	for i in 600:
+		await (t as SceneTree).process_frame
+		if helper._pipe.get("pid", first) != first:
+			break
+	await _settle()
+	t.check(helper.alive() and helper._pipe.pid != first and Files.sign == null, "a new process, and the player reads nothing")
+	t.equal((await _home.faces_near(at, 3.0)).size(), cut, "the new process has the same faces round the hole")
+	t.check(_home.in_hole(at), "the hole is in the field")
+	var through: float = await _walk_at_facade(28.0)
+	t.check(through > 0.6, "through the hole: z %.2f" % through)
+	await _restore()
+	t.equal((await _home.faces_near(at, 3.0)).size(), whole, "… and it mends the wall as before")
+	return true
+
+
 func test_z_the_world_goes() -> bool:
 	_world.queue_free()
 	_player.queue_free()

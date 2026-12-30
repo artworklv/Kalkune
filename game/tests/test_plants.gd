@@ -9,6 +9,7 @@ class Holes:
 	signal crater_made(at: Vector3, radius: float, bowl: float, kind: int)
 	signal restored(house: int)
 	var at := Vector3.INF
+	var crater := Vector3.INF
 
 	func in_hole(p: Vector3) -> bool:
 		return p.distance_to(at) < 1.5
@@ -16,8 +17,8 @@ class Holes:
 	func sdf(p: Vector3) -> float:
 		return minf(1.0, p.distance_to(at) - 1.5)
 
-	func dug(_x: float, _z: float) -> bool:
-		return false
+	func dug(x: float, z: float) -> bool:
+		return Vector2(x - crater.x, z - crater.z).length() < 2.0
 
 var t: Object
 var _world: World
@@ -212,4 +213,114 @@ func test_water_and_furniture() -> bool:
 	_world.modules.erase(&"destruction")
 	holes.free()
 	Stage.close()                         # the next suites have their own site
+	return true
+
+
+## A blade cut it: two smooth faces at the place of the cut, no splinters, and the trunk parts there.
+func test_a_blade_leaves_smooth_faces() -> bool:
+	await _start()
+	var tree := _tree(0.12, 0.3)
+	_p._on_event({"t": "trees", "f": [float(tree.id), float(Falls.FELLED), 8.0, 13.0]})
+	_p._on_event({"t": "tcut", "f": [float(tree.id), 9.0]})
+	await _frames(4.0)
+	var falls: Node3D = _p.falls
+	t.equal([falls._faces.visible_instance_count, falls._wood.visible_instance_count], [2, 0], "two faces, no splinters")
+	var stump: Transform3D = falls.cut_faces(tree)[0]
+	t.check(absf(stump.origin.y - tree.at.y - 1.3) < 0.05, "the face is at the height of the cut")
+	t.check(stump.basis.x.length() < tree.r * 1.05 and stump.basis.x.length() > 0.5 * tree.r, "as wide as the trunk there")
+	t.check(tree.fall.w < 0.15, "it parts there and does not bow: %.2f m" % tree.fall.w)
+	falls.set_server([])
+	await _frames(0.1)
+	t.equal(falls._faces.visible_instance_count, 0, "a new game: it stands")
+	return true
+
+
+const Reeds := preload("res://plants/reeds.gd")
+
+
+func _reed_rows(count: int) -> PackedFloat32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var rows := PackedFloat32Array()
+	for i in count:
+		rows.append_array([rng.randf_range(-300.0, 300.0), 2.0, rng.randf_range(-300.0, 300.0), rng.randf_range(0.8, 2.6), float(rng.randi_range(0, 2))])
+	return rows
+
+
+## Each clump of the range is in the list once, with the place, the turn, the size and the picture of its row; the near ones come first.
+func test_reeds_in_squares() -> bool:
+	var reeds := Reeds.new()
+	reeds._painted = true
+	var rows := _reed_rows(3000)
+	reeds.add("a", rows)
+	var eye := Vector3(20, 0, -35)
+	var list := reeds.near(eye)
+	var at: Dictionary[Vector2, int] = {}
+	for i in range(0, list.size(), Reeds.WIDE):
+		at[Vector2(list[i + 3], list[i + 11])] = i
+	t.equal(at.size(), list.size() / Reeds.WIDE, "no clump comes twice")
+	var missing := 0
+	var wrong := 0
+	for k in range(0, rows.size(), Reeds.ROW):
+		var place := Vector2(rows[k], rows[k + 2])
+		if not at.has(place):
+			missing += int(place.distance_to(Vector2(eye.x, eye.z)) < Reeds.FAR)
+			continue
+		var i := at[place]
+		var s := fmod(absf(sin(place.x * 12.9898 + place.y * 78.233) * 43758.5453), 1.0)
+		var picture := int(rows[k + 4]) * 2 + (0 if s < 0.5 else 1)
+		var w := (1.0 if picture >= 4 else 0.75) + 0.45 * rows[k + 3]
+		var b := Basis(Vector3.UP, s * TAU).scaled_local(Vector3(w, rows[k + 3] * 1.06, w))
+		var got := Basis(Vector3(list[i], list[i + 4], list[i + 8]), Vector3(list[i + 1], list[i + 5], list[i + 9]), Vector3(list[i + 2], list[i + 6], list[i + 10]))
+		wrong += int(not got.is_equal_approx(b) or int(list[i + 16]) != picture or absf(list[i + 7] - 1.97) > 1e-4)
+	t.equal(missing, 0, "each clump in the range is there")
+	t.equal(wrong, 0, "each clump has the pose and the picture of its row")
+	t.check(Vector2(list[3], list[11]).distance_to(Vector2(eye.x, eye.z)) < 50.0, "the near squares come first")
+	reeds._node.free()
+	reeds.free()
+	return true
+
+
+## A new tile: its reeds come in parts and are drawn when all are there. A tile in place of an old one has them at once.
+func test_reeds_of_a_new_tile_come_in_parts() -> bool:
+	var reeds := Reeds.new()
+	reeds._painted = true
+	reeds.add("old", _reed_rows(200))
+	var before := reeds.near(Vector3.ZERO).size()
+	t.check(before > 0, "at once")
+	reeds.add("new", _reed_rows(500), false)
+	t.equal(reeds.near(Vector3.ZERO).size(), before, "the new ones wait")
+	while not reeds._beds["new"].make(1.0):
+		pass
+	t.check(reeds.near(Vector3.ZERO).size() > before, "and then they are there")
+	reeds.remove("new")
+	t.equal(reeds.near(Vector3.ZERO).size(), before, "and gone with the tile")
+	reeds._node.free()
+	reeds.free()
+	return true
+
+
+## A crater takes the trees in it and no others; the new ground brings them back.
+func test_trees_and_craters() -> bool:
+	await _start()
+	var trees: Node = _p.trees
+	var tree := _tree(0.05, 2.0)
+	var holes := Holes.new()
+	_world.modules[&"destruction"] = holes
+	_p._listen()
+	var gone := func() -> Array:
+		while not trees._look_for_craters():
+			pass
+		return trees.by_id.values().filter(func(p: Object) -> bool: return not p.shown)
+	t.equal(gone.call(), [], "no crater: each tree stands")
+	holes.crater = tree.at
+	holes.crater_made.emit(tree.at, 2.0, 1.0, 0)
+	t.check(trees._look.has(tree) and trees._look.size() < trees.by_id.size() / 2, "a crater asks only the trees round it")
+	t.equal(gone.call(), [tree], "the tree in the crater is gone, no other one")
+	holes.crater = Vector3.INF
+	holes.restored.emit(-1)
+	t.equal(gone.call(), [], "the new ground brings it back")
+	_world.modules.erase(&"destruction")
+	holes.free()
+	Stage.close()
 	return true

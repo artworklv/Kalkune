@@ -3,8 +3,8 @@ extends CanvasLayer
 ## The counter of an arms dealer (shopView.js): his guns, grenades and vests with their prices, the purse of the player, what a gun
 ## does against the one in the hand. The game goes on behind it; the server sells.
 
-const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"]]
-const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "vest": "vest", "tur_sg": "tur_sg", "tur_mg": "tur_mg", "tur_mk": "tur_mk"}
+const GROUPS := [["pistol", "kit.pistols"], ["rifle", "shop.rifles"], ["heavy", "shop.machineGuns"], ["launcher", "shop.launchers"], ["blade", "kit.blades"]]
+const ICONS := {"f1": "gr0", "rgd5": "gr1", "rdg2": "gr2", "flare": "flare", "charge": "c4", "claymore": "claymore", "travel": "travel", "strike": "strike", "vest": "vest", "tur_sg": "tur_sg", "tur_mg": "tur_mg", "tur_mk": "tur_mk"}
 const WHY := {"money": "shop.money", "full": "shop.full", "far": "shop.far"}
 const BACK := Color(10 / 255.0, 18 / 255.0, 13 / 255.0, 0.9)
 const GREEN := Color(43 / 255.0, 62 / 255.0, 48 / 255.0, 0.62)
@@ -234,7 +234,7 @@ func rival(w: int) -> int:
 	if kit.is_empty():
 		return 1
 	if Guns.list[w].cls == "pistol":
-		return int(kit[2])
+		return int(kit[2]) if int(kit[2]) < Guns.list.size() else int(kit[0])
 	var g: Dictionary = Guns.list[in_hand] if in_hand < Guns.list.size() else {}
 	return in_hand if g.has("v0") and g.cls != "pistol" and g.has("ads") else int(kit[0])
 
@@ -270,10 +270,11 @@ func _draw_card() -> void:
 	var pic := PeopleUi.row()
 	pic.custom_minimum_size.y = 160
 	pic.alignment = BoxContainer.ALIGNMENT_CENTER
-	pic.add_child(PeopleUi.gun(it.w, 140, ink) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 144))
+	pic.add_child(PeopleUi.gun(it.w, 140) if it.w >= 0 else PeopleUi.icon(ICONS[picked], 144))
 	_card.add_child(pic)
 	_card.add_child(PeopleUi.label(I18n.named(it.name), 42, 800, ink))
-	if it.w >= 0:
+	var blade: bool = it.w >= 0 and Guns.list[it.w].cls in ["blade", "launcher"]      # nothing to compare it with
+	if it.w >= 0 and not blade:
 		var other := rival(it.w)
 		var old := bars(other)
 		var new := bars(it.w)
@@ -290,7 +291,7 @@ func _draw_card() -> void:
 	else:
 		_card.add_child(PeopleUi.lines(I18n.text("shop." + picked), 20, wide, Color("55614f")))
 	var has: bool = it.w >= 0 and why == "full"
-	var off: bool = it.w in kit if has else why != ""
+	var off: bool = (blade or it.w in kit) if has else why != ""
 	var word := PeopleUi.label(I18n.text("shop.take") if has else I18n.text("shop.buy", {"price": Shops.price(it.price)}), 28, 800, Color("59604f") if off else PeopleUi.TEXT)
 	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var b := _button(word, PeopleUi.plate(Color("a9ab98") if off else Color("1f4a30"), Color.TRANSPARENT, SIDE_LEFT, 0, Vector4(10, 14, 10, 14)), Color("a9ab98") if off else Color("2b6b45"),

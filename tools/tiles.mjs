@@ -5,12 +5,14 @@
 //   tiles.mjs --serve [<cache> <models>]      a process for game/core/helper.gd: { name } -> { path } or { fault }. The app gives the
 //                            directory for what it downloads and its models, which have the small textures (tools/app.sh)
 // The tiles come from the host of web/tiles.json (only GET) and stay in build/town. TILES=<directory> takes them from there;
-// a tiles.json in that directory is the index of its files (a build that is not released yet).
+// a tiles.json in that directory is the index of its files (a build that is not released yet). TILES=http://… is another host.
+// A file that does not come is asked for again with the rules of the page (web/src/again.js): no network, 5xx, a cut download.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import INDEX from '../web/tiles.json';
+import { createGet } from '../web/src/again.js';
 import { createStore } from '../web/src/territory/store.js';
 import { CAPS, smallModels } from './textures.mjs';
 
@@ -31,21 +33,27 @@ function small(path) {
   return join(ROOT, 'build/models', name);
 }
 
-const TILES = process.env.TILES, OWN = TILES && join(TILES, 'tiles.json');
+const TILES = process.env.TILES, FAR = /^https?:/, OWN = TILES && !FAR.test(TILES) && join(TILES, 'tiles.json');
 if (OWN && existsSync(OWN)) INDEX.files = JSON.parse(readFileSync(OWN, 'utf8')).files;      // store.js reads the same object
+const HOST = TILES ?? INDEX.host;
 
+/** The file `to` with the bytes of `url`, whole or not at all. `get` = createGet of web/src/again.js: it asks again. */
+export async function download(url, to, get) {
+  const bytes = new Uint8Array(await get(url));
+  mkdirSync(dirname(to), { recursive: true });
+  const part = `${to}.${process.pid}.part`;
+  writeFileSync(part, bytes);
+  renameSync(part, to);
+}
+
+const patient = createGet();
 export const store = createStore({
-  models: MODELS ?? join(ROOT, 'models'), host: TILES ?? INDEX.host,
+  models: MODELS ?? join(ROOT, 'models'), host: HOST,
   async get(url) {
-    const from = url.startsWith('https:') ? join(TOWN, url.slice(INDEX.host.length)) : small(url);
+    const from = FAR.test(url) ? join(TOWN, url.slice(HOST.length)) : small(url);
     if (!existsSync(from)) {
       if (from === url) throw new Error(`no ${url}`);
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`${url}: ${res.status}`);
-      mkdirSync(dirname(from), { recursive: true });
-      const part = `${from}.${process.pid}.part`;
-      writeFileSync(part, new Uint8Array(await res.arrayBuffer()));
-      renameSync(part, from);
+      await download(url, from, patient);
     }
     const b = readFileSync(from);
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);

@@ -124,7 +124,7 @@ func _init() -> void:
 	_dock(_gun, Vector2(1, 1), Vector2(-50, -44), Vector2(1, 1))
 	_dock(_nades, Vector2(1, 1), Vector2(-50, -238), Vector2(1, 1), 10)
 	_dock(_purse, Vector2(1, 0), Vector2(-50, 300), Vector2(1, 0), 12)
-	_dock(_slots, Vector2(1, 1), Vector2(-50, -236), Vector2(1, 1), 20)
+	_dock(_slots, Vector2(1, 1), Vector2(-50, -300), Vector2(1, 1), 20)
 	_dock(_feed, Vector2(0, 0), Vector2(50, 42), Vector2(0, 0))
 	_dock(_hint, Vector2(0.5, 0.5), Vector2(0, 46), Vector2(0.5, 0), 16)
 	_dock(_acts, Vector2(0.5, 0.5), Vector2(0, 122), Vector2(0.5, 0), 16)
@@ -410,7 +410,7 @@ func gun(g: Dictionary) -> void:
 	if g.is_empty():
 		return
 	_clear(_gun)
-	var pic := Glyphs.gun(int(g.w), 110, "", true)
+	var pic := Glyphs.gun(int(g.w), 110)
 	pic.size_flags_horizontal = Control.SIZE_SHRINK_END
 	if reload >= 0.0:
 		pic.modulate.a = 0.5
@@ -429,7 +429,9 @@ func gun(g: Dictionary) -> void:
 	elif MODES.has(g.get("mode", "")):
 		row.append(StringName(MODES[g.mode]))
 	var most := int(g.max)
-	if c4 or most == 1:
+	if int(g.w) == Glyphs.KATANA:
+		pass                    # nothing to count
+	elif c4 or most == 1:
 		for i in most:
 			row.append({"icon": "c4" if c4 else "bullet1", "cls": "" if i < n else "dim"})
 	else:
@@ -448,25 +450,27 @@ func gun(g: Dictionary) -> void:
 
 
 ## The grenades: `counts` of the 3 kinds, `kind` = the one that the key throws; [] = none in the hand. `flares` = the hand flares,
-## -1 = the server has none; `lit` = one burns in the hand.
-func nades(counts: Array, kind := 0, flares := -1, lit := false) -> void:
-	if not _fresh(&"nades", [counts, kind, flares, lit, Binds.action_label(&"grenade"), Binds.action_label(&"flare")]):
+## -1 = the server has none; `lit` = one burns in the hand. `mines` = the Claymores, as `flares`.
+func nades(counts: Array, kind := 0, flares := -1, lit := false, mines := -1) -> void:
+	if not _fresh(&"nades", [counts, kind, flares, lit, mines, Binds.action_label(&"claymore"), Binds.action_label(&"grenade"), Binds.action_label(&"flare")]):
 		return
 	_nades.visible = not counts.is_empty()
 	var row: Array = [Glyphs.keycap(Binds.action_label(&"grenade"), 20, Glyphs.CREAM, true)]
 	for i in counts.size():
 		if i == kind:
-			row.append_array([Glyphs.icon("gr%d" % i, 50, "" if counts[i] else "dim", true), str(int(counts[i]))])
+			row.append_array([Glyphs.icon("gr%d" % i, 50, "" if counts[i] else "dim"), str(int(counts[i]))])
 		elif counts[i]:
-			row.append(Glyphs.icon("gr%d" % i, 34, "dim", true))
+			row.append(Glyphs.icon("gr%d" % i, 34, "dim"))
 	if flares >= 0:
-		row.append_array([Glyphs.keycap(Binds.action_label(&"flare"), 20, Glyphs.CREAM, true), Glyphs.icon("flare", 40, "bad" if lit else "" if flares else "dim", true), str(flares)])
+		row.append_array([Glyphs.keycap(Binds.action_label(&"flare"), 20, Glyphs.CREAM, true), Glyphs.icon("flare", 40, "bad" if lit else "" if flares else "dim"), str(flares)])
+	if mines >= 0:
+		row.append_array([Glyphs.keycap(Binds.action_label(&"claymore"), 20, Glyphs.CREAM, true), Glyphs.icon("claymore", 44, "" if mines else "dim"), str(mines)])
 	Glyphs.fill(_nades, row, 34, 34, 34, true, 800)
 
 
 ## The money for some seconds, with its change `gain`.
 func purse(money: int, gain := 0) -> void:
-	var row: Array = [Glyphs.icon("money", 44, "", true), I18n.number(money)]
+	var row: Array = [Glyphs.icon("money", 44), I18n.number(money)]
 	if gain:
 		var change := Glyphs.label(("+" if gain > 0 else "−") + I18n.number(absi(gain)), 34, 600, Color("8fdc8f") if gain > 0 else Glyphs.RED, true)
 		row.append(change)
@@ -478,7 +482,7 @@ func purse(money: int, gain := 0) -> void:
 func slots(list: Array, w: int) -> void:
 	var row: Array = []
 	for x: int in list:
-		var n := Glyphs.gun(x, 46 if x == w else 32, "", true)
+		var n := Glyphs.gun(x, 46 if x == w else 32)
 		n.modulate.a = 1.0 if x == w else 0.55
 		row.append(n)
 	Glyphs.fill(_slots, row, 32, 32)
@@ -541,10 +545,9 @@ func _step_guide(delta: float) -> void:
 	_guide.step(delta, _view.size, parts, _zoom, on_map or not away)
 
 
-## The page has an element for screen readers: the canvas says nothing to them.
+## For screen readers: the picture of the game says nothing to them.
 static func say(words: String) -> void:
-	if words and OS.has_feature("web"):
-		JavaScriptBridge.get_interface("kalkune").say(words)
+	Access.say(words)
 
 
 ## A line of the feed, top left.
@@ -636,7 +639,7 @@ func _space(wide: float) -> Control:
 func _seat_keys(box: HBoxContainer, keys: Array, before: Array = []) -> void:
 	var row := before + ([_space(2)] if before else [])
 	for k: Array in keys:
-		row.append_array([Glyphs.keycap(Binds.action_label(k[0]), 28, Glyphs.CREAM, true), Glyphs.icon(k[1], 42, "", true), _space(2)])
+		row.append_array([Glyphs.keycap(Binds.action_label(k[0]), 28, Glyphs.CREAM, true), Glyphs.icon(k[1], 42), _space(2)])
 	Glyphs.fill(box, row, 28, 42)
 	_timers[&"keys"] = KEYS_S
 
@@ -666,7 +669,7 @@ func car(h: Dictionary, seat := 0, ids: Array = [], lights := false, id := 0, lo
 	_drives()
 	var row: Array = []
 	if wet:
-		var drop := Glyphs.icon("water", 40, "", true)
+		var drop := Glyphs.icon("water", 40)
 		var flood := HBoxContainer.new()
 		flood.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		flood.add_theme_constant_override("separation", 8)
@@ -687,7 +690,7 @@ func car(h: Dictionary, seat := 0, ids: Array = [], lights := false, id := 0, lo
 
 ## A pictogram on the ground line of the dashboard.
 func _low(pic: String, cls := "") -> Pict:
-	var n := Glyphs.icon(pic, 46, cls, true)
+	var n := Glyphs.icon(pic, 46, cls)
 	n.size_flags_vertical = Control.SIZE_SHRINK_END
 	return n
 
@@ -760,7 +763,7 @@ func crew(h: Dictionary) -> void:
 		if h.get("port", 0) == 2:              # the numbers choose the gun there
 			_seat_keys(_btr_keys, [[&"lean", "people"], [&"use", "exit"], [&"reload", "reload"]])
 		else:
-			_seat_keys(_btr_keys, keys, [Glyphs.keycap("1–5", 28, Glyphs.CREAM, true), Glyphs.icon("people", 42, "", true)])
+			_seat_keys(_btr_keys, keys, [Glyphs.keycap("1–5", 28, Glyphs.CREAM, true), Glyphs.icon("people", 42)])
 	if absf(_btr_plan.turret - h.turret) + absf(_btr_plan.look - h.look) > 0.002:
 		_btr_plan.turret = h.turret
 		_btr_plan.look = h.look
@@ -865,7 +868,7 @@ func _show_marks() -> void:
 	s.flies = world.player.flies or net != null and net.mode == "spec"
 	s.away = s.wheel or weapons != null and weapons.wheel_open or not world.player.blind.is_empty()
 	s.aims = weapons != null and weapons.aim_held
-	s.sights = weapons != null and weapons.aimed > 0.5
+	s.sights = weapons != null and (weapons.aimed > 0.5 or weapons.binoculars.up)
 	if not s.get("btr", false):
 		s.since = weapons.since_shot if weapons else INF
 	var marks := aim_marks(s)
@@ -943,7 +946,9 @@ static func cause(w: int) -> Dictionary:
 		return {"icon": ["tur_sg", "tur_mg", "tur_mk"][w - TURRETS]}
 	if w in [210, 211]:
 		return {"icon": "gr%d" % (w - 210)}
-	if w >= 0 and w < Glyphs.GUN_ROWS or Glyphs.SQUARE.has(w):
+	if w in [213, 214]:
+		return {"icon": "claymore" if w == 213 else "strike"}
+	if Glyphs.has("gun.%d" % w) or Glyphs.SQUARE.has(w):
 		return {"gun": w}
 	return {"icon": {100: "kpvt", 101: "pkt", DROWNED: "water", 200: "boom"}.get(w, "car")}
 
@@ -1069,7 +1074,7 @@ func _read_weapons() -> void:
 		return
 	gun(weapons.gun_state())
 	var g: Dictionary = weapons.nades_state()
-	nades(g.get("counts", []), g.get("k", 0), g.get("flares", -1), g.get("lit", false))
+	nades(g.get("counts", []), g.get("k", 0), g.get("flares", -1), g.get("lit", false), g.get("mines", -1))
 	breath(weapons.breath_state())
 	var s: Dictionary = weapons.slots_state()
 	if s and _fresh(&"slots", s.time):

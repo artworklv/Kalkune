@@ -1,7 +1,8 @@
 class_name WorldMap
 extends Control
-## The world map over the whole window and the ground of the minimap. web/src/mapWorker.js draws the ground as tiles; this
-## keeps the tiles, moves the view and draws what has a constant size on the screen: names, icons, the way point, the
+## The world map over the whole window and the ground of the minimap. web/src/map/ground.js draws the ground as tiles: in
+## the page on a canvas of a worker (mapWorker.js), without a page as triangles for MapGround. This keeps the tiles, moves
+## the view and draws what has a constant size on the screen: names, icons, the way point, the
 ## player, the crowds. All numbers are px of the page (the node has the scale of the canvas). Layer 1 = the terrain,
 ## layer 2 = the crowds. The axes are those of the minimap: game +x to the right, +z down.
 
@@ -43,6 +44,8 @@ const KINDS: Dictionary[String, Array] = {
 	"rounds": ["bullet1", Color("1a2119"), Color("f0c24a"), "map.rounds"],
 	"convoy": ["roadblock", Color("1a2119"), Color("f0c24a"), "map.convoy"],
 	"supply": ["car", Color("1a2119"), Color("f0c24a"), "map.supply"],
+	"mine": ["claymore", Color("1a2119"), Color("c9d08a"), "map.mine"],
+	"strike": ["strike", Color("fff6dc"), Color("d02a18"), "map.strike"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
 
@@ -55,15 +58,24 @@ class House:
 	var z := 0.0
 
 class Tile:
-	var texture: ImageTexture
+	var texture: Texture2D
 	var at := 0
+	var sheet: SubViewport          ## without a page: the viewport of the texture, it goes with the tile
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE and is_instance_valid(sheet):
+			sheet.queue_free()
 
 signal layer_changed
+signal clicked(px: Vector2, at: Vector2)      ## of the page, of the game: each click that is no drag
+signal over(on: CanvasItem)                   ## over the icons, under the cursor
 
 var layer := 1:
 	set(value):
 		layer = 2 if value == 2 else 1
 		layer_changed.emit()
+var used := false                   ## `clicked` was for somebody else
+var picks := false                  ## a click chooses a place for somebody else: the way point stays
 var way := {}                       ## {x, z, name}: the way point; {} = none
 var goal := {}                      ## {kind, x, z}: a ring lies round this icon on layer 1; {} = none
 var houses: Array[House] = []
@@ -79,6 +91,7 @@ var crowd := PackedVector2Array()
 var front := FrontView.new()        ## the war for the sectors, on layer 1
 
 var _data := {}
+var _ground: MapGround              ## draws the tiles where no page does it
 var _tiles: Dictionary[Vector3i, Tile] = {}
 var _drawn: Dictionary[CanvasItem, Dictionary] = {}      ## what each map shows now, key -> Tile: a canvas draws a freed texture white
 var _asked: Dictionary[Vector3i, bool] = {}
@@ -126,6 +139,28 @@ func _init() -> void:
 
 ## The detailed houses with their names, and the worker with its data.
 func setup(places: Places) -> void:
+	var question := take(places)
+	var answer: PackedByteArray
+	if OS.has_feature("web"):
+		answer = await Files.ask("mapWorker.js", question)
+	else:
+		_ground = MapGround.new()
+		add_child(_ground)
+		answer = await _ground.names(question)
+	failed = answer.is_empty()
+	if not failed:
+		_data = JSON.parse_string(answer.get_string_from_utf8())
+		ready_to_draw = true
+		# behind the loading page: who opens the map in his first seconds has no black squares
+		_take_ratio()
+		var tiles := _whole()
+		tiles.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return Vector2(a.y + 0.5, a.z + 0.5).length_squared() < Vector2(b.y + 0.5, b.z + 0.5).length_squared())
+		for key in tiles:
+			await _ask(key)
+
+
+## Takes the detailed houses of `places`; the question `init` for the worker.
+func take(places: Places) -> Dictionary:
 	var meta := places.meta
 	var tower: Array = range(12).map(func(i: int) -> Array: return [places.tower.x + 7.0 * cos(i * PI / 6.0), places.tower.z + 7.0 * sin(i * PI / 6.0)])
 	var name := func(s: String) -> Callable: return func() -> String: return s
@@ -149,19 +184,7 @@ func setup(places: Places) -> void:
 	for h in houses:
 		for ring: Array in h.rings:
 			boxes.append({"p": ring.reduce(func(a: Array, p: Array) -> Array: return a + [p[0], p[1]], []), "height": h.height})
-	if not OS.has_feature("web"):
-		return      # the worker needs a page
-	var answer := await Files.ask("mapWorker.js", {"op": "init", "dir": "models", "houses": boxes, "pond": meta.pond.poly, "park": meta.park.poly, "trees": trees})
-	failed = answer.is_empty()
-	if not failed:
-		_data = JSON.parse_string(answer.get_string_from_utf8())
-		ready_to_draw = true
-		# behind the loading page: who opens the map in his first seconds has no black squares
-		_take_ratio()
-		var tiles := _whole()
-		tiles.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return Vector2(a.y + 0.5, a.z + 0.5).length_squared() < Vector2(b.y + 0.5, b.z + 0.5).length_squared())
-		for key in tiles:
-			await _ask(key)
+	return {"op": "init", "dir": "models", "houses": boxes, "pond": meta.pond.poly, "park": meta.park.poly, "trees": trees}
 
 
 func _add_house(label: Callable, height: float, rings: Array, small := false) -> void:
@@ -206,19 +229,26 @@ static func metres(d: float) -> String:
 # ---------------------------------------------------------------- the tiles
 
 func _ask(key: Vector3i) -> void:
-	if failed or not ready_to_draw or _asked.size() >= ASKED or _asked.has(key) or _tiles.has(key):
+	if failed or not ready_to_draw or _asked.size() >= ASKED or _asked.has(key) or _tiles.has(key) or (_ground and not _ground.paints()):
 		return
 	_asked[key] = true
 	var ratio := _ratio
-	var pixels := await Files.ask("mapWorker.js", {"op": "tile", "L": key.x, "i": key.y, "k": key.z, "n": TILE, "ratio": ratio})
+	var question := {"op": "tile", "L": key.x, "i": key.y, "k": key.z, "n": TILE, "ratio": ratio}
+	var tile := Tile.new()
+	if _ground:
+		tile.sheet = await _ground.tile(question)
+		if tile.sheet:
+			tile.texture = tile.sheet.get_texture()
+	else:
+		var pixels := await Files.ask("mapWorker.js", question)
+		if not pixels.is_empty():
+			tile.texture = ImageTexture.create_from_image(Image.create_from_data(TILE, TILE, false, Image.FORMAT_RGBA8, pixels))
 	if ratio != _ratio:
 		return      # made for another pixel ratio
 	_asked.erase(key)
-	if pixels.is_empty():
-		failed = true
+	if tile.texture == null:
+		failed = _ground == null or _ground.failed      # a process that started again draws the tile at the next question
 		return
-	var tile := Tile.new()
-	tile.texture = ImageTexture.create_from_image(Image.create_from_data(TILE, TILE, false, Image.FORMAT_RGBA8, pixels))
 	tile.at = Time.get_ticks_msec()
 	_tiles[key] = tile
 
@@ -549,6 +579,10 @@ func release() -> void:
 	_dragged = false
 	if not click:
 		return
+	used = picks
+	clicked.emit(_cursor, _view + (_cursor - size / 2.0) / scale_now)
+	if used:
+		return
 	if way and (to_px(way.x, way.z) - Vector2(0, 18)).distance_to(_cursor) < NEAR:
 		way = {}
 	elif hover:
@@ -710,6 +744,7 @@ func _draw_ahead() -> void:
 		var r := RING - 6.0 + (0.0 if Options.opts.still else 3.0 * sin(Time.get_ticks_msec() * 0.005))
 		on.draw_arc(at, r, 0, TAU, 48, Color(DARK, 0.85), 8.0, true)
 		on.draw_arc(at, r, 0, TAU, 48, Glyphs.BRASS, 4.0, true)
+	over.emit(on)
 	arrow(on, own, me.y, 13.0)
 	if hover:
 		var at := _place(hover)
@@ -725,7 +760,7 @@ func _draw_ahead() -> void:
 
 
 func _draw_names(on: CanvasItem, calm: bool, icons: Array[Dictionary]) -> void:
-	if _data.is_empty():
+	if _data.is_empty() or _least() <= 0.0:      # no names yet; a window without room for the territory (a test) has none
 		return
 	var s := scale_now
 	var own := to_px(me.x, me.z)

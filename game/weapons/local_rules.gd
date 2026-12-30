@@ -13,6 +13,11 @@ const FIRE_SLACK := 0.8
 const RELOAD_SLACK := 0.8
 const RICO_DMG := 0.5
 const PANEL_DMG := 0.7
+const NADES: Array[int] = [2, 2, 0]      ## of a new life, as on the server (grenades.rs, field.rs)
+const BAG := {"charge": 1, "claymore": 2}
+const HEAL_WAIT := 12.0           ## s without damage, then s for each point
+const HEAL_EACH := 2.0
+const TRAVEL := 5.0
 const NADE_FUSE: Array[float] = [3.8, 3.8, 2.0]
 const NADE_DMG: Array[float] = [170.0, 140.0]
 const NADE_RADIUS: Array[float] = [14.0, 9.0]
@@ -46,7 +51,7 @@ const HOUSE := Vector2(32.0, 4.9) ## a new player looks there
 
 signal event(ev: Dictionary)
 
-const ALL := (1 << 15) - 1        ## the developer has each gun
+const ALL := (1 << 16) - 1        ## the developer has each gun
 const PATCH_S := 5.0
 const PATCH_R := 0.65
 
@@ -56,7 +61,7 @@ var hp := HP
 var armor := 0
 var ammo: Array[int] = []
 var alive := false
-var purse := {"money": 0, "own": 0, "gren": [1, 1, 1], "flares": 5}
+var purse := {"money": 0, "own": 0, "gren": [2, 2, 0], "flares": 0, "bag": {"charge": 1, "claymore": 2, "travel": 0, "strike": 0}}
 var now := 0.0
 var charges: Dictionary[int, Dictionary] = {}
 var items: Dictionary[int, Vector3] = {}
@@ -64,6 +69,7 @@ var lives_alone := false          ## a visitor without a server, not the page of
 var next := {}                    ## {p, yaw}: where the dead player comes back
 
 var _loading := {}                ## {w, at}
+var _stroke := {}                 ## the last `slash`
 var _last: Array[float] = []
 var _shots: Dictionary[int, Dictionary] = {}
 var _rockets: Dictionary[int, Dictionary] = {}
@@ -81,6 +87,8 @@ var _jet_from := INF              ## the valve is open since then
 var _patches: Dictionary[int, Array] = {}      ## burning fuel: [place, its end]
 var _burns_until := 0.0
 var _burn_at := 0.0
+var _heal_at := INF
+var _trip := {}                   ## {p, yaw, at}: a journey
 var _beats_at := INF
 var _wear: Dictionary[int, float] = {}       ## the damage of a fence or a tree
 var _lean: Dictionary[int, Array] = {}       ## of a tree by bullets: angle, direction, height
@@ -163,13 +171,21 @@ func spawn(new_kit: Dictionary) -> void:
 		_last.append(-99.0)
 		ammo.append(_stats(w).mag)
 	for i in 3:
-		purse.gren[i] = maxi(1, purse.gren[i])
-	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares})
+		purse.gren[i] = maxi(NADES[i], purse.gren[i])
+	for id: String in BAG:
+		purse.bag[id] = maxi(BAG[id], purse.bag[id])
+	ammo[Arsenal.C4] = purse.bag.charge
+	_heal_at = INF
+	_tell_purse()
 	_tell()
 
 
 func _stats(w: int) -> Arsenal.Stats:
 	return Arsenal.effective(w, kit.m[w])
+
+
+func _tell_purse(more := {}) -> void:
+	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares, "bag": purse.bag.duplicate()}.merged(more))
 
 
 func _tell() -> void:
@@ -183,7 +199,7 @@ func _settle() -> void:
 
 
 func _carries(w: int) -> bool:
-	return w == Arsenal.RPG or w == Arsenal.C4 or w in kit.k
+	return w == Arsenal.C4 or w in kit.k or (w == Arsenal.RPG or Arsenal.is_blade(w)) and Arsenal.owns(purse.own, w)
 
 
 func _number() -> int:
@@ -211,6 +227,13 @@ func send(ev: Dictionary) -> void:
 				_shots[ev.s] = {"w": ev.w, "e": _stats(ev.w), "rico": 0, "d": ev.d}
 		"jet":
 			_jet(ev)
+		"slash":
+			_stroke = ev
+		"cut":
+			if _stroke.get("n", -1) == ev.n and alive:
+				var heavy := int(float(_stroke.held) >= Katana.HEAVY)
+				_wear_down(ev, Katana.CUTS[heavy].wood, posmod(roundi(atan2(_stroke.d[2], _stroke.d[0]) / TAU * DIRS), DIRS), _stroke.a)
+				_stroke = {}
 		"beat":
 			_beats_at = now + 1.5 if ev.on else INF
 		"rico":
@@ -236,7 +259,7 @@ func send(ev: Dictionary) -> void:
 				event.emit(out)
 		"reload":
 			_settle()
-			if alive and _carries(ev.w) and ammo[ev.w] < _stats(ev.w).mag:
+			if alive and _carries(ev.w) and ev.w != Arsenal.C4 and ammo[ev.w] < _stats(ev.w).mag:
 				_loading = {"w": ev.w, "at": now + RELOAD_SLACK * _stats(ev.w).reload}
 		"boom":
 			if _rockets.erase(ev.id):
@@ -246,6 +269,7 @@ func send(ev: Dictionary) -> void:
 		"plant":
 			if _can_use(Arsenal.C4):
 				ammo[Arsenal.C4] -= 1
+				purse.bag.charge -= 1
 				_last[Arsenal.C4] = now
 				var id := _number()
 				charges[id] = {"p": ev.p, "at": now + ev.fuse if ev.fuse > 0.0 else 0.0}
@@ -258,13 +282,31 @@ func send(ev: Dictionary) -> void:
 		"defuse":
 			if charges.erase(int(ev.id)):
 				event.emit({"t": "defused", "id": ev.id, "by": ME})
+		"mine":
+			if purse.bag.claymore > 0 and alive:
+				purse.bag.claymore -= 1
+				event.emit({"t": "mine", "id": _number(), "by": ME, "p": ev.p, "yaw": ev.yaw})
+				_tell_purse()
+		"mineback":
+			purse.bag.claymore = mini(Shops.item("claymore").max, purse.bag.claymore + 1)
+			event.emit({"t": "minegone", "id": ev.id, "by": ME})
+			_tell_purse()
+		"travel":
+			if purse.bag.travel > 0 and alive:
+				purse.bag.travel -= 1
+				alive = false
+				_trip = {"p": ev.p, "yaw": ev.yaw, "at": now + TRAVEL}
+				event.emit({"t": "travel", "id": ME, "p": ev.p, "yaw": ev.yaw})
+				_tell_purse()
+		"strike":                    # nobody holds land here
+			event.emit({"t": "nostrike", "why": "free", "left": 0.0})
 		"light":
 			if purse.flares > 0 and alive:
 				purse.flares -= 1
 				_flare = _number()
 				_flare_end = now + Grenades.FLARE_S
 				event.emit({"t": "hflare", "id": _flare, "by": ME, "left": Grenades.FLARE_S, "held": true, "p": [0, 0, 0], "v": [0, 0, 0]})
-				event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares})
+				_tell_purse()
 		"throw" when ev.k == Grenades.FLARE:
 			if _flare_end > now:
 				event.emit({"t": "hflare", "id": _flare, "by": ME, "left": _flare_end - now, "p": ev.o, "v": ev.v})
@@ -275,7 +317,7 @@ func send(ev: Dictionary) -> void:
 				var id := _number()
 				_nades[id] = {"k": ev.k}
 				event.emit({"t": "gren", "id": id, "by": ME, "k": ev.k, "o": ev.o, "v": ev.v, "fuse": NADE_FUSE[ev.k]})
-				event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares})
+				_tell_purse()
 		"gboom":
 			if not _nades.has(int(ev.id)):
 				return
@@ -367,10 +409,15 @@ func _buy(id: String) -> void:
 		purse.gren[n] = mini(4, purse.gren[n] + 1)
 	elif id == "flare":
 		purse.flares = mini(Shops.item(id).max, purse.flares + 1)
+	elif purse.bag.has(id):
+		purse.bag[id] = mini(Shops.item(id).max, purse.bag[id] + 1)
+		if id == "charge" and alive:
+			ammo[Arsenal.C4] = purse.bag.charge
+			_tell()
 	elif id == "vest":
 		armor = ARMOR
 		_tell()
-	event.emit({"t": "purse", "money": purse.money, "own": purse.own, "gren": purse.gren.duplicate(), "flares": purse.flares, "gain": 0, "why": "buy"})
+	_tell_purse({"gain": 0, "why": "buy"})
 
 
 func _land(ev: Dictionary) -> void:
@@ -387,7 +434,7 @@ func _land(ev: Dictionary) -> void:
 
 
 ## The damage of the bullets adds up: a fence falls, a tree leans more and more and then falls.
-func _wear_down(ev: Dictionary, dmg: float, way: int) -> void:
+func _wear_down(ev: Dictionary, dmg: float, way: int, blade := NAN) -> void:
 	for row: Array in ev.get("th", []):
 		var id := int(row[0])
 		_wear[id] = _wear.get(id, 0.0) + dmg
@@ -407,6 +454,8 @@ func _wear_down(ev: Dictionary, dmg: float, way: int) -> void:
 		if angle > old[0]:
 			_lean[id] = [angle, old[1] if old[0] >= LEANS else way, old[2] if old[0] > 0 else int(row[2])]
 			event.emit({"t": "trees", "f": [id] + _lean[id], "v": SHOT_PUSH})
+			if angle >= FELLED and not is_nan(blade):
+				event.emit({"t": "tcut", "f": [id, int(fposmod(blade, PI) / PI * 64.0)]})
 
 
 func _blast(p: Array, seen: Array, centre: float, radius: float, w: int) -> void:
@@ -426,6 +475,7 @@ func hurt(dmg: int, w: int, pierce := false) -> void:
 	var part := 0 if w == W_DROWNED else absorbed(dmg, armor, pierce)
 	armor -= part
 	hp = maxi(0, hp - dmg + part)
+	_heal_at = now + HEAL_WAIT + HEAL_EACH
 	if hp > 0:
 		event.emit({"t": "hurt", "by": ME, "dmg": dmg})
 		_tell()
@@ -491,12 +541,28 @@ func tick(dt: float) -> void:
 		_taken.pop_front()
 		_lay_vest()
 	_burn()
+	_heal()
+	_arrive()
 	_mend()
 	if now >= _weather_at:
 		_change_weather()
 	if lives_alone and alive and world.player.air <= 0.0 and now >= _drown_at:      # no vest helps
 		_drown_at = now + DROWN_GAP
 		hurt(DROWN, W_DROWNED)
+
+
+func _heal() -> void:
+	if alive and hp < HP and now >= _heal_at:
+		hp += 1
+		_heal_at = now + HEAL_EACH
+		event.emit({"t": "heal", "hp": hp})
+
+
+func _arrive() -> void:
+	if _trip and now >= _trip.at:
+		alive = true
+		event.emit({"t": "arrive", "id": ME, "p": _trip.p, "yaw": _trip.yaw})
+		_trip = {}
 
 
 ## The numbers in the lists `kinds` of `ev` are broken from now on.

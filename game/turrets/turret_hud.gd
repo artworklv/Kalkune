@@ -38,12 +38,12 @@ func show_rows(rows: Array[Dictionary]) -> void:
 		line.alignment = BoxContainer.ALIGNMENT_END
 		line.add_theme_constant_override("separation", 9)
 		if r.bad and not r.wreck:
-			line.add_child(Glyphs.icon("fix", LINE * 0.8, "bad", true))
+			line.add_child(Glyphs.icon("fix", LINE * 0.8, "bad"))
 		var n := Glyphs.label(state, 28, 800, Glyphs.RED if r.low or r.wreck else Glyphs.CREAM, true)
 		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		n.set_meta("blinks", r.low and not r.empty and not r.wreck)
 		line.add_child(n)
-		line.add_child(Glyphs.icon(["tur_sg", "tur_mg", "tur_mk"][r.k], LINE, "bad" if r.wreck else "", true))
+		line.add_child(Glyphs.icon(["tur_sg", "tur_mg", "tur_mk"][r.k], LINE, "bad" if r.wreck else ""))
 		line.add_child(_dial(r))
 		add_child(line)
 		_lines.append(n)

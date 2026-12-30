@@ -10,9 +10,9 @@ const TABS: Array[Array] = [["foot", "stand", "keys.foot"], ["car", "car", "keys
 const FOOT := {
 	"ShiftLeft": ["run", "run"], "Space": ["jump", "jump"], "KeyC": CROUCH, "ControlLeft": CROUCH, "KeyZ": ["prone", "prone"],
 	"KeyE": ["door", "use"], "KeyV": ["bipod", "sill"], "KeyQ": ["peekL", "peekL"], "KeyX": ["peekR", "peekR"], "KeyR": ["reload", "reload"], "KeyB": ["mode", "mode"],
-	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyL": ["flare", "flare"], "KeyY": ["wall", "build"], "KeyU": ["people", "squad"],
+	"KeyN": ["torch", "torch"], "KeyI": ["bag", "kit"], "KeyG": ["gr0", "nade"], "KeyH": ["gr2", "nadeNext"], "KeyL": ["flare", "flare"], "KeyY": ["wall", "build"], "KeyU": ["people", "squad"], "KeyJ": ["claymore", "mine"], "KeyO": ["eye", "glass", "aimToggle"],
 }
-const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4"]
+const GUN_KEYS: Array[String] = ["main1", "main2", "pistol", "rpg", "c4", "blade"]
 const CAR := {
 	"KeyW": ["gas", "gas"], "KeyS": ["brake", "reverse"], "KeyA": ["wheel", "steerL"], "KeyD": ["wheel", "steerR"], "Space": ["brake", "brake"],
 	"ShiftLeft": ["park", "park"], "KeyE": ["exit", "exit"], "KeyV": ["cam", "cam"], "KeyQ": ["lean", "lean"], "KeyL": ["beam", "beam"], "KeyH": ["horn", "horn"], "KeyR": ["reload", "reload"],
@@ -37,7 +37,7 @@ const GAP := 8.0
 ## The steps of the combinations: `K:slot` the key of a slot, `H:slot` a held key, m0 m1 m2 the mouse (h = held), + and > between them, else a pictogram.
 const COMBOS := {
 	"foot": [["hm2 + H:ShiftLeft", "breath"], ["hm1 > right > m1", "wheel"], ["K:KeyZ > bipod", "bipod"], ["eye + K:KeyV > m0", "sill"], ["eye + K:Space", "vault"],
-		["H:ShiftLeft + H:KeyW", "run"], ["ladder + H:KeyW", "ladder"], ["H:KeyQ + hm2 + m0", "corner"], ["H:KeyG + hm2", "lob"], ["K:KeyL > H:KeyL", "flare"], ["shop + K:KeyE", "buy"], ["K:KeyM > K:Digit1 K:Digit2", "layers"], ["K:KeyY > m0 > H:KeyE", "build"], ["eye > K:KeyU", "squad"]],
+		["H:ShiftLeft + H:KeyW", "run"], ["ladder + H:KeyW", "ladder"], ["H:KeyQ + hm2 + m0", "corner"], ["H:KeyG + hm2", "lob"], ["K:KeyL > H:KeyL", "flare"], ["shop + K:KeyE", "buy"], ["K:KeyM > K:Digit1 K:Digit2", "layers"], ["K:KeyY > m0 > H:KeyE", "build"], ["eye > K:KeyU", "squad"], ["H:KeyO + m1", "glass"]],
 	"car": [["K:KeyE > K:Digit1 right K:Digit5", "seat"], ["K:KeyQ > m0", "window"], ["brake > H:KeyS", "reverse"], ["K:KeyQ > K:Digit4 > m0", "rpg"]],
 	"btr": [["K:KeyE > K:Digit1 right K:Digit8", "seat"], ["K:Digit3 > m0", "turret"], ["K:Digit4 > K:KeyQ > m0", "port"], ["hm2", "zoom"], ["m1", "guns"]],
 	"c4": [["K:Digit5 > m0 > K:KeyF", "radio"], ["K:Digit5 > K:KeyT > m0", "timer"], ["eye + K:KeyE", "defuse"]],
@@ -93,7 +93,7 @@ func slots() -> Dictionary:
 	match tab:
 		"foot":
 			var out := MOVE.merged(COMMON).merged(FOOT)
-			for i in GUN_KEYS.size():
+			for i in GUN_KEYS.size() if guns.size() > 5 else 5:
 				out["Digit%d" % (i + 1)] = [guns[i] if i < guns.size() else i, GUN_KEYS[i]]
 			return out
 		"car":
@@ -129,7 +129,6 @@ func render() -> void:
 		y += KEY + GAP
 	for i in _mouse.size():
 		_mouse[i].set_pressed_no_signal(i == _mouse_at)
-		_mouse[i].get_child(0).tint = Glyphs.DADO if i == _mouse_at else Glyphs.PAINT
 	_render_row(acts)
 	for n in _combos.get_children():
 		_combos.remove_child(n)
@@ -174,7 +173,6 @@ func _add_key(code: String, acts: Dictionary, x: float, y: float, width: float, 
 		letter.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	if act:
 		var pic := _picture(act[0], 45)
-		pic.tint = ink
 		pic.moves = false            # one icon moves, that of the chosen key
 		Stage.put(n, pic, width - 10 - pic.size.x, KEY - 8 - pic.size.y, pic.size.x, pic.size.y)
 
@@ -195,7 +193,6 @@ func _build_mouse() -> void:
 		b.tooltip_text = "keys.%s" % MOUSE[i][1]
 		b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		var pic := Glyphs.gun(guns[0], 44) if i == 2 else Glyphs.icon(MOUSE[i][0], 56)
-		pic.tint = Glyphs.PAINT
 		Stage.put(shell, b, places[i].x, places[i].y, pic.size.x + 20, pic.size.y + 20)
 		b.add_child(pic)
 		pic.position = Vector2(10, 10)
@@ -216,7 +213,6 @@ func _render_row(acts: Dictionary) -> void:
 		n.queue_free()
 	var act: Array = MOUSE[_mouse_at] if _mouse_at >= 0 else acts[selected]
 	var pic := _picture(act[0], 62)
-	pic.tint = Glyphs.CREAM
 	_row.add_child(pic)
 	_row.add_child(Glyphs.label("keys.%s" % act[1], 50, 800, Glyphs.CREAM))
 	var change: WordButton = null
