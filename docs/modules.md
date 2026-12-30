@@ -377,8 +377,14 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **Sounds**: `audio.gd` has a function for each kind of event: `shot`, `foley`, `impact`, `ricochet`, `flyby`, `blast`,
   `deafen`, `submerge`, `loop` (a sound that moves: `move`, `rate`, `gain`, `stop`), `voice` (a sound of the place), `walker(own)` (the steps of
   one body). `audio.play` takes a name of `game/audio/mix.json`. `ambience.hush(s)`: the place falls silent. `load_siege()` loads the sounds of the zombies.
-- **What is heard**: the page plays all sounds (`web/src/audio.js`), not the engine: do not add an `AudioStreamPlayer`. `tools/hear.mjs` records
-  this game and the old one at the same places and measures the echo, the levels and "indoors or not".
+- **What is heard**: in the web build the page plays all sounds (`web/src/audio.js`), not the engine: add no `AudioStreamPlayer` to code that the web build
+  runs. The app has no page: `GodotSound` (`game/audio/godot_sound.gd`) has the same functions (`open`, `load`, `play`, `far`, `voice`, `loop`, `mix`, `move`, `rate`, `wall`, `stop`,
+  `ears`, `indoors`, `rain`, `hearing`, `under`, `ring`, `volume`, `state`) in the mixer of the engine, and `audio.gd` holds one of the two in `_page`. A number of the sound graph
+  that both need is in `game/audio/graph.json`. A new function of the page needs its twin in `GodotSound`, and a row in `tools/sound_ways.mjs` if it changes a volume or a cut-off.
+  The buses of the app: `Out` (limiter, the option of the player), `Hear` (echo, hearing), `Ring`, `Open`, `Rain`, `Own`, and 64 ways, one for each sound with a place. When all
+  48 ways of the single sounds play, a louder sound takes the way of the quietest one; a sound of the own player needs no way. The echo is the library `native/k16sound.c`
+  (`K16Send` on each way, `K16Echo` on `Hear`); without it (`tools/sound_lib.sh` did not run) the app is dry and says so in its log. A take shorter than 6 s is kept as samples.
+  `tools/hear.mjs` records this game and the old one at the same places and measures the echo, the levels and "indoors or not"; `--app` does it for the app, without a browser.
 - **`usable(from: Vector3, to: Vector3) -> Dictionary`** of any module: the thing in front of the eye that the use key uses, `{}` =
   nothing. `dist` (m) is necessary; `parts` and `text` are for the hint, `use: Callable` is what the key does. `main.gd` takes the nearest one.
 - The map asks these functions when a module has them: `players.plan_dots()`, `plan_marks(z)`, `map_marks()` ({kind, x, z, name}; the kinds
@@ -421,7 +427,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - **Before the engine**: `shell.html` has the picture `front.webp`, its letters `front.woff2` and its words in three languages. `tools/front.py` makes both files and `share.png`
   (the picture of a shared link). Run it after a change of `menu/art` or of these words. `loader.js` takes the words from `FRONT_WORDS`.
 - **The language of a first visit** is the first one of the browser that the game has (`I18n.first_of`). The player still says yes to it.
-- **The sound behind the first page** is `web/src/menuSound.js`, with a sound graph of its own. It begins after a click or a key and ends when the game starts.
+- **The sound behind the first page** is `web/src/menuSound.js`, with a sound graph of its own. It begins after a click or a key and ends when the game starts. In the app it is
+  `MenuSound` (`game/audio/menu_sound.gd`), which needs no click; `menu.gd` calls `front(volume)` of the one it holds.
 - **The line below the title** (`StartPage.tell_front`) comes from `/healthz` of the server: who plays, and how many sectors are free. The page asks once at the start and after
   a game. It waits for 3 s at most, and nothing waits for it. An older server, no answer or a page that plays alone has no line. Without a page the engine asks (`HTTPRequest`), with the same rule:
   a build that may not join the players (`net.is_alone()`) asks nobody.
