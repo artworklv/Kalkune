@@ -430,6 +430,29 @@ test('with Metal the first draw calls come after all programs are made, in the g
   expect(calls.at(-1)).toEqual(['draw', first]);
 });
 
+test('a rare program of the file does not hold the first picture, and a draw call of the game gets it at once', async () => {
+  const [often, rare] = ['often', 'rare'].map((x) => `// ${x}\n${WORLD}`), { gl, calls, program, queue, tick } = card({ early: Promise.resolve([['void main() {}', often, null], ['void main() {}', rare, null, 1]]) });
+  const list = [often, rare].map(program), made = () => calls.filter(([k]) => k === 'link').map(([, p]) => p), drawn = () => calls.filter(([k]) => k === 'draw').length;
+  const picture = () => { for (const p of list) { gl.useProgram(p); gl.drawArrays(); } };
+  await Promise.resolve();
+  tick();
+  picture();                                     // the grains of the loading
+  tick();
+  expect([made().map((p) => p[2]), queue.waiting()]).toEqual([[often], 1]);
+  gl.done.add(made()[0]);
+  tick();
+  picture();
+  expect([queue.waiting(), drawn(), made().length]).toEqual([0, 1, 1]);
+  queue.play();
+  picture();
+  tick();
+  expect(made().map((p) => p[2])).toEqual([often, rare]);
+  gl.done.add(made()[1]);
+  tick();
+  picture();
+  expect([queue.waiting(), drawn()]).toEqual([0, 4]);
+});
+
 test('a program of the canvas that the build knows needs no compiler at its first draw call', async () => {
   const canvas = 'uniform sampler2D source;\n', { gl, calls, program, tick } = card({ early: Promise.resolve([['void main() {}', canvas]]) });
   program('void main() {}');
