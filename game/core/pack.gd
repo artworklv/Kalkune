@@ -44,12 +44,27 @@ func ints(run: Array) -> PackedInt32Array:
 
 
 func image(entry: Dictionary) -> Image:
-	var out := Image.new()
 	var data := bytes(entry.run)
+	if entry.get("raw"):
+		return ready_image(entry.raw, data)
+	var out := Image.new()
 	var err := load_ktx(out, data) if entry.type == "image/ktx2" else out.load_png_from_buffer(data)
 	if err != OK:
 		push_error("pack: an image: %s" % error_string(err))
 	return out
+
+
+## A picture that a worker made for the graphics card (web/src/basis.js): [format, width, height, 1 = with mip levels].
+static func ready_image(raw: Array, data: PackedByteArray) -> Image:
+	return Image.create_from_data(int(raw[1]), int(raw[2]), int(raw[3]) == 1, int(raw[0]) as Image.Format, data)
+
+
+## The numbers of the formats that this graphics card reads: for Basis, for the engine. The same choice as in modules/ktx of Godot 4.7.
+static func formats() -> Dictionary:
+	var has := func(title: String) -> bool: return RenderingServer.has_os_feature(title)
+	var rgb: Variant = [6, Image.FORMAT_BPTC_RGBA] if has.call("bptc") else [2, Image.FORMAT_DXT1] if has.call("s3tc") else [0, Image.FORMAT_ETC2_RGB8] if has.call("etc2") else null
+	var rgba: Variant = [10, Image.FORMAT_ASTC_4x4_HDR] if has.call("astc") else [6, Image.FORMAT_BPTC_RGBA] if has.call("bptc") else [3, Image.FORMAT_DXT5] if has.call("s3tc") else [1, Image.FORMAT_ETC2_RGBA8] if has.call("etc2") else null
+	return {"rgb": rgb, "rgba": rgba}
 
 
 ## The loader of Godot 4.7 makes an sRGB KTX2 texture 32 bits a texel and converts it to linear light in 8 bits: 4 to 8 times

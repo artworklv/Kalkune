@@ -2,6 +2,7 @@
 // BatchedMesh. The meshes of one section and one material are one mesh, small ones over all sections of a house. The leaves of the doors and the panes are such
 // meshes too: each vertex has the number of its door and of its pane, and the shader turns or hides it
 // (game/world/site.gdshader). The numbers are those of the server: the order of the houses, then `n` of the build.
+import { picture } from './basis.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { openBasements } from './basement14.js';
 import { createPack } from './pack.js';
@@ -332,7 +333,10 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
   const shared = new Set(files.flatMap(({ doc }) => doc.materials.map((m) => m.extras?.k16_share))), own = new Set(files.flatMap(({ doc }) => doc.materials.map((m) => m.name)));
   for (const [f, { doc, image }] of [...files, ...(town ? [texturesOf(town, (m) => shared.has(m.name) && !own.has(m.name))] : [])].entries()) {
     const first = images.length;
-    for (let i = 0; i < (doc.images?.length ?? 0); i++) images.push({ run: pack.add(image(i)), type: doc.images[i].mimeType });
+    for (let i = 0; i < (doc.images?.length ?? 0); i++) {
+      const { bytes, raw = doc.images[i].raw } = picture(image(i));      // k16.glb came through flattenGlb, its pictures are ready
+      images.push({ run: pack.add(bytes), type: doc.images[i].mimeType, raw });
+    }
     const texture = (t) => (t ? { image: first + (doc.textures[t.index].extensions?.KHR_texture_basisu ?? doc.textures[t.index]).source, scale: t.scale ?? 1,
       nearest: doc.samplers?.[doc.textures[t.index].sampler ?? 0]?.minFilter === 9984, texels: doc.samplers?.[doc.textures[t.index].sampler ?? 0]?.magFilter === 9728 } : null);
     indexOf[f] = doc.materials.map((m) => {

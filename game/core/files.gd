@@ -46,6 +46,11 @@ signal _came(key: String)
 signal _arrived(id: int, bytes: PackedByteArray)
 
 
+func _ready() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("kalkune").formats(JSON.stringify(Pack.formats()))
+
+
 ## All modules are there: the line begins, beside the driver, which makes the programs of the first picture for some seconds.
 func open_line() -> void:
 	_is_open = true
