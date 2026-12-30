@@ -23,6 +23,7 @@ const WORKERS = 2, TILE_WORKERS = (navigator.hardwareConcurrency ?? 8) < 6 ? 1 :
 const workers = [], tiles = [], waiting = new Map(), own = new Map(), sizes = new Map();
 // ?tiles=<address> takes the streamed files of another host
 const host = new URLSearchParams(location.search).get('tiles') ?? undefined;
+let formats = null;      // of the pictures: what the graphics card reads (basis.js)
 let last = 0, home = null, words = window.FRONT_WORDS;      // of shell.html, until the engine tells its own
 
 // the reports for the server: the worker of the link sends them
@@ -66,12 +67,12 @@ const early = createEarly((key, done) => {
 function ask(url, how, done) {
   if (workers.length < WORKERS) workers.push(worker());
   waiting.set(++last, done);
-  workers[last % workers.length].postMessage({ id: last, url: new URL(url, document.baseURI).href, how, patient: started });
+  workers[last % workers.length].postMessage({ id: last, url: new URL(url, document.baseURI).href, how, patient: started, formats });
 }
 function askTile(name, done) {
   if (tiles.length < TILE_WORKERS) tiles.push(worker('tileWorker.js'));
   waiting.set(++last, done);
-  tiles[last % tiles.length].postMessage({ id: last, name, models: new URL('models', document.baseURI).href, host });
+  tiles[last % tiles.length].postMessage({ id: last, name, models: new URL('models', document.baseURI).href, host, formats });
 }
 
 // before the listener of the engine, which only has an English alert()
@@ -159,6 +160,8 @@ window.kalkune = {
   },
   // of game/core/occlusion.gd
   occlusion: programs?.occlusion ?? null,
+  /** JSON: `wanted` of basis.js; before the first `load`. */
+  formats(json) { formats = JSON.parse(json); },
   ask(json, done) {
     waiting.set(++last, done);
     home.postMessage({ id: last, ask: json });
@@ -167,7 +170,7 @@ window.kalkune = {
     if (how === 'site') {
       home ??= worker();
       waiting.set(++last, done);
-      home.postMessage({ id: last, url: new URL(url, document.baseURI).href, how });
+      home.postMessage({ id: last, url: new URL(url, document.baseURI).href, how, formats });
       return;
     }
     if (!early.take(`${how} ${url}`, done)) ask(url, how, done);

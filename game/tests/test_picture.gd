@@ -204,3 +204,76 @@ func test_no_trial_while_something_loads() -> bool:
 		size.step(frame, 1.0, true, func() -> Array: return [-1.0, frame * 970.0, true])
 	t.equal(size.scale, 1.0, "tiles load")
 	return true
+
+
+# ---------------------------------------------------------------- simulated players
+
+## Plays `seconds` from the size `from`. `need(time)` = [ms of the processor, ms for the pixels of the whole canvas]; `hz` of the display, 0 = it holds
+## no frame; `long` = the part of the frames that are 20 to 60 ms longer by chance; `mixed` = a full queue: frames of 5 ms, then a long one.
+## No browser tells the time of the card here. Gives for each 20 s [the size, the frames in a second], and how often the size changed.
+func _player(seconds: float, from: float, hz: int, need: Callable, long := 0.03, mixed := false) -> Array:
+	var size := PictureSize.new()
+	size.scale = from
+	var random := RandomNumberGenerator.new()
+	random.seed = 11
+	var rows := []
+	var changes := 0
+	var time := 0.0
+	var debt := 0.0
+	var frames := 0
+	while time < seconds:
+		var cost: Array = need.call(time)
+		var ms: float = (cost[0] + cost[1] * size.scale * size.scale) * random.randf_range(0.95, 1.05)
+		if mixed:
+			debt += ms - 5.0
+			ms = 5.0
+			if random.randf() < 0.3:
+				ms += maxf(0.0, debt)
+				debt = 0.0
+		if random.randf() < long:
+			ms += random.randf_range(20.0, 60.0)
+		if hz:
+			ms = ceilf(ms * hz / 1000.0 - 0.06) * 1000.0 / hz
+		var was := size.scale
+		size.step(ms / 1000.0, 1.0, true, func() -> Array: return [-1.0, ms, false])
+		changes += int(size.scale != was)
+		time += ms / 1000.0
+		frames += 1
+		if time >= 20.0 * (rows.size() + 1):
+			rows.append([size.scale, frames / 20.0])
+			frames = 0
+	return [rows, changes]
+
+
+## A MacBook that stood at 60 % with 10 ms for a frame, because some long frames held it there.
+func test_the_free_time_belongs_to_the_picture() -> bool:
+	for hz: int in [0, 60, 120]:
+		var got := _player(180.0, 0.6, hz, func(_time: float) -> Array: return [4.0, 16.7])
+		for row: Array in got[0].slice(2):
+			t.check(row[0] >= 0.75 and row[1] > 50.0, "display %d: %s" % [hz, got])
+		t.check(got[1] <= 16, "and it does not swing: %d changes" % got[1])
+	return true
+
+
+func test_a_full_queue_of_quick_and_long_frames_is_a_slow_picture() -> bool:
+	var got := _player(180.0, 1.0, 0, func(_time: float) -> Array: return [4.0, 24.0], 0.02, true)
+	for row: Array in got[0].slice(2):
+		t.check(row[0] <= 0.8 and row[1] > 50.0, "Firefox: %s" % [got])
+	return true
+
+
+func test_the_size_follows_the_place() -> bool:
+	for hz: int in [0, 60]:
+		var got := _player(240.0, 1.0, hz, func(time: float) -> Array: return [4.0, 8.0] if time > 60.0 and time < 120.0 else [5.0, 22.0], 0.02)
+		var rows: Array = got[0]
+		t.check(rows[2][0] <= 0.8 and rows[2][1] > 48.0, "display %d, the yard: %s" % [hz, got])
+		t.equal(rows[5][0], 1.0, "display %d, the open country: %s" % [hz, got])
+		t.check(rows[8][0] <= 0.8 and rows[8][1] > 48.0, "display %d, the yard again: %s" % [hz, got])
+	return true
+
+
+func test_a_fight_that_costs_the_processor_changes_nothing() -> bool:
+	var got := _player(240.0, 1.0, 60, func(time: float) -> Array: return [22.0, 9.0] if time > 60.0 and time < 120.0 else [5.0, 9.0])
+	for row: Array in got[0]:
+		t.equal(row[0], 1.0, "the size stays: %s" % [got])
+	return true

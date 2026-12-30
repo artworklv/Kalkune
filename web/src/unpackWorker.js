@@ -1,6 +1,7 @@
 // Downloads a model and makes it readable for Godot, away from the thread of the game.
 import { createGet } from './again.js';
 import { createKept } from './kept.js';
+import { prepare } from './basis.js';
 import { buildBody } from './body.js';
 import { flattenGlb } from './flattenGlb.js';
 import { buildCurtains } from './curtains.js';
@@ -45,9 +46,12 @@ const MAKE = {
   },
 };
 
-self.onmessage = async ({ data: { id, url, how, ask, patient } }) => {
+const PICTURES = new Set(['flat', 'rig', 'site', 'sharp']);
+
+self.onmessage = async ({ data: { id, url, how, ask, patient, formats } }) => {
   tries = patient ? Infinity : undefined;
   try {
+    if (PICTURES.has(how)) await prepare(formats, (file) => again(new URL(file, self.location.href).href));
     if (ask) destruction ??= createDestruction(...site);
     const bytes = ask ? destruction.ask(JSON.parse(ask)) : await MAKE[how](url);
     self.postMessage({ id, bytes }, [bytes]);

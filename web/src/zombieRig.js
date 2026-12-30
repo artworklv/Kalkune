@@ -4,6 +4,7 @@
 import { open, tangents } from './body.js';
 import { createPack } from './pack.js';
 import { multiply } from './readFlat.js';
+import { picture } from './basis.js';
 import { unpackGlb } from './unpackGlb.js';
 
 export const FPS = 30;
@@ -162,6 +163,6 @@ export async function buildRig(data, more) {
     info: names.map((n, i) => PARTS.indexOf(partOf(n)) | (under(i, 'spine_01') ? 16 : 0) | (under(i, 'spine_03') ? 32 : 0) | (CUTS.findIndex((c) => under(i, c)) + 1) << 6),
     rest: pack.add(new Float32Array(bind.flat())), matrices: pack.add(matrices), poses: pack.add(poses),
     materials: doc.materials.map((m) => ({ albedo: image(m.pbrMetallicRoughness.baseColorTexture), orm: image(m.pbrMetallicRoughness.metallicRoughnessTexture), normal: image(m.normalTexture), glow: image(m.emissiveTexture), strength: m.emissiveFactor[0], cutoff: m.alphaCutoff ?? 0.5 })),
-    images: doc.images.map((i) => ({ type: i.mimeType, run: pack.add(src.bytes(i.bufferView)) })),
+    images: doc.images.map((i) => { const { bytes, raw } = picture(src.bytes(i.bufferView)); return { type: i.mimeType, run: pack.add(bytes), raw }; }),
   });
 }

@@ -209,16 +209,18 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   its grey material, makes programs that nobody needs, and does not prepare the right one.
 - A frame can have the depth of a thing whose colours are not ready: a black shape, or a black world after a change of the light. `shaders.js` does not show such a frame:
   the last picture stays, and the next 6 frames draw no depth first. A new pass that draws to the screen needs nothing for this.
-- `game/environment/picture_size.gd` sets the size of the 3D picture. It gets smaller only when the frames come late and the graphics card is the cause. OpenGL and Direct3D
-  tell the time of the card (`web/src/cardTime.js`). With Metal this time is wrong (90 ms at 60 frames in a second), so there the work of the page in its frame decides:
-  when it is 70 % of a late frame, this rule leaves the size as it is. But that work has the waits for the card in it. So there the game also makes a trial: when 8 % of the
-  frames in 4 s are late (over 25 ms), the picture is 15 % smaller for 4 s, and stays so only when at least a quarter of the late frames went. Else the old size comes back,
-  and the next trial waits 1, 2, then 4 minutes. No trial begins in the first 20 s of play or while a tile or a program loads.
-  Without a page `game/environment/card_time.gd` gives the two times, with the numbers of `cardTime.js`: the engine measures the picture of the world between two
-  time stamps of the card (OpenGL of a desktop; none with OpenGL ES). No answer, or an answer above twice the time between two frames, counts as "does not tell".
+- `game/environment/picture_size.gd` sets the size of the 3D picture, 60 to 100 %. The free time of a frame belongs to the picture: the aim is 14.5 ms, so 60 frames in a second with
+  some time left. All numbers are the mean of the frames of 3 s after the last change. Long frames do not count if they are at most 6 % (a tile, the memory); more of them do.
+  OpenGL and Direct3D in Chrome tell the time of the card (`web/src/cardTime.js`): then the card decides, at once. With Metal this time is wrong (90 ms at 60 frames in a second), and Firefox
+  tells none. There the work of the page has its waits for the card in it, so a trial finds the cause. When the mean is over 18 ms for 6 s, the picture is 30 % smaller for 4 s.
+  It stays smaller if the frames got shorter by a third of what the pixels can give, and the two sizes tell the one between them. Else the old size comes back,
+  and the next trial waits 1, 2, then 4 minutes. A larger size that does not hold waits 20, 40, then 80 s. No trial begins in the first 20 s of play or while a tile or a program loads.
+  The tests play it with simulated players (`_player` in `test_picture.gd`).
 - Without a page the driver makes the programs of a shader in the frame that draws it first. So `Shaders.waiting()` is there the number of shaders that `reveal` did
   not show yet, the picture rests until `reveal` (`Shaders.holds()`), and `reveal` shows one shader in a frame. The engine keeps the programs in `user://shader_cache`.
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
+- **A worker makes the pictures of the models ready** (`web/src/basis.js`): KTX2 becomes the format that the graphics card reads, so the game only gives the bytes to the card. The engine needs 100 ms for a picture of 2048 px, in one
+  frame. A pack then has `raw` beside `run`, and `Pack.image` and `Glb.texture` take both forms. `Pack.formats` has the choice of the format, the same as in the engine. The bodies of the players and all runs without a page still use the engine.
 - **The files after the first picture stand in one line** (`turn`, `over` and `pass_on` of `game/core/files.gd`). `EARLY` has only what the first picture shows. All else has a name in `JOIN`, `HORDE` or `REST`, and
   comes in that order from the moment when all modules are there: the driver then makes programs for some seconds, and the line is free. The page joins the server only when all of `JOIN` is over
   (`Files.is_whole`), so nobody is invisible and no gun is missing. `REST` comes while he plays, never in a fight, and not more than one picture or mesh in a frame. A new file that can wait: `await Files.turn(&"name")`,
