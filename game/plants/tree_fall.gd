@@ -38,6 +38,8 @@ class Motion:
 	var w := 0.0
 	var falls := false
 
+const NOTCH_AT := 0.3                ## bark.gdshader has the same two: where the depth of a notch ends, in radii from the middle
+const NOTCH_SLOPE := 0.8
 var state: Dictionary[int, Vector3i] = {} ## the number of a tree -> a, d, y; also of trees that are not loaded
 
 var _world: World
@@ -58,8 +60,9 @@ var _bodies_wait := 0.0
 var _broken: Dictionary[Trees.Plant, bool] = {}
 var cuts: Dictionary[int, int] = {}      ## the number of a tree that a blade felled -> the tilt of the cut, 64 parts of a half turn
 var notches: Dictionary[int, Array] = {} ## the number of a tree -> [the direction of its fall, m, until when]
-var _wedges := MultiMesh.new()
+var _wedges := MultiMesh.new()       ## the open wood of the notches
 var _faces := MultiMesh.new()        ## the smooth faces of the cuts, at the stump and at the trunk
+var _heaps := MultiMesh.new()        ## the sawdust
 var _wood := MultiMesh.new()
 var _wood_due := false
 
@@ -135,6 +138,16 @@ func setup(world: World, trees: Trees) -> void:
 	cut.material_override = node.material_override
 	cut.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(cut)
+	_heaps.transform_format = MultiMesh.TRANSFORM_3D
+	_heaps.mesh = _dust()
+	_heaps.instance_count = 64
+	_heaps.visible_instance_count = 0
+	_heaps.custom_aabb = _wood.custom_aabb
+	var dust := MultiMeshInstance3D.new()
+	dust.multimesh = _heaps
+	dust.material_override = node.material_override
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dust)
 
 
 ## A cut face of the radius 1: the rings of the wood, the dark bark at the edge, and a low rim that closes the trunk.
@@ -219,21 +232,51 @@ func lying(from: Vector3, way: Vector3, far: float) -> Dictionary:
 func _wedge() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pale := Color(1.12, 1.06, 0.96)
-	var dark := Color(0.62, 0.50, 0.38)
-	# the mouth lies on the bark: the pale floor below, the dark depth above it
-	var rows: Array[Array] = [[-0.03, pale], [0.05, pale], [0.16, dark], [0.36, dark], [0.42, pale]]
-	for i in 10:
-		var a := lerpf(-0.95, 0.95, i / 10.0)
-		var b := lerpf(-0.95, 0.95, (i + 1) / 10.0)
-		for k in rows.size() - 1:
-			var narrow := func(turn: float, y: float) -> Vector3:      # it ends in a point at both sides
-				var open := cos(turn / 0.95 * PI / 2.0)
-				return Vector3(cos(turn) * 1.03, lerpf(0.02, y, open), sin(turn) * 1.03)
-			for v: Array in [[a, k], [b, k], [b, k + 1], [a, k], [b, k + 1], [a, k + 1]]:
-				st.set_color(rows[v[1]][1])
-				st.set_normal(Vector3(cos(v[0]), 0.3, sin(v[0])).normalized())
-				st.add_vertex(narrow.call(v[0], rows[v[1]][0]))
+	var fresh := Color(1.35, 1.27, 1.12)
+	var deep := Color(0.34, 0.26, 0.19)
+	var turn := acos(NOTCH_AT)
+	for roof in 2:                 # the flat floor, and the roof that comes down to it: they meet deep in the trunk
+		var up := func(v: Vector2) -> Vector3: return Vector3(v.x, roof * NOTCH_SLOPE * (v.x - NOTCH_AT), v.y)
+		st.set_normal(Vector3.UP if roof == 0 else Vector3(0.75, 0.65, 0.0))      # (the roof looks out, it does not go black)
+		for i in 12:
+			var p := Vector2.from_angle(lerpf(-turn, turn, i / 12.0)) * 0.99
+			var q := Vector2.from_angle(lerpf(-turn, turn, (i + 1) / 12.0)) * 0.99
+			var rows: Array[Array] = [[NOTCH_AT, deep], [NOTCH_AT + 0.05, deep], [NOTCH_AT + 0.16, fresh * 0.8], [1.0, fresh]]
+			for k in 3:
+				var from: float = rows[k][0]
+				var to: float = rows[k + 1][0]
+				var a := Vector2(minf(from, p.x), p.y)
+				var b := Vector2(minf(from, q.x), q.y)
+				var c := Vector2(minf(to, q.x), q.y)
+				var d := Vector2(minf(to, p.x), p.y)
+				for v: Array in [[a, k], [b, k], [c, k + 1], [a, k], [c, k + 1], [d, k + 1]]:
+					st.set_color(rows[v[1]][1])
+					st.add_vertex(up.call(v[0]))
+	return st.commit()
+
+
+## The sawdust under a cut, 1 m round it: a low heap and the crumbs beside it.
+func _dust() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	var rim: Array[Vector3] = []
+	for i in 14:
+		var p := Vector2.from_angle(TAU * i / 14.0) * random.randf_range(0.22, 0.40)
+		rim.append(Vector3(p.x, -0.02, p.y))
+	for i in 14:
+		for v: Vector3 in [Vector3(0, 0.07, 0), rim[i], rim[(i + 1) % 14]]:
+			st.set_color(Color(1.3, 1.22, 1.05) if v.y > 0.0 else Color(1.05, 0.95, 0.80))
+			st.add_vertex(v)
+	for i in 90:
+		var at := Vector2.from_angle(random.randf() * TAU) * (0.25 + 0.75 * random.randf() ** 1.6)
+		var turn := random.randf() * TAU
+		st.set_color(Color.WHITE * random.randf_range(0.95, 1.3))
+		for k in 3:
+			var p := at + Vector2.from_angle(turn + TAU * k / 3.0) * random.randf_range(0.012, 0.03)
+			st.add_vertex(Vector3(p.x, 0.03 + 0.01 * k, p.y))
 	return st.commit()
 
 
@@ -277,7 +320,7 @@ func _splinters() -> ArrayMesh:
 func cut_faces(t: Trees.Plant) -> Array[Transform3D]:
 	var bark := _trees.bark_at(t, t.fall.z)
 	var aside := Vector3(bark.x, 0.0, bark.z)
-	var r := 1.05 * bark.y
+	var r := 0.99 * bark.y
 	var tilt := cuts[t.id] / 64.0 * PI
 	tilt = clampf(tilt if tilt < PI / 2.0 else tilt - PI, -0.8, 0.8)
 	var to := Vector2(t.fall.x, t.fall.y)
@@ -290,6 +333,8 @@ func cut_faces(t: Trees.Plant) -> Array[Transform3D]:
 func _show_wood() -> void:
 	var n := 0
 	var faces := 0
+	var heaps := 0
+	var cut: Array[Dictionary] = []      # what the bark must leave out
 	for t: Trees.Plant in _broken.keys().slice(-256):
 		if not t.shown:
 			continue
@@ -298,6 +343,12 @@ func _show_wood() -> void:
 			_faces.set_instance_transform(faces, both[0])
 			_faces.set_instance_transform(faces + 1, both[1])
 			faces += 2
+			if absf(cuts[t.id]) < 3.0:               # level: the gap is one of a saw
+				var bark := _trees.bark_at(t, t.fall.z)
+				cut.append({"t": t, "y": t.fall.z, "bark": bark, "d": 0.0, "gap": maxf(0.7 * t.fall.w, 0.005)})
+				if heaps < _heaps.instance_count:
+					_heaps.set_instance_transform(heaps, Transform3D(Basis(Vector3.UP, TAU * t.hash), Vector3(t.at.x, _trees.floor_at(t.at), t.at.z)))
+					heaps += 1
 			continue
 		var r := t.r * 0.97
 		_wood.set_instance_transform(n, Transform3D(Basis(Vector3.UP, TAU * t.hash).scaled_local(Vector3(r, minf(0.28, 1.4 * r), r)), t.over(t.fall.z)))
@@ -308,11 +359,18 @@ func _show_wood() -> void:
 		var t: Trees.Plant = _trees.by_id.get(id)
 		if t and t.shown and not t.down and wedges < _wedges.instance_count:
 			var bark := _trees.bark_at(t, notches[id][1])
-			var r := bark.y
-			_wedges.set_instance_transform(wedges, Transform3D(Basis(Vector3.UP, -int(notches[id][0]) / float(DIRS) * TAU).scaled_local(Vector3(r, 0.9 * r, r)), t.over(notches[id][1]) + Vector3(bark.x, 0.0, bark.z)))
+			var d := int(notches[id][0]) / float(DIRS) * TAU
+			_wedges.set_instance_transform(wedges, Transform3D(Basis(Vector3.UP, -d).scaled_local(Vector3.ONE * bark.y), t.over(notches[id][1]) + Vector3(bark.x, 0.0, bark.z)))
+			cut.append({"t": t, "y": notches[id][1], "bark": bark, "d": d, "gap": 0.0})
+			if heaps < _heaps.instance_count:
+				var under := t.at + Vector3(cos(d), 0.0, sin(d)) * 1.2 * t.r
+				_heaps.set_instance_transform(heaps, Transform3D(Basis(Vector3.UP, TAU * t.hash), Vector3(under.x, _trees.floor_at(under), under.z)))
+				heaps += 1
 			wedges += 1
 	_wedges.visible_instance_count = wedges
 	_faces.visible_instance_count = faces
+	_heaps.visible_instance_count = heaps
+	_trees.saw_cuts(cut)
 
 
 # ---------------------------------------------------------------- where a tree comes to rest

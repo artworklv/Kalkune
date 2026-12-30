@@ -97,7 +97,10 @@ var _way := Vector3.ZERO
 var _field := 0.0
 var _sight := 0.0
 var _vehicle := Vector2.ZERO              # the height and the distance in the view of the vehicle that the camera looks at, 0 = none
-var _bark: Dictionary[int, PackedVector3Array] = {}      ## kind -> the places of its bark, after the first cut
+var _bark: Dictionary[Vector2i, Vector3] = {}
+var _bark_shader: Shader = load("res://plants/bark.gdshader")
+var _saw_tree := PackedVector4Array()
+var _saw_cut := PackedVector4Array()
 var _wait := 0.0
 var _dug := true
 var _bodies: Dictionary[Plant, StaticBody3D] = {}
@@ -135,7 +138,6 @@ func setup(world: World, pack: Pack) -> void:
 	_far.set_shader_parameter("kind_tone", tone)
 	_materials.append(_far)
 	var card: Shader = load("res://plants/card.gdshader")
-	var bark: Shader = load("res://plants/bark.gdshader")
 	for i in kinds.size():
 		var k: Dictionary = kinds[i]
 		var leaves := ShaderMaterial.new()
@@ -144,7 +146,7 @@ func setup(world: World, pack: Pack) -> void:
 		leaves.set_shader_parameter("kind", i)
 		leaves.set_shader_parameter("hang", 1.0 if k.name == "willow" else 0.0)
 		var wood := ShaderMaterial.new()
-		wood.shader = bark
+		wood.shader = _bark_shader
 		wood.set_shader_parameter("bark", maps.k16_tree_bark)
 		wood.set_shader_parameter("bark_n", maps.k16_tree_bark_n)
 		wood.set_shader_parameter("kind", i)
@@ -347,38 +349,76 @@ func recheck() -> void:
 	_dug = true
 
 
+## The bark leaves out the cuts of the saws at the nearest 4 trees: {t, y, bark, d (rad), gap (m)}.
+func saw_cuts(list: Array[Dictionary]) -> void:
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.t.at.distance_squared_to(_eye) < b.t.at.distance_squared_to(_eye))
+	var tree := PackedVector4Array()
+	var cut := PackedVector4Array()
+	for c in list.slice(0, 4):
+		var t: Plant = c.t
+		tree.append(Vector4(t.at.x, t.at.z, c.y, c.bark.y))
+		cut.append(Vector4(c.bark.x + t.lean.x * c.y, c.bark.z + t.lean.y * c.y, c.d, c.gap))
+	tree.resize(4)
+	cut.resize(4)
+	if tree == _saw_tree and cut == _saw_cut:
+		return
+	_saw_tree = tree
+	_saw_cut = cut
+	for m in _materials:
+		if m.shader == _bark_shader:
+			m.set_shader_parameter("saw_n", mini(list.size(), 4))
+			m.set_shader_parameter("saw_tree", tree)
+			m.set_shader_parameter("saw_cut", cut)
+
+
 ## The trunk that is seen, `y` m over the foot of an upright tree: x, z = how far its middle is from the straight line, y = its radius. The meshes are
 ## crooked. It reads the mesh, so only for a cut.
 func bark_at(t: Plant, y: float) -> Vector3:
-	var wide: float = kinds[t.kind].trunk
-	if not _bark.has(t.kind):
-		_bark[t.kind] = (_near[t.kind][0].mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var key := Vector2i(t.id, roundi(y * 20.0))
+	if _bark.has(key):
+		return _bark[key]
+	var a := (_near[t.kind][0].mesh as ArrayMesh).surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var at := y / (t.scale * t.height)
-	var middle := Vector2.ZERO
-	var all := 0.0
-	for round_ in 2:                     # the second time without the boughs
-		var from := middle
-		var sum := Vector2.ZERO
-		all = 0.0
-		for v in _bark[t.kind]:
-			var off := absf(v.y - at)
-			if off < 0.8 and Vector2(v.x, v.z).distance_to(from) < 1.5 * wide:
-				var w := 1.0 / (0.04 + off) ** 2
-				sum += Vector2(v.x, v.z) * w
-				all += w
-		if all > 0.0:
-			middle = sum / all
-	var r := 0.0
-	for v in _bark[t.kind]:
-		var off := absf(v.y - at)
-		var d := Vector2(v.x, v.z).distance_to(middle)
-		if off < 0.8 and d < 1.5 * wide:
-			r += d / (0.04 + off) ** 2
-	if all <= 0.0 or r <= 0.0:
+	var rings: Array[Rect2] = []           # the outlines at this height: the trunk is the widest, the others are boughs
+	var of: Dictionary[Vector2i, int] = {}
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	for i in range(0, index.size(), 3):
+		var side := PackedVector2Array()   # where the plane cuts this triangle
+		for k in 3:
+			var p := v[index[i + k]]
+			var q := v[index[i + (k + 1) % 3]]
+			if (p.y < at) != (q.y < at):
+				var c := p.lerp(q, (at - p.y) / (q.y - p.y))
+				side.append(Vector2(c.x, c.z))
+		if side.size() < 2:
+			continue
+		var ends: Array[Vector2i] = [Vector2i((side[0] * 2000.0).round()), Vector2i((side[1] * 2000.0).round())]
+		var n: int = of.get(ends[0], of.get(ends[1], -1))
+		if n < 0:
+			n = rings.size()
+			rings.append(Rect2(side[0], Vector2.ZERO))
+		rings[n] = rings[n].expand(side[0]).expand(side[1])
+		for e in ends:
+			var other: int = of.get(e, n)
+			if other != n:                     # two parts of one outline meet
+				rings[n] = rings[n].merge(rings[other])
+				for at_: Vector2i in of:
+					if of[at_] == other:
+						of[at_] = n
+			of[e] = n
+	var trunk := Rect2()
+	for r: Rect2 in rings:
+		if r.get_center().length() < 6.0 * kinds[t.kind].trunk and r.size.x + r.size.y > trunk.size.x + trunk.size.y:
+			trunk = r
+	if not trunk.has_area():
 		return Vector3(0, t.r * (1.0 - 0.8 * y / t.h), 0)
+	var middle := trunk.get_center()
+	var wide := 0.25 * (trunk.size.x + trunk.size.y)
 	var b := t.pose().basis
 	var world := b.x * middle.x + b.z * middle.y
-	return Vector3(world.x, r / all * t.scale * t.width, world.z)
+	_bark[key] = Vector3(world.x, wide * t.scale * t.width, world.z)
+	return _bark[key]
 
 
 func crown(t: Plant) -> Vector2:           ## the radius, the height of its middle

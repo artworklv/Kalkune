@@ -237,10 +237,24 @@ func test_a_blade_leaves_smooth_faces() -> bool:
 ## The mesh of a trunk is crooked: a cut lies on the bark that is seen.
 func test_a_cut_lies_on_the_bark() -> bool:
 	await _start()
-	var tree := _tree(0.12, 0.3)
-	var bark: Vector3 = _p.trees.bark_at(tree, 1.2)
-	t.check(bark.y > 0.5 * tree.r and bark.y < 1.3 * tree.r, "its radius there: %.3f of %.3f m" % [bark.y, tree.r])
-	t.check(Vector2(bark.x, bark.z).length() < 2.0 * tree.r, "its middle is near the line: %.3f m" % Vector2(bark.x, bark.z).length())
+	var kinds: Array = _p.trees.kinds
+	for k in kinds.size():
+		if not kinds[k].name in ["birch", "linden", "maple", "spruce", "pine", "aspen"]:      # the others have some stems
+			continue
+		var one: Object = _p.trees.by_id.values()[0].get_script().new()
+		one.id = 90000 + k
+		one.kind = k
+		one.scale = 1.0
+		one.width = 1.0
+		one.height = 1.0
+		one.r = kinds[k].trunk
+		one.h = 10.0
+		var last := Vector3(0, INF, 0)
+		for y: float in [0.3, 0.8, 1.4, 2.0]:
+			var bark: Vector3 = _p.trees.bark_at(one, y)
+			t.check(bark.y > 0.7 * one.r and bark.y < 1.25 * one.r and bark.y < last.y, "%s at %.1f m: %.3f of %.3f m" % [kinds[k].name, y, bark.y, one.r])
+			t.check(Vector2(bark.x - last.x, bark.z - last.z).length() < 0.4 * one.r, "%s at %.1f m: no jump to a bough" % [kinds[k].name, y])
+			last = bark
 	return true
 
 
@@ -253,6 +267,7 @@ func test_a_notch_and_the_cut_from_the_other_side() -> bool:
 	_p._on_event({"t": "notch", "i": float(tree.id), "d": 0.0, "y": 9.0, "s": 30.0})
 	await _frames(0.2)
 	t.equal(falls._wedges.visible_instance_count, 1, "the wedge shows")
+	t.check(Vector2(_p.trees._saw_tree[0].x, _p.trees._saw_tree[0].y).distance_to(Vector2(tree.at.x, tree.at.z)) < 0.01 and _p.trees._saw_cut[0].w == 0.0, "and the bark is open there")
 	var wide: float = 2.0 * tree.r
 	t.check(absf(falls.saw_part(tree, tree.at + Vector3(-1, 0, 0), 1.0) - 1.0 / (0.6 + 5.0 * wide)) < 0.01, "from the other side")
 	t.check(absf(falls.saw_part(tree, tree.at + Vector3(1, 0, 0), 1.0) - 1.0 / (0.9 + 7.5 * wide)) < 0.01, "from the same side it takes longer")
