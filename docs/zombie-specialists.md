@@ -72,12 +72,13 @@ The play test launches a fresh local server with memory-only state. The first pa
 
 To check the detached parts with the installed meshes, run `bun tools/specialist_drops.mjs` after the Godot import. It bakes the same five fragments per actor as the unpack worker. It tries 48 throws on level ground and 48 on slopes with eight frame intervals. Each part must stop within 20 seconds. At rest every vertex must clear the plane, with the lowest point within 0.1 mm of it.
 
-Three more checks use the browser. Run each command under a separate Chrome lease. The measurements need an exclusive lease.
+Four more checks use the browser. Run each command under a separate Chrome lease. The measurements need an exclusive lease.
 
 ```sh
 bun tools/specialist_looks.mjs --parts
 bun tools/specialist_looks.mjs --combat --ordinary
 bun tools/specialist_looks.mjs --crowd
+bun tools/specialist_looks.mjs --crowd --wave
 ```
 
-The first shows the head in flight and on the ground. The second runs the same five shots on each of the 28 appearances. The third compares 128 ordinary attackers and 128 drawn from the entire roster on the same page. Its two passes use the same positions and camera. Each includes a warm-up and seven sets of 500 frame times. Use the optional base overlay for the combined run.
+The first shows the head in flight and on the ground. The second runs the same five shots on each of the 28 appearances. The third compares 128 ordinary attackers and 128 drawn from the entire roster on the same page. The last uses one of each specialist in the nearest 11 places and 117 regular attackers. Each comparison uses the same positions and camera, with a warm-up and seven sets of 500 frame times for each group. Add `--combined-first` to reverse the order. Use the optional base overlay for the combined run.

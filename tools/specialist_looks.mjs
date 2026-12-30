@@ -2,7 +2,7 @@
 // Capture the pose comparisons, lighting, LOD transitions and five limb
 // masks through the actual Godot crowd renderer. No server is involved.
 // agent_queue.py run chrome ... -- bun tools/specialist_looks.mjs [role ...]
-// Use --combat [--ordinary] for rays and events. Use --crowd [--combined-first] with an exclusive lease.
+// Use --combat [--ordinary] for rays and events. Use --crowd [--wave] [--combined-first] with an exclusive lease.
 import { strict as assert } from 'node:assert';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,8 +28,10 @@ const actions = {
 const field = process.argv[2] === '--combat', measure = process.argv[2] === '--crowd';
 const fragments = process.argv[2] === '--parts';
 const includeOrdinary = field && process.argv[3] === '--ordinary';
-const combinedFirst = measure && process.argv[3] === '--combined-first';
-const selected = process.argv.slice(includeOrdinary || combinedFirst ? 4 : field || measure || fragments ? 3 : 2);
+const wave = measure && process.argv.includes('--wave');
+const combinedFirst = measure && process.argv.includes('--combined-first');
+const selected = process.argv.slice(includeOrdinary ? 4 : field || measure || fragments ? 3 : 2)
+  .filter(id => !measure || !['--wave', '--combined-first'].includes(id));
 assert.deepEqual(Object.keys(actions).sort(), Object.keys(sources).sort());
 for (const name of selected) assert.ok(Object.hasOwn(actions, name), name);
 
@@ -316,12 +318,19 @@ async function crowd(mixed) {
   const members = base.looks.map(l => [...ordinary(l), '']);
   if (mixed) for (const [id, [k]] of Object.entries(actions)) members.push([k, 0, id]);
   const name = mixed ? 'combined' : 'ordinary';
+  const ordinaryCount = base.looks.length;
+  const roles = members.length - ordinaryCount;
+  let specialists = 0;
   await gd(group + '.clear()');
   await light(12);
   await gd(`player.place(Vector3(${x},${y},${z}),${Math.PI})`);
   await gd('player.set("pitch",-0.05)');
   for (let i = 0; i < 128; i++) {
-    const [k, v, specialist] = members[i % members.length];
+    // A real wave sends each specialist once. Give them the closest
+    // positions. The stress run repeats the entire roster through the rows.
+    const index = wave ? (i < roles ? ordinaryCount + i : i % ordinaryCount) : i % members.length;
+    const [k, v, specialist] = members[index];
+    if (specialist) specialists++;
     const d = 4 + Math.floor(i / 8) * 2.2;
     const px = x + (i % 8 - 3.5) * Math.min(1.7, d * .19);
     const p = [px, await floor(px, z + d), z + d];
@@ -340,7 +349,8 @@ async function crowd(mixed) {
     seen.add(await gd(actor + '.look.id'));
   }
   assert.equal(seen.size, members.length);
-  console.log(name, 'levels', levels, 'distinct looks', seen.size);
+  if (wave) assert.equal(specialists, roles);
+  console.log(name, 'levels', levels, 'distinct looks', seen.size, 'specialists', specialists);
   await shot('crowd-' + name);
   for (let run = 0; run < 7; run++) {
     const times = await page.frames(500);

@@ -1040,7 +1040,10 @@ func _keep_out(z: Zombie) -> void:
 func _drawn(z: Zombie, delta: float, speed: float) -> void:
 	var dodged := dodges.show(z)
 	z.aside *= exp(-ZombieHulls.BACK * delta) if z.aside.length_squared() > 1e-5 else 0.0
+	var previous := z.body.shot.time if z.specialist and z.body.shot else -1.0
 	horde.move(z.body, delta, z.draw + z.aside, z.yaw)
+	if previous >= 0.0 and z.body.visible:
+		ZombieSpecialists.strike(z, previous, _effects)
 	if not hulls.is_empty() and z.body.visible and z.mode != Mode.DEAD and z.held == "":      # who pulls somebody out reaches through the open door
 		hulls.clear(z)
 	if z.climb == null or z.climb.phase > ZombieClimb.Phase.HAND:      # the mouth is full of earth

@@ -107,6 +107,31 @@ func test_aim() -> bool:
 	body.lost = ZombieKinds.HEAD
 	t.check(body.raycast(from, Vector3.LEFT, 5.0).is_empty(), "after the cut")
 	t.equal(body.raycast(from, Vector3.LEFT, 5.0, seen).get("part"), "head", "at the earlier pose")
+	var owner := _spawn("sharkhead")
+	owner.body = body
+	body.lost = 0
+	t.equal(ZombieSpecialists.outlet(owner, Vector3.ZERO), Vector3.ZERO, "the mesh has yet to draw")
+	body.posed = true
+	var teeth := ZombieSpecialists.outlet(owner, Vector3.ZERO)
+	t.check(teeth.distance_to(Vector3(0.031, 1.602, -0.53)) < 0.001, "the teeth follow the head half way between two poses")
+	var world := World.new()
+	(t as SceneTree).root.add_child(world)
+	var effects := Effects.new(world)
+	rig.clips.Bite = [0, 2, 1.0, 1.0]
+	rig.meta = {"Bite": {"hit": 0.5}}
+	body.pose("Bite", 0.47)
+	ZombieSpecialists.strike(owner, 0.37, effects)
+	t.check(effects.emitted.is_empty(), "no drops before the jaws close")
+	body.pose("Bite", 0.5)
+	ZombieSpecialists.strike(owner, 0.47, effects)
+	t.check(effects.emitted.size() == 1 and effects.emitted[0].p.distance_to(teeth) < 0.001, "the drops start on the teeth on the hit frame")
+	body.pose("Bite", 0.63)
+	ZombieSpecialists.strike(owner, 0.5, effects)
+	t.equal(effects.emitted.size(), 1, "the next frame sends no second burst")
+	owner.lost = ZombieKinds.HEAD
+	ZombieSpecialists.strike(owner, 0.1, effects)
+	t.equal(effects.emitted.size(), 1, "no spray after a cut")
+	world.free()
 	return true
 
 

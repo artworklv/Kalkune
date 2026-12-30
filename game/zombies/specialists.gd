@@ -36,6 +36,25 @@ const SKULLS := {
 }
 
 
+## Locations on the near meshes in metres from the rest head joint.
+## The tip of the bar is much farther out than the engine under it.
+const OUTLETS := {
+	"chainsawhead": Vector3(0.014, 0.356, 0.725),
+	"gas": Vector3(-0.006, -0.05, 0.257),
+	"vomit": Vector3(0.018, -0.095, 0.156),
+	"sharkhead": Vector3(-0.031, -0.038, 0.35),
+	"frog": Vector3(0.008, -0.094, 0.251),
+}
+
+
+## A page can receive the attack before its copy of the rig is loaded.
+static func outlet(z: Zombie, fallback: Vector3) -> Vector3:
+	var body := z.body
+	if not body or not body.posed or not OUTLETS.has(z.specialist):
+		return fallback
+	return body.transform() * body._local("head", body.mix(), OUTLETS[z.specialist])
+
+
 ## Use the two ends of the sculpted head on the same pair of poses as
 ## the visible skin. Stop the chest at the collar, even on a large carrier.
 static func upper_body(body: ZombieBody, from: Vector3, way: Vector3, far: float, to: Transform3D, mix_: PackedFloat32Array, lost: int) -> Dictionary:
@@ -150,13 +169,17 @@ func hear(all: Dictionary[int, Zombie], fx: ZombieEffects) -> void:
 		return
 	if nearest.id != _loudest:
 		_quiet()
+	if nearest.body and nearest.body.posed:
+		head = nearest.body.joint("head")
 	if not _saw:
 		_saw = fx.engine("saw_idle_loop", head)
 	if _saw:
 		_loudest = nearest.id
 		_saw.move(head, 0.1)
 		_saw.gain(0.53 * (1.0 - smoothstep(21.0, 29.0, ears.distance_to(head))))
-		_saw.rate(0.81 if nearest.attack.is_empty() else 1.17)
+		# Only the owner runs the attack clock. A listener sees its clip.
+		var cutting := nearest.body and nearest.body.shot and nearest.body.shot.clip in ["Bite", "CrawlAttack"]
+		_saw.rate(1.17 if cutting or nearest.attack else 0.81)
 
 
 func fumes(at: Vector3, radius: float, seconds: float) -> void:
@@ -218,6 +241,9 @@ static func mend(z: Zombie, hp: int, fx: ZombieEffects, source: Zombie = null) -
 	fx.flash(chest + ahead * 0.51 + Vector3.UP * 0.23, "z_mend")
 	if source and source != z:
 		var hand := source.draw + Vector3.UP * 1.4
+		if source.body and source.body.posed:
+			var joint := "hand_l" if source.lost & ZombieKinds.ARM_R else "hand_r"
+			hand = source.body.joint("spine_03" if source.lost & ZombieKinds.ARMS == ZombieKinds.ARMS else joint)
 		for flight: float in [0.39, 0.52, 0.67]:
 			var speed := (chest - hand) / flight + Vector3.UP * (0.5 * 9.81 * flight)
 			fx.particles({"n": 8, "p": hand, "v": speed, "spread": 0.32, "jitter": 0.083,
@@ -236,7 +262,7 @@ static func wind_up(z: Zombie, attack: int, at: Vector3, fx: ZombieEffects) -> v
 	var ahead := Vector3(-sin(z.yaw), 0.0, -cos(z.yaw))
 	if attack == ZombieKinds.Attack.SPIT:
 		var gas := z.specialist == "gas"
-		fx.particles({"n": 13, "p": at + ahead * 0.2, "dir": (ahead + Vector3.DOWN * 0.3).normalized(),
+		fx.particles({"n": 13, "p": outlet(z, at + ahead * 0.2), "dir": (ahead + Vector3.DOWN * 0.3).normalized(),
 			"speed": [0.2, 0.8], "cone": 0.77, "color": 0xb7bd4c if gas else 0x9cac32,
 			"tile": ZombieEffects.Tile.SMOKE if gas else ZombieEffects.Tile.DROP,
 			"size": [0.07, 0.17] if gas else [0.015, 0.049], "alpha": 0.67,
@@ -248,9 +274,37 @@ static func wind_up(z: Zombie, attack: int, at: Vector3, fx: ZombieEffects) -> v
 			"tile": ZombieEffects.Tile.SPARK, "color": 0x97e893 if z.specialist == "witch" else 0xe7a881,
 			"stretch": 0.35, "alpha": 1.85, "additive": true, "size": 0.092, "life": 0.83, "gravity": 0.0, "drag": 0.25})
 	elif attack == ZombieKinds.Attack.BITE and z.specialist == "chainsawhead":
-		fx.particles({"n": 10, "p": at + ahead * 0.32, "dir": Vector3.DOWN,
+		fx.particles({"n": 10, "p": outlet(z, at + ahead * 0.32), "dir": Vector3.DOWN,
 			"speed": [1.0, 3.4], "cone": 0.78, "tile": ZombieEffects.Tile.SPARK,
 			"color": 0xffaa45, "additive": true, "stretch": 0.045, "size": 0.044, "life": 0.38, "gravity": 0.64})
+
+
+## Cross the hit frame exactly once, including a long frame or a remote
+## attack. The flying drops and hot flecks have no bearing on damage.
+static func strike(z: Zombie, previous: float, fx: ZombieEffects) -> void:
+	var shot := z.body.shot
+	if not shot or shot.time <= previous or shot.clip not in ["Bite", "Spit", "CrawlAttack"]:
+		return
+	if z.lost & ZombieKinds.HEAD or not OUTLETS.has(z.specialist):
+		return
+	var contact: float = z.body.info(shot.clip).get("hit", INF)
+	if previous >= contact or shot.time < contact or z.draw.distance_squared_to(fx.ears()) > 28.0 * 28.0:
+		return
+	var at := outlet(z, z.draw + Vector3.UP * z.height() * 0.82)
+	var ahead := Vector3(-sin(z.yaw), 0.0, -cos(z.yaw))
+	match z.specialist:
+		"chainsawhead":
+			fx.particles({"n": 18, "p": at, "dir": (Vector3.UP - ahead).normalized(), "cone": 1.25,
+				"speed": [1.8, 5.2], "tile": ZombieEffects.Tile.SPARK, "color": 0xffc971, "additive": true,
+				"alpha": 1.8, "stretch": 0.13, "size": [0.063, 0.01], "life": 0.32, "gravity": 1.0, "drag": 0.75})
+		"gas":
+			fx.particles({"n": 9, "p": at, "dir": ahead, "cone": 0.69, "speed": [1.7, 3.6],
+				"tile": ZombieEffects.Tile.SMOKE, "color": 0xb9c75f, "alpha": 0.64,
+				"size": [0.09, 0.55], "life": 0.62, "gravity": 0.19, "drag": 1.6})
+		_:
+			fx.particles({"n": 14, "p": at, "dir": ahead, "speed": [0.53, 2.8], "cone": 1.24,
+				"tile": ZombieEffects.Tile.DROP, "color": 0xb3c933 if z.specialist == "vomit" else 0xd5cfaa,
+				"alpha": 0.72, "size": [0.025, 0.012], "stretch": 0.038, "life": 0.42, "gravity": 0.79, "drag": 0.18})
 
 
 static func land(z: Zombie, fx: ZombieEffects) -> void:

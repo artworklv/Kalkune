@@ -1086,6 +1086,8 @@ static func rounded(v: Vector3) -> Array:
 
 func _spit(z: Zombie) -> void:
 	var from := z.body.joint("head") if z.body else z.position + Vector3(0, 1.9, 0)
+	if z.specialist:
+		from = ZombieSpecialists.outlet(z, from)
 	if z.specialist == "gas":
 		says.emit({"t": "zspit", "z": z.id, "o": rounded(from), "d": [0.0, 0.0, 0.0]})
 		return
