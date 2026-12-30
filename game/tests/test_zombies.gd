@@ -367,6 +367,100 @@ func test_hits() -> bool:
 	return true
 
 
+## The squares of the doors save the ray for a door: each short way has the same answer as with the ray, at open, half open and shut doors. Fixed dice.
+func test_the_squares_of_the_doors_hide_none() -> bool:
+	await _start()
+	var brain: ZombieBrain = _zombies.brain
+	var ways: WayFinder = _zombies.ways
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 16
+	var doors: Array = _world.site.doors.filter(func(d: Object) -> bool: return not d.hatch)
+	var shut := 0
+	var wrong := 0
+	var spared := 0
+	for i in 60:
+		var door: Object = doors[rng.randi() % doors.size()]
+		var near: Vector3 = door.closed * door.box.get_center()
+		_reset(near)
+		ways._by_at = Vector3.INF
+		ways._gather(near)
+		await (t as SceneTree).physics_frame
+		brain.begin()
+		for k in 60:
+			var a := near + Vector3(rng.randfn() * [0.6, 3.0, 12.0][k % 3], -1.0 + rng.randfn() * 0.2, rng.randfn() * [0.6, 3.0, 12.0][k % 3])
+			var b := a + Vector3(rng.randfn(), 0, rng.randfn()).normalized() * rng.randf_range(0.02, 1.95)
+			var found := brain._door_between(a, b)
+			spared += int(ways.no_door_near(a))
+			var kept := ways._by_of
+			ways._by_of = -1                # it knows nothing: the ray says it
+			var real := brain._door_between(a, b)
+			ways._by_of = kept
+			shut += int(real)
+			wrong += int(found != real)
+	t.check(shut > 150 and spared > 300, "ways through a shut door: %d, ways without the ray: %d" % [shut, spared])
+	t.equal(wrong, 0, "ways with another answer")
+	_reset()
+	return true
+
+
+## A march of 24 zombies from `rows` m, with `more` others far behind: [the mean way (m), the largest jump in the picture (degrees)].
+## A jump = how much farther than usual one goes in one frame, as he sees it from his place.
+func _march(at: Vector3, rows: Array, more: int, seconds: float) -> Array:
+	_reset(at)
+	seed(16)
+	var list: Array[Zombie] = []
+	for i in 24:
+		var r: float = rows[i % rows.size()]
+		list.append(_add(0, at + Vector3(0, 0, r).rotated(Vector3.UP, 0.09 * (i - 12)), {"own": 1.0}))
+		list[-1].pace = 1.0
+	for i in more:
+		_add(0, at + Vector3(-30.0 + 3.0 * i, 0, -90.0), {"own": 1.0})
+	await _run(1.0)
+	var from := list.map(func(z: Zombie) -> Vector3: return z.draw)
+	var was := from.duplicate()
+	var usual := PackedFloat32Array()
+	usual.resize(24)
+	var jump := 0.0
+	var frames := roundi(seconds / FRAME)
+	for n in frames:
+		await _run(FRAME * 0.5)
+		for i in 24:
+			var step: float = list[i].draw.distance_to(was[i])
+			was[i] = list[i].draw
+			if n > 20:
+				jump = maxf(jump, rad_to_deg(absf(step - usual[i]) / list[i].draw.distance_to(at)))
+			usual[i] = lerpf(usual[i], step, 0.1) if n else step
+	var gone := 0.0
+	for i in 24:
+		gone += list[i].draw.distance_to(from[i]) / 24.0
+	return [gone, jump]
+
+
+## More than MANY: those behind the first ones think less often. They come as fast as before, and their picture does not jump.
+func test_a_crowd_comes_as_fast_as_a_few() -> bool:
+	await _start()
+	var tree := t as SceneTree
+	var stage := StaticBody3D.new()
+	var form := CollisionShape3D.new()
+	form.shape = BoxShape3D.new()
+	form.shape.size = Vector3(300, 1, 300)
+	form.position.y = -0.5
+	stage.add_child(form)
+	_world.add_child(stage)
+	stage.position = Vector3(1500, 20, 1500)
+	await tree.physics_frame
+	await tree.physics_frame
+	await _march(stage.position, [20.0], 20, 1.0)      # all bodies are made
+	for rows: Array in [[11.0, 15.0, 19.0], [30.0, 44.0, 58.0]]:
+		var few := await _march(stage.position, rows, 0, 3.0)
+		var many := await _march(stage.position, rows, 20, 3.0)
+		t.check(absf(many[0] / few[0] - 1.0) < 0.02, "from %s m they come as fast: %.2f m of %.2f" % [rows, many[0], few[0]])
+		t.check(many[1] < maxf(few[1] * 1.2, 0.15), "no jump in the picture: %.3f degrees, with a few %.3f" % [many[1], few[1]])
+	stage.queue_free()
+	_reset()
+	return true
+
+
 ## The option "Reduced gore": no wound, no torn part, no burst; the body falls as always, and the game counts the same.
 func test_reduced_gore() -> bool:
 	await _start()
