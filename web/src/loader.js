@@ -15,7 +15,7 @@ import { createMenuSound } from './menuSound.js';
 import { install as count } from './pipelines.js';
 import { install as filter } from './glState.js';
 import { install } from './shaders.js';
-import { pack, recall } from './shaderStore.js';
+import { recall } from './shaderStore.js';
 import { createSounds } from './sounds.js';
 import { createStages } from './stages.js';
 
@@ -147,8 +147,6 @@ window.kalkune = {
   card: () => programs?.card.ms() ?? -1,
   /** The ms that the page itself works in a frame. */
   work: () => programs?.card.page() ?? 0,
-  /** With ?collect: the file programs.bin as base64. */
-  async collected() { let s = ''; for (const b of new Uint8Array(await pack(programs.used))) s += String.fromCharCode(b); return btoa(s); },
   programs, pipelines,
   // of game/net/report.gd
   faults: {

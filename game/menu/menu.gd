@@ -567,6 +567,8 @@ func _choose(choice: Dictionary) -> void:
 
 
 func _enter() -> void:
+	if not Report.stages.has(&"click"):
+		Report.mark(&"click")
 	_waits = false
 	_running = true
 	_sound(0.0)

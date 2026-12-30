@@ -189,13 +189,19 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   (`tools/hashes.mjs`, the last step of `tools/build.sh`) has the hash of each file, and the page takes a file with a known hash from the Cache API. It keeps a file only when the hash of the bytes is right,
   and 20 s after the first picture it takes out what the list does not have. A file of the build that changes after `files.json` is loaded again at each visit. A worker that reads files gives `kept` to `createGet`.
 - **The line `load` of the event log** tells where the time of a visit goes. `game/net/report.gd` (`load_of`) has the seconds after Play, one after the other: `file` (waits for the site), `site` (builds it), `modules` with the
-  three longest, `shaders` (programs and first draw calls), `calm`, `join`. `web/src/stages.js` has the page: `engine` (runs after), `net` (MB that the page asked for, with the tiles of the town and what the cache of the browser gave, and seconds), `kept` (MB of an earlier visit), `unpack` (the site),
+  three longest, `shaders` (programs and first draw calls), `calm`, `click` (the world is ready, the page waits for the click that takes the mouse), `join`. `web/src/stages.js` has the page: `engine` (runs after), `net` (MB that the page asked for, with the tiles of the town and what the cache of the browser gave, and seconds), `kept` (MB of an earlier visit), `unpack` (the site),
   `programs` (number and the seconds of the page between which the driver made them) and `hidden` (nobody saw the tab, so the loading stood). Both parts are 300 letters at most.
 - `programs.bin` in the web build has the texts of the programs that the first picture needs. The driver makes them while the world is
   built. It is a head start and no more: a program that is not in it, or has another text, compiles as before, and nothing waits for
   a text that no draw call uses. `tools/programs.mjs` makes it (it opens the build with `?collect`, SwiftShader is enough), and
   `tools/build.sh` calls it on GitHub from the same build, or stops. The tool opens the page a second time with the limits of a Mac (`tools/card.mjs`) and
   fails when that first picture asks for a program that is not in the file. A `#define` that the engine writes by a limit of the card goes into `fit` (`shaderStore.js`). On a computer of a developer: `tools/build.sh --programs <profile>`.
+  The tool also shows the first hit on the player, the start of a siege, the map and the settings, because their small programs have no warm-up.
+- **Rare programs.** The warm-ups show each material in each pass, so they ask for some 60 programs that no scene draws: 0.2 s for each at the first visit on a Mac.
+  `data/rare.json` has their names (the values of the material and the switches of the engine). `tools/programs.mjs` marks them in `programs.bin`, and the loading does
+  not wait for them (`rare` in `web/src/shaders.js`). The game makes such a program when a draw call needs it, with one long frame. A new shader is not in the list, so the loading waits for it.
+  `tools/rare.mjs` makes the list: it draws the strongpoints with all that can stand and burn there, the guns, the vehicles, the weathers and a walk by day and by night.
+  Run it after new scenes or materials: `--part 0` makes a new list, `--part 1` to `3` take programs out of it.
   With `?debug` the log has a line `programs:`: how many are in the file, how many of them no draw call used, how many it does not have.
 - A copy of a mesh for `warm_up` takes `material_override` and the material of each surface (`get_surface_override_material`). Without them the engine draws
   its grey material, makes programs that nobody needs, and does not prepare the right one.
