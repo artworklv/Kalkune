@@ -1,60 +1,71 @@
 class_name PictureSize
 extends RefCounted
-## The part 0..1 of the canvas that the 3D picture has. It gets smaller when the frames come late and the graphics card is the cause: a smaller
-## picture does not help a slow processor. The page tells what the card needs for a frame, where the browser gives it, and what the page
-## itself works in one (web/src/cardTime.js).
-## Chrome on a Mac does not tell the time of the card, and the work of the page has its waits for the card in it. There a trial finds the cause: when
-## many frames are late the picture gets smaller for 4 s, and stays so only if clearly fewer of them are late then.
+## The part 0..1 of the canvas that the 3D picture has. The free time of a frame belongs to the picture: it gets larger while 60 frames in a second stay,
+## and smaller when they do not and the graphics card is the cause. A smaller picture does not help a slow processor. The page tells what the card needs
+## for a frame, where the browser gives it, and what the page itself works in one (web/src/cardTime.js).
+## Chrome on a Mac and Firefox do not tell the time of the card, and the work of the page has its waits for the card in it. There a trial finds the cause:
+## the picture gets smaller for some seconds, and stays so only if the frames get shorter by a good part of what the pixels can give.
+## All is measured in the mean time of the frames of `WINDOW` s, without the long ones if they are few: a long frame now and then (a tile, the memory) says nothing of
+## the size. The mean and not the median: with a full queue a browser gives frames of 5 and of 70 ms in turn.
 
 const LEAST := 0.6
 const STEP := 0.05
-const LATE := 18.5             ## ms between two frames, the median of the last ones
-const GOOD := 17.2
+const LEAP := 0.3              ## a trial makes the picture so much smaller: a display of 60 Hz shows no gain between 17 and 33 ms
+const WINDOW := 3.0            ## s of frames, all of them after the last change
+const FEWEST := 8              ## frames in it
+const RARE := 0.06             ## so large a part of the frames may be long ones that do not count: more of them are no accident
+const LONG := 2.2              ## times the median
+const GOAL := 14.5             ## ms of a frame: 60 in a second with some time left
+const HELD := 16.95            ## a frame that waits for a display of 60 Hz is not longer
+const HOLDS := 17.3            ## ms: a larger size that needs more does not stay
+const LATE := 18.0             ## ms: 60 in a second are lost
 const CARD := 14.0             ## ms of the card that leave some time in a frame of 1/60 s
 const CARD_OVER := 15.4
-const PAGE := 0.7              ## the part of a late frame in which the page works: above it the page is the cause
 const SILENT := 3.0            ## s without an answer of the card: then its time is unknown
 const ASK := 0.1               ## s between two questions: each one is a call to the page
-const FRAMES := 30
-const LATE_FRAME := 25.0       ## ms: the display showed the picture before a second time
-const WINDOW := 120            ## frames; two such windows count, for a fight changes by itself in 2 s
-const CALM := 20.0             ## s of play before the first trial: the entry has long frames of its own
-const MANY := 0.08             ## the part of late frames that asks for a trial
-const FEW := 0.02              ## … and that lets the picture grow again
-const TRIAL := 0.15            ## so much smaller
-const HELPS := 0.75            ## the part of the late frames that may be left after it
+const LOOK := 0.5              ## s between two decisions
+const LASTS := 7               ## looks in a row with late frames before the picture gets smaller: two windows, for some seconds have more long frames by chance
+const FAR := 25.0              ## ms: with such a mean the half of them is enough
 const SETTLE := 0.5            ## s after a change that do not count
+const CALM := 20.0             ## s of play before the first trial: the entry has long frames of its own
+const PROBE := 4.0             ## s at a size before a larger one, when the display hides how much time is free
+const HELPS := 0.3             ## the part of the gain that a trial must bring; 1 = all of the frame is the work for the pixels
+const LEAST_GAIN := 0.5        ## ms
 const REST := 60.0             ## s after a trial that did not help; twice as long after each one more
-const REST_MOST := 240.0
+const WORSE := 1.4             ## a frame so many times as long as at the last trial that did not help: a new trial need not wait
+const BLOCK := 20.0            ## s after a larger size that did not hold; twice as long after each one more
+const MOST_REST := 240.0
+const MOST_BLOCK := 80.0
+
+enum { NONE, SMALLER, LARGER }
 
 var scale := 1.0
-var _times: Array[float] = []
-var _slow := 0.0
-var _free := 0.0
-var _probe := 0.0
-var _check := -1.0
-var _block := 0.0
-var _cool := 0.0
-var _before := 1.0
+var _frames: Array[float] = []      ## ms
+var _sum := 0.0
+var _settle := 0.0
+var _look := 0.0
 var _next := 0.0
 var _heard := INF              ## s since the last answer of the card
 var _card := 0.0
 var _page := 0.0
-var _row: Array[bool] = []     ## the frames since the last change: late or not
-var _lates := 0
-var _settle := 0.0
-var _trial := 0.0              ## the part of late frames before the trial that runs, 0 = none runs
+var _lates := 0                ## looks in a row
+var _free := 0                 ## … with a card that can do more
+var _trial := NONE
+var _before := 1.0             ## the size and the mean time before the change that is on trial
+var _before_ms := 0.0
+var _slope := -1.0             ## ms for the pixels of the whole canvas, as the last change showed; -1 = not known
 var _rest := 0.0
 var _rests := REST
+var _failed_ms := INF
+var _block := 0.0
+var _blocks := BLOCK
+var _since := 0.0              ## s at this size
 var _played := 0.0
 
 
 ## A frame of `delta` s. `most` = the largest size, `playing` = false: the size stays. `ask` gives [the ms of the card, the ms of the page]; the card:
 ## 0 = nothing new, -1 = unknown; and true while something loads.
 func step(delta: float, most: float, playing: bool, ask: Callable) -> void:
-	_times.append(delta * 1000.0)
-	if _times.size() > FRAMES:
-		_times.pop_front()
 	scale = clampf(scale, minf(LEAST, most), most)
 	_next -= delta
 	_heard += delta
@@ -63,104 +74,131 @@ func step(delta: float, most: float, playing: bool, ask: Callable) -> void:
 		var told: Array = ask.call()
 		_page = told[1]
 		if told.size() > 2 and told[2]:      # a tile or a program loads: these frames say nothing of the size
-			_stop_trial()
+			_stop()
 		if told[0] > 0.0:
 			_card = told[0]
 			_heard = 0.0
-	if not playing or _times.size() < FRAMES:
-		_slow = 0.0
-		_stop_trial()
+	if not playing:
+		_stop()
 		return
 	_played += delta
-	_count_late(delta)
-	var sorted := _times.duplicate()
-	sorted.sort()
-	var m: float = sorted[FRAMES / 2]
-	var known := _heard < SILENT
-	var larger := minf(most, scale + STEP)
-	var late := _lates / (2.0 * WINDOW) if _row.size() == 2 * WINDOW else -1.0      # -1 = too few frames yet
-	_cool -= delta
-	_block -= delta
-	_probe += delta
+	_since += delta
 	_rest -= delta
-	if _trial > 0.0:
-		if late >= 0.0:
-			_end_trial(late <= _trial * HELPS)
+	_block -= delta
+	_settle -= delta
+	if _settle > 0.0:
 		return
-	_slow = _slow + delta if m > LATE and (_card > maxf(CARD_OVER, _page) if known else _page < PAGE * m) else 0.0
-	_free = _free + delta if known and _card * pow(larger / scale, 2.0) < CARD else 0.0      # at most as much more as there are more pixels
-	if _check > 0.0:
-		_check -= delta
-		if _check <= 0.0 and (_slow > 0.0 or not known and _lates > MANY * _row.size()):      # the last step up does not hold
-			_change(_before)
-			_block = 30.0
-			return
-	if _cool > 0.0:
+	_frames.append(delta * 1000.0)
+	_sum += delta * 1000.0
+	while _sum - _frames[0] >= WINDOW * 1000.0:
+		_sum -= _frames.pop_front()
+	_look -= delta
+	if _look > 0.0 or _sum < WINDOW * 1000.0 or _frames.size() < FEWEST:
 		return
-	if not known and late >= MANY and _rest <= 0.0 and _played >= CALM and scale > LEAST and _both_late():
-		_trial = late
-		_before = scale
-		_change(maxf(LEAST, scale - TRIAL))
-		return
-	if _slow >= 1.0 and scale > LEAST:
-		_change(maxf(LEAST, scale - STEP))
-	elif scale < most and _block <= 0.0 and (_free >= 2.0 or _probe >= 5.0 and m <= GOOD and (known or late >= 0.0 and late <= FEW)):
-		_before = scale
-		_change(larger)
-		_check = 2.0
+	_look = LOOK
+	_decide(_mean(), most)
 
 
 ## The last frames do not count.
 func forget() -> void:
-	_times.clear()
-	_forget_lates()
+	_frames.clear()
+	_sum = 0.0
+	_lates = 0
+	_free = 0
+
+
+func _mean() -> float:
+	var sorted := _frames.duplicate()
+	sorted.sort()
+	var most := maxf(LATE, LONG * sorted[sorted.size() / 2])
+	var n := sorted.size()
+	while n > 0 and sorted[n - 1] > most:
+		n -= 1
+	if sorted.size() - n > ceili(RARE * sorted.size()):
+		n = sorted.size()
+	var sum := 0.0
+	for i in n:
+		sum += sorted[i]
+	return sum / n
+
+
+func _decide(ms: float, most: float) -> void:
+	var known := _heard < SILENT
+	var card_is_it := known and _card > maxf(CARD_OVER, _page)
+	if _trial != NONE:
+		_end_trial(ms, known, card_is_it)
+		if _trial == NONE and _frames.is_empty():      # the size before it came back
+			return
+	_lates = _lates + 1 if ms > LATE and (card_is_it or not known) else 0
+	if _lates >= (LASTS if ms < FAR else LASTS / 2) and scale > LEAST:
+		if known:
+			_change(maxf(LEAST, scale - STEP))
+		elif (_rest <= 0.0 or ms > WORSE * _failed_ms) and _played >= CALM:
+			_try(SMALLER, maxf(LEAST, scale - LEAP), ms)
+		return
+	if scale >= most or ms > LATE and not known:
+		return
+	var larger := minf(most, scale + STEP)
+	if known:
+		_free = _free + 1 if _card * _pixels(larger) < CARD else 0      # at most as much more as there are more pixels
+		if _free >= 4 and _block <= 0.0:
+			_try(LARGER, larger, ms)
+	elif ms * _pixels(larger) <= GOAL:      # this holds whatever the pixels cost
+		_try(LARGER, larger, ms)
+	elif _block <= 0.0 and (_slope >= 0.0 and ms + _slope * (larger * larger - scale * scale) <= GOAL or ms > GOAL + 1.5 and ms <= HELD and _since >= PROBE):
+		_try(LARGER, larger, ms)
+
+
+## How many times as many pixels the size `to` has.
+func _pixels(to: float) -> float:
+	return pow(to / scale, 2.0)
+
+
+func _try(what: int, to: float, ms: float) -> void:
+	_before = scale
+	_before_ms = ms
+	_change(to)
+	_trial = what
+
+
+func _end_trial(ms: float, known: bool, card_is_it: bool) -> void:
+	var what := _trial
+	_trial = NONE
+	var was := _before * _before
+	var now := scale * scale
+	if what == SMALLER:
+		# a display hides how much more it brought once 60 frames in a second are there
+		if _before_ms - ms >= HELPS * _before_ms * (1.0 - now / was) or ms <= HOLDS and _before_ms - ms >= LEAST_GAIN:
+			_slope = (_before_ms - ms) / (was - now)
+			_rests = REST
+			_failed_ms = INF
+			if ms < GOAL:      # the two sizes tell the one between them
+				var best := floorf(sqrt(now + (GOAL - ms) / _slope) / STEP) * STEP
+				if best > scale:
+					_change(minf(_before, best))
+			return
+		_change(_before)
+		_rest = _rests
+		_failed_ms = _before_ms
+		_rests = minf(MOST_REST, 2.0 * _rests)
+	elif ms > HOLDS and (card_is_it or not known):
+		_change(_before)
+		_block = _blocks
+		_blocks = minf(MOST_BLOCK, 2.0 * _blocks)
+	else:
+		_slope = maxf(0.0, (ms - _before_ms) / (now - was))
 
 
 func _change(to: float) -> void:
 	scale = to
-	_cool = 1.0
-	_slow = 0.0
-	_free = 0.0
-	_probe = 0.0
 	_settle = SETTLE
-	_forget_lates()
+	_since = 0.0
+	forget()
 
 
-func _count_late(delta: float) -> void:
-	_settle -= delta
-	if _settle > 0.0:
-		return
-	var late := delta * 1000.0 > LATE_FRAME
-	_row.append(late)
-	_lates += int(late)
-	if _row.size() > 2 * WINDOW:
-		_lates -= int(_row.pop_front())
-
-
-## Each of the two windows has many late frames, not only one of them.
-func _both_late() -> bool:
-	var new := _row.slice(WINDOW).count(true)
-	return minf(new, _lates - new) >= MANY * WINDOW
-
-
-func _forget_lates() -> void:
-	_row.clear()
-	_lates = 0
-
-
-## The trial says nothing: the size before it comes back, and the next one need not wait.
-func _stop_trial() -> void:
-	if _trial > 0.0:
-		_trial = 0.0
+## A trial says nothing now: the size before it comes back, and the next one need not wait.
+func _stop() -> void:
+	if _trial != NONE:
+		_trial = NONE
 		_change(_before)
-	_forget_lates()
-
-
-func _end_trial(helped: bool) -> void:
-	_trial = 0.0
-	if helped:
-		_rests = REST
-		return
-	_change(_before)
-	_rest = _rests
-	_rests = minf(REST_MOST, 2.0 * _rests)
+	forget()
