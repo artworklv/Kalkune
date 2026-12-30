@@ -85,15 +85,20 @@ func test_battery() -> bool:
 func test_the_module_audio_plays_them() -> bool:
 	var audio: Node = load("res://audio/audio.gd").new()
 	t.root.add_child(audio)
+	audio.open()
 	for title: String in NAMES:
 		audio._load(title)
+	while audio.state().waiting > 0:      # the player reads the files on other threads
+		await t.process_frame
+	for title: String in NAMES:
 		t.equal(audio._takes.get(title, 0), NAMES[title], "the takes of %s" % title)
 		if title == ShellSound.REPORT or title in ShellSound.TAKES:
 			audio.far(title, Vector3(0, 0, -30), 0.5)
 		else:
 			audio.play(title, Vector3(0, 0, -5))
 		t.equal(audio.played.get(title, 0), 1, "%s plays" % title)
-	audio.free()
+	audio.queue_free()
+	await t.process_frame
 	for k in ShellSound.TAKES.size():
 		for i in 3:
 			var file := Helper.root().path_join("build/raw/sfx/%s_%d.ogg" % [ShellSound.TAKES[k], i + 1])
