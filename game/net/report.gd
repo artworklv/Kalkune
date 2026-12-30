@@ -172,7 +172,7 @@ func _sight(world: World) -> String:
 	if zombies and camera:
 		for z: Zombie in zombies.all.values():
 			seen += int(camera.is_position_in_frustum(z.position))
-	return "picture=%dx%d@%d%% zombies=%d video=%dMB" % [view.x, view.y, roundi((env.picture_scale() if env else 1.0) * 100.0), seen, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
+	return "picture=%dx%d@%d%% %szombies=%d video=%dMB" % [view.x, view.y, roundi((env.picture_scale() if env else 1.0) * 100.0), env.picture_told() + " " if env else "", seen, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
 
 
 func _tell(kind: String, text: String, n := 1) -> void:
