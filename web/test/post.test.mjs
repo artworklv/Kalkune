@@ -18,6 +18,7 @@ test('only the level that the game uses reads half of the places, and only in it
   const out = shareOcclusion(text('USE_SSAO_MED'));
   expect(out).toStartWith(`#version 300 es\n#define USE_SSAO_MED\n${block('// rings')}`);
   expect(out).toContain('duv += 2.0 * rcos;');
+  expect(out.split('if (depth > 0.0 && depth < 1.0) for (int j').length).toBe(2);
   expect(out).toContain('occlusion *= 2.0 * ssao_intensity * average_samples;');
   expect(shareOcclusion(text('USE_SSAO_HIGH'))).toBe(text('USE_SSAO_HIGH'));
 });

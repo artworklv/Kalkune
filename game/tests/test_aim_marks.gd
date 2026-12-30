@@ -423,6 +423,16 @@ func test_no_mark_lies_over_a_death_a_spectator_a_wheel_or_the_map() -> bool:
 	return true
 
 
+## All outside of this radius is black (hud/sight.gdshader), and the page draws nothing there (core/occlusion.gd). The shader has the same numbers.
+func test_the_sight_of_the_btr_tells_what_it_leaves_of_the_picture() -> bool:
+	var code := FileAccess.get_file_as_string("res://hud/sight.gdshader")
+	var part: float = minf(_hud._view.size.x, _hud._view.size.y) / _hud._view.size.y
+	for row: Array in [[1, 0.47, "vec3(0.41, 0.445, 0.47)"], [2, 0.465, "vec3(0.43, 0.45, 0.465)"], [0, 0.0, "mix(half_way, black"]]:
+		_hud.sight(row[0])
+		t.check(is_equal_approx(_hud.sight_field(), row[1] * part) and row[2] in code, "picture %d: %s" % [row[0], _hud.sight_field()])
+	return true
+
+
 ## The next suites build their own world.
 func test_the_world_can_be_closed() -> bool:
 	_v.seats.leave_all()

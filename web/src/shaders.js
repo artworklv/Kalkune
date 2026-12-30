@@ -343,6 +343,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
       if (together) return false;
     } else if (s.lights === 'lamp' && s.together !== together) note(s, 'k16_sun', 'uniform1i', [(s.together = together) ? 1 : 0]);
     if (s.pass === 'colour' && frame - keptAt > WARY && occlusion.due(...size)) occlusion.draw(c, { program: bound, array, depth, cull, writes, colors });
+    if (s.pass === 'colour' && occlusion.rings(...size)) occlusion.cover(c, { program: bound, array, depth, cull, writes, colors });
     if (s.pass === 'depth' && s.shader.flat && s.shader.colours) return false;
     if (s.pass === 'depth' && w.step === READY && !collect && !depthFirst(s.shader)) { bare = frame; return false; }
     if (w.step !== READY) {
