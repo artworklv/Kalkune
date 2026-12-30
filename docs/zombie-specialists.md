@@ -31,6 +31,8 @@ K16_SPECIALISTS=1 K16_SIEGE_FAST=1 K16_ADDR=127.0.0.1:9000 \
 
 4. Open [the local preview](http://127.0.0.1:8080/?server=ws://127.0.0.1:9000/ws&specialists=1), enter as a player, and press Esc. Choose **Call the horde here**. Wait for the countdown. Look toward the fields. Aim at a nearby specialist to see its translated name. **Stop the horde** ends the siege.
 
+![The command at the bottom of the pause menu and the first wave in the local preview](../changelog/img/2026-12-30-zombie-specialists/call.webp)
+
 [The chest and head correction in #296](https://github.com/edgarMeinart/Kalkune/pull/296) is now in the base game. A broad chest can no longer hide the Glutton’s whole face from a frontal shot. The eleven specialist targets use their own skull measurements.
 
 To see the 17 replacement appearances and the 11 specialists together, unpack `zombie-set-274.zip` to `../ordinary-274`. Stop the local web server and use the following command in place of the installer in step 2. Serve the same preview folder again.

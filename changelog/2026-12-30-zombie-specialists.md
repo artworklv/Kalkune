@@ -59,6 +59,10 @@ Each pair uses the same camera at 1.5 m. The existing outfit is on the left. The
 
 ## Playing the encounter
 
+I also used the release web build with a fresh browser profile, without the debug console. I selected English, typed a name, entered the yard and used **Esc → Call the horde here**. All eleven specialists arrived in the first wave of 44. The page loaded the eleven extra models and their sound pack. Its only game connection was the local WebSocket.
+
+![Calling the siege from the pause menu and the start of the first wave in the release build](img/2026-12-30-zombie-specialists/call.webp)
+
 These frames come from the local game and its Rust server. The test moves the player near one arrival. The client runs the AI, sends its actions and listens for damage, summons and healing. The fixed-pose comparisons above run separately.
 
 | The high jump | The short hop |
