@@ -101,12 +101,12 @@ static func app_words() -> String:
 	return app_of(AppUpdate.build(), OS.get_name() + (" " + version if version.left(1).is_valid_int() else ""), ", ".join([card, driver].filter(func(word: String) -> bool: return word != "")))
 
 
-## "play=30.1 s file=0.2 site=3.0 modules=10.1(players 2.0 plants 1.7 glass 1.2) shaders=11.0 calm=0.4 join=0.5": the seconds after Play,
-## one after the other. The page adds its own (web/src/stages.js): both are 300 letters at most.
+## "play=30.1 s file=0.2 site=3.0 modules=10.1(players 2.0 plants 1.7 glass 1.2) shaders=11.0 calm=0.4 click=58.2 join=0.5": the seconds after Play,
+## one after the other. `click` = the world was ready and the page waited for the click that takes the mouse. The page adds its own (web/src/stages.js): both are 300 letters at most.
 static func load_of(from: int, now: int, at: Dictionary, took: Dictionary) -> String:
 	var out := "play=%.1f s" % ((now - from) / 1000.0)
 	var last := from
-	for stage: StringName in [&"file", &"site", &"modules", &"shaders", &"calm"]:
+	for stage: StringName in [&"file", &"site", &"modules", &"shaders", &"calm", &"click"]:
 		if at.has(stage):
 			out += " %s=%.1f" % [stage, maxi(at[stage] - last, 0) / 1000.0]
 			last = at[stage]
