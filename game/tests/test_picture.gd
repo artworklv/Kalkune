@@ -34,6 +34,17 @@ func test_a_slow_processor_does_not() -> bool:
 	return true
 
 
+## The log says why the frames are slow: a trial that does not help means that not the pixels are the reason.
+func test_the_log_tells_the_trials() -> bool:
+	var size := PictureSize.new()
+	_play(size, 60.0, 12.0, 25.0, -1)
+	t.equal(size.told(), "work=25.0 card=0.0 smaller=0/1", "only the processor is slow")
+	t.equal(size.told(), "work=0.0 card=0.0 smaller=0/0", "each line counts anew")
+	_play(size, 120.0, 25.0, 8.0, -1)
+	t.check(size.told().begins_with("work=8.0 card=0.0 smaller=1/"), "only the card is slow")
+	return true
+
+
 func test_when_both_are_slow_the_slower_one_counts() -> bool:
 	for tells: int in [1, -1]:
 		var size := PictureSize.new()

@@ -820,6 +820,11 @@ func _resolution(delta: float) -> void:
 		_size.step(delta, _scale_max(), Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, _needs)
 
 
+## For the line of the speed in the log (game/net/report.gd).
+func picture_told() -> String:
+	return _size.told()
+
+
 ## The ms of the graphics card and of the page for a frame (web/src/cardTime.js; without a page card_time.gd); true while a program or a tile loads.
 func _needs() -> Array:
 	var land := _world.module(&"territory")
