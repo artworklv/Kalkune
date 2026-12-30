@@ -154,7 +154,7 @@ func test_a_process_that_ends_starts_again_once_and_then_the_player_reads_it() -
 	t.equal([news[0], helper.alive()], [1, false], "no third process")
 	t.check(Files.sign != null and Files.sign.warned() == (["app.lost.ways"] as Array[String]), "the player reads it")
 	t.equal(await _ask_all(helper, [{"say": "g"}]), [null], "a question after it gets its empty answer at once")
-	for title: String in ["holes", "ways", "tiles"]:
+	for title: String in ["holes", "ways", "tiles", "map"]:
 		var texts := {}
 		for l: Array in I18n.LANGS:
 			I18n.language = l[0]

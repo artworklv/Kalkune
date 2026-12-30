@@ -17,7 +17,7 @@ The owner decided on 2026-12-30 that the app for the Mac may join the server of 
 
 ![The menu of an old app](img/2026-12-30-app-players/stale.webp)
 
-The menu after a server with protocol 19 refused the game of today (protocol 18), in a window on this Linux computer.
+The menu after a server with the next protocol refused the game (then 18 against 19), in a window on this Linux computer.
 
 ## How the gate opens
 
@@ -47,34 +47,35 @@ All on this Linux computer. Nothing was linked to the server of the players.
 
 ### Two games and the Rust server of this computer
 
-`tools/app_play.mjs --server ../kalkune-16-server-apporigin --newer /tmp/k16-server-proto19` (Anna and Boris are `godot --headless --path game --script res://tests/app_play.gd`; the second server is the same code with `PROTO` 19):
+`tools/app_play.mjs --server ../kalkune-16-server-apporigin --newer /tmp/k16-server-next`, after the merge of `main` with protocol 19. Anna, Boris and Dana are `godot --headless --path game --script res://tests/app_play.gd`. Boris only watches: the server gives the zombies to the nearest living player, and a spectator gets none, so all are Anna's. The second server is the same code with `PROTO` 20; it is a file for this test only and in no pull request.
 
 ```
    0.0 s  ok    a server of this computer at 127.0.0.1:8941
-  10.0 s  ok    Anna gets `welcome`: player 1, origin http://127.0.0.1:5173
-  19.2 s  ok    Boris gets `welcome`: player 2, 9 s after Anna
-  19.2 s  ok    Boris is there before the window of Anna goes away
- 154.9 s  ok    each one sees the other
- 154.9 s  ok    the window of Anna is away for 17 s (mode 1: 1 = minimized), nothing is drawn
- 154.9 s  ok    in this time she has 18 to 23 zombies and 1 car of the server
- 154.9 s  ok    her game goes on: 140 to 146 frames in each second, the middle one 145 (the engine waits 6.9 ms after a frame that it does not draw; the server has 30 ticks)
- 154.9 s  ok    Boris sees her zombies walk in 17 of 17 s: 454 m together, he moves 0 himself
- 154.9 s  ok    Boris sees her car jump in 17 of 17 s: 13.8 m
- 154.9 s  ok    the thread of her game stood still for 40.0 s
- 154.9 s  ok    her link lives after it: 25 s more with the link, ping 1.13 ms
- 154.9 s  ok    and she has Boris and the zombies again, and they walk for her
- 154.9 s  ok    Boris has her in his list in all 38 s of it: the server did not end her link
- 154.9 s        the server gives the zombies of a game that stands still to another one: Boris moves up to 15 of them in this time
- 154.9 s  ok    her car stands for Boris in this time and jumps again after it: 8.2 m in 10 s
- 154.9 s  ok    Anna: no error of the engine or of a script
- 154.9 s  ok    Boris: no error of the engine or of a script
- 155.1 s  ok    a server with the next protocol at 127.0.0.1:8942
- 164.9 s  ok    the game of today is refused and does not join: {"at":164.877798688,"closed":"net.staleApp","text":"Your version of the game is old. Download the new version.","mode":"menu","id":0,"link":false}
- 164.9 s  ok    it says: Your version of the game is old. Download the new version.
- 165.4 s  all right
+   8.9 s  ok    Anna gets `welcome`: player 1, origin http://127.0.0.1:5173
+  18.6 s  ok    Boris (a spectator) and Dana get `welcome`: 3 and 2, 10 s after Anna
+  30.9 s  ok    Dana is gone before the window of Anna goes away
+ 169.3 s  ok    Anna and Dana see each other
+ 169.3 s  ok    Boris sees Anna in each of 136 s; nobody sees a spectator
+ 169.3 s  ok    the window of Anna is away for 17 s (mode 1: 1 = minimized), nothing is drawn
+ 169.3 s  ok    in this time she has 17 to 22 zombies and 1 car of the server
+ 169.3 s  ok    her game goes on: 145 to 146 frames in each second, the middle one 145 (the engine waits 6.9 ms after a frame that it does not draw; the server has 30 ticks)
+ 169.3 s  ok    Boris sees her zombies walk in 17 of 17 s: 461 m together
+ 169.3 s  ok    Boris sees her car jump in 17 of 17 s: 13.6 m
+ 169.3 s  ok    the thread of her game stood still for 40.0 s
+ 169.3 s  ok    her link lives after it: 25 s more with the link, ping 1.1 ms
+ 169.3 s  ok    and she moves her zombies again: 14
+ 169.3 s  ok    Boris has her in his list in all 38 s of it: the server did not end her link
+ 169.3 s  ok    her zombies and her car stand for Boris in this time and go on after it: 321 m and 8.1 m in 10 s
+ 169.3 s  ok    Anna: no error of the engine or of a script
+ 169.3 s  ok    Boris: no error of the engine or of a script
+ 169.3 s  ok    Dana: no error of the engine or of a script
+ 169.5 s  ok    a server with the next protocol at 127.0.0.1:8942
+ 179.3 s  ok    the game of today is refused and does not join: {"at":179.24618955500003,"closed":"net.staleApp","text":"Your version of the game is old. Download the new version.","mode":"menu","id":0,"link":false}
+ 179.3 s  ok    it says: Your version of the game is old. Download the new version.
+ 179.8 s  all right
 ```
 
-The same with `--window /tmp/k16-wl/win.sh` (Anna and Carl have a real window in a compositor without a display, cage 0.3.1; the window of Anna is minimized for 20 s):
+With `--window /tmp/k16-wl/win.sh`: Anna and Carl have a real window in a compositor without a display (cage 0.3.1), and the window of Anna is minimized for 20 s. This run is from the hour before `main` got protocol 19 (the game 18, the second server 19), with the tool as it was then: Boris was a second player, and the server gave him the zombies of Anna while her game stood still. It was not run again in a window after the merge.
 
 ```
    0.0 s  ok    a server of this computer at 127.0.0.1:8941
@@ -118,7 +119,7 @@ The preset of the app exported for Linux (`--export-release`, the files of the a
 | run, `main`, `somebody/Kalkune` | `room=r1` | `net: alone` |
 
 - The exported app joins a server of this computer that takes only `https://edgarmeinart.github.io` and `app://io.github.edgarmeinart.kalkune`: `/healthz` says `players=1`. The editor gets `HTTP 403` from that server, because it says that it is the page of a developer.
-- The exported app against the server with protocol 19: `WARNING: net: the server has protocol 19.0, this page 18`, then it starts the browser (a stand-in for `xdg-open` wrote down the address): `https://github.com/edgarMeinart/Kalkune/actions/workflows/mac-app.yml?query=branch%3Amain`. GitHub named no newer build at that moment.
+- The exported app against the server with the next protocol (then 19 against 18): `WARNING: net: the server has protocol 19.0, this page 18`, then it starts the browser (a stand-in for `xdg-open` wrote down the address): `https://github.com/edgarMeinart/Kalkune/actions/workflows/mac-app.yml?query=branch%3Amain`. GitHub named no newer build at that moment.
 - The preset `macOS` exported on Linux: `Info.plist` has `<key>NSAppSleepDisabled</key><true/>`.
 
 ### Tests
@@ -143,6 +144,6 @@ The preset of the app exported for Linux (`--export-release`, the files of the a
 - **Not done, for the owner:** the app and a browser 30 minutes together in a test room. Until then the gate is shut.
 - Nothing was tested on a Mac. That a hidden window does not stop the game is measured on Linux only (a minimized window: the engine draws nothing and makes 145 frames in a second; in a run while other work loaded the computer, 29 to 145). `NSAppSleepDisabled` is in the `Info.plist`, but what macOS does with a hidden app that has this key was not seen.
 - `wss` was tested with a certificate of the test on this computer, not against the server of the players.
-- The thread of the link makes the link live. It does not move zombies: while the thread of the game stands still, the zombies of this player stand too. The server gives them to another player then, as it does for a page (seen above: Boris moves them).
+- The thread of the link makes the link live. It does not move zombies: while the thread of the game stands still, the zombies of this player stand too. The server gives them to another living player then, as it does for a page (seen in the run with a window: Boris moves them).
 - The game sends `join` from its own thread. A frame of more than 10 s between the opening of the link and `join` costs this link, and the game joins once again by itself, as the page does.
 - The mark of a build is no secret and no proof: who makes his own build can write `version.json`, and each program can send each `Origin`. The mark keeps builds of developers and tests away from the players by accident, as `PUBLISHED` does for the page.
