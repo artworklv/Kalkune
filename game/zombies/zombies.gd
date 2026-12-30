@@ -43,6 +43,7 @@ var ways := WayFinder.new()
 var brain: ZombieBrain
 var doors: ZombieDoors
 var _specialists: ZombieSpecialists
+var _role_label: Label3D
 var acid: ZombieAcid
 var hulls := ZombieHulls.new()
 var riders: ZombiesOnCars
@@ -511,7 +512,8 @@ func add(e: Dictionary) -> void:
 		return
 	var z := Zombie.new(e, _specialists != null)
 	if z.specialist:
-		z.name = I18n.text(z.title_key())
+		z.name = ""    # one role label, even if a field arrival has a name
+		_specialists.members.append(z)
 	all[z.id] = z
 	if e.get("dg"):
 		dodges.start(z, e.dg)
@@ -675,6 +677,10 @@ func _move_sinking(delta: float) -> void:
 
 ## The zombie is no more; its body is the matter of the caller.
 func _drop(z: Zombie) -> void:
+	if z.specialist:
+		_specialists.members.erase(z)
+		if _role_label and _specialists.members.is_empty():
+			_role_label.hide()
 	if z.tag:
 		z.tag.queue_free()
 		z.tag = null
@@ -1643,7 +1649,7 @@ func _process(delta: float) -> void:
 	if _hear_in <= 0.0:
 		_voices.ambience(HEAR - _hear_in, all, now.st, signs.left() if now.has("sec") else INF, brain.fed_at, _feeds)
 		if _specialists:
-			_specialists.hear(all, _effects)
+			_specialists.hear(_effects)
 		_hear_in = HEAR
 	burrows.step(delta, _net.server_time() if _net else INF)
 	signs.step(delta, _net.server_time() if _net else INF)
@@ -1729,6 +1735,8 @@ func _process(delta: float) -> void:
 			z.rest = 0.0
 		if z.name:
 			_show_name(z, eye)
+	if _specialists and not _specialists.members.is_empty():
+		_show_role(eye)
 	_move_sinking(delta)
 	burrows.hear_climbs(climbing().filter(func(z: Zombie) -> bool: return z.ready == 0.0))      # BossEntrance has the sounds of the others
 	horde.finish()
@@ -1847,23 +1855,39 @@ func _stand(z: Zombie) -> void:
 	z.draw.y = y
 
 
+func _nameplate() -> Label3D:
+	var tag := Label3D.new()
+	tag.font_size = 36
+	tag.outline_size = 8
+	tag.pixel_size = 1.2 / 256.0
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(tag)
+	return tag
+
+
 ## One with a name: somebody knew him.
 func _show_name(z: Zombie, eye: Vector3) -> void:
 	if z.tag == null:
-		z.tag = Label3D.new()
+		z.tag = _nameplate()
 		z.tag.text = z.name
-		z.tag.font_size = 36
-		z.tag.outline_size = 8
-		z.tag.pixel_size = 1.2 / 256.0
-		z.tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		z.tag.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-		add_child(z.tag)
 	z.tag.visible = z.mode != Mode.HIDDEN and not (z.climb and z.climb.phase == ZombieClimb.Phase.HAND) and z.draw.distance_squared_to(eye) < NAMED
 	z.tag.position = z.draw + Vector3(0, z.height() + 0.3, 0)
-	if z.specialist and z.tag.visible:
-		z.tag.text = I18n.text(z.title_key())
-		var camera := get_viewport().get_camera_3d()
-		z.tag.visible = camera != null and -camera.global_basis.z.dot(eye.direction_to(z.draw + Vector3.UP)) > 0.982
+
+
+func _show_role(eye: Vector3) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var z := _specialists.aimed(eye, -camera.global_basis.z, NAMED) if camera else null
+	if z == null:
+		if _role_label:
+			_role_label.hide()
+		return
+	if _role_label == null:
+		_role_label = _nameplate()
+	_role_label.text = I18n.text(z.title_key())
+	_role_label.position = z.draw + Vector3.UP * (0.9 if z.crawls() else z.height() + 0.3)
+	_role_label.pixel_size = minf(1.2 / 256.0, eye.distance_to(_role_label.position) * 0.0011)
+	_role_label.show()
 
 
 func _simulate(z: Zombie, delta: float, eye: Vector3) -> void:

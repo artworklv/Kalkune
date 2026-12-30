@@ -350,6 +350,16 @@ async function crowd(mixed) {
   }
   assert.equal(seen.size, members.length);
   if (wave) assert.equal(specialists, roles);
+  assert.equal(await gd(group + '._specialists.members.size()'), String(specialists));
+  // The carrier and spewer straddle the crosshair in a full wave.
+  // They share one label and do not leave it behind after a reset.
+  const label = group + '._role_label';
+  if (!mixed) assert.equal(await gd(label + ' == null or not ' + label + '.visible'), 'true');
+  if (mixed && wave) {
+    assert.equal(await gd(label + '.visible'), 'true');
+    assert.ok((await gd(label + '.text')).length > 0);
+    for (let i = 1; i <= roles; i++) assert.equal(await gd(group + '.all[' + i + '].tag == null'), 'true');
+  }
   console.log(name, 'levels', levels, 'distinct looks', seen.size, 'specialists', specialists);
   await shot('crowd-' + name);
   for (let run = 0; run < 7; run++) {

@@ -84,6 +84,33 @@ func test_opt_in() -> bool:
 	return true
 
 
+func test_one_role_label() -> bool:
+	var roles := ZombieSpecialists.new()
+	var a := _spawn("gas")
+	var b := _spawn("vomit")
+	b.id += 1
+	roles.members.assign([a, b])
+	for z in roles.members:
+		z.body = ZombieBody.new(z.k, {"h": z.height()}, ZombieRig.new())
+		z.body.visible = true
+		z.draw = Vector3(-0.45 if z == a else 0.45, 0.0, -4.0)
+	var eye := Vector3.UP * a.height() * 0.72
+	var left := Vector3(-0.1, 0, -1).normalized()
+	var right := Vector3(0.1, 0, -1).normalized()
+	t.check(roles.aimed(eye, left, 200) == a, "aim at the carrier next to the spewer")
+	t.check(roles.aimed(eye, Vector3(0.001, 0, -1).normalized(), 200) == a, "no flicker at the boundary")
+	t.check(roles.aimed(eye, right, 200) == b, "a clear turn selects the spewer")
+	b.body.visible = false
+	t.check(roles.aimed(eye, Vector3.FORWARD, 200) == a, "an invisible body cannot win")
+	t.check(roles.aimed(eye, left, 12) == null, "no label outside the radius")
+	t.check(roles.aimed(eye, Vector3.BACK, 200) == null, "no label behind the viewer")
+	a.mode = ZombieKinds.Mode.DEAD
+	t.check(roles.aimed(eye, left, 200) == null, "a corpse cannot win")
+	roles.members.clear()
+	t.check(roles.aimed(eye, left, 200) == null, "an empty roster has no label")
+	return true
+
+
 ## A face in front of the joint, halfway between two rows. Aiming at
 ## the shark's muzzle from the side misses the original human skull.
 func test_aim() -> bool:
@@ -379,34 +406,34 @@ func test_motor() -> bool:
 	a.draw = Vector3.RIGHT * 32.0
 	b.draw = Vector3.LEFT * 12.0
 	b.mode = ZombieKinds.Mode.HIDDEN
-	var group: Dictionary[int, Zombie] = {13: a, 14: b, 15: _spawn("gas")}
-	visuals.hear(group, effects)
+	visuals.members.assign([a, b, _spawn("gas")])
+	visuals.hear(effects)
 	t.check(effects.played.is_empty(), "hidden and distant saws stay quiet")
 	a.draw = Vector3.RIGHT * 9.0
 	b.mode = ZombieKinds.Mode.WALK
-	visuals.hear(group, effects)
+	visuals.hear(effects)
 	var first := effects.motor
 	t.equal(effects.played, ["saw_idle_loop"], "the nearest saw warns of its approach")
 	t.check(first.at.x == a.draw.x and first.at.y > 1.0, "the engine is at head level")
 	var idle := first.speed
 	a.draw.x = 12.4
 	a.attack = {"a": ZombieKinds.Attack.BITE}
-	visuals.hear(group, effects)
+	visuals.hear(effects)
 	t.check(effects.motor == first and is_equal_approx(first.at.x, 12.4), "small changes keep the same source")
 	t.check(first.speed > idle, "the engine revs for the strike")
 	a.lost = ZombieKinds.HEAD
 	b.lost = ZombieKinds.LEG_L
-	visuals.hear(group, effects)
+	visuals.hear(effects)
 	t.check(first.stopped and effects.motor.at.x < 0.0 and effects.motor.at.y < 0.8, "a severed saw falls silent and the crawling one takes over")
 	var full := effects.motor.volume
 	b.draw.x = -27.0
-	visuals.hear(group, effects)
+	visuals.hear(effects)
 	t.check(effects.motor.volume > 0.0 and effects.motor.volume < full, "the warning fades over the final metres")
 	b.hp = 0.0
-	visuals.hear(group, effects)
+	visuals.hear(effects)
 	t.check(effects.motor.stopped, "death stops the engine")
 	b.hp = 1.0
-	visuals.hear(group, effects)
+	visuals.hear(effects)
 	visuals.clear()
 	t.check(effects.motor.stopped, "leaving the siege stops the engine")
 	world.free()

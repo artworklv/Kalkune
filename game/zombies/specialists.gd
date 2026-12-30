@@ -136,6 +136,35 @@ static func fly(z: Zombie, delta: float) -> void:
 	clip.time = clampf(z.hop.get("t", progress), 0.0, 0.9999) * clip.length
 
 
+## A crowd has one role label. Keep the current one through small
+## changes of aim between two adjacent heads. A clear turn wins at once.
+## Only add and _drop change this list. Clear the effects between waves
+## without discarding a live body that has yet to leave the field.
+var members: Array[Zombie] = []
+var _focused := -1
+
+
+func aimed(eye: Vector3, forward: Vector3, range_squared: float) -> Zombie:
+	var chosen: Zombie
+	var best := -INF
+	for z in members:
+		if not z.body or not z.body.visible or z.hp <= 0.0 or z.mode in [ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.RISE]:
+			continue
+		var distance := z.draw.distance_squared_to(eye)
+		if distance >= range_squared:
+			continue
+		var chest := z.draw + Vector3.UP * (0.45 if z.crawls() else z.height() * 0.72)
+		var aim := forward.dot(eye.direction_to(chest))
+		if aim <= 0.982:
+			continue
+		var score := aim - 0.00008 * sqrt(distance) + (0.0005 if z.id == _focused else 0.0)
+		if score > best:
+			best = score
+			chosen = z
+	_focused = chosen.id if chosen else -1
+	return chosen
+
+
 ## Clouds are visual only on this page. The server decides whom they hurt.
 var clouds: Array[Dictionary] = []
 var _saw: Object
@@ -151,12 +180,12 @@ func _quiet() -> void:
 
 ## One motor per listener. Leave a metre of slack so that two saws
 ## running side by side do not throw the sound from left to right.
-func hear(all: Dictionary[int, Zombie], fx: ZombieEffects) -> void:
+func hear(fx: ZombieEffects) -> void:
 	var ears := fx.ears()
 	var nearest: Zombie
 	var head := Vector3.ZERO
 	var limit := 28.0
-	for z: Zombie in all.values():
+	for z in members:
 		if z.specialist != "chainsawhead" or z.hp <= 0.0 or z.lost & ZombieKinds.HEAD:
 			continue
 		if z.mode in [ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.RISE]:
@@ -190,6 +219,7 @@ func fumes(at: Vector3, radius: float, seconds: float) -> void:
 
 
 func clear() -> void:
+	_focused = -1
 	_quiet()
 	for c: Dictionary in clouds:
 		if c.hiss:
