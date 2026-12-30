@@ -1,8 +1,18 @@
-# A distant Siren keeps her dress as she lands
+# Keep the pose of a jumping zombie at every distance
 
 [Issue #274](https://github.com/edgarMeinart/Kalkune/issues/274) · [Earlier change to distant crowds](2026-12-30-crowd.md) · [Replacement cast in Blender](https://github.com/edgarMeinart/kalkune-16/pull/102)
 
 When the Siren crouched, the hem of her dress stretched into long spikes behind her. This happened with both the current and replacement models. At a distance, the shader kept only the strongest bone at each vertex. Cloth near the pelvis could lose almost half of its connection to the moving leg.
+
+## Follow the jump
+
+A walk can start at any frame so a crowd does not march in step. The game used the same random start for a jump. A body could begin with the legs tucked and reach the ground with both feet still in the air.
+
+The page that moves a zombie now uses its progress on the arc to set the time of `Leap`. A page that watches gets the airborne state over the network without its exact duration. It starts at takeoff and holds the last pose if the landing is late. It uses 0.95 seconds for an obstacle and 0.58 seconds for a lurker. A real attack lasts 0.49 to 0.675 seconds. A distant observer can see a difference, particularly when a lurker crosses a fence.
+
+On landing, the observer plays the same `LeapLand` as the owner. The first 0.16 seconds let the knees take the impact. If the zombie starts to run, the next stride takes over. A stationary zombie can finish the recovery.
+
+The changes are in `game/zombies/body.gd` and `game/zombies/zombies.gd`. The test in `game/tests/test_zombies.gd` exercises both pages. It measures the owner at 10, 30 and 60 Hz with four flight times. It checks takeoff, the apex, a late packet, a change of owner, a landing at rest and the first stride. The original game files stay compatible. The separate Blender change matches the feet and hands at the transition between the two actions.
 
 ## The same landing in the browser
 
@@ -36,7 +46,7 @@ The worker samples five poses per second and the last frame of each clip. For ea
 |---|---|---:|---:|---:|
 | Current | Middle | 378.6 mm | 52.5 mm | 22,757 / 25,674 |
 | Current | Far | 788.3 mm | 135.9 mm | 21,720 / 23,938 |
-| Replacement | Middle | 356.8 mm | 40.8 mm | 21,576 / 23,559 |
+| Replacement | Middle | 356.8 mm | 40.8 mm | 21,575 / 23,559 |
 | Replacement | Far | 759.9 mm | 113.0 mm | 18,331 / 20,231 |
 
 The worker estimates motion from samples. A frame between them can exceed the target. For these clips the largest measured displacement projects to 2.89 pixels or less at the nominal transitions. This estimate uses the length of the 3D displacement at the body’s distance. It excludes differences in topology between levels, additive hits and ragdolls. The game still uses a coarse mesh at long range.
