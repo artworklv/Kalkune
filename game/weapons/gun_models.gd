@@ -1,6 +1,6 @@
 class_name GunModels
 extends RefCounted
-## The guns with their modules (attachments.js): weapons.glb, arsenal.glb, attachments.glb, the charge and the grenades.
+## The guns with their modules (attachments.js): weapons.glb, arsenal.glb, attachments.glb, the charge, the grenades, the mine and the binoculars.
 ## A gun points along −z. The origin of a module is its mount: the nodes with the meta `role` mount_sight, mount_muzzle,
 ## mount_under and mount_side of the gun.
 
@@ -404,6 +404,8 @@ static func disc(r: float) -> MeshInstance3D:
 
 
 ## What a hand holds: "charge", "detonator", "f1", "rgd5", "rdg2", "flare" (the tube of the smoke grenade, thinner and red).
+## field_kit.glb (blender/build_field_kit.py of kalkune-16): "claymore" (origin on the ground, the front to −z), "claymore_far" for more than 8 m,
+## "binoculars" (origin between the barrels, the objectives to −z; the part `eye` is between the eyecups).
 func held(title: String, own := false) -> Node3D:
 	var node := model({"charge": "c4", "detonator": "detonator"}.get(title, HELD.get(title, title)), own)
 	if node and title == "flare":

@@ -4,7 +4,7 @@ extends Control
 ## middle, the modules of each slot and the numbers of the gun on the right, 3 stored kits below. The game goes on; a
 ## change applies at once.
 
-const GROUPS: Array[Array] = [["pistol", "kit.pistols"], ["rifle", "kit.rifles"], ["heavy", "kit.heavy"], ["blade", "kit.blades"]]
+const GROUPS: Array[Array] = [["pistol", "kit.pistols"], ["rifle", "kit.rifles"], ["heavy", "kit.heavy"], ["launcher", "kit.launchers"], ["blade", "kit.blades"]]
 const PAINTS: Dictionary[String, Color] = {"stock": Color("4a433d"), "black": Color("16181a"), "sand": Color("b99f74"), "olive": Color("5b6440"), "winter": Color("dfe5e8"), "gold": Color("d9a526")}
 const LINES: Array[String] = ["stat.dmg", "stat.ads", "stat.hip", "stat.kick", "stat.adsTime", "stat.mag", "stat.reload", "stat.noise"]
 const MORE_IS_BETTER: Array[bool] = [true, true, true, false, false, true, false, false]
@@ -239,9 +239,12 @@ func _render_left() -> void:
 	_empty(_left)
 	_empty(_left_foot)
 	_left.add_child(PageLook.label(combat.text("kit.carried"), 24, PageLook.BRASS))
-	var notes := [combat.text("kit.main", {"n": 1}), combat.text("kit.main", {"n": 2}), combat.text("kit.pistol"), combat.text("kit.always"), combat.text("kit.always"), combat.text("kit.always")]
-	for i in combat.carried.size():
-		var w := combat.carried[i]
+	var notes := [combat.text("kit.main", {"n": 1}), combat.text("kit.main", {"n": 2}), combat.text("kit.pistol"), combat.text("kit.own"), combat.text("kit.own"), combat.text("kit.own")]
+	var places := Arsenal.places(combat.kit, combat.own)
+	for i in places.size():
+		var w := places[i]
+		if w == Arsenal.NONE:
+			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		row.add_child(PageLook.label(str(i + 1), 18, PageLook.BRASS, 800))
@@ -250,11 +253,13 @@ func _render_left() -> void:
 		words.add_theme_constant_override("separation", -4)
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		words.add_child(PageLook.label(combat.named(Arsenal.guns[w].name)))
-		words.add_child(PageLook.label(notes[i], 15, PageLook.PALE))
+		words.add_child(PageLook.label(notes[i] if w != Arsenal.C4 else combat.mag_text(w), 15, PageLook.PALE))
 		row.add_child(words)
 		var b := PageLook.button(row, select.bind(w), w == shown)
 		b.disabled = w == Arsenal.C4
 		_left.add_child(b)
+	_left.add_child(PageLook.label(combat.text("kit.gear"), 24, PageLook.BRASS))
+	_left.add_child(_gear())
 	_left.add_child(PageLook.label(combat.text("kit.arsenal"), 24, PageLook.BRASS))
 	for group in GROUPS:
 		_left.add_child(PageLook.label(combat.text(group[1]), 16, PageLook.PALE))
@@ -295,6 +300,33 @@ func _render_left() -> void:
 	else:
 		take.add_child(PageLook.label(combat.text("kit.alwaysCarried"), 15, PageLook.PALE))
 	_left_foot.add_child(take)
+
+
+## What he has besides the guns, with the number of each and its key.
+func _gear() -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	var rows: Array[Array] = [["glass", "gear.glass", -1, &"binoculars"], ["claymore", "gear.claymore", combat.bag.get("claymore", 0), &"claymore"], ["travel", "gear.travel", combat.bag.get("travel", 0), &"map"],
+		["strike", "gear.strike", combat.bag.get("strike", 0), &"map"]]
+	for k in 3:
+		rows.append(["gr%d" % k, "name.%s" % Grenades.KINDS[k].id, combat.grenade_count[k], &"grenade"])
+	rows.append(["flare", "name.flare", maxi(0, combat.flares), &"flare"])
+	for r in rows:
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", 0)
+		cell.tooltip_text = combat.text(r[1])
+		var pic := Glyphs.icon(r[0], 40)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		pic.modulate.a = 1.0 if r[2] else 0.35
+		cell.add_child(pic)
+		var words := PageLook.label("%s%s" % [Binds.action_label(r[3]), " · %d" % r[2] if r[2] >= 0 else ""], 15, PageLook.CREAM if r[2] else PageLook.PALE)
+		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(words)
+		grid.add_child(cell)
+	return grid
 
 
 func _render_right() -> void:

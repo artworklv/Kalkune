@@ -44,6 +44,8 @@ const KINDS: Dictionary[String, Array] = {
 	"rounds": ["bullet1", Color("1a2119"), Color("f0c24a"), "map.rounds"],
 	"convoy": ["roadblock", Color("1a2119"), Color("f0c24a"), "map.convoy"],
 	"supply": ["car", Color("1a2119"), Color("f0c24a"), "map.supply"],
+	"mine": ["claymore", Color("1a2119"), Color("c9d08a"), "map.mine"],
+	"strike": ["strike", Color("fff6dc"), Color("d02a18"), "map.strike"],
 }
 const CROWNS: Dictionary[String, float] = {"spruce": 2.4, "pine": 2.8, "lilac": 1.6, "briar": 0.9, "wormwood": 0.0, "pinelet": 0.8, "buckthorn": 1.8, "sallow": 2.2, "rowan": 2.2, "cherry": 2.2}
 
@@ -65,11 +67,15 @@ class Tile:
 			sheet.queue_free()
 
 signal layer_changed
+signal clicked(px: Vector2, at: Vector2)      ## of the page, of the game: each click that is no drag
+signal over(on: CanvasItem)                   ## over the icons, under the cursor
 
 var layer := 1:
 	set(value):
 		layer = 2 if value == 2 else 1
 		layer_changed.emit()
+var used := false                   ## `clicked` was for somebody else
+var picks := false                  ## a click chooses a place for somebody else: the way point stays
 var way := {}                       ## {x, z, name}: the way point; {} = none
 var goal := {}                      ## {kind, x, z}: a ring lies round this icon on layer 1; {} = none
 var houses: Array[House] = []
@@ -573,6 +579,10 @@ func release() -> void:
 	_dragged = false
 	if not click:
 		return
+	used = picks
+	clicked.emit(_cursor, _view + (_cursor - size / 2.0) / scale_now)
+	if used:
+		return
 	if way and (to_px(way.x, way.z) - Vector2(0, 18)).distance_to(_cursor) < NEAR:
 		way = {}
 	elif hover:
@@ -734,6 +744,7 @@ func _draw_ahead() -> void:
 		var r := RING - 6.0 + (0.0 if Options.opts.still else 3.0 * sin(Time.get_ticks_msec() * 0.005))
 		on.draw_arc(at, r, 0, TAU, 48, Color(DARK, 0.85), 8.0, true)
 		on.draw_arc(at, r, 0, TAU, 48, Glyphs.BRASS, 4.0, true)
+	over.emit(on)
 	arrow(on, own, me.y, 13.0)
 	if hover:
 		var at := _place(hover)

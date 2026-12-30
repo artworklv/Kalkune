@@ -171,7 +171,7 @@ export function make({ live = new Api(), rooms = new Rooms(live, async () => (aw
   }, (a) => rooms.create(a), { changes: true });
   tool('room_do', `Changes a test room (never the live game). "do" and its fields go to the server; p is a place: [x, z], [x, y, z] or a name.
 spawn {kind, n, p, r, how: walks|stands|dead}; boss {kind: brute|siren|glutton, p}; clear {} or {p, r}; kill {zombie}; burrow {sector, hole} shuts a hole;
-teleport {player, p, yaw}; give {player, gun, rounds, money, armor}; heal {player}; god {player, on}; player = a bot or a number of players, not needed for the only one;
+teleport {player, p, yaw}; give {player, gun, rounds, money, armor, item: charge|claymore|travel|strike, n}; heal {player}; god {player, on}; player = a bot or a number of players, not needed for the only one;
 time {hour}; weather {weather: clear|cloudy|overcast|drizzle|rain|fog|sleet}; vehicle {vehicle, p, yaw} puts it there, whole; speed {speed: 1 to 120} of the war;
 sector {sector, state: free|held, strength, people, wall}; squad {sector, rounds, morale}; assault {sector, size: 0 to 1, boss, prep}; capture_stage {sector} goes to the next stage;
 order {order: probe|assault|feint|reinforce|nest|cut_road|retreat, sector} of the commander; war {force, wait, peace};

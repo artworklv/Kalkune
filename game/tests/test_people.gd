@@ -361,7 +361,7 @@ func _forget() -> void:
 
 
 func _purse(money := 1000) -> void:
-	_people.first_steps.take({"t": "purse", "money": money, "own": 0b11000111111})
+	_people.first_steps.take({"t": "purse", "money": money, "own": 0b10110})
 
 
 ## 12 s of the screen: not of a hidden tab and not under a menu.
@@ -491,7 +491,7 @@ func test_the_first_steps() -> bool:
 	_weapons.gun.n = 30
 	_pass(8.0)
 	# the second group: it comes, it is dead
-	_tell({"t": "purse", "money": 1200, "own": 0b11000111111, "gren": [1, 1, 1], "gain": 25})
+	_tell({"t": "purse", "money": 1200, "own": 0b10110, "gren": [1, 1, 1], "gain": 25})
 	_tell({"t": "raid", "id": 1, "p": [97, HIGH, 0], "n": 5, "left": 1})
 	_tell({"t": "raid", "id": 1, "p": [97, HIGH, 0], "n": 5, "left": 0})
 	_pass(3.0)
@@ -531,7 +531,7 @@ func test_the_first_steps() -> bool:
 	_net.seated = true
 	_weapons.gun = {"w": 1, "n": 12, "max": 30, "reload": 0.4, "c4": false}
 	_tell({"t": "zdie", "z": 9, "by": 1, "w": 1, "part": 1, "p": [0, 0, 0], "gib": false})
-	_tell({"t": "purse", "money": 200, "own": 0b11000111111 | 1 << Guns.number("deagle"), "gren": [1, 1, 1], "gain": -800, "why": "buy"})
+	_tell({"t": "purse", "money": 200, "own": 0b10110 | 1 << Guns.number("deagle"), "gren": [1, 1, 1], "gain": -800, "why": "buy"})
 	_pass(0.5)
 	steps.did("map")
 	steps.did("buy")
@@ -720,14 +720,14 @@ func test_shop() -> bool:
 	_welcome()
 	# prices and rules of the server (data/arsenal.json, src/game/shop.rs)
 	t.equal([Shops.item("deagle").price, Shops.item("val").price, Shops.item("pkp").price, Shops.item("vest").price, Shops.item("f1").max], [800, 1900, 2600, 500, 4], "the prices")
-	t.equal(Shops.goods("pistol") + Shops.goods("rifle"), ["deagle", "val", "m16"] as Array[String], "only guns with a price are for sale")
+	t.equal(Shops.goods("pistol") + Shops.goods("rifle"), ["pm", "tt", "deagle", "val", "m16", "aks74u", "mp5"] as Array[String], "only guns with a price are for sale")
 	var rich := {"money": 1000, "own": 0, "gren": [4, 1, 0]}
 	t.equal([Shops.stop("deagle", rich, 0), Shops.stop("val", rich, 0), Shops.stop("f1", rich, 0), Shops.stop("rgd5", rich, 0), Shops.stop("vest", rich, 100), Shops.stop("vest", rich, 40)], ["", "money", "full", "", "full", ""], "what stops a purchase")
 	t.equal(Shops.stop("deagle", {"money": 9999, "own": 1 << Guns.number("deagle"), "gren": [0, 0, 0]}, 0), "full", "a gun is bought once")
 	await _frames(3)
 	var s: Shops.Shop = _people.shops.list[0]
 	t.check(_people.shops.list.all(func(x: Shops.Shop) -> bool: return x.built) and absf(s.at.origin.y) < 0.01, "three tents stand on the ground")
-	_tell({"t": "purse", "money": 1000, "own": 0b10011000111111, "gren": [1, 1, 1], "gain": 0})
+	_tell({"t": "purse", "money": 1000, "own": 0b10110, "gren": [1, 1, 1], "gain": 0})
 	_world.player.camera.transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
 	_world.player.position = s.counter
 	_world.player.yaw = s.yaw + PI
@@ -744,11 +744,11 @@ func test_shop() -> bool:
 	(_people.shop_page._card.find_child("buy", true, false) as Button).pressed.emit()
 	t.equal(_net.sent[-1], {"t": "buy", "s": 0, "i": "deagle"}, "the purchase goes to the server")
 	var w := Guns.number("deagle")
-	_tell({"t": "purse", "money": 200, "own": 0b10011000111111 | 1 << w, "gren": [1, 1, 1], "gain": -800, "why": "buy"})
+	_tell({"t": "purse", "money": 200, "own": 0b10110 | 1 << w, "gren": [1, 1, 1], "gain": -800, "why": "buy"})
 	await _frames(2)
 	t.check(_weapons.selected == w and int(_weapons.kit.k[2]) == w and _weapons.flushed, "the pistol goes into its slot and into the hand")
 	var kit: Array = _weapons.kit.k.duplicate()
-	_tell({"t": "purse", "money": 200, "own": 0b10011000111111 | 1 << w | 1 << Guns.number("katana"), "gren": [1, 1, 1], "gain": -900, "why": "buy"})
+	_tell({"t": "purse", "money": 200, "own": 0b10110 | 1 << w | 1 << Guns.number("katana"), "gren": [1, 1, 1], "gain": -900, "why": "buy"})
 	await _frames(2)
 	t.equal([_weapons.selected, _weapons.kit.k], [Guns.number("katana"), kit], "the katana goes into the hand and takes the place of no gun")
 	_people.shop_page.pick("katana")
