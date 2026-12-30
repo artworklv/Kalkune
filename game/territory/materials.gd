@@ -20,7 +20,6 @@ var panes: ImageTexture
 var room_image: Image
 var pane_image: Image
 var cutting := false
-var compile: Callable                     ## Territory.compile
 ## Materials that others made with `variant`: they follow the clock and the holes too.
 var others: Array[ShaderMaterial] = []
 
@@ -32,8 +31,7 @@ var _site: Dictionary[String, Array]
 var _code := FileAccess.get_file_as_string("res://territory/town.gdshaderinc")
 var _shaders: Dictionary[String, Shader] = {}
 var samples: Dictionary[Shader, ShaderMaterial] = {}      ## a material with each shader, to compile them in advance
-var _preparing := false
-var _cut_ready := false
+var cut_ready := false                    ## the page has the programs of `cut_samples`
 var _weather: Script
 var _water: Script
 
@@ -312,10 +310,8 @@ func set_time(hour: float, day: float, night: float) -> void:
 func set_holes(list: Array[Vector4]) -> void:
 	if list.is_empty() and not cutting:
 		return
-	if not cutting and not _cut_ready:
-		_prepare_cut()
-		if not _cut_ready:
-			return      # the houses stay as they are until the programs are there; the next call comes soon
+	if not cutting and not cut_ready and OS.has_feature("web"):
+		return          # the next call comes soon
 	if cutting != not list.is_empty():
 		cutting = not cutting
 		for m in _cuttable():
@@ -335,15 +331,9 @@ func _cuttable() -> Array[ShaderMaterial]:
 	return out
 
 
-## A draw call without its program is left out: with the new shaders at once, all houses of the territory were gone for some
-## seconds after the first hole, then black.
-func _prepare_cut() -> void:
-	if _preparing:
-		return
-	if not OS.has_feature("web") or not compile.is_valid():
-		_cut_ready = true
-		return
-	_preparing = true
+## A material with each shader that has holes. `Territory.warm_up` compiles them behind the loading page: in the game the first hole stopped the
+## picture for 1 to 4 s. A draw call without its program is left out, so until they are ready all houses stay whole (`cut_ready`).
+func cut_samples() -> Array[ShaderMaterial]:
 	var seen: Dictionary[Shader, bool] = {}
 	var list: Array[ShaderMaterial] = []
 	for m in _cuttable():
@@ -354,9 +344,7 @@ func _prepare_cut() -> void:
 		var sample := m.duplicate() as ShaderMaterial
 		sample.shader = shader
 		list.append(sample)
-	await compile.call(list, true)
-	_preparing = false
-	_cut_ready = true
+	return list
 
 
 func _cut(shader: Shader, on: bool) -> Shader:

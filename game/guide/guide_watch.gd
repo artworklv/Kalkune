@@ -17,6 +17,8 @@ const THROW := Vector2(9, 32)     ## … so many m away: a grenade
 const LIT := 55.0                 ## m to a zombie in the dark: a flare
 const STRONGPOINT := 150.0        ## m
 const HAND := 5                   ## the slot of the charge
+const LEAVE := 120.0              ## s of the game …
+const AWAKE := 40.0               ## … and m to a zombie that is awake: who leaves now stays as a body
 
 var walked := 0.0                 ## s on foot while the goal is far
 var called := NAN                 ## s since the first call, NAN = none came
@@ -186,6 +188,8 @@ func wants(id: String, far: float) -> bool:
 			return not is_nan(called) and called >= CALL or played >= FIRST
 		"kit":
 			return played >= KIT
+		"leave":
+			return played >= LEAVE and far < AWAKE
 	return false
 
 

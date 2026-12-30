@@ -44,17 +44,34 @@ export function createCells() {
     cells.set(id, Object.assign(o, { parent, box: [x0, y0, z0, x1, y1, z1], zero: 0, last: -99, at: -1, whole: false, gen: -1 }));
   }
 
-  const away = ({ box: b }, [x, y, z]) => Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5]));
-  const inView = (v, [x, y, z]) => { const { eye: e, turn: t } = v, dx = x - e[0], dy = y - e[1], dz = z - e[2]; return [dx * t[0] + dy * t[1] + dz * t[2], dx * t[3] + dy * t[4] + dz * t[5], dx * t[6] + dy * t[7] + dz * t[8]]; };
+  // These run for each box in each frame: no new array, `Math.hypot` makes some too.
+  const length = (x, y) => Math.sqrt(x * x + y * y), length3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+  const away = ({ box: b }, e) => length3(Math.max(b[0] - e[0], 0, e[0] - b[3]), Math.max(b[1] - e[1], 0, e[1] - b[4]), Math.max(b[2] - e[2], 0, e[2] - b[5]));
+  const seen = new Float64Array(3);
+  /** The place in the view `v`: right, up, back. The next call writes into the same array. */
+  function inView({ eye: e, turn: t }, x, y, z) {
+    const dx = x - e[0], dy = y - e[1], dz = z - e[2];
+    for (let k = 0; k < 3; k++) seen[k] = dx * t[3 * k] + dy * t[3 * k + 1] + dz * t[3 * k + 2];
+    return seen;
+  }
 
   /** The rectangle round the part of the box before the camera, as x / depth and y / depth: [x0, x1, y0, y1], and `whole`: all of it is in the view. null = nothing is. */
-  const corners = new Float64Array(24);
-  function rectOf({ box: b }) {
+  const corners = new Float64Array(24), edge = new Float64Array(4);
+  function add(x, y, z) {
+    const u = -x / z, w = -y / z;
+    if (u < edge[0]) edge[0] = u;
+    if (u > edge[1]) edge[1] = u;
+    if (w < edge[2]) edge[2] = w;
+    if (w > edge[3]) edge[3] = w;
+  }
+  function rectOf(o) {
+    const b = o.box;
     const { eye: e, turn: t, tx, ty } = now, near = -now.near, c = corners, wx = (b[3] - b[0]) / 2, wy = (b[4] - b[1]) / 2, wz = (b[5] - b[2]) / 2;
-    const [mx, my, mz] = inView(now, [b[0] + wx, b[1] + wy, b[2] + wz]), round = Math.hypot(wx, wy, wz);
-    if (mz - round > near || Math.abs(mx) + tx * mz > round * Math.hypot(1, tx) || Math.abs(my) + ty * mz > round * Math.hypot(1, ty)) return null;
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, whole = true;
-    const add = (x, y, z) => { const u = -x / z, w = -y / z; if (u < x0) x0 = u; if (u > x1) x1 = u; if (w < y0) y0 = w; if (w > y1) y1 = w; };
+    const m = inView(now, b[0] + wx, b[1] + wy, b[2] + wz), mx = m[0], my = m[1], mz = m[2], round = length3(wx, wy, wz);
+    if (mz - round > near || Math.abs(mx) + tx * mz > round * length(1, tx) || Math.abs(my) + ty * mz > round * length(1, ty)) return null;
+    let whole = true;
+    edge[0] = edge[2] = Infinity;
+    edge[1] = edge[3] = -Infinity;
     for (let i = 0; i < 8; i++) {
       const dx = b[i & 1 ? 3 : 0] - e[0], dy = b[i & 2 ? 4 : 1] - e[1], dz = b[i & 4 ? 5 : 2] - e[2];
       for (let k = 0; k < 3; k++) c[3 * i + k] = dx * t[3 * k] + dy * t[3 * k + 1] + dz * t[3 * k + 2];
@@ -69,9 +86,12 @@ export function createCells() {
         add(x + part * (c[q] - x), y + part * (c[q + 1] - y), near);
       }
     }
-    whole &&= x0 > -tx && x1 < tx && y0 > -ty && y1 < ty;
-    x0 = Math.max(x0, -tx); x1 = Math.min(x1, tx); y0 = Math.max(y0, -ty); y1 = Math.min(y1, ty);
-    return x0 > x1 || y0 > y1 ? null : { x0, x1, y0, y1, whole };
+    whole &&= edge[0] > -tx && edge[1] < tx && edge[2] > -ty && edge[3] < ty;
+    const x0 = Math.max(edge[0], -tx), x1 = Math.min(edge[1], tx), y0 = Math.max(edge[2], -ty), y1 = Math.min(edge[3], ty);
+    if (x0 > x1 || y0 > y1) return null;
+    const out = o.round ??= { x0: 0, x1: 0, y0: 0, y1: 0, whole: false };
+    out.x0 = x0; out.x1 = x1; out.y0 = y0; out.y1 = y1; out.whole = whole;
+    return out;
   }
 
   // The view `v` of an earlier frame in the view of now: `quad` = its corners as x / depth and y / depth, `slab` = how far the step of the eye moved
@@ -80,16 +100,19 @@ export function createCells() {
     if (v.seen === frame) return v.ok;
     v.seen = frame;
     v.ok = false;
-    const t = v.turn, e = now.eye, quad = [];
+    const t = v.turn, e = now.eye, quad = v.quad ??= new Float64Array(8), slab = v.slab ??= new Float64Array(4);
     for (let i = 0; i < 4; i++) {
       const x = i === 1 || i === 2 ? v.tx : -v.tx, y = i >= 2 ? v.ty : -v.ty;
-      const p = inView(now, [0, 1, 2].map((k) => e[k] + x * t[k] + y * t[3 + k] - t[6 + k]));
+      const p = inView(now, e[0] + x * t[0] + y * t[3] - t[6], e[1] + x * t[1] + y * t[4] - t[7], e[2] + x * t[2] + y * t[5] - t[8]);
       if (p[2] > -0.05) return false;
-      quad.push(-p[0] / p[2], -p[1] / p[2]);
+      quad[2 * i] = -p[0] / p[2];
+      quad[2 * i + 1] = -p[1] / p[2];
     }
-    const d = inView(v, e), hx = Math.hypot(1, v.tx), hy = Math.hypot(1, v.ty);
-    v.quad = quad;
-    v.slab = [(d[2] * v.ty - d[1]) / hy, (d[2] * v.tx + d[0]) / hx, (d[2] * v.ty + d[1]) / hy, (d[2] * v.tx - d[0]) / hx].map((s) => Math.max(0, s));
+    const d = inView(v, e[0], e[1], e[2]), hx = length(1, v.tx), hy = length(1, v.ty);
+    slab[0] = Math.max(0, (d[2] * v.ty - d[1]) / hy);
+    slab[1] = Math.max(0, (d[2] * v.tx + d[0]) / hx);
+    slab[2] = Math.max(0, (d[2] * v.ty + d[1]) / hy);
+    slab[3] = Math.max(0, (d[2] * v.tx - d[0]) / hx);
     return v.ok = true;
   }
 
@@ -101,7 +124,7 @@ export function createCells() {
     const k = 1.1 * (1 + now.tx * now.tx + now.ty * now.ty) / Math.max(0.3, away(o, now.eye));
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) & 3, q = v.quad, ax = q[2 * i], ay = q[2 * i + 1], ex = q[2 * j] - ax, ey = q[2 * j + 1] - ay;
-      if (ex * ((ex > 0 ? r.y0 : r.y1) - ay) - ey * ((ey > 0 ? r.x1 : r.x0) - ax) < (v.slab[i] * k - EDGE) * Math.hypot(ex, ey)) return false;
+      if (ex * ((ex > 0 ? r.y0 : r.y1) - ay) - ey * ((ey > 0 ? r.x1 : r.x0) - ax) < (v.slab[i] * k - EDGE) * length(ex, ey)) return false;
     }
     return true;
   }
@@ -117,12 +140,13 @@ export function createCells() {
     Object.assign(now, { frame, eye, turn, tx, ty, near, seen: -1, ok: false });
     held = hold || Math.hypot(eye[0] - (was.eye?.[0] ?? 1e9), eye[1] - was.eye?.[1], eye[2] - was.eye?.[2]) > FAST;
     if (held) { gen++; for (const o of cells.values()) o.zero = 0; }
-    const changes = [], ask = [], done = new Map();
+    const changes = [], ask = [];
     const look = (o) => {
-      if (done.has(o.id)) return done.get(o.id);
+      if (o.doneAt === frame) return o.done;
       const parent = cells.get(o.parent);
       let hidden = false;
-      done.set(o.id, false);
+      o.doneAt = frame;
+      o.done = false;
       if (parent && look(parent)) hidden = true;
       else if (!held) {
         const far = away(o, eye);
@@ -136,8 +160,7 @@ export function createCells() {
         }
       }
       if (hidden !== o.hidden) { o.hidden = hidden; changes.push([o.id, hidden]); }
-      done.set(o.id, hidden);
-      return hidden;
+      return o.done = hidden;
     };
     for (const o of cells.values()) look(o);
     return { changes, ask };

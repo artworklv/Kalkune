@@ -401,13 +401,13 @@ func blast(at: Vector3, _radius := 0.0, _own := false) -> void:
 	_blast_t = _clock
 
 
-## The zombies within `reach` of `at` that a vehicle can hit: {id, feet, velocity, crouched, kg, heavy}.
+## The zombies within `reach` of `at` that a vehicle can hit: {id, feet, velocity, crouched, kg, r, heavy}.
 func car_bodies(at: Vector3, reach: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for id in all:
 		var z := all[id]
 		if z.body and BossEntrance.over(z, _now()) and z.draw.distance_squared_to(at) <= reach * reach:
-			out.append({"id": id, "feet": z.draw, "velocity": z.velocity, "crouched": z.crawls() or z.mode == Mode.DEAD or z.climb != null and not z.climb.is_out(), "kg": float(z.kind.kg),
+			out.append({"id": id, "feet": z.draw, "velocity": z.velocity, "crouched": z.crawls() or z.mode == Mode.DEAD or z.climb != null and not z.climb.is_out(), "kg": float(z.kind.kg), "r": float(z.kind.r),
 				"heavy": ZombieKinds.HEAVY_BOSS if z.boss() else ZombieKinds.HEAVY_FAT if z.k == ZombieKinds.FAT else 1.0})
 	return out
 
