@@ -69,7 +69,7 @@ var _faces := MultiMesh.new()        ## the smooth faces of the cuts, at the stu
 var _heaps := MultiMesh.new()        ## the sawdust
 var _wood := MultiMesh.new()
 var _wood_due := false
-var _own: Dictionary[int, Array] = {}      ## tree -> its 2 faces of `_own_face`
+var _own: Dictionary[int, MultiMeshInstance3D] = {}      ## tree -> its 2 faces of `_own_face`
 var _paint: Material
 
 
@@ -201,21 +201,21 @@ func _show_own(t: Trees.Plant) -> bool:
 		var edge := _trees.outline(t, t.fall.z)
 		if edge.size() < 3 or _own.size() >= OWN:
 			return false
-		var both: Array[MeshInstance3D] = []
-		var mesh := _own_face(edge)
-		for k in 2:
-			var node := MeshInstance3D.new()
-			node.mesh = mesh
-			node.material_override = _paint
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.visibility_range_end = 60.0
-			add_child(node)
-			both.append(node)
-		_own[t.id] = both
+		var both := MultiMesh.new()            # drawn as `_faces`, so it needs no pipeline of its own
+		both.transform_format = MultiMesh.TRANSFORM_3D
+		both.mesh = _own_face(edge)
+		both.instance_count = 2
+		both.custom_aabb = _wood.custom_aabb
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = both
+		node.material_override = _paint
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+		_own[t.id] = node
 	var to := Vector2(t.fall.x, t.fall.y)
 	var over := Basis(Vector3.UP.cross(Vector3(to.x, 0, to.y)).normalized(), to.length()) if to.length() > 1e-3 else Basis.IDENTITY
-	_own[t.id][0].transform = Transform3D(Basis.IDENTITY, t.over(t.fall.z))
-	_own[t.id][1].transform = Transform3D(over * Basis.from_scale(Vector3(1, -1, 1)), t.point(t.fall.z + 0.7 * t.fall.w))
+	_own[t.id].multimesh.set_instance_transform(0, Transform3D(Basis.IDENTITY, t.over(t.fall.z)))
+	_own[t.id].multimesh.set_instance_transform(1, Transform3D(over * Basis.from_scale(Vector3(1, -1, 1)), t.point(t.fall.z + 0.7 * t.fall.w)))
 	return true
 
 
@@ -382,8 +382,7 @@ func _show_wood() -> void:
 	var heaps := 0
 	for id: int in _own.keys():
 		if not cuts.has(id) or not _trees.by_id.has(id) or not _trees.by_id[id].shown:
-			for node: Node in _own[id]:
-				node.queue_free()
+			_own[id].queue_free()
 			_own.erase(id)
 	var cut: Array[Dictionary] = []      # what the bark must leave out
 	for t: Trees.Plant in _broken.keys().slice(-256):
