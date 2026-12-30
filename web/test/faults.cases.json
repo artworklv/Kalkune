@@ -1,0 +1,911 @@
+{
+ "about": "The cases that web/src/faults.js (the page) and game/net/faults.gd (the app) must both pass: web/test/faults.test.mjs, game/tests/test_faults.gd. FAULTS_WRITE=1 bun test test/faults.test.mjs writes the answers of the page again.",
+ "clean": [
+  [
+   "no wss://k16.example.org/ws?token=abc here",
+   "no /ws here"
+  ],
+  [
+   "models/a.glb?name=Edgar&x=1: 503\n  again",
+   "models/a.glb: 503 again"
+  ],
+  [
+   "10.1.2.3 ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+   "· ·"
+  ],
+  [
+   "ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ",
+   "ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab "
+  ],
+  [
+   "net: ws://127.0.0.1:8941/ws: Can't connect (blob:https://edgarmeinart.github.io/1b2c-3d4e) http://[::1]:8080/x",
+   "net: /ws: Can't connect (/1b2c-3d4e) /x"
+  ],
+  [
+   "file /Users/Эдгар/Library/Application Support/Kalkune/shader_cache/0123456789abcdef0123456789abcdef01234567.cache is broken",
+   "file /Users/Эдгар/Library/Application Support/Kalkune/shader_cache/·.cache is broken"
+  ],
+  [
+   "порт 10.1.2.3:8787 закрыт",
+   "порт ·:8787 закрыт"
+  ],
+  [
+   "ключ абвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежз остаётся",
+   "ключ абвгдежзийклмнопрстуфхцчшщъыьэюяабвгдежз остаётся"
+  ],
+  [
+   "a b c　d﻿  e f g h i\tj\u000bk\fl\rm",
+   "a b c d e f g h i j k l m"
+  ],
+  [
+   "token abcdefghijklmnopqrstuvwxyz01234 stays, abcdefghijklmnopqrstuvwxyz_-0123 goes, and -abcdefghijklmnopqrstuvwxyz012345- too",
+   "token abcdefghijklmnopqrstuvwxyz01234 stays, · goes, and -·- too"
+  ],
+  [
+   "version 1.2.3 and 300.1.2.3 and 1.2.3.4.5 and 1234.1.1.1 and v1.2.3.4",
+   "version 1.2.3 and · and ·.5 and 1234.1.1.1 and v1.2.3.4"
+  ],
+  [
+   "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 tail",
+   "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 tail"
+  ],
+  [
+   "   \n\t ",
+   ""
+  ],
+  [
+   "x?a=b:c \"q?x=1\" (r?y=2) s?=1 t? u?k=",
+   "x:c \"q\" (r) s t? u"
+  ],
+  [
+   "٣٣٣.١.٢.٣ ١٢٣ and ０.０.０.０",
+   "٣٣٣.١.٢.٣ ١٢٣ and ０.０.０.０"
+  ],
+  [
+   "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  ],
+  [
+   "card NVIDIA GeForce RTX 4060, OpenGL 3.3.0 NVIDIA 620.85.02 at 192.168.1.20",
+   "card NVIDIA GeForce RTX 4060, OpenGL 3.3.0 NVIDIA 620.85.02 at ·"
+  ],
+  [
+   "https://user:secret@host.example/path?x=1#frag and wss://h/ws and ftp://h/x and HTTPS://UP.example/a",
+   "/path and /ws and ftp://h/x and HTTPS://UP.example/a"
+  ],
+  [
+   "a_b-ca_b-ca_b-ca_b-ca_b-ca_b-ca_b-c éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé",
+   "· é·é"
+  ]
+ ],
+ "plays": [
+  {
+   "title": "nothing goes out before the server says that it knows the message",
+   "until": 61000,
+   "steps": [
+    {
+     "at": 0,
+     "do": "note",
+     "k": "error",
+     "m": "a"
+    },
+    {
+     "at": 60000,
+     "do": "open",
+     "yes": true
+    }
+   ],
+   "sent": [
+    [
+     60000,
+     "error",
+     "a",
+     1
+    ]
+   ]
+  },
+  {
+   "title": "one message in 5 s, the errors before the speed, equal texts with their number",
+   "until": 20100,
+   "steps": [
+    {
+     "at": 0,
+     "do": "open",
+     "yes": true
+    },
+    {
+     "at": 0,
+     "do": "note",
+     "k": "perf",
+     "m": "fps=60"
+    },
+    {
+     "at": 100,
+     "do": "note",
+     "k": "perf",
+     "m": "fps=50"
+    },
+    {
+     "at": 100,
+     "do": "note",
+     "k": "perf",
+     "m": "fps=40"
+    },
+    {
+     "at": 100,
+     "do": "note",
+     "k": "error",
+     "m": "no zombie 12"
+    },
+    {
+     "at": 100,
+     "do": "note",
+     "k": "error",
+     "m": "no zombie 13",
+     "n": 4
+    }
+   ],
+   "sent": [
+    [
+     0,
+     "perf",
+     "fps=60",
+     1
+    ],
+    [
+     5000,
+     "error",
+     "no zombie 12",
+     5
+    ],
+    [
+     10000,
+     "perf",
+     "fps=40",
+     1
+    ]
+   ]
+  },
+  {
+   "title": "an error of each frame does not take the place of another one",
+   "until": 3606000,
+   "steps": [
+    {
+     "at": 0,
+     "do": "open",
+     "yes": true
+    },
+    {
+     "from": 0,
+     "to": 3600000,
+     "each": 100,
+     "do": "note",
+     "k": "error",
+     "m": "loop"
+    },
+    {
+     "from": 60000,
+     "to": 3600000,
+     "each": 60000,
+     "do": "note",
+     "k": "perf",
+     "m": "fps={i}"
+    },
+    {
+     "at": 3600000,
+     "do": "note",
+     "k": "error",
+     "m": "another"
+    }
+   ],
+   "sent": [
+    [
+     0,
+     "error",
+     "loop",
+     1
+    ],
+    [
+     60000,
+     "error",
+     "loop",
+     600
+    ],
+    [
+     65000,
+     "perf",
+     "fps=1",
+     1
+    ],
+    [
+     120000,
+     "perf",
+     "fps=2",
+     1
+    ],
+    [
+     180000,
+     "error",
+     "loop",
+     1200
+    ],
+    [
+     185000,
+     "perf",
+     "fps=3",
+     1
+    ],
+    [
+     240000,
+     "perf",
+     "fps=4",
+     1
+    ],
+    [
+     300000,
+     "perf",
+     "fps=5",
+     1
+    ],
+    [
+     360000,
+     "perf",
+     "fps=6",
+     1
+    ],
+    [
+     420000,
+     "error",
+     "loop",
+     2400
+    ],
+    [
+     425000,
+     "perf",
+     "fps=7",
+     1
+    ],
+    [
+     480000,
+     "perf",
+     "fps=8",
+     1
+    ],
+    [
+     540000,
+     "perf",
+     "fps=9",
+     1
+    ],
+    [
+     600000,
+     "perf",
+     "fps=10",
+     1
+    ],
+    [
+     660000,
+     "perf",
+     "fps=11",
+     1
+    ],
+    [
+     720000,
+     "perf",
+     "fps=12",
+     1
+    ],
+    [
+     780000,
+     "perf",
+     "fps=13",
+     1
+    ],
+    [
+     840000,
+     "perf",
+     "fps=14",
+     1
+    ],
+    [
+     900000,
+     "error",
+     "loop",
+     4800
+    ],
+    [
+     905000,
+     "perf",
+     "fps=15",
+     1
+    ],
+    [
+     960000,
+     "perf",
+     "fps=16",
+     1
+    ],
+    [
+     1020000,
+     "perf",
+     "fps=17",
+     1
+    ],
+    [
+     1080000,
+     "perf",
+     "fps=18",
+     1
+    ],
+    [
+     1140000,
+     "perf",
+     "fps=19",
+     1
+    ],
+    [
+     1200000,
+     "perf",
+     "fps=20",
+     1
+    ],
+    [
+     1860000,
+     "error",
+     "loop",
+     9600
+    ],
+    [
+     3600000,
+     "error",
+     "another",
+     1
+    ]
+   ]
+  },
+  {
+   "title": "never more than 40 in a visit",
+   "until": 1200000,
+   "steps": [
+    {
+     "at": 0,
+     "do": "open",
+     "yes": true
+    },
+    {
+     "from": 0,
+     "to": 1200000,
+     "each": 100,
+     "do": "note",
+     "k": "error",
+     "m": "fault {w}"
+    }
+   ],
+   "sent": [
+    [
+     0,
+     "error",
+     "fault aa",
+     1
+    ],
+    [
+     5000,
+     "error",
+     "fault ba",
+     1
+    ],
+    [
+     10000,
+     "error",
+     "fault ca",
+     1
+    ],
+    [
+     15000,
+     "error",
+     "fault da",
+     1
+    ],
+    [
+     20000,
+     "error",
+     "fault ea",
+     1
+    ],
+    [
+     25000,
+     "error",
+     "fault fa",
+     1
+    ],
+    [
+     30000,
+     "error",
+     "fault ga",
+     1
+    ],
+    [
+     35000,
+     "error",
+     "fault ha",
+     1
+    ],
+    [
+     40000,
+     "error",
+     "fault ia",
+     1
+    ],
+    [
+     45000,
+     "error",
+     "fault ja",
+     1
+    ],
+    [
+     50000,
+     "error",
+     "fault ka",
+     1
+    ],
+    [
+     55000,
+     "error",
+     "fault la",
+     1
+    ],
+    [
+     60000,
+     "error",
+     "fault ma",
+     1
+    ],
+    [
+     65000,
+     "error",
+     "fault na",
+     1
+    ],
+    [
+     70000,
+     "error",
+     "fault oa",
+     2
+    ],
+    [
+     75000,
+     "error",
+     "fault pa",
+     2
+    ],
+    [
+     80000,
+     "error",
+     "fault qa",
+     2
+    ],
+    [
+     85000,
+     "error",
+     "fault ra",
+     2
+    ],
+    [
+     90000,
+     "error",
+     "fault sa",
+     2
+    ],
+    [
+     95000,
+     "error",
+     "fault ta",
+     2
+    ],
+    [
+     100000,
+     "error",
+     "fault ua",
+     2
+    ],
+    [
+     105000,
+     "error",
+     "fault va",
+     2
+    ],
+    [
+     110000,
+     "error",
+     "fault wa",
+     2
+    ],
+    [
+     115000,
+     "error",
+     "fault xa",
+     2
+    ],
+    [
+     120000,
+     "error",
+     "fault ya",
+     2
+    ],
+    [
+     125000,
+     "error",
+     "fault zb",
+     2
+    ],
+    [
+     130000,
+     "error",
+     "fault xd",
+     2
+    ],
+    [
+     135000,
+     "error",
+     "fault vf",
+     2
+    ],
+    [
+     140000,
+     "error",
+     "fault th",
+     2
+    ],
+    [
+     145000,
+     "error",
+     "fault rj",
+     2
+    ],
+    [
+     150000,
+     "error",
+     "fault pl",
+     2
+    ],
+    [
+     155000,
+     "error",
+     "fault nn",
+     2
+    ],
+    [
+     160000,
+     "error",
+     "fault lp",
+     2
+    ],
+    [
+     165000,
+     "error",
+     "fault jr",
+     2
+    ],
+    [
+     170000,
+     "error",
+     "fault ht",
+     2
+    ],
+    [
+     175000,
+     "error",
+     "fault fv",
+     2
+    ],
+    [
+     180000,
+     "error",
+     "fault dx",
+     2
+    ],
+    [
+     185000,
+     "error",
+     "fault bz",
+     2
+    ],
+    [
+     190000,
+     "error",
+     "fault za",
+     2
+    ],
+    [
+     195000,
+     "error",
+     "fault xc",
+     2
+    ]
+   ]
+  },
+  {
+   "title": "a report waits for the next link",
+   "until": 31000,
+   "steps": [
+    {
+     "at": 0,
+     "do": "open",
+     "yes": true
+    },
+    {
+     "at": 0,
+     "do": "link",
+     "up": false
+    },
+    {
+     "at": 0,
+     "do": "note",
+     "k": "warn",
+     "m": "the link ended: 1006"
+    },
+    {
+     "at": 30000,
+     "do": "link",
+     "up": true
+    },
+    {
+     "at": 30000,
+     "do": "open",
+     "yes": true
+    }
+   ],
+   "sent": [
+    [
+     30000,
+     "warn",
+     "the link ended: 1006",
+     1
+    ]
+   ]
+  },
+  {
+   "title": "the load first, a kind that nobody knows never, the speed not among the last 15",
+   "until": 400000,
+   "steps": [
+    {
+     "at": 0,
+     "do": "note",
+     "k": "perf",
+     "m": "fps=30 late=2.0%"
+    },
+    {
+     "at": 0,
+     "do": "note",
+     "k": "debug",
+     "m": "not a kind"
+    },
+    {
+     "at": 0,
+     "do": "note",
+     "k": "warn",
+     "m": "net: the link ended: 1006"
+    },
+    {
+     "at": 0,
+     "do": "note",
+     "k": "error",
+     "m": "file models/a.glb?name=Edgar did not load from https://k16.example.org/town"
+    },
+    {
+     "at": 0,
+     "do": "note",
+     "k": "load",
+     "m": "play=8.7 s file=0.0 site=2.9 join=0.0 version=dev on app / Linux / NVIDIA GeForce RTX 4060"
+    },
+    {
+     "at": 1000,
+     "do": "open",
+     "yes": true
+    },
+    {
+     "from": 2000,
+     "to": 30000,
+     "each": 100,
+     "do": "note",
+     "k": "warn",
+     "m": "warning {w}"
+    },
+    {
+     "from": 20000,
+     "to": 400000,
+     "each": 1000,
+     "do": "note",
+     "k": "perf",
+     "m": "fps={i}"
+    },
+    {
+     "at": 200000,
+     "do": "open",
+     "yes": false
+    },
+    {
+     "at": 230000,
+     "do": "open",
+     "yes": true
+    }
+   ],
+   "sent": [
+    [
+     1000,
+     "load",
+     "play=8.7 s file=0.0 site=2.9 join=0.0 version=dev on app / Linux / NVIDIA GeForce RTX 4060",
+     1
+    ],
+    [
+     6000,
+     "error",
+     "file models/a.glb did not load from /town",
+     1
+    ],
+    [
+     11000,
+     "warn",
+     "net: the link ended: 1006",
+     1
+    ],
+    [
+     16000,
+     "warn",
+     "warning aa",
+     1
+    ],
+    [
+     21000,
+     "warn",
+     "warning ba",
+     1
+    ],
+    [
+     26000,
+     "warn",
+     "warning ca",
+     1
+    ],
+    [
+     31000,
+     "warn",
+     "warning da",
+     1
+    ],
+    [
+     36000,
+     "warn",
+     "warning ea",
+     1
+    ],
+    [
+     41000,
+     "warn",
+     "warning fa",
+     1
+    ],
+    [
+     46000,
+     "warn",
+     "warning ga",
+     1
+    ],
+    [
+     51000,
+     "warn",
+     "warning ha",
+     1
+    ],
+    [
+     56000,
+     "warn",
+     "warning ia",
+     1
+    ],
+    [
+     61000,
+     "warn",
+     "warning ja",
+     1
+    ],
+    [
+     66000,
+     "warn",
+     "warning ka",
+     1
+    ],
+    [
+     71000,
+     "warn",
+     "warning la",
+     1
+    ],
+    [
+     76000,
+     "warn",
+     "warning ma",
+     1
+    ],
+    [
+     81000,
+     "warn",
+     "warning na",
+     1
+    ],
+    [
+     86000,
+     "warn",
+     "warning oa",
+     1
+    ],
+    [
+     91000,
+     "warn",
+     "warning pa",
+     1
+    ],
+    [
+     96000,
+     "warn",
+     "warning qa",
+     1
+    ],
+    [
+     101000,
+     "warn",
+     "warning ra",
+     1
+    ],
+    [
+     106000,
+     "warn",
+     "warning sa",
+     1
+    ],
+    [
+     111000,
+     "warn",
+     "warning ta",
+     1
+    ],
+    [
+     116000,
+     "warn",
+     "warning ua",
+     1
+    ],
+    [
+     121000,
+     "warn",
+     "warning pb",
+     1
+    ],
+    [
+     126000,
+     "warn",
+     "warning nd",
+     1
+    ],
+    [
+     131000,
+     "warn",
+     "warning lf",
+     1
+    ],
+    [
+     136000,
+     "warn",
+     "warning jh",
+     1
+    ],
+    [
+     141000,
+     "warn",
+     "warning hj",
+     1
+    ]
+   ]
+  }
+ ]
+}

@@ -15,7 +15,7 @@ signal snapshot(data: PackedByteArray)
 signal cars(data: PackedByteArray)
 signal zombies(data: PackedByteArray)
 
-const PROTO := 19                ## another number of the server: it answers `stale`, and the player reloads the page
+const PROTO := 19                ## another number of the server: it answers `stale`, and the player reloads the page or downloads the new app
 const PRODUCTION := "wss://k16.70-34-221-126.sslip.io/ws"
 const PARTS := ["doors", "panes", "lamps", "switches", "panels", "meters", "curtains"]      ## the order of the server
 const SEND := 1.0 / 30.0         ## s: the tick of the server
@@ -85,17 +85,39 @@ func _init() -> void:
 	if OS.has_feature("web"):
 		_page = JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))", true))
 		published = JavaScriptBridge.eval("location.hostname", true) == PUBLISHED
-	elif OS.has_feature("template"):      # `Kalkune -- join=<name>`: the app has no address
-		for arg in OS.get_cmdline_user_args():
-			_page[arg.get_slice("=", 0)] = arg.get_slice("=", 1)
+	else:
+		_page = page_of(OS.get_cmdline_user_args())
+		if OS.has_feature("template"):
+			official = AppUpdate.is_official(AppUpdate.build()) and not in_check()
+			newer = AppUpdate.get_newest.bind(self)
+			_link.origin = NetLink.APP
 	_enter_room(_page)
 	add_child(report)
+	if report.faults:
+		report.faults.send = _send_report
 	_url = _page.get("server", OS.get_environment("KALKUNE_SERVER") if OS.has_environment("KALKUNE_SERVER") else PRODUCTION)
 	if OS.has_feature("web") and not tests and _page.get("specialists") == "1" and is_local(_url):
 		specialists = JavaScriptBridge.eval("""
 			['127.0.0.1', 'localhost'].includes(location.hostname) &&
 			document.querySelector('meta[name="k16-specialists"]')?.content === '1'
 		""", true)
+	if not OS.has_feature("web"):
+		print("net: alone" if is_alone() else "net: the server %s" % _url.get_slice("://", 1).get_slice("/", 0))
+
+
+## The app and the editor have no address: `Kalkune -- join=<name> room=<name>` gives the same parameters. The name of a suite of
+## the tests (`-- net`) is none.
+static func page_of(args: PackedStringArray) -> Dictionary:
+	var out := {}
+	for arg in args:
+		if arg.contains("="):
+			out[arg.get_slice("=", 0)] = arg.get_slice("=", 1)
+	return out
+
+
+## A check runs this build (GitHub sets both names in each step of a workflow): it never joins the players.
+static func in_check() -> bool:
+	return OS.has_environment("CI") or OS.has_environment("GITHUB_ACTIONS")
 
 
 ## He enters without the menu.
@@ -151,16 +173,24 @@ func complete() -> bool:
 ## have a newer protocol: then it would refuse the page. Only the pull request of the acceptance sets this to true.
 const ACCEPTED := true
 var accepted := ACCEPTED            ## a test changes it
-## Only the published page joins the players: a build on the computer of a developer, a test and the CI never do.
+## Only the published page and the app of the owner join the players: a build on the computer of a developer, a test and the CI never do.
 const PUBLISHED := "edgarmeinart.github.io"
 var specialists := false            ## Only an explicit local preview can negotiate this roster.
 var published := false              ## this page is it; a test changes it
+## The app is a build of mac-app.yml from `main` (`AppUpdate.is_official`), and no check runs it; a test changes it.
+var official := false
+## The gate of the app (issue #277, part 2). The owner decided on 2026-12-30 that the app may join the players, but first the app and a
+## browser play 30 minutes together in a test room. Until then the app joins only a test room (`-- room=<name>`) or a server on this
+## computer. Only the pull request with the proof of that test sets this to true.
+const APP_PLAYS := false
+var app_plays := APP_PLAYS          ## a test changes it
+var newer := Callable()             ## the app: opens the page of the newest build; a test changes it
 
 
 ## The server of the players gives a page the zombies and the cars near it to move. A page without all modules cannot move
 ## them: they would stand still for everybody. So it stays alone; only a server for tests takes it.
 func is_alone() -> bool:
-	return not is_local(_url) and not (published and accepted and complete())
+	return not is_local(_url) and not (accepted and complete() and (published or (official and (app_plays or tests))))
 
 
 ## Where the server tells its numbers without a login, "" = this page does not ask.
@@ -319,6 +349,14 @@ func send(ev: Dictionary) -> void:
 		unsent.emit(ev)
 
 
+## A report of `Faults` goes out only through an open link. False = there is none.
+func _send_report(text: String) -> bool:
+	if not connected:
+		return false
+	_link.send_text(text)
+	return true
+
+
 ## A binary frame that the caller packed.
 func send_bytes(data: PackedByteArray) -> void:
 	if connected:
@@ -448,7 +486,9 @@ func _text(ev: Variant) -> void:
 			return
 		"stale":
 			push_warning("net: the server has protocol %s, this page %d" % [ev.v, PROTO])
-			_end("net.stale")
+			if newer.is_valid():
+				newer.call()
+			_end("net.stale" if OS.has_feature("web") else "net.staleApp")      # the app has no page to load again
 			return
 		"auth":
 			if ev.ok:

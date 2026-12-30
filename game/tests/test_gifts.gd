@@ -81,7 +81,20 @@ func test_a_dealer_comes_and_leaves() -> bool:
 	var s := shops.list[3]
 	t.check(s.built and s.tent.is_inside_tree() and absf(s.at.origin.y) < 0.01, "it is there when he looks away")
 	t.equal(_people.shop_places()[-1].title, "Railway sidings", "the map has him under the name of the sector")
+	t.check(not s.racks.is_empty() and s.racks.all(func(r: Node3D) -> bool: return r.visible), "his guns hang on the rack")
+	_look_at(Vector3(Shops.GOODS + 40.0, 0, 8), Vector3.ZERO)
+	_pass(0.1)
+	t.check(not s.racks.any(func(r: Node3D) -> bool: return r.visible), "from afar nobody sees them")
+	var site: Object = _world.site
+	_world.site = Site.new()
+	_world.site.set_sight(true)
+	_pass(0.1)
+	t.check(s.racks.all(func(r: Node3D) -> bool: return r.visible), "a sight or the binoculars show them from afar")
+	_world.site.free()
+	_world.site = site
 	_look_at(s.counter, s.counter + Vector3(0, 0, 2))
+	_pass(0.1)
+	t.check(s.racks.all(func(r: Node3D) -> bool: return r.visible), "and near they are there again")
 	_world.player.yaw = s.yaw + PI
 	t.equal(_people.usable(Vector3.ZERO, Vector3.ZERO).get("text"), "arms dealer: Railway sidings", "the counter")
 	_people.open_shop(s)

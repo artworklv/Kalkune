@@ -237,6 +237,41 @@ func blade(id: int, part: String, at: Vector3, plane: Plane, way: Vector3) -> vo
 	_last_hits[id] = {"part": part, "way": way, "point": at, "w": KATANA, "t": _clock, "cut": back * plane, "at": back * at}
 
 
+## The own chainsaw is in zombie `id` since `since` s: the groove grows along the bar, and the body shakes. `fresh` = the first report of this bite.
+func saw(id: int, part: String, at: Vector3, plane: Plane, way: Vector3, since: float, fresh: bool) -> void:
+	var z: Zombie = all.get(id)
+	if z == null or z.body == null or BossEntrance.shut(z, _now()):
+		return
+	var back := z.body.transform().affine_inverse()
+	var last: Dictionary = _last_hits.get(id, {})
+	if fresh or not last.has("cut"):
+		_last_hits[id] = {"part": part, "way": -_world.player.forward(), "point": at, "w": Arsenal.CHAINSAW, "t": _clock, "cut": back * plane, "at": back * at}
+	else:      # the groove stays where it began
+		last.t = _clock
+	_rip(z.body, part, at, _world.player.forward(), way, since)
+
+
+## One tenth of a second of the chain in a body: `d` = the look of who saws, `along` = the line of the bar.
+func _rip(body: ZombieBody, part: String, at: Vector3, d: Vector3, along: Vector3, since: float) -> void:
+	var side := Vector3.UP.cross(d).normalized()
+	body.flinch(part, side * (1.0 if randf() < 0.5 else -1.0) + d * 0.3, 0.55)
+	if Options.opts.lessGore:
+		_effects.blood(at, -d, Arsenal.blood(Arsenal.CHAINSAW))
+		return
+	# from the middle of the bar to both sides
+	var far := minf(0.15, 0.03 + 0.4 * since)
+	horde.wound(body, at + along * (far if fposmod(since * 10.0, 2.0) < 1.0 else -far) * body.size, part, 0.036)
+	var out := (Vector3.DOWN * 0.45 - d).normalized()
+	var floor_y := _effects.floor_under(at)
+	_effects.particles({"n": 16, "p": at, "jitter": 0.04, "dir": out, "cone": 0.31, "speed": [2.0, 6.5], "tile": ZombieEffects.Tile.DROP, "color": 0x5a0808, "size": 0.016, "life": 1.5, "gravity": 1.0, "drag": 0.35, "stretch": 0.035,
+		"floor": floor_y, "stain": true, "hold": true})
+	_effects.particles({"n": 5, "p": at, "jitter": 0.04, "dir": (out + Vector3.UP * 0.7).normalized(), "cone": 0.6, "speed": [1.5, 4.5], "tile": ZombieEffects.Tile.CHIP, "color": 0x7a1512, "size": [0.024, 0.018], "life": 1.3, "gravity": 1.0, "drag": 0.4,
+		"spin": 12.0, "hold": true})
+	_effects.particles({"n": 2, "p": at, "v": out * 0.9, "spread": 0.5, "tile": ZombieEffects.Tile.SMOKE, "color": 0x5a0808, "alpha": 0.45, "size": [0.06, 0.34], "life": 0.4, "drag": 4.0})
+	if randf() < 0.35:
+		horde.throw("gib_chunk_%d" % (randi() % 4), at + ZombieHorde._any() * 0.05, out * randf_range(1.5, 3.5) + Vector3(0, randf_range(0.8, 2.2), 0), randf_range(0.22, 0.42))
+
+
 ## A line of small wounds along the edge, and the blood that it throws out.
 func _gash(body: ZombieBody, part: String, at: Vector3, plane: Plane, way: Vector3) -> void:
 	var along := (way - plane.normal * way.dot(plane.normal)).normalized()
@@ -1129,7 +1164,10 @@ func _wound(z: Zombie, ev: Dictionary, own: bool, cut: int, lost: int) -> void:
 			z.body.flinch(part, way)
 			if ev.get("b") is Dictionary:
 				var d := Vector3(ev.b.d[0], ev.b.d[1], ev.b.d[2])
-				_gash(z.body, part, at - way * float(capsule.r), Katana.plane_of(Vector3(ev.b.o[0], ev.b.o[1], ev.b.o[2]), d, ev.b.a), Katana.way_of(d, ev.b.a))
+				if int(ev.get("w", 0)) == Arsenal.CHAINSAW:
+					_rip(z.body, part, at - way * float(capsule.r), d, Katana.way_of(d, ev.b.a), fposmod(_clock, 0.4))
+				else:
+					_gash(z.body, part, at - way * float(capsule.r), Katana.plane_of(Vector3(ev.b.o[0], ev.b.o[1], ev.b.o[2]), d, ev.b.a), Katana.way_of(d, ev.b.a))
 			else:
 				if not Options.opts.lessGore:
 					horde.wound(z.body, at, part)

@@ -11,6 +11,8 @@ const STAGES: Array[float] = [0.0, 0.38, 0.68, 0.77, 0.99, 1.0]
 const TURN := 2.6            ## rad/s: a leaf
 const ROWS := 4              ## of `parts` (site.gdshaderinc)
 const WAVES: Array[String] = ["k16_gar_slate", "k16_gar_slate_dark", "k16_gar_slate_brown", "k16_gar_zinc", "k16_gar_white", "k16_gar_blue", "k16_gar_maroon"]      ## corrugated roofs
+const INSIDE := "k16_furn_"      ## the materials of the furniture in the flats
+const INSIDE_FAR := 250.0     ## m: nobody sees the furniture behind the windows from here on, without a sight that magnifies
 const QUARTER := 7           ## the house of the quarter at Jubilejas iela
 const LAYER_WORLD := 1
 const SEEN_OUTSIDE := 1 << 16          ## visual layer: things that a lamp with a shadow leaves out, the shader has all of its light (NO_REAL_LAMPS)
@@ -75,6 +77,8 @@ var _changed := false
 var _slots: Array[int] = []                            ## free places of `parts` (take_slots)
 var _pieces: Dictionary[String, ShaderMaterial] = {}   ## for the pieces of doors: name|house
 var _shaders: Dictionary[String, Shader] = {}
+var _inside: Array[MeshInstance3D] = []
+var sight := false             ## somebody looks through a sight that magnifies, or through the binoculars
 var _wardrobe: Dictionary[int, Array] = {}             ## house -> [mesh, material of all whole houses, material of this house]
 var _code := FileAccess.get_file_as_string("res://world/site.gdshaderinc")
 
@@ -130,6 +134,9 @@ func build(pack: Pack, told := Callable()) -> void:
 			if not _wardrobe.has(int(b.house)):
 				_wardrobe[int(b.house)] = []
 			_wardrobe[int(b.house)].append([node, own[0], own[1]])
+		if m.name.begins_with(INSIDE):
+			node.visibility_range_end = INSIDE_FAR
+			_inside.append(node)
 		if m.alpha != "MASK":      # `casters` below
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
@@ -171,6 +178,15 @@ func build(pack: Pack, told := Callable()) -> void:
 		made += 1
 		step.call(4, made, doc.lawn.size())
 		await Pace.rest(get_tree())
+
+## `on` = somebody looks through a sight that magnifies.
+func set_sight(on: bool) -> void:
+	if on == sight:
+		return
+	sight = on
+	for node in _inside:
+		node.visibility_range_end = 0.0 if on else INSIDE_FAR
+
 
 func _mesh(pack: Pack, b: Dictionary) -> ArrayMesh:
 	var a := []

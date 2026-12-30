@@ -235,6 +235,90 @@ func test_a_blade_leaves_smooth_faces() -> bool:
 	return true
 
 
+## The mesh of a trunk is crooked: a cut lies on the bark that is seen.
+func test_a_cut_lies_on_the_bark() -> bool:
+	await _start()
+	var kinds: Array = _p.trees.kinds
+	for k in kinds.size():
+		if not kinds[k].name in ["birch", "linden", "maple", "spruce", "pine", "aspen"]:      # the others have some stems
+			continue
+		var one: Object = _p.trees.by_id.values()[0].get_script().new()
+		one.id = 90000 + k
+		one.kind = k
+		one.scale = 1.0
+		one.width = 1.0
+		one.height = 1.0
+		one.r = kinds[k].trunk
+		one.h = 10.0
+		var edge: PackedVector2Array = _p.trees.outline(one, 1.4)
+		var middle: Vector3 = _p.trees.bark_at(one, 1.4)
+		var off := Array(edge).map(func(p: Vector2) -> float: return p.distance_to(Vector2(middle.x, middle.z)) / middle.y)
+		t.check(edge.size() >= 5 and off.min() > 0.8 and off.max() < 1.2, "%s: its outline has %d corners at %.2f to %.2f radii" % [kinds[k].name, edge.size(), off.min(), off.max()])
+		var last := Vector3(0, INF, 0)
+		for y: float in [0.3, 0.8, 1.4, 2.0]:
+			var bark: Vector3 = _p.trees.bark_at(one, y)
+			t.check(bark.y > 0.7 * one.r and bark.y < 1.25 * one.r and bark.y < last.y, "%s at %.1f m: %.3f of %.3f m" % [kinds[k].name, y, bark.y, one.r])
+			t.check(Vector2(bark.x - last.x, bark.z - last.z).length() < 0.4 * one.r, "%s at %.1f m: no jump to a bough" % [kinds[k].name, y])
+			last = bark
+	return true
+
+
+## A cut trunk gets a ring at the cut, so it stays thick up to the cut face; all else of the mesh is the same.
+func test_a_cut_trunk_is_not_drawn_out() -> bool:
+	await _start()
+	var tree := _tree(0.12, 0.3)
+	var before: Array = (_p.trees._near[tree.kind][0].mesh as ArrayMesh).surface_get_arrays(0)
+	_p.trees.ring_at(tree, 1.2, 0.05)
+	var mesh: ArrayMesh = _p.trees._near[tree.kind][0].mesh
+	var after := mesh.surface_get_arrays(0)
+	var area := func(a: Array) -> float:
+		var sum := 0.0
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in range(0, index.size(), 3):
+			sum += (v[index[i + 1]] - v[index[i]]).cross(v[index[i + 2]] - v[index[i]]).length()
+		return sum
+	t.check(absf(area.call(after) / area.call(before) - 1.0) < 1e-3, "the same bark")
+	var at: float = 1.2 / (tree.scale * tree.height)
+	var over := 0
+	var v: PackedVector3Array = after[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = after[Mesh.ARRAY_INDEX]
+	for i in range(0, index.size(), 3):
+		var low := minf(v[index[i]].y, minf(v[index[i + 1]].y, v[index[i + 2]].y))
+		var high := maxf(v[index[i]].y, maxf(v[index[i + 1]].y, v[index[i + 2]].y))
+		over += int(low < at - 0.001 and high > at + 0.001)
+	t.equal(over, 0, "no triangle goes through the cut")
+	t.check(mesh.get_surface_count() == 2 and mesh.surface_get_material(0) != null and after[Mesh.ARRAY_CUSTOM0].size() == 4 * v.size(), "with its leaves and its material")
+	return true
+
+
+## A chainsaw: the wedge stays until its time is over or the trunk cracks, and the work goes faster from the other side.
+func test_a_notch_and_the_cut_from_the_other_side() -> bool:
+	await _start()
+	var tree := _tree(0.12, 0.3)
+	var falls: Node3D = _p.falls
+	t.equal(falls.saw_part(tree, tree.at + Vector3(1, 0, 0), 0.6), 1.0, "0.6 s for the notch")
+	_p._on_event({"t": "notch", "i": float(tree.id), "d": 0.0, "y": 9.0, "s": 30.0})
+	await _frames(0.2)
+	t.equal(falls._wedges.visible_instance_count, 1, "the wedge shows")
+	t.check(Vector2(_p.trees._saw_tree[0].x, _p.trees._saw_tree[0].y).distance_to(Vector2(tree.at.x, tree.at.z)) < 0.01 and _p.trees._saw_cut[0].w == 0.0, "and the bark is open there")
+	var wide: float = 2.0 * tree.r
+	t.check(absf(falls.saw_part(tree, tree.at + Vector3(-1, 0, 0), 1.0) - 1.0 / (0.6 + 5.0 * wide)) < 0.01, "from the other side")
+	t.check(absf(falls.saw_part(tree, tree.at + Vector3(1, 0, 0), 1.0) - 1.0 / (0.9 + 7.5 * wide)) < 0.01, "from the same side it takes longer")
+	_p._on_event({"t": "crack", "i": float(tree.id), "d": 0.0, "y": 9.0, "s": 0.6})
+	await _frames(0.2)
+	t.equal(falls._wedges.visible_instance_count, 0, "it cracks: no wedge")
+	_p._on_event({"t": "trees", "f": [float(tree.id), float(Falls.FELLED), 0.0, 9.0]})
+	falls.clean([float(tree.id), 0.0])
+	await _frames(4.0)
+	t.check(falls._own.has(tree.id), "the faces have the outline of this trunk")
+	var way: Vector3 = tree.point(3.0)
+	var hit: Dictionary = falls.lying(way + Vector3(0, 1.0, 0), Vector3.DOWN, 1.4)
+	t.check(hit and hit.t == tree, "the bar meets the trunk that lies")
+	falls.set_server([])
+	return true
+
+
 const Reeds := preload("res://plants/reeds.gd")
 
 
