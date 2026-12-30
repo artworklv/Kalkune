@@ -28,6 +28,6 @@ Chrome, Linux, RTX 4060, 2790 x 2064 at 100 %, 40 zombies, by day. Ten pairs for
 
 - Each of the 40 pairs saved work.
 - We compared the pictures by the distance from the middle. At the edge of the ring and in the black, two pictures with and without the mask differ as little as two pictures without it.
-- The smoke of the large gun of the BTR costs as much as before: it is in the middle of the picture.
+- The smoke of the large gun of the BTR costs as much as before: smoke did not look at the depth. That comes with [the next change](2026-12-30-smoke-and-sky.md).
 - The app without a browser does not have the mask.
 - We did not measure it on a Mac.

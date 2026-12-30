@@ -41,6 +41,7 @@ var row: int                    ## of the state texture
 var size: float                 ## against a player of 1.75 m
 var _chest_trim := 0.0
 var parts: Array[Dictionary] = []      ## the hit capsules: `Actor.BODY` in the size of this body
+var _spans: Dictionary                 ## row of the clips -> m that its parts reach from the axis of the body; one for all of this size
 var position := Vector3.ZERO
 var yaw := 0.0
 var lean := Basis.IDENTITY            ## with the ground, while it climbs
@@ -95,6 +96,7 @@ func _init(k: int, l: Dictionary, r: ZombieRig) -> void:
 			if p.has(key):
 				own[key] = p[key] * size
 		parts.append(own)
+	_spans = r.spans.get_or_add(Vector2(size, wide), {})
 	# Actor.BODY starts with pelvis, chest and head. A hemisphere wider
 	# than the length of the head can hide the entire skull at the neck.
 	var radius: float = parts[1].r
@@ -294,6 +296,18 @@ func _capsule(p: Dictionary, m: PackedFloat32Array, to: Transform3D) -> PackedVe
 	return PackedVector3Array([to * a, to * b])
 
 
+## m from the axis of the body to the end of the farthest part in row `n` of the clips. A pose between two rows does not reach farther.
+func _span(n: int) -> float:
+	if not _spans.has(n):
+		var most := 0.0
+		for p in parts:
+			for bone: String in [p.a, p.from if p.has("from") else p.b]:
+				var at := rig.at(ZombieRig.LARGE[bone], rig.rest[ZombieRig.LARGE[bone]], n, n, 0.0)
+				most = maxf(most, Vector2(at.x, at.z).length() + float(p.r) + float(p.get("len", 0.0)) + float(p.get("ext", 0.0)))
+		_spans[n] = most + 0.01
+	return _spans[n]
+
+
 func gone(part: String, bits := lost) -> bool:
 	return bits != 0 and bits >> maxi(ZombieRig.CUTS.find(part), 0) & 1 == 1 and part in ZombieRig.CUTS
 
@@ -307,6 +321,16 @@ func raycast(from: Vector3, way: Vector3, far: float, was := {}) -> Dictionary:
 	var best := {}
 	var m: PackedFloat32Array = was.mix if was else mix()
 	var to: Transform3D = was.to if was else transform()
+	# most rays go past it: outside of all that this pose reaches there is no part
+	var back := to.affine_inverse()
+	var o := back * from
+	var d := back.basis * way
+	var flat := Vector2(d.x, d.z)
+	var span := maxf(_span(int(m[0])), _span(int(m[1])))
+	if m[3] > 0.0:
+		span = maxf(span, maxf(_span(int(m[4])), _span(int(m[5]))))
+	if absf(flat.cross(Vector2(o.x, o.z))) > span * flat.length() and flat.length_squared() > 1e-6:
+		return {}
 	for p in parts:
 		if gone(p.part, was.get("lost", lost)):
 			continue

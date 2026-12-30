@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { existsSync } from 'node:fs';
-import { FAR, buildSite, farForm } from '../src/site.js';
+import { FAR, buildSite, corners, farForm } from '../src/site.js';
 
 const DIR = new URL('../../models/', import.meta.url).pathname;
 await MeshoptSimplifier.ready;
@@ -60,3 +60,25 @@ test.skipIf(!existsSync(`${DIR}k16.glb`))('the walls of the yard have a far form
   expect(batches.filter((b) => b.small).length).toBeGreaterThan(50);
   expect(ground.filter((b) => b.small)).toEqual([]);
 }, 60000);
+
+test('the mesh of a shadow has each corner once, and each triangle where it was', () => {
+  // two boxes that touch, each face with 4 corners and its own normal, as they are drawn; the second one has another code for holes
+  const face = (axis, side, x, code) => {
+    const [a, b] = [(axis + 1) % 3, (axis + 2) % 3], pos = [], nor = [], cut = [];
+    for (const [p, q] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const v = [0, 0, 0], n = [0, 0, 0]; v[axis] = side; v[a] = p; v[b] = q; n[axis] = side ? 1 : -1; pos.push(v[0] + x, v[1], v[2]); nor.push(...n); cut.push(code, 0); }
+    return { pos, nor, cut };
+  };
+  const box = (x, code) => { const all = { pos: [], nor: [], cut: [], idx: [] }; for (let axis = 0; axis < 3; axis++) for (const side of [0, 1]) { const f = face(axis, side, x, code), first = all.pos.length / 3; for (const k of ['pos', 'nor', 'cut']) all[k].push(...f[k]); all.idx.push(first, first + 1, first + 2, first, first + 2, first + 3); }
+    return { pos: Float32Array.from(all.pos), nor: Float32Array.from(all.nor), cut: Float32Array.from(all.cut), idx: Uint32Array.from(all.idx) }; };
+  const list = [box(0, 1500), box(1, 1500), box(1, 2500)], out = corners(list);
+  // walls: 8 corners a box, floors: 8 more; the 4 + 4 between the first two boxes are one; the third shares nothing
+  expect(out.pos.length / 3).toBe(16 + 16 - 8 + 16);
+  const at = (m, i) => [...m.pos.slice(3 * m.idx[i], 3 * m.idx[i] + 3), ...m.cut.slice(2 * m.idx[i], 2 * m.idx[i] + 2), Math.abs(m.nor[3 * m.idx[i] + 1]) < 0.5];
+  let n = 0;
+  for (const m of list) for (let i = 0; i < m.idx.length; i++) expect(at(out, n++)).toEqual(at(m, i));
+  expect(n).toBe(out.idx.length);
+  // a triangle from a wall to a floor keeps its normals: on it lies the limit for the holes
+  const bend = { pos: Float32Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0]), nor: Float32Array.from([0.8, 0.6, 0, 0.6, 0.8, 0, 1, 0, 0]), cut: new Float32Array(6), idx: Uint32Array.from([0, 1, 2]) };
+  const kept = corners([box(0, 1500), bend]);
+  expect([...kept.nor.slice(-9)]).toEqual([...bend.nor]);
+});

@@ -7,6 +7,7 @@ extends Node3D
 ## A tile comes from the worker of the page (web/src/territory) as buffers for the GPU and for Jolt. The page makes it
 ## over several frames, at most BUDGET of a frame.
 
+const WATERS_M := 64.0
 const LOAD_R := 480.0
 const UNLOAD_R := 620.0
 const MAX_TILES := 40
@@ -64,6 +65,7 @@ var loads: Dictionary[String, int] = {}     ## ms of the steps of `setup`
 var _plan_time := 0.0
 var _site_roads: TownTile = null
 var _waters: Array[Dictionary] = []
+var _waters_of: Dictionary[Vector2i, Array] = {}      ## square of WATERS_M m -> those of `_waters` that can be there
 var _replaced: Dictionary[int, bool] = {}  ## the waters of the map that have a real bed
 var _house_of: Dictionary[int, Dictionary] = {}
 var _by_square: Dictionary[Vector2i, Array] = {}      ## squares of 64 m -> the placeholder houses that touch them
@@ -795,10 +797,19 @@ func water_depth(at: Vector3) -> float:
 	var wet := tile != null and tile.has_water()
 	var d := maxf(0.0, tile.water_level(at.x, at.z) - at.y) if wet else 0.0
 	var p := Vector2(at.x, at.z)
-	for w in _waters:
+	for w: Dictionary in _waters_at(p):
 		if w.level - at.y > d and not (wet and _replaced.has(w.body)) and w.box.has_point(p) and Geometry2D.is_point_in_polygon(p, w.ring):
 			d = w.level - at.y
 	return d
+
+
+## The waters of the map whose box touches the square of `p`: each wheel asks for its water, and most of the town is dry.
+func _waters_at(p: Vector2) -> Array:
+	var at := Vector2i((p / WATERS_M).floor())
+	if not _waters_of.has(at):
+		var square := Rect2(Vector2(at) * WATERS_M, Vector2.ONE * WATERS_M).grow(0.1)
+		_waters_of[at] = _waters.filter(func(w: Dictionary) -> bool: return square.intersects(w.box))
+	return _waters_of[at]
 
 
 ## The nearest running water within `r` m: {d, kind, name, v (m/s), x, y, z}, or {}.

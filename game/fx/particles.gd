@@ -25,7 +25,7 @@ func _init(capacity: int, look: Look, atlas: Texture2D, volumes: Texture2D) -> v
 	var shines := mini(look, 1)
 	if _shaders[shines] == null:
 		_shaders[shines] = Shader.new()
-		_shaders[shines].code = "shader_type spatial;\nrender_mode unshaded, skip_vertex_transform, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, %s;\n%s#include \"res://fx/particles.gdshaderinc\"\n" % [MODES[shines], "" if shines else "#define MIST\n"]
+		_shaders[shines].code = "shader_type spatial;\nrender_mode unshaded, skip_vertex_transform, cull_disabled, depth_draw_never, shadows_disabled, %s;\n%s#include \"res://fx/particles.gdshaderinc\"\n" % [MODES[shines], "" if shines else "#define MIST\n"]
 	material.shader = _shaders[shines]
 	if shines:
 		material.set_shader_parameter("look", look)
