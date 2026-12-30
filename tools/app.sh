@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The app for a Mac with an Apple chip: build/app/Kalkune.zip. Only on a Mac (codesign). Needs `tools/models.mjs pull` and `native`.
-# Contents/Resources/kalkune has the directories of the checkout that a run without a page reads (game/core/helper.gd), and
-# Contents/MacOS/bun runs the workers.
+# Contents/Resources/kalkune has the directories of the checkout that a run without a page reads (game/core/helper.gd), with the
+# library of the echo (native/k16sound.c, built here with the C compiler of the Mac), and Contents/MacOS/bun runs the workers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app=build/app/Kalkune.app
@@ -20,6 +20,7 @@ if [[ -n "${GITHUB_RUN_ID:-}" ]]; then
 fi
 # the signature of this computer: an Apple chip starts nothing without one, and the files above are new in the app
 codesign --force --sign - $app/Contents/MacOS/bun
+codesign --force --sign - $app/Contents/Resources/kalkune/build/native/libk16sound.dylib
 codesign --force --sign - $app
 codesign --verify --deep --strict $app
 ditto -c -k --keepParent $app build/app/Kalkune.zip

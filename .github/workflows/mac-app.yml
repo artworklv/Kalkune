@@ -58,6 +58,7 @@ jobs:
           grep -q '^update: ' build/app/start.log
           grep -q '^net: alone$' build/app/start.log
           ! grep -q '^net: the server' build/app/start.log
+          grep -q '^sound: .* with the echo' build/app/start.log      # the library native/k16sound.c is built on this Mac and loads
           ! grep -E '^ *(SCRIPT ERROR|ERROR):' build/app/start.log
       # with a window: whether the runner's graphics card can draw it says little of a real Mac, so this only leaves a picture
       - name: A picture of the app

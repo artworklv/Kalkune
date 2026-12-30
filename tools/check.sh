@@ -14,6 +14,7 @@ BAD='^[[:space:]]*(SCRIPT ERROR:|ERROR:|Parse Error:)'
 rm -rf build/tests && mkdir -p build/tests
 godot --headless --path game --import > build/import.log 2>&1 || { cat build/import.log; exit 1; }
 if grep -E "$BAD" build/import.log; then exit 1; fi
+tools/sound_lib.sh      # the echo of the player of the app (game/tests/test_sound.gd)
 
 suite() {
   local log=build/tests/$1.log home; home=$(mktemp -d)      # no two suites write the same files of a player

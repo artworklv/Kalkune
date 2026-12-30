@@ -1,0 +1,32 @@
+{
+"speed": 343,
+"air": [200, 500],
+"open": 20000,
+"q": 0.5,
+"wall": [0.45, 700],
+"reverb": {"room": {"wet": 0.55, "own": 0.35}, "yard": {"wet": 0.3, "own": 0.18}},
+"wetFall": 0.3,
+"places": {
+  "room": [1.4, 0.75, [[0.004, 0.5], [0.009, 0.4], [0.013, 0.35], [0.021, 0.3], [0.029, 0.2]], 1, 3],
+  "yard": [2.8, 1.7, [[0.045, 0.9], [0.08, 0.7], [0.13, 0.55], [0.2, 0.45], [0.29, 0.3], [0.41, 0.2]], 0.35, 1.2]
+},
+"placeGlide": 0.25,
+"doppler": 0.5,
+"line": 4,
+"rainIndoors": [0.3, 700],
+"rain": 0.65,
+"outIndoors": [0.3, 650, 0.15],
+"indoorsGlide": 0.4,
+"master": 0.8,
+"limiter": {"threshold": -6, "knee": 3, "ratio": 12, "attack": 0.002, "release": 0.15},
+"clear": ["bubbles", "choke"],
+"farVoices": 8,
+"farFade": [0.03, 0.1],
+"hrtf": 40,
+"take": [0.95, 0.1],
+"hearingGlide": 0.03,
+"underGlide": 0.06,
+"volumeGlide": 0.03,
+"ring": {"seconds": [3, 8], "tones": [[3900, 600, 1], [7900, 800, 0.25]], "drift": 0.97, "level": 0.25, "rise": 0.05, "hold": 0.4, "fall": 4},
+"menu": {"wind": 0.16, "shot": [0.05, 0.13], "pause": [5, 16], "fade": 1.5, "shots": ["shot_far_1", "shot_far_2", "shot_far_4", "shot_far_6"], "rate": [0.85, 1.05], "pan": [-0.8, 0.8]}
+}
