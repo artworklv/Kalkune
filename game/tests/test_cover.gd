@@ -166,9 +166,9 @@ func test_nothing_is_old_after_the_map() -> bool:
 	for i in 6:
 		await t.process_frame
 	t.equal(grass._map.render_target_update_mode, SubViewport.UPDATE_ALWAYS, "the map of the lawn waits for a picture")
-	_e._size._times.assign([1.0, 1.0])
+	_e._size._frames.assign([1.0, 1.0])
 	_e._resolution(0.001)
-	t.equal(_e._size._times.size(), 0, "short frames of the map do not make the picture finer")
+	t.equal(_e._size._frames.size(), 0, "short frames of the map do not make the picture finer")
 	_e.set_env({"hour": 23.0, "rate": 0.0, "weather": "clear"}, true)
 	_e._sky_time = -INF
 	_e._sky_day = 1.0
