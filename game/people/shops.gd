@@ -7,6 +7,7 @@ extends Node3D
 const REACH := 2.6               ## m from the counter
 const SHOW := 70.0               ## m: the dealer moves
 const LAMP := 45.0               ## m: his lamp shines at night
+const GOODS := 250.0             ## m: the guns on the rack are thinner than a pixel from here on (680,000 triangles); a sight shows them farther
 const ON_SHOW := ["pkp", "rpk74m", "m249", "svd", "val", "m16", "deagle", "ak74m"]
 const LOOKS := [2, 0, 4]
 const PATIENCE := 15.0           ## s that a tent waits for a moment without eyes
@@ -235,6 +236,9 @@ func _near(s: Shop, delta: float, view: Actor.View, players: Node) -> void:
 		_move_dealer(s, delta, view, players, d)
 	elif s.dealer:
 		s.dealer.visible = false
+	var goods: bool = d < GOODS or _world.site != null and _world.site.sight
+	for rack in s.racks:
+		rack.visible = goods
 	var environment := _world.module(&"environment")
 	var on: bool = d < LAMP and environment != null and environment.night > 0.4
 	if on and s.lamp == null:

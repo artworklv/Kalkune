@@ -1,0 +1,53 @@
+import { expect, test } from 'bun:test';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { existsSync } from 'node:fs';
+import { FAR, buildSite, farForm } from '../src/site.js';
+
+const DIR = new URL('../../models/', import.meta.url).pathname;
+await MeshoptSimplifier.ready;
+
+/** A square ground of `n` x `n` cells of 1 m with waves of `high` m. */
+function ground(n, high) {
+  const pos = [], idx = [];
+  for (let z = 0; z <= n; z++) for (let x = 0; x <= n; x++) pos.push(x, high * Math.sin(x * 1.3) * Math.cos(z * 0.9), z);
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const a = z * (n + 1) + x; idx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
+  return { pos, idx };
+}
+
+/** A box of `s` m at (x, y, z). */
+function box({ pos, idx }, s, x, y, z) {
+  const first = pos.length / 3;
+  for (let k = 0; k < 8; k++) pos.push(x + (k & 1) * s, y + (k >> 1 & 1) * s, z + (k >> 2) * s);
+  for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) idx.push(first + a, first + b, first + c, first + a, first + c, first + d);
+  return first;
+}
+
+const far = ({ pos, idx }) => farForm(Uint32Array.from(idx), Float32Array.from(pos));
+
+test('from afar the small things are gone and the large ones stay', () => {
+  const mesh = ground(20, 0), small = [], large = box(mesh, 3, 5, 0.5, 5);
+  for (let k = 0; k < 20; k++) small.push(box(mesh, 0.08, k, 1, 15));
+  const used = new Set(far(mesh));
+  for (const first of small) for (let k = 0; k < 8; k++) expect(used.has(first + k)).toBe(false);
+  for (let k = 0; k < 8; k++) expect(used.has(large + k)).toBe(true);
+});
+
+test('the edge of the ground stays where it is, and no wave higher than the error goes', () => {
+  const mesh = ground(24, 1.5), index = far(mesh);
+  const at = (v) => mesh.pos.slice(3 * v, 3 * v + 3), used = [...new Set(index ?? mesh.idx)].map(at);
+  for (const [x, z] of [[0, 0], [24, 0], [0, 24], [24, 24]]) expect(used.some((p) => p[0] === x && p[2] === z)).toBe(true);
+  expect(Math.max(...used.map((p) => p[1]))).toBeGreaterThan(1.5 - 2 * FAR);
+});
+
+test('a small mesh stays as it is', () => {
+  expect(far(ground(6, 0))).toBe(null);
+});
+
+test.skipIf(!existsSync(`${DIR}k16.glb`))('the walls of the yard have a far form, the ground has none: the sky came through its cracks', async () => {
+  const file = (n) => Bun.file(DIR + n);
+  const out = await buildSite(await file('k16.glb').arrayBuffer(), await file('kvartal.glb').arrayBuffer(), await file('k16_meta.json').json(), await file('kvartal.json').json());
+  const { batches, materials } = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, new DataView(out).getUint32(0, true)))), ground = batches.filter((b) => materials[b.material].ground !== null && b.kind !== 'prop');
+  expect(ground.length).toBeGreaterThan(20);
+  expect(ground.filter((b) => b.lods)).toEqual([]);
+  expect(batches.filter((b) => b.lods?.[0][0] === FAR).length).toBeGreaterThan(50);
+}, 60000);
