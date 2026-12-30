@@ -18,6 +18,44 @@ const ROLES := {
 }
 
 
+# Capsule ends in metres relative to the head joint in the bind pose of
+# each sculpt. The muzzle, gills, pump case and visor can take a head hit.
+# Keep the horns, saw bar, pins, leaf crown and wing tips out of the skull.
+const SKULLS := {
+	"sprinter": [Vector3(0.021, 0.006, 0.053), Vector3(0.021, 0.071, 0.053), 0.091],
+	"jumper": [Vector3(-0.02, 0.004, 0.048), Vector3(-0.02, 0.057, 0.053), 0.09],
+	"frog": [Vector3(0, -0.035, 0.109), Vector3(0, 0.003, 0.16), 0.148],
+	"vomit": [Vector3(0, -0.015, 0.06), Vector3(0, 0.058, 0.055), 0.103],
+	"gas": [Vector3(0, 0.023, 0.028), Vector3(0, -0.012, 0.157), 0.118],
+	"sharkhead": [Vector3(-0.025, 0.0, 0.033), Vector3(-0.009, -0.03, 0.253), 0.135],
+	"chainsawhead": [Vector3(0.029, 0.003, 0.013), Vector3(0.023, 0.025, 0.117), 0.154],
+	"pinhead": [Vector3(-0.006, -0.011, 0.051), Vector3(-0.006, 0.038, 0.047), 0.064],
+	"succubus": [Vector3(0.016, 0.003, 0.043), Vector3(0.016, 0.061, 0.027), 0.083],
+	"incubus": [Vector3(0, 0.0, 0.052), Vector3(0, 0.054, 0.039), 0.095],
+	"witch": [Vector3(0.006, 0.003, 0.05), Vector3(0.006, 0.064, 0.04), 0.092],
+}
+
+
+## Use the two ends of the sculpted head on the same pair of poses as
+## the visible skin. Stop the chest at the collar, even on a large carrier.
+static func upper_body(body: ZombieBody, from: Vector3, way: Vector3, far: float, to: Transform3D, mix_: PackedFloat32Array, lost: int) -> Dictionary:
+	var p := body.parts[1]
+	var a := to * body._local(p.a, mix_)
+	var b := to * body._local(p.b, mix_)
+	b = b.move_toward(a, maxf(0.0, p.r - ZombieRig.STUMPS[0] * body.size))
+	var chest := Actor.ray_capsule(from, way, a, b, p.r)
+	if not body.gone("head", lost):
+		var face: Array = SKULLS[body.look.id]
+		a = to * body._local("head", mix_, face[0])
+		b = to * body._local("head", mix_, face[1])
+		var hit := Actor.ray_capsule(from, way, a, b, face[2])
+		if hit >= 0.0 and hit <= far and (chest < 0.0 or hit < chest):
+			return {"part": "head", "position": from + way * hit, "dist": hit}
+	if chest >= 0.0 and chest <= far:
+		return {"part": "chest", "position": from + way * chest, "dist": chest}
+	return {}
+
+
 static func accepts(id: String, family: int) -> bool:
 	return ROLES.has(id) and ROLES[id].family == family
 
@@ -96,9 +134,9 @@ func step(delta: float, fx: ZombieEffects) -> void:
 			var axis := Vector3(cos(a), 0.0, sin(a))
 			var rim := j % 2 == 0
 			var puff: Vector3 = c.at + axis * c.r * (0.82 if rim else 0.34)
-			fx.particles({"n": 2, "p": puff + Vector3.UP * 0.36, "v": Vector3.UP * (0.56 if rim else 1.04) + axis * 0.17,
+			fx.particles({"n": 1, "p": puff + Vector3.UP * 0.36, "v": Vector3.UP * (0.56 if rim else 1.04) + axis * 0.17,
 				"spread": 0.23, "tile": ZombieEffects.Tile.SMOKE_BOOK, "color": 0xd8e247 if rim else 0x8db42a,
-				"alpha": 0.69, "size": [0.83, 1.71 if rim else 2.22], "life": minf(1.48, c.left),
+				"alpha": 0.49, "size": [0.89, 1.83 if rim else 2.16], "life": minf(1.48, c.left),
 				"drag": 0.45, "jitter": 0.21, "spin": 1.4})
 			if rim:
 				fx.particles({"n": 2, "p": puff + Vector3.UP * 0.5, "v": Vector3.UP * 0.58,

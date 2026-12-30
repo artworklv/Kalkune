@@ -243,10 +243,11 @@ func joint(bone: String) -> Vector3:
 	return transform() * _local(bone, mix())
 
 
-func _local(bone: String, m: PackedFloat32Array) -> Vector3:
+func _local(bone: String, m: PackedFloat32Array, offset := Vector3.ZERO) -> Vector3:
 	var i: int = ZombieRig.LARGE[bone]
-	var a := rig.at(i, rig.rest[i], int(m[0]), int(m[1]), m[2])
-	return a if m[3] <= 0.0 else a.lerp(rig.at(i, rig.rest[i], int(m[4]), int(m[5]), m[6]), m[3])
+	var v := rig.rest[i] + offset
+	var a := rig.at(i, v, int(m[0]), int(m[1]), m[2])
+	return a if m[3] <= 0.0 else a.lerp(rig.at(i, v, int(m[4]), int(m[5]), m[6]), m[3])
 
 
 ## The two ends of the capsule `p` of `parts`.
@@ -283,7 +284,12 @@ func raycast(from: Vector3, way: Vector3, far: float, was := {}) -> Dictionary:
 	var best := {}
 	var m: PackedFloat32Array = was.mix if was else mix()
 	var to: Transform3D = was.to if was else transform()
+	var fitted := look.has("source") and ZombieSpecialists.SKULLS.has(look.id)
+	if fitted:
+		best = ZombieSpecialists.upper_body(self, from, way, far, to, m, was.get("lost", lost))
 	for p in parts:
+		if fitted and p.part in ["chest", "head"]:
+			continue
 		if gone(p.part, was.get("lost", lost)):
 			continue
 		var ends := _capsule(p, m, to)

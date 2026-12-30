@@ -43,6 +43,7 @@ func _spawn(role: String, allowed := true, family := -1) -> Zombie:
 func test_opt_in() -> bool:
 	t.equal(ZombieSpecialists.ROLES.size(), 11, "the eleven local specialists")
 	for role: String in ZombieSpecialists.ROLES:
+		t.check(ZombieSpecialists.SKULLS.has(role), role + " has a fitted head target")
 		var normal := _spawn(role, false)
 		var local := _spawn(role)
 		t.equal(normal.specialist, "", role + " is off by default")
@@ -51,6 +52,36 @@ func test_opt_in() -> bool:
 		t.equal(local.kind.family, local.k, role + " belongs to its wire family")
 		t.equal(_spawn(role, true, (local.k + 1) % 10).specialist, "", role + " cannot change families")
 	t.equal(_spawn("unknown", true, 1).specialist, "", "an unknown revision is an ordinary runner")
+	return true
+
+
+## A face in front of the joint, halfway between two rows. Aiming at
+## the shark's muzzle from the side misses the original human skull.
+func test_aim() -> bool:
+	var rig := ZombieRig.new()
+	rig.clips = {"Idle1": [0, 2, 1.0, 1.0]}
+	for bone: String in ZombieRig.LARGE:
+		rig.rest.append(Vector3.ZERO)
+	rig.rest[ZombieRig.LARGE.spine_02] = Vector3(0, 1.20, 0)
+	rig.rest[ZombieRig.LARGE.neck_01] = Vector3(0, 1.48, 0)
+	rig.rest[ZombieRig.LARGE.head] = Vector3(0, 1.64, 0)
+	for frame in 2:
+		for bone: String in ZombieRig.LARGE:
+			var by := 0.36 if frame and bone == "head" else 0.0
+			rig.poses.append_array(PackedFloat32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, by]))
+	var look := {"id": "sharkhead", "source": "thin", "h": 1.8}
+	var body := ZombieBody.new(_spawn("sharkhead").k, look, rig)
+	body.yaw = 0.0
+	var from := Vector3(3.0, 1.64, -0.43)
+	body.pose("Idle1", 0.0)
+	t.check(body.raycast(from, Vector3.LEFT, 5.0).is_empty(), "the snout has yet to reach this point")
+	body.pose("Idle1", 0.5)
+	var seen := {"to": body.transform(), "mix": body.mix(), "lost": 0}
+	t.equal(body.raycast(from, Vector3.LEFT, 5.0).get("part"), "head", "at the muzzle")
+	t.check(body.raycast(from, Vector3.LEFT, 2.0).is_empty(), "out of range")
+	body.lost = ZombieKinds.HEAD
+	t.check(body.raycast(from, Vector3.LEFT, 5.0).is_empty(), "after the cut")
+	t.equal(body.raycast(from, Vector3.LEFT, 5.0, seen).get("part"), "head", "at the earlier pose")
 	return true
 
 
