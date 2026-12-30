@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createCells } from '../src/occlusion.js';
+import { createCells, createOcclusion } from '../src/occlusion.js';
 
 // a camera at `eye` that looks along −z, turned by `yaw`
 const view = (cells, eye, yaw = 0) => cells.step(eye, [Math.cos(yaw), 0, -Math.sin(yaw), 0, 1, 0, Math.sin(yaw), 0, Math.cos(yaw)], 0.8, 0.5, 0.05);
@@ -43,4 +43,65 @@ test('an answer for the old place of a box that moved does not count', () => {
   cells.set(0, -1, 3, -1, -21, 5, 1, -20);
   view(cells, [0, 0, 0]);
   expect(hidden(cells, 0)).toBe(false);
+});
+
+/** A graphics card whose answers come `late` frames after the question, and take `ms` for each call. `sees(i)` = a sample of the box of the i-th question of the frame is there. */
+function card(ms, late = 2) {
+  let frame = 0, asked = 0;
+  const calls = { getQueryParameter: 0, fenceSync: 0 }, c = { QUERY_RESULT: 1, QUERY_RESULT_AVAILABLE: 2, SYNC_STATUS: 3, SIGNALED: 4 }, seen = { yes: false };
+  const gl = new Proxy({
+    getQueryParameter(q, what) { calls.getQueryParameter++; for (const end = performance.now() + ms; performance.now() < end;); return what === c.QUERY_RESULT ? q.sample : frame - q.at >= late; },
+    createQuery: () => ({}),
+    beginQuery(_, q) { q.at = frame; q.sample = seen.yes; asked++; },
+    fenceSync() { calls.fenceSync++; return { at: frame }; },
+    getSyncParameter: (f) => (frame - f.at >= late ? c.SIGNALED : 0),
+  }, { get: (o, k) => o[k] ?? (() => ({})) });
+  const boxes = createOcclusion(gl);
+  const picture = (x = 0, hold = false) => {
+    frame++;
+    const changes = boxes.frame(x, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 0.5, 0.05, 900, 100, 50, hold);
+    if (boxes.due(100, 50)) boxes.draw(c, { colors: [], array: null });
+    return changes;
+  };
+  return { boxes, calls, picture, seen, asked: () => asked };
+}
+const HOUSES = 12, street = (boxes) => { for (let i = 0; i < HOUSES; i++) boxes.cells.set(i, -1, -6 + i, -1, -21, -5.2 + i, 1, -20); };
+
+test('quick answers: no fence, and the questions stay as they are', () => {
+  const { boxes, calls, picture } = card(0);
+  street(boxes);
+  for (let i = 0; i < 200; i++) picture();
+  expect(calls.fenceSync).toBe(0);
+  expect([...boxes.cells.cells.values()].every((o) => o.hidden)).toBe(true);
+});
+
+test('dear answers: one call for each, behind a fence, and what comes into view shows some frames later', () => {
+  const { boxes, calls, picture, seen, asked } = card(0.3);
+  street(boxes);
+  for (let i = 0; i < 90; i++) picture();
+  const before = [asked(), calls.getQueryParameter];
+  for (let i = 0; i < 60; i++) picture();
+  expect(calls.fenceSync).toBeGreaterThan(20);
+  expect(calls.getQueryParameter - before[1]).toBeLessThanOrEqual(asked() - before[0] + 2 * HOUSES);
+  expect([...boxes.cells.cells.values()].every((o) => o.hidden)).toBe(true);
+  seen.yes = true;                               // the wall in front is gone
+  let frames = 0;
+  while ([...boxes.cells.cells.values()].some((o) => o.hidden)) { picture(); if (++frames > 20) break; }
+  expect(frames).toBeLessThanOrEqual(5);
+  seen.yes = false;
+  for (let i = 0; i < 40; i++) picture();
+  expect(picture(0, true).split(' ').length).toBe(HOUSES);      // a door opens: all show in this frame
+});
+
+test('dear answers: a moving camera asks with larger boxes', () => {
+  const size = (cells, x) => { const [, lo, hi] = cells.step([x, 0, 0], [1, 0, 0, 0, 1, 0, 0, 0, 1], 0.8, 0.5, 0.05).ask[0] ?? []; return lo && hi[0] - lo[0]; };
+  const sizes = [false, true].map((dear) => {
+    const cells = createCells();
+    cells.set(0, -1, -1, -1, -21, 1, 1, -20);
+    if (dear) cells.spare();
+    let out;
+    for (let i = 0; i < 20; i++) out = size(cells, i * 0.1) ?? out;
+    return out;
+  });
+  expect(sizes[1] - sizes[0]).toBeCloseTo(1, 1);      // 5 frames of 0.1 m on both sides
 });
