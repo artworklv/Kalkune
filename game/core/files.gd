@@ -10,17 +10,18 @@ const CURTAINS := "curtains"
 const PLANTS := "plants"
 const BODY := "body"      ## a character: skeleton and meshes for GLTFDocument, clips as key arrays (web/src/body.js)
 const RIG := "rig"        ## a skeleton of the zombies: skins, clips as a texture of bone matrices (web/src/zombieRig.js)
+const SHARP := "sharp"    ## the whole pictures of a model of tools/later.mjs as a Pack
 const RAW := "raw"
 
 static var started := false     ## the game runs: a file that does not come stops it no more
 
 ## What the first picture does not need, one after the other in this order (`turn`). The page joins the server when it has all of JOIN: nobody is
 ## invisible, no gun is missing, no fight is silent, and what stops the picture for a moment is over. REST comes while he plays, and rests while he fights.
-const JOIN: Array[StringName] = [&"sounds", &"zombies", &"bodies", &"guns", &"smoke", &"btr", &"gear", &"city"]
+const JOIN: Array[StringName] = [&"sounds", &"zombies", &"bodies", &"guns", &"smoke", &"trees", &"btr", &"gear", &"city"]
 ## The files of JOIN, as in `prepare`: they come while the ones before them are built. Without the sounds: their packs come from the page.
 const JOIN_FILES: Dictionary[StringName, Array] = {
 	&"zombies": ["flat models/zombies_gore.glb", "rig models/zombies_thin.glb"], &"bodies": ["body models/chars_f.glb"],
-	&"guns": ["flat models/arsenal.glb"], &"smoke": ["raw models/fx/volumes.png"], &"btr": ["flat models/btr.glb"],
+	&"guns": ["flat models/weapons_more.glb", "flat models/arsenal.glb"], &"smoke": ["raw models/fx/volumes.png"], &"trees": ["sharp models/trees.glb"], &"btr": ["flat models/btr.glb"],
 	&"gear": ["flat models/gear.glb", "flat models/field_kit.glb"], &"city": ["tile city"]}
 const HORDE: Array[StringName] = [&"voices", &"rigs"]      ## also in a fight
 const REST: Array[StringName] = [&"soil"]
@@ -43,6 +44,11 @@ var _next := 0
 var _early := {}
 signal _came(key: String)
 signal _arrived(id: int, bytes: PackedByteArray)
+
+
+func _ready() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("kalkune").formats(JSON.stringify(Pack.formats()))
 
 
 ## All modules are there: the line begins, beside the driver, which makes the programs of the first picture for some seconds.
