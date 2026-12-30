@@ -327,6 +327,21 @@ func open(table: String) -> void:
 
 
 func _exit_tree() -> void:
+	_close()
+	for i in range(_buses.size() - 1, -1, -1):
+		AudioServer.remove_bus(AudioServer.get_bus_index(_buses[i]))
+	_buses.clear()
+
+
+## The end of the program frees this node without `_exit_tree`: the threads end here too, else they still hold their work then.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_close()
+
+
+func _close() -> void:
+	if _threads.is_empty():
+		return
 	_lock.lock()
 	_quit = true
 	_lock.unlock()
@@ -339,9 +354,6 @@ func _exit_tree() -> void:
 		l.run = Callable()
 	for w in _ways:
 		w.held = null
-	for i in range(_buses.size() - 1, -1, -1):
-		AudioServer.remove_bus(AudioServer.get_bus_index(_buses[i]))
-	_buses.clear()
 
 
 func _bus(title: String, to: StringName) -> StringName:

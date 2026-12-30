@@ -122,6 +122,12 @@ func _end() -> void:
 	_ends = INF
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _thread:
+		_thread.wait_to_finish()
+		_thread = null
+
+
 func _exit_tree() -> void:
 	if _thread:
 		_thread.wait_to_finish()
