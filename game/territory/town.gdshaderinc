@@ -19,6 +19,7 @@ varying flat vec2 wx_pave;           // old asphalt, loose stones (paving.gdshad
 const int solid = 1;
 #else
 uniform int solid = 0;
+uniform bool leaf = false;           // a leaf of a door: its room comes with the instance. No shader of its own, which took NVIDIA 2 s of a first visit
 #endif
 #define REAL_LAMPS (solid == 2 ? 0.0 : 1.0)      // of the walls outside a lamp with a shadow leaves out all (Site.SEEN_OUTSIDE)
 #endif
@@ -142,8 +143,10 @@ void vertex() {
 #if defined(LAYER_SOLID) && !defined(GROUND)      // a shader that writes VERTEX has a depth program of its own (`plainDepth` in passes.js)
 	if (solid == 2 && (int(more.z + 0.5) & 2) == 2 && COLOR.a < 0.5) VERTEX = vec3(0.0);      // the glass of a lamp that lies
 #endif
-#ifdef ROOM_OF_INSTANCE
-	part = INSTANCE_CUSTOM.x + 1024.0 * INSTANCE_CUSTOM.y + float(KEEP);      // no hole cuts a leaf: it stands or it is gone
+#if defined(ROOM_OF_INSTANCE)
+	part = INSTANCE_CUSTOM.x + 1024.0 * INSTANCE_CUSTOM.y + float(KEEP);
+#elif defined(LAYER_SOLID) && !defined(GROUND)
+	if (leaf) part = INSTANCE_CUSTOM.x + 1024.0 * INSTANCE_CUSTOM.y + float(KEEP);      // no hole cuts a leaf: it stands or it is gone
 #endif
 	game_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	game_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { lampPlan, rules, zoneBoxes } from '../src/lamps.js';
+import { lampPlan, rules, zoneBoxes, zoneTable } from '../src/lamps.js';
 
 const models = new URL('../../models/', import.meta.url), here = existsSync(new URL('k16_meta.json', models));
 const json = (name) => Bun.file(new URL(name, models)).json();
@@ -11,7 +11,7 @@ test.skipIf(!here)('the shader rules of the lamps are the rules of the plan (too
 });
 
 test.skipIf(!here)('a point in a zone of the quarter is in the box of its building, so the shader still finds the same zone', async () => {
-  const { list } = lampPlan(await json('k16_meta.json'), await json('kvartal.json')).zones, boxes = zoneBoxes(list);
+  const { list } = lampPlan(await json('k16_meta.json'), await json('kvartal.json')).zones, boxes = zoneBoxes(list), T = zoneTable(list);
   const zoneOf = (x, y, z, nx, nz, from = 0, to = list.length) => {
     for (let i = from; i < to; i++) {
       const Z = list[i], dx = x + nx * Z.out - Z.ox, dz = z + nz * Z.out - Z.oz, u = dx * Z.c + dz * Z.s, v = dz * Z.c - dx * Z.s;
@@ -29,7 +29,10 @@ test.skipIf(!here)('a point in a zone of the quarter is in the box of its buildi
     const hit = boxes.filter((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < b.top), from = Math.min(list.length, ...hit.map((b) => b.from)), to = Math.max(0, ...hit.map((b) => b.to));
     found += +(all >= 0);
     if (zoneOf(x, y, z, ...n, from, to) !== all) throw new Error(`the point ${[x, y, z]} is in zone ${all}, and the boxes say ${from} to ${to}`);
+    const [sx, sz] = [Math.floor((x - T.x0) / 10), Math.floor((z - T.z0) / 10)], out = sx < 0 || sz < 0 || sx >= T.nx || sz >= T.nz, [a, b] = out ? [0, 0] : T.rows[sz * T.nx + sx];
+    if (zoneOf(x, y, z, ...n, a, b) !== all) throw new Error(`the point ${[x, y, z]} is in zone ${all}, and its square says ${a} to ${b}`);
   }
   expect(found).toBeGreaterThan(10000);
+  expect(T.rows.length).toBe(T.nx * T.nz + 4 * list.length);
   expect(boxes.map((b) => b.to - b.from).reduce((a, b) => a + b)).toBe(list.length);
 });

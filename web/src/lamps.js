@@ -558,6 +558,8 @@ export function lampPlan(siteMeta, kv) {
 
 // ---------------------------------------------------------------- the constants of the shader
 const gl = (v) => { const s = String(+(+v).toFixed(5)); return /[.e]/.test(s) ? s : `${s}.0`; };
+/** The column of lamp_data with the zones (COLUMNS in lamps.gd). */
+const ZONES_AT = 10;
 const vec4s = (name, rects) => `const vec4 ${name}[${rects.length}] = {${rects.map((r) => `vec4(${r.map(gl).join(', ')})`).join(', ')}};`;
 
 /**
@@ -579,6 +581,22 @@ export function zoneBoxes(list) {
     }
   });
   return out;
+}
+
+const SQUARE = 10, near = (v) => +(+v).toFixed(5);      // m
+/**
+ * What `lamp_cell` reads of the zones, as rows of 4 numbers for column ZONES_AT of lamp_data (lamps.gd): first the squares of the ground, each with the
+ * zones `from` to `to` − 1 of the boxes that touch it, then 4 rows for each zone. { x0, z0, nx, nz, rows }
+ */
+export function zoneTable(list) {
+  const boxes = zoneBoxes(list), low = (k) => SQUARE * Math.floor(Math.min(...boxes.map((b) => b[k])) / SQUARE) - 1, x0 = low('x0'), z0 = low('z0');
+  const many = (k, from) => Math.floor((Math.max(...boxes.map((b) => b[k])) - from) / SQUARE) + 1, nx = many('x1', x0), nz = many('z1', z0), rows = [];
+  for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
+    const [ax, az] = [x0 + x * SQUARE, z0 + z * SQUARE], hit = boxes.filter((b) => b.x0 - 0.01 < ax + SQUARE && b.x1 + 0.01 > ax && b.z0 - 0.01 < az + SQUARE && b.z1 + 0.01 > az);
+    rows.push(hit.length ? [Math.min(...hit.map((b) => b.from)), Math.max(...hit.map((b) => b.to)), 0, 0] : [0, 0, 0, 0]);
+  }
+  for (const Z of list) rows.push([Z.ox, Z.oz, Z.c, Z.s].map(near), [Z.w, Z.l, 1 / Z.cell, Z.out].map(near), [Z.cuts[0], Z.cuts[1], Z.top, 0].map(near), [Z.u0, Z.v0, Z.nx, 0]);
+  return { x0, z0, nx, nz, rows };
 }
 
 /** world/lamp_rules.gdshaderinc: which lamps shine on a point (the twin of `cellAt`), what the bodies of the houses hide. */
@@ -618,18 +636,13 @@ export function rules({ houses, grids, gar, zones, off20 }) {
 		if (into) return true;
 	}`;
   };
-  const Z = zones.list, boxes = zoneBoxes(Z), isIn = (b) => `p.x > ${gl(b.x0)} && p.x < ${gl(b.x1)} && p.z > ${gl(b.z0)} && p.z < ${gl(b.z1)} && p.y < ${gl(b.top)}`;
-  const whole = { top: Math.max(...boxes.map((b) => b.top)), ...Object.fromEntries(['x0', 'z0'].map((k) => [k, Math.min(...boxes.map((b) => b[k]))])), ...Object.fromEntries(['x1', 'z1'].map((k) => [k, Math.max(...boxes.map((b) => b[k]))])) };
+  const T = zoneTable(zones.list), at = (row) => `texelFetch(lamp_data, ivec2(${ZONES_AT}, ${row}), 0)`;
   return `// Made by tools/lamp_rules.mjs from k16_meta.json and kvartal.json. Do not edit.
 const float OFF20 = ${gl(off20)};
 ${grids.map((G) => vec4s(`STAIRS${G.key}`, G.rules)).join('\n')}
 ${grids.map((G) => vec4s(`BODY${G.key}`, G.body)).join('\n')}
 const vec3 BODY_LO = vec3(${BODY16.slice(0, 3).map(gl).join(', ')});
 const vec3 BODY_HI = vec3(${BODY16.slice(3).map(gl).join(', ')});
-${vec4s('ZONE_A', Z.map((z) => [z.ox, z.oz, z.c, z.s]))}
-${vec4s('ZONE_B', Z.map((z) => [z.w, z.l, 1 / z.cell, z.out]))}
-${vec4s('ZONE_C', Z.map((z) => [z.cuts[0], z.cuts[1], z.top, 0]))}
-const ivec3 ZONE_D[${Z.length}] = {${Z.map((z) => `ivec3(${z.u0}, ${z.v0}, ${z.nx})`).join(', ')}};
 
 vec2 lamp_ids(ivec2 at) {
 	vec4 c = floor(texelFetch(lamp_grid, at, 0) * 255.0 + 0.5);
@@ -640,19 +653,24 @@ vec2 lamp_ids(ivec2 at) {
 vec2 lamp_cell(vec3 p, vec3 n, out bool yard) {
 	yard = true;
 	p += n * ${gl(FACE_K)};      // a door or a ceiling lies exactly on the border of 2 cells: without it each pixel took another room
-	// First the box round all of them, then the box round each building, then only its zones: the loop over all
-	// ${Z.length} for each pixel took 50 of 70 ms in the open country in Firefox, where a table with a changing index is slow (NVIDIA).
-	int from = ${Z.length}, to = 0;
-	if (lamp_places > 0 && ${isIn(whole)}) {
-${boxes.map((b) => `		if (${isIn(b)}) { from = min(from, ${b.from}); to = max(to, ${b.to}); }`).join('\n')}
-		for (int i = from; i < to; i++) {
-			vec2 d = p.xz + n.xz * ZONE_B[i].w - ZONE_A[i].xy, a = ZONE_A[i].zw;
-			vec2 q = vec2(d.x * a.x + d.y * a.y, d.y * a.x - d.x * a.y);
-			if (q.x < 0.0 || q.y < 0.0 || q.x >= ZONE_B[i].x || q.y >= ZONE_B[i].y || p.y > ZONE_C[i].z) continue;
-			int row = (p.y > ZONE_C[i].x ? 1 : 0) + (p.y > ZONE_C[i].y ? 1 : 0);
-			ivec2 c = ivec2(q * ZONE_B[i].z);
-			vec2 ids = lamp_ids(ivec2(ZONE_D[i].x + c.y, ZONE_D[i].y + c.x + row * ZONE_D[i].z));
-			if (ids.x + ids.y > 0.5) { yard = false; return ids; }
+	// The zones are data and no code: tables and boxes in each program took NVIDIA a tenth of the first visit. A square of the ground
+	// knows its zones: a loop over all ${zones.list.length} for each pixel took 50 of 70 ms in the open country in Firefox.
+	if (lamp_places > 0) {
+		ivec2 square = ivec2(floor((p.xz - vec2(${gl(T.x0)}, ${gl(T.z0)})) / ${gl(SQUARE)}));
+		if (square.x >= 0 && square.y >= 0 && square.x < ${T.nx} && square.y < ${T.nz}) {
+			vec2 some = ${at(`square.y * ${T.nx} + square.x`)}.xy;
+			int last = ${T.nx * T.nz} + 4 * int(some.y);
+			for (int i = ${T.nx * T.nz} + 4 * int(some.x); i < last; i += 4) {
+				vec4 place = ${at('i')}, size = ${at('i + 1')};
+				vec2 d = p.xz + n.xz * size.w - place.xy, q = vec2(d.x * place.z + d.y * place.w, d.y * place.z - d.x * place.w);
+				if (q.x < 0.0 || q.y < 0.0 || q.x >= size.x || q.y >= size.y) continue;
+				vec4 cuts = ${at('i + 2')};
+				if (p.y > cuts.z) continue;
+				ivec3 grid = ivec3(${at('i + 3')}.xyz);
+				ivec2 c = ivec2(q * size.z);
+				vec2 ids = lamp_ids(ivec2(grid.x + c.y, grid.y + c.x + ((p.y > cuts.x ? 1 : 0) + (p.y > cuts.y ? 1 : 0)) * grid.z));
+				if (ids.x + ids.y > 0.5) { yard = false; return ids; }
+			}
 		}
 	}
 	if (lamp_places == 1) return vec2(0.0);
@@ -726,6 +744,6 @@ export function buildLamps(meta, kv) {
     grids: p.grids.map((G) => ({ x0: G.x0, z0: G.z0, nx: G.nx, nz: G.nz, u0: G.u0, rules: G.rules, cuts: G.cuts, slabs: G.slabs, top: G.top })),
     gar: { x0: p.gar.x0, z0: p.gar.z0, nx: p.gar.nx, nz: p.gar.nz, u0: p.gar.u0 },
     boxes: p.meta.gar.gates.map((g) => ({ lamp: g.lamp, q: g.q, y: g.y })),
-    zones: p.zones.list.map((Z) => ({ ox: Z.ox, oz: Z.oz, c: Z.c, s: Z.s, w: Z.w, l: Z.l, cell: Z.cell, cuts: Z.cuts, top: Z.top, nx: Z.nx, u0: Z.u0, v0: Z.v0 })), zmin: p.zones.min, zmax: p.zones.max,
+    zones: p.zones.list.map((Z) => ({ ox: Z.ox, oz: Z.oz, c: Z.c, s: Z.s, w: Z.w, l: Z.l, cell: Z.cell, cuts: Z.cuts, top: Z.top, nx: Z.nx, u0: Z.u0, v0: Z.v0 })), zmin: p.zones.min, zmax: p.zones.max, zone_rows: pack.add(new Float32Array(zoneTable(p.zones.list).rows.flat())),
   });
 }

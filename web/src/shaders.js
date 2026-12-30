@@ -36,7 +36,8 @@ const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false'
 const rendererOf = (c) => c.getParameter(c.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? 0x1F01);
 const UNSHADED = /^#define MODE_UNSHADED *$/m, OWN_DEPTH = /\bm_OWN_DEPTH\b/;      // OWN_DEPTH: a shader that says so itself (town.gdshaderinc)
 const TELLS = /Metal|Direct3D/;
-const LIGHTS = 3;      // the light programs that end in one go
+// The last step of a program is work of the graphics process: ms for a heavy and a light one, and the least and the most that it gets in one go
+const STEP = { heavy: 100, light: 33, least: 100, most: 400 };
 const BUDGET = { loading: 100, game: 20 }, SOME = 8, NONE = {};      // ms for the first draw calls of a frame; so many new meshes in one question (one on a Mac)
 const LIGHT = /^#define MODE_(RENDER_DEPTH|UNSHADED)\b/m;      // a program that the driver ends in a third of the time
 const UNIFORM = /\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+(\w+)\s*(?:\[\s*(\w+)\s*\])?\s*;/g, BLOCK = /\buniform\s+(\w+)\s*\{/g;
@@ -95,7 +96,7 @@ class Place {
  * `rare` = 1 begins only when a draw call of the game needs it (tools/rare.mjs).
  * `after` calls a function when the engine has ended its frame. `collect` = only note the programs that a draw call asks for (tools/programs.mjs).
  */
-export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrotask, early = null, collect = false } = {}) {
+export function install(P, { atOnce = 16, timer = setTimeout, after = queueMicrotask, early = null, collect = false } = {}) {
   const gl = {};      // the functions of the browser
   for (const k of Object.getOwnPropertyNames(P)) {
     const d = Object.getOwnPropertyDescriptor(P, k);
@@ -115,7 +116,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
   let frame = 0, late = NEVER, bare = NEVER, blend = false, writes = true, fill = false, copied = false;
   // `common`: the last frame with a depth that many simple materials share; `kept`: the last frame that did not go to the screen, `keeps`: how many
   let common = NEVER, keptAt = NEVER, keeps = 0, target = null;
-  let current = null, bound = null, asked = null, parallel, rest = 0, was = 0, ticking = false;      // `asked`: { list, fence }: the programs whose end the graphics process works on
+  let current = null, bound = null, asked = null, parallel, rest = 0, away = 0, ticking = false;      // `asked`: { list, fence }: the programs whose end the graphics process works on, `away`: ms that the page had no time for the queue
 
   // the boxes that ask what walls hide are drawn between the depth and the colours of a picture (occlusion.js): what the context has then
   const occlusion = createOcclusion(gl), card = createCardTime(gl, rendererOf);
@@ -228,9 +229,11 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     finish(c, w);
   }
 
-  function tick(c) {
+  // `from`: when it was ordered
+  function tick(c, from) {
     ticking = false;
     if (c.isContextLost()) return;
+    away = Math.max(away, performance.now() - from);
     if (asked && gl.getSyncParameter.call(c, asked.fence, c.SYNC_STATUS) === c.SIGNALED) {
       const { list, fence } = asked;
       gl.deleteSync.call(c, fence);
@@ -247,17 +250,20 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     if (parallel) {
       for (const w of running) if (gl.getProgramParameter.call(c, w.program, COMPLETED)) { running.delete(w); finish(c, w); }
     } else if (!asked && performance.now() > rest) {
-      // one that is heavy, or some light ones: more when the page itself works long, because this comes only between its frames
-      const now = performance.now(), list = [], many = now - was > 100 ? 2 * LIGHTS : LIGHTS;
+      // This comes only between the frames of the page. While it builds the world a frame is long, and the graphics process had nothing to do
+      // in it: so it gets work for as long as the page itself was away.
+      const list = [];
+      let room = Math.min(Math.max(away, STEP.least), STEP.most);
       for (const w of running) {
         if (!w.owners.size && !w.kept) { running.delete(w); continue; }
-        if (w.heavy && list.length) break;
+        const cost = w.heavy ? STEP.heavy : STEP.light;
+        if (list.length && cost > room) break;
         list.push(w);
-        if (w.heavy || list.length === many) break;
+        room -= cost;
       }
       if (list.length) {
         for (const w of list) gl.validateProgram.call(c, w.program);
-        was = now;
+        away = 0;
         asked = { list, fence: gl.fenceSync.call(c, c.SYNC_GPU_COMMANDS_COMPLETE, 0) };
       }
     }
@@ -269,7 +275,8 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     if (ticking || !(queue.length || running.size || asked)) return;
     parallel ??= TELLS.test(rendererOf(c)) && !!c.getExtension('KHR_parallel_shader_compile');
     ticking = true;
-    timer(() => tick(c), 4);
+    const from = performance.now();
+    timer(() => tick(c, from), 4);
   }
 
   // may this depth come before the colours? A shader without programs for the colours is the one that the engine takes for the depth of many

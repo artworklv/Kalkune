@@ -199,6 +199,9 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `tools/build.sh` calls it on GitHub from the same build, or stops. The tool opens the page a second time with the limits of a Mac (`tools/card.mjs`) and
   fails when that first picture asks for a program that is not in the file. A `#define` that the engine writes by a limit of the card goes into `fit` (`shaderStore.js`). On a computer of a developer: `tools/build.sh --programs <profile>`.
   The tool also shows the first hit on the player, the start of a siege, the map and the settings, because their small programs have no warm-up, and the far town by day and by night, which comes some seconds after the start.
+- **What a program costs at a first visit.** NVIDIA needs 0.03 to 1 s for each, and most of it in the one thread of the graphics process that also takes the meshes and the pictures: 163 programs were 14 of 15 s there.
+  The length of the text costs little, the code that `main` reaches costs all. So a table or a list of boxes that many materials read is data in a texture (the zones of the lamps: column 10 of `lamp_data`), and a
+  small difference between two materials is a value and no second shader (`leaf` in `town.gdshaderinc`). The queue in `shaders.js` gives the graphics process as much work as the page itself was away (`STEP`).
 - **Rare programs.** The warm-ups show each material in each pass, so they ask for some 60 programs that no scene draws: 0.2 s for each at the first visit on a Mac.
   `data/rare.json` has their names (the values of the material and the switches of the engine). `tools/programs.mjs` marks them in `programs.bin`, and the loading does
   not wait for them (`rare` in `web/src/shaders.js`). The game makes such a program when a draw call needs it, with one long frame. A new shader is not in the list, so the loading waits for it.
