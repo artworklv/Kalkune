@@ -371,6 +371,7 @@ func _split(mesh: ArrayMesh, at: float) -> ArrayMesh:
 	var wide := Mesh.ARRAY_CUSTOM_RGBA_FLOAT
 	for s in mesh.get_surface_count():
 		var a := mesh.surface_get_arrays(s)
+		a[Mesh.ARRAY_TANGENT] = null      # (it says that there are some)
 		if s == 0:
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
