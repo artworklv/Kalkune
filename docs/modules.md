@@ -232,6 +232,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - The web build and `tools/models.mjs native` use the small textures of `tools/textures.mjs` (table `CAPS`); `models/` keeps the full ones. A shader for a model of that table
   reads its textures with `NEAR_TEXELS(map, UV)` (`world/texels.gdshaderinc`): the texels show near the eye (requirement 80).
 - A long loop of the loading calls `await Pace.rest(get_tree())` (`game/core/pace.gd`) after each thing that it made: the page gets a frame each 0.12 s. Never inside the `setup` of a module: `_process`, `_draw` and signals would find it half made.
+- A work that comes again and again (a look each 0.1 to 1 s) asks `Pace.turn()` first. Only one of all of them runs in a frame. When the answer is false, it asks again in the next frame.
 - **A run without a page** (the app, the editor, the tests) gets from `game/core/` what the page gives a browser:
   - The loading bar: `main.gd` tells `menu.progress` the steps of the start (`APP_FILES`, `APP_SITE`, the parts of `Site.STAGES`), because nothing is downloaded. `menu.progressed` has each value.
   - `Files.stop(file)` shows the text `load.failed` and a button that ends the app (`core/app_sign.gd`). A page says `load.failedReload`: do not use that key without a page.

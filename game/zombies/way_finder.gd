@@ -5,7 +5,7 @@ extends Node
 
 const RADIUS := 62.0             ## m round the player: the search ends at 55 m of way
 const LEAVE := 90.0              ## m: farther away a body leaves the memory of the worker
-const PIECE := 27000             ## corners of one message: 0.3 MB
+const PIECE := 6000              ## corners of one message: a frame with 27 000 was 13 ms longer
 const SCAN := 0.002              ## s of a frame for the look at the bodies, at most
 const ROUND := 30                ## frames for a look at the near ones, and for one at all of them after the first one
 const MARGIN := 20.0             ## m more than RADIUS: such a body is a near one

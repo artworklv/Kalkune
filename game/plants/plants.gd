@@ -209,8 +209,8 @@ func set_graphics(options: Dictionary) -> void:
 		reeds.set_enabled(options.grass)
 
 
-func add_trees(key: String, rows: Variant) -> void:
-	trees.add_set(key, rows)
+func add_trees(key: String, rows: Variant, pause := Callable()) -> void:
+	await trees.add_set(key, rows, pause)
 
 
 func remove_trees(key: String) -> void:
