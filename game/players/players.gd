@@ -15,6 +15,7 @@ const NOBODY: Dictionary[int, String] = {200: "car.blast", 201: "car.name"}     
 const REST := 1.0                   ## s in the same pose: the clips have faded into each other
 const FALL := 0.5                   ## s from the death to the sound of the body on the ground
 const OUT_OF_HEAD := 0.5            ## m from the own dead head: nearer, the camera sees the face and the sleeves from inside
+const GONE := Color("ff9a7a")       ## the mark of a body whose player left
 
 var _saws: Dictionary[int, Dictionary] = {}      ## player -> {st, voice, title, next}: his chainsaw
 var list: Dictionary[int, RemotePlayer] = {}
@@ -319,7 +320,37 @@ func _remove(id: int) -> void:
 		p.actor.queue_free()
 	p.tag.queue_free()
 	p.title.queue_free()
+	_unmark(p)
 	list.erase(id)
+
+
+## He left the game: his body stands for `seconds` more, and all can hurt it. `left` or his death take the mark away.
+func _linger(id: int, seconds: float) -> void:
+	var p: RemotePlayer = list.get(id)
+	if p == null:
+		return
+	if p.gone == null:
+		p.gone = _label("", 26, GONE)
+	p.gone_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+	p.gone_s = -1
+
+
+func _unmark(p: RemotePlayer) -> void:
+	if p.gone:
+		p.gone.queue_free()
+		p.gone = null
+
+
+## The mark above his name, with the seconds of the clock of this page. A new text only when the second changes.
+func _count_down(p: RemotePlayer) -> void:
+	p.gone.visible = p.tag.visible
+	if not p.gone.visible:
+		return
+	var s := maxi(0, ceili((p.gone_until - Time.get_ticks_msec()) / 1000.0))
+	if s != p.gone_s:
+		p.gone_s = s
+		p.gone.text = I18n.text("hud.gone", {"s": s})
+	p.gone.position = p.tag.position + Vector3(0, 0.17, 0)
 
 
 func _clear() -> void:
@@ -393,6 +424,8 @@ func _on_event(ev: Dictionary) -> void:
 		"left":
 			if list.has(int(ev.id)):
 				_remove(int(ev.id))
+		"linger":
+			_linger(int(ev.id), float(ev.s))
 		"title":
 			if list.has(int(ev.id)):
 				list[int(ev.id)].title.text = str(ev.text)
@@ -601,6 +634,7 @@ func _on_kill(by: int, id: int, w: int) -> void:
 	p.stop_ride()
 	p.tag.visible = false
 	p.title.visible = false
+	_unmark(p)
 	if audio:
 		audio.play("bubbles" if w == DROWNED else "death", p.position + Vector3.UP)
 		if w != DROWNED and p.seat.is_empty():
@@ -982,3 +1016,5 @@ func _move(p: RemotePlayer, delta: float) -> void:
 		p.title.position = p.tag.position - Vector3(0, 0.17, 0)
 		if p.title.visible:
 			p.tag.position.y += 0.05
+	if p.gone:
+		_count_down(p)

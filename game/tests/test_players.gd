@@ -563,6 +563,61 @@ func test_the_messages_of_the_server() -> bool:
 	return true
 
 
+## A player who left the game (`linger`): his body stands with a mark and the seconds, and all can still hit it.
+func test_who_leaves_stands_for_some_seconds() -> bool:
+	await _start()
+	_net.event.emit({"t": "welcome", "id": 1.0, "players": [{"id": 1.0, "name": "me"}, {"id": 7.0, "name": "Anna", "look": 5.0}, {"id": 8.0, "name": "Boris"}], "cars": []})
+	_net.event.emit({"t": "spawn", "id": 7.0, "p": [0.0, 0.0, 0.0], "yaw": 0.0})
+	var data := PackedByteArray()
+	data.resize(30)
+	data[0] = 2
+	data.encode_double(1, 5.0)
+	data[9] = 1
+	data.encode_u16(10, 7)
+	data.encode_s32(12, 150)
+	data[27] = 2
+	data[28] = 1
+	_net.snapshot.emit(data)
+	_net.time = 5.0
+	for i in 30:
+		await (t as SceneTree).process_frame
+	var p: RemotePlayer = _players.list[7]
+	var labels := _players.find_children("*", "Label3D", false, false).size()
+	t.check(p.actor != null and p.gone == null, "he plays: no mark")
+	_net.event.emit({"t": "linger", "id": 9.0, "s": 10.0})
+	t.equal([_players.list.size(), _players.find_children("*", "Label3D", false, false).size()], [2, labels], "a number that nobody has: nothing")
+	I18n.language = "en"
+	_net.event.emit({"t": "linger", "id": 7.0, "s": 10.0})
+	await (t as SceneTree).process_frame
+	t.check(p.gone != null and p.gone.visible and p.gone.text == "left: 10 s", "the mark with 10 s: %s" % (p.gone.text if p.gone else "none"))
+	t.check(p.gone.position.y > p.tag.position.y and p.tag.visible, "above his name: %s %s" % [p.gone.position, p.tag.position])
+	t.equal(_players.hit(p.actor.bone_world("spine_03").origin + Vector3(0, 0, 3), p.actor.bone_world("spine_03").origin - Vector3(0, 0, 1)).get("id"), 7, "a shot still hits the body")
+	p.gone_until -= 6400              # the clock of the page went on
+	await (t as SceneTree).process_frame
+	t.equal(p.gone.text, "left: 4 s", "it counts down")
+	I18n.language = "ru"
+	p.gone_until -= 9000
+	await (t as SceneTree).process_frame
+	t.equal(p.gone.text, "вышел: 0 с", "never below 0, and in the language of now")
+	I18n.language = "en"
+	var mark := p.gone
+	_net.event.emit({"t": "left", "id": 7.0})
+	await (t as SceneTree).process_frame
+	t.check(not _players.list.has(7) and not is_instance_valid(mark), "left: the body and the mark go")
+	# the body dies in its 10 s
+	_net.event.emit({"t": "joined", "id": 7.0, "name": "Anna", "look": 5.0})
+	_net.event.emit({"t": "linger", "id": 7.0, "s": 10.0})
+	p = _players.list[7]
+	mark = p.gone
+	_net.event.emit({"t": "kill", "by": 60001.0, "id": 7.0, "w": 255.0})
+	await (t as SceneTree).process_frame
+	t.check(p.gone == null and not is_instance_valid(mark), "his death takes the mark away")
+	_net.event.emit({"t": "left", "id": 7.0})
+	_net.event.emit({"t": "left", "id": 8.0})
+	t.equal(_players.list.size(), 0, "then the server takes him away")
+	return true
+
+
 func test_the_feed_names_the_cause_and_the_hits_sound() -> bool:
 	await _start()
 	var hud := Hud.new()
