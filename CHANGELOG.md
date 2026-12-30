@@ -4,6 +4,10 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The willows at the pond and behind house 16 take less work of the graphics card. They look the same. [Details](changelog/2026-12-30-willow.md)
+- `tools/check.sh` stops at once when `build/` is older than the code or the models that make it, and names the command that repairs it. `tools/models.mjs native` then also removes the old tiles. [Details](changelog/2026-12-30-old-data.md)
+- Firefox: at house 16 the game waits less for answers about what walls hide: 63 frames in a second and not 54 on our Linux computer. [Details](changelog/2026-12-30-dear-answers.md)
+- The log of the server says why the frames of a player are slow: the time of the page, the time of the graphics card, and if a smaller picture helped. [Details](changelog/2026-12-30-log-of-the-speed.md)
 - The BTR rolls over zombies that crawl and those behind it. The shells of the artillery do not stop the game for 1 to 4 s any more, and a shell on a house opens its roof and the storey below it. [Details](changelog/2026-12-30-shells-crush.md)
 - Who leaves the game stays on the map for 10 seconds more, and the dead and the players can still kill him. The others see the words "left" and the seconds above him. A new card of the guide tells this rule. [Details](changelog/2026-12-30-leave-body.md)
 - The automatic size of the picture uses the free time of the graphics card: on a Mac it no longer stays at 60 % because of a few long frames. In Firefox it now gets smaller when the game is slow. [Details](changelog/2026-12-30-picture-size.md)
@@ -19,6 +23,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 - The app for the Mac does not draw what walls hide, knows the time of its graphics card, and prepares its shaders in steps: the first start has no frame of 2 minutes. On the Linux computer of the developer the app is slower than the page; the table for the Mac of the owner is open. [Details](changelog/2026-12-30-app-speed.md)
 - The app for the Mac has sound. All sounds of the game play in the mixer of Godot, with the volumes, the distances, the walls and the echo of the browser version, and the first page has its wind and its shots far away. The browser version sounds as before. [Details](changelog/2026-12-30-app-sound.md)
 - The app for the Mac draws the ground of the world map and of the minimap, with the names of the places, the streets and the waters. It is the same code as in the page, and a tool compares both. [Details](changelog/2026-12-30-app-map.md)
+- A shot at the face of a Glutton, a Brute or a wide walker can hit the head. [Details](changelog/2026-12-30-zombie-collar.md)
 - A new player starts with an AK-74M, an SVD, one C4, four grenades, two Claymores and binoculars, and buys the rest. New: the Claymore mine, fast travel to a place on the map, an artillery strike on land of the dead, and health that comes back slowly. Old profiles keep what they bought, but the five guns that were free now have a price. [Details](changelog/2026-12-30-field-kit.md)
 - On some Linux computers the houses and the ground outside the yard were missing. They are back. [Details](changelog/2026-12-30-tile-ground.md)
 - The app for the Mac shows its own steps in the loading bar, tells of a missing file and of a part that stopped, tries a tile again, shows the numbers of the war and has the line "Quit" in the menu. [Details](changelog/2026-12-30-app-start.md)

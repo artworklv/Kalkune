@@ -61,6 +61,11 @@ var _block := 0.0
 var _blocks := BLOCK
 var _since := 0.0              ## s at this size
 var _played := 0.0
+var _asked := 0                ## for `told`: how often the page answered, the sums of its answers, and the trials of a smaller picture
+var _works := 0.0
+var _cards := 0.0
+var _tried := 0
+var _helped := 0
 
 
 ## A frame of `delta` s. `most` = the largest size, `playing` = false: the size stays. `ask` gives [the ms of the card, the ms of the page]; the card:
@@ -73,6 +78,9 @@ func step(delta: float, most: float, playing: bool, ask: Callable) -> void:
 		_next = ASK
 		var told: Array = ask.call()
 		_page = told[1]
+		_asked += 1
+		_works += _page
+		_cards += told[0] if told[0] > 0.0 else _card if _heard < SILENT else 0.0
 		if told.size() > 2 and told[2]:      # a tile or a program loads: these frames say nothing of the size
 			_stop()
 		if told[0] > 0.0:
@@ -97,6 +105,18 @@ func step(delta: float, most: float, playing: bool, ask: Callable) -> void:
 		return
 	_look = LOOK
 	_decide(_mean(), most)
+
+
+## "work=8.1 card=5.2 smaller=1/2" since the last call: the mean ms of the page and of the card (0 = unknown) for a frame, and how many trials of
+## a smaller picture helped. 0/1 at 50 frames in a second = not the pixels are slow.
+func told() -> String:
+	var out := "work=%.1f card=%.1f smaller=%d/%d" % [_works / maxi(_asked, 1), _cards / maxi(_asked, 1), _helped, _tried]
+	_asked = 0
+	_works = 0.0
+	_cards = 0.0
+	_tried = 0
+	_helped = 0
+	return out
 
 
 ## The last frames do not count.
@@ -167,9 +187,11 @@ func _end_trial(ms: float, known: bool, card_is_it: bool) -> void:
 	var was := _before * _before
 	var now := scale * scale
 	if what == SMALLER:
+		_tried += 1
 		# a display hides how much more it brought once 60 frames in a second are there
 		if _before_ms - ms >= HELPS * _before_ms * (1.0 - now / was) or ms <= HOLDS and _before_ms - ms >= LEAST_GAIN:
 			_slope = (_before_ms - ms) / (was - now)
+			_helped += 1
 			_rests = REST
 			_failed_ms = INF
 			if ms < GOAL:      # the two sizes tell the one between them

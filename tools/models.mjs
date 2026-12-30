@@ -5,6 +5,7 @@
 //   models.mjs push                                  uploads what the release does not have
 //   models.mjs pull                                  downloads what is missing and checks each hash
 //   models.mjs native                                build/{flat,scene,site,body,rig,raw,tile} for the editor and the tests
+//   models.mjs fresh                                 ends with 1 when the code or the models are not those that made build/ (check.sh)
 // A published file never changes: its name in the release has its hash. The small files are one archive.
 import { $ } from 'bun';
 import { createHash } from 'node:crypto';
@@ -87,15 +88,33 @@ async function pull() {
   }
 }
 
+// All code that makes the files of build/, without its comments, and what it reads: one hash.
+const STAMP = join(ROOT, 'build/native.sha'), MADE = ['flat', 'scene', 'rig', 'tile'];
+async function stamp() {
+  const { outputs } = await Bun.build({ entrypoints: [join(ROOT, 'tools/models.mjs')], target: 'bun', minify: { whitespace: true } });
+  const hash = createHash('sha256').update(await outputs[0].text()).update(readFileSync(LOCK));
+  for (const n of readdirSync(join(ROOT, 'web/vendor/basis')).sort()) hash.update(readFileSync(join(ROOT, 'web/vendor/basis', n)));
+  return hash.digest('hex');
+}
+const isFresh = async () => existsSync(STAMP) && readFileSync(STAMP, 'utf8') === await stamp();
+
+async function fresh() {
+  if (await isFresh()) return;
+  console.error('build/ is older than the code or the models that make it (build/tile, build/flat, …): the tests would fail for no reason. Run tools/models.mjs native');
+  process.exit(1);
+}
+
 async function native() {
+  // the tests keep more tiles in build/tile than `write` makes here: old ones must go
+  if (!await isFresh()) for (const n of MADE) rmSync(join(ROOT, 'build', n), { recursive: true, force: true });
+  rmSync(STAMP, { force: true });
   console.log(smallModels());
   const from = (n) => join(n.endsWith('.glb') ? join(ROOT, 'build/models') : DIR, n);      // the models as in the web build
   const make = { flat: flattenGlb, scene: unpackGlb, rig: buildRig };
-  const code = Math.max(...['unpackGlb.js', 'flattenGlb.js', 'zombieRig.js'].map((n) => statSync(join(ROOT, 'web/src', n)).mtimeMs));
   for (const n of Object.keys(lock().files).filter((f) => f.endsWith('.glb'))) {
     const how = /^zombies_(?!gore)/.test(n) ? 'rig' : SKELETON.test(n) ? 'scene' : 'flat', to = join(ROOT, 'build', how, n);
     const all = how === 'rig' ? [from(n), from(n.replace(/zombies_(\w+)\.glb/, 'clips_$1.bin'))] : [from(n)];
-    if (existsSync(to) && statSync(to).mtimeMs > Math.max(code, ...all.map((f) => statSync(f).mtimeMs))) continue;
+    if (existsSync(to) && statSync(to).mtimeMs > Math.max(...all.map((f) => statSync(f).mtimeMs))) continue;
     await Bun.write(to, await make[how](...await Promise.all(all.map((f) => Bun.file(f).arrayBuffer()))));
     // game/tests/test_textures.gd compares its images after GLTFDocument
     if (n === 'zombies_glutton.glb') await Bun.write(join(ROOT, 'build/scene', n), await unpackGlb(await Bun.file(join(DIR, n)).arrayBuffer()));
@@ -111,7 +130,8 @@ async function native() {
   for (const b of ['m', 'f']) await Bun.write(join(ROOT, `build/body/chars_${b}.glb`), await buildBody(await file(`chars_${b}.glb`).arrayBuffer(), await file(`anims_${b}.glb`).arrayBuffer(), await file('chars_meta.json').json(), b));
   cpSync(realpathSync(DIR), join(ROOT, 'build/raw'), { recursive: true, force: true, filter: (p) => !/\.(glb|tar\.gz)$|\/clips_\w+\.bin$/.test(p) });
   cpSync(join(ROOT, 'data/sfx'), join(ROOT, 'build/raw/sfx'), { recursive: true });      // those that a script of ours makes
+  writeFileSync(STAMP, await stamp());
 }
 
 const [op, arg, ...names] = process.argv.slice(2);
-await { snapshot: () => snapshot(arg), take: () => take(arg, names), push, pull, native }[op]();
+await { snapshot: () => snapshot(arg), take: () => take(arg, names), push, pull, native, fresh }[op]();

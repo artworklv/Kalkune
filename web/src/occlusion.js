@@ -10,6 +10,10 @@
 //   true for each direction from that place. Else the box stays hidden only while its part in the view of now was in that view too.
 // - A hidden house or tile is asked in each frame, a hidden part of a house in each second one, and the box is `PAD` larger than its things (more when it is far away).
 // - The camera in a box or near it, a fast camera, `hold`: nothing is hidden.
+//
+// In Firefox each question for an answer waits for the graphics process: 133 of them took 6 ms of a frame. The page finds this by the time they take. Then a
+// fence tells when all answers of a frame are there, each is asked once, and the boxes are asked half as often. So an answer comes some frames later: the
+// boxes get larger by the way that the camera goes in this time.
 const PAD = 0.25, FAR_PAD = 0.02;      // m, and m for each m to the box
 const NEAR = 0.6;                      // m: the camera is nearer than this
 const HIDE_AFTER = 2;
@@ -17,6 +21,9 @@ const STALE = 8;                       // frames: an older answer hides nothing
 const HIDDEN_EVERY = 2;                // a hidden box in another one; a house or a tile alone is asked in each frame
 const VISIBLE_EVERY = 4;               // a box that shows is asked each 4th frame
 const FAST = 0.8;                      // m in one frame: a jump or a fast car
+const DEAR = 3, SURE = 60;             // ms in a frame that the answers take, and so many frames: they are dear
+const HALF = 2;                        // dear answers: a box is asked so many times less often
+const LATER = 5;                       // … and frames from a change to its answer that the size of the box makes good
 const VIEWS = 16;                      // the last views that are kept
 const EDGE = 1e-4;
 
@@ -35,7 +42,7 @@ const CUBE = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 
 /** Which boxes are hidden, without the graphics card: `ask` gets the boxes of a frame, `answer` their results. */
 export function createCells() {
   const cells = new Map(), views = Array.from({ length: VIEWS }, () => ({ frame: -1 }));
-  let frame = 0, gen = 0, now = views[0], held = true;
+  let frame = 0, gen = 0, now = views[0], held = true, half = 1;
 
   /** `lo`, `hi` = the corners of its things in the world; `parent` = the number of another box or −1. */
   function set(id, parent, x0, y0, z0, x1, y1, z1) {
@@ -138,7 +145,8 @@ export function createCells() {
     const was = now;
     now = views[++frame % VIEWS];
     Object.assign(now, { frame, eye, turn, tx, ty, near, seen: -1, ok: false });
-    held = hold || Math.hypot(eye[0] - (was.eye?.[0] ?? 1e9), eye[1] - was.eye?.[1], eye[2] - was.eye?.[2]) > FAST;
+    const way = Math.hypot(eye[0] - (was.eye?.[0] ?? 1e9), eye[1] - was.eye?.[1], eye[2] - was.eye?.[2]), later = half > 1 ? LATER * Math.min(way, FAST) : 0;
+    held = hold || way > FAST;
     if (held) { gen++; for (const o of cells.values()) o.zero = 0; }
     const changes = [], ask = [];
     const look = (o) => {
@@ -153,8 +161,8 @@ export function createCells() {
         if (far > NEAR) {
           o.rect = rectOf(o);
           hidden = hides(o);
-          if (o.rect && !o.pending && ((hidden && (o.parent < 0 || (frame + o.id) % HIDDEN_EVERY === 0)) || (!hidden && o.zero > 0 && o.zero < HIDE_AFTER) || (!hidden && (frame + o.id) % VISIBLE_EVERY === 0))) {
-            const pad = Math.max(PAD, FAR_PAD * far), b = o.box;
+          if (o.rect && !o.pending && ((hidden && (frame + o.id) % (half * (o.parent < 0 ? 1 : HIDDEN_EVERY)) === 0) || (!hidden && o.zero > 0 && o.zero < HIDE_AFTER) || (!hidden && (frame + o.id) % (half * VISIBLE_EVERY) === 0))) {
+            const pad = Math.max(PAD, FAR_PAD * far) + later, b = o.box;
             ask.push([o, [b[0] - pad, b[1] - pad, b[2] - pad], [b[3] + pad, b[4] + pad, b[5] + pad]]);
           }
         }
@@ -168,6 +176,8 @@ export function createCells() {
   return {
     cells, set, step,
     drop(id) { cells.delete(id); },
+    /** The answers are dear: fewer questions. */
+    spare() { half = HALF; },
     /** The query of `o` begins in this frame. */
     asked(o) { o.askAt = frame; o.askWhole = o.rect.whole; o.gen = gen; },
     answer(o, seen) {
@@ -183,8 +193,8 @@ export function createCells() {
 /** The queries: `gl` = the functions of the browser (shaders.js). */
 export function createOcclusion(gl) {
   const cells = createCells(), free = [], open = [];
-  let due = null, program = null, array = null, places = null;
-  const counts = { asked: 0, hidden: 0 };
+  let due = null, program = null, array = null, places = null, busy = 0;
+  const counts = { asked: 0, hidden: 0, dear: false };      // dear: the answers take long in this browser
 
   // the driver begins with it; nobody waits for it here
   function prepare(c) {
@@ -212,6 +222,34 @@ export function createOcclusion(gl) {
     gl.bindBuffer.call(c, c.ARRAY_BUFFER, was);
   }
 
+  function take({ c, o, q }) {
+    cells.answer(o, !!gl.getQueryParameter.call(c, q, c.QUERY_RESULT));
+    o.pending = null;
+    free.push(q);
+  }
+  function read() {
+    const from = performance.now();
+    for (let i = open.length - 1; i >= 0; i--) {
+      const { c, q } = open[i];
+      if (!gl.getQueryParameter.call(c, q, c.QUERY_RESULT_AVAILABLE)) continue;
+      take(open[i]);
+      open.splice(i, 1);
+    }
+    busy = Math.max(0, busy + (performance.now() - from > DEAR ? 1 : -1));
+    if (busy < SURE) return;
+    counts.dear = true;
+    cells.spare();
+  }
+  // the questions of a frame stand one after the other in `open`, the last one has the fence
+  function readBehindFence() {
+    for (let end; (end = open.findIndex((one) => one.fence)) >= 0;) {
+      const { c, fence } = open[end];
+      if (gl.getSyncParameter.call(c, fence, c.SYNC_STATUS) !== c.SIGNALED) return;
+      gl.deleteSync.call(c, fence);
+      for (const one of open.splice(0, end + 1)) take(one);
+    }
+  }
+
   return {
     counts, cells, prepare,
     /** Of the size of the picture whose depth the boxes wait for. */
@@ -221,14 +259,7 @@ export function createOcclusion(gl) {
      * Gives the boxes that change: "3 -7" = 3 is hidden now, 7 (as −8: 0 has no sign) shows again.
      */
     frame(ex, ey, ez, rx, ry, rz, ux, uy, uz, bx, by, bz, tx, ty, near, far, w, h, hold) {
-      for (let i = open.length - 1; i >= 0; i--) {
-        const { c, o, q } = open[i];
-        if (!gl.getQueryParameter.call(c, q, c.QUERY_RESULT_AVAILABLE)) continue;
-        cells.answer(o, !!gl.getQueryParameter.call(c, q, c.QUERY_RESULT));
-        o.pending = null;
-        free.push(q);
-        open.splice(i, 1);
-      }
+      if (counts.dear) readBehindFence(); else read();
       const { changes, ask } = cells.step([ex, ey, ez], [rx, ry, rz, ux, uy, uz, bx, by, bz], tx, ty, near, hold);
       // the engine turns the depth round (1 is near) and draws a picture for a texture upside down
       const A = (far + near) / (far - near), B = 2 * far * near / (far - near), X = 1 / tx, Y = -1 / ty, at = (x, y, z) => -(x * ex + y * ey + z * ez);
@@ -260,6 +291,7 @@ export function createOcclusion(gl) {
         open.push({ c, o, q });
       }
       counts.asked = ask.length;
+      if (counts.dear) open.at(-1).fence = gl.fenceSync.call(c, c.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.colorMask.call(c, ...state.colors);
       gl.depthMask.call(c, state.writes);
       gl.depthFunc.call(c, state.depth);

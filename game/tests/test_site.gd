@@ -183,3 +183,39 @@ func test_a_pane_leaves_the_unit_of_the_depth() -> bool:
 	var code := "shader_type spatial;\n#define A\n#ifdef A\nuniform sampler2D a;\n#else\nuniform sampler2D b;\nuniform sampler2D c;\n#endif\n#if defined(B) || !defined(A)\nuniform sampler2D d[4];\n#elif defined(A)\nglobal uniform sampler2DArray e; // uniform sampler2D f;\n#endif\nuniform sampler2D g : hint_depth_texture;\nvoid fragment() { ALBEDO = vec3(1.0); }\n"
 	t.equal(units.count(code), {"spatial": true, "textures": 2, "depth": true, "transparent": true}, "the lines of #if, a comment, and a picture of the engine")
 	return true
+
+
+## A card of the willow ends where its strand ends (web/src/site.js, `strands`). No mip level has a leaf outside of that part: a far crown
+## would lose it. The shader gives more alpha for each level.
+func test_no_leaf_of_the_willow_is_outside_its_card() -> bool:
+	await _start()
+	var m: Dictionary = _site._sources["k16_pond_willow"]
+	var image := (_site._textures[int(m.map.image)] as ImageTexture).get_image()
+	image.decompress()
+	var parts: Array[Rect2] = []
+	var line := RegEx.create_from_string("STRANDS = (\\[\\[.*\\]\\]);").search(FileAccess.get_file_as_string("res://../web/src/site.js"))
+	for r: Array in JSON.parse_string(line.get_string(1)):
+		parts.append(Rect2(r[0], r[1], r[2] - r[0], r[3] - r[1]))
+	var lost := 0
+	var leaves := 0
+	for level in 5:
+		var step := 1 << level
+		var small := image.duplicate() as Image
+		if level:
+			small = Image.create_from_data(image.get_width() >> level, image.get_height() >> level, false, image.get_format(), image.get_data().slice(image.get_mipmap_offset(level), image.get_mipmap_offset(level + 1)))
+		for y in small.get_height():
+			for x in small.get_width():
+				if small.get_pixel(x, y).a * (1.0 + level * 0.22) >= m.cutoff:
+					leaves += 1
+					var at := Vector2((x + 0.5) * step, (y + 0.5) * step)
+					if not parts[int(at.x) / 256].has_point(at - Vector2(int(at.x) / 256 * 256, 0)):
+						lost += 1
+	t.check(leaves > 100000 and lost == 0, "%d of %d texels with a leaf are outside" % [lost, leaves])
+	var cards := 0
+	for node in _site.get_children():
+		if node is MeshInstance3D and node.material_override and node.material_override.resource_name == "k16_pond_willow":
+			var a: Array = node.mesh.surface_get_arrays(0)
+			t.equal((a[Mesh.ARRAY_INDEX] as PackedInt32Array).size(), 2 * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "one face for both sides")
+			cards += a[Mesh.ARRAY_INDEX].size() / 12
+	t.equal(cards, 12478, "cards of the willows")
+	return true

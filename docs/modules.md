@@ -173,7 +173,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
     with this read and the uniform in one program, the driver of NVIDIA drew none of the three with OpenGL ES, without an error. Do not put them together again.
   - The dead, the stumps of their limbs and the torn parts are one shader, by `form` (`game/zombies/body.gdshader`). The pieces that a blast throws have the shader of
     the holes of the dead, by `loose` (`game/zombies/burrow.gdshader`). Flames, smoke and sparks are one shader with a premultiplied colour, by `look` (`game/fx/particles.gd`).
-    The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`.
+    The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`. A card of the willow has one face and ends where its strand ends (`strands` in `web/src/site.js`).
   - A mesh that is alone in a shader of MultiMeshes is a MultiMesh of one (`FxMarks.single`). A shape of the engine in a material of `Lit` gets colours (`Lit.painted`).
   - Hide what draws nothing: a light that is off, a thing that is all behind the far plane (`_choose` in `game/territory/city.gd`).
   - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 6 places with the most things over a turn of 360 degrees, with 8 walls and a squad round the player, with SwiftShader or a
@@ -240,7 +240,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - The list of the first page and of the pause has the line `menu.quit` (`StartPage.new(page)`).
 - `?plainshaders` in the address = the page without `shaders.js` and `glState.js`, to look for the cause of a fault in a browser.
 - What walls hide is not drawn: `game/core/occlusion.gd` gives the page a box for each house, section, tile, person and vehicle, and
-  `web/src/occlusion.js` asks the graphics card between the depth and the colours of a frame. A hidden thing has only the visual layer
+  `web/src/occlusion.js` asks the graphics card between the depth and the colours of a frame. When the answers take more than 3 ms in 60 frames (Firefox: each waits for its
+  graphics process), `counts.dear` is true: a fence, one call for each answer, half the questions, and larger boxes for a camera that moves. A hidden thing has only the visual layer
   `Occlusion.HIDDEN`: no camera sees it, and its shadow stays. So `node.layers` of such a thing is not always its own: a copy asks `Occlusion.layers_of(node)`.
   A new way to look through a wall at once (a door, a hole) must hold it: `_opens` and `_hold`. `Occlusion.enabled = false` draws all.
 - Without a page the engine does this itself (`game/core/occluders.gd`, occlusion culling; a web build does not have it). The occluders are the bodies of the
