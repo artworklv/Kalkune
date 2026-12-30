@@ -125,7 +125,9 @@ func _unseen(s: Shop, view: Actor.View) -> bool:
 ## The models load once the game runs.
 func load_models() -> void:
 	_boxes = (await Files.json("models/gear_meta.json")).boxes
+	await Files.turn(&"gear")      # after the bodies: the dealers are people
 	_model = Glb.open(await Files.fetch("models/gear.glb", Files.FLAT))
+	Files.over(&"gear")
 
 
 ## The ground below `top`.
