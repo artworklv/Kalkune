@@ -17,6 +17,8 @@ const WIDE := 64                 ## a body on more squares is in `_wide`
 const MARGIN := 20.0             ## m more than RADIUS: such a body is a near one
 const MOVED := 10.0              ## m that he goes before the next look at the squares round him: 12 000 bodies stand in the town that is loaded
 const DOORS := 15.0              ## m that he goes before the doors round him are collected again
+const DOOR_CELL := 2.0
+const STEP_REACH := 2.0          ## m: a longer way than this asks the physics for the doors on it
 const EACH := 0.15               ## s between two questions for the ways
 const WORKER := "waysWorker.js"
 
@@ -80,6 +82,7 @@ var _rounds := 0
 var _from := Vector3.INF         ## where he was at the last look at the squares
 var _by: Array = []              ## the ids of the leaves within RADIUS + DOORS of `_by_at`
 var _by_at := Vector3.INF
+var _door_squares: Dictionary[Vector2i, bool] = {}      ## squares of DOOR_CELL m with a leaf of `_by` in reach of a step
 var _by_of := 0                  ## leaves when they were collected
 var _look_in := 0.0
 var _wait := 0.0
@@ -423,10 +426,25 @@ func _gather(eye: Vector3) -> void:
 	_by_of = leaves.size()
 	_by_at = eye
 	_by.clear()
+	_door_squares.clear()
 	for id in leaves:
 		var middle := leaves[id].middle
 		if absf(middle.x - eye.x) < RADIUS + DOORS and absf(middle.z - eye.z) < RADIUS + DOORS:
 			_by.append(id)
+			_mark_door(leaves[id])
+
+
+## Its squares: half open a leaf reaches as far as it is wide.
+func _mark_door(leaf: Leaf) -> void:
+	var far: float = STEP_REACH + maxf(leaf.row[4][0] - leaf.row[3][0], leaf.row[4][2] - leaf.row[3][2])
+	for x in range(floori((leaf.middle.x - far) / DOOR_CELL), floori((leaf.middle.x + far) / DOOR_CELL) + 1):
+		for z in range(floori((leaf.middle.z - far) / DOOR_CELL), floori((leaf.middle.z + far) / DOOR_CELL) + 1):
+			_door_squares[Vector2i(x, z)] = true
+
+
+## No leaf is on a way of at most STEP_REACH m from `at`, as far as this knows.
+func no_door_near(at: Vector3) -> bool:
+	return _by_of == leaves.size() and absf(at.x - _by_at.x) < RADIUS and absf(at.z - _by_at.z) < RADIUS and not _door_squares.has(Vector2i(floori(at.x / DOOR_CELL), floori(at.z / DOOR_CELL)))
 
 
 ## No door is near `at`, as far as this knows: it knows only those round the player.
