@@ -39,6 +39,7 @@ class Crowd:
 	var data := PackedFloat32Array()
 	var count := 0
 	var far := false             ## of level 2
+	var level := 0.0             ## how few bones move a vertex (body.gdshader)
 	var torn := false            ## torn parts
 
 var specialists := false
@@ -334,6 +335,7 @@ func _put(key: String, mesh: Mesh, material: Material, at: Transform3D, row: int
 		c.node = MultiMeshInstance3D.new()
 		c.node.name = key
 		c.far = key.ends_with("_2")
+		c.level = 2.0 if c.far else 1.0 if key.ends_with("_1") else 0.0
 		c.torn = key.begins_with("gib_")
 		c.node.multimesh = MultiMesh.new()
 		c.node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -371,6 +373,7 @@ func _put_upright(c: Crowd, body: ZombieBody) -> void:
 	d[i + 12] = body.row
 	d[i + 13] = body.soil
 	d[i + 14] = body.shine
+	d[i + 15] = c.level
 
 
 func _put_in(c: Crowd, at: Transform3D, row: int, x: float, y: float) -> void:
@@ -395,6 +398,7 @@ func _put_in(c: Crowd, at: Transform3D, row: int, x: float, y: float) -> void:
 	d[i + 12] = row
 	d[i + 13] = x
 	d[i + 14] = y
+	d[i + 15] = c.level
 
 
 # ---------------------------------------------------------------- the damage
