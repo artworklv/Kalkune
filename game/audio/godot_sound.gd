@@ -16,8 +16,8 @@ extends Node
 ## are there, but dry.
 ##
 ## The start of a file of Vorbis needs 0.3 ms of the thread of the game (the engine makes a decoder for it), and an assault starts
-## hundreds of sounds in a second. So the threads that read the files decode each take shorter than SHORT once: 82 MB of samples for
-## 665 of the 713 takes. The start of such a take needs less than 1 µs.
+## hundreds of sounds in a second. So the threads that read the files decode each take shorter than SHORT once: 88 MB of samples for
+## 688 of the 736 takes (2026-12-30). The start of such a take needs less than 1 µs.
 ##
 ## The panner of the engine gives the sides v (1 - p) and v (1 + p) of a volume v. The page has cos and sin of an angle (equal power).
 ## So v = (left + right) / 2 goes into the volume of the player, with the falling off, and p = (right - left) / (right + left).

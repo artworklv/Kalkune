@@ -206,15 +206,21 @@ func test_each_sound_of_the_table_loads_and_plays() -> bool:
 	var s := await _open()
 	var takes := 0
 	var short: Array[String] = []
+	var samples := 0
+	var bytes := 0
 	for title: String in _table.takes:
 		for take: AudioStream in s._streams.get(title, []):
 			takes += 1
 			if take.get_length() <= 0.0:
 				short.append(title)
+			if take is AudioStreamWAV:
+				samples += 1
+				bytes += take.data.size()
 	t.equal(_faults, [] as Array[String], "each file is read")
-	t.equal([s._streams.size() - 2, takes, short], [_table.mix.size(), 713, [] as Array[String]], "each name of the table has its takes, and each take has a length")
+	var all: int = _table.takes.values().reduce(func(a: int, b: int) -> int: return a + b, 0)
+	t.equal([s._streams.size() - 2, takes, short], [_table.mix.size(), all, [] as Array[String]], "each name of the table has its takes, and each take has a length")
 	t.check(_slowest < 20.0, "no frame is longer than 20 ms while %d files come on the other thread: %.1f ms" % [takes, _slowest])
-	print("sound: the longest frame while %d takes were read: %.1f ms" % [takes, _slowest])
+	print("sound: %d names, %d takes, %d of them as samples (%.0f MB); the longest frame while they were read: %.1f ms" % [_table.mix.size(), takes, samples, bytes / 1e6, _slowest])
 	s.ears(0, 0, 0, 0, 0, -1, 0, 1, 0)
 	s.tape(true)
 	var names: Array = _table.mix.keys()

@@ -10,7 +10,7 @@
 // levels of real sounds. It also asks both games at the same points whether they are indoors.
 // --ambience: with all sounds, 20 s of each place without an event: the levels by octaves.
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PLACES as RESPONSES, REVERB, impulse } from '../web/src/audio.js';
 import { bandDecay, level, lines, octave } from './echo.mjs';
@@ -192,8 +192,8 @@ for (const [name, game, root] of [...(o.old ? [['old', before, o.old]] : []), ..
 if (o.app) {
   // the places of issue #276; a car and the water need modules that the stage of hear_app.gd does not have
   const places = Object.fromEntries(Object.entries(PLACES).filter(([where, w]) => !w.car && !w.dives && (!o.only.length || o.only.includes(where)))), job = join(o.out, 'job.json');
-  await Bun.write(job, JSON.stringify({ out: o.out, places, events: EVENTS, seconds: SECONDS, click: CLICK, silent: SILENT.source, clicks: CLICKS.source }));
-  const run = Bun.spawn(['godot', '--headless', '--path', join(import.meta.dir, '../game'), '--script', 'res://tests/hear_app.gd', '--', job], { stdout: 'inherit', stderr: 'inherit' });
+  await Bun.write(job, JSON.stringify({ out: resolve(o.out), places, events: EVENTS, seconds: SECONDS, click: CLICK, silent: SILENT.source, clicks: CLICKS.source }));
+  const run = Bun.spawn(['godot', '--headless', '--path', join(import.meta.dir, '../game'), '--script', 'res://tests/hear_app.gd', '--', resolve(job)], { stdout: 'inherit', stderr: 'inherit' });
   if (await run.exited) throw new Error('the app did not record');
   for (const [where, row] of Object.entries(await Bun.file(join(o.out, 'places.json')).json())) {
     (all[where] ??= {}).app = row;
