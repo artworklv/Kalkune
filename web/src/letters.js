@@ -3,13 +3,16 @@
 // Here a sheet goes out by the rows that changed.
 const LUMINANCE_ALPHA = 0x190A, UNSIGNED_BYTE = 0x1401;
 
-/** The first and the last row of `now` that are not as in `old`, or null. `row` = the bytes of a row. */
+/** The first and the last row of `now` that are not as in `old`, or null. `row` = the bytes of a row, a whole number of 4. */
 export function changedRows(old, now, row) {
-  let first = 0, last = now.length - 1;
-  while (first <= last && old[first] === now[first]) first++;
-  if (first > last) return null;
-  while (old[last] === now[last]) last--;
-  return [Math.floor(first / row), Math.floor(last / row)];
+  // 4 bytes at a time: a sheet has 2 million, and a sentence sends it 20 times. `old` starts at 0; `now` is somewhere in the memory of the engine
+  const wide = now.byteOffset % 4 === 0 && old.byteOffset % 4 === 0 && now.length % 4 === 0, n = wide ? now.length / 4 : now.length, size = wide ? row / 4 : row;
+  const a = wide ? new Uint32Array(old.buffer, old.byteOffset, n) : old, b = wide ? new Uint32Array(now.buffer, now.byteOffset, n) : now;
+  let first = 0, last = n - 1;
+  while (first < n && a[first] === b[first]) first++;
+  if (first === n) return null;
+  while (a[last] === b[last]) last--;
+  return [Math.floor(first / size), Math.floor(last / size)];
 }
 
 /** `gl` = the functions of the browser. The answer is a function for `texImage2D`: true = it sent the sheet `texture` itself. */
