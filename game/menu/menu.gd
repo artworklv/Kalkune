@@ -420,7 +420,7 @@ func show_page(id: String, tab := "") -> void:
 		"controls":
 			var weapons := world.module(&"weapons") if world else null
 			if weapons:
-				_controls.guns = PackedInt32Array(weapons.carried)
+				_controls.guns = PackedInt32Array(Arsenal.places(weapons.kit, weapons.own))
 			_controls.render()
 		"settings":
 			_settings.sync()
