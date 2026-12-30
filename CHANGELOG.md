@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- Who leaves the game stays on the map for 10 seconds more, and the dead and the players can still kill him. The others see the words "left" and the seconds above him. A new card of the guide tells this rule. [Details](changelog/2026-12-30-leave-body.md)
 - The automatic size of the picture uses the free time of the graphics card: on a Mac it no longer stays at 60 % because of a few long frames. In Firefox it now gets smaller when the game is slow. [Details](changelog/2026-12-30-picture-size.md)
 - Controls shows the right gun on each number key. Without a pistol the key 3 showed C4; now a gun that you do not have is a pale picture on its own key. [Details](changelog/2026-12-30-gun-keys.md)
 - The open country is 5 to 7 times faster on the graphics card: for each pixel a shader looked through all lamps of the buildings at Jubilejas iela. Firefox has 89 frames in a second at the lake road in place of 18. [Details](changelog/2026-12-30-lamp-loop.md)
