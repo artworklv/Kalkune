@@ -1,6 +1,7 @@
 // A GLB for the mesh builder of the game (game/core/glb.gd): each accessor of a mesh is a tight run of float32 or uint32,
 // so that Godot turns it into a packed array with one native call. GLTFDocument needs 169 s for k16.glb.
 // The triangles are turned (glTF: front faces counterclockwise, Godot: clockwise); their numbers stay.
+import { picture } from './basis.js';
 import { unpackGlb } from './unpackGlb.js';
 
 const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
@@ -36,10 +37,11 @@ export async function flattenGlb(data) {
     size += to.byteLength;
   }
   for (const image of doc.images ?? []) {
-    const v = doc.bufferViews[image.bufferView];
-    image.run = [size, v.byteLength];
-    parts.push([size, new Uint8Array(src, bin + v.byteOffset, v.byteLength)]);
-    size = (size + v.byteLength + 3) & ~3;
+    const v = doc.bufferViews[image.bufferView], { bytes, raw } = picture(new Uint8Array(src, bin + v.byteOffset, v.byteLength));
+    image.run = [size, bytes.length];
+    if (raw) image.raw = raw;
+    parts.push([size, bytes]);
+    size = (size + bytes.length + 3) & ~3;
   }
   doc.runs = runs;
   delete doc.accessors;

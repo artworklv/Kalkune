@@ -1,5 +1,6 @@
 // The pictures of a model whose largest levels are in a file of their own (tools/later.mjs): the first picture of the game does not wait for them.
 import { read, write } from 'ktx-parse';
+import { picture } from './basis.js';
 import { createPack } from './pack.js';
 
 /** `glb` = the model with pictures of half the size, `tops` = their largest levels. @returns a Pack: `images` = [{ image, type, run }], whole */
@@ -14,7 +15,8 @@ export function sharp(glb, tops) {
     c.pixelWidth *= 2;
     c.pixelHeight *= 2;
     if (c.globalData) c.globalData.imageDescs = [row, ...c.globalData.imageDescs];
-    images.push({ image, type: 'image/ktx2', run: pack.add(write(c, { keepWriter: true })) });
+    const { bytes: ready, raw } = picture(write(c, { keepWriter: true }));
+    images.push({ image, type: 'image/ktx2', run: pack.add(ready), raw });
     at += bytes;
   }
   return pack.finish({ images });

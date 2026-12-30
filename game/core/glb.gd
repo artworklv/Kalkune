@@ -144,9 +144,12 @@ func texture(index: int) -> ImageTexture:
 	var d: Dictionary = doc.images[source]
 	var bytes := _data.slice(_bin + int(d.run[0]), _bin + int(d.run[0]) + int(d.run[1]))
 	var image := Image.new()
-	var err := Pack.load_ktx(image, bytes) if d.mimeType == "image/ktx2" else image.load_png_from_buffer(bytes)
-	if err != OK:
-		push_error("glb: texture %d: %s" % [index, error_string(err)])
+	if d.get("raw"):
+		image = Pack.ready_image(d.raw, bytes)
+	else:
+		var err := Pack.load_ktx(image, bytes) if d.mimeType == "image/ktx2" else image.load_png_from_buffer(bytes)
+		if err != OK:
+			push_error("glb: texture %d: %s" % [index, error_string(err)])
 	_textures[source] = ImageTexture.create_from_image(image)
 	return _textures[source]
 
