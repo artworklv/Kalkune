@@ -26,4 +26,4 @@ A separate Godot run aimed at the head and the ribs of each of the 17 models. It
 
 `game/tests/test_zombies.gd` covers the face, chest, range, loss of a head and a shot at an earlier pose. `tools/check.sh` passed 28,128 assertions in 72 Godot suites, including 5,012 in zombies, 170 web tests and 12 MCP tests with one skipped. `tools/build.sh --debug` passed for both web builds.
 
-After merging main at `82cad52`, the full check passed 28,723 assertions in 75 Godot suites, 186 web tests, 12 MCP tests with one skipped and both Python suites. Both web export modes passed. Repeating the ray test after the update to the Blender poses produced the same counts for all 17 appearances. [Pull request #296](https://github.com/edgarMeinart/Kalkune/pull/296)
+On main at `9156243` with this change, the full check passed 28,827 assertions in 75 Godot suites, 193 web tests, 13 MCP tests and 67 Python tests. Both web export modes passed. Repeating the ray test after the update to the Blender poses and again after the web export’s geometry compression produced the same counts for all 17 appearances. [Pull request #296](https://github.com/edgarMeinart/Kalkune/pull/296)
