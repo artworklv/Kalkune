@@ -4,15 +4,17 @@ Date: 2026-12-30.
 
 ## The fault
 
-In an assault the picture stopped for 60 to 140 ms about 10 times in 3 minutes, often at a death and after it. A probe beside each of these frames found two causes:
+In an assault the picture stopped for 60 to 140 ms about 10 times in 3 minutes, often at a death and after it. A probe beside each of these frames found three causes:
 
 - **Letters.** The engine draws the letters of a font into sheets. For each new letter it sent the whole sheet to the graphics card again, 2 MB and up to 5 times in a frame. In a fight such a package waits for room.
 - **A squad.** The script measures where the stock of a gun ends, so that it lies in the shoulder. It read all vertices of the gun back from the graphics card, and waited 60 to 95 ms for them.
+- **The ways of the zombies.** For each box that came near, the script made a new mesh and read its triangles back from the graphics card. The wait was 65 to 73 ms.
 
 ## What changes
 
 - Only the rows of a sheet that changed go to the card (`web/src/letters.js`). This covers each text, each size and the names of the players. It needs no time while loading.
 - The vertices of a gun come from its file, which is in the memory (`GunModels.points`). Only the parts at the end of the gun are looked at (`game/players/actor.gd`).
+- The way finder asks for the triangles of one box and one cylinder, and makes them larger for all others (`game/zombies/way_finder.gd`).
 
 ## Checks
 
