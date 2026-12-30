@@ -258,6 +258,35 @@ func test_a_cut_lies_on_the_bark() -> bool:
 	return true
 
 
+## A cut trunk gets a ring at the cut, so it stays thick up to the cut face; all else of the mesh is the same.
+func test_a_cut_trunk_is_not_drawn_out() -> bool:
+	await _start()
+	var tree := _tree(0.12, 0.3)
+	var before: Array = (_p.trees._near[tree.kind][0].mesh as ArrayMesh).surface_get_arrays(0)
+	_p.trees.ring_at(tree, 1.2, 0.05)
+	var mesh: ArrayMesh = _p.trees._near[tree.kind][0].mesh
+	var after := mesh.surface_get_arrays(0)
+	var area := func(a: Array) -> float:
+		var sum := 0.0
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in range(0, index.size(), 3):
+			sum += (v[index[i + 1]] - v[index[i]]).cross(v[index[i + 2]] - v[index[i]]).length()
+		return sum
+	t.check(absf(area.call(after) / area.call(before) - 1.0) < 1e-3, "the same bark")
+	var at: float = 1.2 / (tree.scale * tree.height)
+	var over := 0
+	var v: PackedVector3Array = after[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = after[Mesh.ARRAY_INDEX]
+	for i in range(0, index.size(), 3):
+		var low := minf(v[index[i]].y, minf(v[index[i + 1]].y, v[index[i + 2]].y))
+		var high := maxf(v[index[i]].y, maxf(v[index[i + 1]].y, v[index[i + 2]].y))
+		over += int(low < at - 0.001 and high > at + 0.001)
+	t.equal(over, 0, "no triangle goes through the cut")
+	t.check(mesh.get_surface_count() == 2 and mesh.surface_get_material(0) != null and after[Mesh.ARRAY_CUSTOM0].size() == 4 * v.size(), "with its leaves and its material")
+	return true
+
+
 ## A chainsaw: the wedge stays until its time is over or the trunk cracks, and the work goes faster from the other side.
 func test_a_notch_and_the_cut_from_the_other_side() -> bool:
 	await _start()

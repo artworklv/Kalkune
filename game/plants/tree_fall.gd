@@ -264,13 +264,13 @@ func _dust() -> ArrayMesh:
 	random.seed = 7
 	var rim: Array[Vector3] = []
 	for i in 14:
-		var p := Vector2.from_angle(TAU * i / 14.0) * random.randf_range(0.22, 0.40)
+		var p := Vector2.from_angle(TAU * i / 14.0) * random.randf_range(0.12, 0.26)
 		rim.append(Vector3(p.x, -0.02, p.y))
 	for i in 14:
-		for v: Vector3 in [Vector3(0, 0.07, 0), rim[i], rim[(i + 1) % 14]]:
+		for v: Vector3 in [Vector3(0, 0.04, 0), rim[i], rim[(i + 1) % 14]]:
 			st.set_color(Color(1.3, 1.22, 1.05) if v.y > 0.0 else Color(1.05, 0.95, 0.80))
 			st.add_vertex(v)
-	for i in 90:
+	for i in 220:
 		var at := Vector2.from_angle(random.randf() * TAU) * (0.25 + 0.75 * random.randf() ** 1.6)
 		var turn := random.randf() * TAU
 		st.set_color(Color.WHITE * random.randf_range(0.95, 1.3))
@@ -339,6 +339,7 @@ func _show_wood() -> void:
 		if not t.shown:
 			continue
 		if cuts.has(t.id) and faces < _faces.instance_count - 1:
+			_trees.ring_at(t, t.fall.z, t.fall.w)
 			var both := cut_faces(t)
 			_faces.set_instance_transform(faces, both[0])
 			_faces.set_instance_transform(faces + 1, both[1])

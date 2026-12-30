@@ -347,7 +347,7 @@ func _smoke(dt: float) -> void:
 	var hard := st in [REVS, CUTS]
 	_puff = 0.045 if hard else 0.11
 	var out := combat.view.basis * (hands.saw.basis * Vector3(-0.8, 0.5, -0.4))
-	combat.fx_call(&"particles", [{"n": 1, "p": _exhaust(), "v": out * (1.1 if hard else 0.45) + Vector3.UP * 0.25, "spread": 0.12, "tile": ZombieEffects.Tile.SMOKE, "color": 0x8a8f98, "alpha": 0.30 if hard else 0.22, "size": [0.02, 0.22], "life": 0.8, "drag": 2.2}])
+	combat.fx_call(&"particles", [{"n": 1, "p": _exhaust(), "v": out * (1.1 if hard else 0.45) + Vector3.UP * 0.25, "spread": 0.12, "tile": ZombieEffects.Tile.SMOKE, "color": 0x8a8f98, "alpha": 0.55 if hard else 0.42, "size": [0.03, 0.30], "life": 1.0, "drag": 2.2}])
 
 
 ## The engine is one loop at a time; its pitch goes with the work.
