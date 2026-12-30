@@ -544,9 +544,9 @@ test('a frame with a black shape does not go to the screen, and the next ones dr
   expect(queue.keeps()).toBe(1);
 });
 
-test('a material without light has no depth of its own: its colours write it', () => {
-  const { gl, calls, program, tick } = card(), of = (names) => program(`${HEAD(names)}${WORLD}`);
-  const depth = of(['MODE_RENDER_DEPTH ', 'MODE_UNSHADED']), colour = of(['BASE_PASS', 'USE_ADDITIVE_LIGHTING', 'MODE_UNSHADED']);
+test.each([['without light', 'MODE_UNSHADED', ''], ['that says OWN_DEPTH', null, 'const bool m_OWN_DEPTH = true;\n']])('a material %s has no depth of its own: its colours write it', (_, define, text) => {
+  const { gl, calls, program, tick } = card(), of = (names) => program(`${HEAD(names.filter(Boolean))}${text}${WORLD}`);
+  const depth = of(['MODE_RENDER_DEPTH ', define]), colour = of(['BASE_PASS', 'USE_ADDITIVE_LIGHTING', define]);
   const frame = () => {
     calls.length = 0;
     gl.depthMask(true);

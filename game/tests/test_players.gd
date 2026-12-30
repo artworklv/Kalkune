@@ -340,6 +340,28 @@ func test_the_reload_moves_the_magazine() -> bool:
 	return true
 
 
+## Others see the stroke: the blade goes from one side to the other, and comes back.
+func test_the_stroke_of_a_blade() -> bool:
+	var a: Actor = await _actor(0, 15)
+	var st := Actor.State.new()
+	_run(a, st, 0.5)
+	t.check(a.has_model(), "the katana is in his hand")
+	var tip := func() -> Vector3: return (a._gun_node.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.6, 0))).origin
+	var rest: Vector3 = tip.call()
+	a.slash(0.0, true)
+	var left := INF
+	var right := -INF
+	for i in 45:
+		a.update(FRAME, st, _view)
+		left = minf(left, tip.call().x)
+		right = maxf(right, tip.call().x)
+	t.check(right - left > 0.7, "it goes %.2f m to the side" % (right - left))
+	_run(a, st, 1.0)
+	t.check(rest.distance_to(tip.call()) < 0.12, "and he holds it as before: %.2f m" % rest.distance_to(tip.call()))
+	a.queue_free()
+	return true
+
+
 func test_the_climber_keeps_his_hands_on_the_rungs() -> bool:
 	var a: Actor = await _actor(0, 1)
 	var st := Actor.State.new()

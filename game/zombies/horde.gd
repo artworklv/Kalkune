@@ -6,6 +6,7 @@ extends Node3D
 ## texture `state` (skin.gdshaderinc): which frames of which clips, what is torn off, the wounds. Here a body costs its clock.
 
 const ROWS := 240                ## 160, the dead bodies and the figures of an ambush
+const CUT_S := 25.0                    ## s that a piece lies
 const MANY := 48                 ## more bodies of level 2 than this: they come into the picture in each second frame
 const LEVELS := [9.0, 24.0]            ## m: from here the level 1, 2
 const FAR := 220.0                     ## m: farther a body is 2 pixels in the fog
@@ -49,6 +50,7 @@ var _by_kind: Dictionary[String, Array] = {}
 var _gore: Dictionary[String, Mesh] = {}
 var _crowds: Dictionary[String, Crowd] = {}
 var _rows: Array[int] = []             ## the free rows
+var _cut_rows: Array[int] = []         ## … of the pieces
 var _state := PackedFloat32Array()
 var _texture: ImageTexture
 var _image: Image
@@ -61,10 +63,12 @@ func _init(effects: ZombieEffects) -> void:
 	name = "Horde"
 	_effects = effects
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_state.resize(4 * ZombieRig.STATE * ROWS)
+	_state.resize(4 * ZombieRig.STATE * (ROWS + ZombieBody.CUT_ROWS))
 	for i in ROWS:
 		_rows.append(ROWS - 1 - i)
-	_image = Image.create_empty(ZombieRig.STATE, ROWS, false, Image.FORMAT_RGBAF)
+	for i in ZombieBody.CUT_ROWS:
+		_cut_rows.append(ZombieBody.CUT_ROWS - 1 - i)
+	_image = Image.create_empty(ZombieRig.STATE, ROWS + ZombieBody.CUT_ROWS, false, Image.FORMAT_RGBAF)
 	_texture = ImageTexture.create_from_image(_image)
 
 
@@ -183,6 +187,8 @@ func dispose(body: ZombieBody) -> void:
 	bodies.erase(body)
 	corpses.erase(body)
 	_rows.append(body.row)
+	if body.cut:
+		_cut_rows.append(body.cut.row)
 
 
 func clear() -> void:
@@ -284,7 +290,7 @@ func _draw() -> void:
 		if body.lost and body.level < 2:
 			var at := body.transform()
 			for cut in ZombieRig.CUTS.size():
-				if body.lost >> cut & 1:
+				if body.lost >> cut & 1 and (body.cut == null or _holds(body, cut)):
 					_put("stump_" + body.look.rig, _gore.get("stump"), body.rig.stumps, at, body.row, cut, ZombieRig.STUMPS[cut] * body.size)
 	for g in gibs:
 		_put(g.title, _gore[g.title], null, g.at, 0, 0.0, 0.0)
@@ -301,7 +307,7 @@ func _draw() -> void:
 		c.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and not c.far and not c.torn else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if bodies.is_empty():
 		return
-	_image.set_data(ZombieRig.STATE, ROWS, false, Image.FORMAT_RGBAF, _state.to_byte_array())
+	_image.set_data(ZombieRig.STATE, ROWS + ZombieBody.CUT_ROWS, false, Image.FORMAT_RGBAF, _state.to_byte_array())
 	_texture.update(_image)
 
 
@@ -408,16 +414,15 @@ func die(body: ZombieBody, cause := {}) -> void:
 	body.swing = Vector3.ZERO
 	body.write(_state)
 	corpses.append(body)
-	if corpses.size() > CORPSES:
-		corpses[0].dead = maxf(corpses[0].dead, CORPSE_S)
+	var whole := corpses.filter(func(b: ZombieBody) -> bool: return b.cut == null)
+	if whole.size() > CORPSES:
+		whole[0].dead = maxf(whole[0].dead, CORPSE_S)
 	if body.position.distance_to(_eye) > FALL_FAR:
 		body.play("LieBack", 1.0, 0.3, true)
 		return
 	body.ragdoll = ZombieRagdoll.new(body, cause)
 	add_child(body.ragdoll)
-	var live := falling()
-	while live.size() > LIVE_RAGDOLLS and (live[0].ragdoll.age() > 1.4 or live.size() > 2 * LIVE_RAGDOLLS):
-		live.pop_front().ragdoll.freeze()
+	_calm()
 
 
 ## It dies in its hole: no parts that fly. `falls`: the chest falls on the edge. After HANGS_S it sinks, and the next one can come.
@@ -430,6 +435,100 @@ func hang(body: ZombieBody, falls: bool) -> void:
 	body.sinks = 0.4
 	body.write(_state)
 	corpses.append(body)
+
+
+## The stump of a limb that was lost before is on this piece.
+static func _holds(body: ZombieBody, limb: int) -> bool:
+	var j: Array = body.cut.joints.filter(func(x: Array) -> bool: return x[1] == ZombieRig.CUTS[limb])[0]
+	return body.cut.ends.has(j[0]) and body.cut.planes.all(func(p: Plane) -> bool: return p.distance_to(j[2]) >= 0.0)
+
+
+## A blade goes through a dead body or a piece at `plane` (world): each part that hangs together falls by itself. `way` = where the blade
+## goes, `at` = where it met the body. Returns the pieces, [] = it did not divide it.
+func slice(body: ZombieBody, plane: Plane, at: Vector3, way: Vector3) -> Array[ZombieBody]:
+	var out: Array[ZombieBody] = []
+	if body.cut and body.cut.planes.size() >= Slice.PLANES or body.ragdoll and body.cut == null and body.moves.is_empty():
+		return out
+	var from := body.cut if body.cut else body.open_cut()
+	# the part under the blade tells how the plane lay in the pose of the death
+	var anchor := ""
+	var least := INF
+	for part in from.ends:
+		var to := body.transform() * from.moves[ZombieBody.PARTS.find(part)]
+		var far := Geometry3D.get_closest_point_to_segment(at, to * from.ends[part][0], to * from.ends[part][1]).distance_to(at) - from.radius[part]
+		if far < least:
+			least = far
+			anchor = part
+	if anchor == "":
+		return out
+	var own := (body.transform() * from.moves[ZombieBody.PARTS.find(anchor)]).affine_inverse() * plane
+	var pieces := Slice.cut(from.ends, from.radius, from.joints, own)
+	if pieces.size() < 2:
+		return out
+	pieces.sort_custom(func(a: Slice.Piece, b: Slice.Piece) -> bool: return a.size > b.size)
+	_make_room(pieces.size(), body)
+	pieces.resize(mini(pieces.size(), mini(_cut_rows.size() + int(body.cut != null), _rows.size() + 1)))
+	var speeds := {}
+	if body.ragdoll:
+		body.velocity = Vector3.ZERO
+		for part: String in body.ragdoll.parts:
+			speeds[part] = body.ragdoll.parts[part].linear_velocity
+		body.ragdoll.queue_free()
+		body.ragdoll = null
+	body.alive = false
+	body.swing = Vector3.ZERO
+	var across := way - plane.normal * way.dot(plane.normal)
+	for i in pieces.size():
+		var one := body
+		if i > 0:
+			one = ZombieBody.new(body.kind, body.look, body.rig)
+			one.twin(body)
+			one.row = _rows.pop_back()
+			bodies.append(one)
+			one.write_wounds(_state)
+		var row: int = body.cut.row if i == 0 and body.cut else _cut_rows.pop_back()
+		one.become(pieces[i], from, own, anchor, row)
+		one.dead = 0.0
+		if not one in corpses:
+			corpses.append(one)
+		one.velocity = speeds.get(anchor, body.velocity)
+		var side := pieces[i].side
+		var upper := side * plane.normal.y > 0.0 or absf(plane.normal.y) < 0.3
+		var light := clampf(20.0 / maxf(pieces[i].size, 4.0), 0.4, 2.0)
+		var slide := across.normalized() * (0.9 if upper else 0.25) * light + plane.normal * side * 0.75 + Vector3(0, 0.5 if upper else 0.0, 0)
+		one.ragdoll = ZombieRagdoll.new(one, {"slide": slide, "spin": plane.normal.cross(across).normalized() * side * (1.6 if upper else 0.5) * light})
+		add_child(one.ragdoll)
+		one.write(_state)
+		one.write_parts(_state)
+		one.write_cut(_state, ROWS)
+		out.append(one)
+	_calm()
+	return out
+
+
+## The pieces that lie longest go for the new ones.
+func _make_room(n: int, but: ZombieBody) -> void:
+	var old := corpses.filter(func(b: ZombieBody) -> bool: return b.cut != null and b != but)
+	old.sort_custom(func(a: ZombieBody, b: ZombieBody) -> bool: return a.dead > b.dead)
+	while old and _cut_rows.size() < n:
+		dispose(old.pop_front())
+
+
+## The oldest of those that fall lie still when they are too many; a piece counts by its parts.
+func _calm() -> void:
+	var live := falling()
+	var sum := 0.0
+	for b in live:
+		sum += b.parts.size() / 11.0
+	while sum > LIVE_RAGDOLLS and live and (live[0].ragdoll.age() > 1.4 or sum > 2.0 * LIVE_RAGDOLLS):
+		var b: ZombieBody = live.pop_front()
+		sum -= b.parts.size() / 11.0
+		b.ragdoll.freeze()
+
+
+## The dead and the pieces that a blade can meet near `at`.
+func lying(at: Vector3, reach: float) -> Array[ZombieBody]:
+	return corpses.filter(func(b: ZombieBody) -> bool: return b.sunk == 0.0 and b.middle().distance_to(at) < reach and (b.cut != null or not b.moves.is_empty()))
 
 
 ## The dead whose parts move.
@@ -448,10 +547,18 @@ func _lie(body: ZombieBody, delta: float) -> void:
 			r.follow()
 		body.write_parts(_state)
 		body.write(_state)
+		if body.cut:
+			body.write_cut(_state, ROWS)
 	elif r == null:
 		body.advance(delta)
 		body.write(_state)
-	if not body.frozen.is_empty():
+	if body.cut:
+		middle = body.middle()
+		if body.dead > CUT_S:
+			body.dead = maxf(body.dead, CORPSE_S)
+		if body.sunk > 0.0:              # its planes go down with it
+			body.write_cut(_state, ROWS)
+	elif not body.frozen.is_empty():
 		# the pelvis: where the first part went
 		middle = body.transform() * (Transform3D(Vector3(body.frozen[0], body.frozen[4], body.frozen[8]), Vector3(body.frozen[1], body.frozen[5], body.frozen[9]),
 			Vector3(body.frozen[2], body.frozen[6], body.frozen[10]), Vector3(body.frozen[3], body.frozen[7], body.frozen[11])) * body.rig.rest[0])
