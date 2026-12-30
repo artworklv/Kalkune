@@ -11,7 +11,7 @@ const KEEP := 1.5
 const FADE_S := 0.3
 const RAYS := 3                           ## in a frame, to find the lamps whose light is in the view (`_look_for_light`)
 const SEEN_S := 4.0                       ## a lamp keeps its shadow for so long after a ray found its light
-const COLUMNS := 10                       ## of lamp_data (lamplight.gdshaderinc)
+const COLUMNS := 11                       ## of lamp_data (lamplight.gdshaderinc)
 ## The last column is a map: which lamps of the yard reach a square of 8 m. The same numbers are in lamplight.gdshaderinc.
 const YARD_AT := Vector2(-24, -260)
 const YARD_CELL := 8.0
@@ -181,6 +181,7 @@ var _world: World
 var _env: Node
 var _doc: Dictionary
 var _grid: PackedByteArray
+var _zones: PackedFloat32Array      ## 4 numbers in a row (`zoneTable` in web/src/lamps.js)
 var _houses: Array[Transform3D] = []
 var _boxes: Array[AABB] = []              # of the fixtures of each house, in the game axes
 var _units_of: Array[Array] = []
@@ -225,6 +226,7 @@ func setup(world: World) -> void:
 		return
 	_doc = pack.doc
 	_grid = pack.bytes(_doc.grid)
+	_zones = pack.floats(_doc.zone_rows)
 	_read()
 	RenderingServer.global_shader_parameter_set("lamp_grid", ImageTexture.create_from_image(Image.create_from_data(int(_doc.w), int(_doc.h), false, Image.FORMAT_RGBA8, _grid)))
 	_build_data()
@@ -354,7 +356,7 @@ func _widen(h: int, at: Vector3) -> void:
 
 # ---------------------------------------------------------------- the textures of the shaders
 func _build_data() -> void:
-	_rows = maxi(maxi(lamps.size(), _outs.size() + 8), YARD_W * YARD_H)
+	_rows = maxi(maxi(lamps.size(), _outs.size() + 8), maxi(YARD_W * YARD_H, _zones.size() / 4))
 	_data.resize(_rows * COLUMNS * 4)
 	for l in lamps:
 		_cell(0, l.i, Vector4(l.pos.x, l.pos.y, l.pos.z, l.def.range))
@@ -362,6 +364,8 @@ func _build_data() -> void:
 	for l in _outs:
 		_cell(3, l.out_index, Vector4(l.pos.x, l.pos.y, l.pos.z, 0))
 		_put_in_yard(l)
+	for i in _zones.size() / 4:
+		_cell(10, i, Vector4(_zones[4 * i], _zones[4 * i + 1], _zones[4 * i + 2], _zones[4 * i + 3]))
 	_texture = ImageTexture.create_from_image(_picture())
 	RenderingServer.global_shader_parameter_set("lamp_data", _texture)
 
@@ -380,7 +384,7 @@ func _put_in_yard(l: Lamp) -> void:
 			var corner := Vector2(x, z) * YARD_CELL
 			if at.distance_to(at.clamp(corner, corner + Vector2.ONE * YARD_CELL)) >= reach.x:
 				continue
-			var o := 4 * ((z * YARD_W + x) * COLUMNS + COLUMNS - 1)
+			var o := 4 * ((z * YARD_W + x) * COLUMNS + 9)
 			var k := 0
 			while k < 4 and _data[o + k] > 0.0:
 				k += 1

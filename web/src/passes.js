@@ -138,8 +138,12 @@ function rewrite(text, head, drop, add, uniforms, edits) {
 const SIDES = '#define DO_SIDE_CHECK\n', PLACE = '\n#define samplerExternalOES';
 const sided = (text) => { const out = text.replace(SIDES, ''), at = out.indexOf(PLACE); return at < 0 ? text : `${out.slice(0, at + 1)}${SIDES}${out.slice(at + 1)}`; };
 
+const SPACE = /^#define MODE_RENDER_DEPTH +$/m, tidy = (text) => text.replace(SPACE, '#define MODE_RENDER_DEPTH');      // the engine writes both, and each text is a program
+
 /** { vertex, fragment, flags } of the joined program for these texts of the engine, or null: this one stays alone. */
 export function join(vertex, fragment) {
+  vertex = tidy(vertex);
+  fragment = tidy(fragment);
   vertex = sided(single(vertex));
   fragment = sided(single(fragment));
   const head = headOf(fragment), other = headOf(vertex);

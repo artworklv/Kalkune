@@ -381,12 +381,12 @@ test('a frame ends the first use of programs when the driver was slow, the other
 });
 
 const ends = (calls) => calls.splice(0).filter(([k]) => k === 'end').length;
-test('OpenGL ends one heavy program at a time or 3 light ones, and none while somebody reads a picture', async () => {
-  const early = [...['a', 'b'].map((x) => `// ${x}\n${WORLD}`), ...['c', 'd', 'e', 'f'].map((x) => `#define MODE_UNSHADED\n// ${x}\n${WORLD}`)].map((f) => ['void main() {}', f]);
-  const { gl, calls, program, queue, tick } = card({ atOnce: 8, early: Promise.resolve(early) });
+test('OpenGL ends one heavy program at a time or 3 light ones, more after a long frame of the page, and none while somebody reads a picture', async () => {
+  const early = [...['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((x) => `// ${x}\n${WORLD}`), ...['h', 'i', 'j', 'k'].map((x) => `#define MODE_UNSHADED\n// ${x}\n${WORLD}`)].map((f) => ['void main() {}', f]);
+  const { gl, calls, program, queue, tick } = card({ atOnce: 16, early: Promise.resolve(early) });
   program('void main() {}');
   await Promise.resolve();
-  const done = () => { for (const [k, p] of calls) if (k === 'end') gl.done.add(p); };
+  const done = () => { for (const [k, p] of calls) if (k === 'end') gl.done.add(p); }, turn = () => { tick(); done(); return ends(calls); };
   tick();
   done();
   expect(calls.some(([k]) => k === 'parallel')).toBe(false);
@@ -395,15 +395,12 @@ test('OpenGL ends one heavy program at a time or 3 light ones, and none while so
   tick();
   expect(ends(calls)).toBe(0);
   expect(queue.quiet()).toBe(true);
-  await Bun.sleep(210);
-  tick();
-  done();
-  expect(ends(calls)).toBe(1);
-  tick();
-  done();
-  expect(ends(calls)).toBe(3);
-  tick();
-  expect(ends(calls)).toBe(1);
+  await Bun.sleep(220);                          // the page builds something: the graphics process gets as much work
+  expect(turn()).toBe(2);
+  await Bun.sleep(600);                          // but the tab never stands for more than 0.4 s
+  expect(turn()).toBe(4);
+  expect(turn()).toBe(3);
+  expect(turn()).toBe(1);
 });
 
 test('with Metal the first draw calls come after all programs are made, in the game at once', async () => {
