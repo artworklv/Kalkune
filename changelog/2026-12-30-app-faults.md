@@ -1,6 +1,6 @@
 # The app tells the server its faults and its speed
 
-Date: 2026-12-30. Issue: [277](https://github.com/edgarMeinart/Kalkune/issues/277), part 5. Pull request: [PR](https://github.com/edgarMeinart/Kalkune/pull/PR). It stands on the pull request of part 2 ([PART2](https://github.com/edgarMeinart/Kalkune/pull/PART2)).
+Date: 2026-12-30. Issue: [277](https://github.com/edgarMeinart/Kalkune/issues/277), part 5. Pull request: [293](https://github.com/edgarMeinart/Kalkune/pull/293). It stands on the pull request of part 2 ([292](https://github.com/edgarMeinart/Kalkune/pull/292)).
 
 The page tells the server its errors, its warnings, its speed in each minute and once its load (the message `clog`), so that a fault of a player is found without him. In the app nothing went out. Now the app sends the same message with the same limits.
 
@@ -31,7 +31,7 @@ On this Linux computer.
 2026-12-30 02:52:50.990 | INFO | CLIENT    | player=Anna#1 | what=load | n=1 | text="play=8.7 s file=0.0 site=2.7 modules=4.4(plants 0.9 destruction 0.7 territory 0.7) shaders=0.4 calm=1.1 join=0.0 version=dev on app / Linux / no card"
 ```
 
-CARDLINE
+A headless game has no graphics card, so the line says `no card`. With a window the words come from `RenderingServer.get_video_adapter_name()` and `get_video_adapter_api_version()`; that line was not read in a window in this change.
 
 No screenshots: the change is not visible.
 
@@ -50,4 +50,5 @@ No screenshots: the change is not visible.
 - The page also tells the errors of its scripts, of files that did not load and of a lost graphics context (`listen` in `faults.js`, `loader.js`). The app tells what the engine tells: `push_error`, `push_warning` and the checks inside the engine. A release build does not tell the errors of the script machine itself, as in the page.
 - The page sends through the worker of the link, also when its engine stopped. The app sends from the thread of the game: the last fault of a game that hangs does not go out.
 - The speed line of the page has the heap of JavaScript; the app has none.
+- The words for the graphics card were not read from a real card: the checks ran headless (`no card`).
 - Nothing was run on a Mac: the words for the system and the card there (`macOS 15.2`, `Apple M2, 4.1 Metal - 89.3`) are an example of the test, not a reading.
