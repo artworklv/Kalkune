@@ -70,12 +70,16 @@
    "size": 230789
   },
   "data.tar.gz": {
-   "sha256": "df199245a98be61ccc55b7963d9c3a62769c1e6947cf44a45e8e74b76db523a5",
-   "size": 34622401
+   "sha256": "d009bfa583cb64d7850f3cd8072922a4eac87aa8ea6bce155577c2e7016dba65",
+   "size": 35053488
   },
   "detail_parts.glb": {
    "sha256": "20062c7012d556c45dc9677ea10e6c27e4e0cfa52c4b96141064e76f22efd41c",
    "size": 10077360
+  },
+  "field_kit.glb": {
+   "sha256": "a96ed34251ec97d3b18042c013144c8a3d25635ae0116370dd974d4cf1e8069f",
+   "size": 1150784
   },
   "furniture.glb": {
    "sha256": "8d2dcd1b0d878247b88c34fafad43487869a7af09d6e57b57b22914518ce9b42",

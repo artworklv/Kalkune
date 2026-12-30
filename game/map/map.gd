@@ -8,7 +8,7 @@ const MINI_PLAN := 240.0
 const MINI_M := 60.0             ## m from its middle to its rim: on foot, in a car
 const MINI_CAR_M := 130.0
 const SHEET := Vector2(1200, 0)
-const SOMETIMES: Array[String] = ["cut", "march", "rounds", "convoy", "supply"]      ## marks that the legend has only while they are on the map
+const SOMETIMES: Array[String] = ["cut", "march", "rounds", "convoy", "supply", "mine", "strike"]      ## marks that the legend has only while they are on the map
 const PAPER := Color("f4f1e6")
 const INK := Color("1f3527")
 
@@ -45,6 +45,7 @@ var _journal := JournalCard.new()
 var _horde_marks: Array[String] = []      ## of the horde and of the front that the legend explains now
 var _heat_bar := PanelContainer.new()
 var _keys := HBoxContainer.new()
+var _tools: MapTools             ## the journey and the artillery
 var _scale_text: Label
 var _silent := PanelContainer.new()   ## no news from the front
 var _bar := Control.new()
@@ -247,6 +248,8 @@ func _build_panels() -> void:
 	_bar.add_child(_scale_text)
 	_panels.add_child(_bar)
 	world_map.layer_changed.connect(_fill_panels)
+	_tools = MapTools.new(self)
+	_panels.add_child(_tools)
 
 
 func _draw_bar() -> void:
@@ -403,7 +406,7 @@ func _fit() -> void:
 	# a narrow window: the address goes on in more lines and does not lie over the tabs
 	_place[1].custom_minimum_size.x = clampf((view.x / z - _tabs.get_combined_minimum_size().x) / 2.0 - 74.0, 230.0, 560.0)
 	for row: Array in [[_head, Vector2(0, 0), Vector2(44, 34)], [_tabs, Vector2(0.5, 0), Vector2(0, 34)], [_silent, Vector2(0.5, 0), Vector2(0, 104)], [_campaign, Vector2(1, 0), Vector2(-44, 104)], [_commander, Vector2(1, 0), Vector2(-44, 104)], [_journal, Vector2(0, 0), Vector2(44, 150)], [_legend, Vector2(0, 1), Vector2(44, -96)], [_bar, Vector2(1, 1), Vector2(-44, -96)],
-			[_heat_bar, Vector2(0.5, 1), Vector2(0, -96)], [_keys, Vector2(0.5, 1), Vector2(0, -26)]]:
+			[_heat_bar, Vector2(0.5, 1), Vector2(0, -96)], [_tools, Vector2(0.5, 1), Vector2(0, -96)], [_keys, Vector2(0.5, 1), Vector2(0, -26)]]:
 		var n: Control = row[0]
 		n.scale = Vector2(z, z)
 		n.size = n.get_combined_minimum_size()
@@ -433,7 +436,7 @@ func guide_layer() -> CanvasLayer:
 
 func areas() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for n: Control in [_place[1], _tabs, _online[1], _clock[1], _legend, _campaign, _commander, _journal, _silent, _heat_bar, _keys, _bar]:
+	for n: Control in [_place[1], _tabs, _online[1], _clock[1], _legend, _campaign, _commander, _journal, _silent, _heat_bar, _tools, _keys, _bar]:
 		if n.is_visible_in_tree() and n.size.x > 0.0:
 			out.append(n.get_global_rect())
 	if world_map.goal:
@@ -456,6 +459,8 @@ func _input(event: InputEvent) -> void:
 		show_map(not open)
 	elif not world_shown:
 		return
+	elif _tools.input(event):
+		pass
 	elif event is InputEventMouseMotion:
 		world_map.move(event.screen_relative / maxf(1.0, DisplayServer.screen_get_scale()))
 	elif event is InputEventMouseButton:
@@ -494,6 +499,8 @@ func _update() -> void:
 		_mini_plan.show_plans(c.plans, c.z, Vector2(p.x, p.z), 11.0, 0.0, me)
 	var was := world_shown
 	world_shown = open and not _indoors
+	if not world_shown:
+		_tools.cancel()
 	if world_shown and not was:
 		world.player.blind[&"map"] = true
 		world_map.me = Vector3(p.x, world.player.yaw, p.z)
@@ -520,6 +527,11 @@ func _update() -> void:
 		for mark: String in local.legend():
 			if not mark in horde_marks:
 				horde_marks.append(mark)
+	var gear := world.module(&"gear")
+	if gear:
+		for m: Dictionary in gear.map_marks():
+			if not m.kind in horde_marks:
+				horde_marks.append(m.kind)
 	if horde_marks != _horde_marks:
 		_horde_marks = horde_marks
 		_fill_panels()
@@ -531,6 +543,7 @@ func _update() -> void:
 	var new_size := _campaign.show_campaign(campaign if there else null, sectors.number if sectors else 0, silent)
 	new_size = _commander.show_commander(commander if there and not peace else null, sectors, silent) or new_size
 	new_size = _journal.show_journal(commander if there and not peace else null, sectors, silent) or new_size
+	new_size = _tools.refresh() or new_size
 	if new_size:
 		_fit()
 	if _indoors:

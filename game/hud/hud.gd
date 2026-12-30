@@ -450,9 +450,9 @@ func gun(g: Dictionary) -> void:
 
 
 ## The grenades: `counts` of the 3 kinds, `kind` = the one that the key throws; [] = none in the hand. `flares` = the hand flares,
-## -1 = the server has none; `lit` = one burns in the hand.
-func nades(counts: Array, kind := 0, flares := -1, lit := false) -> void:
-	if not _fresh(&"nades", [counts, kind, flares, lit, Binds.action_label(&"grenade"), Binds.action_label(&"flare")]):
+## -1 = the server has none; `lit` = one burns in the hand. `mines` = the Claymores, as `flares`.
+func nades(counts: Array, kind := 0, flares := -1, lit := false, mines := -1) -> void:
+	if not _fresh(&"nades", [counts, kind, flares, lit, mines, Binds.action_label(&"claymore"), Binds.action_label(&"grenade"), Binds.action_label(&"flare")]):
 		return
 	_nades.visible = not counts.is_empty()
 	var row: Array = [Glyphs.keycap(Binds.action_label(&"grenade"), 20, Glyphs.CREAM, true)]
@@ -463,6 +463,8 @@ func nades(counts: Array, kind := 0, flares := -1, lit := false) -> void:
 			row.append(Glyphs.icon("gr%d" % i, 34, "dim"))
 	if flares >= 0:
 		row.append_array([Glyphs.keycap(Binds.action_label(&"flare"), 20, Glyphs.CREAM, true), Glyphs.icon("flare", 40, "bad" if lit else "" if flares else "dim"), str(flares)])
+	if mines >= 0:
+		row.append_array([Glyphs.keycap(Binds.action_label(&"claymore"), 20, Glyphs.CREAM, true), Glyphs.icon("claymore", 44, "" if mines else "dim"), str(mines)])
 	Glyphs.fill(_nades, row, 34, 34, 34, true, 800)
 
 
@@ -866,7 +868,7 @@ func _show_marks() -> void:
 	s.flies = world.player.flies or net != null and net.mode == "spec"
 	s.away = s.wheel or weapons != null and weapons.wheel_open or not world.player.blind.is_empty()
 	s.aims = weapons != null and weapons.aim_held
-	s.sights = weapons != null and weapons.aimed > 0.5
+	s.sights = weapons != null and (weapons.aimed > 0.5 or weapons.binoculars.up)
 	if not s.get("btr", false):
 		s.since = weapons.since_shot if weapons else INF
 	var marks := aim_marks(s)
@@ -944,6 +946,8 @@ static func cause(w: int) -> Dictionary:
 		return {"icon": ["tur_sg", "tur_mg", "tur_mk"][w - TURRETS]}
 	if w in [210, 211]:
 		return {"icon": "gr%d" % (w - 210)}
+	if w in [213, 214]:
+		return {"icon": "claymore" if w == 213 else "strike"}
 	if Glyphs.has("gun.%d" % w) or Glyphs.SQUARE.has(w):
 		return {"gun": w}
 	return {"icon": {100: "kpvt", 101: "pkt", DROWNED: "water", 200: "boom"}.get(w, "car")}
@@ -1070,7 +1074,7 @@ func _read_weapons() -> void:
 		return
 	gun(weapons.gun_state())
 	var g: Dictionary = weapons.nades_state()
-	nades(g.get("counts", []), g.get("k", 0), g.get("flares", -1), g.get("lit", false))
+	nades(g.get("counts", []), g.get("k", 0), g.get("flares", -1), g.get("lit", false), g.get("mines", -1))
 	breath(weapons.breath_state())
 	var s: Dictionary = weapons.slots_state()
 	if s and _fresh(&"slots", s.time):
