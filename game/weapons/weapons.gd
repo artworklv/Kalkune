@@ -1714,6 +1714,8 @@ func _blast(ev: Dictionary, kind: String, way: Vector3, mine: bool) -> void:
 	var ground: int = destruction.blast(at, hole, float(ev.get("crater", 0)), "c4" if kind == "shell" else kind, jet) if destruction else _ground_of(hit) if float(ev.get("crater", 0)) > 0.0 else -1
 	var stands: bool = hit and hit.door < 0 and hit.node == null and hit.thing < 0
 	fx_call(&"blast", [at, &"c4" if kind == "shell" else StringName(kind), hit.surface if hit else "", hit.normal if stands else Vector3.ZERO, jet, ground, hole if destruction else 0.0])
+	if kind == "shell" and ground >= 0:
+		fx_call(&"column", [at, ground, 1.7])      # it went into the earth before it burst
 	flash("c4" if kind == "shell" else kind, at - way * 0.25, 1.0, [at + way * 0.7])
 	sound(&"blast", [{"heat": "rocket", "shell": "arty"}.get(kind, "c4"), at, mine and kind == "heat"])      # the own C4 deafens too
 	if hole > 0.0 or ground in Soil.HARD:

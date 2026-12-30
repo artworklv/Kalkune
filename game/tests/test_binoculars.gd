@@ -375,4 +375,15 @@ func test_another_player_holds_them_at_his_eyes() -> bool:
 		a.die()
 		t.check(a._glass == null, "%s: death ends it" % label)
 		a.queue_free()
+	# the own body is only a shadow: else the binoculars stand before the own eye
+	var own := Actor.new(_world, _players.bodies, _players.guns, 0)
+	own.shadow_only = true
+	own.set_shadows(true)
+	_world.add_child(own)
+	own.do_act("Glass")
+	var parts: Array = own._glass.find_children("*", "GeometryInstance3D", true, false)
+	if own._glass is GeometryInstance3D:
+		parts.append(own._glass)
+	t.check(parts and parts.all(func(m: GeometryInstance3D) -> bool: return m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY), "the own binoculars are only a shadow")
+	own.queue_free()
 	return true

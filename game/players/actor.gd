@@ -359,6 +359,8 @@ func set_weapon(w: int, mods: Array = []) -> void:
 
 func _carry_node(node: Node3D) -> void:
 	skeleton.add_child(node)
+	if node is GeometryInstance3D:      # a model of one mesh
+		node.cast_shadow = _cast
 	for m: GeometryInstance3D in node.find_children("*", "GeometryInstance3D", true, false):
 		m.cast_shadow = _cast
 
