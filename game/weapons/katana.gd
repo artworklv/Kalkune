@@ -379,6 +379,11 @@ func _wood(met: Dictionary, rule: Dictionary, ev: Dictionary) -> void:
 		_kick(0.8)
 		return
 	var hit: Dictionary = met.wall
+	if hit and hit.get("body") and hit.body.has_meta("log"):      # a trunk that lies
+		ev.tr = [[hit.body.get_meta("log"), 1, 5]]
+		_stop = rule.stop
+		_kick(0.8)
+		return
 	if hit.is_empty():
 		return
 	var territory := combat.world.module(&"territory")
