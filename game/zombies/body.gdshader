@@ -74,7 +74,7 @@ void vertex() {
 				}
 			}
 		}
-		if ((moving_chain || jaw_motion.z > 0.0) && UV2.x > 0.5) {
+		if (((moving_chain && body.hit.w < 0.5) || jaw_motion.z > 0.0) && UV2.x > 0.5) {
 			float a;
 			if (moving_chain) {
 				float d = UV2.x - 1.0;

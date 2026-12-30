@@ -1637,6 +1637,8 @@ func _process(delta: float) -> void:
 	_hear_in -= delta
 	if _hear_in <= 0.0:
 		_voices.ambience(HEAR - _hear_in, all, now.st, signs.left() if now.has("sec") else INF, brain.fed_at, _feeds)
+		if _specialists:
+			_specialists.hear(all, _effects)
 		_hear_in = HEAR
 	burrows.step(delta, _net.server_time() if _net else INF)
 	signs.step(delta, _net.server_time() if _net else INF)

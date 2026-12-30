@@ -85,6 +85,12 @@ func voice(title: String, at: Variant, options: Dictionary) -> Object:
 	return audio.voice(title, at, options) if audio and audio.has_method("voice") else null
 
 
+## A moving source with the same wall filter and travel time as a car.
+func engine(title: String, at: Vector3) -> Object:
+	var audio := world.module(&"audio")
+	return audio.loop(title, at) if audio and audio.has_method("loop") else null
+
+
 func load_sounds() -> void:
 	var audio := world.module(&"audio")
 	if audio and audio.has_method("load_siege"):

@@ -116,6 +116,47 @@ static func fly(z: Zombie, delta: float) -> void:
 
 ## Clouds are visual only on this page. The server decides whom they hurt.
 var clouds: Array[Dictionary] = []
+var _saw: Object
+var _loudest := -1
+
+
+func _quiet() -> void:
+	if _saw:
+		_saw.stop(0.18)
+		_saw = null
+	_loudest = -1
+
+
+## One motor per listener. Leave a metre of slack so that two saws
+## running side by side do not throw the sound from left to right.
+func hear(all: Dictionary[int, Zombie], fx: ZombieEffects) -> void:
+	var ears := fx.ears()
+	var nearest: Zombie
+	var head := Vector3.ZERO
+	var limit := 28.0
+	for z: Zombie in all.values():
+		if z.specialist != "chainsawhead" or z.hp <= 0.0 or z.lost & ZombieKinds.HEAD:
+			continue
+		if z.mode in [ZombieKinds.Mode.HIDDEN, ZombieKinds.Mode.DEAD, ZombieKinds.Mode.RISE]:
+			continue
+		var at := z.draw + Vector3.UP * z.height() * (0.25 if z.crawls() else 0.88)
+		var distance := ears.distance_to(at) - (1.0 if z.id == _loudest else 0.0)
+		if distance < limit:
+			nearest = z
+			limit = distance
+			head = at
+	if not nearest:
+		_quiet()
+		return
+	if nearest.id != _loudest:
+		_quiet()
+	if not _saw:
+		_saw = fx.engine("saw_idle_loop", head)
+	if _saw:
+		_loudest = nearest.id
+		_saw.move(head, 0.1)
+		_saw.gain(0.53 * (1.0 - smoothstep(21.0, 29.0, ears.distance_to(head))))
+		_saw.rate(0.81 if nearest.attack.is_empty() else 1.17)
 
 
 func fumes(at: Vector3, radius: float, seconds: float) -> void:
@@ -123,6 +164,7 @@ func fumes(at: Vector3, radius: float, seconds: float) -> void:
 
 
 func clear() -> void:
+	_quiet()
 	for c: Dictionary in clouds:
 		if c.hiss:
 			c.hiss.stop(0.18)

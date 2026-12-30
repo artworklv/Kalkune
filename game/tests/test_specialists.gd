@@ -11,11 +11,32 @@ class Vapor extends RefCounted:
 		stopped = true
 
 
+class Motor extends Vapor:
+	var at := Vector3.ZERO
+	var speed := 0.0
+	var volume := 0.0
+
+	func move(to: Vector3, _fade: float) -> void:
+		at = to
+
+	func rate(to: float) -> void:
+		speed = to
+
+	func gain(to: float) -> void:
+		volume = to
+
+
 class Effects extends ZombieEffects:
 	var emitted: Array[Dictionary] = []
 	var played: Array[String] = []
 	var lights: Array[String] = []
 	var hiss: Vapor
+	var motor: Motor
+
+	func engine(title: String, _at: Vector3) -> Object:
+		played.append(title)
+		motor = Motor.new()
+		return motor
 
 	func flash(_at: Vector3, kind: String) -> void:
 		lights.append(kind)
@@ -208,6 +229,51 @@ func test_flight_clock() -> bool:
 		t.check(z.body.shot != null, "finish the landing over a stationary loop")
 		ZombieSpecialists.gait(z.body, "Run1", 0.85)
 		t.check(z.body.shot == null, "begin a stride when the actor starts to run")
+	return true
+
+
+func test_motor() -> bool:
+	var world := World.new()
+	(t as SceneTree).root.add_child(world)
+	var effects := Effects.new(world)
+	var visuals := ZombieSpecialists.new()
+	var a := _spawn("chainsawhead")
+	var b := _spawn("chainsawhead")
+	b.id = 14
+	a.draw = Vector3.RIGHT * 32.0
+	b.draw = Vector3.LEFT * 12.0
+	b.mode = ZombieKinds.Mode.HIDDEN
+	var group: Dictionary[int, Zombie] = {13: a, 14: b, 15: _spawn("gas")}
+	visuals.hear(group, effects)
+	t.check(effects.played.is_empty(), "hidden and distant saws stay quiet")
+	a.draw = Vector3.RIGHT * 9.0
+	b.mode = ZombieKinds.Mode.WALK
+	visuals.hear(group, effects)
+	var first := effects.motor
+	t.equal(effects.played, ["saw_idle_loop"], "the nearest saw warns of its approach")
+	t.check(first.at.x == a.draw.x and first.at.y > 1.0, "the engine is at head level")
+	var idle := first.speed
+	a.draw.x = 12.4
+	a.attack = {"a": ZombieKinds.Attack.BITE}
+	visuals.hear(group, effects)
+	t.check(effects.motor == first and is_equal_approx(first.at.x, 12.4), "small changes keep the same source")
+	t.check(first.speed > idle, "the engine revs for the strike")
+	a.lost = ZombieKinds.HEAD
+	b.lost = ZombieKinds.LEG_L
+	visuals.hear(group, effects)
+	t.check(first.stopped and effects.motor.at.x < 0.0 and effects.motor.at.y < 0.8, "a severed saw falls silent and the crawling one takes over")
+	var full := effects.motor.volume
+	b.draw.x = -27.0
+	visuals.hear(group, effects)
+	t.check(effects.motor.volume > 0.0 and effects.motor.volume < full, "the warning fades over the final metres")
+	b.hp = 0.0
+	visuals.hear(group, effects)
+	t.check(effects.motor.stopped, "death stops the engine")
+	b.hp = 1.0
+	visuals.hear(group, effects)
+	visuals.clear()
+	t.check(effects.motor.stopped, "leaving the siege stops the engine")
+	world.free()
 	return true
 
 

@@ -43,7 +43,7 @@ bun tools/specialists.mjs ../local-siege --base ../ordinary-274/models
 | Spewer | The shoulders contract around the belly before it throws acid. Leave the splash area. |
 | Fume carrier | A valve opens. Leave the yellow-green cloud. Its radius is 3.6 m and it lasts five seconds. Overlapping clouds share one damage interval. |
 | Sharkhead | At half health the charge quickens from 3.9 to 6.8 m/s. Keep out of its bite. |
-| Chainsaw head | Sparks and the engine warn of the cut. The saw can work through barricades after the creature loses its hands. |
+| Chainsaw head | The nearest motor is audible through walls at reduced volume. It revs before contact, spits sparks and cuts through barricades even after the creature loses its hands. |
 | Pinhead giant | A small skull sits between two fans of pins. Step aside from the 9.4 m/s charge and clear the two-handed slam. |
 | Succubus | The wings fold inward before the bite. It recovers the health its victim actually loses. A katana parry prevents the drain. |
 | Incubus | A call sends sparks to as many as five wounded allies within 8 m. It can restore 22 HP each. Bosses are excluded. |
