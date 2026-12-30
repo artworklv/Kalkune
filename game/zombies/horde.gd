@@ -29,6 +29,10 @@ class Gib:
 	var age := 0.0
 	var floor_y := 0.0
 	var still := false
+	var piece: SpecialistPiece
+	var quiet := 0.0
+	var surface := Plane(Vector3.UP, 0.0)
+	var sample_at := Vector2.ZERO
 
 class Crowd:
 	var node: MultiMeshInstance3D
@@ -303,7 +307,7 @@ func _draw() -> void:
 				if body.lost >> cut & 1 and (body.cut == null or _holds(body, cut)):
 					_put("stump_" + body.look.rig, _gore.get("stump"), body.rig.stumps, at, body.row, cut, ZombieRig.STUMPS[cut] * body.size)
 	for g in gibs:
-		_put(g.title, _gore[g.title], null, g.at, 0, 0.0, 0.0)
+		_put(g.title, g.piece.mesh if g.piece else _gore[g.title], null, g.at, 0, 0.0, 0.0)
 	for key in _crowds:
 		var c := _crowds[key]
 		var m := c.node.multimesh
@@ -410,7 +414,13 @@ func set_lost(body: ZombieBody, bits: int, fly := false, way := Vector3.UP) -> v
 		if not fly:
 			continue
 		var at := body.joint(ZombieRig.CUTS[cut])
-		throw(GIB_OF[cut], at, way * 2.5 + Vector3(randf() - 0.5, 1.6 + randf() * 1.6, randf() - 0.5), body.size)
+		var velocity := way * 2.5 + Vector3(randf() - 0.5, 1.6 + randf() * 1.6, randf() - 0.5)
+		if body.rig.pieces.is_empty():
+			throw(GIB_OF[cut], at, velocity, body.size)
+		else:
+			var piece := body.rig.pieces[cut]
+			var title := "gib_%s_%s" % [body.look.id, ZombieRig.CUTS[cut]]
+			_launch(title, piece.pose(body, cut), velocity, piece)
 		_effects.particles({"n": 30, "p": at, "dir": Vector3.UP, "cone": 0.7, "speed": [1.5, 4.5], "tile": ZombieEffects.Tile.DROP, "color": 0x4a0707, "size": 0.016, "life": 1.6, "gravity": 1.0,
 			"drag": 0.3, "stretch": 0.02, "floor": _effects.floor_under(at), "stain": true, "hold": true})
 	body.write(_state)
@@ -589,15 +599,31 @@ func _lie(body: ZombieBody, delta: float) -> void:
 func throw(title: String, at: Vector3, velocity: Vector3, scale_of := 1.0) -> void:
 	if not _gore.has(title):
 		return
+	_launch(title, Transform3D(Basis(_any(), randf() * TAU).scaled(Vector3.ONE * scale_of), at), velocity)
+
+
+func _launch(title: String, pose: Transform3D, velocity: Vector3, piece: SpecialistPiece = null) -> void:
 	if gibs.size() >= GIBS:
 		gibs.pop_front()
 	var g := Gib.new()
 	g.title = title
-	g.at = Transform3D(Basis(_any(), randf() * TAU).scaled(Vector3.ONE * scale_of), at)
+	g.piece = piece
+	g.at = pose
 	g.velocity = velocity
 	g.turn = _any() * (4.0 + 8.0 * randf())
-	g.floor_y = _effects.floor_under(at + Vector3(0, 0.2, 0), 12.0)
+	if piece:
+		_surface(g)
+	else:
+		g.floor_y = _effects.floor_under(pose.origin + Vector3(0, 0.2, 0), 12.0)
 	gibs.append(g)
+
+
+## Follow the relief under a bouncing part. Resample after 20 cm of travel.
+func _surface(g: Gib) -> void:
+	var p := g.at.origin
+	g.sample_at = Vector2(p.x, p.z)
+	var hit := _effects.world.ray(p + Vector3.UP * 0.2, p + Vector3.DOWN * 12.0, Site.LAYER_WORLD)
+	g.surface = Plane(hit.normal, hit.position) if hit and hit.normal.y > 0.1 else Plane(Vector3.UP, -INF)
 
 
 static func _any() -> Vector3:
@@ -613,6 +639,12 @@ func _move_gibs(delta: float) -> void:
 			continue
 		if g.still:
 			continue
+		if g.piece:
+			if g.sample_at.distance_squared_to(Vector2(g.at.origin.x, g.at.origin.z)) > 0.04:
+				_surface(g)
+			if g.piece.move(g, delta):
+				_stain(g.surface.project(g.at.origin))
+			continue
 		g.velocity.y -= 9.81 * delta
 		g.at.origin += g.velocity * delta
 		var s := g.turn.length()
@@ -621,10 +653,14 @@ func _move_gibs(delta: float) -> void:
 		if g.at.origin.y < g.floor_y + 0.05 and g.velocity.y < 0.0:
 			g.at.origin.y = g.floor_y + 0.05
 			if g.velocity.y < -1.5:
-				_effects.stain(Vector3(g.at.origin.x, g.floor_y, g.at.origin.z), ZombieEffects.Mark.BLOOD_A if randf() < 0.5 else ZombieEffects.Mark.BLOOD_B, 0.25 + 0.3 * randf())
+				_stain(Vector3(g.at.origin.x, g.floor_y, g.at.origin.z))
 			g.velocity = Vector3(g.velocity.x * 0.45, -g.velocity.y * 0.25, g.velocity.z * 0.45)
 			g.turn *= 0.4
 			g.still = g.velocity.length_squared() < 0.15
+
+
+func _stain(at: Vector3) -> void:
+	_effects.stain(at, ZombieEffects.Mark.BLOOD_A if randf() < 0.5 else ZombieEffects.Mark.BLOOD_B, 0.25 + 0.3 * randf())
 
 
 ## A body goes to pieces at `at`.

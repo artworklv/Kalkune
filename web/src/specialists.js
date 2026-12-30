@@ -7,8 +7,10 @@ export const sources = {
 };
 
 // The binary header excludes tracks that the ordinary family never plays.
-// Keep the two actions used by the new roles before baking the GPU rows.
-const actions = { gas: ['Spit'], vomit: ['Spit'], incubus: ['Scream'] };
+// Include the ranged actions and the run used to cross the fields.
+const actions = {
+  gas: ['Spit', 'Run1'], vomit: ['Spit', 'Run1'], incubus: ['Scream', 'Run1'], chainsawhead: ['Run1'],
+};
 
 export function rigFiles(url) {
   const match = /specialists\/zombies_([a-z]+)\.glb$/.exec(url);

@@ -1021,7 +1021,11 @@ func _go(z: Zombie, title: String, speed: float) -> void:
 		z.gait_low = z.crawls()
 		z.gait_clip = title if z.body.has(title) else "Crawl" if z.gait_low else z.kind.walk[0]
 		z.gait_speed = z.body.info(z.gait_clip).get("speed", 0.0)
-	z.body.loop(z.gait_clip, clampf(speed / z.gait_speed, 0.35, 2.4) if z.gait_speed > 0.0 else 1.0)
+	var rate := clampf(speed / z.gait_speed, 0.35, 2.4) if z.gait_speed > 0.0 else 1.0
+	if z.specialist:
+		ZombieSpecialists.gait(z.body, z.gait_clip, rate)
+	else:
+		z.body.loop(z.gait_clip, rate)
 
 
 func _enter(z: Zombie) -> void:

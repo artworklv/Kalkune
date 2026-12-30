@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addSounds, checkPack, ordinaryFiles } from '../../tools/specialists.mjs';
 import { rigFiles, sources } from '../src/specialists.js';
+import { pieces } from '../src/specialistPieces.js';
 import { buildRig, MOST_ROWS } from '../src/zombieRig.js';
 import { createSounds } from '../src/sounds.js';
 
@@ -89,8 +90,8 @@ test('ordinary rigs keep the default file names and clip selection', () => {
 });
 
 const models = new URL('../../models/', import.meta.url).pathname;
-test.skipIf(!existsSync(models + 'clips_avg.bin'))('the packed GPU clips include spit and rally only for the roles that need them', async () => {
-  for (const [id, action] of [['vomit', 'Spit'], ['gas', 'Spit'], ['incubus', 'Scream']]) {
+test.skipIf(!existsSync(models + 'clips_avg.bin'))('the packed GPU clips include the field run, spit and rally for the roles that need them', async () => {
+  for (const [id, action] of [['vomit', 'Spit'], ['gas', 'Spit'], ['incubus', 'Scream'], ['chainsawhead', 'Run1']]) {
     const { binary, keep } = rigFiles(models + 'specialists/zombies_' + id + '.glb');
     for (const selected of [[], keep]) {
       const out = await buildRig(await Bun.file(models + 'zombies_' + sources[id] + '.glb').arrayBuffer(),
@@ -99,6 +100,7 @@ test.skipIf(!existsSync(models + 'clips_avg.bin'))('the packed GPU clips include
       const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(out, 4, n)));
       expect(doc.rows).toBeLessThanOrEqual(MOST_ROWS);
       expect(Boolean(doc.clips[action])).toBe(selected.length > 0);
+      expect(Boolean(doc.clips.Run1)).toBe(selected.length > 0);
       expect(doc.clips.DigOut).toBeUndefined();
     }
   }
@@ -154,4 +156,25 @@ test('the optional 274 overlay only replaces matching ordinary models and their 
   first.h = 1.7;
   model('avg', true);
   expect(check).toThrow(/rig/);
+});
+
+test('a detached hand includes the fingers, keeps the atlas and closes on the wrist', () => {
+  const pos = Float32Array.of(0, -4, 0, 0, 0, 0, 1, 1, 0, -1, 1, 0, 0, 2, 1, 7, -4, 2, 5, -2, 0);
+  const bones = new Float32Array(28), weights = new Float32Array(28);
+  for (const [i, bone] of [0, 0, 1, 1, 2, 0, 0].entries()) {
+    bones[i * 4] = bone;
+    weights[i * 4] = 1;
+  }
+  const mesh = {
+    pos, bones, weights, nor: pos, tan: weights, uv: Float32Array.from({ length: 14 }, (_, i) => i),
+    idx: Uint32Array.of(0, 2, 3, 2, 3, 4, 0, 5, 6),
+  };
+  const [cut] = pieces(mesh, [0, 1, 1], [[0, 0, 0]], { add: a => a });
+  expect([...cut.idx]).toEqual([0, 1, 2, 1, 2, 3]);
+  expect([...cut.uv]).toEqual([0, 1, 4, 5, 6, 7, 8, 9]);
+  const world = [...cut.pos].map((x, i) => x + cut.centre[i % 3]);
+  expect(world).toEqual([0, 0, 0, 1, 1, 0, -1, 1, 0, 0, 2, 1]);
+  expect(cut.support.length).toBe(12);
+  expect(pos[1]).toBe(-4);
+  expect(() => pieces(mesh, [0, 0, 0], [[0, 0, 0]], { add: a => a })).toThrow(/Empty cut/);
 });

@@ -2,6 +2,8 @@
 // each clip is a row of a texture with the matrices of all bones, so that a hundred bodies cost the thread of the game
 // nothing but the number of a row. The same matrices of the large bones, as floats, give the game the place of a hit.
 import { open, tangents } from './body.js';
+import { sources } from './specialists.js';
+import { pieces } from './specialistPieces.js';
 import { createPack } from './pack.js';
 import { multiply } from './readFlat.js';
 import { unpackGlb } from './unpackGlb.js';
@@ -150,18 +152,25 @@ export async function buildRig(data, more, keep = []) {
   }
 
   const meshes = {};
+  let fragments;
   for (const node of doc.nodes) {
     if (node.mesh === undefined) continue;
     const p = doc.meshes[node.mesh].primitives[0], at = p.attributes, idx = Uint32Array.from(src.read(p.indices, true));
     const pos = src.read(at.POSITION), nor = src.read(at.NORMAL), uv = src.read(at.TEXCOORD_0), tan = tangents(pos, nor, uv, idx);
     for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];      // Godot: clockwise
-    meshes[node.name] = { pos: pack.add(pos), nor: pack.add(nor), tan: pack.add(tan), uv: pack.add(uv), bones: pack.add(src.read(at.JOINTS_0)), weights: pack.add(src.read(at.WEIGHTS_0)), idx: pack.add(idx), material: p.material };
+    const bones = src.read(at.JOINTS_0), weights = src.read(at.WEIGHTS_0);
+    meshes[node.name] = { pos: pack.add(pos), nor: pack.add(nor), tan: pack.add(tan), uv: pack.add(uv), bones: pack.add(bones), weights: pack.add(weights), idx: pack.add(idx), material: p.material };
+    if (node.name.startsWith('z_') && Object.hasOwn(sources, node.name.slice(2))) {
+      const cuts = names.map((_, i) => CUTS.findIndex(c => under(i, c)) + 1);
+      const joints = CUTS.map(c => bind[names.indexOf(c)].slice(12, 15));
+      fragments = pieces({ pos, nor, tan, uv, bones, weights, idx }, cuts, joints, pack);
+    }
     if (at.TEXCOORD_1 !== undefined && /^z_(chainsawhead|frog|sharkhead)(_[12])?$/.test(node.name))
       meshes[node.name].motion = pack.add(src.read(at.TEXCOORD_1));
   }
   const image = (t) => doc.textures[t.index].extensions?.KHR_texture_basisu?.source ?? doc.textures[t.index].source;
   return pack.finish({
-    bones: names, rows, clips: table, more: Object.fromEntries(added.map((c) => [c.name, c.info])), hits: additive, meshes,
+    bones: names, rows, clips: table, more: Object.fromEntries(added.map((c) => [c.name, c.info])), hits: additive, meshes, fragments,
     info: names.map((n, i) => PARTS.indexOf(partOf(n)) | (under(i, 'spine_01') ? 16 : 0) | (under(i, 'spine_03') ? 32 : 0) | (CUTS.findIndex((c) => under(i, c)) + 1) << 6),
     rest: pack.add(new Float32Array(bind.flat())), matrices: pack.add(matrices), poses: pack.add(poses),
     materials: doc.materials.map((m) => ({ albedo: image(m.pbrMetallicRoughness.baseColorTexture), orm: image(m.pbrMetallicRoughness.metallicRoughnessTexture), normal: image(m.normalTexture), glow: image(m.emissiveTexture), strength: m.emissiveFactor[0], cutoff: m.alphaCutoff ?? 0.5 })),

@@ -240,6 +240,10 @@ func think(z: Zombie, h: float) -> void:
 	z.cooldown -= h
 	z.special -= h
 	z.time -= h
+	if z.landing > 0.0:
+		z.landing = maxf(0.0, z.landing - h) if z.mode == Mode.WALK else 0.0
+		if z.landing > 0.0:
+			return
 	var d := INF
 	var dy := 0.0
 	if hunted:
@@ -799,6 +803,9 @@ func _fly(z: Zombie, h: float, hunted: bool, d: float) -> void:
 	z.hop = {}
 	z.velocity = Vector3.ZERO
 	set_mode(z, Mode.WALK)
+	if z.specialist in ["frog", "jumper"]:
+		# Keep both feet planted until the knees have taken the impact.
+		z.landing = 0.25 if z.specialist == "frog" else 0.32
 	if z.body and z.body.has("LeapLand"):
 		z.body.play("LeapLand", 1.0, 0.05)
 	z.cooldown = maxf(z.cooldown, 0.5)

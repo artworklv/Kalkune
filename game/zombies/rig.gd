@@ -25,6 +25,7 @@ const FLAGS := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT |
 const STUMP := 1                   ## `form` of body.gdshader
 const PIECE := 2
 
+var pieces: Array[SpecialistPiece] = []
 var stumps: ShaderMaterial
 var _pack: Pack
 
@@ -95,6 +96,12 @@ func build(tree: SceneTree, pack: Pack, info: Dictionary, state: Texture2D) -> v
 				skin.set_shader_parameter("jaw_motion", jaw)
 		looks[look][level] = _mesh(doc.meshes[title], materials)
 		await tree.process_frame
+	if doc.has("fragments"):
+		var skin: ShaderMaterial = materials[0].duplicate()
+		skin.set_shader_parameter("form", PIECE)
+		skin.set_shader_parameter("glow", 0.0)
+		for entry: Dictionary in doc.fragments:
+			pieces.append(SpecialistPiece.new(pack, entry, skin))
 	_pack = null
 
 

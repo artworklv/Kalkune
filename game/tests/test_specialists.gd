@@ -14,7 +14,11 @@ class Vapor extends RefCounted:
 class Effects extends ZombieEffects:
 	var emitted: Array[Dictionary] = []
 	var played: Array[String] = []
+	var lights: Array[String] = []
 	var hiss: Vapor
+
+	func flash(_at: Vector3, kind: String) -> void:
+		lights.append(kind)
 
 	func voice(title: String, _at: Variant, _options: Dictionary) -> Object:
 		played.append(title)
@@ -122,6 +126,23 @@ func test_chase() -> bool:
 	t.equal(ZombieSpecialists.speed(shark, 10.0), 6.8, "frenzy after a wound")
 	t.equal(shark.kind.attacks, ["Bite"], "shark attacks mouth first")
 	t.equal(_spawn("pinhead").kind.charge, 9.4, "charge of the large boss")
+	for role: String in ["gas", "vomit", "chainsawhead", "incubus", "witch"]:
+		var walker := _spawn(role)
+		t.equal(ZombieSpecialists.stride(walker, walker.kind.speed * 2.1), "Run1", role + " runs in from the field")
+		walker.gait = "Run1"
+		t.equal(ZombieSpecialists.stride(walker, walker.kind.speed * 1.2), "Run1", role + " keeps its run after a small slowdown")
+		t.equal(ZombieSpecialists.stride(walker, walker.kind.speed), walker.walk, role + " returns to its walk nearby")
+	var rig := ZombieRig.new()
+	rig.clips = {"Run1": [0, 25, 0.8, 30], "Run2": [25, 19, 0.6, 30]}
+	rig.meta = {"Run1": {"speed": 4.694}, "Run2": {"speed": 5.306}}
+	var body := ZombieBody.new(runner.k, {"h": 1.75}, rig)
+	body.loop("Run1")
+	var before := body.base
+	before.time = 0.37
+	ZombieSpecialists.gait(body, "Run2", 1.62)
+	t.check(is_equal_approx(body.base.time / body.base.length, before.time / before.length), "same foot on the floor at the start of the burst")
+	body.advance(0.054)
+	t.check(is_equal_approx(body.base.time / body.base.length, before.time / before.length), "feet stay together in the fade")
 	return true
 
 
@@ -153,6 +174,10 @@ func test_takeoff() -> bool:
 		brain._fly(z, half, false, 2.0)
 		t.check(z.position.is_equal_approx(Vector3(0, 0, -3.3)), role + " lands in reach")
 		t.check(not brain._special(z, target, 4.0, true), role + " cannot jump twice at once")
+		t.check(z.landing >= 0.25, role + " settles before chasing")
+		z.landed = true
+		brain.think(z, 0.16)
+		t.check(z.velocity.is_zero_approx() and z.landing > 0.0, role + " keeps both feet planted on impact")
 		brain.ceiling = INF
 	world.free()
 	return true
@@ -160,7 +185,7 @@ func test_takeoff() -> bool:
 
 func test_flight_clock() -> bool:
 	var rig := ZombieRig.new()
-	rig.clips = {"Leap": [0, 25, 0.8, 30]}
+	rig.clips = {"Leap": [0, 25, 0.8, 30], "LeapLand": [25, 31, 1.0, 30], "Run1": [56, 25, 0.8, 30]}
 	for role: String in ["frog", "jumper"]:
 		var z := _spawn(role)
 		z.body = ZombieBody.new(z.k, {"h": 1.75}, rig)
@@ -175,6 +200,14 @@ func test_flight_clock() -> bool:
 		z.hop = {"t": 0.25}
 		ZombieSpecialists.fly(z, half)
 		t.check(is_equal_approx(z.body.base.time, 0.2), role + " owner follows the actual flight")
+		z.body.play("LeapLand", 1.0, 0.05)
+		ZombieSpecialists.gait(z.body, "Run1", 0.9)
+		t.check(z.body.shot != null, "late movement cannot skip the impact")
+		z.body.advance(0.25)
+		ZombieSpecialists.gait(z.body, "Run1", 0.35)
+		t.check(z.body.shot != null, "finish the landing over a stationary loop")
+		ZombieSpecialists.gait(z.body, "Run1", 0.85)
+		t.check(z.body.shot == null, "begin a stride when the actor starts to run")
 	return true
 
 
@@ -235,5 +268,55 @@ func test_special_attacks() -> bool:
 	t.equal(wounded.hp, 95.0, "healing follows server HP")
 	ZombieSpecialists.mend(wounded, 110, effects)
 	t.equal(wounded.hp, 100.0, "no overheal")
+	var healer := _spawn("incubus")
+	healer.draw = Vector3(3.0, 0.4, -2.0)
+	effects.emitted.clear()
+	ZombieSpecialists.mend(wounded, 89, effects, healer)
+	t.equal(effects.emitted.size(), 7, "three groups of sparks and a flash")
+	t.equal(effects.lights.back(), "z_mend", "the recipient catches the warm light")
+	for group: Dictionary in effects.emitted:
+		if group.has("v"):
+			var at: Vector3 = group.p + group.v * group.life + Vector3.DOWN * (4.905 * group.life ** 2)
+			t.check(at.distance_to(wounded.draw + Vector3.UP * wounded.height() * 0.6) < 0.001, "the arc ends on the recipient")
+	wounded.draw = Vector3.RIGHT * 100.0
+	effects.emitted.clear()
+	ZombieSpecialists.mend(wounded, 99, effects, healer)
+	t.equal(wounded.hp, 99.0, "a distant heal still counts")
+	t.check(effects.emitted.is_empty(), "a distant heal costs no particles")
 	world.free()
+	return true
+
+
+## A long, narrow object hits the slope at a corner. Exercise the same
+## packed mesh and spin code as a severed saw without the optional pack.
+func test_bounce() -> bool:
+	var box := BoxMesh.new()
+	box.size = Vector3(0.13, 0.18, 0.74)
+	var a := box.get_mesh_arrays()
+	var pack := Pack.new()
+	var entry := {"centre": [0.0, 0.0, 0.0]}
+	for key: String in ["pos", "nor", "uv", "tan", "idx"]:
+		var slot: int = {"pos": Mesh.ARRAY_VERTEX, "nor": Mesh.ARRAY_NORMAL,
+			"uv": Mesh.ARRAY_TEX_UV, "tan": Mesh.ARRAY_TANGENT, "idx": Mesh.ARRAY_INDEX}[key]
+		var bytes: PackedByteArray = a[slot].to_byte_array()
+		entry[key] = [pack._data.size(), bytes.size()]
+		pack._data.append_array(bytes)
+	entry.support = entry.pos
+	var part := SpecialistPiece.new(pack, entry, ShaderMaterial.new())
+	for dt: float in [1.0 / 60.0, 0.04, 0.08]:
+		var g := ZombieHorde.Gib.new()
+		g.at.origin.y = 1.8
+		g.velocity = Vector3(1.7, 1.3, -0.61)
+		g.turn = Vector3(3.2, 2.0, -0.7)
+		g.surface = Plane(Vector3(0.1, 1, -0.08).normalized(), 0.0)
+		var bounced := false
+		for i in int(5.0 / dt):
+			bounced = part.move(g, dt) or bounced
+			if g.still:
+				break
+		t.check(g.still and bounced, "hit the ground and came to rest")
+		var gap := INF
+		for v in part.vertices:
+			gap = minf(gap, g.surface.distance_to(g.at * v))
+		t.check(absf(gap) < 0.0001, "the lowest point touches the slope")
 	return true

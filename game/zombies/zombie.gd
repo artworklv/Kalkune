@@ -88,6 +88,7 @@ var seen: ZombieWalls.Over
 var wall_t := -1.0
 var along_at := -9.0               ## when it last went along a wall to a free place
 var blow := 0
+var landing := 0.0                   ## s on both feet after a specialist pounce
 var hop := {}                        ## {a, b, t, dur, up, hit}
 var course := Vector3.ZERO           ## of a charge
 var hit_one := false

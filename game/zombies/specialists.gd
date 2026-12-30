@@ -76,7 +76,28 @@ static func speed(z: Zombie, distance: float) -> float:
 static func stride(z: Zombie, speed_now: float) -> String:
 	if z.specialist in ["sprinter", "sharkhead"] and speed_now > 5.3:
 		return "Run2"
+	# Five walkers hurry at 2.1 times their normal pace in the fields.
+	# Avoid switching back and forth during turns or between network poses.
+	if not z.kind.has("run") and not z.boss():
+		if speed_now > z.kind.speed * (1.13 if z.gait == "Run1" else 1.32):
+			return "Run1"
 	return z.walk
+
+
+## The left foot lands at zero on every upright gait. Match the planted
+## foot across a speed change and keep the two clocks together in the fade.
+static func gait(body: ZombieBody, clip: String, rate: float) -> void:
+	# A landing settles for a full second if the target stays still.
+	# Let the next stride take over as soon as the actor moves away.
+	if body.shot and body.shot.clip == "LeapLand" and body.shot.time >= 0.16 and rate > 0.35:
+		body.stop(0.11)
+	var old := body.base
+	if old and old.clip != clip and clip != "Crawl" and old.clip != "Crawl" and body.info(old.clip).has("speed"):
+		body.loop(clip, rate, 0.11)
+		body.base.time = (old.time / old.length) * body.base.length
+		old.rate = rate * old.length / body.base.length
+	else:
+		body.loop(clip, rate)
 
 
 ## A normal loop starts at a random frame to break up a crowd. The
@@ -144,18 +165,27 @@ func step(delta: float, fx: ZombieEffects) -> void:
 					"alpha": 0.75, "size": [0.044, 0.014], "life": minf(1.15, c.left), "jitter": 0.22})
 
 
-
+## Three groups follow the same arc to the recipient. Each has a different
+## flight time. Their velocity compensates for gravity at the end of the arc.
 static func mend(z: Zombie, hp: int, fx: ZombieEffects, source: Zombie = null) -> void:
 	z.hp = minf(z.most, hp)
+	var chest := z.draw + Vector3.UP * z.height() * 0.6
+	if chest.distance_squared_to(fx.ears()) > 64.0 * 64.0:
+		return
+	var ahead := Vector3(-sin(z.yaw), 0.0, -cos(z.yaw))
+	fx.flash(chest + ahead * 0.51 + Vector3.UP * 0.23, "z_mend")
 	if source and source != z:
-		var from := source.draw + Vector3.UP * 1.4
-		var distance := z.draw + Vector3.UP * z.height() * 0.6 - from
-		fx.particles({"n": 16, "p": from, "v": distance / 0.38, "spread": 0.37, "jitter": 0.13,
-			"tile": ZombieEffects.Tile.SPARK, "color": 0xffc187, "stretch": 0.045, "additive": true,
-			"size": [0.078, 0.044], "life": 0.43, "gravity": 0.0, "drag": 0.0})
-	fx.particles({"n": 14, "p": z.draw + Vector3.UP * z.height() * 0.6, "dir": Vector3.UP, "cone": 0.75,
-		"speed": [0.4, 1.1], "tile": ZombieEffects.Tile.SPARK, "color": 0xff374f, "additive": true,
-		"size": [0.105, 0.026], "life": 0.88, "gravity": 0.08, "jitter": 0.24})
+		var hand := source.draw + Vector3.UP * 1.4
+		for flight: float in [0.39, 0.52, 0.67]:
+			var speed := (chest - hand) / flight + Vector3.UP * (0.5 * 9.81 * flight)
+			fx.particles({"n": 8, "p": hand, "v": speed, "spread": 0.32, "jitter": 0.083,
+				"tile": ZombieEffects.Tile.SPARK, "color": 0xffbc79, "stretch": 0.22, "additive": true,
+				"alpha": 2.1, "hold": true, "size": [0.1, 0.063], "life": flight, "gravity": 1.0, "drag": 0.0})
+			fx.particles({"p": hand, "v": speed, "tile": ZombieEffects.Tile.GLOW, "color": 0xf55c32,
+				"additive": true, "size": [0.41, 0.21], "life": flight, "gravity": 1.0, "drag": 0.0})
+	fx.particles({"n": 18, "p": chest, "dir": Vector3.UP, "cone": 0.75, "speed": [0.4, 1.1],
+		"tile": ZombieEffects.Tile.SPARK, "color": 0xff5457, "additive": true, "alpha": 1.9,
+		"size": [0.139, 0.04], "life": 0.9, "gravity": 0.08, "jitter": 0.29, "stretch": 0.85})
 
 
 ## Local tells for the start of a skill. Damage, clouds and heals wait for
@@ -170,10 +200,11 @@ static func wind_up(z: Zombie, attack: int, at: Vector3, fx: ZombieEffects) -> v
 			"size": [0.07, 0.17] if gas else [0.015, 0.049], "alpha": 0.67,
 			"life": 0.82, "gravity": -0.02 if gas else 0.45, "drag": 0.3})
 	elif attack == ZombieKinds.Attack.SCREAM:
+		fx.flash(at + ahead * 0.61, "z_summon" if z.specialist == "witch" else "z_mend")
 		fx.particles({"n": 24, "p": z.draw + Vector3.UP * 0.2, "dir": Vector3.UP,
 			"speed": [1.5, 2.4], "cone": 0.25, "jitter": 0.45,
 			"tile": ZombieEffects.Tile.SPARK, "color": 0x97e893 if z.specialist == "witch" else 0xe7a881,
-			"stretch": 0.032, "additive": true, "size": 0.058, "life": 0.73, "gravity": 0.0, "drag": 0.25})
+			"stretch": 0.35, "alpha": 1.85, "additive": true, "size": 0.092, "life": 0.83, "gravity": 0.0, "drag": 0.25})
 	elif attack == ZombieKinds.Attack.BITE and z.specialist == "chainsawhead":
 		fx.particles({"n": 10, "p": at + ahead * 0.32, "dir": Vector3.DOWN,
 			"speed": [1.0, 3.4], "cone": 0.78, "tile": ZombieEffects.Tile.SPARK,

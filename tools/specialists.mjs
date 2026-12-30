@@ -94,11 +94,11 @@ export function ordinaryFiles(from, base) {
 // Read the packed models back through the same worker functions as Godot.
 // Bad KTX2 references, missing actions or an oversized animation texture
 // must fail locally before a server can assign the preview a whole horde.
-export async function checkBakes(pack, base) {
+export async function checkBakes(pack, base, onRig) {
   const skills = {
     sprinter: ['Run1', 'Run2'], jumper: ['Leap', 'LeapLand'], frog: ['Leap', 'LeapLand', 'Bite'],
-    vomit: ['Spit'], gas: ['Spit'], sharkhead: ['Run2', 'Bite'], chainsawhead: ['Bite'],
-    pinhead: ['Charge', 'Slam'], succubus: ['Bite'], incubus: ['Scream'], witch: ['Scream'],
+    vomit: ['Spit', 'Run1'], gas: ['Spit', 'Run1'], sharkhead: ['Run2', 'Bite'], chainsawhead: ['Bite', 'Run1'],
+    pinhead: ['Charge', 'Slam'], succubus: ['Bite'], incubus: ['Scream', 'Run1'], witch: ['Scream', 'Run1'],
   };
   for (const id of Object.keys(roles)) {
     const file = 'zombies_' + id + '.glb';
@@ -109,6 +109,9 @@ export async function checkBakes(pack, base) {
     for (const action of ['Idle1', 'Idle2', 'Crawl', ...skills[id]]) {
       if (!table.clips[action]) throw Error('Missing GPU clip ' + id + '/' + action);
     }
+    if (table.fragments?.length !== 5 || table.fragments.some(f => f.idx[1] < 12 ||
+        !f.centre.every(Number.isFinite) || f.support[1] < 48 || f.support[1] > 98 * 12))
+      throw Error('Expected five detached parts with floor contacts on ' + id);
     if (['chainsawhead', 'frog', 'sharkhead'].includes(id)) {
       for (const suffix of ['', '_1']) {
         const name = 'z_' + id + suffix, mesh = table.meshes[name];
@@ -130,6 +133,7 @@ export async function checkBakes(pack, base) {
         if (!moving || moving === uv.length / 2) throw Error('Expected only marked parts to move on ' + name);
       }
     }
+    if (onRig) await onRig(id, data);
     console.log(id, table.rows, 'rows including', skills[id].join(', '));
   }
 }

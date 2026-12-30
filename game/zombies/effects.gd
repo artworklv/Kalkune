@@ -2,7 +2,7 @@ class_name ZombieEffects
 extends RefCounted
 ## What the zombies need of the modules fx, audio, destruction and hud. Each of them can be missing.
 
-enum Tile { SMOKE = 0, DUST = 1, SPARK = 2, DROP = 3, CHIP = 4, SHARD = 6, SMOKE_BOOK = 17 }                 ## fx/particles.png and volumes.png
+enum Tile { SMOKE = 0, DUST = 1, SPARK = 2, DROP = 3, CHIP = 4, SHARD = 6, GLOW = 7, SMOKE_BOOK = 17 }                 ## fx/particles.png and volumes.png
 enum Mark { BLOOD_A = 9, BLOOD_B = 10, SCORCH = 12 }                               ## fx/decals.png
 
 var world: World
@@ -26,6 +26,12 @@ func particles(spec: Dictionary) -> void:
 	var fx := world.module(&"fx")
 	if fx and fx.has_method("particles"):
 		fx.particles(spec)
+
+
+func flash(at: Vector3, kind: String) -> void:
+	var lamps := world.module(&"lamps")
+	if lamps:
+		lamps.flash(at, kind)
 
 
 func blood(at: Vector3, way: Vector3, size := 0.35) -> void:
