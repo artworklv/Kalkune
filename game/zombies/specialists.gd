@@ -203,8 +203,8 @@ func hear(fx: ZombieEffects) -> void:
 		_saw.rate(1.17 if cutting or nearest.attack else 0.81)
 
 
-func fumes(at: Vector3, radius: float, seconds: float) -> void:
-	clouds.append({"at": at, "r": radius, "left": seconds, "next": 0.0, "phase": 0.0, "hiss": null})
+func fumes(at: Vector3, radius: float, seconds: float, until := INF) -> void:
+	clouds.append({"at": at, "r": radius, "left": seconds, "until": until, "next": 0.0, "phase": 0.0, "hiss": null})
 
 
 func clear() -> void:
@@ -216,10 +216,15 @@ func clear() -> void:
 	clouds.clear()
 
 
-func step(delta: float, fx: ZombieEffects) -> void:
+func step(delta: float, fx: ZombieEffects, now := INF) -> void:
 	for i in range(clouds.size() - 1, -1, -1):
 		var c := clouds[i]
-		c.left -= delta
+		# A frame can stall during the join. The server clock is shared
+		# by all viewers as soon as the first snapshot has arrived.
+		if is_finite(now) and is_finite(c.until):
+			c.left = minf(c.left, c.until - now)
+		else:
+			c.left -= delta
 		if c.left <= 0.0:
 			if c.hiss:
 				c.hiss.stop(0.25)

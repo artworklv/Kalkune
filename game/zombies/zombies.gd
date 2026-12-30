@@ -1510,7 +1510,7 @@ func _on_event(ev: Dictionary) -> void:
 			_smash(ev)
 		"zfumes":
 			if _specialists:
-				_specialists.fumes(Vector3(ev.p[0], ev.p[1], ev.p[2]), ev.r, ev.seconds)
+				_specialists.fumes(Vector3(ev.p[0], ev.p[1], ev.p[2]), ev.r, ev.seconds, ev.get("until", INF))
 		"zmend":
 			if _specialists and z:
 				ZombieSpecialists.mend(z, int(ev.hp), _effects, all.get(int(ev.source)))
@@ -1667,7 +1667,7 @@ func _process(delta: float) -> void:
 	doors.step(delta)
 	horde.begin(delta)
 	if _specialists:
-		_specialists.step(delta, _effects)
+		_specialists.step(delta, _effects, _now())
 	if all.is_empty() and horde.bodies.is_empty() and acid.drops.is_empty() and acid.pools.is_empty():
 		if horde.shows() or horde.gibs:          # the picture of the last body goes with it, the torn parts still lie there
 			horde.finish()

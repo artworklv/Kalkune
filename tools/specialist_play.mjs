@@ -78,6 +78,14 @@ async function encounter(ask, page, found, group) {
 
 // Watch a particular actor in a real siege. Prefer the side farthest from
 // the other attackers. A second boss in the lens can hide an entire leap.
+// Physics rays pass through foliage. Sample the whole sight line up to
+// the subject, including the camera but excluding the subject's own spot.
+function treesInView(x, z, tx, tz) {
+  const count = Math.max(1, Math.ceil(Math.hypot(tx - x, tz - z) / 4));
+  return Array.from({ length: count }, (_, i) =>
+    `module("plants").trees.near(${x + (tx - x) * i / count},${z + (tz - z) * i / count},4).size()`).join(' + ');
+}
+
 async function approach(ask, found, group, target, dist) {
   const num = found.get(target);
   const position = async id => (await ask(group + '.all[' + id + '].draw')).slice(1, -1).split(',').map(Number);
@@ -92,8 +100,9 @@ async function approach(ask, found, group, target, dist) {
     const yaw = Math.PI * 2 * i / 24, px = x0 + dist * Math.sin(yaw), pz = z0 + dist * Math.cos(yaw);
     return { yaw, clear: Math.min(...others.map(p => Math.hypot(p.x - px, p.z - pz) / p.weight)) };
   }).sort((a, b) => b.clear - a.clear);
-  let place;
-  for (const { yaw } of angles) {
+  let place, fewest = Infinity;
+  for (const { yaw, clear } of angles) {
+    if (place && clear < 4) break;
     const [x, y, z] = await position(num);
     const px = x + dist * Math.sin(yaw), pz = z + dist * Math.cos(yaw);
     const ground = `world.ray(Vector3(${px},${y + 1},${pz}),Vector3(${px},${y - 1},${pz}),1)`;
@@ -103,13 +112,12 @@ async function approach(ask, found, group, target, dist) {
     const view = `world.ray(Vector3(${px},${py + 1},${pz}),Vector3(${x},${y + 1},${z}),1)`;
     if (await ask(view + '.is_empty()') !== 'true') continue;
     const spot = `player.place(Vector3(${px},${py + .02},${pz}),${yaw - .095})`;
-    place ??= spot;
-    // A ray can go straight through the leaves of a willow.
-    const clear = `module("plants").trees.near(${px},${pz},3.5).is_empty()`;
-    if (await ask(clear) === 'true') {
+    const leaves = Number(await ask(treesInView(px, pz, x, z)));
+    if (leaves < fewest) {
       place = spot;
-      break;
+      fewest = leaves;
     }
+    if (!leaves) break;
   }
   assert.ok(place, 'no clear path to ' + target);
   await ask(place);
@@ -291,10 +299,7 @@ async function together(ask, viewer, found, group) {
   const lines = eyes.map(e => [[x, z], [px, pz]].map(([tx, tz]) =>
     `world.ray(Vector3(${tx},${y + 1},${tz}),Vector3(${e.x},${y + 2.4},${e.z}),1).is_empty()`).join(' and '));
   const clear = JSON.parse(await see('[' + lines.join(',') + ']'));
-  const hedge = eyes.map(e => {
-    const mx = (e.x + (x + px) / 2) / 2, mz = (e.z + (z + pz) / 2) / 2;
-    return `module("plants").trees.near(${mx},${mz},3.5).size()`;
-  });
+  const hedge = eyes.map(e => treesInView(e.x, e.z, x, z) + ' + ' + treesInView(e.x, e.z, px, pz));
   const leaves = JSON.parse(await see('[' + hedge.join(',') + ']'));
   const [eye] = eyes.map((e, i) => ({ ...e, leaves: leaves[i] }))
     .filter((_, i) => clear[i]).sort((a, b) => a.leaves - b.leaves);
@@ -307,6 +312,8 @@ async function together(ask, viewer, found, group) {
     assert.deepEqual(echoes[0].p, releases[0].p);
     assert.equal(echoes[0].r, 3.6);
     assert.ok(echoes[0].seconds > 0 && echoes[0].seconds < 5);
+    assert.ok(Number.isFinite(releases[0].until));
+    assert.equal(echoes[0].until, releases[0].until, 'the same expiry on the server clock');
     const remaining = async read => Number(await read(clouds + '[0].left'));
     const times = await Promise.all([remaining(ask), remaining(see)]);
     assert.ok(Math.abs(times[0] - times[1]) < .4, 'the spectator must not restart the cloud');

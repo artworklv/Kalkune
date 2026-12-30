@@ -86,6 +86,10 @@ Two browsers joined a local wave as a player and a late spectator. The spectator
 ![The jumper from the player on the left and the spectator on the right](img/2026-12-30-zombie-specialists/peer-jumper.webp)
 ![The same cloud on both screens](img/2026-12-30-zombie-specialists/peer-gas.webp)
 
+A later test after the update to medium crowds measured a difference of 217 ms between the two countdowns. A page could keep counting after a slow frame had already spent that time on the server. The server now gives all viewers the same expiry time. The page uses the remaining seconds only while it waits for its first snapshot. The test pauses the clock of the picture, advances server time and checks the end of the last puffs and the hiss.
+
+The test cameras in `tools/specialist_play.mjs` now check for trees along their sight lines. A physics ray can miss the branches between the camera and a jumping actor. On the repeated run the player and spectator each saw 31 flight poses, rising 1.70 and 1.66 m respectively, and both saw the landing.
+
 ## How the bodies work
 
 - `game/zombies/brain.gd`, `specialists.gd` and `zombies.gd` time the approach, burst, jump, recoil and landings. The sprinter can cover most of a metre between simulation steps. The final step stops short of the player to leave room for the attack itself. At full extension the chainsaw reaches 1.436 m from the root. The root stops 1.66 m away.
@@ -113,7 +117,7 @@ The model list in `models.lock.json` stays unchanged. `tools/specialists.mjs` bu
 
 ## Checks on this computer
 
-- On main at `30f826c7`, `tools/check.sh` passed 30,049 assertions in 77 Godot suites, including 472 in the new suite, plus 218 web tests, 13 MCP tests and 67 Python tests. Debug and release web exports passed.
+- On main at `db614d25`, `tools/check.sh` passed 30,084 assertions in 77 Godot suites, including 472 in the new suite, plus 219 web tests, 13 MCP tests and 67 Python tests. Debug and release web exports passed.
 - Two installs from the review ZIP files passed. One used the original seventeen bodies and one used the new models. The 148 files in the standard web build and the model lock kept their SHA-256 digests.
 - The Rust tests passed 1,004 cases in each build, with 22 ignored. The WebSocket test confirmed both join modes and a late spectator. The local browser recorded 336 views and 22 detached heads in flight or at rest. The game applied six five-point poison ticks over five seconds and stopped on expiry.
 - The web test fired at the head, both forearms and both calves, checked the outgoing part, applied the corresponding wound and verified the next ray. The specialist run covered 55 hits. The joint build with [#296](https://github.com/edgarMeinart/Kalkune/pull/296) and all 28 appearances covered 140. This separate correction lets headshots reach the Glutton above its chest.

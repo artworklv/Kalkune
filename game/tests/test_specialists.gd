@@ -473,6 +473,33 @@ func test_motor() -> bool:
 	return true
 
 
+func test_cloud_expiry() -> bool:
+	var world := World.new()
+	(t as SceneTree).root.add_child(world)
+	var effects := Effects.new(world)
+	var visuals := ZombieSpecialists.new()
+	visuals.fumes(Vector3.ZERO, 3.6, 3.0, 26.0)
+	visuals.step(0.125, effects)
+	t.equal(visuals.clouds[0].left, 2.875, "use the time left in the greeting before the first snapshot")
+	effects.emitted.clear()
+	visuals.step(0.2, effects, 25.75)
+	t.equal(visuals.clouds[0].left, 0.25, "match the server clock even when the frame took longer than its delta")
+	t.check(not effects.emitted.is_empty(), "the cloud still warns until it expires")
+	for puff: Dictionary in effects.emitted:
+		t.check(puff.life <= 0.25, "the last puff ends with the server cloud")
+	visuals.step(0.02, effects, 25.7)
+	t.equal(visuals.clouds[0].left, 0.25, "a clock correction cannot extend a cloud")
+	visuals.step(0.01, effects, 26.0)
+	t.check(visuals.clouds.is_empty() and effects.hiss.stopped, "stop at the server expiry")
+	effects.emitted.clear()
+	visuals.fumes(Vector3.ZERO, 3.6, 1.0, 31.0)
+	visuals.step(0.01, effects, 31.1)
+	t.check(visuals.clouds.is_empty() and effects.emitted.is_empty(), "a late packet for an expired cloud produces no smoke")
+	t.equal(effects.played.size(), 1, "an expired cloud has no sound")
+	world.free()
+	return true
+
+
 func test_special_attacks() -> bool:
 	var world := World.new()
 	(t as SceneTree).root.add_child(world)
