@@ -166,7 +166,7 @@ static func seen(layer: StringName) -> int:
 	return Site.SEEN_OUTSIDE if layer in OUTSIDE else 1
 
 
-## Its own material with the shader of `layer` and more defines: door leaves (ROOM_OF_INSTANCE), cut wires.
+## Its own material with the shader of `layer` and more defines: door leaves, cut wires.
 func variant(layer: StringName, extra: Array = []) -> ShaderMaterial:
 	var m := _make(layer, extra)
 	others.append(m)

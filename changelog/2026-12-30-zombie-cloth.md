@@ -48,7 +48,7 @@ The worker samples five poses per second and the last frame of each clip. For ea
 
 ## Checks and limits
 
-- `tools/check.sh` passed 29,592 assertions across 76 Godot suites, 210 web tests, 13 MCP tests and 67 Python tests on main at `95a782d8` with this change. Debug and release web exports passed. New tests in `web/test/zombieRig.test.mjs` check a hem and a knee with the same weights, a translation, a tie, an unsorted blend and an unchanged near mesh. `game/tests/test_zombies.gd` checks the material on all three levels.
+- `tools/check.sh` passed 29,645 assertions across 76 Godot suites, 210 web tests, 13 MCP tests and 67 Python tests on main at `30f826c7` with this change. Debug and release web exports passed. New tests in `web/test/zombieRig.test.mjs` check a hem and a knee with the same weights, a translation, a tie, an unsorted blend and an unchanged near mesh. `game/tests/test_zombies.gd` checks the material on all three levels.
 - The local browser captured 64 views at eight poses, two distances, two sets of models and two builds. The locked files, binary clips, near meshes, hit tables and animation palettes were identical within each comparison.
 - A separate measurement applied all retained frames to each vertex of both lower levels. It compared each result with the full blend on the **same mesh**. There were 149,870,862 samples from the current cast and 135,964,977 from the replacements. The table shows the largest displacement in any frame. The last column counts the bone influences still removed out of the ones removed before.
 

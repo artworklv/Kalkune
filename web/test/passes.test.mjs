@@ -72,3 +72,12 @@ test('a material with one side and one with two sides have the same text', () =>
   expect([two.vertex, two.fragment]).toEqual([one.vertex, one.fragment]);
   expect(one.fragment.split('#define DO_SIDE_CHECK\n')).toHaveLength(2);
 });
+
+test('the engine writes a space after some names: the depth of the picture and that of the sun are one program all the same', () => {
+  const space = (texts) => texts.map((t) => t.replace('#define MODE_RENDER_DEPTH\n', '#define MODE_RENDER_DEPTH \n'));
+  const [picture, sun, plain] = [space(depth({ holes: 'discard;' })), space(depth({ holes: 'discard;', shadow: true })), depth({ holes: 'discard;' })].map((t) => join(...t));
+  expect(picture.flags).toEqual({ k16_shadow: false });
+  expect(sun.flags).toEqual({ k16_shadow: true });
+  expect([picture.vertex, picture.fragment]).toEqual([sun.vertex, sun.fragment]);
+  expect([picture.vertex, picture.fragment]).toEqual([plain.vertex, plain.fragment]);
+});

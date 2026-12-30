@@ -9,7 +9,7 @@ global uniform highp sampler2D lamp_grid : filter_nearest, repeat_disable;
 // a row for each lamp: 0 place and range, 1 light, 2 reflected light and the sky of the room. From column 3 on other lists: 3 and 4
 // the lamps of the yard (place and range, light), 5 to 7 the short lights (place and range, light and where it is, its rooms).
 // Column 8 of a lamp: its light with the part that a real light gives. Column 9: a map of the yard, the 4 lamps (row + 1) that reach a
-// square: a pixel asked all 34 lamps before, which was 20 ms of a frame on a Mac
+// square: a pixel asked all 34 lamps before, which was 20 ms of a frame on a Mac. Column 10: the zones of the quarter (`zoneTable` in web/src/lamps.js)
 global uniform highp sampler2D lamp_data : filter_nearest, repeat_disable;
 global uniform vec4 lamp_count;           // lamps of the roads, short lights, 1 = the lamps are there and 2 = one of the yard is lit, the row of the first lamp of the roads
 
