@@ -143,9 +143,11 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - Use a uniform in place of a `#define` when the render modes are the same. `cull_disabled` alone makes no other program (`join` in `passes.js`).
   - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
   - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
-  - A shader with `unshaded` has no depth of its own: its colours write the depth.
+  - A shader with `unshaded` has no depth of its own: its colours write the depth. So does a shader with `const bool OWN_DEPTH = true` that uses this name (`game/territory/town.gdshaderinc`): for things that hide little behind them.
+    Its shadow keeps its holes: a ground without the hole of a crater in its shadow makes the bowl dark.
   - Words over a thing of the world are text of the HUD (`game/folk/squad_tags.gd`), not a `Label3D`.
-  - Interiors, ground and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`).
+  - Interiors and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`). The ground has its own (`GROUND`), and only it reads the crater map there:
+    with this read and the uniform in one program, the driver of NVIDIA drew none of the three with OpenGL ES, without an error. Do not put them together again.
   - The dead, the stumps of their limbs and the torn parts are one shader, by `form` (`game/zombies/body.gdshader`). The pieces that a blast throws have the shader of
     the holes of the dead, by `loose` (`game/zombies/burrow.gdshader`). Flames, smoke and sparks are one shader with a premultiplied colour, by `look` (`game/fx/particles.gd`).
     The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`.
