@@ -23,6 +23,7 @@ const BTR_MASS := 13600.0
 ## A zombie before a vehicle, as the server (`Contact` in cars.rs). Below FALL_MIN (m/s) it is only pushed, from RUN_MIN it is hurt.
 const FALL_MIN := 2.0
 const RUN_MIN := 4.2
+const ROLL_MIN := 1.5                  ## m/s: from here the BTR rolls over all but a boss, forward and back
 enum Fall { DOWN, FOLD, BONNET, SPIN, WHEEL, THROW }
 ## m/s that a body costs the car: from this speed so many
 const BODY_LOSS: Array[Vector2] = [Vector2(16.0, 2.6), Vector2(9.0, 2.0), Vector2(RUN_MIN, 1.4), Vector2(FALL_MIN, 0.6)]
@@ -443,7 +444,7 @@ func crush(speed: float, boss: bool, under_wheel: bool) -> float:
 	if boss:
 		return plain
 	if armour:
-		return maxf(plain, 350.0) if speed >= RUN_MIN else maxf(speed - 1.0, 0.0) * 60.0
+		return maxf(plain, 350.0) if speed >= ROLL_MIN else 0.0
 	return maxf(plain, 120.0) if under_wheel and speed >= 6.0 else plain
 
 

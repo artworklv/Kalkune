@@ -384,13 +384,26 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
       place.fresh = false;
       if (known) continue;
       const real = place.real === undefined ? (place.real = placeOf(c, w, place.name)) : place.real;
-      if (real) gl[place.set].call(c, real, ...place.v);
+      if (real) send(c, gl[place.set], real, place.v);
     }
     s.changed.length = 0;
     w.last = s;
     return true;
   }
-  const same = (a, b) => a.set === b.set && a.v.length === b.v.length && a.v.every((x, i) => (typeof x === 'object' ? equal(x, b.v[i]) : x === b.v[i]));
+  function send(c, f, real, v) {
+    switch (v.length) {
+      case 1: f.call(c, real, v[0]); break;
+      case 2: f.call(c, real, v[0], v[1]); break;
+      case 3: f.call(c, real, v[0], v[1], v[2]); break;
+      default: f.call(c, real, v[0], v[1], v[2], v[3]);
+    }
+  }
+  function same(a, b) {
+    const v = a.v, w = b.v;
+    if (a.set !== b.set || v.length !== w.length) return false;
+    for (let i = 0; i < v.length; i++) if (typeof v[i] === 'object' ? !equal(v[i], w[i]) : v[i] !== w[i]) return false;
+    return true;
+  }
   function equal(a, b) {
     if (a.length !== b.length) return false;
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -514,7 +527,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     if (s?.feedback) { force(this, s.work); bind(this, s.work.program); }      // beginTransformFeedback needs it before the draw call
     else if (!s?.work) bind(this, p);      // the others at the draw call
   };
-  // 30 000 of these calls are in a frame: no new array and no call of the driver for a value that is there already
+  // 30 000 of these calls are in a frame: no new array, also not for the arguments (`...v` was 270 KB in a frame), and no call of the driver for a value that is there already
   const isSampler = (place, w) => {
     const type = w.types ??= new Map(w.list.map((u) => [u.name.replace('[0]', ''), u.type]));
     return !!type.get(place.name.replace(/\[\d+\]$/, ''))?.includes('sampler');
@@ -542,20 +555,20 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     if (!size) continue;
     if (k.endsWith('v')) {
       // (place, [transpose,] memory, from, n): the memory of the engine changes later, so the values are copied
-      P[k] = function (place, ...v) {
-        if (!(place instanceof Place)) return gl[k].call(this, place, ...v);
-        const w = place.state.work;
-        const at = matrix ? 1 : 0, heap = v[at], from = v[at + 1] ?? 0, n = v[at + 2] || heap.length - from;
+      P[k] = function (place, a, b, c, d) {
+        // (the word `arguments` in here would make an object for each call)
+        if (!(place instanceof Place)) return d === undefined && c === undefined ? gl[k].call(this, place, a, b) : gl[k].call(this, place, a, b, c, d);
+        const w = place.state.work, heap = matrix ? b : a, from = (matrix ? c : b) ?? 0, n = (matrix ? d : c) || heap.length - from;
         if ((place.sampler ??= isSampler(place, w))) { unit(this, w, place.name, k, heap.slice(from, from + n)); return; }
-        let copy = place.set === k ? place.v[at] : null, i = 0;
+        let copy = place.set === k ? place.v[matrix ? 1 : 0] : null, i = 0;
         if (copy?.length === n) {
           while (i < n && copy[i] === heap[from + i]) i++;
-          if (i === n && (!matrix || place.v[0] === v[0])) return;
+          if (i === n && (!matrix || place.v[0] === a)) return;
         } else {
           copy = new heap.constructor(n);
-          place.v = matrix ? [v[0], copy] : [copy];
+          place.v = matrix ? [a, copy] : [copy];
         }
-        if (matrix) place.v[0] = v[0];
+        if (matrix) place.v[0] = a;
         for (; i < n; i++) copy[i] = heap[from + i];
         changed(place, k);
       };
@@ -576,9 +589,10 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
   const stays = () => target === null && keptAt === frame && !over;
   P.bindFramebuffer = function (at, buffer) { if (at !== READ) target = buffer ?? null; gl.bindFramebuffer.call(this, at, buffer); };
   for (const k of ['clear', 'clearBufferfv', 'clearBufferiv', 'clearBufferuiv', 'clearBufferfi']) if (gl[k]) P[k] = function (...a) { if (!stays()) gl[k].apply(this, a); };
-  function draw(c, k, a) {
+  // a function of the browser does not look at the arguments that it has not
+  function draw(c, k, x, y, z, u, v, w) {
     if (fill) gl.depthMask.call(c, true);
-    gl[k].apply(c, a);
+    gl[k].call(c, x, y, z, u, v, w);
     if (fill) gl.depthMask.call(c, false);
     measure(c);
   }
@@ -594,12 +608,12 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
   P.bindVertexArray = function (a) { array = a; gl.bindVertexArray.call(this, a); };
   P.enable = function (what) { if (what === CULL) cull = true; if (what === BLEND) blend = true; gl.enable.call(this, what); };
   P.disable = function (what) { if (what === CULL) cull = false; if (what === BLEND) blend = false; gl.disable.call(this, what); };
-  for (const k of ['drawArraysInstanced', 'drawElementsInstanced']) P[k] = function (...a) { if (mayDraw(this)) draw(this, k, a); };
+  for (const k of ['drawArraysInstanced', 'drawElementsInstanced']) P[k] = function (x, y, z, u, v) { if (mayDraw(this)) draw(this, k, x, y, z, u, v); };
   for (const k of ['drawArrays', 'drawElements', 'drawRangeElements']) {
-    P[k] = function (...a) {
+    P[k] = function (x, y, z, u, v, w) {
       if (!mayDraw(this)) return;
       if (!alone) here(this);
-      draw(this, k, a);
+      draw(this, k, x, y, z, u, v, w);
     };
   }
   // A joined program reads the place of an instance. A mesh has no list of them, so all its vertices get these values: in the

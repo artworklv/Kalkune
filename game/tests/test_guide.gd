@@ -396,6 +396,45 @@ func test_the_moments_of_the_other_cards() -> bool:
 	return true
 
 
+## The rule of the body that stays: after 2 min of the game, with a zombie near. It tells a rule, so he knows it when he read it.
+func test_who_leaves_in_a_fight_hears_the_rule_of_the_body() -> bool:
+	await _start()
+	_steps.known.merge({"shoot": true, "head": true, "reload": true})
+	var w := _steps.watch
+	w.played = 119.0
+	t.check(not w.wants("leave", 30.0), "not in the first 2 min")
+	w.played = 120.0
+	t.equal([w.wants("leave", 30.0), w.wants("leave", 41.0), w.wants("leave", INF)], [true, false, false], "a zombie within 40 m, not farther, not without one")
+	_world.player.seat = Node.new()
+	t.check(not w.wants("leave", 30.0), "not in a car")
+	_world.player.seat.free()
+	_world.player.seat = null
+	_pass(12.0)
+	t.equal(_steps.line, "", "no zombie: no card")
+	_zombie(1, 30.0)
+	_pass(7.0)
+	t.equal(_steps.line, "", "the first seconds of a fight are quiet")
+	_pass(4.0)
+	t.equal([_steps.line, _hud._guide.id], ["leave", "leave"], "then the card")
+	_pass(3.0)
+	_steps.rest()                     # he dies before he read all of it
+	t.equal([_steps.line, _steps.seen("leave"), _steps.known.has("leave")], ["", 1, false], "it came one time, and he does not know it yet")
+	_pass(170.0)
+	t.equal(_steps.seen("leave"), 1, "not soon again")
+	_pass(15.0)
+	t.equal([_steps.line, _steps.seen("leave")], ["leave", 2], "the second time")
+	_pass(FirstSteps.CARD_S)
+	t.equal([_steps.line, _steps.known.has("leave"), Prefs.table(FirstSteps.STORE).has("leave")], ["", true, true], "9 s: he read it, and the browser keeps it")
+	_pass(400.0)
+	t.equal([_steps.line, _steps.seen("leave")], ["", 2], "it never comes again")
+	_new({"old": true, "shoot": true, "head": true, "reload": true})
+	_steps.watch.played = 500.0
+	_pass(4.0)
+	t.equal(_steps.line, "leave", "the rule is new also for who knows the game")
+	_zombies.all.clear()
+	return true
+
+
 func test_the_switch_and_the_keys_of_the_player() -> bool:
 	await _start()
 	_weapons.dark = true
@@ -430,7 +469,17 @@ func test_each_card_has_its_words_and_its_picture() -> bool:
 	await _start()
 	t.check(Guide.ready(), "data/ui/guide.webp")
 	t.equal(Guide._sheet.get_size(), Vector2i(Guide.COLUMNS, 4) * Guide.CELL, "the size of the pictures")
-	t.check(Guide.CARDS.size() <= Guide.COLUMNS * 4, "room for all")
+	t.equal(Guide.CARDS.size(), Guide.COLUMNS * 4, "20 pictures: the sheet is full")
+	var bytes := Guide._sheet.get_data()
+	var colours := {}
+	for i in range(0, bytes.size(), 3):
+		colours[bytes[i] << 16 | bytes[i + 1] << 8 | bytes[i + 2]] = true
+	t.check(colours.size() <= 64, "one palette of at most 64 colours: %d" % colours.size())
+	var last := Guide._sheet.get_region(Rect2i(Vector2i(4, 3) * Guide.CELL, Guide.CELL)).get_data()
+	var own := {}
+	for i in range(0, last.size(), 3):
+		own[last[i] << 16 | last[i + 1] << 8 | last[i + 2]] = true
+	t.check(Guide.CARDS.keys()[-1] == "leave" and own.size() > 16, "the last cell is the picture of the body that stays: %d colours" % own.size())
 	for id in Guide.CARDS:
 		t.check(id in Guide.ORDER or Guide.CARDS[id].get("page", false), "%s can come" % id)
 	for l: Array in I18n.LANGS:
@@ -462,6 +511,13 @@ func test_the_page_shows_all_cards() -> bool:
 	var letters: Array = page._large.find_children("*", "Label", true, false).map(func(n: Label) -> String: return n.text)
 	t.check("J" in letters, "the key of now: %s" % [letters])
 	t.check(page._buttons.build.get_child_count() > page._buttons.map.get_child_count(), "a hook for what he did")
+	page.choose("leave")
+	letters = page._large.find_children("*", "Label", true, false).map(func(n: Label) -> String: return n.text)
+	t.check("Esc" in letters, "the key of the pause, which nobody can change: %s" % [letters])
+	t.equal(page._buttons.leave.get_child_count(), page._buttons.map.get_child_count(), "no hook for a rule that he did not read")
+	Prefs.put(FirstSteps.STORE, JSON.stringify({"build": true, "leave": true}))
+	page.render()
+	t.check(page._buttons.leave.get_child_count() > page._buttons.map.get_child_count(), "a hook when he read it")
 	page._switch.button_pressed = false
 	t.equal(Options.opts.hints, false, "the switch")
 	page._switch.button_pressed = true

@@ -4,6 +4,8 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The BTR rolls over zombies that crawl and those behind it. The shells of the artillery do not stop the game for 1 to 4 s any more, and a shell on a house opens its roof and the storey below it. [Details](changelog/2026-12-30-shells-crush.md)
+- Who leaves the game stays on the map for 10 seconds more, and the dead and the players can still kill him. The others see the words "left" and the seconds above him. A new card of the guide tells this rule. [Details](changelog/2026-12-30-leave-body.md)
 - Zombies time their jumps to the arc. The Siren’s dress follows her knees even at a distance. [Details](changelog/2026-12-30-zombie-cloth.md)
 - The automatic size of the picture uses the free time of the graphics card: on a Mac it no longer stays at 60 % because of a few long frames. In Firefox it now gets smaller when the game is slow. [Details](changelog/2026-12-30-picture-size.md)
 - Controls shows the right gun on each number key. Without a pistol the key 3 showed C4; now a gun that you do not have is a pale picture on its own key. [Details](changelog/2026-12-30-gun-keys.md)

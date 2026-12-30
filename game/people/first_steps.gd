@@ -300,6 +300,8 @@ func step(delta: float) -> void:
 		_counted = true
 		_count(line)
 	if line and _left <= 0.0:
+		if Guide.CARDS.get(line, {}).get("told", false):      # a rule: he read all of it
+			_store(line)
 		_hide()
 	_since += delta
 	if _since >= LOOK:
