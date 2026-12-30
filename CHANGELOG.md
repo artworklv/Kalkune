@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The open country is 5 to 7 times faster on the graphics card: for each pixel a shader looked through all lamps of the buildings at Jubilejas iela. Firefox has 89 frames in a second at the lake road in place of 18. [Details](changelog/2026-12-30-lamp-loop.md)
 - The first visit is 6 seconds shorter on a Mac: 46 seconds in place of 52. The game does not wait for shaders that no scene draws. [Details](changelog/2026-12-30-first-visit.md)
 - 229 houses of Grīva and Lower Kalkūni look more like their photos: roofs, storeys, walls, windows, chimneys and annexes. [Details](changelog/2026-12-30-town-photos.md)
 - On a Mac the first look through the scope of the SVD stopped the game for 3 to 4 seconds. Now it does not. [Details](changelog/2026-12-30-scope.md)

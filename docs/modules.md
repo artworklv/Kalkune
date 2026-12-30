@@ -156,6 +156,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - A loop with a constant end in a shader stays a loop (`steady` in `passes.js`): the driver of NVIDIA copied its body before. The same function
   called 4 times in a row is 4 copies too: write a loop.
 - Each new shader costs about 4 programs at the first visit: use a uniform in place of a new shader when the render modes are the same.
+- A loop over a table for each pixel needs a cheap test before it, so most pixels leave it out (`lamp_cell`: a box round all zones, then one round each building).
+  The loop over its 30 zones took 23 of 27 ms at the lake road, where no zone is.
 - A view has at most 96 render pipelines. A pipeline is one program with one form of the vertices, one blending, one colour mask and one format of the target.
   Chrome on a Mac (ANGLE with Metal) has a list of them for each WebGL context: at 96 it drops all but the 64 that it used last. A frame uses its pipelines in the
   same order as the frame before. So a view with more than 96 finds none of them and makes all of them again in each frame: 10 ms on an M1 Pro.
