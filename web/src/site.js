@@ -23,6 +23,17 @@ const sectionOf = (name) => /__(K0_-?\d+_-?\d+|[KJTNQ]\d|V\d\d|[A-D])(?:_|$)/.ex
 // its error is less than a pixel: EDGE x the distance, for a picture 1600 pixels wide.
 const PROPS = { shrub_04: [[10, 0.3, 0.01], [25, 0.08, 0.04]], water_manhole_cover: [[6, 0.15, 0.01], [20, 0.03, 0.05]] };
 const EDGE = 0.0017, PRUNE_ABOVE = 0.6;
+// The walls and the fittings from afar: no point moves more than `FAR` m, and what is smaller is gone. The engine takes this form where `FAR` is less
+// than a pixel, for each camera by its own field: at 270 m, in a sight much farther. The yard was 1.35 million triangles for a strip on the horizon.
+export const FAR = 0.25;      // m
+const FAR_FROM = 200, FAR_GAIN = 0.8;      // triangles: fewer stay as they are; the part that may be left
+
+/** The triangles of the far form, or null when it is not worth it. `MeshoptSimplifier` is ready. */
+export function farForm(idx, pos) {
+  if (idx.length < 3 * FAR_FROM) return null;
+  const [far] = MeshoptSimplifier.simplify(idx, pos, 3, 3, FAR, ['Prune', 'ErrorAbsolute']);
+  return far.length >= 3 && far.length < FAR_GAIN * idx.length ? far : null;
+}
 const propLevels = new Map();
 function levelsOf(key, name, { pos, idx }) {
   if (!propLevels.has(key)) {
@@ -242,7 +253,8 @@ class Batch {
     const { pos, nor, idx, cut } = this.made;
     b.made = { pos: pos.subarray(3 * v, 3 * (v + b.n)), nor: nor.subarray(3 * v, 3 * (v + b.n)), cut: cut.subarray(2 * v, 2 * (v + b.n)), idx: idx.subarray(t, t + b.i).map((i) => i - v) };
   }
-  write(pack) {
+  /** `whole` = no far form: a ground that is not the same as its neighbour leaves a crack of sky between them. */
+  write(pack, whole = false) {
     const pos = new Float32Array(3 * this.n), nor = new Float32Array(3 * this.n), uv = new Float32Array(2 * this.n), idx = new Uint32Array(this.i);
     const col = new Float32Array(4 * this.n).fill(1);      // also when none has a colour: another form of the vertices is a pipeline more for each shader (docs/modules.md)
     // [how holes cut it, the leaf]; a plant or a manhole goes with the ground under it: it has the place of its middle
@@ -274,6 +286,9 @@ class Batch {
         }
         return [edge, pack.add(index)];
       });
+    } else {
+      const far = whole ? null : farForm(idx, pos);
+      if (far) out.lods = [[FAR, pack.add(far)]];
     }
     return out;
   }
@@ -492,7 +507,7 @@ export async function buildSite(site, quarter, meta, kv, roads = null, keep = nu
     return pack.add(colors);
   };
   const written = joinSmall([...batches.values()], materials).map(({ batch: b, of, ...rest }) => {
-    const out = { ...rest, ...b.write(pack) };
+    const out = { ...rest, ...b.write(pack, materials[rest.material].ground !== null) };
     let v = 0, t = 0;
     for (const { batch } of of ?? []) { b.give(batch, v, t); v += batch.n; t += batch.i; }      // for the casters: they stay in their sections
     return out;
