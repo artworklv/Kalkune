@@ -39,6 +39,7 @@ var look: Dictionary
 var rig: ZombieRig
 var row: int                    ## of the state texture
 var size: float                 ## against a player of 1.75 m
+var _chest_trim := 0.0
 var parts: Array[Dictionary] = []      ## the hit capsules: `Actor.BODY` in the size of this body
 var position := Vector3.ZERO
 var yaw := 0.0
@@ -94,6 +95,11 @@ func _init(k: int, l: Dictionary, r: ZombieRig) -> void:
 			if p.has(key):
 				own[key] = p[key] * size
 		parts.append(own)
+	# Actor.BODY starts with pelvis, chest and head. A hemisphere wider
+	# than the length of the head can hide the entire skull at the neck.
+	var radius: float = parts[1].r
+	if radius > parts[2].len:
+		_chest_trim = radius - ZombieRig.STUMPS[0] * size
 
 
 # ---------------------------------------------------------------- the clips
@@ -287,6 +293,10 @@ func raycast(from: Vector3, way: Vector3, far: float, was := {}) -> Dictionary:
 		if gone(p.part, was.get("lost", lost)):
 			continue
 		var ends := _capsule(p, m, to)
+		# Retain the width at the ribs. Stop the upper cap one neck
+		# radius above the collar, along the spine of the pose in view.
+		if _chest_trim > 0.0 and p.part == "chest":
+			ends[1] = ends[1].move_toward(ends[0], _chest_trim)
 		var t := Actor.ray_capsule(from, way, ends[0], ends[1], p.r)
 		if t >= 0.0 and t <= far and (best.is_empty() or t < best.dist):
 			best = {"part": p.part, "position": from + way * t, "dist": t}
