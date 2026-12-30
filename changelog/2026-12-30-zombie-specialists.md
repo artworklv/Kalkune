@@ -113,12 +113,13 @@ The model list in `models.lock.json` stays unchanged. `tools/specialists.mjs` bu
 
 ## Checks on this computer
 
-- On main at `6f5e5407`, `tools/check.sh` passed 30,088 assertions in 77 Godot suites, including 468 in the new suite, plus 217 web tests, 13 MCP tests and 67 Python tests. Debug and release web exports passed.
+- On main at `95a782d8`, `tools/check.sh` passed 30,081 assertions in 77 Godot suites, including 472 in the new suite, plus 218 web tests, 13 MCP tests and 67 Python tests. Debug and release web exports passed.
 - Two installs from the review ZIP files passed. One used the original seventeen bodies and one used the new models. The 148 files in the standard web build and the model lock kept their SHA-256 digests.
 - The Rust tests passed 1,004 cases in each build, with 22 ignored. The WebSocket test confirmed both join modes and a late spectator. The local browser recorded 336 views and 22 detached heads in flight or at rest. The game applied six five-point poison ticks over five seconds and stopped on expiry.
 - The web test fired at the head, both forearms and both calves, checked the outgoing part, applied the corresponding wound and verified the next ray. The specialist run covered 55 hits. The joint build with [#296](https://github.com/edgarMeinart/Kalkune/pull/296) and all 28 appearances covered 140. This separate correction lets headshots reach the Glutton above its chest.
 - A headless replay of the packed poses tested six angles, four distances, four clips and four times per clip. Of 4,224 rays toward the face, 3,888 hit the head. Rays toward the eyes hit the head 4,062 times. An arm or another nearer body part can occlude the target.
-- `tools/specialist_drops.mjs` checked 5,280 throws of the 55 parts over level and sloping surfaces. The slowest stop was 3.103 s on the level and 9.095 s on a slope. The largest final contact error was below 0.001 mm.
+- `tools/specialist_physics.mjs` fires two grazing shots per pose, 2 mm inside the ends of the fitted head. Applying the new distance filter from main with only the human dimensions lost 1,257 valid shots at the sharkhead’s snout. The filter now includes the two ends of the fitted capsule and its radius. All 45,660 shots matched a full test of the parts. A separate replay of 136,980 rays over sloping ground, previous poses, wounds and transitions also gave no differences.
+- The same tool checked 5,280 throws of the 55 parts over level and sloping surfaces. The slowest stop was 3.103 s on the level and 9.095 s on a slope. The largest final contact error was below 0.001 mm.
 
 The comparison used a client based on `43cf9ce`. Each run drew 128 bodies in the same yard at 1280 × 720, with 22 near, 58 middle and 48 far. The first number uses the 17 new ordinary appearances. The second swaps in specialists. The test used Chromium with ANGLE OpenGL and an RTX 4060 Ti. Each number is the median of fourteen groups of 500 frames, with the run order reversed halfway through. The test read the 3D viewport size before the first group and after every group.
 

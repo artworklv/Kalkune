@@ -85,7 +85,9 @@ After `encounter` you can supply any of `sprinter`, `jumper`, `frog`, `vomit`, `
 
 Two more encounters use the player's gun. The test looks down the sights and fires at the chest until the server confirms the necessary damage. A different attacker can kill the shooter first. With `encounter sharkhead --fire` it waits for the acceleration at half health. With `encounter succubus --fire` it waits for the wounded attacker to regain health after a bite. Results go to `build/siege-check/wounded/<role>/`. Run each under a separate Chrome lease.
 
-To check the detached parts with the installed meshes, run `bun tools/specialist_drops.mjs` after the Godot import. It bakes the same five fragments per actor as the unpack worker. It tries 48 throws on level ground and 48 on slopes with eight frame intervals. Each part must stop within 20 seconds. At rest every vertex must clear the plane, with the lowest point within 0.1 mm of it.
+Run `bun tools/specialist_physics.mjs` after the Godot import to check the installed meshes. For every pose, two shots graze the edges of the fitted skull. The quick test that discards distant rays must give the same result as checking every body part.
+
+The same tool bakes the five fragments per actor with the unpack worker. It tries 48 throws on level ground and 48 on slopes with eight frame intervals. Each part must stop within 20 seconds. At rest every vertex must clear the plane, with the lowest point within 0.1 mm of it.
 
 Four more checks use the browser. Run each command under a separate Chrome lease. The measurements need an exclusive lease.
 
