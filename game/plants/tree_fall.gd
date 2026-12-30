@@ -40,6 +40,10 @@ class Motion:
 
 const NOTCH_AT := 0.3                ## bark.gdshader has the same two: where the depth of a notch ends, in radii from the middle
 const NOTCH_SLOPE := 0.8
+const OWN := 24                      ## so many trees have cut faces of their own outline
+## The rings of the wood on a cut face: from, to (parts of the radius), the colour.
+const RINGS: Array[Array] = [[0.0, 0.10, Color(0.62, 0.50, 0.38)], [0.10, 0.26, Color(1.12, 1.08, 1.0)], [0.26, 0.31, Color(0.80, 0.70, 0.56)], [0.31, 0.50, Color(1.16, 1.12, 1.04)],
+	[0.50, 0.54, Color(0.82, 0.72, 0.58)], [0.54, 0.70, Color(1.18, 1.14, 1.06)], [0.70, 0.735, Color(0.84, 0.74, 0.60)], [0.735, 1.0, Color(1.22, 1.18, 1.10)]]
 var state: Dictionary[int, Vector3i] = {} ## the number of a tree -> a, d, y; also of trees that are not loaded
 
 var _world: World
@@ -65,6 +69,8 @@ var _faces := MultiMesh.new()        ## the smooth faces of the cuts, at the stu
 var _heaps := MultiMesh.new()        ## the sawdust
 var _wood := MultiMesh.new()
 var _wood_due := false
+var _own: Dictionary[int, Array] = {}      ## tree -> its 2 faces of `_own_face`
+var _paint: Material
 
 
 ## The damage by bullets that fells a trunk of the diameter `wide` (m).
@@ -115,7 +121,8 @@ func setup(world: World, trees: Trees) -> void:
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = _wood
-	node.material_override = Lit.from(paint)
+	_paint = Lit.from(paint)
+	node.material_override = _paint
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	_faces.transform_format = MultiMesh.TRANSFORM_3D
@@ -154,23 +161,62 @@ func setup(world: World, trees: Trees) -> void:
 func _face() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bark := Color(0.26, 0.20, 0.15)
-	var rings: Array[Array] = [[0.0, 0.10, Color(0.62, 0.50, 0.38)], [0.10, 0.26, Color(1.12, 1.08, 1.0)], [0.26, 0.31, Color(0.80, 0.70, 0.56)], [0.31, 0.50, Color(1.16, 1.12, 1.04)],
-		[0.50, 0.54, Color(0.82, 0.72, 0.58)], [0.54, 0.70, Color(1.18, 1.14, 1.06)], [0.70, 0.735, Color(0.84, 0.74, 0.60)], [0.735, 0.95, Color(1.22, 1.18, 1.10)], [0.95, 1.0, bark]]
 	for i in 20:
 		var p := Vector3.RIGHT.rotated(Vector3.UP, i / 20.0 * TAU)
 		var q := Vector3.RIGHT.rotated(Vector3.UP, (i + 1) / 20.0 * TAU)
-		for ring in rings:
+		for ring in RINGS:
 			st.set_color(ring[2])
 			st.set_normal(Vector3.UP)
 			for v: Vector3 in [p * ring[0], p * ring[1], q * ring[1], p * ring[0], q * ring[1], q * ring[0]]:
 				st.add_vertex(v)
-		st.set_color(bark)
+		st.set_color(RINGS[-1][2])
 		var low := Vector3.DOWN * 0.12
 		for v: Vector3 in [p, 0.9 * p + low, q, q, 0.9 * p + low, 0.9 * q + low]:
 			st.set_normal(Vector3(v.x, 0, v.z).normalized())
 			st.add_vertex(v)
 	return st.commit()
+
+
+## The cut face of one trunk: its own outline, so nothing of it is outside the bark and nothing is missing.
+func _own_face(edge: PackedVector2Array) -> ArrayMesh:
+	var middle := Vector2.ZERO
+	for p in edge:
+		middle += p / edge.size()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for i in edge.size():
+		var p := edge[i] - middle
+		var q := edge[(i + 1) % edge.size()] - middle
+		for ring in RINGS:
+			st.set_color(ring[2])
+			for v: Vector2 in [p * ring[0], p * ring[1], q * ring[1], p * ring[0], q * ring[1], q * ring[0]]:
+				st.add_vertex(Vector3(middle.x + v.x, 0.0, middle.y + v.y))
+	return st.commit()
+
+
+## The two faces of a level cut at `t`, or false: too many, or no outline.
+func _show_own(t: Trees.Plant) -> bool:
+	if not _own.has(t.id):
+		var edge := _trees.outline(t, t.fall.z)
+		if edge.size() < 3 or _own.size() >= OWN:
+			return false
+		var both: Array[MeshInstance3D] = []
+		var mesh := _own_face(edge)
+		for k in 2:
+			var node := MeshInstance3D.new()
+			node.mesh = mesh
+			node.material_override = _paint
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end = 60.0
+			add_child(node)
+			both.append(node)
+		_own[t.id] = both
+	var to := Vector2(t.fall.x, t.fall.y)
+	var over := Basis(Vector3.UP.cross(Vector3(to.x, 0, to.y)).normalized(), to.length()) if to.length() > 1e-3 else Basis.IDENTITY
+	_own[t.id][0].transform = Transform3D(Basis.IDENTITY, t.over(t.fall.z))
+	_own[t.id][1].transform = Transform3D(over * Basis.from_scale(Vector3(1, -1, 1)), t.point(t.fall.z + 0.7 * t.fall.w))
+	return true
 
 
 ## A chainsaw made a notch in a tree: it will fall in the direction `d` for `left` s; 0 = the notch is over.
@@ -334,17 +380,25 @@ func _show_wood() -> void:
 	var n := 0
 	var faces := 0
 	var heaps := 0
+	for id: int in _own.keys():
+		if not cuts.has(id) or not _trees.by_id.has(id) or not _trees.by_id[id].shown:
+			for node: Node in _own[id]:
+				node.queue_free()
+			_own.erase(id)
 	var cut: Array[Dictionary] = []      # what the bark must leave out
 	for t: Trees.Plant in _broken.keys().slice(-256):
 		if not t.shown:
 			continue
 		if cuts.has(t.id) and faces < _faces.instance_count - 1:
 			_trees.ring_at(t, t.fall.z, t.fall.w)
-			var both := cut_faces(t)
-			_faces.set_instance_transform(faces, both[0])
-			_faces.set_instance_transform(faces + 1, both[1])
-			faces += 2
-			if absf(cuts[t.id]) < 3.0:               # level: the gap is one of a saw
+			var level := absf(cuts[t.id]) < 3.0      # the cut of a saw, or a flat stroke
+			var own := level and _show_own(t)
+			if not own:
+				var both := cut_faces(t)
+				_faces.set_instance_transform(faces, both[0])
+				_faces.set_instance_transform(faces + 1, both[1])
+				faces += 2
+			if level:
 				var bark := _trees.bark_at(t, t.fall.z)
 				cut.append({"t": t, "y": t.fall.z, "bark": bark, "d": 0.0, "gap": maxf(0.7 * t.fall.w, 0.005)})
 				if heaps < _heaps.instance_count:
@@ -462,7 +516,7 @@ func _settle(t: Trees.Plant, a: int) -> void:
 	var down := a >= FELLED
 	if down != t.down:
 		t.down = down
-		_trees.recheck()
+		_trees.look_at_ground(t)
 	if down and 2.0 * t.r >= BREAKS:
 		_broken[t] = true
 	else:

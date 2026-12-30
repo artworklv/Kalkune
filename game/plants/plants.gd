@@ -62,8 +62,8 @@ func _listen() -> void:
 	if destruction == null:
 		return
 	destruction.hole_made.connect(func(_house: int, at: Vector3, radius: float) -> void: _look_at_pieces(at, radius + 1.5))
-	destruction.crater_made.connect(func(_at: Vector3, _radius: float, _bowl: float, _kind: int) -> void:
-		trees.ground_changed()
+	destruction.crater_made.connect(func(at: Vector3, radius: float, _bowl: float, _kind: int) -> void:
+		trees.ground_changed(at, radius)
 		grass.ground_changed())
 	destruction.restored.connect(func(_house: int) -> void:
 		_look_at_pieces(Vector3.ZERO, INF)
@@ -208,8 +208,8 @@ func remove_trees(key: String) -> void:
 	trees.remove_set(key)
 
 
-func add_reeds(key: String, rows: PackedFloat32Array) -> void:
-	reeds.add(key, rows)
+func add_reeds(key: String, rows: PackedFloat32Array, at_once := true) -> void:
+	reeds.add(key, rows, at_once)
 
 
 func remove_reeds(key: String) -> void:

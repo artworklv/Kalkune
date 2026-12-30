@@ -14,6 +14,7 @@ const SIGHT_TURNED := 0.9988              ## of 2.8 degrees: down a magnifying s
 const SIGHT_MORE := 0.055                 ## rad: … and has the trees so far beside its field
 const SCOPE_ZOOM := 2.0
 const TICK := 0.5
+const LOOK := 500
 const TRUNK_H := 3.0                      ## m: the part of a trunk that stops a player
 const LAYER_TRUNKS := 256                 ## the trunks round the player
 const LAYER_STOPS := 512                  ## those that stop a vehicle, and the logs that lie
@@ -99,12 +100,13 @@ var _field := 0.0
 var _sight := 0.0
 var _vehicle := Vector2.ZERO              # the height and the distance in the view of the vehicle that the camera looks at, 0 = none
 var _bark: Dictionary[Vector2i, Vector3] = {}
+var _outlines: Dictionary[Vector2i, PackedVector2Array] = {}
 var _rings: Dictionary[int, PackedFloat32Array] = {}      ## kind -> the heights of `ring_at`, in the mesh
 var _bark_shader: Shader = load("res://plants/bark.gdshader")
 var _saw_tree := PackedVector4Array()
 var _saw_cut := PackedVector4Array()
 var _wait := 0.0
-var _dug := true
+var _look: Array[Plant] = []            ## the trees whose ground is looked at next: it can be a crater, or whole again
 var _bodies: Dictionary[Plant, StaticBody3D] = {}
 var _bodies_wait := 0.0
 
@@ -181,9 +183,15 @@ func setup(world: World, pack: Pack) -> void:
 		_chunk(list)
 
 
-## A crater is there, or the ground is whole again.
-func ground_changed() -> void:
-	_dug = true
+## A crater is there (the trees round it are looked at), or the ground is whole again (all of them).
+func ground_changed(at := Vector3.INF, radius := 0.0) -> void:
+	if not at.is_finite():
+		_look.assign(by_id.values())
+		return
+	var reach := radius + CELL
+	for i in range(floori((at.x - reach) / CELL), floori((at.x + reach) / CELL) + 1):
+		for k in range(floori((at.z - reach) / CELL), floori((at.z + reach) / CELL) + 1):
+			_look.append_array(_grid.get(Vector2i(i, k), []))
 
 
 ## The bark and the cards of a kind as 2 surfaces of one mesh.
@@ -292,7 +300,7 @@ func add_set(key: String, rows: Variant) -> void:
 		for i in range(0, flat.size(), 10):
 			list.append(_record(flat.slice(i, i + 10)))
 	_sets[key] = {"multi": _chunk(list), "trees": list}
-	_dug = true
+	_look.append_array(list)
 	_eye = Vector3.INF
 	if on_set.is_valid():
 		on_set.call(list)
@@ -347,8 +355,8 @@ func burn(t: Plant, part: float) -> void:
 		t.near.set_instance_custom_data(t.near_slot, t.custom())
 
 
-func recheck() -> void:
-	_dug = true
+func look_at_ground(t: Plant) -> void:
+	_look.append(t)
 
 
 ## The mesh of a trunk has a ring at each metre only, so a cut would draw it out thin from one to the next. The kind gets rings of its own
@@ -477,9 +485,12 @@ func bark_at(t: Plant, y: float) -> Vector3:
 						of[at_] = n
 			of[e] = n
 	var trunk := Rect2()
-	for r: Rect2 in rings:
+	var it := -1
+	for n in rings.size():
+		var r := rings[n]
 		if r.get_center().length() < 6.0 * kinds[t.kind].trunk and r.size.x + r.size.y > trunk.size.x + trunk.size.y:
 			trunk = r
+			it = n
 	if not trunk.has_area():
 		return Vector3(0, t.r * (1.0 - 0.8 * y / t.h), 0)
 	var middle := trunk.get_center()
@@ -487,7 +498,23 @@ func bark_at(t: Plant, y: float) -> Vector3:
 	var b := t.pose().basis
 	var world := b.x * middle.x + b.z * middle.y
 	_bark[key] = Vector3(world.x, wide * t.scale * t.width, world.z)
+	var edge: Array[Vector2] = []
+	for p: Vector2i in of:
+		if of[p] == it:
+			edge.append(Vector2(p) / 2000.0)
+	edge.sort_custom(func(p: Vector2, q: Vector2) -> bool: return (p - middle).angle() < (q - middle).angle())
+	var out := PackedVector2Array()
+	for p in edge:
+		var at_ := b.x * p.x + b.z * p.y
+		out.append(Vector2(at_.x, at_.z))
+	_outlines[key] = out
 	return _bark[key]
+
+
+## The corners of the trunk there, m from its straight line, round it.
+func outline(t: Plant, y: float) -> PackedVector2Array:
+	bark_at(t, y)
+	return _outlines.get(Vector2i(t.id, roundi(y * 20.0)), PackedVector2Array())
 
 
 func crown(t: Plant) -> Vector2:           ## the radius, the height of its middle
@@ -575,10 +602,8 @@ func _process(delta: float) -> void:
 		return
 	_wait -= delta
 	if _wait <= 0.0:
-		_wait = TICK
-		if _dug:
-			_dug = false
-			_look_for_craters()
+		if _look_for_craters():
+			_wait = TICK
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
@@ -639,11 +664,18 @@ func _place(eye: Vector3, way: Vector3, camera: Camera3D) -> void:
 
 
 ## A tree in a crater is gone until the ground is new; a tree that lies stays, with its foot in the crater.
-func _look_for_craters() -> void:
+## A look at all trees takes 15 ms on a Mac: `LOOK` us in a frame, true = none is left.
+func _look_for_craters() -> bool:
 	var ground := _world.module(&"destruction")
 	if ground == null:
-		return
-	for t: Plant in by_id.values():
+		return true
+	var end := Time.get_ticks_usec() + LOOK
+	while not _look.is_empty():
+		if Time.get_ticks_usec() > end:
+			return false
+		var t: Plant = _look.pop_back()
+		if by_id.get(t.id) != t:
+			continue
 		var hole: bool = ground.dug(t.at.x, t.at.z)
 		if not hole and t.shown and t.at.y == t.foot:
 			continue
@@ -653,6 +685,7 @@ func _look_for_craters() -> void:
 		if not t.shown:
 			_drop_body(t)
 		_eye = Vector3.INF
+	return true
 
 
 # ---------------------------------------------------------------- the trunks in the physics
