@@ -145,3 +145,37 @@ func test_an_oblique_doorway_with_its_open_leaf() -> bool:
 	t.check(missed.is_empty(), "a way through the door: not in %s" % [missed])
 	_stop()
 	return true
+
+
+## The town has 12 000 bodies: only the near ones are looked at all the time. One that comes near must not be missed, also when a tile goes away
+## in the middle of the look at all of them.
+func test_the_look_finds_each_body_that_comes_near() -> bool:
+	var root := Node3D.new()
+	(t as SceneTree).root.add_child(root)
+	var ways := WayFinder.new()
+	var shapes: Array[CollisionShape3D] = []
+	for i in 400:
+		var body := StaticBody3D.new()
+		body.collision_layer = Site.LAYER_WORLD
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		body.add_child(shape)
+		root.add_child(body)
+		body.position = Vector3(10.0 * i, 0, 0)
+		ways._on_added(shape)
+		shapes.append(shape)
+	var gone := {}
+	for to: float in [0.0, 2000.0, 3900.0]:
+		for frame in 200:
+			ways._scan(Vector3(to, 0, 0))
+			if frame == 10:
+				for k in 30:      # some that the look has passed: the last ones of the list take their places
+					gone[shapes[k]] = true
+					ways._on_removed(shapes[k])
+				shapes = shapes.slice(30)
+		var missing := shapes.filter(func(s: CollisionShape3D) -> bool: return absf(s.global_position.x - to) < WayFinder.RADIUS - 1.0 and not ways._of_node[s.get_instance_id()].waits)
+		t.equal(missing.size(), 0, "all near %d m wait for the worker" % to)
+		t.check(ways._near.size() < 40, "only near ones are looked at all the time: %d" % ways._near.size())
+	ways.free()
+	root.free()
+	return true
