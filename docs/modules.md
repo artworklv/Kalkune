@@ -196,7 +196,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   a text that no draw call uses. `tools/programs.mjs` makes it (it opens the build with `?collect`, SwiftShader is enough), and
   `tools/build.sh` calls it on GitHub from the same build, or stops. The tool opens the page a second time with the limits of a Mac (`tools/card.mjs`) and
   fails when that first picture asks for a program that is not in the file. A `#define` that the engine writes by a limit of the card goes into `fit` (`shaderStore.js`). On a computer of a developer: `tools/build.sh --programs <profile>`.
-  The tool also shows the first hit on the player, the start of a siege, the map and the settings, because their small programs have no warm-up.
+  The tool also shows the first hit on the player, the start of a siege, the map and the settings, because their small programs have no warm-up, and the far town by day and by night, which comes some seconds after the start.
 - **Rare programs.** The warm-ups show each material in each pass, so they ask for some 60 programs that no scene draws: 0.2 s for each at the first visit on a Mac.
   `data/rare.json` has their names (the values of the material and the switches of the engine). `tools/programs.mjs` marks them in `programs.bin`, and the loading does
   not wait for them (`rare` in `web/src/shaders.js`). The game makes such a program when a draw call needs it, with one long frame. A new shader is not in the list, so the loading waits for it.
@@ -219,6 +219,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
 - A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
+- The web build and `tools/models.mjs native` pack the vertices of all models anew (`tools/geometry.mjs`): positions to 0.12 mm in the yard and 0.008 mm in a small model,
+  normals to 0.02 degrees, texture coordinates to 1/32 texel. The reader still gets 32-bit floats. Two faces that must not flicker need more than 0.25 mm between them.
 - The web build and `tools/models.mjs native` use the small textures of `tools/textures.mjs` (table `CAPS`); `models/` keeps the full ones. A shader for a model of that table
   reads its textures with `NEAR_TEXELS(map, UV)` (`world/texels.gdshaderinc`): the texels show near the eye (requirement 80).
 - A long loop of the loading calls `await Pace.rest(get_tree())` (`game/core/pace.gd`) after each thing that it made: the page gets a frame each 0.12 s. Never inside the `setup` of a module: `_process`, `_draw` and signals would find it half made.

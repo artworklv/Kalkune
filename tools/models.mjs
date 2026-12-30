@@ -19,7 +19,7 @@ import { buildPlants } from '../web/src/plants.js';
 import { buildSite } from '../web/src/site.js';
 import { unpackGlb } from '../web/src/unpackGlb.js';
 import { buildRig } from '../web/src/zombieRig.js';
-import { CAPS, smallModels } from './textures.mjs';
+import { smallModels } from './textures.mjs';
 import { SET, write } from './tiles.mjs';
 import { weatherNoise } from '../web/src/weatherNoise.js';
 
@@ -89,7 +89,7 @@ async function pull() {
 
 async function native() {
   console.log(smallModels());
-  const from = (n) => join(CAPS[n] ? join(ROOT, 'build/models') : DIR, n);      // the textures as in the web build
+  const from = (n) => join(n.endsWith('.glb') ? join(ROOT, 'build/models') : DIR, n);      // the models as in the web build
   const make = { flat: flattenGlb, scene: unpackGlb, rig: buildRig };
   const code = Math.max(...['unpackGlb.js', 'flattenGlb.js', 'zombieRig.js'].map((n) => statSync(join(ROOT, 'web/src', n)).mtimeMs));
   for (const n of Object.keys(lock().files).filter((f) => f.endsWith('.glb'))) {
