@@ -923,6 +923,17 @@ func test_no_kind_misses_a_clip() -> bool:
 	return true
 
 
+## The worker measured each distant vertex. A second cutoff would undo the saved blends.
+func test_the_crowd_keeps_the_weights_from_the_worker() -> bool:
+	await _start()
+	var body: ZombieBody = _zombies.horde.create(8, 0)
+	for skin: Mesh in body.rig.looks[body.look.id]:
+		var mat := skin.surface_get_material(0) as ShaderMaterial
+		t.equal(mat.get_shader_parameter("distant_weights"), true, "the shader keeps the worker's blend")
+	_zombies.horde.dispose(body)
+	return true
+
+
 ## Most bodies are written without a transform: the same numbers as with it.
 func test_an_upright_body_is_drawn_at_its_place() -> bool:
 	await _start()
