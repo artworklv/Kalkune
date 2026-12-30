@@ -11,7 +11,6 @@ var spot := {}                     ## {at: Vector2, to (of a journey), why}
 
 var _map: Node
 var _rows: Dictionary[String, Control] = {}
-var _line := Label.new()
 var _seen := []
 
 
@@ -71,9 +70,9 @@ func refresh() -> bool:
 	if mode:
 		var good: bool = spot.get("why", "?") == ""
 		var words := I18n.text("gear.pick") if spot.is_empty() else I18n.text("gear.go." + mode, {"key": Binds.action_label(&"map_" + mode)}) if good else _reason(spot.why)
-		_line = PeopleUi.label(words, 23, 600, Glyphs.CREAM if spot.is_empty() else PeopleUi.GREEN if good else PeopleUi.RED)
-		_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		all.add_child(_line)
+		var line := PeopleUi.label(words, 23, 600, Glyphs.CREAM if spot.is_empty() else PeopleUi.GREEN if good else PeopleUi.RED)
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		all.add_child(line)
 	add_child(all)
 	return true
 
