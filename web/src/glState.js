@@ -65,13 +65,15 @@ export function install(P) {
   // the engine asks for each new framebuffer, only to tell a fault, and waits until the graphics process has done all calls before it: 8 s of the loading
   wrap('checkFramebufferStatus', (f) => function (at) { return mine(this) ? COMPLETE : f.call(this, at); });
   // the engine reads the places of a new MultiMesh back that nobody has written: zeros, and the same wait
-  wrap('bufferData', (f) => function (at, ...a) {
-    if (at === ARRAY && mine(this)) { const b = gl.getParameter.call(this, ARRAY_BOUND); if (b) blank[typeof a[0] === 'number' || !a[0] ? 'add' : 'delete'](b); }
-    f.call(this, at, ...a);
+  wrap('bufferData', (f) => function (at, data, use, from, n) {      // (the browser looks at the number of the arguments)
+    if (at === ARRAY && mine(this)) { const b = gl.getParameter.call(this, ARRAY_BOUND); if (b) blank[typeof data === 'number' || !data ? 'add' : 'delete'](b); }
+    if (from === undefined) f.call(this, at, data, use);
+    else f.call(this, at, data, use, from, n);
   });
-  wrap('bufferSubData', (f) => function (at, ...a) {
+  wrap('bufferSubData', (f) => function (at, to, data, from, n) {
     if (at === ARRAY && mine(this)) blank.delete(gl.getParameter.call(this, ARRAY_BOUND));
-    f.call(this, at, ...a);
+    if (from === undefined) f.call(this, at, to, data);
+    else f.call(this, at, to, data, from, n);
   });
   wrap('copyBufferSubData', (f) => function (from, to, ...a) { blank.delete(gl.getParameter.call(this, to === ARRAY ? ARRAY_BOUND : to)); f.call(this, from, to, ...a); });
   wrap('bindBufferBase', (f) => function (at, i, b) { if (at === FEEDBACK && b) blank.delete(b); f.call(this, at, i, b); });

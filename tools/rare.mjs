@@ -106,8 +106,10 @@ const PARTS = [
     const yard = [-36, await floor(-36, -44), -44], many = +(await gd('module("vehicles").list.size()')).value;
     await env(13);
     await ask({ place: [yard[0], yard[1] + 0.1, yard[2], 0, 0] });
-    for (let w = 0; w < 20; w++) {
-      await gd(`module("weapons").own.append(${w})`);
+    const guns = +(await gd('module("weapons").ammo.size()')).value;
+    await emit({ t: 'inv', hp: 100, armor: 0, ammo: Array(guns).fill(20) });
+    for (let w = 0; w < guns; w++) {
+      await gd(`module("weapons").carried.append(${w})`);      // else `select` does nothing
       await gd(`module("weapons").select(${w})`);
       await nap(700);
       await gd('module("weapons").set("_aim_held", true)');
@@ -116,6 +118,7 @@ const PARTS = [
       await gd('module("weapons").set("_aim_held", false)');
       await nap(300);
     }
+    if (+(await gd('module("weapons").current')).value !== guns - 1) throw new Error('the guns do not come into the hand');
     await say('guns');
     for (let c = 0; c < many; c++) {
       const [x, y, z] = String((await gd(`module("vehicles").list[${c}].position`)).value).match(/-?[\d.]+/g).map(Number);
