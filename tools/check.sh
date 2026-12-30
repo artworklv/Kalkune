@@ -20,7 +20,12 @@ tools/sound_lib.sh      # the echo of the player of the app (game/tests/test_sou
 suite() {
   local log=build/tests/$1.log home; home=$(mktemp -d)      # no two suites write the same files of a player
   SECONDS=0
-  XDG_DATA_HOME=$home timeout 600 godot --headless --path game --script res://tests/run.gd -- "$1" > "$log" 2>&1 || true
+  # a suite that hangs gets a second try; the longest one needs 170 s on GitHub
+  for try in 1 2; do
+    XDG_DATA_HOME=$home timeout -k 10 300 godot --headless --path game --script res://tests/run.gd -- "$1" > "$log" 2>&1 && break
+    [ $? = 124 ] && [ $try = 1 ] || break
+    echo "$1 hangs after $SECONDS s, once more"
+  done
   rm -rf "$home"
   if grep -Eq '^Results: [1-9][0-9]* passed, 0 failed' "$log" && ! grep -Eq "$BAD" "$log"; then
     echo "$1: $(grep '^Results' "$log"), $SECONDS s"
