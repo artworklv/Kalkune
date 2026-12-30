@@ -113,7 +113,7 @@ The model list in `models.lock.json` stays unchanged. `tools/specialists.mjs` bu
 
 ## Checks on this computer
 
-- On main at `95a782d8`, `tools/check.sh` passed 30,081 assertions in 77 Godot suites, including 472 in the new suite, plus 218 web tests, 13 MCP tests and 67 Python tests. Debug and release web exports passed.
+- On main at `30f826c7`, `tools/check.sh` passed 30,049 assertions in 77 Godot suites, including 472 in the new suite, plus 218 web tests, 13 MCP tests and 67 Python tests. Debug and release web exports passed.
 - Two installs from the review ZIP files passed. One used the original seventeen bodies and one used the new models. The 148 files in the standard web build and the model lock kept their SHA-256 digests.
 - The Rust tests passed 1,004 cases in each build, with 22 ignored. The WebSocket test confirmed both join modes and a late spectator. The local browser recorded 336 views and 22 detached heads in flight or at rest. The game applied six five-point poison ticks over five seconds and stopped on expiry.
 - The web test fired at the head, both forearms and both calves, checked the outgoing part, applied the corresponding wound and verified the next ray. The specialist run covered 55 hits. The joint build with [#296](https://github.com/edgarMeinart/Kalkune/pull/296) and all 28 appearances covered 140. This separate correction lets headshots reach the Glutton above its chest.
