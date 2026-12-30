@@ -83,17 +83,28 @@ func step(delta: float, fx: ZombieEffects) -> void:
 		if c.next > 0.0:
 			continue
 		c.next = 0.13
-		if not c.hiss and fx.ears().distance_squared_to(c.at) < 28.0 * 28.0:
+		var distance := fx.ears().distance_squared_to(c.at)
+		if distance > 64.0 * 64.0:
+			continue
+		if not c.hiss and distance < 28.0 * 28.0:
 			c.hiss = fx.voice("smoke_loop", c.at, {"loop": true, "rate": 0.78, "volume": 0.62, "fade": 0.25})
 		c.phase += 0.67
-		# A low rim outlines the dangerous area, with slower rising vapour inside it.
+		# Low sulphur rolls at the rim and a higher column over the source.
+		# Luminous droplets mark the edge above tall grass and after dark.
 		for j in 7:
 			var a: float = c.phase + TAU * j / 7.0
 			var axis := Vector3(cos(a), 0.0, sin(a))
-			var puff: Vector3 = c.at + axis * c.r * (0.82 if j % 2 else 0.43)
-			fx.particles({"n": 2, "p": puff + Vector3.UP * 0.22, "v": Vector3.UP * 0.8 + axis * 0.17,
-				"spread": 0.22, "tile": ZombieEffects.Tile.SMOKE, "color": 0x9ea842 if j % 2 else 0x647829,
-				"alpha": 0.39, "size": [0.86, 2.0], "life": minf(1.4, c.left), "drag": 0.45, "jitter": 0.25})
+			var rim := j % 2 == 0
+			var puff: Vector3 = c.at + axis * c.r * (0.82 if rim else 0.34)
+			fx.particles({"n": 2, "p": puff + Vector3.UP * 0.36, "v": Vector3.UP * (0.56 if rim else 1.04) + axis * 0.17,
+				"spread": 0.23, "tile": ZombieEffects.Tile.SMOKE_BOOK, "color": 0xd8e247 if rim else 0x8db42a,
+				"alpha": 0.69, "size": [0.83, 1.71 if rim else 2.22], "life": minf(1.48, c.left),
+				"drag": 0.45, "jitter": 0.21, "spin": 1.4})
+			if rim:
+				fx.particles({"n": 2, "p": puff + Vector3.UP * 0.5, "v": Vector3.UP * 0.58,
+					"spread": 0.29, "tile": ZombieEffects.Tile.SPARK, "color": 0xe7fb66, "additive": true,
+					"alpha": 0.75, "size": [0.044, 0.014], "life": minf(1.15, c.left), "jitter": 0.22})
+
 
 
 static func mend(z: Zombie, hp: int, fx: ZombieEffects, source: Zombie = null) -> void:
@@ -101,12 +112,12 @@ static func mend(z: Zombie, hp: int, fx: ZombieEffects, source: Zombie = null) -
 	if source and source != z:
 		var from := source.draw + Vector3.UP * 1.4
 		var distance := z.draw + Vector3.UP * z.height() * 0.6 - from
-		fx.particles({"n": 9, "p": from, "v": distance / 0.38, "spread": 0.31,
-			"tile": ZombieEffects.Tile.SPARK, "color": 0xe7a881, "stretch": 0.028,
-			"size": 0.038, "life": 0.38, "gravity": 0.0, "drag": 0.0})
+		fx.particles({"n": 16, "p": from, "v": distance / 0.38, "spread": 0.37, "jitter": 0.13,
+			"tile": ZombieEffects.Tile.SPARK, "color": 0xffc187, "stretch": 0.045, "additive": true,
+			"size": [0.078, 0.044], "life": 0.43, "gravity": 0.0, "drag": 0.0})
 	fx.particles({"n": 14, "p": z.draw + Vector3.UP * z.height() * 0.6, "dir": Vector3.UP, "cone": 0.75,
-		"speed": [0.4, 1.1], "tile": ZombieEffects.Tile.SPARK, "color": 0xd74555,
-		"size": 0.038, "life": 0.7, "gravity": 0.08, "jitter": 0.24})
+		"speed": [0.4, 1.1], "tile": ZombieEffects.Tile.SPARK, "color": 0xff374f, "additive": true,
+		"size": [0.105, 0.026], "life": 0.88, "gravity": 0.08, "jitter": 0.24})
 
 
 ## Local tells for the start of a skill. Damage, clouds and heals wait for
@@ -115,7 +126,7 @@ static func wind_up(z: Zombie, attack: int, at: Vector3, fx: ZombieEffects) -> v
 	var ahead := Vector3(-sin(z.yaw), 0.0, -cos(z.yaw))
 	if attack == ZombieKinds.Attack.SPIT:
 		var gas := z.specialist == "gas"
-		fx.particles({"n": 13, "p": at + ahead * 0.2, "dir": ahead + Vector3.DOWN * 0.3,
+		fx.particles({"n": 13, "p": at + ahead * 0.2, "dir": (ahead + Vector3.DOWN * 0.3).normalized(),
 			"speed": [0.2, 0.8], "cone": 0.77, "color": 0xb7bd4c if gas else 0x9cac32,
 			"tile": ZombieEffects.Tile.SMOKE if gas else ZombieEffects.Tile.DROP,
 			"size": [0.07, 0.17] if gas else [0.015, 0.049], "alpha": 0.67,
@@ -124,11 +135,11 @@ static func wind_up(z: Zombie, attack: int, at: Vector3, fx: ZombieEffects) -> v
 		fx.particles({"n": 24, "p": z.draw + Vector3.UP * 0.2, "dir": Vector3.UP,
 			"speed": [1.5, 2.4], "cone": 0.25, "jitter": 0.45,
 			"tile": ZombieEffects.Tile.SPARK, "color": 0x97e893 if z.specialist == "witch" else 0xe7a881,
-			"stretch": 0.032, "size": 0.025, "life": 0.73, "gravity": 0.0, "drag": 0.25})
+			"stretch": 0.032, "additive": true, "size": 0.058, "life": 0.73, "gravity": 0.0, "drag": 0.25})
 	elif attack == ZombieKinds.Attack.BITE and z.specialist == "chainsawhead":
 		fx.particles({"n": 10, "p": at + ahead * 0.32, "dir": Vector3.DOWN,
 			"speed": [1.0, 3.4], "cone": 0.78, "tile": ZombieEffects.Tile.SPARK,
-			"color": 0xffaa45, "stretch": 0.045, "size": 0.023, "life": 0.38, "gravity": 0.64})
+			"color": 0xffaa45, "additive": true, "stretch": 0.045, "size": 0.044, "life": 0.38, "gravity": 0.64})
 
 
 static func land(z: Zombie, fx: ZombieEffects) -> void:

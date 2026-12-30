@@ -175,7 +175,7 @@ func test_special_attacks() -> bool:
 	var visuals := ZombieSpecialists.new()
 	visuals.fumes(Vector3.ZERO, 3.6, 5.0)
 	visuals.step(0.1, effects)
-	t.equal(effects.emitted.size(), 7, "the cloud has a visible outline")
+	t.equal(effects.emitted.size(), 11, "seven billows and four clusters of droplets")
 	t.equal(effects.played, ["smoke_loop"], "a nearby cloud has a warning hiss")
 	for puff: Dictionary in effects.emitted:
 		t.check(puff.p.length() <= 3.6, "each puff starts inside the danger zone")
@@ -188,6 +188,17 @@ func test_special_attacks() -> bool:
 	t.equal(effects.played.size(), 2, "one loop per cloud")
 	visuals.clear()
 	t.check(effects.hiss.stopped, "leaving the siege stops a live loop")
+	effects.emitted.clear()
+	visuals.fumes(Vector3.RIGHT * 120.0, 3.6, 5.0)
+	visuals.step(0.1, effects)
+	t.check(effects.emitted.is_empty(), "a distant cloud costs no particles")
+	t.equal(effects.played.size(), 2, "the distant cloud is silent")
+	for role: String in ["gas", "vomit"]:
+		var carrier := _spawn(role)
+		carrier.yaw = 0.8
+		ZombieSpecialists.wind_up(carrier, ZombieKinds.Attack.SPIT, Vector3.ZERO, effects)
+		var direction: Vector3 = effects.emitted.back().dir
+		t.check(direction.is_normalized() and direction.y < 0.0, role + " has a unit cone axis")
 	var wounded := _spawn("succubus")
 	ZombieSpecialists.mend(wounded, 95, effects)
 	t.equal(wounded.hp, 95.0, "healing follows server HP")

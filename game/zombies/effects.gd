@@ -2,7 +2,7 @@ class_name ZombieEffects
 extends RefCounted
 ## What the zombies need of the modules fx, audio, destruction and hud. Each of them can be missing.
 
-enum Tile { SMOKE = 0, DUST = 1, SPARK = 2, DROP = 3, CHIP = 4, SHARD = 6 }                                  ## fx/particles.png
+enum Tile { SMOKE = 0, DUST = 1, SPARK = 2, DROP = 3, CHIP = 4, SHARD = 6, SMOKE_BOOK = 17 }                 ## fx/particles.png and volumes.png
 enum Mark { BLOOD_A = 9, BLOOD_B = 10, SCORCH = 12 }                               ## fx/decals.png
 
 var world: World
