@@ -25,7 +25,6 @@ func _init() -> void:
 	size = Vector2i(512, 512)
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	msaa_3d = Viewport.MSAA_2X
 	use_hdr_2d = true      # the code of the main view (light x 8): without it all above 1/8 is white
 	# near 0.25: below the radius of the player (a muzzle at a wall does not see through it), and no z-fighting far away
 	camera.near = 0.25
@@ -55,6 +54,8 @@ func configure(id: String, def: Dictionary, r: float) -> void:
 
 ## The picture has no tone curve of its own: the lens is a part of the main view, which has one.
 func _dress() -> void:
+	# The same samples as the main view: a card makes each program anew for another kind of target, on a Mac 4 s in one frame at the first look
+	msaa_3d = get_parent().get_viewport().msaa_3d
 	var env := get_parent().get_viewport().find_world_3d().environment
 	if env == null:
 		return
