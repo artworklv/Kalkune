@@ -100,6 +100,8 @@ Two browsers joined a local wave as a player and a late spectator. The spectator
 
 A later test after the update to medium crowds measured a difference of 217 ms between the two countdowns. A page could keep counting after a slow frame had already spent that time on the server. The server now gives all viewers the same expiry time. The page uses the remaining seconds only while it waits for its first snapshot. The test pauses the clock of the picture, advances server time and checks the end of the last puffs and the hiss.
 
+In two more local waves the spectator received 4.33 and 4.14 s of the five-second cloud. The release and the late arrival had exactly the same server expiry in each pair of messages. The test polled both pages in parallel every 25 ms. It observed the two removals 13.5 ms apart in the first wave and 12.1 ms apart in the second. These intervals include time to read each page.
+
 The test cameras in `tools/specialist_play.mjs` now check for trees along their sight lines. A physics ray can miss the branches between the camera and a jumping actor. On the repeated run the player and spectator each saw 31 flight poses, rising 1.70 and 1.66 m respectively, and both saw the landing.
 
 ## How the bodies work

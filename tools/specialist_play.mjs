@@ -307,7 +307,7 @@ async function together(ask, viewer, found, group) {
   await see(`player.place(Vector3(${eye.x},${y + .8},${eye.z}),${eye.yaw})`);
   await see('player.set("pitch",' + (poison ? -.22 : -.04) + ')');
   if (poison) {
-    assert.equal(releases[0].seconds, 5);
+    assert.ok(Math.abs(releases[0].seconds - 5) < 1e-8);
     assert.ok(echoes.length, 'the spectator did not receive an active cloud');
     assert.deepEqual(echoes[0].p, releases[0].p);
     assert.equal(echoes[0].r, 3.6);
@@ -319,8 +319,20 @@ async function together(ask, viewer, found, group) {
     assert.ok(Math.abs(times[0] - times[1]) < .4, 'the spectator must not restart the cloud');
     log('release', releases[0].seconds, 'late packet', echoes[0].seconds, 'two clocks', times);
     await Promise.all([page.shot(join(out, 'player.png')), viewer.shot(join(out, 'spectator.png'))]);
-    await viewer.until(async () => await see(clouds + '.is_empty()') === 'true', 7000);
-    await page.until(async () => await ask(clouds + '.is_empty()') === 'true', 7000);
+    // A spectator can take several frames to sync its clock on joining.
+    // Time both removals in parallel from the same process, after that sync.
+    const cleared = async read => {
+      const end = performance.now() + 7000;
+      while (performance.now() < end) {
+        if (await read(clouds + '.is_empty()') === 'true') return performance.now();
+        await Bun.sleep(25);
+      }
+      assert.fail('cloud still active after seven seconds');
+    };
+    const [playerEnd, viewerEnd] = await Promise.all([cleared(ask), cleared(see)]);
+    const difference = Math.abs(playerEnd - viewerEnd);
+    log('removal difference', difference.toFixed(1), 'ms');
+    assert.ok(difference < 400, 'cloud removal out of sync');
   } else {
     const query = '[' + ['mode', 'draw.y', 'own', 'body.base.clip', 'body.base.time', 'body.base.length',
       'body.shot != null'].map(field => actor + '.' + field).join(',') + ']';
