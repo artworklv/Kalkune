@@ -1,6 +1,7 @@
 extends SceneTree
 ## The game without a page as a player on a server of this computer (tools/app_play.mjs starts it). It enters as `-- join=<name>`
-## says and tells each second what it sees, as a line `play: {…}`. The other parameters, all in s after `welcome`:
+## says, or with `watch=1` as a spectator (the server gives a spectator nothing to move), and tells each second what it sees, as a line
+## `play: {…}`. The other parameters, all in s after `welcome`:
 ##   siege=<s>             he starts a great siege: the server gives him zombies to move
 ##   sit=<s>               he takes the driver's seat of the nearest car, and each second the car gets a push up
 ##   hide=<s> show=<s>     the window goes away (minimized) and comes back
@@ -55,6 +56,11 @@ func _frame() -> void:
 			_began = Time.get_ticks_msec()
 			_say({"welcome": _net.my_id, "there": _net.welcome.players.size(), "origin": _net._link.origin}))
 		_net.closed.connect(_closed)
+	if _opt.has("watch") and not _done.has("watch"):
+		var menu: Node = _world.module(&"menu")
+		if menu and menu.world:
+			_done["watch"] = true
+			menu._choose({"spectate": true})
 	if _began == 0 or _net.my_id == 0:
 		return
 	if _due("siege"):
