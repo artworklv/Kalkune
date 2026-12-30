@@ -25,3 +25,5 @@ A separate Godot run aimed at the head and the ribs of each of the 17 models. It
 | All 17 | 5,315/7,200 | 6,465/7,200 | 5,366/7,200 | 6,490/7,200 |
 
 `game/tests/test_zombies.gd` covers the face, chest, range, loss of a head and a shot at an earlier pose. `tools/check.sh` passed 28,128 assertions in 72 Godot suites, including 5,012 in zombies, 170 web tests and 12 MCP tests with one skipped. `tools/build.sh --debug` passed for both web builds.
+
+After the merge of main at 007ee36, the check passed 28,164 Godot assertions, 180 web tests, 12 MCP tests with one skipped and both Python suites. The release web build passed. [Pull request #296](https://github.com/edgarMeinart/Kalkune/pull/296)
