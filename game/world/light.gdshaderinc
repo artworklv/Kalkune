@@ -21,21 +21,24 @@ void light() {
 #ifdef LIT_FACE
 	nl *= smoothstep(0.0, 0.08, dot(LIT_FACE, LIGHT));      // the relief of a face that looks away from the light takes none (as in lamp_surface)
 #endif
-	vec3 e = LIGHT_COLOR * ATTENUATION;
-	vec3 sum = paint * (1.0 - METALLIC) * e * nl * 0.318310;
-	if (nl > 0.0) {
-		vec3 h = normalize(LIGHT + VIEW);
-		float a = max(ROUGHNESS * ROUGHNESS, 0.002), a2 = a * a, nh = max(dot(NORMAL, h), 0.0), nv = max(dot(NORMAL, VIEW), 1e-3);
-		float d = nh * nh * (a2 - 1.0) + 1.0;
-		vec3 f0 = mix(vec3(0.04), paint, METALLIC);
-		vec3 f = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(LIGHT, h), 0.0, 1.0), 5.0);
-		sum += f * e * nl * a2 / (3.14159 * d * d) * 0.5 / (nl * sqrt(a2 + (1.0 - a2) * nv * nv) + nv * sqrt(a2 + (1.0 - a2) * nl * nl) + 1e-4);
-	}
-	if (SPECULAR_AMOUNT < 0.75) SPECULAR_LIGHT += sum;
-	else {
-		vec3 before = lit_base * BOOST, step_up = env_srgb(before + sum * lit_clear * BOOST) - env_srgb(before);
-		// the renderer multiplies by what the fog leaves and by the exposure, then converts: the inverse
-		SPECULAR_LIGHT += pow((step_up + 0.055) / 1.055, vec3(2.4)) * step(vec3(1e-5), step_up) / max(lit_clear * BOOST, 1e-4);
+	// in the shadow or turned away all of this gives 0
+	if (nl * ATTENUATION > 0.0) {
+		vec3 e = LIGHT_COLOR * ATTENUATION;
+		vec3 sum = paint * (1.0 - METALLIC) * e * nl * 0.318310;
+		{
+			vec3 h = normalize(LIGHT + VIEW);
+			float a = max(ROUGHNESS * ROUGHNESS, 0.002), a2 = a * a, nh = max(dot(NORMAL, h), 0.0), nv = max(dot(NORMAL, VIEW), 1e-3);
+			float d = nh * nh * (a2 - 1.0) + 1.0;
+			vec3 f0 = mix(vec3(0.04), paint, METALLIC);
+			vec3 f = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(LIGHT, h), 0.0, 1.0), 5.0);
+			sum += f * e * nl * a2 / (3.14159 * d * d) * 0.5 / (nl * sqrt(a2 + (1.0 - a2) * nv * nv) + nv * sqrt(a2 + (1.0 - a2) * nl * nl) + 1e-4);
+		}
+		if (SPECULAR_AMOUNT < 0.75) SPECULAR_LIGHT += sum;
+		else {
+			vec3 before = lit_base * BOOST, step_up = env_srgb(before + sum * lit_clear * BOOST) - env_srgb(before);
+			// the renderer multiplies by what the fog leaves and by the exposure, then converts: the inverse
+			SPECULAR_LIGHT += pow((step_up + 0.055) / 1.055, vec3(2.4)) * step(vec3(1e-5), step_up) / max(lit_clear * BOOST, 1e-4);
+		}
 	}
 }
 #endif
