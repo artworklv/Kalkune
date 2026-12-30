@@ -1,6 +1,6 @@
 # Who leaves the game stays on the map for 10 seconds
 
-Date: 2026-12-30. Pull request: (#NNN). The server has its own entry in `kalkune-16-server` (#NNN). The guide is from [#225](https://github.com/edgarMeinart/Kalkune/issues/225).
+Date: 2026-12-30. Pull request: [#301](https://github.com/edgarMeinart/Kalkune/pull/301). The server has its own entry in `kalkune-16-server` ([#76](https://github.com/edgarMeinart/kalkune-16-server/pull/76)). The guide is from [#225](https://github.com/edgarMeinart/Kalkune/issues/225).
 
 ## What changes for the player
 
