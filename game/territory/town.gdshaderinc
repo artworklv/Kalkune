@@ -2,15 +2,24 @@
 // A mesh holds many materials: CUSTOM0.x = the number of the material, a column of `table`; CUSTOM0.y = the number of the
 // room or of the pane + KEEP where no hole cuts the surface.
 #define WX_FROM_VERTEX
+#if defined(GROUND) || defined(SCISSOR)
+// The colours of these layers write their depth, and no draw call for the depth comes before them (web/src/shaders.js): one render pipeline less for each.
+const bool OWN_DEPTH = true;
+#endif
 varying flat vec4 wx_a;              // the numbers of the weather of a material (weather.gdshaderinc)
 varying flat vec4 wx_b;
 varying flat float wx_part;
 #ifdef LAYER_SOLID
 #define WX_PAVING
 varying flat vec2 wx_pave;           // old asphalt, loose stones (paving.gdshaderinc); 0, 0 = neither: all but some materials of the ground
-// One shader for the interiors (0), the ground of a tile (1) and the walls outside (2): each shader of its own costs three render pipelines
-// (docs/modules.md, "Rules of the shaders").
+// The interiors (0) and the walls outside (2) are one shader: each shader of its own costs three render pipelines (docs/modules.md, "Rules of the
+// shaders"). The ground of a tile (1) has its own, with a constant: when one program read the crater map and had `solid` as a uniform, the driver of NVIDIA
+// drew nothing with it (OpenGL ES). Its program also has no rooms.
+#ifdef GROUND
+const int solid = 1;
+#else
 uniform int solid = 0;
+#endif
 #define REAL_LAMPS (solid == 2 ? 0.0 : 1.0)      // of the walls outside a lamp with a shadow leaves out all (Site.SEEN_OUTSIDE)
 #endif
 #ifdef LAYER_PANE
@@ -130,7 +139,7 @@ void vertex() {
 #endif
 	part = CUSTOM0.y;
 	base_house = CUSTOM0.x;
-#ifdef LAYER_SOLID      // a shader that writes VERTEX has a depth program of its own (`plainDepth` in passes.js)
+#if defined(LAYER_SOLID) && !defined(GROUND)      // a shader that writes VERTEX has a depth program of its own (`plainDepth` in passes.js)
 	if (solid == 2 && (int(more.z + 0.5) & 2) == 2 && COLOR.a < 0.5) VERTEX = vec3(0.0);      // the glass of a lamp that lies
 #endif
 #ifdef ROOM_OF_INSTANCE
@@ -156,7 +165,7 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 	game_normal = NORMAL;
 #endif
-#ifdef LAYER_SOLID
+#if defined(LAYER_SOLID) && !defined(GROUND)
 	// the board behind a window goes when the interior is there
 	if (solid == 0 && more.w == -2.0 && texelFetch(rooms, room_texel(part) + ivec2(1, 0), 0).a < 0.0) VERTEX = vec3(0.0);
 #endif
@@ -214,9 +223,9 @@ void fragment() {
 	float cover = 0.0;
 	if (dug(game_at, 0.45, cover)) discard;
 #endif
-#ifdef LAYER_SOLID
+#ifdef GROUND
 	float cover = 0.0;
-	if (solid == 1 && dug(game_at, 0.45, cover)) discard;
+	if (OWN_DEPTH && dug(game_at, 0.45, cover)) discard;      // in its shadow too: else the ground over a crater keeps the sun out
 #endif
 #ifdef LAYER_SHRUB
 	float cover = 0.0;
@@ -294,8 +303,8 @@ void fragment() {
 #if defined(LAYER_DECAL) || defined(LAYER_SHRUB)
 	c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
 #endif
-#ifdef LAYER_SOLID
-	if (solid == 1) c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
+#ifdef GROUND
+	c = mix(c, thrown(game_at, crater_tone(more.w)), cover);
 #endif
 #ifdef CUT
 	if (broken < 0.5) {
@@ -344,7 +353,7 @@ void fragment() {
 #endif
 #ifdef SCISSOR
 	ALPHA = alpha;
-	ALPHA_SCISSOR_THRESHOLD = SCISSOR;
+	ALPHA_SCISSOR_THRESHOLD = OWN_DEPTH ? SCISSOR : 1.0;
 #elif defined(BLENDS)
 #if defined(LAYER_WIRE) || defined(LAYER_CABLE)
 	alpha *= pale;

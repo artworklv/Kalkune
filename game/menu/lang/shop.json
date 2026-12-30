@@ -3,7 +3,7 @@
   "shop.hint": "arms dealer: {name}",
   "shop.rifles": "Rifles",
   "shop.machineGuns": "Machine guns",
-  "shop.gear": "Grenades and armor",
+  "shop.gear": "Equipment",
   "shop.rate": "Fire rate",
   "shop.range": "Range",
   "shop.f1": "fragments fly up to 14 m, throw it from cover",
@@ -21,13 +21,19 @@
   "shop.compare": "compared with: {name}",
   "shop.take": "Take in hand",
   "shop.buy": "Buy · {price}",
-  "shop.leave": "Leave"
+  "shop.leave": "Leave",
+  "shop.launchers": "Launchers",
+  "shop.rpg7": "a shaped charge against walls, bosses and vehicles; it has a place of its own",
+  "shop.charge": "plastic explosive with a radio or a timer",
+  "shop.claymore": "700 steel balls in an arc of 60°, deadly to 6 m, dangerous to 22 m. Stand behind it",
+  "shop.travel": "choose a place on the map and go there, not in a fight",
+  "shop.strike": "8 shells of 122 mm on infected land, called by map or binoculars"
  },
  "lv": {
   "shop.hint": "ieroču tirgotājs: {name}",
   "shop.rifles": "Automāti",
   "shop.machineGuns": "Ložmetēji",
-  "shop.gear": "Granātas un bruņas",
+  "shop.gear": "Ekipējums",
   "shop.rate": "Šaušanas ātrums",
   "shop.range": "Tālums",
   "shop.f1": "šķembas līdz 14 m, met no aizsega",
@@ -45,13 +51,19 @@
   "shop.compare": "salīdzinot ar: {name}",
   "shop.take": "Paņemt rokās",
   "shop.buy": "Pirkt · {price}",
-  "shop.leave": "Aiziet"
+  "shop.leave": "Aiziet",
+  "shop.launchers": "Granātmeti",
+  "shop.rpg7": "kumulatīvs lādiņš pret sienām, bosiem un transportu; tam ir sava vieta",
+  "shop.charge": "plastiskā sprāgstviela ar radio vai taimeri",
+  "shop.claymore": "700 tērauda lodītes 60° lokā, nāvējoši līdz 6 m, bīstami līdz 22 m. Stāvi aiz tās",
+  "shop.travel": "izvēlies vietu kartē un dodies turp, ne cīņas laikā",
+  "shop.strike": "8 šāviņi 122 mm inficētā zemē, izsauc kartē vai ar binokli"
  },
  "ru": {
   "shop.hint": "торговец: {name}",
   "shop.rifles": "Автоматы",
   "shop.machineGuns": "Пулемёты",
-  "shop.gear": "Гранаты и броня",
+  "shop.gear": "Снаряжение",
   "shop.rate": "Темп",
   "shop.range": "Дальность",
   "shop.f1": "осколки до 14 м, бросайте из укрытия",
@@ -69,6 +81,12 @@
   "shop.compare": "сравнение: {name}",
   "shop.take": "Взять в руки",
   "shop.buy": "Купить · {price}",
-  "shop.leave": "Уйти"
+  "shop.leave": "Уйти",
+  "shop.launchers": "Гранатомёты",
+  "shop.rpg7": "кумулятивный заряд против стен, боссов и техники; у него своё место",
+  "shop.charge": "пластит с радиовзрывателем или таймером",
+  "shop.claymore": "700 стальных шариков в секторе 60°, насмерть до 6 м, опасно до 22 м. Стойте позади",
+  "shop.travel": "выберите место на карте и окажитесь там, но не в бою",
+  "shop.strike": "8 снарядов 122 мм по заражённой земле, вызов по карте или через бинокль"
  }
 }

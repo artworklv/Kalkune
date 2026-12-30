@@ -26,6 +26,7 @@ class Weapons extends Node:
 	var wheel_open := false
 	var aim_held := false
 	var aimed := 0.0
+	var binoculars := {"up": false}
 	var aiming := false
 	var dark := false
 	var device := false

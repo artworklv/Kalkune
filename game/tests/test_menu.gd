@@ -87,19 +87,19 @@ func test_a_new_key_moves_the_actions_and_a_conflict_swaps() -> bool:
 	var stored := Prefs.text(Binds.STORE)
 	Binds.reset()
 	t.check(_press(KEY_R).is_action(&"reload"), "R reloads")
-	t.check(Binds.bind("KeyR", "KeyJ"), "R -> J")
-	t.check(_press(KEY_J).is_action(&"reload") and not _press(KEY_R).is_action(&"reload"), "only J reloads")
-	t.equal([Binds.slot_of("KeyR"), Binds.slot_of("KeyJ"), Binds.slot_of("KeyO")], ["", "KeyR", "KeyO"], "R does nothing now")
+	t.check(Binds.bind("KeyR", "Insert"), "R -> Insert")
+	t.check(_press(KEY_INSERT).is_action(&"reload") and not _press(KEY_R).is_action(&"reload"), "only Insert reloads")
+	t.equal([Binds.slot_of("KeyR"), Binds.slot_of("Insert"), Binds.slot_of("KeyO")], ["", "KeyR", "KeyO"], "R does nothing now")
 	# forward gets the key of the use of doors: they swap
 	t.check(Binds.bind("KeyW", "KeyF"), "W -> F")
 	t.check(_press(KEY_F).is_action(&"forward") and _press(KEY_W).is_action(&"use") and not _press(KEY_F).is_action(&"use"), "W and F swap")
-	t.check(not Binds.bind("KeyW", "Escape") and not Binds.bind("KeyJ", "KeyO"), "a fixed key, a key without a slot")
+	t.check(not Binds.bind("KeyW", "Escape") and not Binds.bind("Insert", "KeyO"), "a fixed key, a key without a slot")
 	# one slot on foot and in the car
 	Binds.bind("Space", "KeyO")
 	t.check(_press(KEY_O).is_action(&"jump") and _press(KEY_O).is_action(&"brake"), "jump and brake go together")
 	Binds._read()
 	Binds.apply()
-	t.equal([Binds.label("KeyR"), Binds.label("KeyW"), Binds.label("KeyE"), Binds.label("Space")], ["J", "F", "W", "O"], "stored")
+	t.equal([Binds.label("KeyR"), Binds.label("KeyW"), Binds.label("KeyE"), Binds.label("Space")], ["Insert", "F", "W", "O"], "stored")
 	Prefs.put(Binds.STORE, "{\"KeyR\": \"KeyT\"}")
 	Binds._read()
 	t.equal(Binds.label("KeyR"), "R", "two slots on one key: a broken value")
@@ -164,6 +164,7 @@ func test_a_saved_table_with_the_old_slot_of_j() -> bool:
 		table[slot] = Binds.MOVED.get(slot, slot)
 	# J and reload changed places, the grenade went to O
 	table.merge({"KeyJ": "KeyR", "KeyR": "KeyJ", "KeyG": "KeyO"}, true)
+	table.erase("KeyO")          # the binoculars came later
 	t.equal(_started(JSON.stringify(table), "", ["KeyR", "KeyG", "KeyE"]), ["KeyJ", "KeyO", "KeyF"], "his keys")
 	Binds.apply()
 	t.check(_press(KEY_J).is_action(&"reload") and _press(KEY_O).is_action(&"grenade") and not _press(KEY_R).is_action(&"reload"), "J reloads, O throws, R does nothing")

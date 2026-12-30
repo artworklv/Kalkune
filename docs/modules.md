@@ -25,6 +25,7 @@ tests (`game/tests/test_<name>.gd`) and its own shader file. `world.ray` is the 
 | `garages` | `garages.js` | The 117 boxes: `boxes`, `box_at(p)`, `inside(p)`, `openness(box)`, `hides(at, eye)` (a car in a shut box is not drawn). The leaves of a gate turn together: `Site.gates`. It gives `lamps.set_sky(lamp, part)` the day in a box and hears `hole_made` and `restored` of `destruction`. |
 | `works` | new | The sandbag walls of the players and squads; see "The sandbag walls" below. |
 | `turrets` | new | The turrets of the players: models, motion, fire, the menu, the plan; see "The turrets" below. |
+| `gear` | new | Claymores, fast travel, artillery, the binoculars, the tools of the world map; see "The field kit" below. |
 | `zombies` | `zombies.js`, `zombieNav.js`, `zombieActors.js`, `zombieKinds.js` | The siege; see "The siege and the people" below. |
 | `folk` | `folk.js` | The survivors, their shots, the signal rockets; see "Ambushes and survivors". |
 | `people` | `quests.js`, `shops.js`, `shopView.js` | Missions, their cards and marks, crates, dealers, the war report, the lines for a new player; see below. |
@@ -100,6 +101,24 @@ All numbers come from `welcome.turretkinds` and `welcome.prices.turrets`. Withou
 - `blender/build_turrets.py` of `kalkune-16` makes the models. `tools/turrets.mjs` takes pictures by day, at night, in rain and in fog, and with `--frames` the time of a frame.
   `--brute` films a Brute that breaks a turret. `tools/turrets_play.mjs` plays all of it with real keys on a private server, and with `--strangers` on two pages.
 
+## The field kit
+
+The module `gear` (`game/gear/`) has what a player carries besides his guns: Claymores, fast travel and artillery (README of `kalkune-16-server`, "The field kit"). All numbers come
+from `welcome.field`, the counts from `purse.bag` (`weapons.bag`). Without `welcome.field` the module is off.
+
+- `gear.gd` takes the events and has the rules of a journey (`travel_stop(p) -> String`, "" = it can begin) and `travel(to)`. `map_marks()` has the mines and the strikes for the map.
+- `claymores.gd`: hold the key `claymore` for the outline, let go to place it. The page measures the free way of 9 rays in the arc and sends it (`mine {p, yaw, f}`), so the server knows
+  the walls. The server decides when a mine explodes and whom it hits. `usable(from, to)` takes an own mine back.
+- `strikes.gd`: `stop(p) -> String` says why the battery cannot fire there: the range, the pause, and the land. Only sectors that the dead hold or that are contested count, for the middle and for
+  each shell. The server has the same rule and the last word. `call_at(p)` finds the roofs or the ground below the 8 shells and sends `strike`. The server gives the times; all pages show the same.
+- `shell_sound.gd` (`ShellSound.plan`) picks the sound of a shell in flight by the distance from the ear to the impact: the near one is short and rises, the far one is a long rustle. The end of the sound is the
+  moment of the impact plus the way of the sound. It uses only `audio.far` and `audio.blast`. `tools/shell_sounds.py` makes the takes.
+- `land.gd` (`GearLand`) knows the ground, the roofs, the waters and the roads also where no tile is loaded. `spot(p)` = the place beside the nearest road where a journey ends, `{}` = none.
+- `map_tools.gd` (`MapTools`) is the panel below the world map. The first click shows the place and what is wrong with it, a second one does it.
+- `binoculars.gd`: `up`, `busy`, `power`, `raise()`, `lower()`, `target()`, the signal `called(position)` (the artillery takes it). The acts `Glass` and `Unglass` of `Actor` show it to the others.
+- The journey itself is in `players`: `travel` and `arrive` use the camera of a death (`_start_flight`), without the body and the words of a death.
+- `blender/build_field_kit.py` of `kalkune-16` makes the models of `field_kit.glb`: `claymore`, `claymore_far` (from 8 m) and `binoculars`.
+
 ## The squads of the strongpoints
 
 The people of a squad are survivors of the module `folk` with a sector (`Survivor.sec`). The server decides where they stand, what they do and whom they hit (README of
@@ -143,9 +162,11 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   - Use a uniform in place of a `#define` when the render modes are the same. `cull_disabled` alone makes no other program (`join` in `passes.js`).
   - All meshes of a shader have the same vertex data (colour, UV2, CUSTOM), and all its MultiMeshes have the same flags `use_colors` and `use_custom_data`.
   - A shader that does not write VERTEX and has no `discard` and no ALPHA_SCISSOR shares its depth with all others like it (`plainDepth` in `passes.js`).
-  - A shader with `unshaded` has no depth of its own: its colours write the depth.
+  - A shader with `unshaded` has no depth of its own: its colours write the depth. So does a shader with `const bool OWN_DEPTH = true` that uses this name (`game/territory/town.gdshaderinc`): for things that hide little behind them.
+    Its shadow keeps its holes: a ground without the hole of a crater in its shadow makes the bowl dark.
   - Words over a thing of the world are text of the HUD (`game/folk/squad_tags.gd`), not a `Label3D`.
-  - Interiors, ground and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`).
+  - Interiors and outer walls of the tiles are one shader. Its uniform `solid` says which (`SOLID` in `game/territory/materials.gd`). The ground has its own (`GROUND`), and only it reads the crater map there:
+    with this read and the uniform in one program, the driver of NVIDIA drew none of the three with OpenGL ES, without an error. Do not put them together again.
   - The dead, the stumps of their limbs and the torn parts are one shader, by `form` (`game/zombies/body.gdshader`). The pieces that a blast throws have the shader of
     the holes of the dead, by `loose` (`game/zombies/burrow.gdshader`). Flames, smoke and sparks are one shader with a premultiplied colour, by `look` (`game/fx/particles.gd`).
     The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`.

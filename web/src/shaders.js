@@ -34,7 +34,7 @@ const WORLD = 'SceneDataBlock', ABSENT = 0xFFFFFFFF;
 // the text of a program for the depth only, without its light (ONLY_DEPTH in game/world/depth.gdshaderinc)
 const LIGHTLESS = /^#define MODE_RENDER_DEPTH\b/m, SWITCH = 'm_ONLY_DEPTH=false';
 const rendererOf = (c) => c.getParameter(c.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? 0x1F01);
-const UNSHADED = /^#define MODE_UNSHADED *$/m;
+const UNSHADED = /^#define MODE_UNSHADED *$/m, OWN_DEPTH = /\bm_OWN_DEPTH\b/;      // OWN_DEPTH: a shader that says so itself (town.gdshaderinc)
 const TELLS = /Metal|Direct3D/;
 const LIGHTS = 3;      // the light programs that end in one go
 const BUDGET = { loading: 100, game: 20 }, SOME = 8, NONE = {};      // ms for the first draw calls of a frame; so many new meshes in one question (one on a Mac)
@@ -105,7 +105,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
   // `spent`: ms of this frame that the first draw calls took, `due`: programs that it left for the next one, `unmeasured`: first draw calls since the last question
   let playing = false, spent = 0, due = 0, unmeasured = 0, over = true;
   // a shader with all its passes -> { colours: its programs for the colours, first: the frame of its first depth, late: the last frame that left out its colours, drawn,
-  // flat: it has no light. Then its colours write the depth and the depth has no draw call of its own: that would cost more than the pixels it saves }
+  // flat: it has no light, or it says OWN_DEPTH. Then its colours write the depth and the depth has no draw call of its own: that would cost more than the pixels it saves }
   // `depths`, `depthAt`: its programs for the depth, the last frame that drew with one
   const shaders = new Map(), NEVER = -9, WARY = 6, BLEND = 0x0BE2, CULL = 0x0B44, COLOR = 0x4000, READ = 0x8CA8;
   // `suns`: this frame has a pass for the sun after that of a lamp; `together`: the last one had, so the pass of the lamp does both (passes.js)
@@ -420,7 +420,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     s.pass = world ? passOf(s.fragment) : '';
     if (s.pass) {
       const key = `${hash(bodyOf(s.vertex))} ${hash(bodyOf(s.fragment.replace('m_ONLY_DEPTH=true', SWITCH)))}`;
-      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, depths: 0, first: NEVER, depthAt: NEVER, late: NEVER, drawn: false, flat: UNSHADED.test(s.fragment) }).get(key);
+      s.shader = shaders.get(key) ?? shaders.set(key, { colours: 0, depths: 0, first: NEVER, depthAt: NEVER, late: NEVER, drawn: false, flat: UNSHADED.test(s.fragment) || OWN_DEPTH.test(s.fragment) }).get(key);
       if (s.pass === 'colour') s.shader.colours++; else if (s.pass === 'depth') s.shader.depths++;
     }
     const last = !world && isLast(s.fragment);

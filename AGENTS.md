@@ -98,7 +98,7 @@ These requirements come from the owner. Do not change them without an instructio
 5. The 2-room flat follows owner plan "2А". The 1-room flat follows owner plan "1" (`WEST_FLATS`). The owner asked for a copy "1 в 1" of these plans.
 6. The weather is late October in Latvia (`web/src/autumn.js`).
 7. The game is multiplayer. On entry, the player types a name or selects the spectator mode. A Rust server holds up to 100 players. The server is a private repository (`edgarMeinart/kalkune-16-server`). A GitHub workflow deploys it to the host `vult`.
-8. Each player spawns with all weapons (pistol, assault rifle, rifle, bazooka, C4). Armor lies in random flats. A player has 100 HP.
+8. A new player has only the АК-74 and the СВД, one C4, four hand grenades (two F-1, two RGD-5), two Claymores and binoculars; he buys everything else (owner, 2026-12-30; before: all weapons). Armor lies in random flats. A player has 100 HP.
 9. A spectator flies freely. The other players cannot see a spectator. A spectator cannot shoot, take items or open doors.
 10. The page downloads the large files while the player is in the menu (owner, 2026-12-24; not with the data saver of the browser). It loads the code of the game and builds the world only after the player types a name or selects the spectator mode. With `?debug`, the page builds the world immediately.
 11. A bazooka rocket makes a hole in a wall. A house does not collapse, and there is no percentage of destruction (owner instruction of 2026-12-21).
@@ -153,7 +153,7 @@ These requirements come from the owner. Do not change them without an instructio
 56. A car that hits a tree, a building or another car at speed bends where it was hit. From 60 km/h its occupants fly out through the windshield, or in a side impact through the side (the doors fly off). The same rules apply to the car that was hit. The damage of a thrown player goes with the speed; a survivor lies for about 1 s and gets up.
 58. The garages (owner, 2026-12-22): the garages north of house 14 as on the map and on Street View, with the car ramp (эстакада) and the pipe fence along the road. The gates open. Inside is a lamp (different lamps in different garages) with a switch.
 59. The life of the garages (owner, 2026-12-22): while the players do not see them, some garages open or close, and a car stands in some of them (its size must fit). In the evening an open garage has its light on.
-60. More weapons (owner, 2026-12-22): ТТ, Desert Eagle, АС ВАЛ, M16A4, АКС-74У, MP5, РПК-74М, ПКП «Печенег», M249, with models, clips and sounds. A player carries 2 main weapons, a pistol, the RPG-7 and C4, chosen in the inventory at any time; all weapons are free. This replaces requirement 8 "with all weapons".
+60. More weapons (owner, 2026-12-22): ТТ, Desert Eagle, АС ВАЛ, M16A4, АКС-74У, MP5, РПК-74М, ПКП «Печенег», M249, with models, clips and sounds. A player carries 2 main weapons, a pistol, the RPG-7 and C4, chosen in the inventory at any time. (Until 2026-12-30 all weapons were free; now requirement 8 names the start kit.)
 61. Each weapon can be modified in the inventory (key I): sights, suppressor and more modules, with pros and cons. All players see and hear them. The sights are modelled by us.
 62. A player can lie down (key Z). A gun with a bipod opens it when the player lies; shooting is then easier.
 63. The lake Mičurinieša ezers (owner, 2026-12-22, the point 55.828290920112295, 26.48994984827833): its banks in the greatest detail, with water, transparency, reeds, the trees and the dachas round it, and the fences. Transfer all that the sources show (photos, drawings, satellite images). The poles of the street lines stand on the grass at the edge of the road, not on the road. The reeds are drawn as the plants of TES Skyrim (crossed planes).
@@ -182,7 +182,7 @@ These requirements come from the owner. Do not change them without an instructio
 85. The fences, lamp posts and signs can be knocked down, and the gates and wickets open (owner, 2026-12-24), the same for all players.
 86. A blast leaves a crater on each hard surface (owner, 2026-12-26). The kind of the surface counts: asphalt, setts, earth and so on. The particles of the blast must fit it.
 87. The world map looks as the map of an AAA game, not as a geographic map; its heat map stays (owner, 2026-12-26). This replaces "Key 1: the relief" of requirement 53.
-88. There are places where a player buys weapons (owner, 2026-12-26). This replaces "all weapons are free" of requirement 60 for the guns with a `price` in `arsenal.json`; the modules stay free.
+88. There are places where a player buys weapons (owner, 2026-12-26). All guns but the АК-74 and the СВД have a `price` in `arsenal.json` (2026-12-30); the modules stay free.
 89. There are hand grenades with an animation of the throw (owner, 2026-12-26).
 90. There is a BTR: its model, its inside, its weapons under the control of the driver or the crew, as in AAA games (owner, 2026-12-26).
 91. The trees bend and fall when a car or the BTR drives into them, and lean when somebody shoots at them, as in a war; a tree that leans goes lower when a vehicle drives over it. The size of the vehicle and the thickness of the tree count (owner, 2026-12-26).
@@ -196,4 +196,10 @@ These requirements come from the owner. Do not change them without an instructio
 98. There are old people among the characters (owner, 2026-12-26).
 99. A horde is unexpected: it does not change the time of day and can come anywhere, also because of a place (section 2ab; owner, 2026-12-26).
 100. Journeys: somebody asks to look after a relative far away, to fetch, to save; what is there is found on the spot (section 2ac; owner, 2026-12-26).
+101. The Claymore is a mine with its own realistic model, icon and radius (owner, 2026-12-30, #282): it kills in an arc of 60° to its front, not through walls.
+102. Fast travel is a thing from the shop: the player picks a place on the world map. The way there looks the same as after a death (`DeathFlight`) (owner, 2026-12-30, #283).
+103. The health comes back slowly, and only some time after the last damage: hard, but fair (owner, 2026-12-30, #284). The numbers are in `data/field.json` of the server.
+104. Each player has binoculars from the start (owner, 2026-12-30, #285).
+105. An artillery strike comes on call. How a shell sounds depends on the distance from the listener to the impact. **A strike is possible only on infected or partly freed land, never on free land** (owner, 2026-12-30, #286).
+106. All icons have one style: the pixel pictures of `tools/icons.py` with one palette (owner, 2026-12-30, #287). A new thing gets its icon there.
 

@@ -13,6 +13,7 @@ const PATIENCE := 15.0           ## s that a tent waits for a moment without eye
 const FAR := 90.0                ## m: nobody sees a tent come or go from here on
 const SIDE := 2.6                ## m round the middle of a tent
 const NADES := ["f1", "rgd5", "rdg2"]
+const BAG := ["charge", "claymore", "travel", "strike"]
 
 class Shop:
 	var index: int
@@ -316,11 +317,11 @@ static func goods(cls: String) -> Array[String]:
 	return out
 
 
-## `purse` without a number of hand flares: this server does not sell them.
+## `purse` without a number of hand flares or without a bag: this server does not sell them.
 static func gear(purse := {}) -> Array[String]:
 	var out: Array[String] = []
 	for g: Dictionary in Guns.data.gear:
-		if g.id != "flare" or int(purse.get("flares", -1)) >= 0:
+		if g.id != "flare" and not BAG.has(g.id) or g.id == "flare" and int(purse.get("flares", -1)) >= 0 or BAG.has(g.id) and purse.get("bag", {}).has(g.id):
 			out.append(g.id)
 	return out
 
@@ -329,6 +330,8 @@ static func gear(purse := {}) -> Array[String]:
 static func count(id: String, purse: Dictionary) -> int:
 	if turrets.any(func(t: Dictionary) -> bool: return t.id == id):
 		return turrets_own
+	if BAG.has(id):
+		return int(purse.get("bag", {}).get(id, 0))
 	var n := NADES.find(id)
 	return int(purse.gren[n]) if n >= 0 else int(purse.get("flares", 0)) if id == "flare" else -1
 
