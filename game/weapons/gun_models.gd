@@ -74,6 +74,7 @@ func _kit(root: String, own: bool, skin: String) -> Node3D:
 			a[Mesh.ARRAY_INDEX] = PackedInt32Array(part_.i)
 			_meshes[key] = ArrayMesh.new()
 			_meshes[key].add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			_meshes[key].set_meta(&"points", [a[Mesh.ARRAY_VERTEX]])
 		var shown := MeshInstance3D.new()
 		shown.name = "%s_%s" % [root, role]
 		shown.mesh = _meshes[key]
@@ -144,8 +145,20 @@ func _mesh(glb: Glb, title: String, index: int) -> ArrayMesh:
 			uv.resize(a[Mesh.ARRAY_VERTEX].size())
 			a[Mesh.ARRAY_TEX_UV] = uv
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], _levels(glb, p))
+	mesh.set_meta(&"from", [glb, index])
 	_meshes[key] = mesh
 	return mesh
+
+
+## The vertices of the surface `s`, from the file in the memory. To ask the mesh is a question to the graphics card: the page waited 60 to 90 ms for
+## it when a squad came.
+static func points(mesh: Mesh, s: int) -> PackedVector3Array:
+	if mesh.has_meta(&"points"):
+		return mesh.get_meta(&"points")[s]
+	if mesh.has_meta(&"from"):
+		var from: Array = mesh.get_meta(&"from")
+		return (from[0] as Glb).positions(from[0].doc.meshes[from[1]].primitives[s])
+	return mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
 
 
 ## The levels of detail that web/src/levels.js added.
@@ -333,7 +346,7 @@ func _front(id: String, scope: MeshInstance3D, lens: Node3D) -> float:
 	var c := lens.position
 	var out := c.z
 	var r := 0.8 * float(lens.get_meta("r"))
-	for v in scope.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+	for v in points(scope.mesh, 0):
 		if v.z + 0.0005 > out and v.z - c.z < 0.01 and Vector2(v.x - c.x, v.y - c.y).length() < r:
 			out = v.z + 0.0005
 	_lens_front[id] = out

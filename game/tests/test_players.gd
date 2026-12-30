@@ -307,6 +307,33 @@ func test_the_hands_hold_the_gun_also_in_a_round() -> bool:
 	return true
 
 
+## The end of the stock comes from the files in the memory and from the parts at the end only: the same place as from all vertices of the gun.
+func test_the_end_of_the_stock_is_that_of_all_vertices() -> bool:
+	await _start()
+	var guns := 0
+	for w in Guns.list.size():
+		if not Guns.held(w) or Guns.list[w].cls not in ["rifle", "heavy"]:
+			continue
+		var a: Actor = await _actor(0, w)
+		var all := PackedVector3Array()
+		var rear := -INF
+		for m: MeshInstance3D in a._gun_node.find_children("*", "MeshInstance3D", true, false) + ([a._gun_node] if a._gun_node is MeshInstance3D else []):
+			for i in m.mesh.get_surface_count() if m.mesh else 0:
+				all.append_array((a._gun_node.global_transform.affine_inverse() * m.global_transform) * (m.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+				t.check(GunModels.points(m.mesh, i) == m.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX], "%s, %s: the file has the vertices of the mesh" % [a.gun, m.name])
+		for v in all:
+			rear = maxf(rear, v.z)
+		var box := Vector2(INF, -INF)
+		for v in all:
+			if v.z > rear - 0.03:
+				box = Vector2(minf(box.x, v.y), maxf(box.y, v.y))
+		t.check(a._stock.distance_to(Vector3(0, (box.x + box.y) / 2.0, rear)) < 1e-4, "%s: the stock ends at %s" % [a.gun, a._stock])
+		guns += 1
+		a.free()
+	t.check(guns > 8, "%d long guns" % guns)
+	return true
+
+
 func test_a_change_of_the_stance_does_not_throw_the_barrel() -> bool:
 	var a: Actor = await _actor(0, 1)
 	var st := Actor.State.new()
