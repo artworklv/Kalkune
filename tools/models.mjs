@@ -110,6 +110,7 @@ async function native() {
   await write(SET);      // some tiles of the territory, from the host
   for (const b of ['m', 'f']) await Bun.write(join(ROOT, `build/body/chars_${b}.glb`), await buildBody(await file(`chars_${b}.glb`).arrayBuffer(), await file(`anims_${b}.glb`).arrayBuffer(), await file('chars_meta.json').json(), b));
   cpSync(realpathSync(DIR), join(ROOT, 'build/raw'), { recursive: true, force: true, filter: (p) => !/\.(glb|tar\.gz)$|\/clips_\w+\.bin$/.test(p) });
+  cpSync(join(ROOT, 'data/sfx'), join(ROOT, 'build/raw/sfx'), { recursive: true });      // those that a script of ours makes
 }
 
 const [op, arg, ...names] = process.argv.slice(2);

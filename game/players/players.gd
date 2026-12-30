@@ -16,6 +16,7 @@ const REST := 1.0                   ## s in the same pose: the clips have faded 
 const FALL := 0.5                   ## s from the death to the sound of the body on the ground
 const OUT_OF_HEAD := 0.5            ## m from the own dead head: nearer, the camera sees the face and the sleeves from inside
 
+var _saws: Dictionary[int, Dictionary] = {}      ## player -> {st, voice, title, next}: his chainsaw
 var list: Dictionary[int, RemotePlayer] = {}
 var bodies := Bodies.new()
 var guns := Guns.new()
@@ -382,6 +383,8 @@ func _on_event(ev: Dictionary) -> void:
 				for s: int in car.seats.size():
 					if list.has(int(car.seats[s])):
 						list[int(car.seats[s])].seat = {"c": int(car.c), "s": s}
+			for row: Array in ev.get("saws", []):
+				_saw(int(row[0]), int(row[1]))
 		"joined":
 			if not list.has(int(ev.id)):
 				_add(ev)
@@ -399,6 +402,8 @@ func _on_event(ev: Dictionary) -> void:
 			var p: RemotePlayer = list.get(int(ev.id))
 			if p and p.alive and p.actor:
 				p.actor.reload(bool(ev.full))
+		"saw":
+			_saw(int(ev.id), int(ev.st))
 		"slash", "block":
 			var p: RemotePlayer = list.get(int(ev.id))
 			if p and p.alive and p.actor:
@@ -857,7 +862,63 @@ func _move_shadow(delta: float) -> void:
 		_shadow.update(delta, st, _view)
 
 
+## The chainsaw of player `id` is in the state `st` of `Chainsaw`.
+func _saw(id: int, st: int) -> void:
+	var was: Dictionary = _saws.get(id, {"st": 0, "voice": null, "title": "", "next": 0.0})
+	var audio := _world.module(&"audio")
+	if audio and list.has(id):
+		var at := list[id].position + Vector3(0, 1.1, 0)
+		if st == Chainsaw.PULL:
+			audio.play("saw_cord", at, 1.0, 0.26)
+		elif was.st == Chainsaw.PULL and st == Chainsaw.IDLE:
+			audio.play("saw_catch", at)
+		elif st == Chainsaw.STUCK:
+			audio.play("saw_clank", at)
+		elif was.st >= Chainsaw.REVS and st in [Chainsaw.IDLE, Chainsaw.OFF]:
+			audio.play("saw_brake", at, 0.7)
+	was.st = st
+	_saws[id] = was
+	if st < Chainsaw.IDLE and was.voice:
+		was.voice.stop(0.15)
+		was.voice = null
+		was.title = ""
+
+
+## The engines of the others, and what flies from their bars.
+func _move_saws(delta: float) -> void:
+	for id: int in _saws.keys():
+		var s := _saws[id]
+		var p: RemotePlayer = list.get(id)
+		if p == null or not p.alive:
+			_saw(id, Chainsaw.OFF)
+			_saws.erase(id)
+			continue
+		if p.actor:
+			p.actor.saw = s.st
+		if s.st < Chainsaw.IDLE:
+			if p.actor:
+				_saws.erase(id)
+			continue
+		var at := p.position + Vector3(0, 1.1, 0)
+		var title: String = Chainsaw.SOUNDS[s.st]
+		var audio := _world.module(&"audio")
+		if s.title != title and audio and audio.has_method("loop"):
+			if s.voice:
+				s.voice.stop(0.12)
+			s.voice = audio.loop(title, at)
+			s.title = title if s.voice else ""
+		if s.voice:
+			s.voice.move(at)
+		s.next -= delta
+		if s.st == Chainsaw.CUTS and s.next <= 0.0 and p.position.distance_to(_view.eye) < 40.0:
+			s.next = 0.09
+			var fx := _world.module(&"fx")
+			if fx and p.actor and p.actor.has_model():
+				fx.particles({"n": 4, "p": p.actor.muzzle_world(), "dir": Vector3.DOWN, "cone": 1.0, "speed": [0.8, 3.0], "tile": ZombieEffects.Tile.CHIP, "color": 0xa88a5e, "size": 0.010, "life": 0.9, "gravity": 1.0, "drag": 0.9, "hold": true})
+
+
 func _process(delta: float) -> void:
+	_move_saws(delta)
 	_look_from(get_viewport().get_camera_3d())
 	if _flight:
 		_step_flight(delta)

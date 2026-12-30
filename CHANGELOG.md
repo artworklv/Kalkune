@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The dealers sell a chainsaw for 1600 Ls. Pull the cord, hold the bar in a body, a wooden door, a fence or a tree, and it goes through. A tree falls towards its notch and hits all under it. The dead hear the engine from 65 m. [Details](changelog/2026-12-30-chainsaw.md)
 - The app for the Mac tells the server its faults and its speed, as the page does: one message in 5 s at most, 40 in a visit, without addresses and secrets. It says that it is the app, with its version and its graphics card. [Details](changelog/2026-12-30-app-faults.md)
 - The app for the Mac is ready to play with other players: its link to the server lives beside the game, a hidden window does not stop the zombies and cars that it moves, and an old app tells you to download the new version. It still plays alone on the server of the players, until the owner has played 30 minutes with the app and a browser in a test room. [Details](changelog/2026-12-30-app-players.md)
 - The app for the Mac does not draw what walls hide, knows the time of its graphics card, and prepares its shaders in steps: the first start has no frame of 2 minutes. On the Linux computer of the developer the app is slower than the page; the table for the Mac of the owner is open. [Details](changelog/2026-12-30-app-speed.md)
