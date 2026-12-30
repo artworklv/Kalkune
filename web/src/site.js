@@ -229,6 +229,51 @@ export function joinSmall(batches, materials) {
   return out;
 }
 
+const SIZE = 8;       // numbers of a corner in `corners`: place, `cut`, normal
+/**
+ * The meshes of `list` as one, for a shadow. A drawn mesh has a corner once for each normal and each seam of a texture. A shadow needs its place, its code for holes and doors (`cut`), and if a
+ * hole cuts it as a wall or as a floor (`holed` in holes.gdshaderinc: `normal.y` below or above 0.5). So a wall has the normal (1, 0, 0) and a floor (0, 1, 0). A triangle that goes from one to the
+ * other keeps its own normals: the limit is somewhere on it.
+ */
+export function corners(list) {
+  const all = list.reduce((n, b) => n + b.pos.length / 3, 0), idx = new Uint32Array(list.reduce((n, b) => n + b.idx.length, 0));
+  const key = new Float32Array(SIZE * all), bits = new Uint32Array(key.buffer), to = new Uint32Array(all);      // the corners that are left, one after the other
+  const mask = (1 << (33 - Math.clz32(all))) - 1, table = new Uint32Array(mask + 1);      // number + 1, 0 = free; at most half of it is taken
+  let count = 0, first = 0, at = 0;
+  for (const { pos, nor, cut, idx: from } of list) {
+    const own = new Uint8Array(pos.length / 3), wall = (i) => Math.abs(nor[3 * i + 1]) < 0.5;
+    for (let t = 0; t < from.length; t += 3) if (wall(from[t]) !== wall(from[t + 1]) || wall(from[t]) !== wall(from[t + 2])) own[from[t]] = own[from[t + 1]] = own[from[t + 2]] = 1;
+    for (let i = 0; i < own.length; i++) {
+      const k = SIZE * count;
+      key[k] = pos[3 * i] + 0; key[k + 1] = pos[3 * i + 1] + 0; key[k + 2] = pos[3 * i + 2] + 0;      // + 0: no -0
+      key[k + 3] = cut[2 * i] + 0; key[k + 4] = cut[2 * i + 1] + 0;
+      if (own[i]) { key[k + 5] = nor[3 * i] + 0; key[k + 6] = nor[3 * i + 1] + 0; key[k + 7] = nor[3 * i + 2] + 0; }
+      else { key[k + 5] = wall(i) ? 1 : 0; key[k + 6] = wall(i) ? 0 : 1; key[k + 7] = 0; }
+      let h = 0;
+      for (let q = 0; q < SIZE; q++) h = Math.imul(h ^ bits[k + q], 0x9E3779B1) ^ (h >>> 15);
+      h = (h ^ (h >>> 13)) & mask;
+      for (; table[h]; h = (h + 1) & mask) {
+        const o = SIZE * (table[h] - 1);
+        let q = 0;
+        while (q < SIZE && bits[o + q] === bits[k + q]) q++;
+        if (q === SIZE) break;
+      }
+      if (!table[h]) table[h] = ++count;
+      to[first + i] = table[h] - 1;
+    }
+    for (const i of from) idx[at++] = to[first + i];
+    first += own.length;
+  }
+  const pos = new Float32Array(3 * count), nor = new Float32Array(3 * count), cut = new Float32Array(2 * count);
+  for (let i = 0; i < count; i++) {
+    const k = SIZE * i, p = 3 * i;
+    pos[p] = key[k]; pos[p + 1] = key[k + 1]; pos[p + 2] = key[k + 2];
+    cut[2 * i] = key[k + 3]; cut[2 * i + 1] = key[k + 4];
+    nor[p] = key[k + 5]; nor[p + 1] = key[k + 6]; nor[p + 2] = key[k + 7];
+  }
+  return { pos, nor, cut, idx };
+}
+
 /** One mesh for the shadows of all opaque materials of a section: a light draws it in one call in place of 10. `rims` = { section, house, made } of the doors. */
 function casters(batches, materials, pack, rims) {
   const groups = new Map();
@@ -241,19 +286,8 @@ function casters(batches, materials, pack, rims) {
   }
   for (const { section, house, made } of rims) groups.get(`${section}|part|${house}|false`)?.list.push(made);
   return [...groups.values()].map(({ list, ...rest }) => {
-    const join = (k) => {
-      const all = new Float32Array(list.reduce((n, b) => n + b[k].length, 0));
-      let at = 0;
-      for (const b of list) { all.set(b[k], at); at += b[k].length; }
-      return pack.add(all);
-    };
-    const idx = new Uint32Array(list.reduce((n, b) => n + b.idx.length, 0));
-    let at = 0, first = 0;
-    for (const b of list) {
-      for (const i of b.idx) idx[at++] = i + first;
-      first += b.pos.length / 3;
-    }
-    return { ...rest, pos: join('pos'), nor: join('nor'), cut: join('cut'), idx: pack.add(idx) };
+    const { pos, nor, cut, idx } = corners(list);
+    return { ...rest, pos: pack.add(pos), nor: pack.add(nor), cut: pack.add(cut), idx: pack.add(idx) };
   });
 }
 
