@@ -173,7 +173,7 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
     with this read and the uniform in one program, the driver of NVIDIA drew none of the three with OpenGL ES, without an error. Do not put them together again.
   - The dead, the stumps of their limbs and the torn parts are one shader, by `form` (`game/zombies/body.gdshader`). The pieces that a blast throws have the shader of
     the holes of the dead, by `loose` (`game/zombies/burrow.gdshader`). Flames, smoke and sparks are one shader with a premultiplied colour, by `look` (`game/fx/particles.gd`).
-    The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`.
+    The panes, the far windows and the film of the lake are one, by `pane_kind`. All cut-out things of the site, the willow too, are one with two sides, by `one_side`. A card of the willow has one face and ends where its strand ends (`strands` in `web/src/site.js`).
   - A mesh that is alone in a shader of MultiMeshes is a MultiMesh of one (`FxMarks.single`). A shape of the engine in a material of `Lit` gets colours (`Lit.painted`).
   - Hide what draws nothing: a light that is off, a thing that is all behind the far plane (`_choose` in `game/territory/city.gd`).
   - `tools/pipelines.mjs --profile <directory> --tiles <directory>` counts them at the 6 places with the most things over a turn of 360 degrees, with 8 walls and a squad round the player, with SwiftShader or a
