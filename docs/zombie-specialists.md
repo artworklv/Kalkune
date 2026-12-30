@@ -61,7 +61,7 @@ The page requires a preview marker, the explicit query, a local page and a local
 
 To turn it off, stop both processes. Launch the regular server without the feature or flag, serve `build/web` and omit the preview query. No deployment configuration changes are required.
 
-For the browser checks, use `tools/build.sh --debug` to see engine errors in the browser. Build the server with `cargo build --locked --features specialists` and install the preview above. Run each browser under its own `chrome` lease as in the repository instructions. Pass the server checkout as the first argument of the play test.
+For the browser checks, use `tools/build.sh --debug` to see engine errors in the browser. Build the server with `cargo build --locked --features specialists` and install the preview above. Run each test command under its own `chrome` lease as in the repository instructions. Pass the server checkout as the first argument of the play test.
 
 ```sh
 bun tools/specialist_play.mjs ../kalkune-16-server normal
@@ -69,11 +69,17 @@ bun tools/specialist_play.mjs ../kalkune-16-server unselected
 bun tools/specialist_play.mjs ../kalkune-16-server preview
 bun tools/specialist_play.mjs ../kalkune-16-server encounter
 bun tools/specialist_play.mjs ../kalkune-16-server encounter pinhead
+bun tools/specialist_play.mjs ../kalkune-16-server peer gas
+bun tools/specialist_play.mjs ../kalkune-16-server peer jumper
 bun tools/specialist_looks.mjs
 bun tools/specialist_looks.mjs --combat
 ```
 
-The play test launches a fresh local server with memory-only state. The first pair verifies the opt-out cases. The next two play runs check a real field wave and an encounter with a fume carrier. The final example observes the giant from its roar through shoulder contact and recovery. The looks test stages fixed poses. Its combat mode tests local rays, wound and limb responses, a cloud and a rally with simulated incoming events. Captures go to `build/siege-check`.
+The play test launches a fresh local server with memory-only state. The first pair verifies the opt-out cases. The next two play runs check a real field wave and an encounter with a fume carrier. The giant test follows its roar, shoulder contact and recovery.
+
+Each `peer` run starts a player and a spectator with separate profiles in the same Chrome lease. The spectator joins after the eleven arrivals. Both must see all eleven role names and corresponding meshes. In `peer gas`, the spectator must receive a cloud with only the remaining time. Both clocks must agree within 0.4 seconds, then both clouds must clear. In `peer jumper`, both pages must see a rise of at least 1.2 m, forward progress through the leap and a separate landing. The screenshots and jump traces go to `build/siege-check/peer/`.
+
+The looks test stages fixed poses. Its combat mode tests local rays, wound and limb responses, a cloud and a rally with simulated incoming events. Captures go to `build/siege-check`.
 
 After `encounter` you can supply any of `sprinter`, `jumper`, `frog`, `vomit`, `gas`, `sharkhead`, `chainsawhead`, `pinhead`, `succubus`, `incubus` or `witch`. The client places the player near a real arrival. It records actions, motion and pictures under `build/siege-check/field/<role>/`. The trace includes the wave total on either side of the action. The witch test expects six additional arrivals. The giant must land a shoulder hit, stagger and deal 38 damage. The motor test checks the actual loop on the saw. Terrain and other enemies can interrupt the encounter. Check the pictures and `field.json` if it fails.
 

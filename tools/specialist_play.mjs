@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Run once per mode through agent_queue.py run chrome. Build the matching
 // server with cargo build --locked --features specialists first.
-// bun tools/specialist_play.mjs <server checkout> normal|unselected|preview|encounter [role [--fire]]
+// bun tools/specialist_play.mjs <server checkout> normal|unselected|preview|encounter [role [--fire]]|peer gas|jumper
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -14,14 +14,16 @@ import { sources } from '../web/src/specialists.js';
 
 const [server, mode, role, fire] = process.argv.slice(2);
 const profile = process.env.AQ_PROFILE;
-if (!server || !profile || !['normal', 'unselected', 'preview', 'encounter'].includes(mode))
-  throw Error('Run under agent_queue.py run chrome with server directory and normal|unselected|preview|encounter');
-if (role && (mode !== 'encounter' || !Object.hasOwn(sources, role))) throw Error('Expected encounter and a known role');
+const paired = mode === 'peer';
+if (!server || !profile || !['normal', 'unselected', 'preview', 'encounter', 'peer'].includes(mode))
+  throw Error('Run under agent_queue.py run chrome with server directory and normal|unselected|preview|encounter|peer');
+if (paired && (!['gas', 'jumper'].includes(role) || fire)) throw Error('Expected peer gas or peer jumper');
+if (!paired && role && (mode !== 'encounter' || !Object.hasOwn(sources, role))) throw Error('Expected encounter and a known role');
 if (fire && (fire !== '--fire' || !['sharkhead', 'succubus'].includes(role)))
   throw Error('Use --fire with a sharkhead or succubus encounter');
 const build = fileURLToPath(new URL('../build/', import.meta.url));
-const enabled = mode === 'preview' || mode === 'encounter';
-const out = join(build, 'siege-check', role ? join(fire ? 'wounded' : 'field', role) : mode);
+const enabled = paired || mode === 'preview' || mode === 'encounter';
+const out = join(build, 'siege-check', paired ? join(mode, role) : role ? join(fire ? 'wounded' : 'field', role) : mode);
 mkdirSync(out, { recursive: true });
 
 const free = createServer().listen(0, '127.0.0.1');
@@ -232,11 +234,131 @@ async function observe(ask, page, found, group) {
   if (role === 'witch') assert.ok(total >= scheduled + 6, 'no reinforcements after the call');
 }
 
-let page;
+// A spectator connects to an existing wave through the normal greeting.
+// Only the two cameras are placed by the test. Both simulations use the
+// local server's events and regular movement packets.
+async function together(ask, viewer, found, group) {
+  const see = code => viewer.eval('k16(' + JSON.stringify(code) + ')');
+  const actor = group + '.all[' + found.get(role) + ']';
+  const clouds = group + '._specialists.clouds';
+  const local = Number(await ask('module("net").my_id'));
+  const poison = role === 'gas';
+  const releases = [], echoes = [], arrivals = new Map();
+  function record(list) {
+    return text => {
+      const event = JSON.parse(text);
+      if (event.t === 'zfumes') list.push(event);
+      if (event.t === 'welcome')
+        for (const z of event.zombies) if (z.specialist) arrivals.set(z.specialist, z.id);
+    };
+  }
+  page.onText = record(releases);
+  viewer.onText = record(echoes);
+  if (poison) {
+    await approach(ask, found, group, role, 3);
+    await page.until(() => releases.length > 0, 18000);
+    await Bun.sleep(350);
+  }
+  await see('module("net").spectate()');
+  await viewer.until(async () => Number(await see('module("net").my_id')) > 0, 90000);
+  assert.equal(await see('module("net").mode'), 'spec');
+  assert.equal(await see('module("net").specialists'), 'true');
+  const players = [...found].map(([, id]) => group + '.all[' + id + ']');
+  assert.deepEqual(arrivals, found, 'late spectator must receive the complete roster in the greeting');
+  const ready = players.map(z => z + '.body != null').join(' and ');
+  await viewer.until(async () => {
+    const ids = JSON.parse(await see(group + '.all.keys()'));
+    for (const [title, id] of found) assert.ok(ids.includes(id), title + ' left before the camera was ready');
+    return await see(ready) === 'true';
+  }, 3500);
+  const same = '[' + players.flatMap(z => [z + '.specialist', z + '.body.look.id']).join(',') + ']';
+  const expected = [...found.keys()].flatMap(id => [id, id]);
+  assert.deepEqual(JSON.parse(await see(same)), expected);
+  assert.deepEqual(JSON.parse(await ask(same)), expected);
+  log('late spectator matched', found.size, 'role and mesh pairs');
+
+  if (!poison) await approach(ask, found, group, role, 11);
+  const position = async key => (await ask(key)).slice(1, -1).split(',').map(Number);
+  const [x, y, z] = await position(actor + '.draw');
+  const [px, , pz] = await position('player.position');
+  // The siege can start on either side of a house. Pick a clear side view
+  // of the attack instead of putting the spectator inside the nearest flat.
+  const side = Math.atan2(z - pz, px - x);
+  const away = poison ? 5 : 8;
+  const eyes = [0, Math.PI, .7, -.7, Math.PI + .7, Math.PI - .7, Math.PI / 2, -Math.PI / 2]
+    .map(turn => side + turn).map(yaw => ({ yaw, x: (x + px) / 2 + away * Math.sin(yaw),
+      z: (z + pz) / 2 + away * Math.cos(yaw) }));
+  const lines = eyes.map(e => [[x, z], [px, pz]].map(([tx, tz]) =>
+    `world.ray(Vector3(${tx},${y + 1},${tz}),Vector3(${e.x},${y + 2.4},${e.z}),1).is_empty()`).join(' and '));
+  const clear = JSON.parse(await see('[' + lines.join(',') + ']'));
+  const hedge = eyes.map(e => {
+    const mx = (e.x + (x + px) / 2) / 2, mz = (e.z + (z + pz) / 2) / 2;
+    return `module("plants").trees.near(${mx},${mz},3.5).size()`;
+  });
+  const leaves = JSON.parse(await see('[' + hedge.join(',') + ']'));
+  const [eye] = eyes.map((e, i) => ({ ...e, leaves: leaves[i] }))
+    .filter((_, i) => clear[i]).sort((a, b) => a.leaves - b.leaves);
+  assert.ok(eye, 'no open view of the player and attacker');
+  await see(`player.place(Vector3(${eye.x},${y + .8},${eye.z}),${eye.yaw})`);
+  await see('player.set("pitch",' + (poison ? -.22 : -.04) + ')');
+  if (poison) {
+    assert.equal(releases[0].seconds, 5);
+    assert.ok(echoes.length, 'the spectator did not receive an active cloud');
+    assert.deepEqual(echoes[0].p, releases[0].p);
+    assert.equal(echoes[0].r, 3.6);
+    assert.ok(echoes[0].seconds > 0 && echoes[0].seconds < 5);
+    const remaining = async read => Number(await read(clouds + '[0].left'));
+    const times = await Promise.all([remaining(ask), remaining(see)]);
+    assert.ok(Math.abs(times[0] - times[1]) < .4, 'the spectator must not restart the cloud');
+    log('release', releases[0].seconds, 'late packet', echoes[0].seconds, 'two clocks', times);
+    await Promise.all([page.shot(join(out, 'player.png')), viewer.shot(join(out, 'spectator.png'))]);
+    await viewer.until(async () => await see(clouds + '.is_empty()') === 'true', 7000);
+    await page.until(async () => await ask(clouds + '.is_empty()') === 'true', 7000);
+  } else {
+    const query = '[' + ['mode', 'draw.y', 'own', 'body.base.clip', 'body.base.time', 'body.base.length',
+      'body.shot != null'].map(field => actor + '.' + field).join(',') + ']';
+    const trace = async (side, read, browser) => {
+      const frames = [];
+      let captured = false, landed = false;
+      const start = performance.now();
+      while (performance.now() - start < 9000) {
+        const [mode, height, owner, clip, clock, length, shot] = JSON.parse(await read(query));
+        const phase = clock / length;
+        frames.push({ mode, height, owner, clip, phase });
+        if (mode === 8 && clip === 'Leap' && !captured && phase > .36 && phase < .88) {
+          captured = true;
+          await browser.shot(join(out, side + '.png'));
+        }
+        if (captured && mode !== 8 && shot && await read(actor + '.body.shot.clip') === 'LeapLand') {
+          landed = true;
+          break;
+        }
+        await Bun.sleep(12);
+      }
+      await Bun.write(join(out, side + '.json'), JSON.stringify(frames, null, 2));
+      const flight = frames.filter(f => f.mode === 8 && f.clip === 'Leap');
+      const rise = Math.max(...flight.map(f => f.height)) - y;
+      log(side, flight.length, 'flight poses, rise', rise.toFixed(2), 'm, landing', landed);
+      assert.ok(flight.length >= 3 && rise > 1.2 && captured && landed);
+      assert.ok(flight.every(f => f.owner === local && f.phase >= 0 && f.phase <= 1));
+      assert.ok(flight.every((f, i) => !i || f.phase >= flight[i - 1].phase));
+    };
+    await Promise.all([trace('player', ask, page), trace('spectator', see, viewer)]);
+  }
+  assert.ok(viewer.sockets().length && viewer.sockets().every(s => s === socket));
+  assert.deepEqual(viewer.faults, []);
+  assert.deepEqual(viewer.log.filter(([k]) => k === 'exception'), []);
+}
+
+
+let page, viewer;
 try {
   const selector = mode === 'unselected' ? '' : '&specialists=1';
   page = await open(origin + '/?debug&join=Lookout&server=' + socket + selector,
-    { profile, size: [1440, 900], network: true });
+    { profile: paired ? join(profile, 'player') : profile, size: [1440, 900], network: true });
+  if (paired)
+    viewer = await open(origin + '/?debug&server=' + socket + selector,
+      { profile: join(profile, 'spectator'), size: [1440, 900], network: true });
   const ask = code => page.eval('k16(' + JSON.stringify(code) + ')');
   const group = 'module("zombies")', horde = group + '.horde';
   await page.until(() => page.log.some(([, t]) => t.includes('site: ready')), 240000);
@@ -276,6 +398,11 @@ try {
     }
   }
   log('models ready, requests for the expansion', loaded.length);
+  if (paired) {
+    await viewer.until(() => viewer.log.some(([, t]) => t.includes('site: ready')), 240000);
+    await viewer.until(() => viewer.eval(`k16('module("zombies").horde.ready_to_draw') === 'true'`), 240000);
+    assert.deepEqual(viewer.sockets(), []);
+  }
   const ids = async () => JSON.parse(await ask(group + '.all.keys()'));
   const found = new Map(), active = new Set(await ids());
   await ask(group + '.siege(true)');
@@ -298,7 +425,9 @@ try {
       (await ask(group + '.state.st')) === 'wave' && (await ids()).length >= 11;
   }, 125000);
   await page.shot(join(out, 'arrivals.png'));
-  if (role) {
+  if (paired) {
+    await together(ask, viewer, found, group);
+  } else if (role) {
     await observe(ask, page, found, group);
   } else if (mode === 'encounter') {
     await encounter(ask, page, found, group);
@@ -317,6 +446,10 @@ try {
   assert.deepEqual(page.log.filter(([k]) => k === 'exception'), []);
   log('PASS', found.size, 'specialists, no game errors or external sockets');
 } finally {
+  if (viewer) {
+    await Bun.write(join(out, 'spectator.log'), viewer.log.map(([k, v]) => k + ' ' + v).join('\n'));
+    await viewer.quit();
+  }
   if (page) {
     await Bun.write(join(out, 'page.log'), page.log.map(([k, v]) => k + ' ' + v).join('\n'));
     await page.quit();
