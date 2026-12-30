@@ -4,6 +4,7 @@ The newest entry is at the top. Each entry links to a page in [`changelog/`](cha
 
 ## 2026-12-30
 
+- The brick works at Ķieģeļu iela stand where the map had blocks of flats: the ruin of 2 halls, the bins with stairs to their deck, a kiln, the trestle and 2 water towers. A player can go into each part. [Details](changelog/2026-12-30-brick-works.md)
 - The way finder of the zombies needs half the time for the bodies that are far away, and less for the doors. [Details](changelog/2026-12-30-way-finder-short-look.md)
 - The game is faster while the big gun of the BTR fires: a bullet looks only at the lamps, panes and fences near its way. The hits are the same. [Details](changelog/2026-12-30-shots-look-near.md)
 - Smoke, dust and fire take about half of the work of the graphics card, and the sky up to a quarter less. They look the same. [Details](changelog/2026-12-30-smoke-and-sky.md)
