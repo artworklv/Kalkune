@@ -219,6 +219,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
 - A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
+- The web build and `tools/models.mjs native` pack the vertices of all models anew (`tools/geometry.mjs`): positions to 0.12 mm in the yard and 0.008 mm in a small model,
+  normals to 0.02 degrees, texture coordinates to 1/32 texel. The reader still gets 32-bit floats. Two faces that must not flicker need more than 0.25 mm between them.
 - The web build and `tools/models.mjs native` use the small textures of `tools/textures.mjs` (table `CAPS`); `models/` keeps the full ones. A shader for a model of that table
   reads its textures with `NEAR_TEXELS(map, UV)` (`world/texels.gdshaderinc`): the texels show near the eye (requirement 80).
 - A long loop of the loading calls `await Pace.rest(get_tree())` (`game/core/pace.gd`) after each thing that it made: the page gets a frame each 0.12 s. Never inside the `setup` of a module: `_process`, `_draw` and signals would find it half made.

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import INDEX from '../web/tiles.json';
 import { createGet } from '../web/src/again.js';
 import { createStore } from '../web/src/territory/store.js';
-import { CAPS, smallModels } from './textures.mjs';
+import { smallModels } from './textures.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 // the edge of the site, a dense street with open houses, the mill, the sands, the lake, the river bank with the city, the far corner
@@ -23,11 +23,11 @@ export const SET = ['parts', 'far', 'city', 'site', 'tile/16_7', 'tile/15_7', 't
 const SERVE = import.meta.main && process.argv[2] === '--serve', [CACHE, MODELS] = SERVE ? process.argv.slice(3) : [];
 const TOWN = join(CACHE ?? join(ROOT, 'build'), 'town');
 
-// the models with the small textures of the web build
+// the models as in the web build: small textures, tight numbers
 let made = false;
 function small(path) {
   const name = basename(path);
-  if (MODELS || !CAPS[name]) return path;
+  if (MODELS || !name.endsWith('.glb') || dirname(path) !== join(ROOT, 'models')) return path;
   if (!made) smallModels();
   made = true;
   return join(ROOT, 'build/models', name);
