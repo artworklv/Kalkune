@@ -259,7 +259,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   plane does not go through it. Any tool with an edge can use it: `Zombies.blade` for a body that lives, `b` in `zhurt` and `zdie` for what the server says.
 - **The chainsaw** (`weapons/chainsaw.gd`): `look()` says what the bar is in: a body, a player, a door, a fence, a tree (also one that lies), metal, a wall. It goes
   to the server ten times a second (`saw`), and `sawst` brings the engine back. `Zombies.saw` shows one tenth of a second in a body, `zdie` with `b` divides it.
-  `tree_fall.gd`: `notch`, `crack`, `lying`, `saw_part`. `Trees.bark_at` = where the crooked trunk really is. `tools/chainsaw.py` makes the model,
+  `tree_fall.gd`: `notch`, `crack`, `lying`, `saw_part`. `Trees.bark_at` = where the crooked trunk really is. `Trees.saw_cuts` tells `bark.gdshader` what to leave out (4 trees),
+  `Trees.ring_at` gives the mesh of a kind a ring at the cut. `tools/chainsaw.py` makes the model,
   `tools/chainsaw_sounds.py` the sounds in `data/sfx/`: sounds of our own that `build.sh` puts beside those of the model archive.
 - **Holes** (`burrows.gd`): `welcome.burrows`, `welcome.scars` and `burrow` give the holes of an assault and of a held sector. The page puts them on its
   own ground. For a `sign` the page of the nearest player looks with one ray if somebody can climb out there; else it says `bblock`. One material
