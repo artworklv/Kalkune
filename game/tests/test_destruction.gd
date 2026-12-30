@@ -129,6 +129,68 @@ func test_a_ray_meets_what_is_left() -> bool:
 	return true
 
 
+## Something of an occluder of the house `house` is between the two points (core/occluders.gd).
+func _hidden(walls: Occluders, house: int, from: Vector3, to: Vector3) -> bool:
+	for shape: Shape3D in walls.walls[house].shapes:
+		var faces := (shape as ConcavePolygonShape3D).get_faces() if shape else PackedVector3Array()
+		for i in range(0, faces.size(), 3):
+			if Geometry3D.segment_intersects_triangle(from, to, faces[i], faces[i + 1], faces[i + 2]) != null:
+				return true
+	return false
+
+
+## The engine has the new walls `Occluders.HOLD` s after their last change.
+func _rest(walls: Occluders) -> void:
+	for i in 3000:
+		await (t as SceneTree).process_frame
+		if walls.hides():
+			break
+
+
+## Without a page the engine does not draw what the walls hide: a hole must open the view at once, and only there.
+func test_a_hole_opens_the_view_through_the_walls() -> bool:
+	await _start()
+	var walls := Occluders.open(_world)
+	var house: int = _home.house_at(Vector3(28.0, 0.6, 0.0), 1.5)
+	var from := Vector3(28.0, 0.6, -3.0)
+	var to := from + Vector3(0, 0, 3.4)
+	var beside := Vector3(3.4, 0, 0)
+	t.check(walls.walls.size() > 3 and walls.walls.size() <= Occluders.MOST, "an occluder for each house: %d" % walls.walls.size())
+	t.check(walls.walls[house].triangles > 10000, "house 16 has its walls: %d triangles" % walls.walls[house].triangles)
+	for wall: Occluders.Wall in walls.walls.values():
+		for i in wall.bodies:
+			var body := _world.site.solids[i].get_parent()
+			if not body.get_meta(&"hides", false) or body.has_meta(&"ground") or body.has_meta(&"see_through") or int(body.get_meta(&"house")) < 0:
+				t.check(false, "the body %d hides nothing: the ground, a wire fence, or a body that is not drawn" % i)
+	t.check(_hidden(walls, house, from, to), "the whole wall hides what is behind it")
+	await _rest(walls)
+	t.check(walls.hides(), "the walls hide things")
+	_home.blast(Vector3(28.0, 0.6, 0.0), 1.5, 0.0, &"heat")
+	var drew_all := false      # while the hole shows and the bodies do not have it yet
+	var wrong := false         # the walls hide things with the old faces
+	for i in 1200:
+		await (t as SceneTree).process_frame
+		drew_all = drew_all or not walls.hides()
+		wrong = wrong or (walls.hides() and _home.in_hole(Vector3(28.0, 0.6, 0.0)) and _hidden(walls, house, from, to))
+		if _home.idle() and walls.hides():
+			break
+	t.check(drew_all, "all is drawn while the hole comes")
+	t.check(not wrong, "no frame hides a thing behind the hole")
+	t.check(walls.hides(), "then the walls hide things again")
+	t.check(not _hidden(walls, house, from, to), "the hole opens the view")
+	t.check(_hidden(walls, house, from + beside, to + beside), "and not beside it")
+	var current := true
+	for i in walls.walls[house].bodies.size():
+		var node := _world.site.solids[walls.walls[house].bodies[i]]
+		current = current and walls.walls[house].shapes[i] == (null if node.disabled else node.shape)
+	t.check(current, "the occluder has the faces that the collision has now")
+	await _restore()
+	await _rest(walls)
+	t.check(walls.hides() and _hidden(walls, house, from, to), "the restored wall hides again")
+	walls.free()
+	return true
+
+
 func test_a_crater_holds_the_player_below_the_street() -> bool:
 	await _start()
 	var at := Vector3(26.0, 0.0, -9.0)

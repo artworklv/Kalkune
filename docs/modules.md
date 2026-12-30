@@ -183,6 +183,10 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   when it is 70 % of a late frame, this rule leaves the size as it is. But that work has the waits for the card in it. So there the game also makes a trial: when 8 % of the
   frames in 4 s are late (over 25 ms), the picture is 15 % smaller for 4 s, and stays so only when at least a quarter of the late frames went. Else the old size comes back,
   and the next trial waits 1, 2, then 4 minutes. No trial begins in the first 20 s of play or while a tile or a program loads.
+  Without a page `game/environment/card_time.gd` gives the two times, with the numbers of `cardTime.js`: the engine measures the picture of the world between two
+  time stamps of the card (OpenGL of a desktop; none with OpenGL ES). No answer, or an answer above twice the time between two frames, counts as "does not tell".
+- Without a page the driver makes the programs of a shader in the frame that draws it first. So `Shaders.waiting()` is there the number of shaders that `reveal` did
+  not show yet, the picture rests until `reveal` (`Shaders.holds()`), and `reveal` shows one shader in a frame. The engine keeps the programs in `user://shader_cache`.
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
 - A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
@@ -194,7 +198,16 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   `web/src/occlusion.js` asks the graphics card between the depth and the colours of a frame. A hidden thing has only the visual layer
   `Occlusion.HIDDEN`: no camera sees it, and its shadow stays. So `node.layers` of such a thing is not always its own: a copy asks `Occlusion.layers_of(node)`.
   A new way to look through a wall at once (a door, a hole) must hold it: `_opens` and `_hold`. `Occlusion.enabled = false` draws all.
+- Without a page the engine does this itself (`game/core/occluders.gd`, occlusion culling; a web build does not have it). The occluders are the bodies of the
+  collision of the houses that `web/src/site.js` marks with `hides`: drawn and opaque. One occluder for each house (never more than 120: with more, the
+  engine of 4.7.2 can wait for ever). `destruction` tells each body that it cut (`solid_cut`) and the time in which a hole shows before its bodies are there
+  (`cutting`): then, and 0.3 s after a change, all is drawn. A door, a pane and a curtain are no occluders. The ground and the yard are none: a crater opens them
+  and their bodies do not follow. `Occluders.enabled = false` draws all. A window is needed to see it: `game/tests/app_walls.gd`.
 - Visual layer 1 << 16 (`Site.SEEN_OUTSIDE`): lamps with a shadow leave it out; such a shader has `#define NO_REAL_LAMPS`.
+- `tools/app_speed.mjs` measures the same places in the game without a page (the editor of Godot runs the checkout in a window; `game/tests/app_speed.gd`):
+  the first start without shader caches (`--fresh`), the long frames of a walk (`--walk`), one part switched off in turn (`--compare`), another renderer (`--method`).
+- `game/tests/texture_units.gd` counts the textures of each material that is drawn after the opaque things and fails above 9. A Mac gives a program 16 units, and
+  the depth has unit 9 there. The page hides this fault of the engine (`web/src/glState.js`), a run without a page cannot.
 - `tools/speed.mjs` measures the frame time in the same places here and in the old game, `tools/visits.mjs` the first and the return
   visit (`--calls` names the WebGL call that waited in each frame over 0.5 s). Both give no number and fail when the world is not in the picture (`tools/picture.mjs`: refused draw calls, draw calls and
   triangles, the stored pictures of `tools/pictures.json`).

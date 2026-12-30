@@ -5,6 +5,7 @@ class_name Shaders
 const SHADOWS := &"kept_shadows"      ## lamps whose shadow stays as it was drawn until something moves in it
 
 const REVEAL := 2                     ## new shaders in a frame
+const REVEAL_ALONE := 1               ## … without a page: the driver makes all programs of a shader in that frame (13 s for one of the buildings, NVIDIA)
 const FPS := 60                       ## of the loading page: more frames take the graphics process away from the driver, which makes the programs
 const SLOW_FPS := 30                  ## while a picture waits for the driver
 
@@ -17,10 +18,11 @@ static var _hidden := 0               ## the shaders that `reveal` did not show 
 static var _held := false             ## the view rests until `reveal`
 
 
-## The programs that the driver still makes; 0 without a page.
+## The programs that the driver still makes. Without a page nobody tells them: the driver makes a program in the frame that draws it first,
+## so only the shaders that `reveal` did not show yet count.
 static func waiting() -> int:
 	if not OS.has_feature("web"):
-		return 0
+		return _hidden
 	if _page == null:
 		_page = JavaScriptBridge.get_interface("kalkune")
 	return int(_page.shaders()) + _hidden
@@ -39,6 +41,12 @@ static func hold() -> void:
 	_hidden = 1
 
 
+## The picture of the world must rest until `reveal`. The page leaves out each draw call without its program; without a page the driver
+## would make the programs of all things in the first frame that draws them: one frame of minutes.
+static func holds() -> bool:
+	return _held and not OS.has_feature("web")
+
+
 ## Shows the things of the world, some new shaders in each frame: the engine writes the texts of a shader when it draws it for the
 ## first time, 1.4 s for all of them. The nodes do not know of it: a module can show and hide them meanwhile.
 static func reveal(tree: SceneTree, world: Node) -> void:
@@ -53,8 +61,9 @@ static func reveal(tree: SceneTree, world: Node) -> void:
 	_hidden = groups.size()
 	_held = false
 	await tree.process_frame              # the sky and the last passes alone
+	var step := REVEAL if OS.has_feature("web") else REVEAL_ALONE
 	for list: Array in groups.values():
-		if _hidden % REVEAL == 0:
+		if _hidden % step == 0:
 			await tree.process_frame
 		_hidden -= 1
 		for node: Variant in list:

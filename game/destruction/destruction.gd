@@ -5,6 +5,8 @@ extends Node3D
 
 ## A hole of `radius` m at `at` is there now, for the eye and for the physics.
 signal hole_made(house: int, at: Vector3, radius: float)
+signal solid_cut(index: int)        ## the body `index` of the site has other faces
+signal cutting(on: bool)            ## true: the holes of an answer show, its bodies come in the next frames; false: they are there
 ## A crater is there: `bowl` = the radius of its bowl, `kind` = the ground before it.
 signal crater_made(at: Vector3, radius: float, bowl: float, kind: int)
 ## The house stands again (−1 = all).
@@ -379,6 +381,7 @@ func _run(question: Dictionary, fresh: bool) -> void:
 func _apply(pack: Pack, question: Dictionary, fresh: bool, began: int) -> void:
 	var doc := pack.doc
 	_todo.append(_apply_now.bind(pack))
+	_todo.append(cutting.emit.bind(true))
 	for f: Dictionary in doc.get("fields", []):
 		_todo.append(_apply_field.bind(pack, f))
 	for l: Dictionary in doc.get("liners", []):
@@ -398,6 +401,7 @@ func _apply(pack: Pack, question: Dictionary, fresh: bool, began: int) -> void:
 		if pack:
 			for s: Dictionary in pack.doc.solids:
 				_todo.append(_apply_solid.bind(pack, s))
+	_todo.append(cutting.emit.bind(false))
 	_todo.append(_announce.bind(question, doc, fresh, began))
 
 
@@ -544,6 +548,8 @@ func _apply_solid(pack: Pack, s: Dictionary) -> void:
 		return
 	var faces := pack.vec3(s.faces)
 	set_faces(node, node.global_transform.affine_inverse() * faces if tile else faces, true)
+	if not tile:
+		solid_cut.emit(int(s.id))
 
 
 ## New faces for the shape of a body; no faces = no shape.
