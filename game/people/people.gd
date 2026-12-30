@@ -63,7 +63,10 @@ func setup(world: World) -> void:
 		menu.language_changed.connect(_on_language)
 		menu.options_changed.connect(page.fit)
 	if world.has_signal(&"built"):
-		world.built.connect(shops.load_models)
+		if Files.waits:
+			shops.load_models()
+		else:
+			world.built.connect(shops.load_models)
 
 
 func _sound(title: String, at: Variant = null) -> void:

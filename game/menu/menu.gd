@@ -555,6 +555,8 @@ func _on_play(name: String, code: String) -> void:
 
 func _choose(choice: Dictionary) -> void:
 	_choice = choice
+	if _net():
+		_net().look = int(choice.get("look", 0))      # `players` loads his body first
 	_start.say("", {}, true)
 	if _ready_to_enter:
 		_enter()
