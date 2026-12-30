@@ -77,6 +77,7 @@ class Work {
     this.last = null;            // the state whose values it has
     this.now = new Map();        // name -> the value that the driver has
     this.dueAt = 0;
+    this.rare = false;           // no scene of the game that we know draws it: the loading does not wait for it
     this.met = new Map();        // the meshes that it drew while the page loads
   }
 }
@@ -90,7 +91,8 @@ class Place {
 
 /**
  * Puts the queue into the WebGL functions of `P` (WebGL2RenderingContext.prototype). `atOnce` = the programs that the driver makes side by
- * side. `early` = a promise of the [vertex, fragment, feedback] texts that will be needed: they begin as soon as there is a context.
+ * side. `early` = a promise of the [vertex, fragment, feedback, rare] texts that will be needed: they begin as soon as there is a context. One with
+ * `rare` = 1 begins only when a draw call of the game needs it (tools/rare.mjs).
  * `after` calls a function when the engine has ended its frame. `collect` = only note the programs that a draw call asks for (tools/programs.mjs).
  */
 export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrotask, early = null, collect = false } = {}) {
@@ -141,12 +143,14 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     if (!collect) occlusion.prepare(c);
     list.then((texts) => {
       const most = c.getParameter(c.MAX_UNIFORM_BLOCK_SIZE);
-      for (const [vertex, fragment, feedback] of texts) {
+      for (const [vertex, fragment, feedback, rare] of texts) {
         const w = work(c, fit(vertex, most), fit(fragment, most), feedback);
         if (w.kept) continue;
         w.kept = true;
         kept.push(w);
         if (w.step !== NOTED) { missed.delete(w); continue; }      // the engine needed it before the file was here
+        w.rare = !!rare && w.wait;
+        if (w.rare) continue;
         w.step = ASKED;
         counts.early++;
         queue.push(w);
@@ -321,6 +325,7 @@ export function install(P, { atOnce = 8, timer = setTimeout, after = queueMicrot
     if (stays()) return false;
     if (!s) return true;
     const w = s.work;
+    if (w.rare && !playing) return false;
     w.seen = true;
     if (w.post) copied = true;
     if (over) {

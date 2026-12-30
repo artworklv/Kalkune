@@ -3,12 +3,13 @@
 // web/sharedTextures.js). The release `models` keeps the full textures; here the models get copies without the mip levels above CAPS and
 // with the filter NEAREST near the eye. A mip level is the picture that the maker of the model made for this size, nothing is computed
 // anew. The first visit had 263 MB before.
-//   textures.mjs [directory]     writes the models of CAPS there; without it to build/models, for the editor and the tests
+// All models also get tight numbers for their vertices (geometry.mjs).
+//   textures.mjs [directory]     writes the models there; without it to build/models, for the editor and the tests
 import { read, write } from '../web/node_modules/ktx-parse';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assemble, tight } from './geometry.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url))), DIR = join(ROOT, 'models'), OUT = join(ROOT, 'build/models');
 /** The largest side of a texture in px. trees.glb, the zombies and the BTR are as their makers made them, as in the old game. */
@@ -51,50 +52,25 @@ export function small(file, cap, smooth = false) {
     json.samplers.forEach((s, i) => { if (!own.includes(i)) s.magFilter = NEAREST; });
     trees.forEach((t, i) => { t.sampler = own[i]; });
   }
-  // the parts of the file in their order: images, and the streams of Meshopt or the views without it
-  const parts = [], known = new Map();
-  let length = 0;
-  const add = (data) => {
-    const hash = createHash('sha256').update(data).digest('hex');
-    if (known.has(hash)) return known.get(hash);
-    const at = length;
-    parts.push(data, Buffer.alloc(-data.length & 3));
-    length += data.length + (-data.length & 3);
-    known.set(hash, at);
-    return at;
-  };
-  json.bufferViews.forEach((v, i) => {
-    const packed = v.extensions?.EXT_meshopt_compression, from = packed ?? v;
-    if (from.buffer !== 0) return;
-    const data = images.get(i) ?? bin.subarray(from.byteOffset ?? 0, (from.byteOffset ?? 0) + from.byteLength);
-    from.byteOffset = add(data);
-    from.byteLength = data.length;
-  });
-  json.buffers[0].byteLength = length;
-  const text = Buffer.from(JSON.stringify(json)), size = (text.length + 3) & ~3, head = Buffer.alloc(28 + size, 32);
-  head.write('glTF');
-  head.writeUInt32LE(2, 4);
-  head.writeUInt32LE(head.length + length, 8);
-  head.writeUInt32LE(size, 12);
-  head.write('JSON', 16);
-  text.copy(head, 20);
-  head.writeUInt32LE(length, 20 + size);
-  head.write('BIN\0', 24 + size);
-  return Buffer.concat([head, ...parts]);
+  return assemble(json, bin, images);
 }
 
-/** Writes what is not there or older than its source. */
-export function smallModels(to = OUT) {
+/** Writes what is not there or older than its source. `seen` gets [name, the streams that changed] (geometry.mjs). */
+export function smallModels(to = OUT, seen = []) {
   mkdirSync(to, { recursive: true });
-  const code = statSync(fileURLToPath(import.meta.url)).mtimeMs;
+  const code = Math.max(...['textures.mjs', 'geometry.mjs'].map((n) => statSync(join(ROOT, 'tools', n)).mtimeMs)), names = readdirSync(DIR).filter((n) => n.endsWith('.glb'));
   let before = 0, after = 0;
-  for (const [name, cap] of Object.entries(CAPS)) {
+  for (const name of names) {
     const from = join(DIR, name), at = join(to, name);
     before += statSync(from).size;
-    if (to !== OUT || !existsSync(at) || statSync(at).mtimeMs < Math.max(code, statSync(from).mtimeMs)) writeFileSync(at, small(readFileSync(from), cap, name === SMOOTH));
+    if (to !== OUT || !existsSync(at) || statSync(at).mtimeMs < Math.max(code, statSync(from).mtimeMs)) {
+      const file = readFileSync(from), streams = [];
+      writeFileSync(at, tight(CAPS[name] ? small(file, CAPS[name], name === SMOOTH) : file, streams));
+      seen.push([name, streams]);
+    }
     after += statSync(at).size;
   }
-  return `textures: ${Object.keys(CAPS).length} models, ${(before / 1e6).toFixed(0)} MB -> ${(after / 1e6).toFixed(0)} MB`;
+  return `models: ${names.length}, ${(before / 1e6).toFixed(0)} MB -> ${(after / 1e6).toFixed(0)} MB`;
 }
 
 if (import.meta.main) console.log(smallModels(process.argv[2]));

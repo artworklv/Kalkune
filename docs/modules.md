@@ -189,13 +189,19 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
   (`tools/hashes.mjs`, the last step of `tools/build.sh`) has the hash of each file, and the page takes a file with a known hash from the Cache API. It keeps a file only when the hash of the bytes is right,
   and 20 s after the first picture it takes out what the list does not have. A file of the build that changes after `files.json` is loaded again at each visit. A worker that reads files gives `kept` to `createGet`.
 - **The line `load` of the event log** tells where the time of a visit goes. `game/net/report.gd` (`load_of`) has the seconds after Play, one after the other: `file` (waits for the site), `site` (builds it), `modules` with the
-  three longest, `shaders` (programs and first draw calls), `calm`, `join`. `web/src/stages.js` has the page: `engine` (runs after), `net` (MB that the page asked for, with the tiles of the town and what the cache of the browser gave, and seconds), `kept` (MB of an earlier visit), `unpack` (the site),
+  three longest, `shaders` (programs and first draw calls), `calm`, `click` (the world is ready, the page waits for the click that takes the mouse), `join`. `web/src/stages.js` has the page: `engine` (runs after), `net` (MB that the page asked for, with the tiles of the town and what the cache of the browser gave, and seconds), `kept` (MB of an earlier visit), `unpack` (the site),
   `programs` (number and the seconds of the page between which the driver made them) and `hidden` (nobody saw the tab, so the loading stood). Both parts are 300 letters at most.
 - `programs.bin` in the web build has the texts of the programs that the first picture needs. The driver makes them while the world is
   built. It is a head start and no more: a program that is not in it, or has another text, compiles as before, and nothing waits for
   a text that no draw call uses. `tools/programs.mjs` makes it (it opens the build with `?collect`, SwiftShader is enough), and
   `tools/build.sh` calls it on GitHub from the same build, or stops. The tool opens the page a second time with the limits of a Mac (`tools/card.mjs`) and
   fails when that first picture asks for a program that is not in the file. A `#define` that the engine writes by a limit of the card goes into `fit` (`shaderStore.js`). On a computer of a developer: `tools/build.sh --programs <profile>`.
+  The tool also shows the first hit on the player, the start of a siege, the map and the settings, because their small programs have no warm-up, and the far town by day and by night, which comes some seconds after the start.
+- **Rare programs.** The warm-ups show each material in each pass, so they ask for some 60 programs that no scene draws: 0.2 s for each at the first visit on a Mac.
+  `data/rare.json` has their names (the values of the material and the switches of the engine). `tools/programs.mjs` marks them in `programs.bin`, and the loading does
+  not wait for them (`rare` in `web/src/shaders.js`). The game makes such a program when a draw call needs it, with one long frame. A new shader is not in the list, so the loading waits for it.
+  `tools/rare.mjs` makes the list: it draws the strongpoints with all that can stand and burn there, the guns, the vehicles, the weathers and a walk by day and by night.
+  Run it after new scenes or materials: `--part 0` makes a new list, `--part 1` to `3` take programs out of it.
   With `?debug` the log has a line `programs:`: how many are in the file, how many of them no draw call used, how many it does not have.
 - A copy of a mesh for `warm_up` takes `material_override` and the material of each surface (`get_surface_override_material`). Without them the engine draws
   its grey material, makes programs that nobody needs, and does not prepare the right one.
@@ -213,6 +219,8 @@ The people of a squad are survivors of the module `folk` with a sector (`Survivo
 - A lamp that keeps its shadow is in the group `Shaders.SHADOWS`: `Shaders.renew_shadows()` draws the shadows again.
 - A file of the start belongs into `EARLY` (`game/main.gd`), in the order in which the modules take it: it comes beside the building of the site. In a worker
   use `createGet` (`web/src/again.js`) and not `fetch`: it asks again after a fault of the host. A new sound needs no work: `tools/build.sh` puts it into a pack.
+- The web build and `tools/models.mjs native` pack the vertices of all models anew (`tools/geometry.mjs`): positions to 0.12 mm in the yard and 0.008 mm in a small model,
+  normals to 0.02 degrees, texture coordinates to 1/32 texel. The reader still gets 32-bit floats. Two faces that must not flicker need more than 0.25 mm between them.
 - The web build and `tools/models.mjs native` use the small textures of `tools/textures.mjs` (table `CAPS`); `models/` keeps the full ones. A shader for a model of that table
   reads its textures with `NEAR_TEXELS(map, UV)` (`world/texels.gdshaderinc`): the texels show near the eye (requirement 80).
 - A long loop of the loading calls `await Pace.rest(get_tree())` (`game/core/pace.gd`) after each thing that it made: the page gets a frame each 0.12 s. Never inside the `setup` of a module: `_process`, `_draw` and signals would find it half made.

@@ -951,6 +951,44 @@ func test_no_kind_misses_a_clip() -> bool:
 	return true
 
 
+## The way finder keeps one box and one round thing and makes them larger: the same triangles as those of a mesh of that size.
+func test_the_triangles_of_a_shape_are_those_of_its_mesh() -> bool:
+	var root := StaticBody3D.new()
+	(t as SceneTree).root.add_child(root)
+	root.transform = Transform3D(Basis(Vector3.UP, 0.7), Vector3(3, 1, -2))
+	for size: Vector3 in [Vector3(1, 1, 1), Vector3(0.3, 2.4, 7.0)]:
+		for round_: bool in [false, true]:
+			var s := WayFinder.Solid.new()
+			s.node = CollisionShape3D.new()
+			root.add_child(s.node)
+			var mesh: PrimitiveMesh
+			if round_:
+				var shape := CylinderShape3D.new()
+				shape.radius = size.x
+				shape.height = size.y
+				s.shape = shape
+				mesh = CylinderMesh.new()
+				mesh.top_radius = size.x
+				mesh.bottom_radius = size.x
+				mesh.height = size.y
+				mesh.radial_segments = 8
+				mesh.rings = 0
+			else:
+				var shape := BoxShape3D.new()
+				shape.size = size
+				s.shape = shape
+				mesh = BoxMesh.new()
+				mesh.size = size
+			var want := root.global_transform * mesh.get_faces()
+			var got := WayFinder._faces(s)
+			var worst := 0.0 if got.size() == want.size() and got.size() > 30 else INF
+			for i in mini(got.size(), want.size()):
+				worst = maxf(worst, got[i].distance_to(want[i]))
+			t.check(worst < 1e-4, "%s of %s: %d corners, the largest difference is %f" % ["a round thing" if round_ else "a box", size, got.size(), worst])
+	root.free()
+	return true
+
+
 ## Most bodies are written without a transform: the same numbers as with it.
 func test_an_upright_body_is_drawn_at_its_place() -> bool:
 	await _start()

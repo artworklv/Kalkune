@@ -388,21 +388,32 @@ func _stock_of(id: String) -> Vector3:
 	if Guns.list[Guns.number(id)].cls not in ["rifle", "heavy"]:
 		return Vector3.INF
 	if not body.stocks.has(id):
-		var box := AABB()
-		var end := AABB()
-		for pass_ in 2:
-			for m: MeshInstance3D in _gun_node.find_children("*", "MeshInstance3D", true, false) + ([_gun_node] if _gun_node is MeshInstance3D else []):
-				if m.mesh == null:
-					continue
-				var into := _gun_node.global_transform.affine_inverse() * m.global_transform
-				for i in m.mesh.get_surface_count():
-					for v: Vector3 in m.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
-						var at := into * v
-						if pass_ == 0:
-							box = box.expand(at) if box.size else AABB(at, Vector3(1e-6, 1e-6, 1e-6))
-						elif at.z > box.end.z - 0.03:
-							end = end.expand(at) if end.size else AABB(at, Vector3(1e-6, 1e-6, 1e-6))
-		body.stocks[id] = Vector3(0, end.get_center().y, box.end.z)
+		var parts: Array[Array] = []              # [how far back it can go, its way into the gun, its mesh]
+		var into := _gun_node.global_transform.affine_inverse()
+		for m: MeshInstance3D in _gun_node.find_children("*", "MeshInstance3D", true, false) + ([_gun_node] if _gun_node is MeshInstance3D else []):
+			if m.mesh:
+				var way := into * m.global_transform
+				parts.append([(way * m.mesh.get_aabb()).end.z, way, m.mesh])
+		parts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		# most parts lie far ahead of the end: nobody looks at their vertices
+		var rear := -INF
+		var near: Array[PackedVector3Array] = []
+		for part in parts:
+			if part[0] < rear - 0.03:
+				break
+			for i in (part[2] as Mesh).get_surface_count():
+				var list: PackedVector3Array = part[1] * GunModels.points(part[2], i)
+				near.append(list)
+				for v in list:
+					rear = maxf(rear, v.z)
+		var low := INF
+		var high := -INF
+		for list in near:
+			for v in list:
+				if v.z > rear - 0.03:
+					low = minf(low, v.y)
+					high = maxf(high, v.y)
+		body.stocks[id] = Vector3(0, (low + high) / 2.0, rear)
 	return body.stocks[id]
 
 
