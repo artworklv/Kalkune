@@ -31,6 +31,7 @@ vec3 unpack(float x) {
 	return c * c * exp2(float(u & 7u));
 }
 
+const float LEAST = 0.0005;        // of the light or the opacity: less is no step of the picture
 const float VEIL = 14.0;           // no book: a soft veil, and many of them are one column without an edge
 float veil_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float veil_noise(vec2 p) {
@@ -123,9 +124,15 @@ void vertex() {
 }
 
 void fragment() {
+	// two thirds of a frame of a book are empty: such a pixel ends before it reads the depth and mixes nothing into the picture
+	vec3 s = vec3(0.0);
+	if (book >= 0.0 && book != VEIL) {
+		s = read_book(frames, mixed);
+		if (max(s.x, max(s.y, s.z)) * max(1.0, max(color.r, max(color.g, color.b))) * max(1.0, color.a) < LEAST) discard;
+	}
 	float world = texture(depth_texture, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, world) * 2.0 - 1.0, 1.0);
-	float room = -behind.z / behind.w - depth;       // m between the particle and what is behind it
+	float room = -behind.z / behind.w - depth;       // m between the particle and what is behind it. Below 0 nothing of it shows, so the depth test takes nothing away
 	if (look >= 2) {
 		vec3 light;       // the light that it adds; a = the part of the background that it covers
 		float a;
@@ -139,7 +146,6 @@ void fragment() {
 			a = color.a * fall * fall * smoothstep(0.22, 0.78, n + 0.12 * fall) * smoothstep(0.2, 1.2, depth);
 			light = to_srgb(color.rgb * ambient * (1.0 - 0.9 * frames.w) * (0.25 + 1.3 * n)) * a;
 	} else {
-			vec3 s = read_book(frames, mixed);
 			// hot clumps and cooler gaps; the soot of the fireball is near black
 			if (look == 2)
 			light = to_srgb((heat_color(s.x) * (s.x * s.x * smoothstep(0.05, 0.6, s.z)) * color.rgb + vec3(0.05, 0.042, 0.036) * ambient * (0.3 * s.z + s.y)) * color.a);
@@ -152,7 +158,6 @@ void fragment() {
 	} else {
 	vec4 texel;
 	if (book >= 0.0) {
-		vec3 s = read_book(frames, mixed);
 		texel = look == 1 ? vec4(heat_color(s.x), s.x) : vec4(vec3(0.3 + 0.7 * s.y / max(s.z, 0.02)), s.z);      // white smoke, lit from above
 	} else {
 		texel = texture(atlas, at);

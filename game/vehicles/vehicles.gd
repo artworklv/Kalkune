@@ -10,6 +10,7 @@ signal seat_changed(c: int, s: int)
 ## Vehicle `c` exploded at `at`.
 signal exploded(c: int, at: Vector3)
 
+const RESTS := 4                      ## frames: a parked car gets a look in each fourth one
 const OFFLINE := 0xffff                  ## the own number without a server
 const SEND := 1.0 / 30.0
 const NEAR_CAR := 6.0                    ## m: a player this near can touch it
@@ -808,7 +809,7 @@ func _process(dt: float) -> void:
 	if _garages == null:
 		_garages = world.module(&"garages")
 	for v in list:
-		if v.off:
+		if v.off or v.rests() and (Engine.get_process_frames() + v.c) % RESTS != 0:
 			continue
 		v.take_pose(time, dt)
 		v.visible = not v.is_shut_in(_garages, eye) and (not v.base or v.position.distance_squared_to(eye) < BASE_SEEN * BASE_SEEN)

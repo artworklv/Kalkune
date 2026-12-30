@@ -14,6 +14,9 @@
 // In Firefox each question for an answer waits for the graphics process: 133 of them took 6 ms of a frame. The page finds this by the time they take. Then a
 // fence tells when all answers of a frame are there, each is asked once, and the boxes are asked half as often. So an answer comes some frames later: the
 // boxes get larger by the way that the camera goes in this time.
+//
+// A sight with a black ring (the BTR, the binoculars) shows only round fields. `mask`: the nearest depth lies on the rest before the colours of the picture, so no ground, sky or smoke
+// is made there. It comes after the questions: the ring hides nothing for them, and what it covers shows in the frame in which the sight goes.
 const PAD = 0.25, FAR_PAD = 0.02;      // m, and m for each m to the box: who runs past a corner 13 m away does not see a far house come late
 const STILL = 0.004, SIDE = 0.19;      // … for a camera that stands: 2 to 4 pixels (with 0.02 the yard behind a hill was drawn from 630 m), and more for each m that it goes in a frame
 const NEAR = 0.6;                      // m: the camera is nearer than this
@@ -25,6 +28,7 @@ const FAST = 0.8;                      // m in one frame: a jump or a fast car
 const DEAR = 3, SURE = 60;             // ms in a frame that the answers take, and so many frames: they are dear
 const HALF = 2;                        // dear answers: a box is asked so many times less often
 const LATER = 5;                       // … and frames from a change to its answer that the size of the box makes good
+const COLUMNS = 512;                   // of the picture, in the mask: never less than the field is free
 const VIEWS = 16;                      // the last views that are kept
 const EDGE = 1e-4;
 
@@ -37,8 +41,23 @@ void main() {
 	gl_Position = see * vec4(mix(lo, hi, corner), 1.0);
 	gl_Position.z = max(gl_Position.z, -gl_Position.w);      // what is behind the end of the view counts as being there
 }`;
-const FRAGMENT = '#version 300 es\nvoid main() {}';
+const FRAGMENT = '#version 300 es\nvoid main() {}', SAME = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const CUBE = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5];
+
+/** The triangles (x, y, 1) of all that is outside of the round fields: `r` = their radius, `side` = from the middle to the middle of a field, both in heights of the picture. */
+export function ringOf(r, side, aspect) {
+  const out = [];
+  for (let i = 0; i < COLUMNS; i++) {
+    const a = 2 * i / COLUMNS - 1, b = a + 2 / COLUMNS;
+    let free = 0;
+    for (const middle of side ? [-side, side] : [0]) {
+      const x0 = a * aspect / 2 - middle, x1 = b * aspect / 2 - middle, near = x0 > 0 ? x0 : x1 < 0 ? x1 : 0;
+      free = Math.max(free, 2 * Math.sqrt(Math.max(0, r * r - near * near)));
+    }
+    if (free < 1) for (const [lo, hi] of free ? [[free, 1], [-1, -free]] : [[-1, 1]]) out.push(a, lo, 1, b, lo, 1, b, hi, 1, a, lo, 1, b, hi, 1, a, hi, 1);
+  }
+  return new Float32Array(out);
+}
 
 /** Which boxes are hidden, without the graphics card: `ask` gets the boxes of a frame, `answer` their results. */
 export function createCells() {
@@ -196,6 +215,7 @@ export function createCells() {
 export function createOcclusion(gl) {
   const cells = createCells(), free = [], open = [];
   let due = null, program = null, array = null, places = null, busy = 0;
+  const ring = { r: 0, side: 0, w: 0, h: 0, due: false, array: null, buffer: null, count: 0 };      // the mask of a sight
   const counts = { asked: 0, hidden: 0, dear: false };      // dear: the answers take long in this browser
 
   // the driver begins with it; nobody waits for it here
@@ -214,14 +234,31 @@ export function createOcclusion(gl) {
   function make(c) {
     if (!program) prepare(c);
     places = ['see', 'lo', 'hi'].map((n) => gl.getUniformLocation.call(c, program, n));
-    array = gl.createVertexArray.call(c);
-    gl.bindVertexArray.call(c, array);
-    const corners = Float32Array.from(CUBE.flatMap((i) => [i & 1, (i >> 1) & 1, i >> 2])), was = gl.getParameter.call(c, c.ARRAY_BUFFER_BINDING);
-    gl.bindBuffer.call(c, c.ARRAY_BUFFER, gl.createBuffer.call(c));
-    gl.bufferData.call(c, c.ARRAY_BUFFER, corners, c.STATIC_DRAW);
+    array = points(c, gl.createBuffer.call(c), Float32Array.from(CUBE.flatMap((i) => [i & 1, (i >> 1) & 1, i >> 2])));
+  }
+  function fill(c, buffer, data) {
+    const was = gl.getParameter.call(c, c.ARRAY_BUFFER_BINDING);
+    gl.bindBuffer.call(c, c.ARRAY_BUFFER, buffer);
+    gl.bufferData.call(c, c.ARRAY_BUFFER, data, c.STATIC_DRAW);
+    gl.bindBuffer.call(c, c.ARRAY_BUFFER, was);
+  }
+  function points(c, buffer, data) {
+    const out = gl.createVertexArray.call(c), was = gl.getParameter.call(c, c.ARRAY_BUFFER_BINDING);
+    gl.bindVertexArray.call(c, out);
+    gl.bindBuffer.call(c, c.ARRAY_BUFFER, buffer);
+    gl.bufferData.call(c, c.ARRAY_BUFFER, data, c.STATIC_DRAW);
     gl.enableVertexAttribArray.call(c, 0);
     gl.vertexAttribPointer.call(c, 0, 3, c.FLOAT, false, 0, 0);
     gl.bindBuffer.call(c, c.ARRAY_BUFFER, was);
+    return out;
+  }
+  function restore(c, state) {
+    gl.colorMask.call(c, ...state.colors);
+    gl.depthMask.call(c, state.writes);
+    gl.depthFunc.call(c, state.depth);
+    if (state.cull) gl.enable.call(c, c.CULL_FACE);
+    gl.bindVertexArray.call(c, state.array);
+    gl.useProgram.call(c, state.program);
   }
 
   function take({ c, o, q }) {
@@ -254,6 +291,31 @@ export function createOcclusion(gl) {
 
   return {
     counts, cells, prepare,
+    /** The picture shows only round fields (`ringOf`). r = 0: all of it. */
+    mask(r, side) { Object.assign(ring, { r, side, count: 0 }); },
+    /** The colours of the picture of this frame begin, and it has a ring. */
+    rings: (w, h) => ring.due && ring.w === w && ring.h === h,
+    /** Before that draw call; `state` as in `draw`. */
+    cover(c, state) {
+      ring.due = false;
+      if (!array) make(c);
+      if (!ring.count) {
+        const data = ringOf(ring.r, ring.side, ring.w / ring.h);
+        if (ring.array) fill(c, ring.buffer, data); else ring.array = points(c, ring.buffer = gl.createBuffer.call(c), data);
+        ring.count = data.length / 3;
+      }
+      gl.useProgram.call(c, program);
+      gl.bindVertexArray.call(c, ring.array);
+      gl.uniformMatrix4fv.call(c, places[0], false, SAME);
+      gl.uniform3f.call(c, places[1], 0, 0, 0);
+      gl.uniform3f.call(c, places[2], 1, 1, 1);
+      gl.colorMask.call(c, false, false, false, false);
+      gl.depthMask.call(c, true);
+      gl.depthFunc.call(c, c.ALWAYS);
+      gl.disable.call(c, c.CULL_FACE);
+      gl.drawArrays.call(c, c.TRIANGLES, 0, ring.count);
+      restore(c, state);
+    },
     /** Of the size of the picture whose depth the boxes wait for. */
     due: (w, h) => due !== null && due.w === w && due.h === h,
     /**
@@ -261,6 +323,8 @@ export function createOcclusion(gl) {
      * Gives the boxes that change: "3 -7" = 3 is hidden now, 7 (as −8: 0 has no sign) shows again.
      */
     frame(ex, ey, ez, rx, ry, rz, ux, uy, uz, bx, by, bz, tx, ty, near, far, w, h, hold) {
+      ring.due = ring.r > 0;
+      if (ring.w !== w || ring.h !== h) Object.assign(ring, { w, h, count: 0 });
       if (counts.dear) readBehindFence(); else read();
       const { changes, ask } = cells.step([ex, ey, ez], [rx, ry, rz, ux, uy, uz, bx, by, bz], tx, ty, near, hold);
       // the engine turns the depth round (1 is near) and draws a picture for a texture upside down
@@ -294,12 +358,7 @@ export function createOcclusion(gl) {
       }
       counts.asked = ask.length;
       if (counts.dear) open.at(-1).fence = gl.fenceSync.call(c, c.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.colorMask.call(c, ...state.colors);
-      gl.depthMask.call(c, state.writes);
-      gl.depthFunc.call(c, state.depth);
-      if (state.cull) gl.enable.call(c, c.CULL_FACE);
-      gl.bindVertexArray.call(c, state.array);
-      gl.useProgram.call(c, state.program);
+      restore(c, state);
     },
   };
 }
