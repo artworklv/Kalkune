@@ -3,6 +3,10 @@
 This is the optional companion to [Kalkune #274](https://github.com/edgarMeinart/Kalkune/issues/274).
 You play a survivor. The game controls the attackers. The first great siege wave introduces one of each specialist in place of ordinary field arrivals. Later waves rotate the order. The wave keeps its original size. The inhabitants of the houses, surprise hordes and calls for help keep their usual enemies.
 
+## See the actors offline
+
+Open [samples/zombies/index.html](../samples/zombies/index.html) directly in a browser. The [gallery guide](../samples/zombies/README.md) lists the 17 ordinary appearances and the 11 specialists, with an animated AVIF and four still views of each. The same viewer and fonts are in `zombies-avif.zip` on the review draft. These Blender shots work without a game build or server.
+
 ## Play on this computer
 
 Use the [matching server](https://github.com/edgarMeinart/kalkune-16-server/pull/70) and the [Blender assets](https://github.com/edgarMeinart/kalkune-16/pull/103).
