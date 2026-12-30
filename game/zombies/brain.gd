@@ -1057,8 +1057,18 @@ func _charge(z: Zombie, h: float, hunted: bool, d: float) -> void:
 	z.course = Vector3(-sin(z.yaw), 0, -cos(z.yaw))
 	z.velocity = z.course * z.kind.charge
 	if hunted and not z.hit_one and d < 1.9 and absf(_hunt.feet.y - z.position.y) < 1.8:
-		z.hit_one = true
-		_say_hit(z, Attack.SLAM)
+		# A direct shoulder hit takes the giant off balance. A player
+		# outside the shoulders can let him run past.
+		var giant := z.specialist == "pinhead" and _hunt == prey and wagon == null
+		var offset := _hunt.feet - z.position
+		if not giant or (offset.dot(z.course) >= 0.0 and absf(offset.cross(z.course).y) < 0.9 and sight(z, _hunt.feet)):
+			z.hit_one = true
+			_say_hit(z, Attack.SLAM)
+			if giant:
+				z.velocity *= 0.55
+				stagger(z, 0.82)
+				z.cooldown = maxf(z.cooldown, 0.95)
+				return
 	if _door_between(z.position, z.position + z.course * 1.5):      # he goes through the door, not through the wall beside it
 		set_mode(z, Mode.WALK)
 		return

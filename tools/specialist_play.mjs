@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Run once per mode through agent_queue.py run chrome. Build the matching
 // server with cargo build --locked --features specialists first.
-// bun tools/specialist_play.mjs <server checkout> normal|unselected|preview|encounter
+// bun tools/specialist_play.mjs <server checkout> normal|unselected|preview|encounter [role]
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -12,13 +12,14 @@ import { fileURLToPath } from 'node:url';
 import { open, serve } from './page.mjs';
 import { sources } from '../web/src/specialists.js';
 
-const [server, mode] = process.argv.slice(2);
+const [server, mode, role] = process.argv.slice(2);
 const profile = process.env.AQ_PROFILE;
 if (!server || !profile || !['normal', 'unselected', 'preview', 'encounter'].includes(mode))
   throw Error('Run under agent_queue.py run chrome with server directory and normal|unselected|preview|encounter');
+if (role && (mode !== 'encounter' || !Object.hasOwn(sources, role))) throw Error('Expected encounter and a known role');
 const build = fileURLToPath(new URL('../build/', import.meta.url));
 const enabled = mode === 'preview' || mode === 'encounter';
-const out = join(build, 'siege-check', mode);
+const out = join(build, 'siege-check', role ? join('field', role) : mode);
 mkdirSync(out, { recursive: true });
 
 const free = createServer().listen(0, '127.0.0.1');
@@ -40,8 +41,8 @@ const log = (...args) => console.log(mode, ((performance.now() - started) / 1000
 // Pick a clear spot near the actual field arrival. The only input here
 // is player placement on an isolated local page. The AI and the server
 // must produce the attack, release, cloud and loss of health unaided.
-async function encounter(ask, page, actor, group) {
-  const pos = async () => (await ask(actor + '.draw')).slice(1, -1).split(',').map(Number);
+async function encounter(ask, page, found, group) {
+  const actor = group + '.all[' + found.get('gas') + ']';
   const clouds = group + '._specialists.clouds';
   const health = 'module("weapons").hp';
   const hp = Number(await ask(health));
@@ -56,22 +57,7 @@ async function encounter(ask, page, actor, group) {
     if (event.t === 'hurt' && event.by === 0 && event.dmg === 5 && release !== undefined)
       ticks.push(time - release);
   };
-  let placed = false;
-  for (let i = 0; i < 12; i++) {
-    const [x, y, z] = await pos(), yaw = Math.PI * 2 * i / 12;
-    const px = x + 2.98 * Math.sin(yaw), pz = z + 2.98 * Math.cos(yaw);
-    const floor = `world.ray(Vector3(${px},${y + 1},${pz}),Vector3(${px},${y - 1},${pz}),1)`;
-    if (await ask(floor + '.is_empty()') !== 'false') continue;
-    const py = Number(await ask(floor + '.position.y'));
-    if (!Number.isFinite(py) || Math.abs(py - y) > .55) continue;
-    const view = `world.ray(Vector3(${px},${py + 1.5},${pz}),Vector3(${x},${y + 1.2},${z}),1)`;
-    if (await ask(view + '.is_empty()') !== 'true') continue;
-    await ask(`player.place(Vector3(${px},${py + .02},${pz}),${yaw - .16})`);
-    await ask('player.set("pitch",-0.12)');
-    placed = true;
-    break;
-  }
-  assert.ok(placed, 'no clear view of the gas carrier');
+  await approach(ask, found, group, 'gas', 2.98);
   log('approached the carrier at', await ask(actor + '.draw'), 'with', hp, 'hp');
   await page.until(async () => await ask(clouds + '.size()') === '1', 14000);
   assert.equal(Number(await ask(clouds + '[0].r')), 3.6);
@@ -84,6 +70,111 @@ async function encounter(ask, page, actor, group) {
   delete page.onText;
   assert.ok(ticks.length && ticks[0] < 5, 'no five-point poison tick in the cloud');
   log('five-point ticks at', ticks.map(t => t.toFixed(2)), 's');
+}
+
+// Watch a particular actor in a real siege. Prefer the side farthest from
+// the other attackers. A second boss in the lens can hide an entire leap.
+async function approach(ask, found, group, target, dist) {
+  const num = found.get(target);
+  const position = async id => (await ask(group + '.all[' + id + '].draw')).slice(1, -1).split(',').map(Number);
+  const others = [];
+  for (const id of JSON.parse(await ask(group + '.all.keys()'))) {
+    if (id === num) continue;
+    const [x, , z] = await position(id);
+    others.push({ x, z, weight: id === found.get('pinhead') ? 1.95 : 1 });
+  }
+  const [x0, , z0] = await position(num);
+  const angles = Array.from({ length: 24 }, (_, i) => {
+    const yaw = Math.PI * 2 * i / 24, px = x0 + dist * Math.sin(yaw), pz = z0 + dist * Math.cos(yaw);
+    return { yaw, clear: Math.min(...others.map(p => Math.hypot(p.x - px, p.z - pz) / p.weight)) };
+  }).sort((a, b) => b.clear - a.clear);
+  let place;
+  for (const { yaw } of angles) {
+    const [x, y, z] = await position(num);
+    const px = x + dist * Math.sin(yaw), pz = z + dist * Math.cos(yaw);
+    const ground = `world.ray(Vector3(${px},${y + 1},${pz}),Vector3(${px},${y - 1},${pz}),1)`;
+    if (await ask(ground + '.is_empty()') !== 'false') continue;
+    const py = Number(await ask(ground + '.position.y'));
+    if (!Number.isFinite(py) || Math.abs(py - y) > .4) continue;
+    const view = `world.ray(Vector3(${px},${py + 1},${pz}),Vector3(${x},${y + 1},${z}),1)`;
+    if (await ask(view + '.is_empty()') !== 'true') continue;
+    const spot = `player.place(Vector3(${px},${py + .02},${pz}),${yaw - .095})`;
+    place ??= spot;
+    // A ray can go straight through the leaves of a willow.
+    const clear = `module("plants").trees.near(${px},${pz},3.5).is_empty()`;
+    if (await ask(clear) === 'true') {
+      place = spot;
+      break;
+    }
+  }
+  assert.ok(place, 'no clear path to ' + target);
+  await ask(place);
+  const pitch = { jumper: .14, frog: .019, pinhead: -.03, gas: -.12 }[target] ?? -.07;
+  await ask(`player.set("pitch",${pitch})`);
+}
+
+async function observe(ask, page, found, group) {
+  const num = found.get(role), actor = group + '.all[' + num + ']';
+  const dist = { sprinter: 24, jumper: 9.1, frog: 5.2, gas: 3, vomit: 12, pinhead: 14, witch: 15,
+    incubus: 14, chainsawhead: 6, sharkhead: 5, succubus: 5 }[role];
+  // Only keep action numbers and timings from the local test socket.
+  const sent = [], events = [], frames = [], shots = new Set();
+  page.onSend = (data, time) => {
+    const { t, z, a } = JSON.parse(data);
+    if (z === num && ['zatk', 'zhit', 'zspit'].includes(t)) sent.push({ t, a, time });
+  };
+  page.onText = (data, time) => {
+    const { t, w, dmg, source, z } = JSON.parse(data);
+    if (['hurt', 'zfumes', 'zmend', 'zspawn', 'kill'].includes(t))
+      events.push({ t, w, dmg, source, n: t === 'zspawn' ? z.length : undefined, time });
+  };
+  const once = async name => {
+    if (shots.has(name)) return;
+    shots.add(name);
+    await page.shot(join(out, name + '.png'));
+  };
+  const what = { sprinter: 3, jumper: 7, frog: 7, vomit: 5, gas: 5, chainsawhead: 3, sharkhead: 3,
+    succubus: 3, incubus: 6, witch: 6, pinhead: 8 }[role];
+  const pattern = ['mode', 'velocity.length()', 'draw.y', 'hp', 'hop.get("t",-1.0)', 'attack.get("a",-1)',
+    'attack.get("t",-1.0)', 'attack.get("hit",-1.0)', 'special', 'sees'];
+  const query = '[' + pattern.map(p => actor + '.' + p).join(',') + ']';
+  await approach(ask, found, group, role, dist);
+  log('approached', role, 'at', dist, 'm', num);
+  const start = performance.now();
+  let first = Infinity, motor = null;
+  while (performance.now() - start < 21000) {
+    const time = (performance.now() - start) / 1000;
+    const [mode, speed, height, hp, hop, attack, clock, hit, special, sees] = JSON.parse(await ask(query));
+    frames.push({ time, mode, speed, height, hp, hop, attack, clock, hit, special, sees });
+    if (role === 'chainsawhead' && !motor && await ask(group + '._specialists._saw != null') === 'true')
+      motor = await ask(group + '._specialists._saw.title');
+    const active = role === 'pinhead' ? mode === 9 : role === 'sprinter' ? speed > 6.1 : what === 7 ? hop > 0 : attack === what;
+    if (active) first = Math.min(first, time);
+    if (!shots.size) await once('view');
+    if (hop > .27 && hop < .7) await once('sky');
+    if (attack >= 0) await once(clock < .72 * hit ? 'windup' : 'contact');
+    if (speed > 6.1) await once('fast');
+    if (role === 'pinhead' && mode === 11) await once('recoil');
+    if (time - first > 3.1) break;
+    await Bun.sleep(16);
+  }
+  delete page.onText;
+  delete page.onSend;
+  const peak = Math.max(...frames.map(f => f.speed)), rise = Math.max(...frames.map(f => f.height)) - frames[0].height;
+  log('end', role, 'peak', peak.toFixed(2), 'm/s, rise', rise.toFixed(2), 'm', [...shots].join(' '));
+  log('actions', sent.map(e => e.t + '/' + (e.a ?? '')).join(' '));
+  log('received', events.filter(e => e.t !== 'zspawn' || e.n > 1).slice(0, 8).map(e => e.t + '/' + (e.dmg ?? e.n ?? '')).join(' '));
+  await Bun.write(join(out, 'field.json'), JSON.stringify({ role, dist, shots: [...shots], events, sent, frames, motor }, null, 1));
+  assert.ok(Number.isFinite(first), 'no action by ' + role);
+  if (role !== 'sprinter') assert.ok(sent.some(e => e.t === 'zatk' && e.a === what), 'missing attack');
+  if (role === 'chainsawhead') assert.equal(motor, 'saw_idle_loop');
+  if (role === 'pinhead') {
+    assert.ok(sent.some(e => e.t === 'zhit' && e.a === 4), 'no charge contact');
+    assert.ok(frames.some(f => f.mode === 11), 'no recoil');
+    assert.ok(events.some(e => e.t === 'hurt' && e.dmg === 38), 'no shoulder damage');
+  }
+  if (role === 'vomit') assert.ok(sent.some(e => e.t === 'zspit'), 'no spit release');
+  if (role === 'gas') assert.ok(events.some(e => e.t === 'zfumes'), 'no cloud received');
 }
 
 let page;
@@ -146,8 +237,10 @@ try {
       (await ask(group + '.state.st')) === 'wave' && (await ids()).length >= 11;
   }, 125000);
   await page.shot(join(out, 'arrivals.png'));
-  if (mode === 'encounter') {
-    await encounter(ask, page, group + '.all[' + found.get('gas') + ']', group);
+  if (role) {
+    await observe(ask, page, found, group);
+  } else if (mode === 'encounter') {
+    await encounter(ask, page, found, group);
   } else {
     await Bun.sleep(14000);
   }

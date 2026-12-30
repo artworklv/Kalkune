@@ -63,6 +63,8 @@ export async function open(url, { profile, size = [1280, 720], ratio = 1, before
     if (m.method === 'Network.webSocketCreated') sockets.push(from.url);
     if (m.method === 'Network.webSocketFrameReceived' && from.response.opcode === 1)
       page.onText?.(from.response.payloadData, from.timestamp);
+    if (m.method === 'Network.webSocketFrameSent' && from.response.opcode === 1)
+      page.onSend?.(from.response.payloadData, from.timestamp);
     const one = net.get(id);
     if (one && m.method === 'Network.responseReceived') { one.status = from.response.status; one.cached ||= from.response.fromDiskCache; }
     if (one && m.method === 'Network.requestServedFromCache') one.cached = true;

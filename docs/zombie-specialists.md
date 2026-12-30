@@ -5,7 +5,7 @@ You play a survivor. The game controls the attackers. The first great siege wave
 
 ## Play on this computer
 
-Use the [matching server](https://github.com/edgarMeinart/kalkune-16-server/pull/70) and the [Blender branch](https://github.com/edgarMeinart/kalkune-16/tree/feat/zombie-realism-specialists).
+Use the [matching server](https://github.com/edgarMeinart/kalkune-16-server/pull/70) and the [Blender assets](https://github.com/edgarMeinart/kalkune-16/pull/103).
 The review models are on the [owner's draft release](https://github.com/edgarMeinart/kalkune-16/releases/tag/untagged-dcc21398e7f54d70357d). The draft needs collaborator access. You can also build the model pack from source. The [ordinary build instructions](../README.md) give the required engine and web templates.
 
 1. Unzip `specialists-pack.zip` to an empty folder, for example `../local-siege`. It contains `specialists.json` and eleven packed GLBs. For a build from Blender use the folder `data/glb/specialists/pack` in the authoring checkout instead.
@@ -44,10 +44,12 @@ bun tools/specialists.mjs ../local-siege --base ../ordinary-274/models
 | Fume carrier | A valve opens. Leave the yellow-green cloud. Its radius is 3.6 m and it lasts five seconds. Overlapping clouds share one damage interval. |
 | Sharkhead | At half health the charge quickens from 3.9 to 6.8 m/s. Keep out of its bite. |
 | Chainsaw head | The nearest motor is audible through walls at reduced volume. It revs before contact, spits sparks and cuts through barricades even after the creature loses its hands. |
-| Pinhead giant | A small skull sits between two fans of pins. Step aside from the 9.4 m/s charge and clear the two-handed slam. |
+| Pinhead giant | A small skull sits between two fans of pins. Sidestep the 9.4 m/s charge. A direct shoulder hit staggers the giant briefly. Move away before the two-handed slam. |
 | Succubus | The wings fold inward before the bite. It recovers the health its victim actually loses. A katana parry prevents the drain. |
 | Incubus | A call sends sparks to as many as five wounded allies within 8 m. It can restore 22 HP each. Bosses are excluded. |
 | Swamp witch | A green flash precedes a call for six reinforcements. The new arrivals are ordinary enemies. |
+
+Squad orders, the boss bar and the cause of death name the attacker in English, Latvian or Russian. A poison death names the fumes. Acid keeps its own message.
 
 ## Isolation and checks
 
@@ -57,18 +59,21 @@ The page requires a preview marker, the explicit query, a local page and a local
 
 To turn it off, stop both processes. Launch the regular server without the feature or flag, serve `build/web` and omit the preview query. No deployment configuration changes are required.
 
-For the browser checks, first build the server with `cargo build --locked --features specialists` and install the preview above. Run each browser under its own `chrome` lease as in the repository instructions. Pass the server checkout as the first argument of the play test.
+For the browser checks, use `tools/build.sh --debug` to see engine errors in the browser. Build the server with `cargo build --locked --features specialists` and install the preview above. Run each browser under its own `chrome` lease as in the repository instructions. Pass the server checkout as the first argument of the play test.
 
 ```sh
 bun tools/specialist_play.mjs ../kalkune-16-server normal
 bun tools/specialist_play.mjs ../kalkune-16-server unselected
 bun tools/specialist_play.mjs ../kalkune-16-server preview
 bun tools/specialist_play.mjs ../kalkune-16-server encounter
+bun tools/specialist_play.mjs ../kalkune-16-server encounter pinhead
 bun tools/specialist_looks.mjs
 bun tools/specialist_looks.mjs --combat
 ```
 
-The play test launches a fresh local server with memory-only state. The first pair verifies the opt-out cases. The last two play runs check a real field wave and an encounter with a fume carrier. The looks test stages fixed poses. Its combat mode tests local rays, wound and limb responses, a cloud and a rally with simulated incoming events. Captures go to `build/siege-check`.
+The play test launches a fresh local server with memory-only state. The first pair verifies the opt-out cases. The next two play runs check a real field wave and an encounter with a fume carrier. The final example observes the giant from its roar through shoulder contact and recovery. The looks test stages fixed poses. Its combat mode tests local rays, wound and limb responses, a cloud and a rally with simulated incoming events. Captures go to `build/siege-check`.
+
+After `encounter` you can supply any of `sprinter`, `jumper`, `frog`, `vomit`, `gas`, `sharkhead`, `chainsawhead`, `pinhead`, `succubus`, `incubus` or `witch`. The client places the player near a real arrival. It records actions, motion and pictures under `build/siege-check/field/<role>/`. Terrain and other enemies can interrupt the encounter. Check the pictures and `field.json` if it fails.
 
 To check the detached parts with the installed meshes, run `bun tools/specialist_drops.mjs` after the Godot import. It bakes the same five fragments per actor as the unpack worker. It tries 48 throws on level ground and 48 on slopes with eight frame intervals. Each part must stop within 20 seconds. At rest every vertex must clear the plane, with the lowest point within 0.1 mm of it.
 

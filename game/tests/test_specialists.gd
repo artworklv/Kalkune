@@ -52,6 +52,10 @@ class Effects extends ZombieEffects:
 
 class Arena extends ZombieBrain:
 	var ceiling := INF
+	var closed := false
+
+	func _door_between(_a: Vector3, _b: Vector3) -> bool:
+		return closed
 
 	func reach(from: Vector3, way: Vector3, most: float) -> float:
 		if way.y > 0.0:
@@ -138,11 +142,20 @@ func test_aim() -> bool:
 func test_boss_caption() -> bool:
 	var group = load("res://zombies/zombies.gd").new()
 	var wave := {"st": "wave", "boss": [13.0]}
+	var hud := load("res://hud/hud.gd")
+	var causes := ["sprinter", "jumper", "frog", "vomit", "gas", "sharkhead", "chainsawhead", "pinhead", "succubus", "incubus", "witch"]
 	var previous := I18n.language
 	for choice: Array in I18n.LANGS:
 		I18n.language = choice[0]
 		for role: String in ZombieSpecialists.ROLES:
 			t.check(I18n._texts[choice[0]].has(_spawn(role).title_key()), choice[0] + " " + role)
+		for i in causes.size():
+			var actor := _spawn(causes[i])
+			t.equal(hud.cause(241 + i), {"text": I18n.text(actor.title_key())}, choice[0] + " death by " + actor.specialist)
+		t.check(I18n._texts[choice[0]].has("z.fumes"), "poison is named in " + choice[0])
+		t.equal(hud.cause(252), {"text": I18n.text("z.fumes")}, "death by fumes")
+		t.equal(hud.cause(240), {"text": I18n.text("z.acid")}, "ordinary acid")
+		t.equal(ZombieKinds.killer(253), "", "unassigned cause")
 		group.all[13] = _spawn("pinhead")
 		var title := I18n.text("z.special.pinhead")
 		t.equal(group.bosses(wave)[0].name, title, "the giant has its own bar")
@@ -189,6 +202,43 @@ func test_chase() -> bool:
 	t.check(is_equal_approx(body.base.time / body.base.length, before.time / before.length), "same foot on the floor at the start of the burst")
 	body.advance(0.054)
 	t.check(is_equal_approx(body.base.time / body.base.length, before.time / before.length), "feet stay together in the fade")
+	return true
+
+
+func test_shoulder() -> bool:
+	var world := World.new()
+	(t as SceneTree).root.add_child(world)
+	var brain := Arena.new(world, null, Effects.new(world))
+	var sent: Array[Dictionary] = []
+	brain.says.connect(func(event: Dictionary) -> void: sent.append(event))
+	for point: Vector3 in [Vector3(1.15, 0, -0.75), Vector3(0, 0, 0.85)]:
+		var miss := _spawn("pinhead")
+		brain.prey.feet = point
+		brain._ram(miss, Vector3.FORWARD, 2.6)
+		brain._charge(miss, 1.0 / 30.0, true, point.length())
+		t.equal(miss.mode, ZombieKinds.Mode.CHARGE, "the giant runs past")
+		t.check(not miss.hit_one and sent.is_empty(), "a sidestep or a step behind evades the blow")
+	brain.prey.feet = Vector3.FORWARD * 1.72
+	brain.closed = true
+	var door := _spawn("pinhead")
+	brain._ram(door, Vector3.FORWARD, 2.6)
+	brain._charge(door, 1.0 / 30.0, true, 1.72)
+	t.check(not door.hit_one and sent.is_empty(), "the giant cannot hit through a door")
+	brain.closed = false
+	var z := _spawn("pinhead")
+	brain._ram(z, Vector3.FORWARD, 2.6)
+	brain._charge(z, 1.0 / 30.0, true, 1.72)
+	t.equal(sent, [{"t": "zhit", "z": 13, "id": 1, "a": ZombieKinds.Attack.SLAM}], "one shoulder hit")
+	t.equal(z.mode, ZombieKinds.Mode.STAGGER, "the giant recoils")
+	t.check(z.hit_one and z.velocity.length() < 1.7 and z.cooldown > z.time, "no pass through the eye or instant second hit")
+	for i in 23:
+		brain.think(z, 1.0 / 30.0)
+	t.check(z.position.distance_to(brain.prey.feet) > 1.3 and sent.size() == 1, "the giant slides to a stop before the player")
+	var ordinary := _spawn("pinhead", false)
+	brain._ram(ordinary, Vector3.FORWARD, 2.6)
+	brain._charge(ordinary, 1.0 / 30.0, true, 1.72)
+	t.check(ordinary.hit_one and ordinary.mode == ZombieKinds.Mode.CHARGE, "the ordinary Brute continues his charge")
+	world.free()
 	return true
 
 

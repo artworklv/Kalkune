@@ -1083,6 +1083,8 @@ func _enter(z: Zombie) -> void:
 		Mode.CHARGE:
 			_effects.sound("boss_brute_charge", z.draw)
 		Mode.STAGGER:
+			if was == Mode.CHARGE and z.specialist == "pinhead":
+				ZombieSpecialists.land(z, _effects)
 			z.body.play("Stagger", 1.0, 0.06)
 		Mode.DEAD:
 			if was >= 0 and z.body.has("CarFold"):      # a vehicle knocked it down
